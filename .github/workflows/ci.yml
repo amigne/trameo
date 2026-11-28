@@ -21,7 +21,7 @@ jobs:
         working-directory: server
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.0 # pas de tag majeur depuis la v8
         with:
           version: "0.13.10"
           enable-cache: true
@@ -48,7 +48,7 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.0 # pas de tag majeur depuis la v8
         with:
           version: "0.13.10"
           enable-cache: true
