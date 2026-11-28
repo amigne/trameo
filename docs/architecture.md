@@ -1,23 +1,23 @@
 # Architecture de Trameo
 
-Trameo est une application de notes et de connaissances **local-first** et auto-hébergée, sous licence AGPL. Elle est construite comme un **monolithe modulaire** : un serveur Python, une application web TypeScript utilisée hors ligne et une base PostgreSQL. Ces choix permettent de livrer la phase 1 simplement, sans fermer la porte aux phases 2 et 3 (collaboration, clients natifs, IA, extensions).
+Trameo est une application de notes et de connaissances **local-first** et auto-hébergée, sous licence BSD 3-Clause ([ADR 0004](adr/0004-licence-bsd-3-clause.md)). Elle est construite comme un **monolithe modulaire** : un serveur Python, une application web TypeScript utilisée hors ligne et une base PostgreSQL. Ces choix permettent de livrer la phase 1 simplement, sans fermer la porte aux phases 2 et 3 (collaboration, clients natifs, IA, extensions).
 
-| Couche | Choix |
-| --- | --- |
-| Frontend | TypeScript 7, React 19, Vite, TipTap/ProseMirror |
-| Synchro | CRDT Yjs côté client, `pycrdt` côté serveur (format binaire compatible) |
-| Backend | Python 3.15, FastAPI, SQLAlchemy 2 (async) + asyncpg, Alembic |
-| Outillage Python | `uv` pour installer Python 3.15, l'environnement virtuel et les paquets (`uv.lock`) |
-| Base | PostgreSQL 19 (données, recherche plein texte, file de tâches, notifications) |
-| Fichiers | Stockage objet abstrait : disque local par défaut, S3 compatible en option |
-| Déploiement | `docker-compose.yml` à la racine, avec toutes les dépendances : `caddy`, `api`, `worker`, `postgres` |
+| Couche           | Choix                                                                                                |
+| ---------------- | ---------------------------------------------------------------------------------------------------- |
+| Frontend         | TypeScript 7, React 19, Vite, TipTap/ProseMirror                                                     |
+| Synchro          | CRDT Yjs côté client, `pycrdt` côté serveur (format binaire compatible)                              |
+| Backend          | Python 3.15, FastAPI, SQLAlchemy 2 (async) + asyncpg, Alembic                                        |
+| Outillage Python | `uv` pour installer Python 3.15, l'environnement virtuel et les paquets (`uv.lock`)                  |
+| Base             | PostgreSQL 19 (données, recherche plein texte, file de tâches, notifications)                        |
+| Fichiers         | Stockage objet abstrait : disque local par défaut, S3 compatible en option                           |
+| Déploiement      | `docker-compose.yml` à la racine, avec toutes les dépendances : `caddy`, `api`, `worker`, `postgres` |
 
-Les décisions structurantes sont détaillées dans des ADR : [0001 Yjs comme format de référence](adr/0001-yjs-format-de-reference.md), [0002 Monolithe modulaire](adr/0002-monolithe-modulaire.md), [0003 PostgreSQL sans Redis](adr/0003-postgresql-sans-redis.md).
+Les décisions structurantes sont détaillées dans des ADR : [0001 Yjs comme format de référence](adr/0001-yjs-format-de-reference.md), [0002 Monolithe modulaire](adr/0002-monolithe-modulaire.md), [0003 PostgreSQL sans Redis](adr/0003-postgresql-sans-redis.md), [0004 Licence BSD 3-Clause](adr/0004-licence-bsd-3-clause.md).
 
 ## 1. Principes directeurs
 
 1. **Local-first.** Le client fonctionne sans réseau. Le serveur sert de point de synchro, d'autorité sur les droits et de stockage de référence ; ce n'est pas lui qui affiche les pages.
-2. **Un seul format de vérité pour le contenu : le CRDT.** Le texte, les blocs et l'arborescence sont des documents Yjs. Tout le reste (texte indexé, liens, Markdown miroir) en est une *projection*, calculée côté serveur, et peut se reconstruire.
+2. **Un seul format de vérité pour le contenu : le CRDT.** Le texte, les blocs et l'arborescence sont des documents Yjs. Tout le reste (texte indexé, liens, Markdown miroir) en est une _projection_, calculée côté serveur, et peut se reconstruire.
 3. **Le monolithe modulaire avant les microservices.** Le serveur est un seul paquet Python découpé en modules aux frontières strictes, vérifiées par `import-linter`. Un module pourra devenir un service séparé s'il le faut, mais pas avant.
 4. **PostgreSQL d'abord.** Recherche, file de tâches, diffusion d'événements : tout passe par Postgres tant que ça suffit. Aucun Redis ni Elasticsearch au démarrage, donc moins de pièces à sauvegarder et à faire tourner.
 5. **Les blocs de base sont des extensions.** Paragraphe, titre, liste, code, image : chaque type de bloc est déclaré dans un registre, via l'API que les extensions tierces utiliseront plus tard. Cela garantit que l'API d'extension est réellement utilisable.
@@ -66,17 +66,17 @@ Trois processus tournent à partir de la même image Docker :
 
 ### 3.1 Documents Yjs
 
-| Document Yjs | Contenu | Granularité |
-| --- | --- | --- |
+| Document Yjs                | Contenu                                                                          | Granularité  |
+| --------------------------- | -------------------------------------------------------------------------------- | ------------ |
 | Document racine d'un espace | Arborescence des pages (ordre fractionnaire), titres, icônes, favoris, corbeille | 1 par espace |
-| Document de page | Blocs de la page (ProseMirror via `y-prosemirror`) et propriétés | 1 par page |
-| Document de base (phase 2) | Schéma, lignes et vues d'une base de données | 1 par base |
+| Document de page            | Blocs de la page (ProseMirror via `y-prosemirror`) et propriétés                 | 1 par page   |
+| Document de base (phase 2)  | Schéma, lignes et vues d'une base de données                                     | 1 par base   |
 
 Une page ne se charge que si on l'ouvre. On ne télécharge donc jamais l'espace entier, et le document racine reste petit.
 
 ### 3.2 Protocole
 
-- Le client ouvre **une seule connexion WebSocket** (`/sync`), sur laquelle il multiplexe plusieurs documents. Les messages sont ceux de `y-protocols` (étapes de synchro 1 et 2, mises à jour, *awareness* pour la présence), préfixés par l'identifiant du document.
+- Le client ouvre **une seule connexion WebSocket** (`/sync`), sur laquelle il multiplexe plusieurs documents. Les messages sont ceux de `y-protocols` (étapes de synchro 1 et 2, mises à jour, _awareness_ pour la présence), préfixés par l'identifiant du document.
 - Côté serveur, `pycrdt` applique et fusionne les mises à jour. Ce paquet est la liaison Python du moteur Rust `yrs`, qui reprend le format binaire de Yjs.
 - Avant d'accepter une mise à jour, le serveur contrôle les **droits** : lecture pour s'abonner à un document, écriture pour le modifier.
 - **Plusieurs instances** de `api` se coordonnent par `LISTEN/NOTIFY` sur le canal du document. Ce n'est pas nécessaire en V1, mais rien ne l'empêche.
@@ -102,12 +102,12 @@ doc_snapshots(doc_id, seq, state bytea, created_at, label)     -- état compact�
 
 Quand une page change, le serveur publie l'événement `doc.changed`. Le worker, qui l'écoute, recalcule les tables suivantes :
 
-| Projection | Table ou sortie | Sert à |
-| --- | --- | --- |
-| Texte brut + titre | `page_search` (`tsvector`, configuration `french` + `unaccent`, `pg_trgm`) | Recherche plein texte (phase 1, socle) |
-| Liens entre pages | `page_links(source, target, block_id)` | Liens bidirectionnels, liens entrants (phase 2), ménage assisté |
-| Markdown / CSV | Volume `mirror/` | Miroir en fichiers ouverts |
-| Vecteurs (phase 3) | `page_embeddings` (pgvector) | Assistant IA, recherche sémantique |
+| Projection         | Table ou sortie                                                            | Sert à                                                          |
+| ------------------ | -------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Texte brut + titre | `page_search` (`tsvector`, configuration `french` + `unaccent`, `pg_trgm`) | Recherche plein texte (phase 1, socle)                          |
+| Liens entre pages  | `page_links(source, target, block_id)`                                     | Liens bidirectionnels, liens entrants (phase 2), ménage assisté |
+| Markdown / CSV     | Volume `mirror/`                                                           | Miroir en fichiers ouverts                                      |
+| Vecteurs (phase 3) | `page_embeddings` (pgvector)                                               | Assistant IA, recherche sémantique                              |
 
 Aucune de ces tables ne fait autorité. Une commande `trameo reindex` les reconstruit toutes à partir des documents Yjs.
 
@@ -143,7 +143,7 @@ Les règles de dépendance sont vérifiées en CI :
 
 ### 4.2 Événements et tâches
 
-- **Le bus interne passe par une table *outbox*.** Un événement est écrit dans la même transaction que la donnée qui change, puis un `NOTIFY` réveille le worker. On ne perd ainsi aucun événement si le processus s'arrête.
+- **Le bus interne passe par une table _outbox_.** Un événement est écrit dans la même transaction que la donnée qui change, puis un `NOTIFY` réveille le worker. On ne perd ainsi aucun événement si le processus s'arrête.
 - **La file de tâches est `procrastinate`.** Elle repose sur `SELECT … FOR UPDATE SKIP LOCKED` et gère les tâches périodiques. Elle n'ajoute aucun service, car elle utilise la base Postgres.
 
 ### 4.3 Droits
@@ -182,14 +182,14 @@ erDiagram
 
 `uv` est le seul outil utilisé pour Python, sur le poste de développement, en CI et dans l'image Docker. On n'utilise ni `pip`, ni `venv`, ni `pyenv`, ni Poetry.
 
-| Besoin | Commande ou fichier |
-| --- | --- |
-| Version de Python | `server/.python-version` contient `3.15` ; `uv python install` l'installe |
-| Environnement virtuel | `server/.venv`, créé et mis à jour par `uv sync` (non versionné) |
-| Dépendances | Déclarées dans `server/pyproject.toml`, ajoutées avec `uv add <paquet>` et `uv add --dev <paquet>` |
-| Verrouillage | `server/uv.lock`, versionné ; la CI et l'image utilisent `uv sync --frozen` |
-| Lancer une commande | `uv run pytest`, `uv run alembic upgrade head`, `uv run trameo …` |
-| Image Docker | Le binaire `uv` est copié depuis l'image officielle `ghcr.io/astral-sh/uv`. `uv python install` installe ensuite Python 3.15 et `uv sync --frozen --no-dev` installe les dépendances, à chaque fois dans une étape de build mise en cache. L'image finale ne contient que Python, `.venv` et le code. |
+| Besoin                | Commande ou fichier                                                                                                                                                                                                                                                                                   |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Version de Python     | `server/.python-version` contient `3.15` ; `uv python install` l'installe                                                                                                                                                                                                                             |
+| Environnement virtuel | `server/.venv`, créé et mis à jour par `uv sync` (non versionné)                                                                                                                                                                                                                                      |
+| Dépendances           | Déclarées dans `server/pyproject.toml`, ajoutées avec `uv add <paquet>` et `uv add --dev <paquet>`                                                                                                                                                                                                    |
+| Verrouillage          | `server/uv.lock`, versionné ; la CI et l'image utilisent `uv sync --frozen`                                                                                                                                                                                                                           |
+| Lancer une commande   | `uv run pytest`, `uv run alembic upgrade head`, `uv run trameo …`                                                                                                                                                                                                                                     |
+| Image Docker          | Le binaire `uv` est copié depuis l'image officielle `ghcr.io/astral-sh/uv`. `uv python install` installe ensuite Python 3.15 et `uv sync --frozen --no-dev` installe les dépendances, à chaque fois dans une étape de build mise en cache. L'image finale ne contient que Python, `.venv` et le code. |
 
 Test du 28/11/2026 sur le serveur de dev, avec **uv 0.13.10 et Python 3.15.2** : les paquets principaux s'installent tous sous forme de wheels précompilées et s'importent correctement. Il s'agit de FastAPI 0.165, Pydantic 2.14, SQLAlchemy 2.1, asyncpg 0.32, pycrdt 0.14, procrastinate 3.12, psycopg 3.3, argon2-cffi et Uvicorn.
 
@@ -199,20 +199,20 @@ Test du 28/11/2026 sur le serveur de dev, avec **uv 0.13.10 et Python 3.15.2** :
 
 ### 5.1 Pile
 
-| Besoin | Choix | Pourquoi |
-| --- | --- | --- |
-| Langage | TypeScript 7 (compilateur natif `tsgo`) pour la vérification des types | Vérification très rapide sur un monorepo |
-| Build | Vite (transpilation par esbuild ou Rolldown) | Indépendant du vérificateur de types |
-| UI | React 19 | Écosystème TipTap, Radix, Tauri |
-| Éditeur | TipTap 3 (ProseMirror) + `y-prosemirror` | Éditeur par blocs éprouvé, nœuds personnalisés, collaboration native |
-| Composants | Radix UI (primitives accessibles) + composants maison | Accessibilité sans imposer de style |
-| Style | Tailwind CSS 4 + jetons de design en variables CSS | Thèmes clair et sombre, cohérence |
-| Icônes | Lucide | Trait fin et neutre, comme Notion et AFFiNE |
-| Routage | TanStack Router | Typage des routes et des paramètres |
-| Données serveur | TanStack Query sur le client généré | Cache, invalidation, rejeu hors ligne |
-| État local de l'UI | Zustand | Simple et peu intrusif |
-| Tests | Vitest, Testing Library, Playwright | Tests unitaires et de bout en bout |
-| Clients natifs (phase 2) | Tauri 2, qui réutilise `apps/web` | Windows, Android puis iOS à partir d'une seule base de code |
+| Besoin                   | Choix                                                            | Pourquoi                                                             |
+| ------------------------ | ---------------------------------------------------------------- | -------------------------------------------------------------------- |
+| Langage                  | TypeScript 7 (`tsc` natif, 7.0.2) pour la vérification des types | Vérification très rapide sur un monorepo                             |
+| Build                    | Vite (transpilation par esbuild ou Rolldown)                     | Indépendant du vérificateur de types                                 |
+| UI                       | React 19                                                         | Écosystème TipTap, Radix, Tauri                                      |
+| Éditeur                  | TipTap 3 (ProseMirror) + `y-prosemirror`                         | Éditeur par blocs éprouvé, nœuds personnalisés, collaboration native |
+| Composants               | Radix UI (primitives accessibles) + composants maison            | Accessibilité sans imposer de style                                  |
+| Style                    | Tailwind CSS 4 + jetons de design en variables CSS               | Thèmes clair et sombre, cohérence                                    |
+| Icônes                   | Lucide                                                           | Trait fin et neutre, comme Notion et AFFiNE                          |
+| Routage                  | TanStack Router                                                  | Typage des routes et des paramètres                                  |
+| Données serveur          | TanStack Query sur le client généré                              | Cache, invalidation, rejeu hors ligne                                |
+| État local de l'UI       | Zustand                                                          | Simple et peu intrusif                                               |
+| Tests                    | Vitest, Testing Library, Playwright                              | Tests unitaires et de bout en bout                                   |
+| Clients natifs (phase 2) | Tauri 2, qui réutilise `apps/web`                                | Windows, Android puis iOS à partir d'une seule base de code          |
 
 ### 5.2 Registre de blocs (extensions)
 
@@ -220,13 +220,13 @@ Chaque type de bloc est un paquet qui exporte une définition :
 
 ```ts
 export interface BlockDefinition {
-  type: string;                          // "paragraph", "callout", "ha-sensor"…
-  version: number;                       // migrations du schéma du bloc
-  schema: NodeSpec;                      // nœud ProseMirror
-  view?: NodeViewFactory;                // rendu React
-  slash?: SlashItem[];                   // entrées du menu « / »
+  type: string; // "paragraph", "callout", "ha-sensor"…
+  version: number; // migrations du schéma du bloc
+  schema: NodeSpec; // nœud ProseMirror
+  view?: NodeViewFactory; // rendu React
+  slash?: SlashItem[]; // entrées du menu « / »
   markdown: { toMarkdown; fromMarkdown }; // nécessaires pour le miroir et l'import/export
-  plainText?: (node) => string;          // projection pour la recherche
+  plainText?: (node) => string; // projection pour la recherche
 }
 ```
 
@@ -308,17 +308,17 @@ Outils :
 
 Le fichier `docker-compose.yml` à la racine décrit tout ce qu'il faut pour faire tourner Trameo, dépendances comprises. Il n'y a rien à installer à côté, à part Docker.
 
-| Service | Image | Rôle | Volumes |
-| --- | --- | --- | --- |
-| `postgres` | `postgres:19` | Base de données, recherche, file de tâches | `pgdata` |
-| `api` | `trameo-server` (construite depuis `server/Dockerfile`) | API REST et synchro WebSocket ; lance les migrations au démarrage | `files` |
-| `worker` | `trameo-server` (même image, autre commande) | Projections, imports et exports, sauvegardes | `files`, `mirror`, `backups` |
-| `caddy` | `trameo-web` (construite depuis `deploy/web.Dockerfile`, sur la base `caddy:2`) | Frontend statique, TLS, proxy vers `api` | `caddy_data` |
+| Service    | Image                                                                           | Rôle                                                              | Volumes                      |
+| ---------- | ------------------------------------------------------------------------------- | ----------------------------------------------------------------- | ---------------------------- |
+| `postgres` | `postgres:19`                                                                   | Base de données, recherche, file de tâches                        | `pgdata`                     |
+| `api`      | `trameo-server` (construite depuis `server/Dockerfile`)                         | API REST et synchro WebSocket ; lance les migrations au démarrage | `files`                      |
+| `worker`   | `trameo-server` (même image, autre commande)                                    | Projections, imports et exports, sauvegardes                      | `files`, `mirror`, `backups` |
+| `caddy`    | `trameo-web` (construite depuis `deploy/web.Dockerfile`, sur la base `caddy:2`) | Frontend statique, TLS, proxy vers `api`                          | `caddy_data`                 |
 
 - **Ordre de démarrage** : `api` et `worker` attendent que `postgres` soit prêt (`depends_on` avec `condition: service_healthy`, et `pg_isready` comme test de santé). `caddy` attend que `api` réponde sur `/readyz`.
 - **Réseau** : seul `caddy` publie des ports (80 et 443). `postgres` reste sur le réseau interne.
 - **Volumes nommés** : les données survivent aux mises à jour. Le volume `mirror` peut être remplacé par un dossier de l'hôte pour lire les fichiers Markdown sans passer par l'application.
-- **Redis et autres services** : la V1 n'en a pas besoin, car PostgreSQL fait office de file de tâches et de canal d'événements (section 4.2). Si un service s'ajoute plus tard (Redis pour du cache ou pour diffuser la synchro entre plusieurs instances, un moteur d'OCR, un serveur Ollama), il sera déclaré dans ce même fichier. Les services facultatifs seront rangés dans des *profils* Compose, par exemple `docker compose --profile ai up`.
+- **Redis et autres services** : la V1 n'en a pas besoin, car PostgreSQL fait office de file de tâches et de canal d'événements (section 4.2). Si un service s'ajoute plus tard (Redis pour du cache ou pour diffuser la synchro entre plusieurs instances, un moteur d'OCR, un serveur Ollama), il sera déclaré dans ce même fichier. Les services facultatifs seront rangés dans des _profils_ Compose, par exemple `docker compose --profile ai up`.
 - **Développement** : `docker compose -f docker-compose.yml -f docker-compose.dev.yml up` monte le code source et active le rechargement à chaud. On peut aussi ne lancer que `postgres` en conteneur, puis le serveur avec `uv run` et le frontend avec `pnpm dev`.
 
 ### 7.2 Configuration et maintenance
@@ -330,30 +330,30 @@ Le fichier `docker-compose.yml` à la racine décrit tout ce qu'il faut pour fai
 
 ## 8. Ce que la V1 contient et ce qu'elle prépare
 
-| Fonction de la phase 1 | Où dans l'architecture |
-| --- | --- |
-| Éditeur par blocs, glisser-déposer, « / » | `packages/editor`, `blocks-core` |
-| Pages imbriquées, corbeille | Document racine Yjs + `documents/` |
-| Hors ligne et synchro | `packages/sync`, `sync/`, IndexedDB |
-| Serveur Docker, comptes, sauvegarde | `deploy/`, `identity/`, `backup/` |
-| Plusieurs espaces par utilisateur | `workspaces/`, `access/` |
-| Import et export Markdown | `transfer/` + `markdown` de chaque bloc |
+| Fonction de la phase 1                    | Où dans l'architecture                  |
+| ----------------------------------------- | --------------------------------------- |
+| Éditeur par blocs, glisser-déposer, « / » | `packages/editor`, `blocks-core`        |
+| Pages imbriquées, corbeille               | Document racine Yjs + `documents/`      |
+| Hors ligne et synchro                     | `packages/sync`, `sync/`, IndexedDB     |
+| Serveur Docker, comptes, sauvegarde       | `deploy/`, `identity/`, `backup/`       |
+| Plusieurs espaces par utilisateur         | `workspaces/`, `access/`                |
+| Import et export Markdown                 | `transfer/` + `markdown` de chaque bloc |
 
-| Préparé dès la V1 | Comment |
-| --- | --- |
-| Collaboration en temps réel (phase 2) | Yjs et *awareness* déjà présents, il ne reste que l'interface des curseurs |
-| Historique et voyage dans le temps | Mises à jour en ajout seul + instantanés |
-| Liens entrants, graphe | Projection `page_links` |
-| Groupes, droits par page | ACL générique avec héritage |
-| Miroir en fichiers ouverts | Projection Markdown du worker |
-| Blocs enfichables, extensions | Registre de blocs utilisé par les blocs de base eux-mêmes |
-| IA (phase 3) | Projection texte, pgvector, propositions de l'IA appliquées comme des mises à jour Yjs annulables |
-| Clients natifs | Tauri autour de `apps/web` |
+| Préparé dès la V1                     | Comment                                                                                           |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Collaboration en temps réel (phase 2) | Yjs et _awareness_ déjà présents, il ne reste que l'interface des curseurs                        |
+| Historique et voyage dans le temps    | Mises à jour en ajout seul + instantanés                                                          |
+| Liens entrants, graphe                | Projection `page_links`                                                                           |
+| Groupes, droits par page              | ACL générique avec héritage                                                                       |
+| Miroir en fichiers ouverts            | Projection Markdown du worker                                                                     |
+| Blocs enfichables, extensions         | Registre de blocs utilisé par les blocs de base eux-mêmes                                         |
+| IA (phase 3)                          | Projection texte, pgvector, propositions de l'IA appliquées comme des mises à jour Yjs annulables |
+| Clients natifs                        | Tauri autour de `apps/web`                                                                        |
 
 ## 9. Risques et points ouverts
 
 - **Python 3.15.** Les dépendances testées fonctionnent sous la 3.15.2 (section 4.5). Il reste à contrôler les paquets qui s'ajouteront plus tard.
-- **TypeScript 7.** Le compilateur natif ne s'utilise que pour vérifier les types. Il faut contrôler la compatibilité des outils qui dépendent de l'API du compilateur TypeScript (plugins d'éditeur, générateurs de types), et les isoler au besoin.
+- **TypeScript 7.** Le compilateur natif ne s'utilise que pour vérifier les types. Il n'expose plus l'API JavaScript du compilateur (`ts.factory`…), ce qui casse les outils qui en dépendent. C'est le cas d'`openapi-typescript` : le hook `.pnpmfile.cjs` lui fournit TypeScript 5.9 en dépendance directe, tandis que le projet reste vérifié avec TypeScript 7. Tout nouvel outil de ce type s'ajoute à la liste `NEEDS_TS5` de ce fichier.
 - **Taille des documents Yjs.** Le compactage et les instantanés sont à mesurer sur des pages de plus de 10 000 blocs avant la phase 2.
 - **Bases de données (phase 2).** Faut-il un document Yjs par base, ou un document par ligne pour les grandes bases ? On tranchera dans un ADR quand la phase 2 commencera.
 - **Synchro sans serveur sur le réseau local.** Elle reste compatible avec ce modèle (échange direct de mises à jour Yjs), mais ce n'est pas prévu avant la phase 3.

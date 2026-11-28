@@ -1,0 +1,131 @@
+[project]
+name = "trameo"
+version = "0.1.0"
+description = "Serveur de Trameo : API, synchro Yjs et tâches de fond"
+readme = "README.md"
+license = "BSD-3-Clause"
+authors = [{ name = "Yann Gauteron" }]
+requires-python = ">=3.15"
+dependencies = [
+    "alembic>=1.20.1",
+    "asyncpg>=0.32.0",
+    "fastapi>=0.165.0",
+    "procrastinate>=3.12.0",
+    "psycopg[binary]>=3.3.9",
+    "pycrdt>=0.14.13",
+    "pydantic-settings>=2.16.3",
+    "sqlalchemy[asyncio]>=2.1.9",
+    "uvicorn[standard]>=0.55.0",
+]
+
+[project.scripts]
+trameo = "trameo.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.13.10,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "import-linter>=2.17",
+    "mypy>=2.4.1",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "ruff>=0.17.6",
+    "testcontainers[postgres]>=4.15.0",
+]
+
+# --- Outils -----------------------------------------------------------------
+
+[tool.ruff]
+line-length = 100
+target-version = "py315"
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "RUF", "ASYNC", "S", "PT"]
+ignore = ["RUF001", "RUF002", "RUF003"] # accents français dans les chaînes et commentaires
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+"src/trameo/db/migrations/**" = ["E501"]
+
+[tool.mypy]
+python_version = "3.15"
+strict = true
+packages = ["trameo"]
+mypy_path = "src"
+
+[[tool.mypy.overrides]]
+module = ["procrastinate.*", "testcontainers.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+markers = ["db: test qui démarre un PostgreSQL 19 dans un conteneur"]
+
+# Frontières entre modules (ADR 0002)
+[tool.importlinter]
+root_package = "trameo"
+
+[[tool.importlinter.contracts]]
+name = "core et db ne dépendent d'aucun module métier"
+type = "forbidden"
+source_modules = ["trameo.core", "trameo.db"]
+forbidden_modules = [
+    "trameo.api",
+    "trameo.identity",
+    "trameo.workspaces",
+    "trameo.access",
+    "trameo.documents",
+    "trameo.sync",
+    "trameo.search",
+    "trameo.links",
+    "trameo.files",
+    "trameo.transfer",
+    "trameo.mirror",
+    "trameo.backup",
+    "trameo.plugins",
+    "trameo.jobs",
+]
+
+[[tool.importlinter.contracts]]
+name = "les modules métier sont indépendants entre eux et de l'API"
+type = "independence"
+modules = [
+    "trameo.identity",
+    "trameo.workspaces",
+    "trameo.access",
+    "trameo.documents",
+    "trameo.sync",
+    "trameo.search",
+    "trameo.links",
+    "trameo.files",
+    "trameo.transfer",
+    "trameo.mirror",
+    "trameo.backup",
+    "trameo.plugins",
+]
+
+[[tool.importlinter.contracts]]
+name = "les modules métier n'importent pas la couche API"
+type = "forbidden"
+source_modules = [
+    "trameo.identity",
+    "trameo.workspaces",
+    "trameo.access",
+    "trameo.documents",
+    "trameo.sync",
+    "trameo.search",
+    "trameo.links",
+    "trameo.files",
+    "trameo.transfer",
+    "trameo.mirror",
+    "trameo.backup",
+    "trameo.plugins",
+    "trameo.jobs",
+]
+forbidden_modules = ["trameo.api"]

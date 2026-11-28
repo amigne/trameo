@@ -1,0 +1,34 @@
+# Dépendances et environnements
+node_modules/
+.venv/
+.pnpm-store/
+
+# Builds
+dist/
+build/
+*.tsbuildinfo
+storybook-static/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Configuration locale
+.env
+.env.*
+!.env.example
+
+# Données locales de dev
+/data/
+
+# Éditeurs et système
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+*.log

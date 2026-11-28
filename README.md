@@ -1,0 +1,45 @@
+# Trameo
+
+Application de notes et de connaissances **local-first** et auto-hébergée, sous [licence BSD 3-Clause](LICENSE). Elle s'inspire de Notion, AFFiNE, Obsidian et Confluence.
+
+- Architecture : [docs/architecture.md](docs/architecture.md)
+- Décisions : [docs/adr/](docs/adr/)
+
+## Déployer
+
+Il suffit de Docker. Le fichier `docker-compose.yml` contient toutes les dépendances (PostgreSQL 19, Caddy).
+
+```bash
+cp .env.example .env    # changer au moins POSTGRES_PASSWORD
+docker compose up -d --build
+```
+
+L'application répond sur `http://<hôte>/`. Pour activer le TLS automatique, il suffit de mettre un nom de domaine dans `TRAMEO_SITE_ADDRESS`.
+
+## Développer
+
+Prérequis : [uv](https://docs.astral.sh/uv/) (installe Python 3.15 et gère `.venv`), Node 22+, pnpm et Docker.
+
+```bash
+cp .env.example .env
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres
+(cd server && uv sync && uv run trameo serve --reload --migrate)   # API sur :8000
+pnpm install && pnpm dev                                         # interface sur :5173
+```
+
+| Partie              | Vérifications                                                                   |
+| ------------------- | ------------------------------------------------------------------------------- |
+| Serveur (`server/`) | `uv run ruff check .` · `uv run mypy` · `uv run lint-imports` · `uv run pytest` |
+| Frontend            | `pnpm lint` · `pnpm typecheck` · `pnpm test` · `pnpm build`                     |
+| Client d'API        | `pnpm api:generate` après toute modification de l'API                           |
+
+## Structure
+
+```
+apps/web/             interface React (Vite, TypeScript 7)
+packages/ui/          jetons de design et composants
+packages/api-client/  client typé généré depuis l'OpenAPI du serveur
+server/               paquet Python trameo (FastAPI, géré par uv)
+deploy/               Caddyfile et image du frontend
+docs/                 architecture et ADR
+```

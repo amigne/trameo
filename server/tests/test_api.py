@@ -1,0 +1,53 @@
+import httpx
+import pytest
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import create_async_engine
+
+pytestmark = pytest.mark.db
+
+
+async def test_healthz(client: httpx.AsyncClient) -> None:
+    response = await client.get("/healthz")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+
+
+async def test_readyz_quand_la_base_repond(client: httpx.AsyncClient) -> None:
+    response = await client.get("/readyz")
+    assert response.status_code == 200
+
+
+async def test_instance_a_un_identifiant_stable(client: httpx.AsyncClient) -> None:
+    first = (await client.get("/api/v1/instance")).json()
+    second = (await client.get("/api/v1/instance")).json()
+    assert first["name"] == "Trameo"
+    assert first["instance_id"] == second["instance_id"]
+
+
+async def test_openapi_est_servie_sous_api_v1(client: httpx.AsyncClient) -> None:
+    spec = (await client.get("/api/v1/openapi.json")).json()
+    assert "/api/v1/instance" in spec["paths"]
+
+
+async def test_migrations_idempotentes_et_extensions(migrated: str) -> None:
+    from trameo.db.migrate import upgrade_head
+    from trameo.jobs.app import ensure_schema
+
+    # Une deuxième exécution ne doit rien casser.
+    upgrade_head(migrated)
+    await ensure_schema()
+    engine = create_async_engine(migrated)
+    async with engine.connect() as conn:
+        version = (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one()
+        extensions = set(
+            (await conn.execute(text("SELECT extname FROM pg_extension"))).scalars().all()
+        )
+        jobs_table = (
+            await conn.execute(text("SELECT to_regclass('procrastinate_jobs') IS NOT NULL"))
+        ).scalar_one()
+        server = (await conn.execute(text("SHOW server_version"))).scalar_one()
+    await engine.dispose()
+    assert version == "0001"
+    assert {"unaccent", "pg_trgm"} <= extensions
+    assert jobs_table
+    assert server.startswith("19")

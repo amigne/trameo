@@ -17,7 +17,7 @@ Les règles suivantes sont vérifiées en CI par `import-linter` :
 - un module ne lit jamais les tables d'un autre module : il passe par le service de ce module ou par un événement ;
 - `core` et `db` ne dépendent d'aucun module métier.
 
-Les modules communiquent de façon asynchrone par une table *outbox* dans PostgreSQL, que le worker consomme.
+Les modules communiquent de façon asynchrone par une table _outbox_ dans PostgreSQL, que le worker consomme.
 
 ## Conséquences
 

@@ -1,0 +1,123 @@
+/*
+ * Jetons de design de Trameo.
+ * Gris neutres, une seule couleur d'accent, thèmes clair et sombre.
+ * Le thème suit le système, sauf si <html data-theme="light|dark"> le force.
+ */
+
+@import "tailwindcss";
+@source "./";
+
+:root {
+  --tr-bg: #ffffff;
+  --tr-bg-subtle: #f7f7f5;
+  --tr-bg-hover: #efefed;
+  --tr-bg-active: #e7e7e4;
+  --tr-border: #e6e6e3;
+  --tr-border-strong: #d4d4d0;
+  --tr-text: #1f1f1e;
+  --tr-text-muted: #6b6b67;
+  --tr-text-faint: #9b9b96;
+  --tr-accent: #3b5bdb;
+  --tr-accent-hover: #3451c6;
+  --tr-accent-subtle: #edf1fd;
+  --tr-accent-text: #ffffff;
+  --tr-success: #2f9e44;
+  --tr-warning: #e8590c;
+  --tr-danger: #e03131;
+  --tr-shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 4px 16px rgb(0 0 0 / 0.06);
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --tr-bg: #191919;
+    --tr-bg-subtle: #202020;
+    --tr-bg-hover: #2a2a2a;
+    --tr-bg-active: #333333;
+    --tr-border: #2e2e2e;
+    --tr-border-strong: #3d3d3d;
+    --tr-text: #ebebea;
+    --tr-text-muted: #a3a3a0;
+    --tr-text-faint: #73736f;
+    --tr-accent: #7b93f5;
+    --tr-accent-hover: #91a6f7;
+    --tr-accent-subtle: #232a45;
+    --tr-accent-text: #111111;
+    --tr-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 4px 16px rgb(0 0 0 / 0.35);
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --tr-bg: #191919;
+  --tr-bg-subtle: #202020;
+  --tr-bg-hover: #2a2a2a;
+  --tr-bg-active: #333333;
+  --tr-border: #2e2e2e;
+  --tr-border-strong: #3d3d3d;
+  --tr-text: #ebebea;
+  --tr-text-muted: #a3a3a0;
+  --tr-text-faint: #73736f;
+  --tr-accent: #7b93f5;
+  --tr-accent-hover: #91a6f7;
+  --tr-accent-subtle: #232a45;
+  --tr-accent-text: #111111;
+  --tr-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 4px 16px rgb(0 0 0 / 0.35);
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--tr-bg);
+  --color-bg-subtle: var(--tr-bg-subtle);
+  --color-bg-hover: var(--tr-bg-hover);
+  --color-bg-active: var(--tr-bg-active);
+  --color-border: var(--tr-border);
+  --color-border-strong: var(--tr-border-strong);
+  --color-fg: var(--tr-text);
+  --color-fg-muted: var(--tr-text-muted);
+  --color-fg-faint: var(--tr-text-faint);
+  --color-accent: var(--tr-accent);
+  --color-accent-hover: var(--tr-accent-hover);
+  --color-accent-subtle: var(--tr-accent-subtle);
+  --color-accent-fg: var(--tr-accent-text);
+  --color-success: var(--tr-success);
+  --color-warning: var(--tr-warning);
+  --color-danger: var(--tr-danger);
+  --shadow-pop: var(--tr-shadow);
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    background: var(--tr-bg);
+    color: var(--tr-text);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    font-feature-settings: "cv11", "ss01";
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--tr-accent);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      /* biome-ignore lint/complexity/noImportantStyles: la préférence d'accessibilité doit l'emporter */
+      transition-duration: 0ms !important;
+      /* biome-ignore lint/complexity/noImportantStyles: idem */
+      animation-duration: 0ms !important;
+    }
+  }
+}

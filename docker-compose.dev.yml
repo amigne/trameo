@@ -1,0 +1,21 @@
+# Surcharges pour le développement : la base et l'API deviennent joignables depuis l'hôte.
+#
+# Seulement la base en conteneur, le reste en local (rechargement à chaud) :
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres
+#   cd server && uv run trameo serve --reload --migrate   # API sur :8000
+#   pnpm dev                                             # frontend sur :5173
+#
+# Toute la pile en conteneurs :
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+
+services:
+  postgres:
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+
+  api:
+    environment:
+      TRAMEO_ENV: dev
+      TRAMEO_LOG_LEVEL: DEBUG
+    ports:
+      - "127.0.0.1:${TRAMEO_API_PORT:-8000}:8000"

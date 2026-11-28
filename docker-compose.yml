@@ -1,0 +1,82 @@
+# Déploiement complet de Trameo, dépendances comprises.
+#   cp .env.example .env   # puis changer au moins POSTGRES_PASSWORD
+#   docker compose up -d
+# Voir docs/architecture.md, section 7.
+
+name: trameo
+
+x-server-env: &server-env
+  TRAMEO_ENV: ${TRAMEO_ENV:-prod}
+  TRAMEO_LOG_LEVEL: ${TRAMEO_LOG_LEVEL:-INFO}
+  TRAMEO_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-trameo}:${POSTGRES_PASSWORD:?définir POSTGRES_PASSWORD dans .env}@postgres:5432/${POSTGRES_DB:-trameo}
+
+services:
+  postgres:
+    image: postgres:19
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-trameo}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?définir POSTGRES_PASSWORD dans .env}
+      POSTGRES_DB: ${POSTGRES_DB:-trameo}
+    volumes:
+      # Depuis PostgreSQL 18, l'image range les données dans /var/lib/postgresql/<version>/
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api:
+    image: trameo-server:${TRAMEO_VERSION:-latest}
+    build: ./server
+    restart: unless-stopped
+    command: ["trameo", "serve", "--migrate"]
+    environment: *server-env
+    volumes:
+      - files:/data/files
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  worker:
+    image: trameo-server:${TRAMEO_VERSION:-latest}
+    restart: unless-stopped
+    command: ["trameo", "worker"]
+    environment: *server-env
+    healthcheck:
+      disable: true
+    volumes:
+      - files:/data/files
+      - mirror:/data/mirror
+      - backups:/data/backups
+    depends_on:
+      # L'api applique les migrations au démarrage ; le worker attend qu'elle soit prête.
+      api:
+        condition: service_healthy
+
+  caddy:
+    image: trameo-web:${TRAMEO_VERSION:-latest}
+    build:
+      context: .
+      dockerfile: deploy/web.Dockerfile
+    restart: unless-stopped
+    environment:
+      TRAMEO_SITE_ADDRESS: ${TRAMEO_SITE_ADDRESS:-:80}
+    ports:
+      - "${TRAMEO_HTTP_PORT:-80}:80"
+      - "${TRAMEO_HTTPS_PORT:-443}:443"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  files:
+  mirror:
+  backups:
+  caddy_data:
+  caddy_config:

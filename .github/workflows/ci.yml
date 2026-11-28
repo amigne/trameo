@@ -1,0 +1,91 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  server:
+    name: Serveur (Python 3.15, uv)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+        with:
+          version: "0.13.10"
+          enable-cache: true
+      - name: Python et dépendances
+        run: uv sync --frozen
+      - name: Ruff
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+      - name: mypy
+        run: uv run mypy
+      - name: Frontières entre modules
+        run: uv run lint-imports
+      - name: Tests (PostgreSQL 19 via testcontainers)
+        run: uv run pytest
+
+  web:
+    name: Frontend (TypeScript 7)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: astral-sh/setup-uv@v10
+        with:
+          version: "0.13.10"
+          enable-cache: true
+      - run: pnpm install --frozen-lockfile
+      - name: Client d'API à jour avec le serveur
+        run: |
+          (cd server && uv sync --frozen)
+          pnpm api:generate
+          git diff --exit-code -- packages/api-client
+      - name: Lint et formatage (Biome)
+        run: pnpm lint
+      - name: Types (tsc 7)
+        run: pnpm typecheck
+      - name: Tests
+        run: pnpm test
+      - name: Build
+        run: pnpm build
+
+  images:
+    name: Images Docker
+    runs-on: ubuntu-latest
+    needs: [server, web]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - name: Démarrer la pile complète
+        env:
+          POSTGRES_PASSWORD: ci
+          TRAMEO_HTTP_PORT: "8080"
+          TRAMEO_HTTPS_PORT: "8443"
+        run: docker compose up -d --build --wait
+      - name: Vérifier l'application et l'API derrière Caddy
+        run: |
+          curl -fsS http://localhost:8080/ | grep -q '<div id="root">'
+          curl -fsS http://localhost:8080/api/v1/instance | grep -q '"name":"Trameo"'
+      - name: Journaux en cas d'échec
+        if: failure()
+        env:
+          POSTGRES_PASSWORD: ci
+        run: docker compose logs

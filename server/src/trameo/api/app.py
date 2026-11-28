@@ -1,0 +1,34 @@
+"""Création de l'application FastAPI."""
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+
+from trameo import __version__
+from trameo.api import health
+from trameo.api.v1 import router as v1_router
+from trameo.core.config import Settings, get_settings
+from trameo.db.engine import lifespan_engine
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or get_settings()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        async with lifespan_engine(str(settings.database_url)) as engine:
+            app.state.engine = engine
+            yield
+
+    app = FastAPI(
+        title="Trameo",
+        version=__version__,
+        lifespan=lifespan,
+        openapi_url="/api/v1/openapi.json",
+        docs_url="/api/docs" if settings.env != "prod" else None,
+        redoc_url=None,
+    )
+    app.include_router(health.router)
+    app.include_router(v1_router, prefix="/api/v1")
+    return app

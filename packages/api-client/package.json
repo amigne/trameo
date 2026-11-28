@@ -1,0 +1,21 @@
+{
+  "name": "@trameo/api-client",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "BSD-3-Clause",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "generate": "cd ../../server && uv run trameo openapi > ../packages/api-client/openapi.json && cd ../packages/api-client && openapi-typescript openapi.json -o src/schema.ts",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "openapi-fetch": "0.17.0"
+  },
+  "devDependencies": {
+    "openapi-typescript": "7.13.0",
+    "vitest": "5.1.2"
+  }
+}

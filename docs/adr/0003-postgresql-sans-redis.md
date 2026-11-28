@@ -11,14 +11,14 @@ Le serveur a besoin de stocker des données relationnelles, d'une recherche plei
 
 En V1, **PostgreSQL 19** couvre tous ces besoins :
 
-| Besoin | Moyen dans PostgreSQL |
-| --- | --- |
-| Données | Tables relationnelles, migrations Alembic |
-| Recherche plein texte | `tsvector` (configuration `french` + `unaccent`), `pg_trgm` |
-| File de tâches, tâches planifiées | `procrastinate` (`SELECT … FOR UPDATE SKIP LOCKED`) |
-| Événements entre modules | Table *outbox* et `LISTEN/NOTIFY` |
-| Diffusion de la synchro entre instances | `LISTEN/NOTIFY` par document |
-| Recherche sémantique (phase 3) | `pgvector` |
+| Besoin                                  | Moyen dans PostgreSQL                                       |
+| --------------------------------------- | ----------------------------------------------------------- |
+| Données                                 | Tables relationnelles, migrations Alembic                   |
+| Recherche plein texte                   | `tsvector` (configuration `french` + `unaccent`), `pg_trgm` |
+| File de tâches, tâches planifiées       | `procrastinate` (`SELECT … FOR UPDATE SKIP LOCKED`)         |
+| Événements entre modules                | Table _outbox_ et `LISTEN/NOTIFY`                           |
+| Diffusion de la synchro entre instances | `LISTEN/NOTIFY` par document                                |
+| Recherche sémantique (phase 3)          | `pgvector`                                                  |
 
 Le fichier `docker-compose.yml` contient toutes les dépendances. Si un service supplémentaire s'impose plus tard, il y sera ajouté, au besoin dans un profil Compose facultatif.
 
