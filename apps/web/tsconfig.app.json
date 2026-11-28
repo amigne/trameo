@@ -6,5 +6,18 @@
     "types": ["vite/client"]
   },
   "include": ["src"],
-  "references": [{ "path": "../../packages/ui" }, { "path": "../../packages/api-client" }]
+  "references": [
+    {
+      "path": "../../packages/ui"
+    },
+    {
+      "path": "../../packages/api-client"
+    },
+    {
+      "path": "../../packages/sync"
+    },
+    {
+      "path": "../../packages/editor"
+    }
+  ]
 }

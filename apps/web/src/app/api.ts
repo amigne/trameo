@@ -13,20 +13,3 @@ export function useInstance() {
     },
   });
 }
-
-export type ConnectionState = "online" | "offline" | "checking";
-
-/** État de la connexion au serveur, d'après `/readyz`. */
-export function useServerStatus(): ConnectionState {
-  const query = useQuery({
-    queryKey: ["readyz"],
-    queryFn: async () => {
-      const { response } = await api.GET("/readyz");
-      return response.ok;
-    },
-    refetchInterval: 15_000,
-    retry: false,
-  });
-  if (query.isPending) return "checking";
-  return query.data ? "online" : "offline";
-}

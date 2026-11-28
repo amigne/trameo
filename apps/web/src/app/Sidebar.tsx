@@ -14,12 +14,14 @@ import {
   Trash2,
 } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
+import { DEMO_PAGES, navigateToPage } from "./navigation.ts";
 import type { Theme } from "./theme.ts";
 
 interface SidebarProps {
   onCollapse: () => void;
   theme: Theme;
   onCycleTheme: () => void;
+  currentPageId: string;
 }
 
 const themeIcon: Record<Theme, ComponentType<{ className?: string }>> = {
@@ -34,7 +36,7 @@ const themeLabel: Record<Theme, string> = {
   dark: "Thème : sombre",
 };
 
-export function Sidebar({ onCollapse, theme, onCycleTheme }: SidebarProps) {
+export function Sidebar({ onCollapse, theme, onCycleTheme, currentPageId }: SidebarProps) {
   const ThemeIcon = themeIcon[theme];
   return (
     <nav
@@ -67,7 +69,7 @@ export function Sidebar({ onCollapse, theme, onCycleTheme }: SidebarProps) {
         <NavItem icon={Search} trailing={<Kbd>Ctrl K</Kbd>}>
           Rechercher
         </NavItem>
-        <NavItem icon={House} active>
+        <NavItem icon={House} onClick={() => navigateToPage("bienvenue")}>
           Accueil
         </NavItem>
       </div>
@@ -84,9 +86,16 @@ export function Sidebar({ onCollapse, theme, onCycleTheme }: SidebarProps) {
           </Button>
         }
       >
-        <NavItem icon={FileText} muted>
-          Les pages arrivent avec l'éditeur
-        </NavItem>
+        {DEMO_PAGES.map((page) => (
+          <NavItem
+            key={page.id}
+            icon={FileText}
+            active={page.id === currentPageId}
+            onClick={() => navigateToPage(page.id)}
+          >
+            {page.title}
+          </NavItem>
+        ))}
       </Section>
 
       <div className="mt-auto flex flex-col gap-px border-t border-border p-2">

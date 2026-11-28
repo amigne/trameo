@@ -1,0 +1,295 @@
+/**
+ * Client de synchro : une seule connexion WebSocket pour tous les documents ouverts.
+ *
+ * - Chaque document est un `Y.Doc`, modifiable même hors ligne.
+ * - À chaque (re)connexion, on renvoie l'étape 1 de y-protocols pour chaque document :
+ *   le serveur répond avec ce qui nous manque, puis demande ce qui lui manque.
+ * - La persistance locale (IndexedDB dans le navigateur) est fournie par l'appelant.
+ */
+import * as decoding from "lib0/decoding";
+import * as encoding from "lib0/encoding";
+import * as awarenessProtocol from "y-protocols/awareness";
+import * as syncProtocol from "y-protocols/sync";
+import * as Y from "yjs";
+import {
+  DOC_ID_PATTERN,
+  MESSAGE_AWARENESS,
+  MESSAGE_SYNC,
+  readFrame,
+  startFrame,
+} from "./frames.ts";
+
+export type ConnectionStatus = "connecting" | "online" | "offline";
+
+export interface LocalPersistence {
+  /** Résolue quand le contenu local est chargé dans le document. */
+  readonly whenSynced: Promise<unknown>;
+  destroy(): unknown;
+}
+
+export interface SyncClientOptions {
+  /** URL WebSocket, par ex. `wss://notes.exemple.fr/sync`. */
+  url: string;
+  /** Persistance locale de chaque document (IndexedDB dans le navigateur). */
+  persistence?: (docId: string, doc: Y.Doc) => LocalPersistence;
+  /** Implémentation WebSocket (par défaut, celle de l'environnement). */
+  WebSocket?: typeof WebSocket;
+  /** Délais de reconnexion, en millisecondes. */
+  minReconnectDelay?: number;
+  maxReconnectDelay?: number;
+}
+
+export interface OpenDocument {
+  readonly id: string;
+  readonly doc: Y.Doc;
+  readonly awareness: awarenessProtocol.Awareness;
+  /** Contenu local chargé (IndexedDB) : le document peut être affiché. */
+  readonly whenLoaded: Promise<void>;
+  /** Vrai quand le serveur a confirmé l'état depuis la dernière connexion. */
+  readonly synced: boolean;
+  onSynced(listener: (synced: boolean) => void): () => void;
+  /** Libère le document quand plus personne ne l'utilise. */
+  release(): void;
+}
+
+interface Entry {
+  id: string;
+  doc: Y.Doc;
+  awareness: awarenessProtocol.Awareness;
+  persistence: LocalPersistence | undefined;
+  whenLoaded: Promise<void>;
+  synced: boolean;
+  syncedListeners: Set<(synced: boolean) => void>;
+  refs: number;
+  cleanup: () => void;
+}
+
+export class SyncClient {
+  readonly #options: Required<Omit<SyncClientOptions, "persistence">> &
+    Pick<SyncClientOptions, "persistence">;
+  readonly #entries = new Map<string, Entry>();
+  readonly #statusListeners = new Set<(status: ConnectionStatus) => void>();
+  #ws: WebSocket | null = null;
+  #status: ConnectionStatus = "offline";
+  #attempt = 0;
+  #reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  #destroyed = false;
+
+  constructor(options: SyncClientOptions) {
+    this.#options = {
+      WebSocket: globalThis.WebSocket,
+      minReconnectDelay: 500,
+      maxReconnectDelay: 10_000,
+      ...options,
+    };
+  }
+
+  get status(): ConnectionStatus {
+    return this.#status;
+  }
+
+  onStatus(listener: (status: ConnectionStatus) => void): () => void {
+    this.#statusListeners.add(listener);
+    return () => this.#statusListeners.delete(listener);
+  }
+
+  /** Ouvre la connexion et la maintient (reconnexion automatique). */
+  connect(): void {
+    if (this.#destroyed || this.#ws) return;
+    if (this.#reconnectTimer) clearTimeout(this.#reconnectTimer);
+    this.#reconnectTimer = null;
+    this.#setStatus("connecting");
+    const ws = new this.#options.WebSocket(this.#options.url);
+    ws.binaryType = "arraybuffer";
+    this.#ws = ws;
+    ws.onopen = () => {
+      this.#attempt = 0;
+      this.#setStatus("online");
+      for (const entry of this.#entries.values()) this.#subscribe(entry);
+    };
+    ws.onmessage = (event: MessageEvent) => {
+      if (event.data instanceof ArrayBuffer) this.#onMessage(new Uint8Array(event.data));
+    };
+    ws.onclose = () => this.#onClose(ws);
+    ws.onerror = () => ws.close();
+  }
+
+  /** Coupe la connexion sans détruire les documents (ils restent modifiables hors ligne). */
+  disconnect(): void {
+    if (this.#reconnectTimer) clearTimeout(this.#reconnectTimer);
+    this.#reconnectTimer = null;
+    const ws = this.#ws;
+    this.#ws = null;
+    if (ws) {
+      ws.onclose = null;
+      ws.close();
+    }
+    this.#markAllUnsynced();
+    this.#setStatus("offline");
+  }
+
+  destroy(): void {
+    this.#destroyed = true;
+    this.disconnect();
+    for (const entry of this.#entries.values()) entry.cleanup();
+    this.#entries.clear();
+  }
+
+  open(docId: string): OpenDocument {
+    if (!DOC_ID_PATTERN.test(docId)) throw new Error(`identifiant de document invalide : ${docId}`);
+    let entry = this.#entries.get(docId);
+    if (!entry) {
+      entry = this.#createEntry(docId);
+      this.#entries.set(docId, entry);
+      if (this.#ws?.readyState === 1) this.#subscribe(entry);
+    }
+    entry.refs += 1;
+    const current = entry;
+    let released = false;
+    return {
+      id: docId,
+      doc: current.doc,
+      awareness: current.awareness,
+      whenLoaded: current.whenLoaded,
+      get synced() {
+        return current.synced;
+      },
+      onSynced: (listener) => {
+        current.syncedListeners.add(listener);
+        return () => current.syncedListeners.delete(listener);
+      },
+      release: () => {
+        if (released) return;
+        released = true;
+        current.refs -= 1;
+        if (current.refs === 0) {
+          current.cleanup();
+          this.#entries.delete(docId);
+        }
+      },
+    };
+  }
+
+  #createEntry(id: string): Entry {
+    const doc = new Y.Doc();
+    const awareness = new awarenessProtocol.Awareness(doc);
+    const persistence = this.#options.persistence?.(id, doc);
+    const whenLoaded = persistence
+      ? persistence.whenSynced.then(() => undefined)
+      : Promise.resolve();
+
+    const onUpdate = (update: Uint8Array, origin: unknown) => {
+      if (origin === this) return; // venue du serveur : ne pas la renvoyer
+      const encoder = startFrame(id, MESSAGE_SYNC);
+      syncProtocol.writeUpdate(encoder, update);
+      this.#send(encoder);
+    };
+    const onAwareness = (
+      { added, updated, removed }: { added: number[]; updated: number[]; removed: number[] },
+      origin: unknown,
+    ) => {
+      if (origin === this) return;
+      const changed = [...added, ...updated, ...removed];
+      const encoder = startFrame(id, MESSAGE_AWARENESS);
+      encoding.writeVarUint8Array(
+        encoder,
+        awarenessProtocol.encodeAwarenessUpdate(awareness, changed),
+      );
+      this.#send(encoder);
+    };
+    doc.on("update", onUpdate);
+    awareness.on("update", onAwareness);
+
+    return {
+      id,
+      doc,
+      awareness,
+      persistence,
+      whenLoaded,
+      synced: false,
+      syncedListeners: new Set(),
+      refs: 0,
+      cleanup: () => {
+        doc.off("update", onUpdate);
+        awareness.off("update", onAwareness);
+        awarenessProtocol.removeAwarenessStates(awareness, [doc.clientID], "release");
+        awareness.destroy();
+        persistence?.destroy();
+        doc.destroy();
+      },
+    };
+  }
+
+  #subscribe(entry: Entry): void {
+    const encoder = startFrame(entry.id, MESSAGE_SYNC);
+    syncProtocol.writeSyncStep1(encoder, entry.doc);
+    this.#send(encoder);
+    if (entry.awareness.getLocalState() !== null) {
+      const aw = startFrame(entry.id, MESSAGE_AWARENESS);
+      encoding.writeVarUint8Array(
+        aw,
+        awarenessProtocol.encodeAwarenessUpdate(entry.awareness, [entry.doc.clientID]),
+      );
+      this.#send(aw);
+    }
+  }
+
+  #onMessage(data: Uint8Array): void {
+    const { docId, messageType, decoder } = readFrame(data);
+    const entry = this.#entries.get(docId);
+    if (!entry) return;
+    if (messageType === MESSAGE_SYNC) {
+      const reply = startFrame(docId, MESSAGE_SYNC);
+      const replyStart = encoding.length(reply);
+      const kind = syncProtocol.readSyncMessage(decoder, reply, entry.doc, this);
+      if (encoding.length(reply) > replyStart) this.#send(reply);
+      if (kind === syncProtocol.messageYjsSyncStep2) this.#setSynced(entry, true);
+    } else if (messageType === MESSAGE_AWARENESS) {
+      awarenessProtocol.applyAwarenessUpdate(
+        entry.awareness,
+        decoding.readVarUint8Array(decoder),
+        this,
+      );
+    }
+  }
+
+  #send(encoder: encoding.Encoder): void {
+    const ws = this.#ws;
+    if (ws?.readyState === 1) ws.send(encoding.toUint8Array(encoder));
+  }
+
+  #onClose(ws: WebSocket): void {
+    if (this.#ws !== ws) return;
+    this.#ws = null;
+    this.#markAllUnsynced();
+    this.#setStatus("offline");
+    if (this.#destroyed) return;
+    const { minReconnectDelay, maxReconnectDelay } = this.#options;
+    const delay = Math.min(maxReconnectDelay, minReconnectDelay * 2 ** this.#attempt);
+    this.#attempt += 1;
+    this.#reconnectTimer = setTimeout(() => this.connect(), delay * (0.75 + Math.random() / 2));
+  }
+
+  #markAllUnsynced(): void {
+    for (const entry of this.#entries.values()) {
+      this.#setSynced(entry, false);
+      // Les curseurs des autres ne sont plus fiables sans connexion.
+      const others = [...entry.awareness.getStates().keys()].filter(
+        (client) => client !== entry.doc.clientID,
+      );
+      awarenessProtocol.removeAwarenessStates(entry.awareness, others, this);
+    }
+  }
+
+  #setSynced(entry: Entry, synced: boolean): void {
+    if (entry.synced === synced) return;
+    entry.synced = synced;
+    for (const listener of entry.syncedListeners) listener(synced);
+  }
+
+  #setStatus(status: ConnectionStatus): void {
+    if (this.#status === status) return;
+    this.#status = status;
+    for (const listener of this.#statusListeners) listener(status);
+  }
+}

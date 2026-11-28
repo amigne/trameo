@@ -76,7 +76,9 @@ Une page ne se charge que si on l'ouvre. On ne télécharge donc jamais l'espace
 
 ### 3.2 Protocole
 
-- Le client ouvre **une seule connexion WebSocket** (`/sync`), sur laquelle il multiplexe plusieurs documents. Les messages sont ceux de `y-protocols` (étapes de synchro 1 et 2, mises à jour, _awareness_ pour la présence), préfixés par l'identifiant du document.
+- Le client ouvre **une seule connexion WebSocket** (`/sync`), sur laquelle il multiplexe plusieurs documents. Les messages sont ceux de `y-protocols` (étapes de synchro 1 et 2, mises à jour, _awareness_ pour la présence), préfixés par l'identifiant du document : trame binaire = `varString(docId)` + message y-protocols, avec l'encodage de lib0. L'implémentation est dans `server/src/trameo/sync/protocol.py` et `packages/sync/src/frames.ts`, et des tests vérifient que les deux côtés produisent les mêmes octets.
+- S'abonner à un document, c'est envoyer l'étape 1 (son vecteur d'état). Le serveur répond par l'étape 2 (ce qui manque au client), puis par sa propre étape 1, à laquelle le client répond par ce qui manque au serveur. Les modifications faites hors ligne passent donc d'elles-mêmes à la reconnexion.
+- Toute trame invalide ferme la connexion avec le code 1002, un refus de droits avec 4403, et un client trop lent pour suivre avec 4008. Le client se reconnecte alors et se resynchronise.
 - Côté serveur, `pycrdt` applique et fusionne les mises à jour. Ce paquet est la liaison Python du moteur Rust `yrs`, qui reprend le format binaire de Yjs.
 - Avant d'accepter une mise à jour, le serveur contrôle les **droits** : lecture pour s'abonner à un document, écriture pour le modifier.
 - **Plusieurs instances** de `api` se coordonnent par `LISTEN/NOTIFY` sur le canal du document. Ce n'est pas nécessaire en V1, mais rien ne l'empêche.
@@ -84,12 +86,12 @@ Une page ne se charge que si on l'ouvre. On ne télécharge donc jamais l'espace
 ### 3.3 Persistance
 
 ```
-doc_updates(doc_id, seq, update bytea, actor_id, created_at)   -- append-only
-doc_snapshots(doc_id, seq, state bytea, created_at, label)     -- état compacté
+doc_updates(id, doc_id, data bytea, created_at)                  -- ajout seul (trigger)
+doc_snapshots(id, doc_id, upto_update_id, state bytea, created_at) -- état compacté
 ```
 
-- Toute mise à jour reçue est **ajoutée** à `doc_updates`, sans écraser l'existant.
-- Le worker **compacte** régulièrement les mises à jour en un instantané.
+- Toute mise à jour reçue est **ajoutée** à `doc_updates`, sans écraser l'existant. Un trigger PostgreSQL interdit toute modification d'une ligne. L'auteur de la mise à jour (`actor_id`) sera ajouté avec les comptes.
+- Un **instantané** est écrit toutes les 200 mises à jour d'un document. Le chargement part du dernier instantané, puis applique les mises à jour suivantes (`trameo.sync.store`). Plus tard, ce compactage passera dans le worker.
 - Les instantanés gardés selon une politique (horaire, puis quotidienne, puis hebdomadaire) servent directement à **l'historique des versions** (phase 2) et au **voyage dans le temps** (une idée pour se distinguer). Pour reconstruire l'état d'une page à une date T, il suffit de prendre le dernier instantané avant T et d'y appliquer les mises à jour suivantes jusqu'à T.
 
 ### 3.4 Hors ligne
@@ -351,6 +353,9 @@ Le fichier `docker-compose.yml` à la racine décrit tout ce qu'il faut pour fai
 | Clients natifs                        | Tauri autour de `apps/web`                                                                        |
 
 ## 9. Risques et points ouverts
+
+- **Pas encore de contrôle d'accès.** Tant que les comptes n'existent pas, `trameo.access.policy.can_access_document` autorise tout : quiconque atteint le serveur peut lire et modifier toutes les pages. Le point de contrôle est déjà branché sur `/sync`, mais **une instance ne doit pas être exposée sur Internet avant les comptes**. Il faudra aussi vérifier l'en-tête `Origin` de la connexion WebSocket.
+- **Désabonnement.** Le protocole n'a pas encore de message pour se désabonner d'un document : le serveur ne libère une salle qu'à la déconnexion. Un client qui ouvre beaucoup de pages garde donc ses abonnements jusqu'à la fin de sa connexion.
 
 - **Python 3.15.** Les dépendances testées fonctionnent sous la 3.15.2 (section 4.5). Il reste à contrôler les paquets qui s'ajouteront plus tard.
 - **TypeScript 7.** Le compilateur natif ne s'utilise que pour vérifier les types. Il n'expose plus l'API JavaScript du compilateur (`ts.factory`…), ce qui casse les outils qui en dépendent. C'est le cas d'`openapi-typescript` : le hook `.pnpmfile.cjs` lui fournit TypeScript 5.9 en dépendance directe, tandis que le projet reste vérifié avec TypeScript 7. Tout nouvel outil de ce type s'ajoute à la liste `NEEDS_TS5` de ce fichier.

@@ -14,6 +14,8 @@
     "@fontsource-variable/inter": "5.3.0",
     "@tanstack/react-query": "5.108.4",
     "@trameo/api-client": "workspace:*",
+    "@trameo/editor": "workspace:*",
+    "@trameo/sync": "workspace:*",
     "@trameo/ui": "workspace:*",
     "lucide-react": "1.83.0",
     "react": "19.3.1",
