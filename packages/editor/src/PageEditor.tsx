@@ -1,7 +1,8 @@
 import Collaboration from "@tiptap/extension-collaboration";
 import { Placeholder } from "@tiptap/extensions";
-import { EditorContent, useEditor } from "@tiptap/react";
+import { type Editor, EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
+import { useEffect } from "react";
 import type * as Y from "yjs";
 
 export interface PageEditorProps {
@@ -9,6 +10,8 @@ export interface PageEditorProps {
   doc: Y.Doc;
   placeholder?: string;
   autofocus?: boolean;
+  /** Reçoit l'éditeur une fois créé (pour lui donner le focus, par exemple), puis null. */
+  onEditor?: (editor: Editor | null) => void;
 }
 
 /** Nom du fragment Yjs qui contient les blocs d'une page. */
@@ -18,6 +21,7 @@ export function PageEditor({
   doc,
   placeholder = "Commencez à écrire…",
   autofocus = false,
+  onEditor,
 }: PageEditorProps) {
   const editor = useEditor(
     {
@@ -38,6 +42,12 @@ export function PageEditor({
     },
     [doc],
   );
+
+  useEffect(() => {
+    if (!onEditor || !editor) return;
+    onEditor(editor);
+    return () => onEditor(null);
+  }, [editor, onEditor]);
 
   return <EditorContent editor={editor} />;
 }

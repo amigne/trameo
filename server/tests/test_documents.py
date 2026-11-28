@@ -1,0 +1,147 @@
+"""Arborescence des pages : lecture du document racine, cycles, projection en table."""
+
+import asyncio
+import uuid
+from typing import Any
+
+import httpx
+import pytest
+from fastapi import FastAPI
+from pycrdt import Doc, Map, Text, XmlFragment
+
+from tests.yclient import YClient
+from trameo.api.bootstrap import Services, prepare_default_workspace
+from trameo.documents import PageNode, effective_parents, initial_workspace, read_tree
+
+
+def node(page_id: uuid.UUID, parent: uuid.UUID | None = None) -> PageNode:
+    return PageNode(page_id, parent, "a0", "", None, None)
+
+
+def ids(n: int) -> list[uuid.UUID]:
+    return sorted((uuid.uuid4() for _ in range(n)), key=str)
+
+
+def test_parent_absent_ramene_a_la_racine() -> None:
+    a, ghost = ids(2)
+    assert effective_parents([node(a, ghost)]) == {a: None}
+
+
+def test_cycle_casse_sur_le_plus_petit_identifiant() -> None:
+    a, b, c, d = ids(4)
+    # a → b → c → a forment un cycle ; d est sous c.
+    parents = effective_parents([node(a, b), node(b, c), node(c, a), node(d, c)])
+    assert parents == {a: None, b: c, c: a, d: c}
+
+
+def test_auto_parent_est_un_cycle() -> None:
+    (a,) = ids(1)
+    assert effective_parents([node(a, a)]) == {a: None}
+
+
+def test_lecture_ignore_les_entrees_mal_formees() -> None:
+    doc: Doc[Any] = Doc()
+    pages = doc.get("pages", type=Map)
+    good = uuid.uuid4()
+    pages[str(good)] = Map({"parent": "pas-un-uuid", "order": "a0", "title": Text("Ok")})
+    pages["pas-un-uuid"] = Map({"order": "a1"})
+    pages[str(uuid.uuid4())] = "pas une carte"
+    pages[str(uuid.uuid4())] = Map({"order": 3, "title": "pas un Text", "icon": "x" * 100})
+    nodes = {n.title: n for n in read_tree(doc)}
+    assert set(nodes) == {"Ok", ""}
+    assert nodes["Ok"].id == good
+    assert nodes["Ok"].parent_id is None
+    assert nodes[""].order == ""
+    assert nodes[""].icon == "x" * 32
+
+
+def test_etat_initial_lisible() -> None:
+    page_id, tree_update, page_update = initial_workspace(now_ms=1_700_000_000_000)
+    root: Doc[Any] = Doc()
+    root.apply_update(tree_update)
+    [welcome] = read_tree(root)
+    assert welcome.id == page_id
+    assert welcome.title == "Bienvenue"
+    assert welcome.parent_id is None
+    page: Doc[Any] = Doc()
+    page.apply_update(page_update)
+    content = str(page.get("content", type=XmlFragment))
+    assert content.startswith("<paragraph>Trameo enregistre")
+    assert "<bulletList><listItem><paragraph>Créez une page" in content
+
+
+# --- Avec la base -----------------------------------------------------------
+
+
+@pytest.mark.db
+async def test_espace_par_defaut_et_page_d_accueil(client: httpx.AsyncClient) -> None:
+    [workspace] = (await client.get("/api/v1/workspaces")).json()
+    assert workspace["name"] == "Mon espace"
+    assert workspace["root_doc_id"] == f"space-{workspace['id']}"
+    pages = (await client.get(f"/api/v1/workspaces/{workspace['id']}/pages")).json()
+    assert [p["title"] for p in pages if p["parent_id"] is None][:1] == ["Bienvenue"]
+
+
+@pytest.mark.db
+async def test_initialisation_idempotente(app: FastAPI, client: httpx.AsyncClient) -> None:
+    services: Services = app.state.services
+    [before] = await services.workspaces.list()
+    roots_before = await services.store.count_updates(before.root_doc_id)
+    await prepare_default_workspace(services)
+    await prepare_default_workspace(services)
+    assert await services.workspaces.list() == [before]
+    assert await services.store.count_updates(before.root_doc_id) == roots_before
+
+
+@pytest.mark.db
+async def test_espace_inconnu(client: httpx.AsyncClient) -> None:
+    response = await client.get(f"/api/v1/workspaces/{uuid.uuid4()}/pages")
+    assert response.status_code == 404
+
+
+@pytest.mark.db
+async def test_la_projection_suit_le_document_racine(
+    server_url: str, client: httpx.AsyncClient
+) -> None:
+    [workspace] = (await client.get("/api/v1/workspaces")).json()
+    url = f"/api/v1/workspaces/{workspace['id']}/pages"
+
+    async def projected() -> dict[str, dict[str, Any]]:
+        return {p["id"]: p for p in (await client.get(url)).json()}
+
+    parent, child = str(uuid.uuid4()), str(uuid.uuid4())
+    async with YClient(server_url, workspace["root_doc_id"]) as device:
+        pages = device.doc.get("pages", type=Map)
+        with device.doc.transaction():
+            pages[parent] = Map(
+                {"parent": None, "order": "b0", "title": Text("Projet"), "trashedAt": None}
+            )
+            pages[child] = Map(
+                {"parent": parent, "order": "a0", "title": Text("Tâches"), "trashedAt": None}
+            )
+        await eventually_async(lambda p: child in p and p[child]["parent_id"] == parent, projected)
+
+        # Titre modifié caractère par caractère, puis mise à la corbeille.
+        title = pages[child]["title"]
+        title.insert(len(title), " urgentes")
+        pages[parent]["trashedAt"] = 1_700_000_000_000.0
+        await eventually_async(
+            lambda p: (
+                p[child]["title"] == "Tâches urgentes" and p[parent]["trashed_at"] is not None
+            ),
+            projected,
+        )
+
+        # Suppression définitive : la page disparaît de la projection.
+        del pages[child]
+        await eventually_async(lambda p: child not in p, projected)
+
+
+async def eventually_async(predicate: Any, fetch: Any, attempts: int = 100) -> None:
+    last = None
+    for _ in range(attempts):
+        last = await fetch()
+        if predicate(last):
+            return
+        await asyncio.sleep(0.05)
+    raise AssertionError(f"condition jamais atteinte : {last}")

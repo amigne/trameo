@@ -1,0 +1,17 @@
+"""Tables du module workspaces."""
+
+from datetime import datetime
+from uuid import UUID
+
+from sqlalchemy import DateTime, String, Uuid, func, text
+from sqlalchemy.orm import Mapped, mapped_column
+
+from trameo.db.models import Base
+
+
+class Workspace(Base):
+    __tablename__ = "workspaces"
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, server_default=text("uuidv7()"))
+    name: Mapped[str] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

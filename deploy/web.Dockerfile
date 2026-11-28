@@ -12,6 +12,7 @@ COPY packages/ui/package.json packages/ui/
 COPY packages/api-client/package.json packages/api-client/
 COPY packages/sync/package.json packages/sync/
 COPY packages/editor/package.json packages/editor/
+COPY packages/workspace/package.json packages/workspace/
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
     pnpm install --frozen-lockfile
 COPY apps/web apps/web

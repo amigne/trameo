@@ -27,8 +27,8 @@ export interface DocumentState {
   synced: boolean;
 }
 
-/** Ouvre un document le temps que le composant est monté. */
-export function useDocument(docId: string): DocumentState {
+/** Ouvre un document le temps que le composant est monté (aucun si `docId` est null). */
+export function useDocument(docId: string | null): DocumentState {
   const [state, setState] = useState<DocumentState>({
     document: null,
     loaded: false,
@@ -36,6 +36,10 @@ export function useDocument(docId: string): DocumentState {
   });
 
   useEffect(() => {
+    if (docId === null) {
+      setState({ document: null, loaded: false, synced: false });
+      return;
+    }
     const document = syncClient.open(docId);
     let active = true;
     setState({ document, loaded: false, synced: document.synced });

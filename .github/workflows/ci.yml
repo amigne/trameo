@@ -89,10 +89,10 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-      - name: Compatibilité Yjs ↔ serveur, à travers Caddy
+      - name: Compatibilité Yjs ↔ serveur et arborescence, à travers Caddy
         run: |
           pnpm install --frozen-lockfile
-          TRAMEO_SYNC_URL=ws://localhost:8080/sync pnpm --filter @trameo/sync test
+          TRAMEO_SYNC_URL=ws://localhost:8080/sync pnpm --filter @trameo/sync --filter @trameo/workspace test
       - name: Journaux en cas d'échec
         if: failure()
         env:

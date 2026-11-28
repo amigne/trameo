@@ -1,0 +1,118 @@
+import { Button, cn } from "@trameo/ui";
+import { ChevronRight, PanelLeftOpen } from "lucide-react";
+import type { ReactNode } from "react";
+import { navigate, navigateToPage } from "./navigation.ts";
+import { useConnectionStatus } from "./sync.ts";
+import { useWorkspace } from "./workspace.tsx";
+
+export function CenteredMessage({ children }: { children: ReactNode }) {
+  return (
+    <main className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center text-fg-muted">
+      {children}
+    </main>
+  );
+}
+
+export interface Crumb {
+  id: string;
+  label: string;
+}
+
+export function Header({
+  onExpand,
+  crumbs,
+  synced,
+  actions,
+}: {
+  onExpand?: (() => void) | undefined;
+  crumbs: Crumb[];
+  synced: boolean;
+  actions?: ReactNode;
+}) {
+  const { info } = useWorkspace();
+  return (
+    <header className="flex h-11 shrink-0 items-center gap-2 px-3">
+      {onExpand && (
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Déplier la barre latérale"
+          onClick={onExpand}
+        >
+          <PanelLeftOpen className="size-4" />
+        </Button>
+      )}
+      <nav aria-label="Fil d'Ariane" className="min-w-0">
+        <ol className="flex min-w-0 items-center gap-1 text-[13px] text-fg-muted">
+          <li className="shrink-0">
+            <button
+              type="button"
+              onClick={() => navigate("/")}
+              className="rounded px-1 hover:bg-bg-hover hover:text-fg"
+            >
+              {info?.name ?? "Trameo"}
+            </button>
+          </li>
+          {crumbs.map((crumb, index) => (
+            <li key={crumb.id} className="flex min-w-0 items-center gap-1">
+              <ChevronRight className="size-3.5 shrink-0 text-fg-faint" />
+              {index === crumbs.length - 1 ? (
+                <span aria-current="page" className="truncate px-1 text-fg">
+                  {crumb.label}
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => navigateToPage(crumb.id)}
+                  className="truncate rounded px-1 hover:bg-bg-hover hover:text-fg"
+                >
+                  {crumb.label}
+                </button>
+              )}
+            </li>
+          ))}
+        </ol>
+      </nav>
+      <div className="ml-auto flex items-center gap-1">
+        <SyncStatus synced={synced} />
+        {actions}
+      </div>
+    </header>
+  );
+}
+
+type Indicator = "synced" | "syncing" | "connecting" | "offline";
+
+const indicatorText: Record<Indicator, string> = {
+  synced: "Synchronisé",
+  syncing: "Synchronisation…",
+  connecting: "Connexion…",
+  offline: "Hors ligne",
+};
+
+function SyncStatus({ synced }: { synced: boolean }) {
+  const connection = useConnectionStatus();
+  const indicator: Indicator =
+    connection === "online" ? (synced ? "synced" : "syncing") : connection;
+  return (
+    <span
+      role="status"
+      className="mr-1 inline-flex items-center gap-1.5 text-[12px] text-fg-faint"
+      title={
+        indicator === "offline"
+          ? "Vos modifications sont enregistrées sur cet appareil et seront envoyées au retour du réseau."
+          : undefined
+      }
+    >
+      <span
+        className={cn(
+          "size-1.5 rounded-full",
+          indicator === "synced" && "bg-success",
+          indicator === "offline" && "bg-warning",
+          (indicator === "syncing" || indicator === "connecting") && "animate-pulse bg-fg-faint",
+        )}
+      />
+      {indicatorText[indicator]}
+    </span>
+  );
+}

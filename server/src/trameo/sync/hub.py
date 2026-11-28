@@ -30,6 +30,8 @@ SNAPSHOT_EVERY = 200
 
 Action = Literal["read", "write"]
 Authorize = Callable[[object, str, Action], Awaitable[bool]]
+# Appelé (sans attente) après chaque mise à jour appliquée, pour les projections.
+OnChange = Callable[[str, Doc[Any]], None]
 
 
 class PermissionDenied(Exception):
@@ -58,9 +60,12 @@ class Room:
 
 
 class SyncHub:
-    def __init__(self, store: DocStore, authorize: Authorize) -> None:
+    def __init__(
+        self, store: DocStore, authorize: Authorize, on_change: OnChange | None = None
+    ) -> None:
         self._store = store
         self._authorize = authorize
+        self._on_change = on_change
         self._rooms: dict[str, Room] = {}
         self._loading: dict[str, asyncio.Task[Room]] = {}
 
@@ -139,6 +144,11 @@ class SyncHub:
             for other in room.peers:
                 if other is not peer:
                     other.send(message)
+            if self._on_change is not None:
+                try:
+                    self._on_change(room.doc_id, room.doc)
+                except Exception:
+                    logger.exception("synchro : échec du rappel de changement pour %s", room.doc_id)
             if room.updates_since_snapshot >= SNAPSHOT_EVERY:
                 await self._store.snapshot(room.doc_id, room.last_update_id, room.doc.get_update())
                 room.updates_since_snapshot = 0

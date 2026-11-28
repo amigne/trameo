@@ -1,16 +1,18 @@
 import { useSyncExternalStore } from "react";
 
-/** Pages de démonstration, en attendant l'arborescence réelle (module documents). */
-export const DEMO_PAGES = [
-  { id: "bienvenue", title: "Bienvenue" },
-  { id: "notes", title: "Notes" },
-] as const;
+export type Route = { kind: "home" } | { kind: "page"; id: string } | { kind: "trash" };
 
-export const DEFAULT_PAGE = "bienvenue";
+const PAGE_PATH = /^\/p\/([0-9a-f-]{36})\/?$/;
 
-function currentPageId(): string {
-  const match = /^\/p\/([A-Za-z0-9_-]{1,64})\/?$/.exec(location.pathname);
-  return match?.[1] ?? DEFAULT_PAGE;
+function parse(pathname: string): Route {
+  const page = PAGE_PATH.exec(pathname);
+  if (page?.[1]) return { kind: "page", id: page[1] };
+  if (pathname === "/corbeille") return { kind: "trash" };
+  return { kind: "home" };
+}
+
+export function pagePath(id: string): string {
+  return `/p/${id}`;
 }
 
 const listeners = new Set<() => void>();
@@ -18,19 +20,28 @@ window.addEventListener("popstate", () => {
   for (const listener of listeners) listener();
 });
 
-export function navigateToPage(id: string): void {
-  if (id === currentPageId()) return;
-  history.pushState(null, "", `/p/${id}`);
+let cached: { path: string; route: Route } | null = null;
+function currentRoute(): Route {
+  if (cached?.path !== location.pathname) {
+    cached = { path: location.pathname, route: parse(location.pathname) };
+  }
+  return cached.route;
+}
+
+export function navigate(path: string, { replace = false } = {}): void {
+  if (path === location.pathname) return;
+  if (replace) history.replaceState(null, "", path);
+  else history.pushState(null, "", path);
   for (const listener of listeners) listener();
 }
 
-export function usePageId(): string {
+export function navigateToPage(id: string, options?: { replace?: boolean }): void {
+  navigate(pagePath(id), options);
+}
+
+export function useRoute(): Route {
   return useSyncExternalStore((onChange) => {
     listeners.add(onChange);
     return () => listeners.delete(onChange);
-  }, currentPageId);
-}
-
-export function pageTitle(id: string): string {
-  return DEMO_PAGES.find((page) => page.id === id)?.title ?? id;
+  }, currentRoute);
 }

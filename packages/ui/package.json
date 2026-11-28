@@ -12,6 +12,7 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
+    "@radix-ui/react-dropdown-menu": "2.2.1",
     "clsx": "2.1.1"
   },
   "peerDependencies": {

@@ -6,12 +6,11 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from trameo import __version__
-from trameo.access.policy import can_access_document
 from trameo.api import health, sync
+from trameo.api.bootstrap import build_services, prepare_default_workspace
 from trameo.api.v1 import router as v1_router
 from trameo.core.config import Settings, get_settings
 from trameo.db.engine import lifespan_engine
-from trameo.sync import DocStore, SyncHub
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -20,9 +19,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         async with lifespan_engine(str(settings.database_url)) as engine:
+            services = build_services(engine)
+            await prepare_default_workspace(services)
             app.state.engine = engine
-            app.state.sync_hub = SyncHub(DocStore(engine), can_access_document)
-            yield
+            app.state.services = services
+            app.state.sync_hub = services.hub
+            try:
+                yield
+            finally:
+                await services.projector.flush()
 
     app = FastAPI(
         title="Trameo",

@@ -1,17 +1,26 @@
-import { PageEditor } from "@trameo/editor";
-import { Button, cn } from "@trameo/ui";
-import { ChevronRight, MoreHorizontal, PanelLeftOpen } from "lucide-react";
+import { Button } from "@trameo/ui";
 import { useCallback, useEffect, useState } from "react";
-import { pageTitle, usePageId } from "./navigation.ts";
+import { CenteredMessage, Header } from "./Header.tsx";
+import { navigateToPage, useRoute } from "./navigation.ts";
+import { createAndOpen } from "./PageTree.tsx";
+import { PageView } from "./PageView.tsx";
 import { Sidebar } from "./Sidebar.tsx";
-import { type DocumentState, useConnectionStatus, useDocument } from "./sync.ts";
+import { TrashView } from "./TrashView.tsx";
 import { applyTheme, nextTheme, readTheme, type Theme } from "./theme.ts";
+import { useWorkspace, WorkspaceProvider } from "./workspace.tsx";
 
 export function AppShell() {
+  return (
+    <WorkspaceProvider>
+      <Layout />
+    </WorkspaceProvider>
+  );
+}
+
+function Layout() {
   const [collapsed, setCollapsed] = useState(false);
   const [theme, setTheme] = useState<Theme>(readTheme);
-  const pageId = usePageId();
-  const page = useDocument(pageId);
+  const route = useRoute();
 
   const toggleSidebar = useCallback(() => setCollapsed((value) => !value), []);
   const cycleTheme = useCallback(() => {
@@ -33,10 +42,7 @@ export function AppShell() {
     return () => window.removeEventListener("keydown", onKey);
   }, [toggleSidebar]);
 
-  useEffect(() => {
-    document.title = `${pageTitle(pageId)} · Trameo`;
-  }, [pageId]);
-
+  const expand = collapsed ? toggleSidebar : undefined;
   return (
     <div className="flex h-full overflow-hidden">
       {!collapsed && (
@@ -44,101 +50,51 @@ export function AppShell() {
           onCollapse={toggleSidebar}
           theme={theme}
           onCycleTheme={cycleTheme}
-          currentPageId={pageId}
+          currentPageId={route.kind === "page" ? route.id : null}
+          trashOpen={route.kind === "trash"}
         />
       )}
       <div className="flex min-w-0 flex-1 flex-col">
-        <Header collapsed={collapsed} onExpand={toggleSidebar} pageId={pageId} page={page} />
-        <main className="flex-1 overflow-y-auto">
-          <div className="mx-auto max-w-[760px] px-6 pt-16 pb-32 sm:px-12">
-            <h1 className="mb-6 text-[32px] leading-tight font-semibold tracking-tight">
-              {pageTitle(pageId)}
-            </h1>
-            {page.document && page.loaded ? (
-              <PageEditor key={pageId} doc={page.document.doc} autofocus />
-            ) : (
-              <p className="text-fg-faint">Chargement…</p>
-            )}
-          </div>
-        </main>
+        {route.kind === "page" && <PageView key={route.id} pageId={route.id} onExpand={expand} />}
+        {route.kind === "trash" && <TrashView onExpand={expand} />}
+        {route.kind === "home" && <HomeView onExpand={expand} />}
       </div>
     </div>
   );
 }
 
-function Header({
-  collapsed,
-  onExpand,
-  pageId,
-  page,
-}: {
-  collapsed: boolean;
-  onExpand: () => void;
-  pageId: string;
-  page: DocumentState;
-}) {
+/** Accueil : ouvre la première page, ou propose d'en créer une. */
+function HomeView({ onExpand }: { onExpand?: (() => void) | undefined }) {
+  const { doc, tree, settled, loaded, failed } = useWorkspace();
+  const first = tree.first();
+
+  useEffect(() => {
+    if (first) navigateToPage(first.id, { replace: true });
+  }, [first]);
+
+  useEffect(() => {
+    document.title = "Trameo";
+  }, []);
+
   return (
-    <header className="flex h-11 shrink-0 items-center gap-2 px-3">
-      {collapsed && (
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="Déplier la barre latérale"
-          onClick={onExpand}
-        >
-          <PanelLeftOpen className="size-4" />
-        </Button>
-      )}
-      <ol className="flex min-w-0 items-center gap-1 text-[13px] text-fg-muted">
-        <li className="truncate">Mon espace</li>
-        <ChevronRight className="size-3.5 shrink-0 text-fg-faint" />
-        <li className="truncate text-fg">{pageTitle(pageId)}</li>
-      </ol>
-      <div className="ml-auto flex items-center gap-1">
-        <SyncStatus synced={page.synced} />
-        <Button variant="ghost" size="sm">
-          Partager
-        </Button>
-        <Button variant="ghost" size="icon" aria-label="Plus d'actions">
-          <MoreHorizontal className="size-4" />
-        </Button>
-      </div>
-    </header>
-  );
-}
-
-type Indicator = "synced" | "syncing" | "connecting" | "offline";
-
-const indicatorText: Record<Indicator, string> = {
-  synced: "Synchronisé",
-  syncing: "Synchronisation…",
-  connecting: "Connexion…",
-  offline: "Hors ligne",
-};
-
-function SyncStatus({ synced }: { synced: boolean }) {
-  const connection = useConnectionStatus();
-  const indicator: Indicator =
-    connection === "online" ? (synced ? "synced" : "syncing") : connection;
-  return (
-    <span
-      role="status"
-      className="mr-1 inline-flex items-center gap-1.5 text-[12px] text-fg-faint"
-      title={
-        indicator === "offline"
-          ? "Vos modifications sont enregistrées sur cet appareil et seront envoyées au retour du réseau."
-          : undefined
-      }
-    >
-      <span
-        className={cn(
-          "size-1.5 rounded-full",
-          indicator === "synced" && "bg-success",
-          indicator === "offline" && "bg-warning",
-          (indicator === "syncing" || indicator === "connecting") && "animate-pulse bg-fg-faint",
+    <>
+      <Header onExpand={onExpand} crumbs={[]} synced={settled} />
+      <CenteredMessage>
+        {failed ? (
+          <p>Impossible de joindre le serveur. Réessayez quand le réseau sera revenu.</p>
+        ) : !loaded || !settled || first ? (
+          <p>Chargement…</p>
+        ) : (
+          <>
+            <p>Cet espace ne contient encore aucune page.</p>
+            {doc && (
+              <Button variant="primary" onClick={() => createAndOpen(doc, null)}>
+                Créer une page
+              </Button>
+            )}
+          </>
         )}
-      />
-      {indicatorText[indicator]}
-    </span>
+      </CenteredMessage>
+    </>
   );
 }

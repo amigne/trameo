@@ -17,9 +17,11 @@
     "@trameo/editor": "workspace:*",
     "@trameo/sync": "workspace:*",
     "@trameo/ui": "workspace:*",
+    "@trameo/workspace": "workspace:*",
     "lucide-react": "1.83.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "yjs": "13.6.33"
   },
   "devDependencies": {
     "@tailwindcss/vite": "4.3.5",

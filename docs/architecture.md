@@ -74,6 +74,28 @@ Trois processus tournent à partir de la même image Docker :
 
 Une page ne se charge que si on l'ouvre. On ne télécharge donc jamais l'espace entier, et le document racine reste petit.
 
+**Identifiants.** Le document racine d'un espace s'appelle `space-<uuid de l'espace>`, et le document d'une page porte l'UUID de la page. Les UUID de page sont créés par le client, même hors ligne.
+
+**Arborescence dans le document racine** (`packages/workspace/src/schema.ts`, `server/src/trameo/documents/tree.py`) :
+
+```
+pages: Y.Map<pageId, Y.Map>
+  parent     string | null   page parente (null = racine)
+  order      string          clé d'ordre fractionnaire parmi les sœurs
+  title      Y.Text          titre, fusionné caractère par caractère
+  icon       string | null   émoji
+  trashedAt  number | null   date de mise à la corbeille (ms)
+  createdAt  number          date de création (ms)
+meta: Y.Map { schema: 1 }
+```
+
+- **Une carte à plat avec un pointeur `parent`**, et non des tableaux imbriqués. Avec des tableaux, déplacer une page revient à la supprimer puis la réinsérer, et deux déplacements simultanés la dupliquent. Ici, un déplacement modifie deux champs, et le dernier écrit l'emporte.
+- **Ordre fractionnaire** (`fractional-indexing`). Une insertion ne modifie que la page insérée. Deux insertions simultanées au même endroit peuvent recevoir la même clé : on départage alors par identifiant.
+- **Cycles.** Deux déplacements croisés (A sous B pendant que B passe sous A) forment un cycle. Client et serveur le cassent de la même façon : la page du cycle au plus petit identifiant remonte à la racine. Une page dont la parente n'existe plus est rattachée à la racine.
+- **Corbeille.** Une page mise à la corbeille cache aussi ses sous-pages. La restaurer les ramène toutes ; si sa parente est elle-même à la corbeille, elle revient à la racine. La suppression définitive retire la branche de l'arbre.
+- **Données venues des clients.** Les deux côtés ignorent les entrées mal formées.
+- **Premier démarrage.** Le serveur crée l'espace par défaut, puis écrit son document racine et une page « Bienvenue » avec pycrdt (`initial_workspace`), sous verrou consultatif. Le contenu suit le format de `y-prosemirror`.
+
 ### 3.2 Protocole
 
 - Le client ouvre **une seule connexion WebSocket** (`/sync`), sur laquelle il multiplexe plusieurs documents. Les messages sont ceux de `y-protocols` (étapes de synchro 1 et 2, mises à jour, _awareness_ pour la présence), préfixés par l'identifiant du document : trame binaire = `varString(docId)` + message y-protocols, avec l'encodage de lib0. L'implémentation est dans `server/src/trameo/sync/protocol.py` et `packages/sync/src/frames.ts`, et des tests vérifient que les deux côtés produisent les mêmes octets.
@@ -106,10 +128,13 @@ Quand une page change, le serveur publie l'événement `doc.changed`. Le worker,
 
 | Projection         | Table ou sortie                                                            | Sert à                                                          |
 | ------------------ | -------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Arborescence       | `pages` (module `documents`) : parent effectif, titre, corbeille           | Droits (remonter jusqu'à l'espace), recherche, tâches serveur   |
 | Texte brut + titre | `page_search` (`tsvector`, configuration `french` + `unaccent`, `pg_trgm`) | Recherche plein texte (phase 1, socle)                          |
 | Liens entre pages  | `page_links(source, target, block_id)`                                     | Liens bidirectionnels, liens entrants (phase 2), ménage assisté |
 | Markdown / CSV     | Volume `mirror/`                                                           | Miroir en fichiers ouverts                                      |
 | Vecteurs (phase 3) | `page_embeddings` (pgvector)                                               | Assistant IA, recherche sémantique                              |
+
+La projection de l'arborescence est déjà en place. Pour l'instant, elle est recalculée par le processus `api` lui-même, 300 ms après la dernière modification du document racine (`TreeProjector`), puis à chaque démarrage. Elle passera au worker avec la table _outbox_.
 
 Aucune de ces tables ne fait autorité. Une commande `trameo reindex` les reconstruit toutes à partir des documents Yjs.
 
@@ -277,6 +302,7 @@ trameo/
     editor/               intégration TipTap, registre de blocs
     blocks-core/          blocs de base (paragraphe, titres, listes, code, image…)
     sync/                 fournisseur Yjs multiplexé, IndexedDB, état de connexion
+    workspace/            arborescence des pages sur le document racine (lecture, opérations)
     api-client/           client et types générés depuis OpenAPI
   server/
     src/trameo/           paquet Python (modules de la section 4.1)
@@ -355,6 +381,8 @@ Le fichier `docker-compose.yml` à la racine décrit tout ce qu'il faut pour fai
 ## 9. Risques et points ouverts
 
 - **Pas encore de contrôle d'accès.** Tant que les comptes n'existent pas, `trameo.access.policy.can_access_document` autorise tout : quiconque atteint le serveur peut lire et modifier toutes les pages. Le point de contrôle est déjà branché sur `/sync`, mais **une instance ne doit pas être exposée sur Internet avant les comptes**. Il faudra aussi vérifier l'en-tête `Origin` de la connexion WebSocket.
+- **Documents des pages supprimées.** La suppression définitive retire la page de l'arbre, mais pas les lignes de son document dans `doc_updates`. Une tâche du worker devra purger les documents absents de la projection, après un délai de grâce.
+- **Pages de démonstration de l'étape 3.** Les documents `bienvenue` et `notes` restent en base, mais aucune page de l'arbre n'y renvoie.
 - **Désabonnement.** Le protocole n'a pas encore de message pour se désabonner d'un document : le serveur ne libère une salle qu'à la déconnexion. Un client qui ouvre beaucoup de pages garde donc ses abonnements jusqu'à la fin de sa connexion.
 
 - **Python 3.15.** Les dépendances testées fonctionnent sous la 3.15.2 (section 4.5). Il reste à contrôler les paquets qui s'ajouteront plus tard.
