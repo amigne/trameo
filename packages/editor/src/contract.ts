@@ -1,0 +1,111 @@
+/**
+ * Contrat des modules de blocs.
+ *
+ * Les blocs de base de Trameo (`@trameo/blocks-core`) et les blocs ajoutés par des modules
+ * tiers suivent exactement ce contrat : rien n'est réservé aux blocs « maison ».
+ *
+ * Un module apporte des blocs (nœuds ProseMirror), des marques (gras, lien…) et leurs
+ * entrées dans l'interface (menu « / », barre de mise en forme). La conversion en Markdown
+ * et en texte brut travaille sur le JSON ProseMirror, sans éditeur : le serveur fait la même
+ * chose en Python (`trameo.blocks`), et les cas de `fixtures/blocks` vérifient que les deux
+ * côtés donnent le même résultat.
+ */
+import type { AnyExtension, Editor, Range } from "@tiptap/core";
+import type { ComponentType } from "react";
+
+/** Un nœud au format JSON de ProseMirror, tel qu'il est stocké dans le document Yjs. */
+export interface BlockNode {
+  readonly type: string;
+  readonly attrs?: Readonly<Record<string, unknown>>;
+  readonly content?: readonly BlockNode[];
+  readonly text?: string;
+  readonly marks?: readonly MarkNode[];
+}
+
+export interface MarkNode {
+  readonly type: string;
+  readonly attrs?: Readonly<Record<string, unknown>>;
+}
+
+/** Outils de conversion fournis aux blocs. Les mêmes existent côté serveur. */
+export interface MarkdownContext {
+  /** Blocs enfants convertis, séparés par une ligne vide (ou par `separator`). */
+  blocks(nodes: readonly BlockNode[] | undefined, separator?: string): string;
+  /** Contenu en ligne d'un bloc de texte : texte échappé et marques. */
+  inline(node: BlockNode): string;
+  /** Texte brut d'un nœud et de ses descendants. */
+  text(node: BlockNode): string;
+  /** Préfixe chaque ligne : `first` pour la première, `prefix` pour les suivantes. */
+  indent(text: string, prefix: string, first?: string): string;
+  /** Échappe les caractères qui ont un sens en Markdown. */
+  escape(text: string): string;
+}
+
+export type IconComponent = ComponentType<{ size?: number; strokeWidth?: number }>;
+
+/** Entrée du menu « / ». */
+export interface SlashItem {
+  readonly id: string;
+  readonly title: string;
+  readonly description?: string;
+  /** Mots-clés de recherche, en plus du titre (sans tenir compte des accents). */
+  readonly keywords?: readonly string[];
+  readonly icon?: IconComponent;
+  /** Rubrique du menu : « Texte », « Listes », « Médias »… */
+  readonly group?: string;
+  /** Remplace `range` (le « /recherche » tapé) par le bloc. */
+  run(editor: Editor, range: Range): void;
+}
+
+/** Bouton de la barre de mise en forme qui s'affiche sur une sélection. */
+export interface ToolbarItem {
+  readonly id: string;
+  readonly title: string;
+  readonly icon: IconComponent;
+  /** Raccourci affiché dans l'infobulle, par exemple « Mod+B ». */
+  readonly shortcut?: string;
+  isActive(editor: Editor): boolean;
+  run(editor: Editor): void;
+}
+
+export interface BlockDefinition {
+  /** Nom du nœud ProseMirror, stocké dans les documents. Préfixez-le pour un module tiers. */
+  readonly type: string;
+  /** Version du format du bloc, pour de futures migrations. */
+  readonly version: number;
+  /** Nœud TipTap et extensions associées (raccourcis, règles de saisie…). */
+  readonly extensions: readonly AnyExtension[];
+  readonly slash?: readonly SlashItem[];
+  /** Conversion en Markdown. Sans elle, le contenu des enfants est repris tel quel. */
+  toMarkdown?(node: BlockNode, ctx: MarkdownContext): string;
+  /** Texte brut pour la recherche. Sans elle, le texte des descendants. */
+  plainText?(node: BlockNode, ctx: MarkdownContext): string;
+}
+
+export interface MarkDefinition {
+  readonly type: string;
+  readonly extensions: readonly AnyExtension[];
+  /** Délimiteurs Markdown. Sans eux, le texte est repris sans la marque. */
+  readonly markdown?: {
+    open(attrs: Readonly<Record<string, unknown>>): string;
+    close(attrs: Readonly<Record<string, unknown>>): string;
+    /** Le texte à l'intérieur n'est pas échappé (code). */
+    readonly raw?: boolean;
+  };
+  readonly toolbar?: ToolbarItem;
+}
+
+export interface TrameoModule {
+  /** Identifiant stable, par exemple « core » ou « progress ». */
+  readonly id: string;
+  readonly name: string;
+  readonly blocks?: readonly BlockDefinition[];
+  readonly marks?: readonly MarkDefinition[];
+  /** Extensions sans nœud ni marque (raccourcis, comportements). */
+  readonly extensions?: readonly AnyExtension[];
+}
+
+/** Aide au typage pour écrire un module. */
+export function defineModule(module: TrameoModule): TrameoModule {
+  return module;
+}

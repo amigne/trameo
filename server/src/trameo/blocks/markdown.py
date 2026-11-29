@@ -1,0 +1,151 @@
+"""Conversion générique JSON ProseMirror → Markdown et texte brut.
+
+Miroir exact de `packages/editor/src/markdown.ts` : toute règle modifiée ici doit l'être
+là-bas, et les cas de `fixtures/blocks` le vérifient des deux côtés.
+"""
+
+import json
+import re
+from collections.abc import Mapping, Sequence
+from typing import TYPE_CHECKING, Any
+
+from trameo.blocks.content import Node
+
+if TYPE_CHECKING:
+    from trameo.blocks.registry import BlockConverter, MarkConverter
+
+_INLINE_ESCAPE = re.compile(r"[\\`*_\[\]~<]")
+_LINE_START = re.compile(r"^(#|>|-|\+|\d+[.)])")
+
+
+def escape_markdown(text: str) -> str:
+    return _INLINE_ESCAPE.sub(lambda m: "\\" + m.group(0), text)
+
+
+def escape_line_start(text: str) -> str:
+    """Empêche une ligne de texte d'être lue comme un titre, une citation ou une liste."""
+    match = _LINE_START.match(text)
+    if not match:
+        return text
+    token = match.group(1)
+    if token[0].isdigit():
+        return f"{token[:-1]}\\{token[-1]}{text[len(token) :]}"
+    return "\\" + text
+
+
+def indent_lines(text: str, prefix: str, first: str | None = None) -> str:
+    first = prefix if first is None else first
+    lines = []
+    for i, line in enumerate(text.split("\n")):
+        p = first if i == 0 else prefix
+        lines.append(p.rstrip() if line == "" else p + line)
+    return "\n".join(lines)
+
+
+def stable_json(value: Any) -> str:
+    """JSON à clés triées, identique à `stableJson` côté client."""
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+
+def _attrs(node: Node) -> Mapping[str, Any]:
+    attrs = node.get("attrs")
+    return attrs if isinstance(attrs, Mapping) else {}
+
+
+def _same_mark(a: Node, b: Node) -> bool:
+    return a.get("type") == b.get("type") and stable_json(_attrs(a)) == stable_json(_attrs(b))
+
+
+class MarkdownSerializer:
+    """Implémente le contexte de conversion (`MarkdownContext`) passé aux blocs."""
+
+    def __init__(
+        self, blocks: Mapping[str, BlockConverter], marks: Mapping[str, MarkConverter]
+    ) -> None:
+        self._blocks = blocks
+        self._marks = marks
+        # Ordre d'ouverture des marques : celui de leur déclaration dans les modules.
+        self._rank = {name: i for i, name in enumerate(marks)}
+
+    def document(self, doc: Node) -> str:
+        body = self.blocks(doc.get("content"))
+        return "" if body == "" else body + "\n"
+
+    def document_text(self, doc: Node) -> str:
+        return self.text(doc).strip()
+
+    def blocks(self, nodes: Sequence[Node] | None, separator: str = "\n\n") -> str:
+        parts = (self.block(node) for node in nodes or [])
+        return separator.join(part for part in parts if part != "")
+
+    def block(self, node: Node) -> str:
+        converter = self._blocks.get(node.get("type", ""))
+        if converter is not None and converter.to_markdown is not None:
+            return converter.to_markdown(node, self)
+        return self._fallback(node)
+
+    def _fallback(self, node: Node) -> str:
+        """Bloc sans conversion (module absent ou bloc qui n'en déclare pas)."""
+        content = node.get("content") or []
+        if not content:
+            return f"<!-- trameo:{node.get('type', '')} {stable_json(dict(_attrs(node)))} -->"
+        if any(child.get("type") == "text" for child in content):
+            return self.inline(node)
+        return self.blocks(content)
+
+    def _mark_markdown(self, mark: Node) -> MarkConverter | None:
+        return self._marks.get(mark.get("type", ""))
+
+    def inline(self, node: Node) -> str:
+        out: list[str] = []
+        open_marks: list[Node] = []
+
+        def close(keep: int) -> None:
+            while len(open_marks) > keep:
+                mark = open_marks.pop()
+                converter = self._mark_markdown(mark)
+                if converter is not None:
+                    out.append(converter.close(_attrs(mark)))
+
+        for child in node.get("content") or []:
+            marks = sorted(
+                (m for m in child.get("marks") or [] if self._mark_markdown(m) is not None),
+                key=lambda m: self._rank.get(m.get("type", ""), 0),
+            )
+            common = 0
+            while (
+                common < len(open_marks)
+                and common < len(marks)
+                and _same_mark(open_marks[common], marks[common])
+            ):
+                common += 1
+            close(common)
+            for mark in marks[common:]:
+                converter = self._mark_markdown(mark)
+                if converter is not None:
+                    out.append(converter.open(_attrs(mark)))
+                open_marks.append(mark)
+            if child.get("type") == "text":
+                raw = any((c := self._mark_markdown(m)) is not None and c.raw for m in open_marks)
+                value = str(child.get("text", ""))
+                out.append(value if raw else escape_markdown(value))
+            else:
+                out.append(self.block(child))
+        close(0)
+        return "".join(out)
+
+    def text(self, node: Node) -> str:
+        if node.get("type") == "text":
+            return str(node.get("text", ""))
+        converter = self._blocks.get(node.get("type", ""))
+        if converter is not None and converter.plain_text is not None:
+            return converter.plain_text(node, self)
+        content = node.get("content") or []
+        inline = any(child.get("type") == "text" for child in content)
+        return ("" if inline else "\n").join(self.text(child) for child in content)
+
+    def indent(self, text: str, prefix: str, first: str | None = None) -> str:
+        return indent_lines(text, prefix, first)
+
+    def escape(self, text: str) -> str:
+        return escape_markdown(text)

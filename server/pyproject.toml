@@ -26,6 +26,9 @@ requires = ["uv_build>=0.13.10,<0.14.0"]
 build-backend = "uv_build"
 
 [dependency-groups]
+# Modules de blocs installés avec le serveur (voir docs/modules.md). Ils sont découverts
+# par leur point d'entrée `trameo.blocks` : les ajouter ici suffit.
+modules = ["trameo-block-progress"]
 dev = [
     "httpx>=0.29.0",
     "import-linter>=2.17",
@@ -35,6 +38,12 @@ dev = [
     "ruff>=0.17.6",
     "testcontainers[postgres]>=4.15.0",
 ]
+
+[tool.uv]
+default-groups = ["dev", "modules"]
+
+[tool.uv.sources]
+trameo-block-progress = { path = "../extensions/progress/python", editable = true }
 
 # --- Outils -----------------------------------------------------------------
 
@@ -72,9 +81,9 @@ markers = ["db: test qui démarre un PostgreSQL 19 dans un conteneur"]
 root_package = "trameo"
 
 [[tool.importlinter.contracts]]
-name = "core et db ne dépendent d'aucun module métier"
+name = "core, db et blocks ne dépendent d'aucun module métier"
 type = "forbidden"
-source_modules = ["trameo.core", "trameo.db"]
+source_modules = ["trameo.core", "trameo.db", "trameo.blocks"]
 forbidden_modules = [
     "trameo.api",
     "trameo.identity",

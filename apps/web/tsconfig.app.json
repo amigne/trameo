@@ -3,7 +3,7 @@
   "compilerOptions": {
     "rootDir": "src",
     "outDir": "dist/types",
-    "types": ["vite/client"]
+    "types": ["vite/client", "node"]
   },
   "include": ["src"],
   "references": [
@@ -21,6 +21,12 @@
     },
     {
       "path": "../../packages/workspace"
+    },
+    {
+      "path": "../../packages/blocks-core"
+    },
+    {
+      "path": "../../extensions/progress"
     }
   ]
 }

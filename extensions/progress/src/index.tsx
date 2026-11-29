@@ -1,0 +1,148 @@
+/**
+ * Module d'exemple : un bloc « barre de progression ».
+ *
+ * Il montre tout ce qu'un module tiers peut apporter, avec les mêmes outils que les blocs
+ * de base : un nœud TipTap, une vue React, une entrée du menu « / », la conversion en
+ * Markdown et en texte brut. Son équivalent serveur est dans `python/`.
+ *
+ * Le type du bloc commence par le nom du module (`progress…`) pour ne pas entrer en
+ * collision avec les blocs d'un autre module.
+ */
+import { mergeAttributes, Node } from "@tiptap/core";
+import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
+import { type BlockNode, defineModule, type MarkdownContext } from "@trameo/editor";
+import { Gauge } from "lucide-react";
+import { useId } from "react";
+
+export const PROGRESS_TYPE = "progressBar";
+const SEGMENTS = 10;
+
+/** Valeur ramenée à un entier entre 0 et 100 (même règle côté serveur). */
+export function clampValue(value: unknown): number {
+  const n = Math.trunc(Number(value));
+  return Number.isFinite(n) ? Math.min(Math.max(n, 0), 100) : 0;
+}
+
+function labelOf(node: BlockNode): string {
+  const label = node.attrs?.label;
+  return typeof label === "string" ? label : "";
+}
+
+/** « ▰▰▰▰▱▱▱▱▱▱ 40 % — Libellé » : lisible tel quel dans un fichier Markdown. */
+function toMarkdown(node: BlockNode, ctx: MarkdownContext): string {
+  const value = clampValue(node.attrs?.value);
+  const filled = Math.floor((value + 5) / 10);
+  const bar = "▰".repeat(filled) + "▱".repeat(SEGMENTS - filled);
+  const label = labelOf(node);
+  return label ? `${bar} ${value} % — ${ctx.escape(label)}` : `${bar} ${value} %`;
+}
+
+function plainText(node: BlockNode): string {
+  const value = clampValue(node.attrs?.value);
+  const label = labelOf(node);
+  return label ? `${label} ${value} %` : `${value} %`;
+}
+
+function ProgressView({ node, updateAttributes, editor, selected }: NodeViewProps) {
+  const value = clampValue(node.attrs.value);
+  const label = typeof node.attrs.label === "string" ? node.attrs.label : "";
+  const id = useId();
+  const editable = editor.isEditable;
+  return (
+    <NodeViewWrapper className="trameo-progress" data-selected={selected || undefined}>
+      <div className="trameo-progress-head">
+        <input
+          className="trameo-progress-label"
+          value={label}
+          placeholder="Libellé"
+          aria-label="Libellé de la progression"
+          readOnly={!editable}
+          onChange={(event) => updateAttributes({ label: event.target.value })}
+        />
+        <label className="trameo-progress-value" htmlFor={id}>
+          {value} %
+        </label>
+      </div>
+      <div className="trameo-progress-track" aria-hidden="true">
+        <div className="trameo-progress-fill" style={{ width: `${value}%` }} />
+      </div>
+      {editable && (
+        <input
+          id={id}
+          className="trameo-progress-range"
+          type="range"
+          min={0}
+          max={100}
+          step={5}
+          value={value}
+          aria-label="Avancement"
+          onChange={(event) => updateAttributes({ value: clampValue(event.target.value) })}
+        />
+      )}
+    </NodeViewWrapper>
+  );
+}
+
+export const ProgressBar = Node.create({
+  name: PROGRESS_TYPE,
+  group: "block",
+  atom: true,
+  draggable: true,
+  selectable: true,
+  addAttributes() {
+    return {
+      value: {
+        default: 0,
+        parseHTML: (element) => clampValue(element.getAttribute("data-value")),
+        renderHTML: (attributes) => ({ "data-value": clampValue(attributes.value) }),
+      },
+      label: {
+        default: "",
+        parseHTML: (element) => element.getAttribute("data-label") ?? "",
+        renderHTML: (attributes) => ({ "data-label": attributes.label ?? "" }),
+      },
+    };
+  },
+  parseHTML() {
+    return [{ tag: 'div[data-type="progress-bar"]' }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    return ["div", mergeAttributes({ "data-type": "progress-bar" }, HTMLAttributes)];
+  },
+  addNodeView() {
+    return ReactNodeViewRenderer(ProgressView);
+  },
+});
+
+export const progressModule = defineModule({
+  id: "progress",
+  name: "Barre de progression (exemple)",
+  blocks: [
+    {
+      type: PROGRESS_TYPE,
+      version: 1,
+      extensions: [ProgressBar],
+      toMarkdown,
+      plainText,
+      slash: [
+        {
+          id: "progress-bar",
+          title: "Barre de progression",
+          description: "Suivre l'avancement (module d'exemple)",
+          keywords: ["progression", "avancement", "pourcentage", "progress"],
+          icon: Gauge,
+          group: "Modules",
+          run: (editor, range) =>
+            editor
+              .chain()
+              .focus()
+              .deleteRange(range)
+              .insertContent({ type: PROGRESS_TYPE, attrs: { value: 0, label: "" } })
+              .run(),
+        },
+      ],
+    },
+  ],
+});
+
+export default progressModule;

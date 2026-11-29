@@ -1,0 +1,32 @@
+{
+  "description": "Bloc du module d'exemple « progress » (extensions/progress)",
+  "modules": ["progress"],
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "progressBar",
+        "attrs": {
+          "value": 40,
+          "label": "Rédaction *v1*"
+        }
+      },
+      {
+        "type": "progressBar",
+        "attrs": {
+          "value": 25,
+          "label": ""
+        }
+      },
+      {
+        "type": "progressBar",
+        "attrs": {
+          "value": 250,
+          "label": null
+        }
+      }
+    ]
+  },
+  "markdown": "▰▰▰▰▱▱▱▱▱▱ 40 % — Rédaction \\*v1\\*\n\n▰▰▰▱▱▱▱▱▱▱ 25 %\n\n▰▰▰▰▰▰▰▰▰▰ 100 %\n",
+  "text": "Rédaction *v1* 40 %\n25 %\n100 %"
+}

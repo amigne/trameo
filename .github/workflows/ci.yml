@@ -29,8 +29,8 @@ jobs:
         run: uv sync --frozen
       - name: Ruff
         run: |
-          uv run ruff check .
-          uv run ruff format --check .
+          uv run ruff check . ../extensions
+          uv run ruff format --check . ../extensions
       - name: mypy
         run: uv run mypy
       - name: Frontières entre modules
@@ -92,7 +92,7 @@ jobs:
       - name: Compatibilité Yjs ↔ serveur et arborescence, à travers Caddy
         run: |
           pnpm install --frozen-lockfile
-          TRAMEO_SYNC_URL=ws://localhost:8080/sync pnpm --filter @trameo/sync --filter @trameo/workspace test
+          TRAMEO_SYNC_URL=ws://localhost:8080/sync pnpm --filter @trameo/sync --filter @trameo/workspace --filter @trameo/web test
       - name: Journaux en cas d'échec
         if: failure()
         env:

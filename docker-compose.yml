@@ -29,7 +29,11 @@ services:
 
   api:
     image: trameo-server:${TRAMEO_VERSION:-latest}
-    build: ./server
+    build:
+      context: ./server
+      # Modules de blocs (paquets Python des dossiers extensions/*/python).
+      additional_contexts:
+        extensions: ./extensions
     restart: unless-stopped
     command: ["trameo", "serve", "--migrate"]
     environment: *server-env

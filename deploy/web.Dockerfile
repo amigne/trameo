@@ -13,10 +13,14 @@ COPY packages/api-client/package.json packages/api-client/
 COPY packages/sync/package.json packages/sync/
 COPY packages/editor/package.json packages/editor/
 COPY packages/workspace/package.json packages/workspace/
+COPY packages/blocks-core/package.json packages/blocks-core/
+# Modules de blocs livrés avec Trameo (un dossier par module).
+COPY extensions/progress/package.json extensions/progress/
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
     pnpm install --frozen-lockfile
 COPY apps/web apps/web
 COPY packages packages
+COPY extensions extensions
 RUN pnpm --filter @trameo/web build
 
 FROM caddy:2

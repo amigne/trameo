@@ -1,36 +1,90 @@
-import Collaboration from "@tiptap/extension-collaboration";
-import { Placeholder } from "@tiptap/extensions";
 import { type Editor, EditorContent, useEditor } from "@tiptap/react";
-import StarterKit from "@tiptap/starter-kit";
-import { useEffect } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type * as Y from "yjs";
+import { BlockHandle } from "./BlockHandle.tsx";
+import { BubbleToolbar } from "./BubbleToolbar.tsx";
+import { CONTENT_FIELD, editorExtensions } from "./extensions.ts";
+import { scanUnknown, type UnknownContent, watchUnknown } from "./preserve.ts";
+import type { BlockRegistry } from "./registry.ts";
+import { SlashCommand } from "./slash.tsx";
 
 export interface PageEditorProps {
   /** Document Yjs de la page ; le contenu de l'éditeur vit dans son fragment `content`. */
   doc: Y.Doc;
+  /** Blocs des modules installés. */
+  registry: BlockRegistry;
   placeholder?: string;
   autofocus?: boolean;
+  editable?: boolean;
   /** Reçoit l'éditeur une fois créé (pour lui donner le focus, par exemple), puis null. */
   onEditor?: (editor: Editor | null) => void;
 }
 
-/** Nom du fragment Yjs qui contient les blocs d'une page. */
-export const CONTENT_FIELD = "content";
+/** Contenu inconnu du schéma, mis à jour quand un bloc d'un module absent arrive. */
+function useUnknownContent(doc: Y.Doc, registry: BlockRegistry): UnknownContent {
+  const fragment = useMemo(() => doc.getXmlFragment(CONTENT_FIELD), [doc]);
+  const [state, setState] = useState(() => ({
+    fragment,
+    registry,
+    unknown: scanUnknown(fragment, registry.known),
+  }));
+  const current = state.fragment === fragment && state.registry === registry ? state : null;
+  const unknown = current?.unknown ?? scanUnknown(fragment, registry.known);
+  const latest = useRef(unknown);
+  latest.current = unknown;
+
+  useEffect(() => {
+    const update = (next: UnknownContent) => {
+      setState((prev) =>
+        prev.fragment === fragment &&
+        prev.registry === registry &&
+        prev.unknown.signature === next.signature
+          ? prev
+          : { fragment, registry, unknown: next },
+      );
+    };
+    update(scanUnknown(fragment, registry.known));
+    return watchUnknown(fragment, registry.known, () => latest.current, update);
+  }, [fragment, registry]);
+  return unknown;
+}
 
 export function PageEditor({
   doc,
-  placeholder = "Commencez à écrire…",
+  registry,
+  placeholder = "Commencez à écrire, ou tapez « / »…",
   autofocus = false,
+  editable = true,
   onEditor,
 }: PageEditorProps) {
+  const unknown = useUnknownContent(doc, registry);
+  const signature = unknown.signature;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: la signature suffit à décrire `unknown`.
+  const extensions = useMemo(
+    () =>
+      editorExtensions({
+        registry,
+        doc,
+        unknown,
+        placeholder,
+        extra: [SlashCommand.configure({ items: registry.slashItems })],
+      }),
+    [registry, doc, signature, placeholder],
+  );
+  // Contenu que même le schéma complété ne sait pas afficher : on passe en lecture seule
+  // plutôt que de risquer de l'écraser.
+  const [brokenFor, setBrokenFor] = useState<unknown>(null);
+  const broken = brokenFor === extensions;
+
   const editor = useEditor(
     {
-      extensions: [
-        // L'historique d'annulation est remplacé par celui de Yjs (fourni par Collaboration).
-        StarterKit.configure({ undoRedo: false }),
-        Collaboration.configure({ document: doc, field: CONTENT_FIELD }),
-        Placeholder.configure({ placeholder }),
-      ],
+      extensions,
+      enableContentCheck: true,
+      onContentError: ({ editor: e }) => {
+        e.setEditable(false, false);
+        setBrokenFor(extensions);
+      },
+      editable: editable && !broken,
       autofocus: autofocus ? "end" : false,
       editorProps: {
         attributes: {
@@ -40,8 +94,12 @@ export function PageEditor({
         },
       },
     },
-    [doc],
+    [extensions],
   );
+
+  useEffect(() => {
+    if (editor && !editor.isDestroyed) editor.setEditable(editable && !broken, false);
+  }, [editor, editable, broken]);
 
   useEffect(() => {
     if (!onEditor || !editor) return;
@@ -49,5 +107,21 @@ export function PageEditor({
     return () => onEditor(null);
   }, [editor, onEditor]);
 
-  return <EditorContent editor={editor} />;
+  return (
+    <div className="trameo-editor">
+      {broken && (
+        <p className="trameo-editor-warning" role="alert">
+          Cette page contient du contenu que cette version de Trameo ne sait pas afficher. Elle
+          reste en lecture seule pour ne rien perdre.
+        </p>
+      )}
+      {editor && editable && !broken && (
+        <>
+          <BlockHandle editor={editor} />
+          <BubbleToolbar editor={editor} items={registry.toolbarItems} />
+        </>
+      )}
+      <EditorContent editor={editor} />
+    </div>
+  );
 }

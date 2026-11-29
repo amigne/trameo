@@ -1,0 +1,15 @@
+[project]
+name = "trameo-block-progress"
+version = "0.1.0"
+description = "Module d'exemple pour Trameo : conversion du bloc « barre de progression »"
+license = "BSD-3-Clause"
+requires-python = ">=3.15"
+# Le paquet utilise l'interface `trameo.blocks` du serveur dans lequel il est installé.
+dependencies = []
+
+[project.entry-points."trameo.blocks"]
+progress = "trameo_block_progress:module"
+
+[build-system]
+requires = ["uv_build>=0.13.10,<0.14.0"]
+build-backend = "uv_build"

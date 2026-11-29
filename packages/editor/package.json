@@ -12,13 +12,21 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
+    "@floating-ui/dom": "1.8.0",
     "@tiptap/core": "3.35.1",
+    "@tiptap/extension-bubble-menu": "3.35.1",
     "@tiptap/extension-collaboration": "3.35.1",
+    "@tiptap/extension-document": "3.35.1",
+    "@tiptap/extension-drag-handle": "3.35.1",
+    "@tiptap/extension-drag-handle-react": "3.35.1",
+    "@tiptap/extension-node-range": "3.35.1",
+    "@tiptap/extension-text": "3.35.1",
     "@tiptap/extensions": "3.35.1",
     "@tiptap/pm": "3.35.1",
     "@tiptap/react": "3.35.1",
-    "@tiptap/starter-kit": "3.35.1",
+    "@tiptap/suggestion": "3.35.1",
     "@tiptap/y-tiptap": "3.3.1",
+    "lucide-react": "1.83.0",
     "yjs": "13.6.33"
   },
   "peerDependencies": {
@@ -28,6 +36,7 @@
   "devDependencies": {
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
+    "happy-dom": "21.0.4",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "vitest": "5.1.2"

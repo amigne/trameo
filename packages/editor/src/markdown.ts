@@ -1,0 +1,161 @@
+/**
+ * Conversion générique JSON ProseMirror → Markdown et texte brut.
+ *
+ * Miroir exact de `server/src/trameo/blocks/markdown.py` : toute règle modifiée ici doit
+ * l'être là-bas, et les cas de `fixtures/blocks` le vérifient des deux côtés.
+ */
+import type {
+  BlockDefinition,
+  BlockNode,
+  MarkDefinition,
+  MarkdownContext,
+  MarkNode,
+} from "./contract.ts";
+
+const INLINE_ESCAPE = /[\\`*_[\]~<]/g;
+const LINE_START = /^(#|>|-|\+|\d+[.)])/;
+
+export function escapeMarkdown(text: string): string {
+  return text.replace(INLINE_ESCAPE, "\\$&");
+}
+
+/** Empêche une ligne de texte d'être lue comme un titre, une citation ou une liste. */
+export function escapeLineStart(text: string): string {
+  const match = LINE_START.exec(text);
+  if (!match) return text;
+  const token = match[1] as string;
+  if (/^\d/.test(token)) {
+    return `${token.slice(0, -1)}\\${token.slice(-1)}${text.slice(token.length)}`;
+  }
+  return `\\${text}`;
+}
+
+export function indentLines(text: string, prefix: string, first: string = prefix): string {
+  return text
+    .split("\n")
+    .map((line, i) => {
+      const p = i === 0 ? first : prefix;
+      return line === "" ? p.trimEnd() : p + line;
+    })
+    .join("\n");
+}
+
+/** JSON stable (clés triées) : identique à `json.dumps(sort_keys=True)` côté serveur. */
+export function stableJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
+  if (value !== null && typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, v]) => v !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${stableJson(v)}`).join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "null";
+}
+
+function sameMark(a: MarkNode, b: MarkNode): boolean {
+  return a.type === b.type && stableJson(a.attrs ?? {}) === stableJson(b.attrs ?? {});
+}
+
+export class MarkdownSerializer implements MarkdownContext {
+  readonly #blocks: ReadonlyMap<string, BlockDefinition>;
+  readonly #marks: ReadonlyMap<string, MarkDefinition>;
+  /** Ordre d'ouverture des marques : celui de leur déclaration dans les modules. */
+  readonly #markRank: ReadonlyMap<string, number>;
+
+  constructor(
+    blocks: ReadonlyMap<string, BlockDefinition>,
+    marks: ReadonlyMap<string, MarkDefinition>,
+  ) {
+    this.#blocks = blocks;
+    this.#marks = marks;
+    this.#markRank = new Map([...marks.keys()].map((type, i) => [type, i]));
+  }
+
+  /** Document complet : blocs séparés par une ligne vide, terminé par un saut de ligne. */
+  document(doc: BlockNode): string {
+    const body = this.blocks(doc.content);
+    return body === "" ? "" : `${body}\n`;
+  }
+
+  documentText(doc: BlockNode): string {
+    return this.text(doc).trim();
+  }
+
+  blocks(nodes: readonly BlockNode[] | undefined, separator = "\n\n"): string {
+    return (nodes ?? [])
+      .map((node) => this.block(node))
+      .filter((part) => part !== "")
+      .join(separator);
+  }
+
+  block(node: BlockNode): string {
+    const definition = this.#blocks.get(node.type);
+    if (definition?.toMarkdown) return definition.toMarkdown(node, this);
+    return this.#fallback(node);
+  }
+
+  /** Bloc sans conversion (module absent ou bloc qui n'en déclare pas). */
+  #fallback(node: BlockNode): string {
+    const content = node.content ?? [];
+    if (content.length === 0) {
+      return `<!-- trameo:${node.type} ${stableJson(node.attrs ?? {})} -->`;
+    }
+    if (content.some((child) => child.type === "text")) return this.inline(node);
+    return this.blocks(content);
+  }
+
+  inline(node: BlockNode): string {
+    let out = "";
+    let open: MarkNode[] = [];
+    const close = (keep: number) => {
+      while (open.length > keep) {
+        const mark = open.pop() as MarkNode;
+        out += this.#marks.get(mark.type)?.markdown?.close(mark.attrs ?? {}) ?? "";
+      }
+    };
+    for (const child of node.content ?? []) {
+      const marks = (child.marks ?? [])
+        .filter((m) => this.#marks.get(m.type)?.markdown)
+        .sort((a, b) => (this.#markRank.get(a.type) ?? 0) - (this.#markRank.get(b.type) ?? 0));
+      let common = 0;
+      while (
+        common < open.length &&
+        common < marks.length &&
+        sameMark(open[common] as MarkNode, marks[common] as MarkNode)
+      ) {
+        common++;
+      }
+      close(common);
+      for (const mark of marks.slice(common)) {
+        out += this.#marks.get(mark.type)?.markdown?.open(mark.attrs ?? {}) ?? "";
+        open.push(mark);
+      }
+      if (child.type === "text") {
+        const raw = open.some((m) => this.#marks.get(m.type)?.markdown?.raw);
+        out += raw ? (child.text ?? "") : escapeMarkdown(child.text ?? "");
+      } else {
+        out += this.block(child);
+      }
+    }
+    close(0);
+    open = [];
+    return out;
+  }
+
+  text(node: BlockNode): string {
+    if (node.type === "text") return node.text ?? "";
+    const definition = this.#blocks.get(node.type);
+    if (definition?.plainText) return definition.plainText(node, this);
+    const content = node.content ?? [];
+    const inline = content.some((child) => child.type === "text");
+    return content.map((child) => this.text(child)).join(inline ? "" : "\n");
+  }
+
+  indent(text: string, prefix: string, first?: string): string {
+    return indentLines(text, prefix, first);
+  }
+
+  escape(text: string): string {
+    return escapeMarkdown(text);
+  }
+}

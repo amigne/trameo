@@ -67,7 +67,8 @@ def test_etat_initial_lisible() -> None:
     page.apply_update(page_update)
     content = str(page.get("content", type=XmlFragment))
     assert content.startswith("<paragraph>Trameo enregistre")
-    assert "<bulletList><listItem><paragraph>Créez une page" in content
+    assert '<callout tone="tip">' in content
+    assert '<taskItem checked="true"><paragraph>Ouvrir cette page' in content
 
 
 # --- Avec la base -----------------------------------------------------------

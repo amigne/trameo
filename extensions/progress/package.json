@@ -1,0 +1,26 @@
+{
+  "name": "trameo-block-progress",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Module d'exemple pour Trameo : un bloc « barre de progression »",
+  "type": "module",
+  "license": "BSD-3-Clause",
+  "exports": {
+    ".": "./src/index.tsx",
+    "./styles.css": "./src/progress.css"
+  },
+  "peerDependencies": {
+    "@trameo/editor": "workspace:*",
+    "react": "^19.3.0"
+  },
+  "dependencies": {
+    "@tiptap/core": "3.35.1",
+    "@tiptap/react": "3.35.1",
+    "lucide-react": "1.83.0"
+  },
+  "devDependencies": {
+    "@trameo/editor": "workspace:*",
+    "@types/react": "19.3.3",
+    "react": "19.3.1"
+  }
+}

@@ -1,0 +1,66 @@
+.trameo-progress {
+  margin: 0.6em 0;
+  padding: 10px 14px 12px;
+  border: 1px solid var(--tr-border);
+  border-radius: 8px;
+  background: var(--tr-bg-subtle);
+}
+
+.trameo-progress[data-selected] {
+  outline: 2px solid var(--tr-accent);
+  outline-offset: 1px;
+}
+
+.trameo-progress-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.trameo-progress-label {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-weight: 500;
+  color: var(--tr-text);
+  outline: none;
+}
+
+.trameo-progress-label::placeholder {
+  color: var(--tr-text-faint);
+}
+
+.trameo-progress-value {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.875em;
+  color: var(--tr-text-muted);
+}
+
+.trameo-progress-track {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--tr-bg-hover);
+  overflow: hidden;
+}
+
+.trameo-progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--tr-accent);
+  transition: width 150ms ease-out;
+}
+
+.trameo-progress-range {
+  width: 100%;
+  margin-top: 8px;
+  accent-color: var(--tr-accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .trameo-progress-fill {
+    transition: none;
+  }
+}

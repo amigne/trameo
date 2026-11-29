@@ -11,6 +11,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from trameo.access.policy import can_access_document
+from trameo.blocks import BlockRegistry, installed_modules
 from trameo.documents import DocumentService, TreeProjector, initial_workspace, read_tree
 from trameo.sync import DocStore, SyncHub
 from trameo.workspaces import WorkspaceService, parse_root_doc_id
@@ -27,6 +28,7 @@ class Services:
     documents: DocumentService
     projector: TreeProjector
     hub: SyncHub
+    blocks: BlockRegistry
 
 
 def build_services(engine: AsyncEngine) -> Services:
@@ -46,6 +48,7 @@ def build_services(engine: AsyncEngine) -> Services:
         documents=documents,
         projector=projector,
         hub=SyncHub(store, can_access_document, on_change),
+        blocks=BlockRegistry(installed_modules()),
     )
 
 

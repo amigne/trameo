@@ -1,0 +1,66 @@
+{
+  "description": "Blocs, nœud en ligne et marque d'un module absent : contenu repris, attributs en commentaire",
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "ha-sensor",
+        "attrs": {
+          "entity": "sensor.salon",
+          "unit": "°C"
+        },
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "22 °C"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "haGauge",
+        "attrs": {
+          "value": 3,
+          "label": "x"
+        }
+      },
+      {
+        "type": "paragraph",
+        "content": [
+          {
+            "type": "text",
+            "text": "Voir "
+          },
+          {
+            "type": "mention-x",
+            "attrs": {
+              "id": "u1"
+            }
+          },
+          {
+            "type": "text",
+            "text": " ici "
+          },
+          {
+            "type": "text",
+            "text": "fluo",
+            "marks": [
+              {
+                "type": "highlight-x",
+                "attrs": {
+                  "color": "red"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "markdown": "22 °C\n\n<!-- trameo:haGauge {\"label\":\"x\",\"value\":3} -->\n\nVoir <!-- trameo:mention-x {\"id\":\"u1\"} --> ici fluo\n",
+  "text": "22 °C\n\nVoir  ici fluo"
+}

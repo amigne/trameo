@@ -21,7 +21,9 @@ from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
-from pycrdt import Doc, Map, Text, XmlElement, XmlFragment, XmlText
+from pycrdt import Doc, Map, Text, XmlFragment
+
+from trameo.blocks import write_fragment
 
 SCHEMA_VERSION = 1
 PAGES = "pages"
@@ -128,29 +130,67 @@ def initial_workspace(now_ms: float | None = None) -> tuple[UUID, bytes, bytes]:
     )
 
     page: Doc[Any] = Doc()
-    content = page.get(CONTENT, type=XmlFragment)
-    content.children.append(
-        _paragraph(
+    write_fragment(page.get(CONTENT, type=XmlFragment), WELCOME)
+    return page_id, root.get_update(), page.get_update()
+
+
+def _p(*runs: str | dict[str, Any]) -> dict[str, Any]:
+    return {
+        "type": "paragraph",
+        "content": [{"type": "text", "text": r} if isinstance(r, str) else r for r in runs],
+    }
+
+
+def _bold(text: str) -> dict[str, Any]:
+    return {"type": "text", "text": text, "marks": [{"type": "bold"}]}
+
+
+def _task(text: str, *, checked: bool = False) -> dict[str, Any]:
+    return {"type": "taskItem", "attrs": {"checked": checked}, "content": [_p(text)]}
+
+
+# Contenu de la page d'accueil, au format JSON ProseMirror (blocs de base uniquement).
+WELCOME: dict[str, Any] = {
+    "type": "doc",
+    "content": [
+        _p(
             "Trameo enregistre vos notes sur cet appareil et les synchronise avec le serveur. "
             "Vous pouvez écrire hors ligne : tout se fusionne au retour du réseau."
-        )
-    )
-    content.children.append(
-        XmlElement(
-            "bulletList",
-            {},
-            [
-                XmlElement("listItem", {}, [_paragraph(line)])
+        ),
+        {
+            "type": "callout",
+            "attrs": {"tone": "tip"},
+            "content": [
+                _p(
+                    "Tapez ",
+                    _bold("/"),
+                    " pour insérer un bloc : titre, liste, tâches, code, encadré… "
+                    "Sélectionnez du texte pour le mettre en forme.",
+                )
+            ],
+        },
+        {
+            "type": "heading",
+            "attrs": {"level": 2},
+            "content": [{"type": "text", "text": "Pour commencer"}],
+        },
+        {
+            "type": "taskList",
+            "content": [
+                _task("Ouvrir cette page", checked=True),
+                _task("Créer une page avec le bouton + de la barre latérale"),
+                _task("Glisser un bloc par sa poignée ⋮⋮ pour le déplacer"),
+            ],
+        },
+        {
+            "type": "bulletList",
+            "content": [
+                {"type": "listItem", "content": [_p(line)]}
                 for line in (
-                    "Créez une page avec le bouton + de la barre latérale.",
                     "Glissez-déposez les pages pour les ranger ou les imbriquer.",
                     "Une page supprimée part dans la corbeille, d'où vous pouvez la restaurer.",
                 )
             ],
-        )
-    )
-    return page_id, root.get_update(), page.get_update()
-
-
-def _paragraph(text: str) -> XmlElement:
-    return XmlElement("paragraph", {}, [XmlText(text)])
+        },
+    ],
+}

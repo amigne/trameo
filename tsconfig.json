@@ -17,6 +17,12 @@
       "path": "packages/workspace"
     },
     {
+      "path": "packages/blocks-core"
+    },
+    {
+      "path": "extensions/progress"
+    },
+    {
       "path": "apps/web"
     }
   ]

@@ -1,0 +1,18 @@
+/**
+ * Blocs de base de Trameo. Un module comme un autre : il suit le contrat de
+ * `@trameo/editor` et n'a aucun privilège sur les modules tiers.
+ */
+import { defineModule } from "@trameo/editor";
+import { coreBlocks, coreExtensions } from "./blocks.tsx";
+import { coreMarks } from "./marks.ts";
+
+export const coreModule = defineModule({
+  id: "core",
+  name: "Blocs de base",
+  blocks: coreBlocks,
+  marks: coreMarks,
+  extensions: coreExtensions,
+});
+
+export { CALLOUT_TONES, type CalloutTone } from "./callout.tsx";
+export { coreBlocks, coreMarks };

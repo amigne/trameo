@@ -150,6 +150,7 @@ server/src/trameo/
   workspaces/    espaces, adhésions, invitations
   access/        rôles, ACL par ressource, héritage, contrôle centralisé `can(principal, action, resource)`
   documents/     métadonnées des pages, arborescence, corbeille
+  blocks/        contenu des pages : lecture Yjs, Markdown, texte brut, modules de blocs
   sync/          passerelle WebSocket, persistance Yjs, compactage, instantanés
   search/        indexation et requêtes
   links/         extraction et requêtes des liens
@@ -166,7 +167,7 @@ Les règles de dépendance sont vérifiées en CI :
 
 - `api` n'accède qu'aux **services** publics des modules.
 - Un module ne lit jamais les tables d'un autre module. Il passe par le service de ce module ou par un événement.
-- `core` et `db` ne dépendent d'aucun module métier.
+- `core`, `db` et `blocks` ne dépendent d'aucun module métier. `blocks` n'a ni état ni table : tous les modules peuvent l'utiliser.
 
 ### 4.2 Événements et tâches
 
@@ -241,23 +242,34 @@ Test du 28/11/2026 sur le serveur de dev, avec **uv 0.13.10 et Python 3.15.2** :
 | Tests                    | Vitest, Testing Library, Playwright                              | Tests unitaires et de bout en bout                                   |
 | Clients natifs (phase 2) | Tauri 2, qui réutilise `apps/web`                                | Windows, Android puis iOS à partir d'une seule base de code          |
 
-### 5.2 Registre de blocs (extensions)
+### 5.2 Registre de blocs (modules)
 
-Chaque type de bloc est un paquet qui exporte une définition :
+Les blocs viennent de **modules**. Un module exporte une définition (`packages/editor/src/contract.ts`) :
 
 ```ts
-export interface BlockDefinition {
-  type: string; // "paragraph", "callout", "ha-sensor"…
-  version: number; // migrations du schéma du bloc
-  schema: NodeSpec; // nœud ProseMirror
-  view?: NodeViewFactory; // rendu React
+interface TrameoModule {
+  id: string; // « core », « progress »…
+  name: string;
+  blocks?: BlockDefinition[];
+  marks?: MarkDefinition[]; // gras, lien… avec leur bouton de barre d'outils
+  extensions?: AnyExtension[]; // comportements sans nœud (raccourcis)
+}
+
+interface BlockDefinition {
+  type: string; // nom du nœud, stocké dans les documents
+  version: number; // pour de futures migrations
+  extensions: AnyExtension[]; // nœud TipTap, vue React, règles de saisie
   slash?: SlashItem[]; // entrées du menu « / »
-  markdown: { toMarkdown; fromMarkdown }; // nécessaires pour le miroir et l'import/export
-  plainText?: (node) => string; // projection pour la recherche
+  toMarkdown?(node: BlockNode, ctx: MarkdownContext): string;
+  plainText?(node: BlockNode, ctx: MarkdownContext): string;
 }
 ```
 
-Les blocs de base de la V1 (`packages/blocks-core`) suivent exactement ce contrat. Le serveur a un registre équivalent (`plugins/`) pour la conversion en Markdown et le texte brut, et la cohérence des deux côtés est testée sur des cas partagés (`fixtures/blocks/*.json`).
+- **Les blocs de base sont un module comme un autre** (`packages/blocks-core`) : paragraphe, titres 1 à 3, listes à puces, numérotées et de tâches, citation, code, séparateur, encadré ; marques gras, italique, souligné, barré, code et lien. Le module d'exemple `extensions/progress` montre un bloc tiers complet.
+- **Le registre** (`BlockRegistry`) réunit les modules, refuse deux déclarations du même type, et fournit au `PageEditor` les extensions, les entrées du menu « / » et les boutons de la barre de mise en forme.
+- **Installation à la compilation** : la liste des modules est dans `apps/web/src/modules.ts`, et côté serveur les paquets du groupe `modules` sont découverts par leur point d'entrée `trameo.blocks` ([ADR 0005](adr/0005-modules-de-blocs.md), guide dans [`modules.md`](modules.md)).
+- **Conversions identiques des deux côtés.** La conversion en Markdown et en texte brut travaille sur le JSON ProseMirror. Le serveur la refait en Python (`trameo.blocks`) à partir du fragment Yjs, pour l'export (`GET /api/v1/pages/{id}/markdown`), puis la recherche et le miroir. Les cas de `fixtures/blocks/*.json` sont vérifiés par les deux côtés, et un test d'intégration fait relire par le serveur un contenu écrit par `y-prosemirror`.
+- **Blocs d'un module absent.** `y-prosemirror` efface par défaut les nœuds que le schéma ne connaît pas. `packages/editor/src/preserve.ts` analyse donc le fragment avant de créer l'éditeur et déclare, pour chaque nœud ou marque inconnus, un type opaque du même nom qui les conserve intacts. Si un tel bloc arrive pendant l'édition, l'éditeur passe en lecture seule puis est recréé avec le schéma complété.
 
 ### 5.3 Interface
 
@@ -300,10 +312,12 @@ trameo/
   packages/
     ui/                   jetons de design, composants, Storybook
     editor/               intégration TipTap, registre de blocs
-    blocks-core/          blocs de base (paragraphe, titres, listes, code, image…)
+    blocks-core/          module des blocs de base (paragraphe, titres, listes, code, encadré…)
     sync/                 fournisseur Yjs multiplexé, IndexedDB, état de connexion
     workspace/            arborescence des pages sur le document racine (lecture, opérations)
     api-client/           client et types générés depuis OpenAPI
+  extensions/
+    progress/             module d'exemple : bloc « barre de progression » (web + python/)
   server/
     src/trameo/           paquet Python (modules de la section 4.1)
     tests/
@@ -381,6 +395,9 @@ Le fichier `docker-compose.yml` à la racine décrit tout ce qu'il faut pour fai
 ## 9. Risques et points ouverts
 
 - **Pas encore de contrôle d'accès.** Tant que les comptes n'existent pas, `trameo.access.policy.can_access_document` autorise tout : quiconque atteint le serveur peut lire et modifier toutes les pages. Le point de contrôle est déjà branché sur `/sync`, mais **une instance ne doit pas être exposée sur Internet avant les comptes**. Il faudra aussi vérifier l'en-tête `Origin` de la connexion WebSocket.
+- **Attributs ajoutés par une version plus récente d'un bloc.** Un bloc connu dont un attribut est inconnu (module plus récent sur un autre appareil) perd cet attribut si on modifie ce bloc précisément. Les blocs inconnus, eux, sont entièrement conservés. Les migrations prévues par `version` traiteront ce cas.
+- **Confiance dans les modules.** Un module s'exécute avec les droits de Trameo, dans le navigateur comme sur le serveur. L'installation à chaud (phase 3) demandera un modèle de confiance.
+- **Taille du bundle.** L'éditeur complet porte le JavaScript à environ 1 Mo (320 Ko gzip). Il faudra découper le chargement (éditeur et modules à la demande) avant les clients natifs.
 - **Documents des pages supprimées.** La suppression définitive retire la page de l'arbre, mais pas les lignes de son document dans `doc_updates`. Une tâche du worker devra purger les documents absents de la projection, après un délai de grâce.
 - **Pages de démonstration de l'étape 3.** Les documents `bienvenue` et `notes` restent en base, mais aucune page de l'arbre n'y renvoie.
 - **Désabonnement.** Le protocole n'a pas encore de message pour se désabonner d'un document : le serveur ne libère une salle qu'à la déconnexion. Un client qui ouvre beaucoup de pages garde donc ses abonnements jusqu'à la fin de sa connexion.

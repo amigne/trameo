@@ -1,0 +1,179 @@
+{
+  "description": "Paragraphes, marques imbriquées, échappement, saut de ligne",
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "paragraph",
+        "content": [
+          {
+            "type": "text",
+            "text": "Du "
+          },
+          {
+            "type": "text",
+            "text": "gras",
+            "marks": [
+              {
+                "type": "bold"
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": ", de l'"
+          },
+          {
+            "type": "text",
+            "text": "italique",
+            "marks": [
+              {
+                "type": "italic"
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": ", les "
+          },
+          {
+            "type": "text",
+            "text": "deux",
+            "marks": [
+              {
+                "type": "bold"
+              },
+              {
+                "type": "italic"
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": " et du "
+          },
+          {
+            "type": "text",
+            "text": "code *brut*",
+            "marks": [
+              {
+                "type": "code"
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": "."
+          }
+        ]
+      },
+      {
+        "type": "paragraph",
+        "content": [
+          {
+            "type": "text",
+            "text": "Un "
+          },
+          {
+            "type": "text",
+            "text": "lien ",
+            "marks": [
+              {
+                "type": "link",
+                "attrs": {
+                  "href": "https://trameo.org",
+                  "target": "_blank",
+                  "rel": "noopener noreferrer nofollow",
+                  "class": null
+                }
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": "gras",
+            "marks": [
+              {
+                "type": "link",
+                "attrs": {
+                  "href": "https://trameo.org",
+                  "target": "_blank",
+                  "rel": "noopener noreferrer nofollow",
+                  "class": null
+                }
+              },
+              {
+                "type": "bold"
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": " puis "
+          },
+          {
+            "type": "text",
+            "text": "barré",
+            "marks": [
+              {
+                "type": "strike"
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "text": " et "
+          },
+          {
+            "type": "text",
+            "text": "souligné",
+            "marks": [
+              {
+                "type": "underline"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "paragraph",
+        "content": [
+          {
+            "type": "text",
+            "text": "# pas un titre, 2 * 3 = 6, [crochets] et <balise> \\ fin"
+          }
+        ]
+      },
+      {
+        "type": "paragraph",
+        "content": [
+          {
+            "type": "text",
+            "text": "1. pas une liste"
+          }
+        ]
+      },
+      {
+        "type": "paragraph",
+        "content": [
+          {
+            "type": "text",
+            "text": "ligne 1"
+          },
+          {
+            "type": "hardBreak"
+          },
+          {
+            "type": "text",
+            "text": "ligne 2"
+          }
+        ]
+      },
+      {
+        "type": "paragraph"
+      }
+    ]
+  },
+  "markdown": "Du **gras**, de l'*italique*, les ***deux*** et du `code *brut*`.\n\nUn [lien **gras**](https://trameo.org) puis ~~barré~~ et <u>souligné</u>\n\n\\# pas un titre, 2 \\* 3 = 6, \\[crochets\\] et \\<balise> \\\\ fin\n\n1\\. pas une liste\n\nligne 1\\\nligne 2\n",
+  "text": "Du gras, de l'italique, les deux et du code *brut*.\nUn lien gras puis barré et souligné\n# pas un titre, 2 * 3 = 6, [crochets] et <balise> \\ fin\n1. pas une liste\nligne 1\nligne 2"
+}

@@ -1,0 +1,48 @@
+"""Conversion du bloc « barre de progression » : miroir de `extensions/progress/src`."""
+
+import math
+from typing import Any
+
+from trameo.blocks import BlockConverter, BlockModule, MarkdownContext, Node
+
+PROGRESS_TYPE = "progressBar"
+SEGMENTS = 10
+
+
+def clamp_value(value: Any) -> int:
+    """Valeur ramenée à un entier entre 0 et 100 (même règle que `clampValue`)."""
+    if isinstance(value, bool):
+        value = int(value)
+    try:
+        number = float(value) if value != "" else 0.0
+    except TypeError, ValueError:
+        return 0
+    if not math.isfinite(number):
+        return 0
+    return min(max(math.trunc(number), 0), 100)
+
+
+def _label(node: Node) -> str:
+    label = (node.get("attrs") or {}).get("label")
+    return label if isinstance(label, str) else ""
+
+
+def to_markdown(node: Node, ctx: MarkdownContext) -> str:
+    value = clamp_value((node.get("attrs") or {}).get("value"))
+    filled = (value + 5) // 10
+    bar = "▰" * filled + "▱" * (SEGMENTS - filled)
+    label = _label(node)
+    return f"{bar} {value} % — {ctx.escape(label)}" if label else f"{bar} {value} %"
+
+
+def plain_text(node: Node, ctx: MarkdownContext) -> str:
+    value = clamp_value((node.get("attrs") or {}).get("value"))
+    label = _label(node)
+    return f"{label} {value} %" if label else f"{value} %"
+
+
+module = BlockModule(
+    id="progress",
+    name="Barre de progression (exemple)",
+    blocks=(BlockConverter(PROGRESS_TYPE, to_markdown, plain_text),),
+)

@@ -1,0 +1,84 @@
+/**
+ * Registre des blocs : réunit les modules installés et vérifie qu'ils ne se marchent pas
+ * dessus (deux modules qui déclarent le même type de bloc, par exemple).
+ */
+import { type AnyExtension, getSchema } from "@tiptap/core";
+import Document from "@tiptap/extension-document";
+import Text from "@tiptap/extension-text";
+import type {
+  BlockDefinition,
+  BlockNode,
+  MarkDefinition,
+  SlashItem,
+  ToolbarItem,
+  TrameoModule,
+} from "./contract.ts";
+import { MarkdownSerializer } from "./markdown.ts";
+import { type KnownSchema, knownSchema } from "./preserve.ts";
+
+/** Nœuds qui ne sont pas des blocs : la racine et le texte. */
+const BASE_NODES = new Set(["doc", "text"]);
+
+export class BlockRegistry {
+  readonly modules: readonly TrameoModule[];
+  readonly blocks: ReadonlyMap<string, BlockDefinition>;
+  readonly marks: ReadonlyMap<string, MarkDefinition>;
+  readonly slashItems: readonly SlashItem[];
+  readonly toolbarItems: readonly ToolbarItem[];
+  /** Extensions TipTap de tous les modules, racine et texte compris. */
+  readonly extensions: readonly AnyExtension[];
+  readonly known: KnownSchema;
+  readonly #markdown: MarkdownSerializer;
+
+  constructor(modules: readonly TrameoModule[]) {
+    const blocks = new Map<string, BlockDefinition>();
+    const marks = new Map<string, MarkDefinition>();
+    const owners = new Map<string, string>();
+    const claim = (kind: string, type: string, module: TrameoModule) => {
+      const owner = owners.get(type);
+      if (owner !== undefined || BASE_NODES.has(type)) {
+        throw new Error(
+          `Le ${kind} « ${type} » du module « ${module.id} » est déjà déclaré par « ${owner ?? "trameo"} ».`,
+        );
+      }
+      owners.set(type, module.id);
+    };
+    const ids = new Set<string>();
+    for (const module of modules) {
+      if (ids.has(module.id)) throw new Error(`Module « ${module.id} » chargé deux fois.`);
+      ids.add(module.id);
+      for (const block of module.blocks ?? []) {
+        claim("bloc", block.type, module);
+        blocks.set(block.type, block);
+      }
+      for (const mark of module.marks ?? []) {
+        claim("marque", mark.type, module);
+        marks.set(mark.type, mark);
+      }
+    }
+    this.modules = modules;
+    this.blocks = blocks;
+    this.marks = marks;
+    this.slashItems = [...blocks.values()].flatMap((b) => b.slash ?? []);
+    this.toolbarItems = [...marks.values()].flatMap((m) => (m.toolbar ? [m.toolbar] : []));
+    this.extensions = [
+      Document,
+      Text,
+      ...[...blocks.values()].flatMap((b) => b.extensions),
+      ...[...marks.values()].flatMap((m) => m.extensions),
+      ...modules.flatMap((m) => m.extensions ?? []),
+    ];
+    this.known = knownSchema(getSchema([...this.extensions]));
+    this.#markdown = new MarkdownSerializer(blocks, marks);
+  }
+
+  /** Page entière en Markdown (même résultat que l'export du serveur). */
+  toMarkdown(doc: BlockNode): string {
+    return this.#markdown.document(doc);
+  }
+
+  /** Texte brut de la page, pour la recherche. */
+  plainText(doc: BlockNode): string {
+    return this.#markdown.documentText(doc);
+  }
+}

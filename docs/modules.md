@@ -1,0 +1,115 @@
+# Écrire un module de blocs
+
+Un module ajoute des blocs à l'éditeur de Trameo. Les blocs de base (`packages/blocks-core`) sont eux-mêmes un module : tout ce qu'ils font, un module tiers peut le faire. L'exemple complet se trouve dans [`extensions/progress`](../extensions/progress), un bloc « barre de progression ». Les choix de conception sont expliqués dans l'[ADR 0005](adr/0005-modules-de-blocs.md).
+
+Un module comporte deux parties :
+
+| Partie  | Paquet                                 | Rôle                                                                  |
+| ------- | -------------------------------------- | --------------------------------------------------------------------- |
+| Web     | npm, exporte un `TrameoModule`         | Le bloc dans l'éditeur : nœud TipTap, vue React, menu « / », Markdown |
+| Serveur | Python, point d'entrée `trameo.blocks` | Export Markdown et texte pour la recherche, sans navigateur           |
+
+La partie serveur est facultative. Sans elle, l'export d'une page reprend le texte du bloc, ou ses attributs dans un commentaire HTML.
+
+## 1. Le bloc dans l'éditeur
+
+```tsx
+import { Node } from "@tiptap/core";
+import { defineModule } from "@trameo/editor";
+
+const Sensor = Node.create({
+  name: "haSensor", // préfixé par le nom du module, et stocké dans les documents
+  group: "block",
+  atom: true,
+  addAttributes: () => ({ entity: { default: "" } }),
+  parseHTML: () => [{ tag: "div[data-ha-sensor]" }],
+  renderHTML: ({ HTMLAttributes }) => ["div", { "data-ha-sensor": "", ...HTMLAttributes }],
+  // addNodeView: () => ReactNodeViewRenderer(SensorView),
+});
+
+export default defineModule({
+  id: "ha",
+  name: "Home Assistant",
+  blocks: [
+    {
+      type: "haSensor",
+      version: 1,
+      extensions: [Sensor],
+      slash: [
+        {
+          id: "ha-sensor",
+          title: "Capteur",
+          keywords: ["domotique", "sensor"],
+          group: "Modules",
+          run: (editor, range) =>
+            editor.chain().focus().deleteRange(range).insertContent({ type: "haSensor" }).run(),
+        },
+      ],
+      toMarkdown: (node, ctx) => `Capteur ${ctx.escape(String(node.attrs?.entity ?? ""))}`,
+      plainText: (node) => String(node.attrs?.entity ?? ""),
+    },
+  ],
+});
+```
+
+Points à respecter :
+
+- **Le type est définitif.** Il est enregistré dans chaque page qui contient le bloc. Préfixez-le par l'identifiant du module, en camelCase, sans tiret.
+- **Les attributs aussi.** Pour faire évoluer un bloc, ajoutez des attributs avec une valeur par défaut plutôt que d'en renommer, et incrémentez `version`.
+- **La conversion travaille sur le JSON ProseMirror** (`BlockNode`), pas sur l'éditeur : elle doit rester pure. `ctx` fournit `blocks`, `inline`, `text`, `indent` et `escape`, avec les mêmes règles que le serveur.
+- Deux modules ne peuvent pas déclarer le même type : le registre refuse de démarrer et nomme les deux modules.
+
+## 2. La conversion côté serveur
+
+```python
+from trameo.blocks import BlockConverter, BlockModule, MarkdownContext, Node
+
+
+def to_markdown(node: Node, ctx: MarkdownContext) -> str:
+    return f"Capteur {ctx.escape(str((node.get('attrs') or {}).get('entity', '')))}"
+
+
+module = BlockModule(
+    id="ha",
+    name="Home Assistant",
+    blocks=(BlockConverter("haSensor", to_markdown),),
+)
+```
+
+```toml
+# pyproject.toml du paquet
+[project.entry-points."trameo.blocks"]
+ha = "trameo_block_ha:module"
+```
+
+Les nombres lus dans Yjs sont normalisés comme en JavaScript (`1.0` devient `1`), de sorte que les deux conversions donnent le même texte.
+
+## 3. Des cas partagés
+
+Ajoutez un fichier dans `fixtures/blocks/` avec `"modules": ["ha"]`, un document, le Markdown et le texte attendus. Les tests du client (`apps/web/src/modules.test.ts`) et du serveur (`server/tests/test_blocks.py`) le vérifient tous les deux, une fois le module installé.
+
+## 4. Installer le module
+
+Le module est installé à la compilation, puis on reconstruit les images.
+
+**Web.** Ajoutez le paquet aux dépendances de `apps/web`, puis à la liste de `apps/web/src/modules.ts` :
+
+```ts
+import haModule from "trameo-block-ha";
+
+export const modules = [coreModule, progressModule, haModule];
+```
+
+Si le module a une feuille de style, importez-la dans `apps/web/src/styles.css`. Un module placé dans `extensions/` fait partie de l'espace de travail pnpm : copiez aussi son `package.json` dans `deploy/web.Dockerfile`.
+
+**Serveur.** Ajoutez le paquet au groupe `modules` de `server/pyproject.toml`. Pour un dossier de `extensions/`, ajoutez aussi une source `path` dans `[tool.uv.sources]`. Lancez ensuite `uv lock`. Le point d'entrée suffit à le faire découvrir au démarrage ; le journal affiche `module de blocs chargé`.
+
+```bash
+docker compose up -d --build
+```
+
+## Ce qui se passe sans le module
+
+Un appareil qui n'a pas le module affiche le bloc comme « non pris en charge ici » et le conserve intact : il n'est ni modifié ni effacé, même si l'on édite le reste de la page (voir `packages/editor/src/preserve.ts`). On peut le déplacer ou le supprimer comme un bloc entier.
+
+Un module s'exécute avec les mêmes droits que Trameo : n'installez que des modules dont vous lisez ou approuvez le code.

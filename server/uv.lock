@@ -988,6 +988,7 @@ wheels = [
 name = "trameo"
 version = "0.1.0"
 source = { editable = "." }
+default-groups = ["dev", "modules"]
 dependencies = [
     { name = "alembic" },
     { name = "asyncpg" },
@@ -1009,6 +1010,9 @@ dev = [
     { name = "pytest-asyncio" },
     { name = "ruff" },
     { name = "testcontainers" },
+]
+modules = [
+    { name = "trameo-block-progress" },
 ]
 
 [package.metadata]
@@ -1034,6 +1038,12 @@ dev = [
     { name = "ruff", specifier = ">=0.17.6" },
     { name = "testcontainers", extras = ["postgres"], specifier = ">=4.15.0" },
 ]
+modules = [{ name = "trameo-block-progress", editable = "../extensions/progress/python" }]
+
+[[package]]
+name = "trameo-block-progress"
+version = "0.1.0"
+source = { editable = "../extensions/progress/python" }
 
 [[package]]
 name = "typing-extensions"

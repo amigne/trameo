@@ -1,0 +1,74 @@
+{
+  "description": "Encadrés : ton, contenu imbriqué, encadré vide, ton inconnu",
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "callout",
+        "attrs": {
+          "tone": "warning"
+        },
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Sauvegardez"
+              }
+            ]
+          },
+          {
+            "type": "bulletList",
+            "content": [
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "souvent"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "callout",
+        "attrs": {
+          "tone": "info"
+        },
+        "content": [
+          {
+            "type": "paragraph"
+          }
+        ]
+      },
+      {
+        "type": "callout",
+        "attrs": {
+          "tone": "bizarre"
+        },
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Repli sur info"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "markdown": "> [!WARNING]\n> Sauvegardez\n>\n> - souvent\n\n> [!NOTE]\n\n> [!NOTE]\n> Repli sur info\n",
+  "text": "Sauvegardez\nsouvent\n\nRepli sur info"
+}

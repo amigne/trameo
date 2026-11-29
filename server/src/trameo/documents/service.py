@@ -67,6 +67,11 @@ class DocumentService:
                     )
                 )
 
+    async def get_page(self, page_id: UUID) -> Page | None:
+        async with self._engine.connect() as conn:
+            row = (await conn.execute(select(Page).where(Page.id == page_id))).first()
+            return None if row is None else Page(**row._mapping)
+
     async def list_pages(self, workspace_id: UUID) -> list[Page]:
         async with self._engine.connect() as conn:
             result = await conn.execute(

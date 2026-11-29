@@ -1,4 +1,5 @@
 @import "@fontsource-variable/inter";
 @import "@trameo/ui/styles.css";
 @import "@trameo/editor/styles.css";
+@import "trameo-block-progress/styles.css";
 @source "./";

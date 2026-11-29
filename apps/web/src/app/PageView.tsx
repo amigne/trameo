@@ -1,8 +1,9 @@
 import { type Editor, PageEditor } from "@trameo/editor";
 import { Button, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@trameo/ui";
 import { purgePage, restorePage, titleText, trashPage } from "@trameo/workspace";
-import { FilePlus, MoreHorizontal, RotateCcw, Trash2 } from "lucide-react";
+import { FileDown, FilePlus, MoreHorizontal, RotateCcw, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { registry } from "../modules.ts";
 import { CenteredMessage, Header } from "./Header.tsx";
 import { navigate } from "./navigation.ts";
 import { createAndOpen } from "./PageTree.tsx";
@@ -25,8 +26,23 @@ export function PageView({
   const page = useDocument(record ? pageId : null);
   const [focusTitle] = useState(() => consumeTitleFocus(pageId));
   const editorRef = useRef<Editor | null>(null);
+  // Entrée dans le titre avant que l'éditeur soit prêt : le focus lui sera donné à son arrivée.
+  const pendingFocus = useRef(false);
   const onEditor = useCallback((editor: Editor | null) => {
     editorRef.current = editor;
+    if (editor && pendingFocus.current) {
+      pendingFocus.current = false;
+      focusEditorStart(editor);
+    }
+  }, []);
+  const enterContent = useCallback(() => {
+    if (editorRef.current) {
+      focusEditorStart(editorRef.current);
+      return;
+    }
+    // Sans cela, la suite de la frappe continuerait dans le titre.
+    pendingFocus.current = true;
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   }, []);
 
   const label = record ? pageLabel(record.title) : "Page introuvable";
@@ -76,6 +92,14 @@ export function PageView({
               <MenuItem icon={FilePlus} onSelect={() => createAndOpen(root, pageId)}>
                 Ajouter une sous-page
               </MenuItem>
+              <MenuItem
+                icon={FileDown}
+                onSelect={() =>
+                  window.open(`/api/v1/pages/${pageId}/markdown`, "_blank", "noopener")
+                }
+              >
+                Exporter en Markdown
+              </MenuItem>
               {!inTrash && (
                 <>
                   <MenuSeparator />
@@ -104,15 +128,15 @@ export function PageView({
               {record.icon}
             </div>
           )}
-          {text && (
-            <TitleInput
-              text={text}
-              autoFocus={focusTitle}
-              onSubmit={() => focusEditorStart(editorRef.current)}
-            />
-          )}
+          {text && <TitleInput text={text} autoFocus={focusTitle} onSubmit={enterContent} />}
           {page.document && page.loaded ? (
-            <PageEditor doc={page.document.doc} autofocus={!focusTitle} onEditor={onEditor} />
+            <PageEditor
+              doc={page.document.doc}
+              registry={registry}
+              editable={!inTrash}
+              autofocus={!focusTitle && !inTrash}
+              onEditor={onEditor}
+            />
           ) : (
             <p className="text-fg-faint">Chargement…</p>
           )}
@@ -157,8 +181,7 @@ function TrashBanner({ onRestore, onPurge }: { onRestore: () => void; onPurge: (
  * Passe du titre au début du contenu. `commands.focus` de TipTap est différé d'une image :
  * on donne le focus tout de suite, sinon la première lettre tapée tomberait dans le titre.
  */
-function focusEditorStart(editor: Editor | null): void {
-  if (!editor) return;
+function focusEditorStart(editor: Editor): void {
   editor.view.dom.focus();
   editor.commands.focus("start");
 }

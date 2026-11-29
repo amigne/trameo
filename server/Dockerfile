@@ -17,16 +17,19 @@ WORKDIR /app
 COPY .python-version ./
 RUN uv python install
 
-# 2. Dépendances seules, pour profiter du cache tant que uv.lock ne change pas
+# 2. Dépendances seules, pour profiter du cache tant que uv.lock ne change pas.
+#    Les modules de blocs livrés dans extensions/ viennent du contexte « extensions »
+#    (docker-compose.yml) ; uv les trouve en ../extensions, comme dans le dépôt.
+COPY --from=extensions . /extensions
 COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen --no-dev --no-install-project
+    uv sync --frozen --no-dev --group modules --no-install-project --no-editable
 
 # 3. Le paquet trameo lui-même
 COPY README.md ./
 COPY src ./src
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen --no-dev --no-editable
+    uv sync --frozen --no-dev --group modules --no-editable
 
 FROM debian:trixie-slim
 RUN groupadd --system trameo && useradd --system --gid trameo --home /app trameo \
