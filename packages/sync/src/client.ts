@@ -5,6 +5,10 @@
  * - À chaque (re)connexion, on renvoie l'étape 1 de y-protocols pour chaque document :
  *   le serveur répond avec ce qui nous manque, puis demande ce qui lui manque.
  * - La persistance locale (IndexedDB dans le navigateur) est fournie par l'appelant.
+ * - Sans session valide, le serveur ferme avec le code 4401 : on cesse de se reconnecter
+ *   (statut « unauthorized ») jusqu'à un nouvel appel à `connect`.
+ * - Un document refusé ne ferme pas la connexion : il reçoit un message d'accès refusé,
+ *   en lecture (inaccessible) ou en écriture (lecture seule).
  */
 import * as decoding from "lib0/decoding";
 import * as encoding from "lib0/encoding";
@@ -13,13 +17,20 @@ import * as syncProtocol from "y-protocols/sync";
 import * as Y from "yjs";
 import {
   DOC_ID_PATTERN,
+  MESSAGE_AUTH,
   MESSAGE_AWARENESS,
   MESSAGE_SYNC,
   readFrame,
   startFrame,
 } from "./frames.ts";
 
-export type ConnectionStatus = "connecting" | "online" | "offline";
+export type ConnectionStatus = "connecting" | "online" | "offline" | "unauthorized";
+
+/** Refus du serveur : document inaccessible, ou accessible en lecture seulement. */
+export type Denial = "read" | "write";
+
+/** Codes de fermeture de `/sync` (voir `server/src/trameo/api/sync.py`). */
+export const CLOSE_UNAUTHORIZED = 4401;
 
 export interface LocalPersistence {
   /** Résolue quand le contenu local est chargé dans le document. */
@@ -48,6 +59,9 @@ export interface OpenDocument {
   /** Vrai quand le serveur a confirmé l'état depuis la dernière connexion. */
   readonly synced: boolean;
   onSynced(listener: (synced: boolean) => void): () => void;
+  /** Dernier refus reçu depuis la connexion, ou null. */
+  readonly denied: Denial | null;
+  onDenied(listener: (denied: Denial | null) => void): () => void;
   /** Libère le document quand plus personne ne l'utilise. */
   release(): void;
 }
@@ -60,6 +74,8 @@ interface Entry {
   whenLoaded: Promise<void>;
   synced: boolean;
   syncedListeners: Set<(synced: boolean) => void>;
+  denied: Denial | null;
+  deniedListeners: Set<(denied: Denial | null) => void>;
   refs: number;
   cleanup: () => void;
 }
@@ -110,7 +126,7 @@ export class SyncClient {
     ws.onmessage = (event: MessageEvent) => {
       if (event.data instanceof ArrayBuffer) this.#onMessage(new Uint8Array(event.data));
     };
-    ws.onclose = () => this.#onClose(ws);
+    ws.onclose = (event: CloseEvent) => this.#onClose(ws, event.code);
     ws.onerror = () => ws.close();
   }
 
@@ -157,6 +173,13 @@ export class SyncClient {
       onSynced: (listener) => {
         current.syncedListeners.add(listener);
         return () => current.syncedListeners.delete(listener);
+      },
+      get denied() {
+        return current.denied;
+      },
+      onDenied: (listener) => {
+        current.deniedListeners.add(listener);
+        return () => current.deniedListeners.delete(listener);
       },
       release: () => {
         if (released) return;
@@ -208,6 +231,8 @@ export class SyncClient {
       whenLoaded,
       synced: false,
       syncedListeners: new Set(),
+      denied: null,
+      deniedListeners: new Set(),
       refs: 0,
       cleanup: () => {
         doc.off("update", onUpdate);
@@ -221,6 +246,8 @@ export class SyncClient {
   }
 
   #subscribe(entry: Entry): void {
+    // Les droits ont pu changer depuis la dernière connexion : le serveur redira s'il refuse.
+    this.#setDenied(entry, null);
     const encoder = startFrame(entry.id, MESSAGE_SYNC);
     syncProtocol.writeSyncStep1(encoder, entry.doc);
     this.#send(encoder);
@@ -244,6 +271,12 @@ export class SyncClient {
       const kind = syncProtocol.readSyncMessage(decoder, reply, entry.doc, this);
       if (encoding.length(reply) > replyStart) this.#send(reply);
       if (kind === syncProtocol.messageYjsSyncStep2) this.#setSynced(entry, true);
+    } else if (messageType === MESSAGE_AUTH) {
+      // 0 = permission refusée, suivie de la raison (`read` ou `write`).
+      if (decoding.readVarUint(decoder) === 0) {
+        const reason = decoding.readVarString(decoder);
+        this.#setDenied(entry, reason === "write" ? "write" : "read");
+      }
     } else if (messageType === MESSAGE_AWARENESS) {
       awarenessProtocol.applyAwarenessUpdate(
         entry.awareness,
@@ -258,10 +291,15 @@ export class SyncClient {
     if (ws?.readyState === 1) ws.send(encoding.toUint8Array(encoder));
   }
 
-  #onClose(ws: WebSocket): void {
+  #onClose(ws: WebSocket, code: number): void {
     if (this.#ws !== ws) return;
     this.#ws = null;
     this.#markAllUnsynced();
+    if (code === CLOSE_UNAUTHORIZED) {
+      // Session absente ou expirée : inutile de réessayer sans nouvelle connexion.
+      this.#setStatus("unauthorized");
+      return;
+    }
     this.#setStatus("offline");
     if (this.#destroyed) return;
     const { minReconnectDelay, maxReconnectDelay } = this.#options;
@@ -285,6 +323,12 @@ export class SyncClient {
     if (entry.synced === synced) return;
     entry.synced = synced;
     for (const listener of entry.syncedListeners) listener(synced);
+  }
+
+  #setDenied(entry: Entry, denied: Denial | null): void {
+    if (entry.denied === denied) return;
+    entry.denied = denied;
+    for (const listener of entry.deniedListeners) listener(denied);
   }
 
   #setStatus(status: ConnectionStatus): void {

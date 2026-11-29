@@ -1,4 +1,4 @@
-import { type ConnectionStatus, type OpenDocument, SyncClient } from "@trameo/sync";
+import { type ConnectionStatus, type Denial, type OpenDocument, SyncClient } from "@trameo/sync";
 import { indexeddbPersistence } from "@trameo/sync/indexeddb";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
@@ -7,17 +7,40 @@ function syncUrl(): string {
   return `${scheme}//${location.host}/sync`;
 }
 
-/** Une seule connexion pour toute l'application. */
-export const syncClient = new SyncClient({ url: syncUrl(), persistence: indexeddbPersistence });
-syncClient.connect();
+/** Une seule connexion pour toute l'application, ouverte une fois le compte connu. */
+let client: SyncClient | null = null;
+let account: string | null = null;
+
+export function startSync(accountId: string): SyncClient {
+  if (client && account === accountId) {
+    if (client.status === "unauthorized") client.connect();
+    return client;
+  }
+  client?.destroy();
+  account = accountId;
+  client = new SyncClient({ url: syncUrl(), persistence: indexeddbPersistence(accountId) });
+  client.connect();
+  return client;
+}
+
+export function stopSync(): void {
+  client?.destroy();
+  client = null;
+  account = null;
+}
+
+const noop = () => {};
 
 // Le navigateur sait avant nous quand le réseau revient : on se reconnecte tout de suite.
-window.addEventListener("online", () => syncClient.connect());
+window.addEventListener("online", () => {
+  if (client && client.status !== "unauthorized") client.connect();
+});
 
+/** Statut de la connexion ; « offline » quand la synchro est arrêtée (déconnexion). */
 export function useConnectionStatus(): ConnectionStatus {
   return useSyncExternalStore(
-    (onChange) => syncClient.onStatus(onChange),
-    () => syncClient.status,
+    (onChange) => client?.onStatus(onChange) ?? noop,
+    () => client?.status ?? "offline",
   );
 }
 
@@ -25,36 +48,42 @@ export interface DocumentState {
   document: OpenDocument | null;
   loaded: boolean;
   synced: boolean;
+  /** Refus du serveur : page inaccessible (`read`) ou en lecture seule (`write`). */
+  denied: Denial | null;
 }
+
+const CLOSED: DocumentState = { document: null, loaded: false, synced: false, denied: null };
 
 /** Ouvre un document le temps que le composant est monté (aucun si `docId` est null). */
 export function useDocument(docId: string | null): DocumentState {
-  const [state, setState] = useState<DocumentState>({
-    document: null,
-    loaded: false,
-    synced: false,
-  });
+  const [state, setState] = useState<DocumentState>(CLOSED);
+  // Au changement d'identifiant, l'état précédent survit un rendu : on ne le montre pas.
+  const visible = state.document?.id === docId ? state : CLOSED;
 
   useEffect(() => {
-    if (docId === null) {
-      setState({ document: null, loaded: false, synced: false });
+    if (docId === null || client === null) {
+      setState(CLOSED);
       return;
     }
-    const document = syncClient.open(docId);
+    const document = client.open(docId);
     let active = true;
-    setState({ document, loaded: false, synced: document.synced });
+    setState({ document, loaded: false, synced: document.synced, denied: document.denied });
     void document.whenLoaded.then(() => {
       if (active) setState((s) => ({ ...s, loaded: true }));
     });
-    const off = document.onSynced((synced) => {
+    const offSynced = document.onSynced((synced) => {
       if (active) setState((s) => ({ ...s, synced }));
+    });
+    const offDenied = document.onDenied((denied) => {
+      if (active) setState((s) => ({ ...s, denied }));
     });
     return () => {
       active = false;
-      off();
+      offSynced();
+      offDenied();
       document.release();
     };
   }, [docId]);
 
-  return state;
+  return visible;
 }

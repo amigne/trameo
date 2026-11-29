@@ -16,6 +16,14 @@ docker compose up -d --build
 
 L'application répond sur `http://<hôte>/`. Pour activer le TLS automatique, il suffit de mettre un nom de domaine dans `TRAMEO_SITE_ADDRESS`.
 
+Au premier démarrage, Trameo n'a aucun compte. Il écrit dans son journal un code de configuration ; l'écran d'accueil le demande pour créer le compte administrateur :
+
+```bash
+docker compose logs api | grep -i "code de configuration"
+```
+
+Les autres comptes se créent par lien d'invitation (menu du compte, « Administration »). Pour un mot de passe oublié : `docker compose exec api trameo reset-password <adresse>`.
+
 ## Développer
 
 Prérequis : [uv](https://docs.astral.sh/uv/) (installe Python 3.15 et gère `.venv`), Node 22+, pnpm et Docker.
@@ -23,7 +31,7 @@ Prérequis : [uv](https://docs.astral.sh/uv/) (installe Python 3.15 et gère `.v
 ```bash
 cp .env.example .env
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres
-(cd server && uv sync && uv run trameo serve --reload --migrate)   # API sur :8000
+(cd server && uv sync && uv run trameo serve --reload --migrate)   # API sur :8000, code de configuration dans le journal
 pnpm install && pnpm dev                                         # interface sur :5173
 ```
 

@@ -1,12 +1,19 @@
 import { useSyncExternalStore } from "react";
 
-export type Route = { kind: "home" } | { kind: "page"; id: string } | { kind: "trash" };
+export type Route =
+  | { kind: "home" }
+  | { kind: "page"; id: string }
+  | { kind: "trash" }
+  | { kind: "invitation"; token: string };
 
 const PAGE_PATH = /^\/p\/([0-9a-f-]{36})\/?$/;
+const INVITATION_PATH = /^\/invitation\/([A-Za-z0-9_-]{20,128})\/?$/;
 
 function parse(pathname: string): Route {
   const page = PAGE_PATH.exec(pathname);
   if (page?.[1]) return { kind: "page", id: page[1] };
+  const invitation = INVITATION_PATH.exec(pathname);
+  if (invitation?.[1]) return { kind: "invitation", token: invitation[1] };
   if (pathname === "/corbeille") return { kind: "trash" };
   return { kind: "home" };
 }
@@ -44,4 +51,8 @@ export function useRoute(): Route {
     listeners.add(onChange);
     return () => listeners.delete(onChange);
   }, currentRoute);
+}
+
+export function invitationUrl(token: string): string {
+  return `${location.origin}/invitation/${token}`;
 }

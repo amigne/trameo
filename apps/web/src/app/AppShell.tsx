@@ -1,20 +1,57 @@
 import { Button } from "@trameo/ui";
 import { useCallback, useEffect, useState } from "react";
+import { InvitationScreen, LoginScreen, SetupScreen } from "./AuthScreens.tsx";
 import { CenteredMessage, Header } from "./Header.tsx";
 import { navigateToPage, useRoute } from "./navigation.ts";
 import { createAndOpen } from "./PageTree.tsx";
 import { PageView } from "./PageView.tsx";
 import { Sidebar } from "./Sidebar.tsx";
+import { SessionProvider, useSession } from "./session.tsx";
+import { useConnectionStatus } from "./sync.ts";
 import { TrashView } from "./TrashView.tsx";
 import { applyTheme, nextTheme, readTheme, type Theme } from "./theme.ts";
 import { useWorkspace, WorkspaceProvider } from "./workspace.tsx";
 
 export function AppShell() {
   return (
-    <WorkspaceProvider>
-      <Layout />
-    </WorkspaceProvider>
+    <SessionProvider>
+      <Gate />
+    </SessionProvider>
   );
+}
+
+/** Avant l'application : premier compte, connexion, ou invitation à accepter. */
+function Gate() {
+  const { state } = useSession();
+  const route = useRoute();
+  if (route.kind === "invitation" && state.kind !== "loading") {
+    return <InvitationScreen token={route.token} />;
+  }
+  switch (state.kind) {
+    case "loading":
+      return <CenteredMessage>Chargement…</CenteredMessage>;
+    case "setup":
+      return <SetupScreen />;
+    case "anonymous":
+      return <LoginScreen />;
+    case "user":
+      return (
+        <WorkspaceProvider key={state.user.id}>
+          <SessionWatcher />
+          <Layout />
+        </WorkspaceProvider>
+      );
+  }
+}
+
+/** La synchro a été refusée faute de session (expirée, fermée ailleurs) : on relit la session. */
+function SessionWatcher() {
+  const connection = useConnectionStatus();
+  const { refresh } = useSession();
+  useEffect(() => {
+    if (connection === "unauthorized") void refresh();
+  }, [connection, refresh]);
+  return null;
 }
 
 function Layout() {
@@ -65,7 +102,7 @@ function Layout() {
 
 /** Accueil : ouvre la première page, ou propose d'en créer une. */
 function HomeView({ onExpand }: { onExpand?: (() => void) | undefined }) {
-  const { doc, tree, settled, loaded, failed } = useWorkspace();
+  const { doc, tree, settled, loaded, failed, canWrite } = useWorkspace();
   const first = tree.first();
 
   useEffect(() => {
@@ -87,7 +124,7 @@ function HomeView({ onExpand }: { onExpand?: (() => void) | undefined }) {
         ) : (
           <>
             <p>Cet espace ne contient encore aucune page.</p>
-            {doc && (
+            {doc && canWrite && (
               <Button variant="primary" onClick={() => createAndOpen(doc, null)}>
                 Créer une page
               </Button>

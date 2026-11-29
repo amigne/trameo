@@ -1,21 +1,38 @@
-import { Button, cn, Kbd } from "@trameo/ui";
 import {
+  Button,
+  cn,
+  Kbd,
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuSeparator,
+  MenuTrigger,
+} from "@trameo/ui";
+import {
+  Check,
   ChevronsUpDown,
   House,
+  LogOut,
   Monitor,
   Moon,
   PanelLeftClose,
   Plus,
   Search,
   Settings,
+  ShieldCheck,
   Sun,
   Trash2,
+  UserRound,
+  Users,
 } from "lucide-react";
-import type { ComponentType, ReactNode } from "react";
+import { type ComponentType, type ReactNode, useState } from "react";
+import { AccountDialog, AdminDialog } from "./AccountDialogs.tsx";
 import { navigate } from "./navigation.ts";
 import { createAndOpen, PageTree } from "./PageTree.tsx";
+import { useSession, useUser } from "./session.tsx";
 import type { Theme } from "./theme.ts";
-import { useWorkspace } from "./workspace.tsx";
+import { CreateWorkspaceDialog, WorkspaceDialog } from "./WorkspaceDialogs.tsx";
+import { roleLabel, useWorkspace } from "./workspace.tsx";
 
 interface SidebarProps {
   onCollapse: () => void;
@@ -44,9 +61,8 @@ export function Sidebar({
   currentPageId,
   trashOpen,
 }: SidebarProps) {
-  const { info, doc, tree, loaded } = useWorkspace();
+  const { doc, tree, loaded, canWrite } = useWorkspace();
   const ThemeIcon = themeIcon[theme];
-  const name = info?.name ?? "Trameo";
   const trashCount = tree.trash.length;
   return (
     <nav
@@ -54,13 +70,7 @@ export function Sidebar({
       className="flex h-full w-64 shrink-0 flex-col border-r border-border bg-bg-subtle"
     >
       <div className="flex items-center gap-1 px-2 pt-2">
-        <div className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5">
-          <span className="grid size-5 shrink-0 place-items-center rounded bg-accent text-[11px] font-semibold text-accent-fg">
-            {name.trim().charAt(0).toUpperCase() || "T"}
-          </span>
-          <span className="truncate font-medium">{name}</span>
-          <ChevronsUpDown className="ml-auto size-3.5 shrink-0 text-fg-faint" />
-        </div>
+        <WorkspaceSwitcher />
         <Button
           variant="ghost"
           size="icon"
@@ -84,7 +94,7 @@ export function Sidebar({
       <section className="flex min-h-0 flex-1 flex-col px-2 pt-5">
         <div className="group flex h-6 shrink-0 items-center px-2">
           <h2 className="text-[11px] font-medium tracking-wide text-fg-faint uppercase">Pages</h2>
-          {doc && (
+          {doc && canWrite && (
             <Button
               variant="ghost"
               size="icon"
@@ -100,10 +110,14 @@ export function Sidebar({
         <div className="-mx-2 min-h-0 flex-1 overflow-y-auto px-2 pb-2">
           {doc && loaded ? (
             <>
-              <PageTree doc={doc} tree={tree} currentPageId={currentPageId} />
-              <NavItem icon={Plus} muted onClick={() => createAndOpen(doc, null)}>
-                Nouvelle page
-              </NavItem>
+              <PageTree doc={doc} tree={tree} currentPageId={currentPageId} readOnly={!canWrite} />
+              {canWrite ? (
+                <NavItem icon={Plus} muted onClick={() => createAndOpen(doc, null)}>
+                  Nouvelle page
+                </NavItem>
+              ) : (
+                !tree.first() && <p className="px-2 py-1 text-[13px] text-fg-faint">Aucune page.</p>
+              )}
             </>
           ) : (
             <p className="px-2 py-1 text-[13px] text-fg-faint">Chargement…</p>
@@ -124,14 +138,147 @@ export function Sidebar({
         >
           Corbeille
         </NavItem>
-        <NavItem icon={Settings} muted>
-          Réglages
-        </NavItem>
         <NavItem icon={ThemeIcon} onClick={onCycleTheme}>
           {themeLabel[theme]}
         </NavItem>
+        <AccountMenu />
       </div>
     </nav>
+  );
+}
+
+function Initial({ name, className }: { name: string; className?: string }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "grid size-5 shrink-0 place-items-center rounded bg-accent text-[11px] font-semibold text-accent-fg",
+        className,
+      )}
+    >
+      {name.trim().charAt(0).toUpperCase() || "T"}
+    </span>
+  );
+}
+
+/** Nom de l'espace courant ; ouvre la liste des espaces, la création et les réglages. */
+function WorkspaceSwitcher() {
+  const { info, workspaces, select } = useWorkspace();
+  const [dialog, setDialog] = useState<"create" | "settings" | null>(null);
+  const name = info?.name ?? "Trameo";
+  return (
+    <>
+      <Menu>
+        <MenuTrigger asChild>
+          <button
+            type="button"
+            aria-label={`Espace : ${name}. Changer d'espace`}
+            className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-bg-hover"
+          >
+            <Initial name={name} />
+            <span className="truncate font-medium">{name}</span>
+            <ChevronsUpDown className="ml-auto size-3.5 shrink-0 text-fg-faint" />
+          </button>
+        </MenuTrigger>
+        <MenuContent className="w-64">
+          {workspaces.map((workspace) => (
+            <MenuItem
+              key={workspace.id}
+              onSelect={() => {
+                if (workspace.id !== info?.id) {
+                  select(workspace.id);
+                  navigate("/");
+                }
+              }}
+            >
+              <Initial name={workspace.name} className="size-4 text-[10px]" />
+              <span className="min-w-0 flex-1 truncate">{workspace.name}</span>
+              <span className="text-[11px] text-fg-faint">
+                {workspace.personal ? "Personnel" : roleLabel[workspace.role]}
+              </span>
+              {workspace.id === info?.id && <Check className="size-3.5 shrink-0" />}
+            </MenuItem>
+          ))}
+          <MenuSeparator />
+          {info && (
+            <MenuItem
+              icon={info.personal ? Settings : Users}
+              onSelect={() => setDialog("settings")}
+            >
+              {info.personal ? "À propos de cet espace" : "Membres et réglages"}
+            </MenuItem>
+          )}
+          <MenuItem icon={Plus} onSelect={() => setDialog("create")}>
+            Nouvel espace partagé
+          </MenuItem>
+        </MenuContent>
+      </Menu>
+      <CreateWorkspaceDialog
+        open={dialog === "create"}
+        onOpenChange={(open) => setDialog(open ? "create" : null)}
+      />
+      {info && dialog === "settings" && (
+        <WorkspaceDialog
+          key={info.id}
+          workspace={info}
+          open
+          onOpenChange={(open) => setDialog(open ? "settings" : null)}
+        />
+      )}
+    </>
+  );
+}
+
+/** Compte connecté : profil, administration, déconnexion. */
+function AccountMenu() {
+  const user = useUser();
+  const { logout } = useSession();
+  const [dialog, setDialog] = useState<"account" | "admin" | null>(null);
+  return (
+    <>
+      <Menu>
+        <MenuTrigger asChild>
+          <button
+            type="button"
+            aria-label={`Compte : ${user.name}`}
+            className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] text-fg-muted transition-colors hover:bg-bg-hover hover:text-fg"
+          >
+            <span
+              aria-hidden
+              className="grid size-5 shrink-0 place-items-center rounded-full bg-bg-active text-[11px] font-semibold text-fg"
+            >
+              {user.name.trim().charAt(0).toUpperCase()}
+            </span>
+            <span className="truncate">{user.name}</span>
+          </button>
+        </MenuTrigger>
+        <MenuContent side="top" className="w-60">
+          <div className="px-2 py-1.5">
+            <p className="truncate font-medium">{user.name}</p>
+            <p className="truncate text-[12px] text-fg-faint">{user.email}</p>
+          </div>
+          <MenuSeparator />
+          <MenuItem icon={UserRound} onSelect={() => setDialog("account")}>
+            Mon compte
+          </MenuItem>
+          {user.is_admin && (
+            <MenuItem icon={ShieldCheck} onSelect={() => setDialog("admin")}>
+              Administration
+            </MenuItem>
+          )}
+          <MenuSeparator />
+          <MenuItem icon={LogOut} onSelect={() => void logout()}>
+            Se déconnecter
+          </MenuItem>
+        </MenuContent>
+      </Menu>
+      {dialog === "account" && (
+        <AccountDialog open onOpenChange={(open) => setDialog(open ? "account" : null)} />
+      )}
+      {dialog === "admin" && (
+        <AdminDialog open onOpenChange={(open) => setDialog(open ? "admin" : null)} />
+      )}
+    </>
   );
 }
 

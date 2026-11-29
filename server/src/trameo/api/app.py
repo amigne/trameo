@@ -7,7 +7,8 @@ from fastapi import FastAPI
 
 from trameo import __version__
 from trameo.api import health, sync
-from trameo.api.bootstrap import build_services, prepare_default_workspace
+from trameo.api.bootstrap import build_services, prepare_instance
+from trameo.api.security import SameOriginMiddleware
 from trameo.api.v1 import router as v1_router
 from trameo.core.config import Settings, get_settings
 from trameo.db.engine import lifespan_engine
@@ -20,7 +21,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         async with lifespan_engine(str(settings.database_url)) as engine:
             services = build_services(engine)
-            await prepare_default_workspace(services)
+            await prepare_instance(services)
             app.state.engine = engine
             app.state.services = services
             app.state.sync_hub = services.hub
@@ -37,6 +38,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         docs_url="/api/docs" if settings.env != "prod" else None,
         redoc_url=None,
     )
+    app.add_middleware(SameOriginMiddleware)
     app.include_router(health.router)
     app.include_router(v1_router, prefix="/api/v1")
     app.include_router(sync.router)

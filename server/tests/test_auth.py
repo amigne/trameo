@@ -1,0 +1,320 @@
+"""Comptes, sessions, invitations et droits sur les espaces (API REST)."""
+
+import uuid
+
+import httpx
+import pytest
+from fastapi import FastAPI
+
+from tests.conftest import PASSWORD, Account, MakeAccount
+from trameo.api.security import COOKIE, RateLimiter, same_origin
+from trameo.api.v1.auth import login_limiter
+from trameo.identity.credentials import normalize_setup_code
+
+pytestmark = pytest.mark.db
+
+
+def cookie(token: str) -> dict[str, str]:
+    return {"Cookie": f"{COOKIE}={token}"}
+
+
+# --- Sans base ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("origin", "host", "expected"),
+    [
+        (None, "notes.exemple.fr", True),
+        ("https://notes.exemple.fr", "notes.exemple.fr", True),
+        ("http://localhost:5173", "localhost:5173", True),
+        ("https://pirate.exemple", "notes.exemple.fr", False),
+        ("null", "notes.exemple.fr", False),
+    ],
+)
+def test_meme_origine(origin: str | None, host: str, expected: bool) -> None:
+    assert same_origin(origin, host) is expected
+
+
+def test_limite_de_tentatives() -> None:
+    limiter = RateLimiter(limit=3, window=60)
+    for _ in range(3):
+        assert not limiter.blocked("ip:1")
+        limiter.hit("ip:1")
+    assert limiter.blocked("ip:1")
+    assert not limiter.blocked("ip:2")
+    limiter.reset("ip:1")
+    assert not limiter.blocked("ip:1")
+
+
+def test_code_de_configuration_tolerant() -> None:
+    assert normalize_setup_code("abcd efgh-ijkl mnop") == "ABCD-EFGH-IJKL-MNOP"
+
+
+# --- Premier compte et connexion ------------------------------------------------
+
+
+async def test_configuration_fermee_apres_le_premier_compte(
+    client: httpx.AsyncClient, admin: Account
+) -> None:
+    state = (await client.get("/api/v1/auth/session")).json()
+    assert state == {"user": None, "setup_required": False}
+    response = await client.post(
+        "/api/v1/auth/setup",
+        json={
+            "setup_code": "AAAA-BBBB-CCCC-DDDD",
+            "email": "x@exemple.fr",
+            "name": "X",
+            "password": PASSWORD,
+        },
+    )
+    assert response.status_code == 400
+    me = (await client.get("/api/v1/auth/session", headers=admin.headers)).json()
+    assert me["user"]["email"] == "admin@exemple.fr"
+    assert me["user"]["is_admin"] is True
+
+
+async def test_connexion_et_deconnexion(client: httpx.AsyncClient, alice: Account) -> None:
+    login_limiter.reset(f"email:{alice.email}")
+    wrong = await client.post(
+        "/api/v1/auth/login", json={"email": alice.email, "password": "mauvais mot"}
+    )
+    assert wrong.status_code == 401
+    unknown = await client.post(
+        "/api/v1/auth/login", json={"email": "personne@exemple.fr", "password": PASSWORD}
+    )
+    assert unknown.status_code == 401
+    ok = await client.post(
+        "/api/v1/auth/login", json={"email": alice.email.upper(), "password": PASSWORD}
+    )
+    assert ok.status_code == 200
+    token = ok.cookies[COOKIE]
+    set_cookie = ok.headers["set-cookie"].lower()
+    assert "httponly" in set_cookie
+    assert "samesite=lax" in set_cookie
+    assert (await client.get("/api/v1/workspaces", headers=cookie(token))).status_code == 200
+
+    out = await client.post("/api/v1/auth/logout", headers=cookie(token))
+    assert out.status_code == 204
+    assert (await client.get("/api/v1/workspaces", headers=cookie(token))).status_code == 401
+    # L'autre session du compte reste valable.
+    assert (await client.get("/api/v1/workspaces", headers=alice.headers)).status_code == 200
+
+
+async def test_trop_de_tentatives(client: httpx.AsyncClient, alice: Account) -> None:
+    key = f"email:{alice.email}"
+    login_limiter.reset(key)
+    try:
+        for _ in range(login_limiter.limit):
+            login_limiter.hit(key)
+        blocked = await client.post(
+            "/api/v1/auth/login", json={"email": alice.email, "password": PASSWORD}
+        )
+        assert blocked.status_code == 429
+    finally:
+        login_limiter.reset(key)
+
+
+async def test_requete_d_une_autre_origine_refusee(
+    client: httpx.AsyncClient, alice: Account
+) -> None:
+    response = await client.post(
+        "/api/v1/workspaces",
+        headers={**alice.headers, "Origin": "https://pirate.exemple"},
+        json={"name": "Piège"},
+    )
+    assert response.status_code == 403
+
+
+async def test_changer_de_mot_de_passe_ferme_les_autres_sessions(
+    client: httpx.AsyncClient, alice: Account
+) -> None:
+    login_limiter.reset(f"email:{alice.email}")
+    other = (
+        await client.post("/api/v1/auth/login", json={"email": alice.email, "password": PASSWORD})
+    ).cookies[COOKIE]
+    weak = await client.post(
+        "/api/v1/me/password",
+        headers=alice.headers,
+        json={"current_password": PASSWORD, "new_password": "court"},
+    )
+    assert weak.status_code == 400
+    wrong = await client.post(
+        "/api/v1/me/password",
+        headers=alice.headers,
+        json={"current_password": "pas le bon", "new_password": "un nouveau mot de passe"},
+    )
+    assert wrong.status_code == 400
+    ok = await client.post(
+        "/api/v1/me/password",
+        headers=alice.headers,
+        json={"current_password": PASSWORD, "new_password": "un nouveau mot de passe"},
+    )
+    assert ok.status_code == 204
+    assert (await client.get("/api/v1/workspaces", headers=alice.headers)).status_code == 200
+    assert (await client.get("/api/v1/workspaces", headers=cookie(other))).status_code == 401
+
+    renamed = await client.patch("/api/v1/me", headers=alice.headers, json={"name": "  Alice  "})
+    assert renamed.json()["name"] == "Alice"
+
+
+# --- Invitations ----------------------------------------------------------------
+
+
+async def test_invitation_a_usage_unique(client: httpx.AsyncClient, admin: Account) -> None:
+    created = await client.post("/api/v1/invitations", headers=admin.headers, json={"email": None})
+    assert created.status_code == 201
+    token = created.json()["token"]
+    preview = (await client.get(f"/api/v1/invitations/token/{token}")).json()
+    assert preview["inviter_name"] == "Admin"
+    assert preview["email"] is None
+
+    listed = (await client.get("/api/v1/invitations", headers=admin.headers)).json()
+    assert created.json()["id"] in {i["id"] for i in listed}
+    assert "token" not in listed[0]
+
+    missing_email = await client.post(
+        f"/api/v1/invitations/token/{token}/accept", json={"name": "Zoé", "password": PASSWORD}
+    )
+    assert missing_email.status_code == 400
+    email = f"z{uuid.uuid4().hex[:8]}@exemple.fr"
+    accepted = await client.post(
+        f"/api/v1/invitations/token/{token}/accept",
+        json={"email": email, "name": "Zoé", "password": PASSWORD},
+    )
+    assert accepted.status_code == 201
+    again = await client.post(
+        f"/api/v1/invitations/token/{token}/accept",
+        json={"email": "autre@exemple.fr", "name": "Autre", "password": PASSWORD},
+    )
+    assert again.status_code == 400
+    assert (await client.get(f"/api/v1/invitations/token/{token}")).status_code == 404
+
+    taken = await client.post("/api/v1/invitations", headers=admin.headers, json={"email": email})
+    assert taken.status_code == 409
+
+
+async def test_seul_un_administrateur_invite(
+    client: httpx.AsyncClient, alice: Account, admin: Account
+) -> None:
+    assert (
+        await client.post("/api/v1/invitations", headers=alice.headers, json={})
+    ).status_code == 403
+    assert (await client.get("/api/v1/users", headers=alice.headers)).status_code == 403
+    users = (await client.get("/api/v1/users", headers=admin.headers)).json()
+    assert alice.email in {u["email"] for u in users}
+
+    created = await client.post("/api/v1/invitations", headers=admin.headers, json={})
+    revoked = await client.delete(
+        f"/api/v1/invitations/{created.json()['id']}", headers=admin.headers
+    )
+    assert revoked.status_code == 204
+    gone = await client.get(f"/api/v1/invitations/token/{created.json()['token']}")
+    assert gone.status_code == 404
+
+
+# --- Espaces et rôles -------------------------------------------------------------
+
+
+async def test_chacun_ne_voit_que_ses_espaces(
+    client: httpx.AsyncClient, alice: Account, make_account: MakeAccount
+) -> None:
+    bob = await make_account()
+    mine = (await client.get("/api/v1/workspaces", headers=alice.headers)).json()
+    assert [w["id"] for w in mine] == [alice.workspace_id]
+    foreign = await client.get(
+        f"/api/v1/workspaces/{bob.workspace_id}/pages", headers=alice.headers
+    )
+    assert foreign.status_code == 404
+    anonymous = await client.get("/api/v1/workspaces")
+    assert anonymous.status_code == 401
+
+
+async def test_partage_d_un_espace(
+    app: FastAPI, client: httpx.AsyncClient, alice: Account, make_account: MakeAccount
+) -> None:
+    bob = await make_account()
+    created = await client.post(
+        "/api/v1/workspaces", headers=alice.headers, json={"name": " Projet  X "}
+    )
+    assert created.status_code == 201
+    space = created.json()
+    assert space == {**space, "name": "Projet X", "personal": False, "role": "owner"}
+    url = f"/api/v1/workspaces/{space['id']}"
+
+    # Un espace partagé commence vide.
+    assert (await client.get(f"{url}/pages", headers=alice.headers)).json() == []
+
+    added = await client.post(
+        f"{url}/members", headers=alice.headers, json={"email": bob.email, "role": "viewer"}
+    )
+    assert added.status_code == 201
+    duplicate = await client.post(
+        f"{url}/members", headers=alice.headers, json={"email": bob.email, "role": "editor"}
+    )
+    assert duplicate.status_code == 409
+    nobody = await client.post(
+        f"{url}/members",
+        headers=alice.headers,
+        json={"email": "personne@exemple.fr", "role": "editor"},
+    )
+    assert nobody.status_code == 404
+
+    bob_spaces = (await client.get("/api/v1/workspaces", headers=bob.headers)).json()
+    assert [(w["id"], w["role"]) for w in bob_spaces][1:] == [(space["id"], "viewer")]
+    members = (await client.get(f"{url}/members", headers=bob.headers)).json()
+    assert {m["email"]: m["role"] for m in members} == {alice.email: "owner", bob.email: "viewer"}
+
+    # Un lecteur ne gère pas l'espace.
+    forbidden = await client.patch(url, headers=bob.headers, json={"name": "À moi"})
+    assert forbidden.status_code == 403
+
+    # Le dernier propriétaire ne peut ni partir ni être rétrogradé.
+    last = await client.patch(
+        f"{url}/members/{alice.user_id}", headers=alice.headers, json={"role": "editor"}
+    )
+    assert last.status_code == 409
+    leave_last = await client.delete(f"{url}/members/{alice.user_id}", headers=alice.headers)
+    assert leave_last.status_code == 409
+
+    promoted = await client.patch(
+        f"{url}/members/{bob.user_id}", headers=alice.headers, json={"role": "owner"}
+    )
+    assert promoted.json()["role"] == "owner"
+    renamed = await client.patch(url, headers=bob.headers, json={"name": "Projet Y"})
+    assert renamed.json()["name"] == "Projet Y"
+
+    # Bob quitte l'espace : il n'y a plus accès.
+    left = await client.delete(f"{url}/members/{bob.user_id}", headers=bob.headers)
+    assert left.status_code == 204
+    assert (await client.get(f"{url}/pages", headers=bob.headers)).status_code == 404
+
+
+async def test_espace_personnel_non_partageable(
+    client: httpx.AsyncClient, alice: Account, make_account: MakeAccount
+) -> None:
+    bob = await make_account()
+    url = f"/api/v1/workspaces/{alice.workspace_id}"
+    shared = await client.post(
+        f"{url}/members", headers=alice.headers, json={"email": bob.email, "role": "editor"}
+    )
+    assert shared.status_code == 400
+    leave = await client.delete(f"{url}/members/{alice.user_id}", headers=alice.headers)
+    assert leave.status_code == 400
+
+
+async def test_invitation_vers_un_espace_partage(
+    client: httpx.AsyncClient, admin: Account, make_account: MakeAccount
+) -> None:
+    space = (
+        await client.post("/api/v1/workspaces", headers=admin.headers, json={"name": "Famille"})
+    ).json()
+    guest = await make_account(space["id"], "commenter")
+    spaces = (await client.get("/api/v1/workspaces", headers=guest.headers)).json()
+    assert [(w["name"], w["role"]) for w in spaces] == [
+        ("Espace de Testeur", "owner"),
+        ("Famille", "commenter"),
+    ]
+    personal = await client.post(
+        "/api/v1/invitations", headers=admin.headers, json={"workspace_id": admin.workspace_id}
+    )
+    assert personal.status_code == 400

@@ -14,4 +14,6 @@ class Workspace(Base):
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, server_default=text("uuidv7()"))
     name: Mapped[str] = mapped_column(String(200))
+    # Espace personnel de cet utilisateur (un seul par compte), ou NULL pour un espace partagé.
+    personal_owner_id: Mapped[UUID | None] = mapped_column(Uuid, unique=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

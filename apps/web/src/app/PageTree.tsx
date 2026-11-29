@@ -71,10 +71,13 @@ export function PageTree({
   doc,
   tree,
   currentPageId,
+  readOnly = false,
 }: {
   doc: Y.Doc;
   tree: TreeSnapshot;
   currentPageId: string | null;
+  /** Lecteur : on navigue, sans créer, renommer, déplacer ni supprimer. */
+  readOnly?: boolean;
 }) {
   const expanded = useExpanded();
   const [focusedId, setFocusedId] = useState<string | null>(null);
@@ -132,7 +135,7 @@ export function PageTree({
         navigateToPage(row.page.id);
         break;
       case "F2":
-        setRenamingId(row.page.id);
+        if (!readOnly) setRenamingId(row.page.id);
         break;
       default:
         return;
@@ -211,6 +214,7 @@ export function PageTree({
             renaming={renamingId === page.id}
             dragging={dragId === page.id}
             drop={drop?.id === page.id ? drop.position : null}
+            readOnly={readOnly}
             onToggle={() => setExpanded(page.id, !open)}
             onOpen={() => navigateToPage(page.id)}
             onAddChild={() => createAndOpen(doc, page.id)}
@@ -285,6 +289,7 @@ function TreeRow({
   renaming,
   dragging,
   drop,
+  readOnly,
   onToggle,
   onOpen,
   onAddChild,
@@ -304,6 +309,7 @@ function TreeRow({
   renaming: boolean;
   dragging: boolean;
   drop: DropPosition | null;
+  readOnly: boolean;
   onToggle: () => void;
   onOpen: () => void;
   onAddChild: () => void;
@@ -320,13 +326,13 @@ function TreeRow({
     // biome-ignore lint/a11y/noStaticElementInteractions: la ligne relaie au treeitem parent, focusable et piloté au clavier
     // biome-ignore lint/a11y/useKeyWithClickEvents: le clavier est géré au niveau de l'arbre (rôle tree)
     <div
-      draggable={!renaming}
+      draggable={!renaming && !readOnly}
       onDragStart={onDragStart}
       onDragOver={onDragOver}
       onDrop={onDrop}
       onDragEnd={onDragEnd}
       onClick={renaming ? undefined : onOpen}
-      onDoubleClick={renaming ? undefined : onRename}
+      onDoubleClick={renaming || readOnly ? undefined : onRename}
       style={{ paddingLeft: 4 + depth * INDENT }}
       className={cn(
         "group relative flex h-7 cursor-pointer items-center gap-1 rounded-md pr-1 text-[13px] transition-colors duration-150",
@@ -370,7 +376,7 @@ function TreeRow({
           {pageLabel(page.title)}
         </span>
       )}
-      {!renaming && (
+      {!renaming && !readOnly && (
         <span
           className={cn(
             "ml-auto flex shrink-0 items-center opacity-0 transition-opacity group-hover:opacity-100",

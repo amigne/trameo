@@ -11,6 +11,8 @@ Une connexion WebSocket `/sync` transporte plusieurs documents. Chaque trame bin
   - 1 STEP2 : mises à jour manquantes
   - 2 UPDATE : mise à jour incrémentale
 - 1 AWARENESS : varUint8Array(mise à jour d'awareness), relayée telle quelle
+- 2 AUTH (serveur vers client seulement) : varUint(0 = refusé) · varString(raison),
+  `read` (document inaccessible) ou `write` (lecture seule)
 
 Les chaînes sont en UTF-8 et préfixées par leur longueur **en octets**, comme dans lib0.
 """
@@ -30,6 +32,7 @@ class ProtocolError(ValueError):
 class MessageType(IntEnum):
     SYNC = 0
     AWARENESS = 1
+    AUTH = 2
 
 
 class SyncStep(IntEnum):
@@ -127,6 +130,8 @@ def decode_frame(data: bytes) -> Frame:
         raise ProtocolError("type de message inconnu") from exc
     if kind is MessageType.AWARENESS:
         return AwarenessFrame(doc_id, reader.var_bytes())
+    if kind is MessageType.AUTH:
+        raise ProtocolError("message réservé au serveur")
     try:
         step = SyncStep(reader.var_uint())
     except ValueError as exc:
@@ -148,4 +153,17 @@ def encode_awareness(doc_id: str, payload: bytes) -> bytes:
         encode_var_string(doc_id)
         + encode_var_uint(MessageType.AWARENESS)
         + encode_var_bytes(payload)
+    )
+
+
+PERMISSION_DENIED = 0
+
+
+def encode_denied(doc_id: str, reason: str) -> bytes:
+    """Refus d'accès à un document (`y-protocols/auth`, message « permission denied »)."""
+    return (
+        encode_var_string(doc_id)
+        + encode_var_uint(MessageType.AUTH)
+        + encode_var_uint(PERMISSION_DENIED)
+        + encode_var_string(reason)
     )

@@ -1,9 +1,11 @@
+import { useQuery } from "@tanstack/react-query";
 import { type Editor, PageEditor } from "@trameo/editor";
 import { Button, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@trameo/ui";
 import { purgePage, restorePage, titleText, trashPage } from "@trameo/workspace";
 import { FileDown, FilePlus, MoreHorizontal, RotateCcw, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { registry } from "../modules.ts";
+import { api } from "./api.ts";
 import { CenteredMessage, Header } from "./Header.tsx";
 import { navigate } from "./navigation.ts";
 import { createAndOpen } from "./PageTree.tsx";
@@ -20,8 +22,9 @@ export function PageView({
   onExpand?: (() => void) | undefined;
 }) {
   const workspace = useWorkspace();
-  const { doc: root, tree } = workspace;
+  const { doc: root, tree, canWrite } = workspace;
   const record = tree.get(pageId);
+  const elsewhere = usePageElsewhere(pageId, !record && workspace.settled);
   // On n'ouvre (et ne crée) le document de la page que si l'arbre la connaît.
   const page = useDocument(record ? pageId : null);
   const [focusTitle] = useState(() => consumeTitleFocus(pageId));
@@ -55,7 +58,9 @@ export function PageView({
       <>
         <Header onExpand={onExpand} crumbs={[]} synced={workspace.settled} />
         <CenteredMessage>
-          {workspace.settled ? (
+          {elsewhere === "searching" ? (
+            <p>Chargement…</p>
+          ) : workspace.settled ? (
             <>
               <p>Cette page n'existe pas, ou elle a été supprimée définitivement.</p>
               <Button onClick={() => navigate("/")}>Retour à l'accueil</Button>
@@ -89,9 +94,11 @@ export function PageView({
               </Button>
             </MenuTrigger>
             <MenuContent align="end">
-              <MenuItem icon={FilePlus} onSelect={() => createAndOpen(root, pageId)}>
-                Ajouter une sous-page
-              </MenuItem>
+              {canWrite && (
+                <MenuItem icon={FilePlus} onSelect={() => createAndOpen(root, pageId)}>
+                  Ajouter une sous-page
+                </MenuItem>
+              )}
               <MenuItem
                 icon={FileDown}
                 onSelect={() =>
@@ -100,7 +107,7 @@ export function PageView({
               >
                 Exporter en Markdown
               </MenuItem>
-              {!inTrash && (
+              {!inTrash && canWrite && (
                 <>
                   <MenuSeparator />
                   <MenuItem icon={Trash2} danger onSelect={() => trashPage(root, pageId)}>
@@ -112,7 +119,12 @@ export function PageView({
           </Menu>
         }
       />
-      {inTrash && (
+      {!canWrite && (
+        <div className="border-y border-border bg-bg-subtle px-4 py-1.5 text-center text-[12px] text-fg-muted">
+          Lecture seule : votre rôle dans cet espace ne permet pas de modifier les pages.
+        </div>
+      )}
+      {inTrash && canWrite && (
         <TrashBanner
           onRestore={() => restorePage(root, pageId)}
           onPurge={() => {
@@ -128,13 +140,22 @@ export function PageView({
               {record.icon}
             </div>
           )}
-          {text && <TitleInput text={text} autoFocus={focusTitle} onSubmit={enterContent} />}
-          {page.document && page.loaded ? (
+          {text && (
+            <TitleInput
+              text={text}
+              autoFocus={focusTitle && canWrite}
+              readOnly={!canWrite}
+              onSubmit={enterContent}
+            />
+          )}
+          {page.denied === "read" ? (
+            <p className="text-fg-muted">Vous n'avez pas accès au contenu de cette page.</p>
+          ) : page.document && page.loaded ? (
             <PageEditor
               doc={page.document.doc}
               registry={registry}
-              editable={!inTrash}
-              autofocus={!focusTitle && !inTrash}
+              editable={!inTrash && canWrite && page.denied === null}
+              autofocus={!focusTitle && !inTrash && canWrite}
               onEditor={onEditor}
             />
           ) : (
@@ -184,4 +205,30 @@ function TrashBanner({ onRestore, onPurge }: { onRestore: () => void; onPurge: (
 function focusEditorStart(editor: Editor): void {
   editor.view.dom.focus();
   editor.commands.focus("start");
+}
+
+/**
+ * Page absente de l'espace courant (lien partagé, par exemple) : si elle appartient à un
+ * autre espace du compte, on bascule sur celui-ci.
+ */
+function usePageElsewhere(pageId: string, enabled: boolean): "searching" | "none" {
+  const { info, workspaces, select } = useWorkspace();
+  const query = useQuery({
+    queryKey: ["page", pageId],
+    enabled,
+    retry: false,
+    queryFn: async () =>
+      (
+        await api.GET("/api/v1/pages/{page_id}", {
+          params: { path: { page_id: pageId } },
+        })
+      ).data ?? null,
+  });
+  const target = query.data?.workspace_id;
+  const known = target !== undefined && workspaces.some((w) => w.id === target);
+  useEffect(() => {
+    if (known && target !== info?.id) select(target);
+  }, [known, target, info?.id, select]);
+  if (enabled && (query.isPending || (known && target !== info?.id))) return "searching";
+  return "none";
 }

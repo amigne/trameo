@@ -1,25 +1,43 @@
 /**
  * Compatibilité Yjs (navigateur) ↔ pycrdt (serveur Python), sur un vrai serveur.
  *
- *   TRAMEO_SYNC_URL=ws://localhost:8000/sync pnpm --filter @trameo/sync test
+ *   TRAMEO_SYNC_URL=ws://localhost:8000/sync TRAMEO_SESSION=<jeton> pnpm --filter @trameo/sync test
  *
- * Sans TRAMEO_SYNC_URL, ces tests sont ignorés.
+ * Sans TRAMEO_SYNC_URL, ces tests sont ignorés. Les pages créées sont supprimées à la fin.
  */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { SyncClient } from "./client.ts";
+import {
+  AuthWebSocket,
+  declarePage,
+  forgetPage,
+  type OpenTestDocument,
+  personalWorkspace,
+  syncUrl as url,
+} from "./testing.ts";
 
-const url = process.env.TRAMEO_SYNC_URL;
 const clients: SyncClient[] = [];
+let tree: SyncClient;
+let root: OpenTestDocument;
+const created: string[] = [];
 
-function client(): SyncClient {
-  const c = new SyncClient({ url: url ?? "", minReconnectDelay: 50, maxReconnectDelay: 200 });
+function client(WebSocketImpl: typeof WebSocket = AuthWebSocket): SyncClient {
+  const c = new SyncClient({
+    url: url ?? "",
+    WebSocket: WebSocketImpl,
+    minReconnectDelay: 50,
+    maxReconnectDelay: 200,
+  });
   clients.push(c);
   c.connect();
   return c;
 }
 
+/** Une nouvelle page de l'espace de test : seul un tel document est autorisé. */
 function newDocId(): string {
-  return `js-${Math.random().toString(36).slice(2, 12)}`;
+  const id = declarePage(root.doc);
+  created.push(id);
+  return id;
 }
 
 async function until(predicate: () => boolean, ms = 5000): Promise<void> {
@@ -30,11 +48,38 @@ async function until(predicate: () => boolean, ms = 5000): Promise<void> {
   }
 }
 
+beforeAll(async () => {
+  if (!url) return;
+  const workspace = await personalWorkspace();
+  tree = new SyncClient({ url, WebSocket: AuthWebSocket });
+  tree.connect();
+  root = tree.open(workspace.root_doc_id);
+  await until(() => root.synced);
+});
+
+afterAll(async () => {
+  if (!url) return;
+  for (const id of created) forgetPage(root.doc, id);
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  tree.destroy();
+});
+
 afterEach(() => {
   for (const c of clients.splice(0)) c.destroy();
 });
 
 describe.skipIf(!url)("synchro avec le serveur", () => {
+  it("sans session, le client cesse de se reconnecter", async () => {
+    const anonymous = client(WebSocket);
+    await until(() => anonymous.status === "unauthorized");
+  });
+
+  it("un document hors de tout espace accessible n'est pas servi", async () => {
+    const other = client().open(`space-${crypto.randomUUID()}`);
+    await until(() => other.denied === "read");
+    expect(other.synced).toBe(false);
+  });
+
   it("deux clients convergent, accents compris", async () => {
     const id = newDocId();
     const a = client().open(id);

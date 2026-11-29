@@ -1,5 +1,7 @@
 export {
+  CLOSE_UNAUTHORIZED,
   type ConnectionStatus,
+  type Denial,
   type LocalPersistence,
   type OpenDocument,
   SyncClient,

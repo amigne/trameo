@@ -2,16 +2,15 @@
  * Arborescence de bout en bout : le client JS lit l'espace initialisé par le serveur
  * Python, le modifie, et la projection PostgreSQL suit.
  *
- *   TRAMEO_SYNC_URL=ws://localhost:8000/sync pnpm --filter @trameo/workspace test
+ *   TRAMEO_SYNC_URL=ws://localhost:8000/sync TRAMEO_SESSION=<jeton> pnpm --filter @trameo/workspace test
  *
  * Sans TRAMEO_SYNC_URL, ces tests sont ignorés. Les pages créées sont supprimées à la fin.
  */
 import { SyncClient } from "@trameo/sync";
+import { AuthWebSocket, getJson, syncUrl as url } from "@trameo/sync/testing";
 import { afterEach, describe, expect, it } from "vitest";
 import { createPage, movePage, purgePage, readTree, replaceText, titleText } from "./index.ts";
 
-const url = process.env.TRAMEO_SYNC_URL;
-const httpBase = url?.replace(/^ws/, "http").replace(/\/sync$/, "") ?? "";
 const clients: SyncClient[] = [];
 
 interface Workspace {
@@ -23,12 +22,6 @@ interface ProjectedPage {
   id: string;
   parent_id: string | null;
   title: string;
-}
-
-async function getJson<T>(path: string): Promise<T> {
-  const response = await fetch(`${httpBase}${path}`);
-  if (!response.ok) throw new Error(`${path} : ${response.status}`);
-  return (await response.json()) as T;
 }
 
 async function until(predicate: () => boolean | Promise<boolean>, ms = 8000): Promise<void> {
@@ -49,7 +42,7 @@ describe.skipIf(!url)("arborescence avec le serveur", () => {
     if (!workspace) throw new Error("aucun espace");
     expect(workspace.root_doc_id).toBe(`space-${workspace.id}`);
 
-    const client = new SyncClient({ url: url ?? "" });
+    const client = new SyncClient({ url: url ?? "", WebSocket: AuthWebSocket });
     clients.push(client);
     client.connect();
     const root = client.open(workspace.root_doc_id);

@@ -93,7 +93,13 @@ const indicatorText: Record<Indicator, string> = {
 function SyncStatus({ synced }: { synced: boolean }) {
   const connection = useConnectionStatus();
   const indicator: Indicator =
-    connection === "online" ? (synced ? "synced" : "syncing") : connection;
+    connection === "online"
+      ? synced
+        ? "synced"
+        : "syncing"
+      : connection === "unauthorized"
+        ? "offline"
+        : connection;
   return (
     <span
       role="status"

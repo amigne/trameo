@@ -6,7 +6,8 @@
   "license": "BSD-3-Clause",
   "exports": {
     ".": "./src/index.ts",
-    "./indexeddb": "./src/indexeddb.ts"
+    "./indexeddb": "./src/indexeddb.ts",
+    "./testing": "./src/testing.ts"
   },
   "scripts": {
     "test": "vitest run"

@@ -1,4 +1,5 @@
-"""Point d'entrée `trameo` : `serve`, `worker`, `migrate`, `openapi`."""
+"""Point d'entrée `trameo` : `serve`, `worker`, `migrate`, `openapi`, `setup-code`,
+`reset-password`."""
 
 import argparse
 import asyncio
@@ -57,6 +58,38 @@ def _openapi() -> None:
     sys.stdout.write("\n")
 
 
+def _with_identity(action: str, email: str | None = None) -> None:
+    from getpass import getpass
+
+    from trameo.db.engine import lifespan_engine
+    from trameo.identity import IdentityService, WeakPassword
+
+    password = ""
+    if action == "reset":
+        password = getpass("Nouveau mot de passe : ")
+        if getpass("Confirmez : ") != password:
+            sys.exit("les deux saisies diffèrent")
+
+    async def run() -> None:
+        async with lifespan_engine(str(get_settings().database_url)) as engine:
+            identity = IdentityService(engine)
+            if action == "setup":
+                code = await identity.issue_setup_code()
+                if code is None:
+                    sys.exit("l'instance a déjà des comptes : connectez-vous avec l'un d'eux")
+                print(f"Code de configuration : {code}")
+                return
+            try:
+                user = await identity.reset_password(email or "", password)
+            except WeakPassword as exc:
+                sys.exit(f"mot de passe refusé : {exc}")
+            if user is None:
+                sys.exit(f"aucun compte avec l'adresse {email}")
+            print(f"Mot de passe changé pour {user.email} ; ses sessions sont fermées.")
+
+    asyncio.run(run())
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="trameo")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -66,6 +99,9 @@ def main(argv: list[str] | None = None) -> None:
     sub.add_parser("worker", help="lancer le worker de tâches de fond")
     sub.add_parser("migrate", help="migrer la base jusqu'à la dernière version")
     sub.add_parser("openapi", help="écrire la spécification OpenAPI sur la sortie standard")
+    sub.add_parser("setup-code", help="émettre un code pour créer le premier compte")
+    reset = sub.add_parser("reset-password", help="changer le mot de passe d'un compte")
+    reset.add_argument("email")
     args = parser.parse_args(argv)
 
     configure_logging(get_settings().log_level)
@@ -78,3 +114,7 @@ def main(argv: list[str] | None = None) -> None:
             _migrate()
         case "openapi":
             _openapi()
+        case "setup-code":
+            _with_identity("setup")
+        case "reset-password":
+            _with_identity("reset", args.email)

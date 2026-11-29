@@ -9,8 +9,9 @@ import pytest
 from fastapi import FastAPI
 from pycrdt import Doc, Map, Text, XmlFragment
 
+from tests.conftest import Account
 from tests.yclient import YClient
-from trameo.api.bootstrap import Services, prepare_default_workspace
+from trameo.api.bootstrap import Services, prepare_instance
 from trameo.documents import PageNode, effective_parents, initial_workspace, read_tree
 
 
@@ -75,43 +76,51 @@ def test_etat_initial_lisible() -> None:
 
 
 @pytest.mark.db
-async def test_espace_par_defaut_et_page_d_accueil(client: httpx.AsyncClient) -> None:
-    [workspace] = (await client.get("/api/v1/workspaces")).json()
-    assert workspace["name"] == "Mon espace"
+async def test_espace_personnel_et_page_d_accueil(
+    client: httpx.AsyncClient, alice: Account
+) -> None:
+    [workspace] = (await client.get("/api/v1/workspaces", headers=alice.headers)).json()
+    assert workspace["name"] == "Espace de Testeur"
+    assert workspace["personal"] is True
+    assert workspace["role"] == "owner"
     assert workspace["root_doc_id"] == f"space-{workspace['id']}"
-    pages = (await client.get(f"/api/v1/workspaces/{workspace['id']}/pages")).json()
+    pages = (
+        await client.get(f"/api/v1/workspaces/{workspace['id']}/pages", headers=alice.headers)
+    ).json()
     assert [p["title"] for p in pages if p["parent_id"] is None][:1] == ["Bienvenue"]
 
 
 @pytest.mark.db
-async def test_initialisation_idempotente(app: FastAPI, client: httpx.AsyncClient) -> None:
+async def test_initialisation_idempotente(app: FastAPI, alice: Account) -> None:
     services: Services = app.state.services
-    [before] = await services.workspaces.list()
-    roots_before = await services.store.count_updates(before.root_doc_id)
-    await prepare_default_workspace(services)
-    await prepare_default_workspace(services)
-    assert await services.workspaces.list() == [before]
-    assert await services.store.count_updates(before.root_doc_id) == roots_before
+    before = await services.workspaces.list_all()
+    root = before[-1].root_doc_id
+    roots_before = await services.store.count_updates(root)
+    await prepare_instance(services)
+    await prepare_instance(services)
+    assert await services.workspaces.list_all() == before
+    assert await services.store.count_updates(root) == roots_before
+    # Des comptes existent : plus de code de configuration.
+    assert await services.identity.issue_setup_code() is None
 
 
 @pytest.mark.db
-async def test_espace_inconnu(client: httpx.AsyncClient) -> None:
-    response = await client.get(f"/api/v1/workspaces/{uuid.uuid4()}/pages")
+async def test_espace_inconnu(client: httpx.AsyncClient, alice: Account) -> None:
+    response = await client.get(f"/api/v1/workspaces/{uuid.uuid4()}/pages", headers=alice.headers)
     assert response.status_code == 404
 
 
 @pytest.mark.db
 async def test_la_projection_suit_le_document_racine(
-    server_url: str, client: httpx.AsyncClient
+    server_url: str, client: httpx.AsyncClient, alice: Account
 ) -> None:
-    [workspace] = (await client.get("/api/v1/workspaces")).json()
-    url = f"/api/v1/workspaces/{workspace['id']}/pages"
+    url = f"/api/v1/workspaces/{alice.workspace_id}/pages"
 
     async def projected() -> dict[str, dict[str, Any]]:
-        return {p["id"]: p for p in (await client.get(url)).json()}
+        return {p["id"]: p for p in (await client.get(url, headers=alice.headers)).json()}
 
     parent, child = str(uuid.uuid4()), str(uuid.uuid4())
-    async with YClient(server_url, workspace["root_doc_id"]) as device:
+    async with YClient(server_url, alice.root_doc_id, headers=alice.headers) as device:
         pages = device.doc.get("pages", type=Map)
         with device.doc.transaction():
             pages[parent] = Map(

@@ -94,7 +94,7 @@ meta: Y.Map { schema: 1 }
 - **Cycles.** Deux déplacements croisés (A sous B pendant que B passe sous A) forment un cycle. Client et serveur le cassent de la même façon : la page du cycle au plus petit identifiant remonte à la racine. Une page dont la parente n'existe plus est rattachée à la racine.
 - **Corbeille.** Une page mise à la corbeille cache aussi ses sous-pages. La restaurer les ramène toutes ; si sa parente est elle-même à la corbeille, elle revient à la racine. La suppression définitive retire la branche de l'arbre.
 - **Données venues des clients.** Les deux côtés ignorent les entrées mal formées.
-- **Premier démarrage.** Le serveur crée l'espace par défaut, puis écrit son document racine et une page « Bienvenue » avec pycrdt (`initial_workspace`), sous verrou consultatif. Le contenu suit le format de `y-prosemirror`.
+- **Création d'un espace.** Un espace personnel (un par compte) reçoit un document racine et une page « Bienvenue » écrits avec pycrdt (`initial_workspace`), au format de `y-prosemirror`. Un espace partagé commence vide.
 
 ### 3.2 Protocole
 
@@ -146,9 +146,9 @@ Aucune de ces tables ne fait autorité. Une commande `trameo reindex` les recons
 server/src/trameo/
   core/          config, journalisation, erreurs, bus d'événements, injection de dépendances
   db/            moteur SQLAlchemy, sessions, migrations Alembic
-  identity/      utilisateurs, sessions, mots de passe (argon2), groupes, OIDC (plus tard)
-  workspaces/    espaces, adhésions, invitations
-  access/        rôles, ACL par ressource, héritage, contrôle centralisé `can(principal, action, resource)`
+  identity/      utilisateurs, sessions, mots de passe (Argon2id), invitations ; groupes et OIDC plus tard
+  workspaces/    espaces personnels et partagés
+  access/        rôles, ACL par ressource, adhésions ; `allows(rôle, action)` est le seul test de droits
   documents/     métadonnées des pages, arborescence, corbeille
   blocks/        contenu des pages : lecture Yjs, Markdown, texte brut, modules de blocs
   sync/          passerelle WebSocket, persistance Yjs, compactage, instantanés
@@ -196,15 +196,17 @@ erDiagram
   }
 ```
 
-- **Rôles** : `owner`, `editor`, `commenter` et `viewer`, définis comme des ensembles d'actions dans le code.
-- **Résolution** : on part de la page, on remonte les parents jusqu'à l'espace et on garde la première ACL qui correspond, utilisateur direct ou groupe. Le résultat est mis en cache par requête.
-- **V1** : chaque espace a ses membres, et il y a des espaces personnels. Les groupes (phase 2) et les restrictions par page (phase 3) ne demandent que de l'interface et des règles supplémentaires : aucune migration de schéma.
+- **Rôles** : `owner`, `editor`, `commenter` et `viewer`, définis comme des ensembles d'actions (`read`, `comment`, `write`, `manage`) dans `trameo/access/policy.py`.
+- **Résolution** : on part de la page, on remonte les parents jusqu'à l'espace et on garde la première ACL qui correspond, utilisateur direct ou groupe.
+- **V1** : seuls les espaces portent des entrées, et seuls les utilisateurs en reçoivent. Chaque compte a un espace personnel, qu'il ne partage pas ; un espace partagé a ses membres. Les groupes (phase 2) et les restrictions par page (phase 3) ne demandent que de l'interface et des règles supplémentaires : aucune migration de schéma.
+- **Synchro** : chaque document est autorisé séparément, en lecture à l'abonnement et en écriture à chaque mise à jour. Une page que le serveur ne sait pas encore rattacher à un espace (créée hors ligne) reste en attente au lieu d'être refusée. Un refus ne ferme pas la connexion. Détails et raisons : [ADR 0006](adr/0006-comptes-et-droits.md).
+- **Comptes** : le premier compte (administrateur) se crée avec un code écrit dans le journal du serveur ; les suivants, par lien d'invitation. `trameo reset-password <adresse>` réinitialise un mot de passe.
 
 ### 4.4 Contrat d'API
 
 - Les schémas Pydantic génèrent la spécification OpenAPI. `openapi-typescript` en tire les types et le client TypeScript (`packages/api-client`), régénérés à chaque build. Le contrat n'existe ainsi qu'à un seul endroit.
 - L'API est versionnée sous `/api/v1`.
-- L'authentification web passe par un cookie de session `HttpOnly` et `SameSite=Lax`, avec protection CSRF. Les clients natifs et l'API publique (phase 3) utiliseront des jetons personnels.
+- L'authentification web passe par un cookie de session `HttpOnly` et `SameSite=Lax`. Les requêtes de modification et les connexions WebSocket d'une autre origine sont refusées (`SameOriginMiddleware`), ce qui protège du CSRF. Les clients natifs et l'API publique (phase 3) utiliseront des jetons personnels.
 
 ### 4.5 Environnement Python avec uv
 
@@ -365,7 +367,7 @@ Le fichier `docker-compose.yml` à la racine décrit tout ce qu'il faut pour fai
 
 ### 7.2 Configuration et maintenance
 
-- **Installation** : `cp .env.example .env`, puis `docker compose up -d`. La configuration passe par des variables d'environnement (`TRAMEO_*`), et les secrets par des fichiers Docker.
+- **Installation** : `cp .env.example .env`, puis `docker compose up -d`. La configuration passe par des variables d'environnement (`TRAMEO_*`), et les secrets par des fichiers Docker. Au premier démarrage, le code de configuration du compte administrateur s'affiche dans `docker compose logs api`.
 - **Migrations** : Alembic, lancé automatiquement au démarrage de `api`, avec un verrou consultatif Postgres pour qu'une seule instance migre à la fois.
 - **Sauvegarde qui se prouve** : `pg_dump` et une copie des fichiers, planifiés par le worker. Chaque sauvegarde est ensuite restaurée dans une base jetable, puis contrôlée (nombre de pages, ouverture d'un échantillon de documents Yjs). En cas d'échec, une alerte est envoyée par e-mail ou webhook.
 - **Observabilité** : journaux JSON structurés, `/healthz` et `/readyz`, métriques Prometheus en option.
@@ -394,12 +396,15 @@ Le fichier `docker-compose.yml` à la racine décrit tout ce qu'il faut pour fai
 
 ## 9. Risques et points ouverts
 
-- **Pas encore de contrôle d'accès.** Tant que les comptes n'existent pas, `trameo.access.policy.can_access_document` autorise tout : quiconque atteint le serveur peut lire et modifier toutes les pages. Le point de contrôle est déjà branché sur `/sync`, mais **une instance ne doit pas être exposée sur Internet avant les comptes**. Il faudra aussi vérifier l'en-tête `Origin` de la connexion WebSocket.
+- **Droits relus avec retard sur une autre instance.** Le rôle est gardé 30 secondes en mémoire. Avec plusieurs processus API, un retrait de droits fait sur l'un ne s'applique aux connexions de l'autre qu'après ce délai. La V1 n'a qu'un processus API ; la diffusion entre instances (phase 2) devra aussi porter ces changements.
+- **Limite de tentatives en mémoire.** Elle vaut par processus et repart de zéro au redémarrage. C'est suffisant pour une instance ; à plusieurs instances, il faudra la stocker dans Postgres.
+- **Pas de récupération de mot de passe par e-mail.** L'envoi d'e-mails n'existe pas encore : l'administrateur de la machine utilise `trameo reset-password`.
+- **Abonnements en attente.** Une page jamais rattachée à un arbre (client défaillant) reste en attente jusqu'à la déconnexion, dans la limite de 256 par connexion.
 - **Attributs ajoutés par une version plus récente d'un bloc.** Un bloc connu dont un attribut est inconnu (module plus récent sur un autre appareil) perd cet attribut si on modifie ce bloc précisément. Les blocs inconnus, eux, sont entièrement conservés. Les migrations prévues par `version` traiteront ce cas.
 - **Confiance dans les modules.** Un module s'exécute avec les droits de Trameo, dans le navigateur comme sur le serveur. L'installation à chaud (phase 3) demandera un modèle de confiance.
 - **Taille du bundle.** L'éditeur complet porte le JavaScript à environ 1 Mo (320 Ko gzip). Il faudra découper le chargement (éditeur et modules à la demande) avant les clients natifs.
 - **Documents des pages supprimées.** La suppression définitive retire la page de l'arbre, mais pas les lignes de son document dans `doc_updates`. Une tâche du worker devra purger les documents absents de la projection, après un délai de grâce.
-- **Pages de démonstration de l'étape 3.** Les documents `bienvenue` et `notes` restent en base, mais aucune page de l'arbre n'y renvoie.
+- **Pages de démonstration de l'étape 3.** Les documents `bienvenue` et `notes` restent en base, mais aucune page de l'arbre n'y renvoie, et la synchro les refuse désormais.
 - **Désabonnement.** Le protocole n'a pas encore de message pour se désabonner d'un document : le serveur ne libère une salle qu'à la déconnexion. Un client qui ouvre beaucoup de pages garde donc ses abonnements jusqu'à la fin de sa connexion.
 
 - **Python 3.15.** Les dépendances testées fonctionnent sous la 3.15.2 (section 4.5). Il reste à contrôler les paquets qui s'ajouteront plus tard.

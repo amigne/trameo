@@ -80,6 +80,11 @@ def read_tree(doc: Doc[Any]) -> list[PageNode]:
     return nodes
 
 
+def page_in_tree(doc: Doc[Any], page_id: UUID) -> bool:
+    """Vrai si l'arbre (document racine d'un espace) contient cette page."""
+    return str(page_id) in doc.get(PAGES, type=Map)
+
+
 def effective_parents(nodes: list[PageNode]) -> dict[UUID, UUID | None]:
     """Parent retenu pour chaque page, sans cycle ni parent absent.
 

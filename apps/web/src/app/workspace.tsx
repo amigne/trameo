@@ -1,41 +1,63 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import type { Schemas } from "@trameo/api-client";
 import { pagesOf, readTree, TreeSnapshot } from "@trameo/workspace";
 import {
   createContext,
   type ReactNode,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
+  useRef,
+  useState,
   useSyncExternalStore,
 } from "react";
 import type * as Y from "yjs";
 import { api } from "./api.ts";
+import { useUser } from "./session.tsx";
 import { useConnectionStatus, useDocument } from "./sync.ts";
 
-export interface WorkspaceInfo {
-  id: string;
-  name: string;
-  root_doc_id: string;
+export type WorkspaceInfo = Schemas["WorkspaceOut"];
+export type Role = WorkspaceInfo["role"];
+
+export const roleLabel: Record<Role, string> = {
+  owner: "Propriétaire",
+  editor: "Éditeur",
+  commenter: "Commentateur",
+  viewer: "Lecteur",
+};
+
+export function canWrite(role: Role | undefined): boolean {
+  return role === "owner" || role === "editor";
 }
 
-const CACHE_KEY = "trameo.workspace";
-
-function cachedWorkspace(): WorkspaceInfo | null {
+function read<T>(key: string): T | null {
   try {
-    const raw = localStorage.getItem(CACHE_KEY);
-    return raw ? (JSON.parse(raw) as WorkspaceInfo) : null;
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : null;
   } catch {
     return null;
   }
 }
 
+function write(key: string, value: unknown): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // stockage indisponible (navigation privée) : on s'en passe
+  }
+}
+
+export const workspacesKey = ["workspaces"] as const;
+
 /**
- * L'espace courant. La réponse du serveur est gardée sur l'appareil : l'application
+ * Les espaces du compte. La réponse du serveur est gardée sur l'appareil : l'application
  * s'ouvre hors ligne dès la deuxième visite.
  */
-function useCurrentWorkspace(): { workspace: WorkspaceInfo | null; failed: boolean } {
+function useWorkspaces(userId: string): { workspaces: WorkspaceInfo[] | null; failed: boolean } {
+  const cacheKey = `trameo.workspaces.${userId}`;
   const query = useQuery({
-    queryKey: ["workspaces"],
+    queryKey: workspacesKey,
     queryFn: async () => {
       const { data, error } = await api.GET("/api/v1/workspaces");
       if (error || !data) throw new Error("espaces indisponibles");
@@ -43,17 +65,12 @@ function useCurrentWorkspace(): { workspace: WorkspaceInfo | null; failed: boole
     },
     retry: 3,
   });
-  const fresh = query.data?.[0] ?? null;
   useEffect(() => {
-    if (!fresh) return;
-    try {
-      localStorage.setItem(CACHE_KEY, JSON.stringify(fresh));
-    } catch {
-      // stockage indisponible (navigation privée) : on s'en passe
-    }
-  }, [fresh]);
-  const workspace = fresh ?? cachedWorkspace();
-  return { workspace, failed: query.isError && !workspace };
+    if (query.data) write(cacheKey, query.data);
+  }, [query.data, cacheKey]);
+  const cached = useMemo(() => read<WorkspaceInfo[]>(cacheKey), [cacheKey]);
+  const workspaces = query.data ?? cached;
+  return { workspaces, failed: query.isError && !workspaces };
 }
 
 const EMPTY_TREE = new TreeSnapshot([]);
@@ -83,6 +100,11 @@ function useTree(doc: Y.Doc | null): TreeSnapshot {
 
 export interface WorkspaceState {
   info: WorkspaceInfo | null;
+  /** Tous les espaces du compte, l'espace personnel d'abord. */
+  workspaces: WorkspaceInfo[];
+  select: (workspaceId: string) => void;
+  /** Rôle permettant de modifier les pages (propriétaire ou éditeur). */
+  canWrite: boolean;
   /** Document Yjs racine (arborescence), null tant que l'espace est inconnu. */
   doc: Y.Doc | null;
   tree: TreeSnapshot;
@@ -98,25 +120,59 @@ export interface WorkspaceState {
 const WorkspaceContext = createContext<WorkspaceState | null>(null);
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
-  const { workspace, failed } = useCurrentWorkspace();
-  const root = useDocument(workspace?.root_doc_id ?? null);
+  const user = useUser();
+  const { workspaces, failed } = useWorkspaces(user.id);
+  const selectedKey = `trameo.workspace.${user.id}`;
+  const [selected, setSelected] = useState<string | null>(() => read<string>(selectedKey));
+  const list = useMemo(() => workspaces ?? [], [workspaces]);
+  const info = list.find((w) => w.id === selected) ?? list[0] ?? null;
+
+  const select = useCallback(
+    (workspaceId: string) => {
+      setSelected(workspaceId);
+      write(selectedKey, workspaceId);
+    },
+    [selectedKey],
+  );
+
+  const root = useDocument(info?.root_doc_id ?? null);
   const doc = root.document?.doc ?? null;
   const tree = useTree(doc);
   const connection = useConnectionStatus();
+  const refresh = useRefreshWorkspaces();
+  // Reconnexion (réseau revenu, ou droits changés par le serveur) : on relit les rôles.
+  const wasOnline = useRef(true);
+  useEffect(() => {
+    const online = connection === "online";
+    if (online && !wasOnline.current) void refresh();
+    wasOnline.current = online;
+  }, [connection, refresh]);
   const loaded = root.loaded;
   const value = useMemo<WorkspaceState>(
     () => ({
-      info: workspace,
+      info,
+      workspaces: list,
+      select,
+      canWrite: canWrite(info?.role) && root.denied === null,
       doc,
       tree,
       loaded,
       synced: root.synced,
-      settled: loaded && (root.synced || connection === "offline"),
+      settled: loaded && (root.synced || connection !== "online" || root.denied === "read"),
       failed,
     }),
-    [workspace, doc, tree, loaded, root.synced, connection, failed],
+    [info, list, select, doc, tree, loaded, root.synced, root.denied, connection, failed],
   );
   return <WorkspaceContext value={value}>{children}</WorkspaceContext>;
+}
+
+/** Relit la liste des espaces (après une création, un renommage, un départ…). */
+export function useRefreshWorkspaces(): () => Promise<void> {
+  const queryClient = useQueryClient();
+  return useCallback(
+    () => queryClient.invalidateQueries({ queryKey: workspacesKey }),
+    [queryClient],
+  );
 }
 
 export function useWorkspace(): WorkspaceState {

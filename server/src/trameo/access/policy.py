@@ -1,15 +1,27 @@
-"""Contrôle d'accès centralisé : `can(principal, action, ressource)`.
+"""Rôles et actions.
 
-PROVISOIRE : tant que les comptes (module identity) n'existent pas, tout est autorisé.
-Le point de contrôle est déjà branché sur la synchro, il ne restera qu'à le remplir avec
-la résolution des ACL décrite dans docs/architecture.md, section 4.3.
+Un rôle est un ensemble d'actions, défini ici et nulle part ailleurs. Le reste du code ne
+teste jamais un rôle directement : il demande si une action est permise (`allows`).
 """
 
-from typing import Literal
+from typing import Final, Literal, TypeGuard, get_args
 
-Action = Literal["read", "write"]
+Role = Literal["owner", "editor", "commenter", "viewer"]
+Action = Literal["read", "comment", "write", "manage"]
+
+ROLES: Final[tuple[Role, ...]] = get_args(Role)
+
+ROLE_ACTIONS: Final[dict[Role, frozenset[Action]]] = {
+    "owner": frozenset({"read", "comment", "write", "manage"}),
+    "editor": frozenset({"read", "comment", "write"}),
+    "commenter": frozenset({"read", "comment"}),
+    "viewer": frozenset({"read"}),
+}
 
 
-async def can_access_document(principal: object, doc_id: str, action: Action) -> bool:
-    del principal, doc_id, action
-    return True
+def is_role(value: str) -> TypeGuard[Role]:
+    return value in ROLE_ACTIONS
+
+
+def allows(role: Role | None, action: Action) -> bool:
+    return role is not None and action in ROLE_ACTIONS[role]

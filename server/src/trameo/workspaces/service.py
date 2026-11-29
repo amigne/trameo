@@ -4,12 +4,12 @@ import re
 from dataclasses import dataclass
 from uuid import UUID
 
-from sqlalchemy import insert, select, text
+from sqlalchemy import insert, select, update
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from trameo.workspaces.models import Workspace
 
-DEFAULT_WORKSPACE_NAME = "Mon espace"
+MAX_NAME = 200
 
 # Identifiant du document Yjs racine d'un espace (arborescence des pages).
 _ROOT_PREFIX = "space-"
@@ -17,8 +17,9 @@ _ROOT_PATTERN = re.compile(
     r"^space-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$"
 )
 
-# Clé du verrou consultatif qui sérialise la création de l'espace par défaut.
-_DEFAULT_LOCK = 0x7472_616D_656F_0002
+
+class InvalidWorkspaceName(ValueError):
+    pass
 
 
 def root_doc_id(workspace_id: UUID) -> str:
@@ -31,45 +32,96 @@ def parse_root_doc_id(doc_id: str) -> UUID | None:
     return UUID(match.group(1)) if match else None
 
 
+def normalize_workspace_name(name: str) -> str:
+    value = " ".join(name.split())
+    if not value or len(value) > MAX_NAME:
+        raise InvalidWorkspaceName(f"le nom doit compter de 1 à {MAX_NAME} caractères")
+    return value
+
+
 @dataclass(frozen=True, slots=True)
 class WorkspaceInfo:
     id: UUID
     name: str
+    personal_owner_id: UUID | None = None
 
     @property
     def root_doc_id(self) -> str:
         return root_doc_id(self.id)
+
+    @property
+    def personal(self) -> bool:
+        return self.personal_owner_id is not None
+
+
+_COLUMNS = (Workspace.id, Workspace.name, Workspace.personal_owner_id)
+
+
+def _info(row: object) -> WorkspaceInfo:
+    return WorkspaceInfo(row.id, row.name, row.personal_owner_id)  # type: ignore[attr-defined]
 
 
 class WorkspaceService:
     def __init__(self, engine: AsyncEngine) -> None:
         self._engine = engine
 
-    async def list(self) -> list[WorkspaceInfo]:
+    async def list_all(self) -> list[WorkspaceInfo]:
         async with self._engine.connect() as conn:
             rows = await conn.execute(
-                select(Workspace.id, Workspace.name).order_by(Workspace.created_at, Workspace.id)
+                select(*_COLUMNS).order_by(Workspace.created_at, Workspace.id)
             )
-            return [WorkspaceInfo(row.id, row.name) for row in rows]
+            return [_info(row) for row in rows]
 
-    async def ensure_default(self) -> WorkspaceInfo:
-        """Crée l'espace par défaut s'il n'existe aucun espace. Sûr avec plusieurs processus."""
+    async def get(self, workspace_id: UUID) -> WorkspaceInfo | None:
+        async with self._engine.connect() as conn:
+            row = (
+                await conn.execute(select(*_COLUMNS).where(Workspace.id == workspace_id))
+            ).first()
+            return None if row is None else _info(row)
+
+    async def get_many(self, ids: list[UUID]) -> dict[UUID, WorkspaceInfo]:
+        if not ids:
+            return {}
+        async with self._engine.connect() as conn:
+            rows = await conn.execute(select(*_COLUMNS).where(Workspace.id.in_(ids)))
+            return {row.id: _info(row) for row in rows}
+
+    async def personal_of(self, user_id: UUID) -> WorkspaceInfo | None:
+        async with self._engine.connect() as conn:
+            row = (
+                await conn.execute(select(*_COLUMNS).where(Workspace.personal_owner_id == user_id))
+            ).first()
+            return None if row is None else _info(row)
+
+    async def create(self, name: str, *, personal_owner_id: UUID | None = None) -> WorkspaceInfo:
+        value = normalize_workspace_name(name)
         async with self._engine.begin() as conn:
-            await conn.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": _DEFAULT_LOCK})
             row = (
                 await conn.execute(
-                    select(Workspace.id, Workspace.name)
-                    .order_by(Workspace.created_at, Workspace.id)
-                    .limit(1)
-                )
-            ).first()
-            if row is not None:
-                return WorkspaceInfo(row.id, row.name)
-            created = (
-                await conn.execute(
                     insert(Workspace)
-                    .values(name=DEFAULT_WORKSPACE_NAME)
-                    .returning(Workspace.id, Workspace.name)
+                    .values(name=value, personal_owner_id=personal_owner_id)
+                    .returning(*_COLUMNS)
                 )
             ).one()
-            return WorkspaceInfo(created.id, created.name)
+            return _info(row)
+
+    async def rename(self, workspace_id: UUID, name: str) -> WorkspaceInfo | None:
+        value = normalize_workspace_name(name)
+        async with self._engine.begin() as conn:
+            row = (
+                await conn.execute(
+                    update(Workspace)
+                    .where(Workspace.id == workspace_id)
+                    .values(name=value)
+                    .returning(*_COLUMNS)
+                )
+            ).first()
+            return None if row is None else _info(row)
+
+    async def make_personal(self, workspace_id: UUID, user_id: UUID) -> None:
+        async with self._engine.begin() as conn:
+            await conn.execute(
+                update(Workspace)
+                .where(Workspace.id == workspace_id)
+                .values(personal_owner_id=user_id)
+            )

@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
@@ -93,6 +94,8 @@ class TreeProjector:
     def __init__(self, service: DocumentService, delay: float = 0.3) -> None:
         self._service = service
         self._delay = delay
+        # Appelé après chaque projection écrite (réévaluer les droits en attente, par exemple).
+        self.on_projected: Callable[[UUID], Awaitable[None]] | None = None
         self._pending: dict[UUID, Doc[Any]] = {}
         self._tasks: dict[UUID, asyncio.Task[None]] = {}
 
@@ -104,20 +107,31 @@ class TreeProjector:
     async def _run(self, workspace_id: UUID) -> None:
         try:
             await asyncio.sleep(self._delay)
-            await self._project(workspace_id)
+            projected = await self._project(workspace_id)
         finally:
             self._tasks.pop(workspace_id, None)
+        # Hors de la tâche enregistrée : le rappel peut appeler `flush` sans s'attendre lui-même.
+        if projected and self.on_projected is not None:
+            try:
+                await self.on_projected(workspace_id)
+            except Exception:
+                logger.exception("rappel après projection de l'espace %s", workspace_id)
 
-    async def _project(self, workspace_id: UUID) -> None:
+    async def _project(self, workspace_id: UUID) -> bool:
         doc = self._pending.pop(workspace_id, None)
         if doc is None:
-            return
+            return False
         # Lecture synchrone : aucune mise à jour ne peut s'intercaler.
         nodes = read_tree(doc)
         try:
             await self._service.replace_tree(workspace_id, nodes)
         except Exception:
             logger.exception("projection de l'arbre de l'espace %s impossible", workspace_id)
+            return False
+        return True
+
+    def pending(self, workspace_id: UUID) -> bool:
+        return workspace_id in self._tasks
 
     async def flush(self) -> None:
         """Attend les projections en attente (arrêt du processus, tests)."""

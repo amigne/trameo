@@ -89,6 +89,16 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+      - name: Créer le compte administrateur avec le code du journal
+        env:
+          POSTGRES_PASSWORD: ci
+        run: |
+          code=$(docker compose logs api | grep -oE '[A-Z2-9]{4}(-[A-Z2-9]{4}){3}' | tail -1)
+          test -n "$code"
+          curl -fsS -c cookies.txt -H 'Content-Type: application/json' \
+            -d "{\"setup_code\":\"$code\",\"email\":\"ci@exemple.fr\",\"name\":\"CI\",\"password\":\"mot de passe ci\"}" \
+            http://localhost:8080/api/v1/auth/setup
+          echo "TRAMEO_SESSION=$(awk '$6 == "trameo_session" { print $7 }' cookies.txt)" >> "$GITHUB_ENV"
       - name: Compatibilité Yjs ↔ serveur et arborescence, à travers Caddy
         run: |
           pnpm install --frozen-lockfile

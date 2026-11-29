@@ -7,7 +7,9 @@ from typing import Final
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
-from trameo.sync import PermissionDenied, ProtocolError, SyncHub, decode_frame
+from trameo.api.security import COOKIE
+from trameo.identity import IdentityService
+from trameo.sync import ProtocolError, SyncHub, decode_frame
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -15,8 +17,10 @@ router = APIRouter()
 # Codes de fermeture (plage 4000-4999 réservée aux applications)
 CLOSE_PROTOCOL_ERROR: Final = 1002
 CLOSE_UNSUPPORTED: Final = 1003
+CLOSE_UNAUTHORIZED: Final = 4401
 CLOSE_TOO_SLOW: Final = 4008
-CLOSE_FORBIDDEN: Final = 4403
+# Droits ou session changés : le client se reconnecte et se réautorise.
+CLOSE_RIGHTS_CHANGED: Final = 4409
 
 # Trames en attente d'envoi au-delà desquelles on juge le client trop lent.
 MAX_PENDING_FRAMES: Final = 1024
@@ -37,7 +41,18 @@ class WebSocketPeer:
         except asyncio.QueueFull:
             # Perdre une trame casserait la convergence : on ferme, le client se resynchronisera.
             logger.warning("synchro : client trop lent, connexion fermée")
-            self._closing = asyncio.create_task(self._ws.close(CLOSE_TOO_SLOW))
+            self._close(CLOSE_TOO_SLOW)
+
+    def close(self) -> None:
+        self._close(CLOSE_RIGHTS_CHANGED)
+
+    def _close(self, code: int) -> None:
+        if self._closing is None:
+            self._closing = asyncio.create_task(self._safe_close(code))
+
+    async def _safe_close(self, code: int) -> None:
+        with contextlib.suppress(RuntimeError):
+            await self._ws.close(code)
 
     async def run_writer(self) -> None:
         while True:
@@ -48,8 +63,15 @@ class WebSocketPeer:
 @router.websocket("/sync")
 async def sync_endpoint(websocket: WebSocket) -> None:
     hub: SyncHub = websocket.app.state.sync_hub
+    identity: IdentityService = websocket.app.state.services.identity
+    principal = await identity.resolve_session(websocket.cookies.get(COOKIE, ""))
     await websocket.accept()
-    peer = WebSocketPeer(websocket, principal=None)
+    if principal is None:
+        # Accepter puis fermer : le navigateur voit le code, et sait qu'il faut se connecter.
+        await websocket.close(CLOSE_UNAUTHORIZED)
+        return
+    peer = WebSocketPeer(websocket, principal=principal)
+    hub.connect(peer)
     writer = asyncio.create_task(peer.run_writer())
     close_code: int | None = None
     try:
@@ -66,10 +88,6 @@ async def sync_endpoint(websocket: WebSocket) -> None:
             except ProtocolError as exc:
                 logger.warning("synchro : trame rejetée (%s)", exc)
                 close_code = CLOSE_PROTOCOL_ERROR
-                break
-            except PermissionDenied as exc:
-                logger.info("synchro : %s", exc)
-                close_code = CLOSE_FORBIDDEN
                 break
     except WebSocketDisconnect:
         pass

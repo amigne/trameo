@@ -8,18 +8,37 @@ from typing import Self
 from pycrdt import Doc, Text, TransactionEvent
 from websockets.asyncio.client import ClientConnection, connect
 
-from trameo.sync.protocol import SyncFrame, SyncStep, decode_frame, encode_sync
+from trameo.sync.protocol import (
+    MessageType,
+    Reader,
+    SyncFrame,
+    SyncStep,
+    decode_frame,
+    encode_sync,
+)
 
 
 class YClient:
     """Un appareil : un document local, synchronisé avec le serveur quand il est connecté."""
 
-    def __init__(self, url: str, doc_id: str, doc: Doc | None = None) -> None:
+    def __init__(
+        self,
+        url: str,
+        doc_id: str,
+        doc: Doc | None = None,
+        *,
+        headers: dict[str, str] | None = None,
+        wait: bool = True,
+    ) -> None:
         self.url = url
         self.doc_id = doc_id
         self.doc: Doc = doc or Doc()
+        self.headers = headers or {}
+        self.wait = wait
         self.ws: ClientConnection | None = None
         self.synced = asyncio.Event()
+        # Raisons des refus reçus (`read`, `write`).
+        self.denied: list[str] = []
         self._reader: asyncio.Task[None] | None = None
         self._applying_remote = False
         self._sub = self.doc.observe(self._on_local_change)
@@ -38,15 +57,22 @@ class YClient:
 
     async def connect(self) -> None:
         self.synced.clear()
-        self.ws = await connect(self.url)
+        self.ws = await connect(self.url, additional_headers=self.headers)
         self._reader = asyncio.create_task(self._read())
         await self.ws.send(encode_sync(self.doc_id, SyncStep.STEP1, self.doc.get_state()))
-        await asyncio.wait_for(self.synced.wait(), timeout=10)
+        if self.wait:
+            await asyncio.wait_for(self.synced.wait(), timeout=10)
 
     async def _read(self) -> None:
         assert self.ws is not None
         async for raw in self.ws:
             assert isinstance(raw, bytes)
+            header = Reader(raw)
+            header.var_string()
+            if header.var_uint() == MessageType.AUTH:
+                header.var_uint()
+                self.denied.append(header.var_string())
+                continue
             frame = decode_frame(raw)
             if not isinstance(frame, SyncFrame):
                 continue

@@ -9,10 +9,12 @@ import * as Y from "yjs";
 export function TitleInput({
   text,
   autoFocus,
+  readOnly = false,
   onSubmit,
 }: {
   text: Y.Text;
   autoFocus: boolean;
+  readOnly?: boolean;
   /** Entrée ou flèche bas en fin de titre : on passe au contenu. */
   onSubmit: () => void;
 }) {
@@ -70,7 +72,8 @@ export function TitleInput({
       value={value}
       placeholder="Sans titre"
       aria-label="Titre de la page"
-      spellCheck
+      readOnly={readOnly}
+      spellCheck={!readOnly}
       onChange={(event) => {
         // Un titre tient sur une ligne : les retours à la ligne collés deviennent des espaces.
         const next = event.target.value.replace(/[\r\n]+/g, " ");

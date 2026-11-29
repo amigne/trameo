@@ -9,7 +9,7 @@ import { pageLabel, useWorkspace } from "./workspace.tsx";
 const dateFormat = new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeStyle: "short" });
 
 export function TrashView({ onExpand }: { onExpand?: (() => void) | undefined }) {
-  const { doc, tree, settled } = useWorkspace();
+  const { doc, tree, settled, canWrite } = useWorkspace();
   const [confirmEmpty, setConfirmEmpty] = useState(false);
   const pages = tree.trash;
 
@@ -24,7 +24,7 @@ export function TrashView({ onExpand }: { onExpand?: (() => void) | undefined })
         <div className="mx-auto max-w-[760px] px-6 pt-16 pb-32 sm:px-12">
           <div className="mb-6 flex flex-wrap items-center gap-3">
             <h1 className="text-[32px] leading-tight font-semibold tracking-tight">Corbeille</h1>
-            {doc && pages.length > 0 && (
+            {doc && canWrite && pages.length > 0 && (
               <div className="ml-auto flex items-center gap-2">
                 {confirmEmpty ? (
                   <>
@@ -67,8 +67,8 @@ export function TrashView({ onExpand }: { onExpand?: (() => void) | undefined })
                   trashedAt={page.trashedAt}
                   subpages={doc ? tree.subtree(page.id).length - 1 : 0}
                   onOpen={() => navigateToPage(page.id)}
-                  onRestore={() => doc && restorePage(doc, page.id)}
-                  onPurge={() => doc && purgePage(doc, page.id)}
+                  onRestore={canWrite ? () => doc && restorePage(doc, page.id) : undefined}
+                  onPurge={canWrite ? () => doc && purgePage(doc, page.id) : undefined}
                 />
               ))}
             </ul>
@@ -93,8 +93,9 @@ function TrashRow({
   trashedAt: number | null;
   subpages: number;
   onOpen: () => void;
-  onRestore: () => void;
-  onPurge: () => void;
+  /** Absents pour un lecteur. */
+  onRestore: (() => void) | undefined;
+  onPurge: (() => void) | undefined;
 }) {
   const [confirming, setConfirming] = useState(false);
   return (
@@ -115,28 +116,30 @@ function TrashRow({
           {trashedAt !== null && dateFormat.format(trashedAt)}
         </span>
       </button>
-      <div className="flex items-center gap-1">
-        {confirming ? (
-          <>
-            <Button size="sm" className="border-danger text-danger" onClick={onPurge}>
-              Oui, supprimer
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => setConfirming(false)}>
-              Annuler
-            </Button>
-          </>
-        ) : (
-          <>
-            <Button size="sm" variant="ghost" onClick={onRestore}>
-              <RotateCcw className="size-3.5" />
-              Restaurer
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => setConfirming(true)}>
-              Supprimer définitivement
-            </Button>
-          </>
-        )}
-      </div>
+      {onRestore && onPurge && (
+        <div className="flex items-center gap-1">
+          {confirming ? (
+            <>
+              <Button size="sm" className="border-danger text-danger" onClick={onPurge}>
+                Oui, supprimer
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setConfirming(false)}>
+                Annuler
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button size="sm" variant="ghost" onClick={onRestore}>
+                <RotateCcw className="size-3.5" />
+                Restaurer
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setConfirming(true)}>
+                Supprimer définitivement
+              </Button>
+            </>
+          )}
+        </div>
+      )}
     </li>
   );
 }

@@ -9,6 +9,7 @@ import httpx
 import pytest
 from pycrdt import Doc, Map, Text, XmlElement, XmlFragment, XmlText
 
+from tests.conftest import Account
 from tests.yclient import YClient
 from trameo.blocks import (
     BlockModule,
@@ -106,20 +107,22 @@ def test_contenu_ecrit_par_y_prosemirror() -> None:
 
 
 @pytest.mark.db
-async def test_export_markdown_d_une_page(server_url: str, client: httpx.AsyncClient) -> None:
-    [workspace] = (await client.get("/api/v1/workspaces")).json()
+async def test_export_markdown_d_une_page(
+    server_url: str, client: httpx.AsyncClient, alice: Account
+) -> None:
+    h = alice.headers
     page_id = str(uuid.uuid4())
     case = json.loads((FIXTURES / "listes.json").read_text("utf-8"))
 
-    async with YClient(server_url, workspace["root_doc_id"]) as root:
+    async with YClient(server_url, alice.root_doc_id, headers=h) as root:
         root.doc.get("pages", type=Map)[page_id] = Map(
             {"parent": None, "order": "z0", "title": Text("Liste *export*"), "trashedAt": None}
         )
-        async with YClient(server_url, page_id) as page:
+        async with YClient(server_url, page_id, headers=h) as page:
             write_fragment(page.doc.get("content", type=XmlFragment), case["doc"])
 
             async def exported() -> httpx.Response:
-                return await client.get(f"/api/v1/pages/{page_id}/markdown")
+                return await client.get(f"/api/v1/pages/{page_id}/markdown", headers=h)
 
             for _ in range(100):
                 response = await exported()
@@ -134,8 +137,10 @@ async def test_export_markdown_d_une_page(server_url: str, client: httpx.AsyncCl
             )
         del root.doc.get("pages", type=Map)[page_id]
 
-    unknown = await client.get(f"/api/v1/pages/{uuid.uuid4()}/markdown")
+    unknown = await client.get(f"/api/v1/pages/{uuid.uuid4()}/markdown", headers=h)
     assert unknown.status_code == 404
+    anonymous = await client.get(f"/api/v1/pages/{page_id}/markdown")
+    assert anonymous.status_code == 401
 
 
 async def _sleep() -> None:
