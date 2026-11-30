@@ -8,6 +8,9 @@ name: trameo
 x-server-env: &server-env
   TRAMEO_ENV: ${TRAMEO_ENV:-prod}
   TRAMEO_LOG_LEVEL: ${TRAMEO_LOG_LEVEL:-INFO}
+  TRAMEO_FILES_DIR: /data/files
+  TRAMEO_MAX_UPLOAD_MB: ${TRAMEO_MAX_UPLOAD_MB:-100}
+  TRAMEO_FILES_GRACE_DAYS: ${TRAMEO_FILES_GRACE_DAYS:-30}
   TRAMEO_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-trameo}:${POSTGRES_PASSWORD:?définir POSTGRES_PASSWORD dans .env}@postgres:5432/${POSTGRES_DB:-trameo}
 
 services:

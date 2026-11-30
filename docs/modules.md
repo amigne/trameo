@@ -58,6 +58,7 @@ Points à respecter :
 - **Les attributs aussi.** Pour faire évoluer un bloc, ajoutez des attributs avec une valeur par défaut plutôt que d'en renommer, et incrémentez `version`.
 - **La conversion travaille sur le JSON ProseMirror** (`BlockNode`), pas sur l'éditeur : elle doit rester pure. `ctx` fournit `blocks`, `inline`, `text`, `indent` et `escape`, avec les mêmes règles que le serveur.
 - Deux modules ne peuvent pas déclarer le même type : le registre refuse de démarrer et nomme les deux modules.
+- **Un bloc qui joint un fichier** l'enregistre dans un attribut nommé `fileId` ([ADR 0008](adr/0008-fichiers-joints.md)). Le serveur relève cet attribut pour les droits de lecture, le ménage et l'export zip, sans rien savoir du bloc. Dans la vue, `fileHostOf(editor)` donne l'hôte des fichiers (`add` pour envoyer un `File`, `canUpload`), et `useFile(editor, fileId)` l'adresse à afficher et l'état d'envoi. Dans l'export, `exportPath(fileId, nom)` donne le chemin du fichier dans le zip ; `trameo.blocks.export_path` fait de même côté serveur.
 
 ## 2. La conversion côté serveur
 

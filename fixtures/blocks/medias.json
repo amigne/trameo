@@ -1,0 +1,85 @@
+{
+  "description": "Médias : image avec légende et texte alternatif, vidéo, son, PDF, fichier sans identifiant valide, image vide",
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "image",
+        "attrs": {
+          "fileId": "0f1e2d3c-4b5a-4968-8776-a5b4c3d2e1f0",
+          "name": "Photo (1).png",
+          "mime": "image/png",
+          "size": 2048,
+          "alt": "Une *plage*",
+          "align": "center",
+          "width": null
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Au bord "
+          },
+          {
+            "type": "text",
+            "text": "de la mer",
+            "marks": [
+              {
+                "type": "bold"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "video",
+        "attrs": {
+          "fileId": "1a2b3c4d-0000-4000-8000-000000000001",
+          "name": "film.mp4",
+          "mime": "video/mp4",
+          "size": null
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "# Pas un titre"
+          }
+        ]
+      },
+      {
+        "type": "audio",
+        "attrs": {
+          "fileId": "2b3c4d5e-0000-4000-8000-000000000002",
+          "name": "voix_1.ogg",
+          "mime": "audio/ogg"
+        }
+      },
+      {
+        "type": "pdf",
+        "attrs": {
+          "fileId": "3c4d5e6f-0000-4000-8000-000000000003",
+          "name": "Rapport 2026.pdf",
+          "mime": "application/pdf",
+          "size": 12345,
+          "height": 800
+        }
+      },
+      {
+        "type": "file",
+        "attrs": {
+          "fileId": "pas-un-uuid",
+          "name": "notes.txt"
+        }
+      },
+      {
+        "type": "image",
+        "attrs": {
+          "fileId": null,
+          "name": "",
+          "alt": ""
+        }
+      }
+    ]
+  },
+  "markdown": "![Une \\*plage\\*](fichiers/0f1e2d3c-Photo--1-.png)\n\nAu bord **de la mer**\n\n[film.mp4](fichiers/1a2b3c4d-film.mp4)\n\n\\# Pas un titre\n\n[voix\\_1.ogg](fichiers/2b3c4d5e-voix_1.ogg)\n\n[Rapport 2026.pdf](fichiers/3c4d5e6f-Rapport-2026.pdf)\n\nnotes.txt\n",
+  "text": "Une *plage*\nAu bord de la mer\nfilm.mp4\n# Pas un titre\nvoix_1.ogg\nRapport 2026.pdf\nnotes.txt"
+}

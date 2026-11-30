@@ -1,6 +1,7 @@
 """Fixtures : un vrai PostgreSQL 19 dans un conteneur, migré, pour toute la session de tests."""
 
 import os
+import tempfile
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from dataclasses import dataclass
@@ -23,6 +24,7 @@ def database_url() -> Iterator[str]:
         url = pg.get_connection_url()
         os.environ["TRAMEO_DATABASE_URL"] = url
         os.environ["TRAMEO_ENV"] = "test"
+        os.environ["TRAMEO_FILES_DIR"] = tempfile.mkdtemp(prefix="trameo-fichiers-")
         get_settings.cache_clear()
         yield url
 

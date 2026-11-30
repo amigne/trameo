@@ -53,6 +53,8 @@ export interface SlashItem {
   readonly icon?: IconComponent;
   /** Rubrique du menu : « Texte », « Listes », « Médias »… */
   readonly group?: string;
+  /** Faux : l'entrée n'est pas proposée (envoi de fichiers impossible, par exemple). */
+  isAvailable?(editor: Editor): boolean;
   /** Remplace `range` (le « /recherche » tapé) par le bloc. */
   run(editor: Editor, range: Range): void;
 }

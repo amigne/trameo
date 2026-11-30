@@ -2,11 +2,12 @@ import { useQuery } from "@tanstack/react-query";
 import { type Editor, PageEditor } from "@trameo/editor";
 import { Button, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@trameo/ui";
 import { isKnownKind, purgePage, restorePage, titleText, trashPage } from "@trameo/workspace";
-import { FileDown, FilePlus, FolderPlus, MoreHorizontal, Trash2 } from "lucide-react";
+import { FileArchive, FileDown, FilePlus, FolderPlus, MoreHorizontal, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { registry } from "../modules.ts";
-import { api } from "./api.ts";
+import { api, useInstance } from "./api.ts";
 import { FolderView, UnsupportedView } from "./FolderView.tsx";
+import { useFileHost } from "./files.ts";
 import { CenteredMessage, Header } from "./Header.tsx";
 import { navigate } from "./navigation.ts";
 import { createAndOpen, createFolderAndOpen } from "./PageTree.tsx";
@@ -48,6 +49,12 @@ function PageContent({
   // On n'ouvre (et ne crée) le document de la page que si l'arbre la connaît.
   const page = useDocument(record?.kind === "page" ? pageId : null);
   const [focusTitle] = useState(() => consumeTitleFocus(pageId));
+  const instance = useInstance();
+  const files = useFileHost(
+    workspace.info?.id ?? null,
+    canWrite && !(record && tree.isInTrash(pageId)),
+    instance.data?.max_upload_bytes ?? null,
+  );
   const editorRef = useRef<Editor | null>(null);
   // Entrée dans le titre avant que l'éditeur soit prêt : le focus lui sera donné à son arrivée.
   const pendingFocus = useRef(false);
@@ -132,6 +139,12 @@ function PageContent({
               >
                 Exporter en Markdown
               </MenuItem>
+              <MenuItem
+                icon={FileArchive}
+                onSelect={() => window.location.assign(`/api/v1/pages/${pageId}/archive`)}
+              >
+                Exporter avec les fichiers (.zip)
+              </MenuItem>
               {!inTrash && canWrite && (
                 <>
                   <MenuSeparator />
@@ -189,6 +202,7 @@ function PageContent({
               editable={!inTrash && canWrite && page.denied === null}
               autofocus={!focusTitle && !inTrash && canWrite}
               onEditor={onEditor}
+              files={files}
             />
           ) : (
             <p className="text-fg-faint">Chargement…</p>

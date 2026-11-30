@@ -1,0 +1,330 @@
+/* Blocs médias (image, vidéo, son, PDF, fichier). Jetons de @trameo/ui. */
+
+.trameo-media {
+  position: relative;
+  margin: 0.8em 0;
+}
+
+.trameo-media-caption {
+  margin-top: 6px;
+  font-size: 0.9em;
+  line-height: 1.5;
+  color: var(--tr-text-muted);
+  text-align: center;
+}
+
+/* Légende vide : visible seulement à l'édition, et seulement quand on y est. */
+.trameo-prose:not([contenteditable="true"]) .trameo-media-caption[data-empty] {
+  display: none;
+}
+
+.trameo-media-toolbar {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 6px;
+  border: 1px solid var(--tr-border);
+  background: color-mix(in srgb, var(--tr-bg) 92%, transparent);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.08);
+  opacity: 0;
+  transition: opacity 120ms;
+}
+
+.trameo-media-tool {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--tr-text-muted);
+  cursor: pointer;
+}
+
+.trameo-media-tool:hover,
+.trameo-media-tool[aria-pressed="true"] {
+  background: var(--tr-bg-hover);
+  color: var(--tr-text);
+}
+
+.trameo-media-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--tr-text-muted);
+}
+
+.trameo-media-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--tr-accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+.trameo-media-link:hover {
+  text-decoration: underline;
+}
+
+.trameo-media-empty {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px dashed var(--tr-border-strong);
+  border-radius: 8px;
+  color: var(--tr-text-muted);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.trameo-media-empty > svg {
+  flex: none;
+}
+
+/* --- Image ------------------------------------------------------------------- */
+
+.trameo-image-frame {
+  position: relative;
+  max-width: 100%;
+  margin-inline: auto;
+  border-radius: 6px;
+}
+
+.trameo-image[data-align="left"] .trameo-image-frame {
+  margin-inline: 0 auto;
+}
+
+.trameo-image[data-align="right"] .trameo-image-frame {
+  margin-inline: auto 0;
+}
+
+.trameo-image[data-align="left"] .trameo-media-caption {
+  text-align: left;
+}
+
+.trameo-image[data-align="right"] .trameo-media-caption {
+  text-align: right;
+}
+
+.trameo-image-frame img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 6px;
+  background: var(--tr-bg-subtle);
+}
+
+.trameo-image-handle {
+  position: absolute;
+  top: 50%;
+  width: 6px;
+  height: 48px;
+  max-height: 50%;
+  transform: translateY(-50%);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--tr-text) 55%, transparent);
+  border: 1px solid var(--tr-bg);
+  cursor: ew-resize;
+  opacity: 0;
+  transition: opacity 120ms;
+  touch-action: none;
+}
+
+.trameo-image-handle[data-side="left"] {
+  left: 6px;
+}
+
+.trameo-image-handle[data-side="right"] {
+  right: 6px;
+}
+
+.trameo-image:hover .trameo-image-handle,
+.trameo-image[data-selected] .trameo-image-handle {
+  opacity: 1;
+}
+
+.trameo-image-alt {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 4px 8px;
+  border: 1px solid var(--tr-border);
+  border-radius: 6px;
+  background: var(--tr-bg);
+  color: var(--tr-text);
+  font-size: 13px;
+  outline: none;
+}
+
+.trameo-image-alt:focus {
+  border-color: var(--tr-accent);
+}
+
+/* --- Vidéo et son ------------------------------------------------------------ */
+
+.trameo-player-frame {
+  position: relative;
+  border-radius: 8px;
+}
+
+.trameo-player-frame video {
+  display: block;
+  width: 100%;
+  max-height: 70vh;
+  border-radius: 8px;
+  background: #000;
+}
+
+.trameo-audio .trameo-player-frame {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--tr-border);
+  background: var(--tr-bg-subtle);
+}
+
+.trameo-audio .trameo-media-toolbar {
+  top: 6px;
+}
+
+.trameo-player-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--tr-text-muted);
+  padding-right: 40px;
+}
+
+.trameo-player-frame audio {
+  width: 100%;
+}
+
+/* --- PDF et fichier ------------------------------------------------------------ */
+
+.trameo-pdf,
+.trameo-file {
+  border: 1px solid var(--tr-border);
+  border-radius: 8px;
+  background: var(--tr-bg-subtle);
+}
+
+.trameo-pdf {
+  overflow: hidden;
+}
+
+.trameo-file-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 6px 8px 6px 12px;
+  font-size: 14px;
+}
+
+.trameo-file-icon {
+  flex: none;
+  color: var(--tr-text-muted);
+}
+
+.trameo-file-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--tr-text);
+  text-decoration: none;
+}
+
+a.trameo-file-name:hover {
+  text-decoration: underline;
+}
+
+.trameo-file-size {
+  flex: none;
+  color: var(--tr-text-faint);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.trameo-pdf-frame {
+  display: block;
+  width: 100%;
+  border: none;
+  border-top: 1px solid var(--tr-border);
+  background: var(--tr-bg);
+}
+
+.trameo-pdf-handle {
+  display: block;
+  height: 8px;
+  cursor: ns-resize;
+  touch-action: none;
+  background: var(--tr-bg-subtle);
+  border-top: 1px solid var(--tr-border);
+}
+
+.trameo-pdf-handle:hover {
+  background: var(--tr-bg-hover);
+}
+
+/* Pendant un redimensionnement : le PDF ne capte pas le pointeur. */
+body.trameo-resizing iframe {
+  pointer-events: none;
+}
+
+body.trameo-resizing {
+  user-select: none;
+}
+
+/* --- États (en dernier : sélecteurs les plus précis) -------------------------- */
+
+.trameo-media[data-selected] .trameo-image-frame,
+.trameo-media[data-selected] .trameo-player-frame,
+.trameo-pdf[data-selected],
+.trameo-file[data-selected] {
+  outline: 2px solid var(--tr-accent);
+  outline-offset: 2px;
+}
+
+.trameo-media:hover .trameo-media-toolbar,
+.trameo-media:focus-within .trameo-media-toolbar,
+.trameo-media[data-selected] .trameo-media-toolbar {
+  opacity: 1;
+}
+
+.trameo-image-frame > .trameo-media-status,
+.trameo-player-frame > .trameo-media-status {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tr-bg) 90%, transparent);
+  border: 1px solid var(--tr-border);
+}
+
+.trameo-media-status[data-state="error"] {
+  color: var(--tr-danger);
+}
+
+.trameo-file-head > .trameo-media-status {
+  flex: none;
+}
+
+.trameo-audio .trameo-player-frame > .trameo-media-status {
+  position: static;
+  align-self: flex-start;
+}

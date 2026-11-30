@@ -20,7 +20,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         async with lifespan_engine(str(settings.database_url)) as engine:
-            services = build_services(engine)
+            services = build_services(engine, settings)
             await prepare_instance(services)
             app.state.engine = engine
             app.state.services = services
@@ -29,6 +29,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 yield
             finally:
                 await services.projector.flush()
+                await services.references.flush()
 
     app = FastAPI(
         title="Trameo",

@@ -20,9 +20,10 @@
 		file_server
 	}
 
+	# « ? » : valeur par défaut, que l'API peut remplacer (un PDF s'affiche dans la page).
 	header {
-		X-Content-Type-Options nosniff
-		Referrer-Policy strict-origin-when-cross-origin
-		X-Frame-Options DENY
+		?X-Content-Type-Options nosniff
+		?Referrer-Policy strict-origin-when-cross-origin
+		?X-Frame-Options DENY
 	}
 }

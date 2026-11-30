@@ -15,4 +15,5 @@ export const coreModule = defineModule({
 });
 
 export { CALLOUT_TONES, type CalloutTone } from "./callout.tsx";
+export { insertFiles, type MediaKind, mediaKindOf, pickFiles } from "./media.tsx";
 export { coreBlocks, coreMarks };

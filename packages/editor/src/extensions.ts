@@ -2,6 +2,7 @@ import type { AnyExtension } from "@tiptap/core";
 import Collaboration from "@tiptap/extension-collaboration";
 import { Dropcursor, Gapcursor, Placeholder, TrailingNode } from "@tiptap/extensions";
 import type * as Y from "yjs";
+import { type FileHost, FileSupport } from "./files.ts";
 import { preservingExtensions, type UnknownContent } from "./preserve.ts";
 import type { BlockRegistry } from "./registry.ts";
 
@@ -13,6 +14,8 @@ export interface EditorSetup {
   doc: Y.Doc;
   unknown: UnknownContent;
   placeholder?: string;
+  /** Fichiers joints : envoi et adresses (ADR 0008). Sans hôte, les blocs médias s'affichent vides. */
+  files?: FileHost | null;
   extra?: readonly AnyExtension[];
 }
 
@@ -22,6 +25,7 @@ export function editorExtensions({
   doc,
   unknown,
   placeholder,
+  files = null,
   extra = [],
 }: EditorSetup): AnyExtension[] {
   return [
@@ -32,16 +36,24 @@ export function editorExtensions({
     Dropcursor.configure({ color: "var(--tr-accent)", width: 2 }),
     Gapcursor,
     TrailingNode,
+    FileSupport.configure({ host: files }),
     Placeholder.configure({
       placeholder: ({ node, pos }) =>
         node.type.name === "heading"
           ? "Titre"
-          : pos === 0 && placeholder
-            ? placeholder
-            : "Tapez « / » pour insérer un bloc",
+          : isCaption(node.type.spec)
+            ? "Ajouter une légende"
+            : pos === 0 && placeholder
+              ? placeholder
+              : "Tapez « / » pour insérer un bloc",
       showOnlyCurrent: true,
       includeChildren: false,
     }),
     ...extra,
   ];
+}
+
+/** Bloc média dont le texte est une légende (image, vidéo, son). */
+export function isCaption(spec: { attrs?: Record<string, unknown> | null | undefined }): boolean {
+  return spec.attrs != null && "fileId" in spec.attrs;
 }

@@ -11,6 +11,7 @@ import Suggestion, {
 } from "@tiptap/suggestion";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { SlashItem } from "./contract.ts";
+import { isCaption } from "./extensions.ts";
 
 export const slashPluginKey = new PluginKey("trameoSlash");
 
@@ -138,9 +139,14 @@ export const SlashCommand = Extension.create<SlashOptions>({
         offset: { mainAxis: 6 },
         allow: ({ state, range }) => {
           const parent = state.doc.resolve(range.from).parent;
-          return parent.type.spec.code !== true;
+          // Pas de bloc dans une légende ni dans du code.
+          return parent.type.spec.code !== true && !isCaption(parent.type.spec);
         },
-        items: ({ query }) => filterSlashItems(this.options.items, query).slice(0, 30),
+        items: ({ query, editor }) =>
+          filterSlashItems(
+            this.options.items.filter((item) => item.isAvailable?.(editor) ?? true),
+            query,
+          ).slice(0, 30),
         command: ({ editor, range, props }) => props.run(editor, range),
         render: () => {
           let renderer: ReactRenderer<MenuHandle, MenuProps> | null = null;

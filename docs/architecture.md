@@ -9,10 +9,10 @@ Trameo est une application de notes et de connaissances **local-first** et auto-
 | Backend          | Python 3.15, FastAPI, SQLAlchemy 2 (async) + asyncpg, Alembic                                        |
 | Outillage Python | `uv` pour installer Python 3.15, l'environnement virtuel et les paquets (`uv.lock`)                  |
 | Base             | PostgreSQL 19 (données, recherche plein texte, file de tâches, notifications)                        |
-| Fichiers         | Stockage objet abstrait : disque local par défaut, S3 compatible en option                           |
+| Fichiers         | Rangés par empreinte SHA-256 derrière une interface : disque local en V1, S3 compatible plus tard    |
 | Déploiement      | `docker-compose.yml` à la racine, avec toutes les dépendances : `caddy`, `api`, `worker`, `postgres` |
 
-Les décisions structurantes sont détaillées dans des ADR : [0001 Yjs comme format de référence](adr/0001-yjs-format-de-reference.md), [0002 Monolithe modulaire](adr/0002-monolithe-modulaire.md), [0003 PostgreSQL sans Redis](adr/0003-postgresql-sans-redis.md), [0004 Licence BSD 3-Clause](adr/0004-licence-bsd-3-clause.md).
+Les décisions structurantes sont détaillées dans des ADR : [0001 Yjs comme format de référence](adr/0001-yjs-format-de-reference.md), [0002 Monolithe modulaire](adr/0002-monolithe-modulaire.md), [0003 PostgreSQL sans Redis](adr/0003-postgresql-sans-redis.md), [0004 Licence BSD 3-Clause](adr/0004-licence-bsd-3-clause.md), [0005 Modules de blocs](adr/0005-modules-de-blocs.md), [0006 Comptes et droits](adr/0006-comptes-et-droits.md), [0007 Dossiers, tags et bases de données](adr/0007-dossiers-tags-et-bases.md), [0008 Fichiers joints](adr/0008-fichiers-joints.md).
 
 ## 1. Principes directeurs
 
@@ -127,7 +127,8 @@ doc_snapshots(id, doc_id, upto_update_id, state bytea, created_at) -- état comp
 ### 3.4 Hors ligne
 
 - `y-indexeddb` garde dans le navigateur chaque document ouvert ainsi que les mises à jour qui n'ont pas encore été envoyées.
-- La file des opérations REST faites hors ligne (créer un espace, envoyer un fichier) est rejouée au retour du réseau.
+- **Fichiers joints** (`apps/web/src/app/files.ts`, [ADR 0008](adr/0008-fichiers-joints.md)) : un fichier ajouté reçoit son identifiant sur l'appareil, le bloc est écrit tout de suite, et le fichier est gardé dans IndexedDB (`trameo:<compte>:fichiers`) jusqu'à son envoi. La file d'envoi reprend au retour du réseau et au rechargement ; l'envoi est rejouable côté serveur.
+- Les autres opérations REST (créer un espace, par exemple) demandent encore le réseau.
 - Il n'y a pas de conflit à résoudre pour le contenu, puisque le CRDT fusionne les modifications. Les conflits ne peuvent concerner que des opérations REST, et le serveur y répond par une erreur 409 explicite.
 
 ### 3.5 Projections
@@ -138,12 +139,13 @@ Quand une page change, le serveur publie l'événement `doc.changed`. Le worker,
 | ------------------ | -------------------------------------------------------------------------- | --------------------------------------------------------------- |
 | Arborescence       | `pages` (module `documents`) : type, parent effectif, titre, corbeille     | Droits (remonter jusqu'à l'espace), recherche, tâches serveur   |
 | Tags               | `tags`, `page_tags` (module `documents`)                                   | Liste des tags, filtres, recherche, export                      |
+| Fichiers cités     | `attachment_refs` (module `files`) : `fileId` relevés dans chaque page     | Droit de lecture d'un fichier copié, ménage, export zip         |
 | Texte brut + titre | `page_search` (`tsvector`, configuration `french` + `unaccent`, `pg_trgm`) | Recherche plein texte (phase 1, socle)                          |
 | Liens entre pages  | `page_links(source, target, block_id)`                                     | Liens bidirectionnels, liens entrants (phase 2), ménage assisté |
 | Markdown / CSV     | Volume `mirror/`                                                           | Miroir en fichiers ouverts                                      |
 | Vecteurs (phase 3) | `page_embeddings` (pgvector)                                               | Assistant IA, recherche sémantique                              |
 
-Les projections de l'arborescence et des tags sont déjà en place. Pour l'instant, elle est recalculée par le processus `api` lui-même, 300 ms après la dernière modification du document racine (`TreeProjector`), puis à chaque démarrage. Elle passera au worker avec la table _outbox_.
+Les projections de l'arborescence, des tags et des fichiers cités sont déjà en place. Les fichiers cités sont relevés 2 secondes après la dernière modification d'une page (`ReferenceProjector`). Pour l'instant, elle est recalculée par le processus `api` lui-même, 300 ms après la dernière modification du document racine (`TreeProjector`), puis à chaque démarrage. Elle passera au worker avec la table _outbox_.
 
 Aucune de ces tables ne fait autorité. Une commande `trameo reindex` les reconstruit toutes à partir des documents Yjs.
 
@@ -163,7 +165,7 @@ server/src/trameo/
   sync/          passerelle WebSocket, persistance Yjs, compactage, instantanés
   search/        indexation et requêtes
   links/         extraction et requêtes des liens
-  files/         envoi, stockage abstrait, vignettes
+  files/         fichiers joints : envoi, stockage par empreinte, références, ménage (vignettes plus tard)
   transfer/      import et export (Markdown en phase 1 ; Notion, Evernote, CSV, PDF et HTML en phase 2)
   mirror/        écriture du miroir sur disque
   backup/        sauvegarde, restauration testée automatiquement, alertes
@@ -276,7 +278,8 @@ interface BlockDefinition {
 }
 ```
 
-- **Les blocs de base sont un module comme un autre** (`packages/blocks-core`) : paragraphe, titres 1 à 3, listes à puces, numérotées et de tâches, citation, code, séparateur, encadré ; marques gras, italique, souligné, barré, code et lien. Le module d'exemple `extensions/progress` montre un bloc tiers complet.
+- **Les blocs de base sont un module comme un autre** (`packages/blocks-core`) : paragraphe, titres 1 à 3, listes à puces, numérotées et de tâches, citation, code, séparateur, encadré, image, vidéo, son, PDF et fichier ; marques gras, italique, souligné, barré, code et lien.
+- **Fichiers joints dans les blocs** ([ADR 0008](adr/0008-fichiers-joints.md)) : un attribut `fileId` désigne un fichier joint, quel que soit le module. L'application fournit au `PageEditor` un `FileHost` (envoyer, adresse, état d'envoi), que les blocs lisent avec `useFile`. Coller ou déposer un fichier crée le bloc adapté à son type. Le module d'exemple `extensions/progress` montre un bloc tiers complet.
 - **Le registre** (`BlockRegistry`) réunit les modules, refuse deux déclarations du même type, et fournit au `PageEditor` les extensions, les entrées du menu « / » et les boutons de la barre de mise en forme.
 - **Installation à la compilation** : la liste des modules est dans `apps/web/src/modules.ts`, et côté serveur les paquets du groupe `modules` sont découverts par leur point d'entrée `trameo.blocks` ([ADR 0005](adr/0005-modules-de-blocs.md), guide dans [`modules.md`](modules.md)).
 - **Conversions identiques des deux côtés.** La conversion en Markdown et en texte brut travaille sur le JSON ProseMirror. Le serveur la refait en Python (`trameo.blocks`) à partir du fragment Yjs, pour l'export (`GET /api/v1/pages/{id}/markdown`), puis la recherche et le miroir. Les cas de `fixtures/blocks/*.json` sont vérifiés par les deux côtés, et un test d'intégration fait relire par le serveur un contenu écrit par `y-prosemirror`.
@@ -325,7 +328,7 @@ trameo/
   packages/
     ui/                   jetons de design, composants, Storybook
     editor/               intégration TipTap, registre de blocs
-    blocks-core/          module des blocs de base (paragraphe, titres, listes, code, encadré…)
+    blocks-core/          module des blocs de base (texte, listes, code, encadré, médias…)
     sync/                 fournisseur Yjs multiplexé, IndexedDB, état de connexion
     workspace/            arborescence (pages, dossiers) et tags sur le document racine
     api-client/           client et types générés depuis OpenAPI
@@ -380,7 +383,8 @@ Le fichier `docker-compose.yml` à la racine décrit tout ce qu'il faut pour fai
 
 - **Installation** : `cp .env.example .env`, puis `docker compose up -d`. La configuration passe par des variables d'environnement (`TRAMEO_*`), et les secrets par des fichiers Docker. Au premier démarrage, le code de configuration du compte administrateur s'affiche dans `docker compose logs api`.
 - **Migrations** : Alembic, lancé automatiquement au démarrage de `api`, avec un verrou consultatif Postgres pour qu'une seule instance migre à la fois.
-- **Sauvegarde qui se prouve** : `pg_dump` et une copie des fichiers, planifiés par le worker. Chaque sauvegarde est ensuite restaurée dans une base jetable, puis contrôlée (nombre de pages, ouverture d'un échantillon de documents Yjs). En cas d'échec, une alerte est envoyée par e-mail ou webhook.
+- **Fichiers joints** : volume `files` (`TRAMEO_FILES_DIR`). `TRAMEO_MAX_UPLOAD_MB` fixe la taille maximale d'un envoi (100 Mo), `TRAMEO_FILES_GRACE_DAYS` le délai avant de supprimer un fichier qu'aucune page ne contient plus (30 jours, ménage horaire du worker).
+- **Sauvegarde qui se prouve** : `pg_dump` et une copie du volume `files`, l'un n'allant pas sans l'autre, planifiés par le worker. Chaque sauvegarde est ensuite restaurée dans une base jetable, puis contrôlée (nombre de pages, ouverture d'un échantillon de documents Yjs). En cas d'échec, une alerte est envoyée par e-mail ou webhook.
 - **Observabilité** : journaux JSON structurés, `/healthz` et `/readyz`, métriques Prometheus en option.
 
 ## 8. Ce que la V1 contient et ce qu'elle prépare
@@ -422,5 +426,7 @@ Le fichier `docker-compose.yml` à la racine décrit tout ce qu'il faut pour fai
 - **TypeScript 7.** Le compilateur natif ne s'utilise que pour vérifier les types. Il n'expose plus l'API JavaScript du compilateur (`ts.factory`…), ce qui casse les outils qui en dépendent. C'est le cas d'`openapi-typescript` : le hook `.pnpmfile.cjs` lui fournit TypeScript 5.9 en dépendance directe, tandis que le projet reste vérifié avec TypeScript 7. Tout nouvel outil de ce type s'ajoute à la liste `NEEDS_TS5` de ce fichier.
 - **Taille des documents Yjs.** Le compactage et les instantanés sont à mesurer sur des pages de plus de 10 000 blocs avant la phase 2.
 - **Bases de données (phase 2).** Le modèle est fixé par l'ADR 0007 : un document Yjs par base (schéma, vues, valeurs), les lignes étant des pages. Une très grosse base ferait un gros document : il faudra mesurer, et découper par tranches de lignes si besoin.
+- **Fichiers servis par le domaine de l'application.** Ils sont isolés par `Content-Security-Policy: sandbox` et `nosniff`, sauf le PDF, que le lecteur du navigateur ne sait pas ouvrir isolé (ADR 0008). Un domaine séparé pour les fichiers serait plus sûr, au prix d'un second nom de domaine à configurer.
+- **Fichier envoyé dont la page n'arrive jamais** (appareil perdu avant d'avoir synchronisé la page) : supprimé après le délai de grâce. À l'inverse, l'historique des versions (phase 2) devra garder les fichiers des versions conservées.
 - **Appareils au schéma 1.** Une version antérieure à l'étape 7 voit un dossier comme une page ; l'ouvrir lui créerait un document de contenu vide, sans autre effet.
 - **Synchro sans serveur sur le réseau local.** Elle reste compatible avec ce modèle (échange direct de mises à jour Yjs), mais ce n'est pas prévu avant la phase 3.

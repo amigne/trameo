@@ -11,12 +11,14 @@ from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
 
-from pycrdt import Doc
+from pycrdt import Doc, XmlFragment
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from trameo.access import AccessService, Role, allows
-from trameo.blocks import BlockRegistry, installed_modules
+from trameo.blocks import BlockRegistry, collect_file_ids, fragment_to_json, installed_modules
+from trameo.core.config import Settings
 from trameo.documents import (
+    CONTENT,
     DocumentService,
     TreeProjector,
     initial_workspace,
@@ -24,6 +26,7 @@ from trameo.documents import (
     read_tags,
     read_tree,
 )
+from trameo.files import AttachmentInfo, FileService, LocalStorage, ReferenceProjector
 from trameo.identity import IdentityService, SessionUser, UserInfo
 from trameo.sync import Decision, DocStore, SyncHub
 from trameo.sync.hub import Action
@@ -132,6 +135,9 @@ class Services:
     hub: SyncHub
     authorizer: DocumentAuthorizer
     blocks: BlockRegistry
+    files: FileService
+    references: ReferenceProjector
+    settings: Settings
 
     def revoke_user(self, user_id: UUID) -> None:
         """Ses droits ont changé : on oublie le cache et on ferme ses connexions de synchro."""
@@ -142,17 +148,35 @@ class Services:
         self.hub.revoke(lambda p: isinstance(p, SessionUser) and p.session == session)
 
 
-def build_services(engine: AsyncEngine) -> Services:
+def page_file_ids(doc: Doc[Any]) -> set[UUID]:
+    """Fichiers joints cités par le contenu d'une page."""
+    return collect_file_ids(fragment_to_json(doc.get(CONTENT, type=XmlFragment)))
+
+
+def build_services(engine: AsyncEngine, settings: Settings) -> Services:
     store = DocStore(engine)
     documents = DocumentService(engine)
     projector = TreeProjector(documents)
     access = AccessService(engine)
     authorizer = DocumentAuthorizer(access, documents, projector)
+    files = FileService(engine, LocalStorage(settings.files_dir), settings.max_upload_bytes)
+
+    async def workspace_of(page_id: UUID) -> UUID | None:
+        page = await documents.get_page(page_id)
+        return None if page is None else page.workspace_id
+
+    references = ReferenceProjector(files, page_file_ids, workspace_of)
 
     def on_change(doc_id: str, doc: Doc[Any]) -> None:
         workspace_id = parse_root_doc_id(doc_id)
         if workspace_id is not None:
             projector.notify(workspace_id, doc)
+            return
+        try:
+            page_id = UUID(doc_id)
+        except ValueError:
+            return
+        references.notify(page_id, doc)
 
     hub = SyncHub(store, authorizer, on_change)
     authorizer.hub = hub
@@ -173,6 +197,9 @@ def build_services(engine: AsyncEngine) -> Services:
         hub=hub,
         authorizer=authorizer,
         blocks=BlockRegistry(installed_modules()),
+        files=files,
+        references=references,
+        settings=settings,
     )
 
 
@@ -194,6 +221,18 @@ async def create_workspace(
         await services.documents.replace_tree(workspace.id, read_tree(tree), read_tags(tree))
     services.authorizer.forget(owner.id)
     return workspace
+
+
+async def can_read_file(services: Services, user: UserInfo, attachment: AttachmentInfo) -> bool:
+    """Lisible si l'on peut lire son espace, ou un espace dont une page le contient (ADR 0008)."""
+    readable = {
+        m.workspace_id
+        for m in await services.access.memberships_of(user.id)
+        if allows(m.role, "read")
+    }
+    if attachment.workspace_id in readable:
+        return True
+    return not readable.isdisjoint(await services.files.referencing_workspaces(attachment.id))
 
 
 def personal_name(user: UserInfo) -> str:
@@ -242,7 +281,9 @@ __all__ = [
     "Services",
     "adopt_or_create_personal",
     "build_services",
+    "can_read_file",
     "create_workspace",
+    "page_file_ids",
     "personal_name",
     "prepare_instance",
 ]

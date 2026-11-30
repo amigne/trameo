@@ -4,6 +4,7 @@ import type * as Y from "yjs";
 import { BlockHandle } from "./BlockHandle.tsx";
 import { BubbleToolbar } from "./BubbleToolbar.tsx";
 import { CONTENT_FIELD, editorExtensions } from "./extensions.ts";
+import type { FileHost } from "./files.ts";
 import { scanUnknown, type UnknownContent, watchUnknown } from "./preserve.ts";
 import type { BlockRegistry } from "./registry.ts";
 import { SlashCommand } from "./slash.tsx";
@@ -16,6 +17,8 @@ export interface PageEditorProps {
   placeholder?: string;
   autofocus?: boolean;
   editable?: boolean;
+  /** Fichiers joints : envoi et adresses. */
+  files?: FileHost | null;
   /** Reçoit l'éditeur une fois créé (pour lui donner le focus, par exemple), puis null. */
   onEditor?: (editor: Editor | null) => void;
 }
@@ -55,6 +58,7 @@ export function PageEditor({
   placeholder = "Commencez à écrire, ou tapez « / »…",
   autofocus = false,
   editable = true,
+  files = null,
   onEditor,
 }: PageEditorProps) {
   const unknown = useUnknownContent(doc, registry);
@@ -67,9 +71,10 @@ export function PageEditor({
         doc,
         unknown,
         placeholder,
+        files,
         extra: [SlashCommand.configure({ items: registry.slashItems })],
       }),
-    [registry, doc, signature, placeholder],
+    [registry, doc, signature, placeholder, files],
   );
   // Contenu que même le schéma complété ne sait pas afficher : on passe en lecture seule
   // plutôt que de risquer de l'écraser.

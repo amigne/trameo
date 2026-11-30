@@ -11,6 +11,7 @@ import { useConnectionStatus } from "./sync.ts";
 import { TagView } from "./TagView.tsx";
 import { TrashView } from "./TrashView.tsx";
 import { applyTheme, nextTheme, readTheme, type Theme } from "./theme.ts";
+import { Toaster } from "./toasts.tsx";
 import { useWorkspace, WorkspaceProvider } from "./workspace.tsx";
 
 export function AppShell() {
@@ -40,6 +41,7 @@ function Gate() {
         <WorkspaceProvider key={state.user.id}>
           <SessionWatcher />
           <Layout />
+          <Toaster />
         </WorkspaceProvider>
       );
   }

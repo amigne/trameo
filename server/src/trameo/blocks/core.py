@@ -3,6 +3,7 @@
 from typing import Any
 
 from trameo.blocks.content import Node
+from trameo.blocks.files import export_path, file_id
 from trameo.blocks.markdown import escape_line_start
 from trameo.blocks.registry import (
     Attrs,
@@ -89,6 +90,38 @@ def _callout(node: Node, ctx: MarkdownContext) -> str:
     return f"> [!{alert}]" if body == "" else f"> [!{alert}]\n{ctx.indent(body, '> ')}"
 
 
+def _file_link(node: Node, ctx: MarkdownContext, *, image: bool = False) -> str:
+    name = _attr(node, "name", "")
+    name = name if isinstance(name, str) else ""
+    found = file_id(node.get("attrs"))
+    if image:
+        alt = _attr(node, "alt", "")
+        label = ctx.escape(alt if isinstance(alt, str) else "")
+    else:
+        label = ctx.escape(name)
+    if found is None:
+        link = label
+    else:
+        link = f"{'!' if image else ''}[{label}]({export_path(found, name)})"
+    caption = escape_line_start(ctx.inline(node)) if node.get("content") else ""
+    return "\n\n".join(part for part in (link, caption) if part)
+
+
+def _file_text(node: Node, ctx: MarkdownContext, *, key: str = "name") -> str:
+    label = _attr(node, key, "")
+    caption = "".join(ctx.text(child) for child in node.get("content") or [])
+    return "\n".join(p for p in (label if isinstance(label, str) else "", caption) if p)
+
+
+def _media(type_: str, *, image: bool = False) -> BlockConverter:
+    key = "alt" if image else "name"
+    return BlockConverter(
+        type_,
+        lambda node, ctx: _file_link(node, ctx, image=image),
+        lambda node, ctx: _file_text(node, ctx, key=key),
+    )
+
+
 def _delimiter(type_: str, token: str, *, raw: bool = False) -> MarkConverter:
     return MarkConverter(type_, open=lambda _: token, close=lambda _: token, raw=raw)
 
@@ -114,6 +147,11 @@ core_module = BlockModule(
         BlockConverter("horizontalRule", lambda _n, _c: "---", lambda _n, _c: ""),
         BlockConverter("hardBreak", lambda _n, _c: "\\\n", lambda _n, _c: "\n"),
         BlockConverter("callout", _callout),
+        _media("image", image=True),
+        _media("video"),
+        _media("audio"),
+        _media("pdf"),
+        _media("file"),
     ),
     # Même ordre que côté client : le lien à l'extérieur, le code à l'intérieur.
     marks=(

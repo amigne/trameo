@@ -25,6 +25,7 @@ htmlcov/
 
 # Données locales de dev
 /data/
+/.data/
 
 # Éditeurs et système
 .idea/

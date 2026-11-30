@@ -5,6 +5,14 @@ miroir). C'est aussi l'interface publique des modules de blocs tiers côté serv
 """
 
 from trameo.blocks.content import Node, fragment_to_json, normalize, write_fragment
+from trameo.blocks.files import (
+    EXPORT_DIR,
+    FILE_ATTR,
+    collect_file_ids,
+    export_path,
+    file_id,
+    file_names,
+)
 from trameo.blocks.markdown import escape_line_start, escape_markdown, stable_json
 from trameo.blocks.registry import (
     ENTRY_POINT_GROUP,
@@ -20,6 +28,8 @@ from trameo.blocks.registry import (
 
 __all__ = [
     "ENTRY_POINT_GROUP",
+    "EXPORT_DIR",
+    "FILE_ATTR",
     "Attrs",
     "BlockConverter",
     "BlockModule",
@@ -28,8 +38,12 @@ __all__ = [
     "MarkConverter",
     "MarkdownContext",
     "Node",
+    "collect_file_ids",
     "escape_line_start",
     "escape_markdown",
+    "export_path",
+    "file_id",
+    "file_names",
     "fragment_to_json",
     "installed_modules",
     "normalize",

@@ -152,6 +152,11 @@ class DocumentService:
                 found.setdefault(page_id, []).append(tag_id)
             return found
 
+    async def all_page_ids(self) -> list[UUID]:
+        """Toutes les pages et dossiers de l'instance, corbeille comprise."""
+        async with self._engine.connect() as conn:
+            return list((await conn.execute(select(Page.id))).scalars())
+
     async def list_pages(self, workspace_id: UUID) -> list[Page]:
         async with self._engine.connect() as conn:
             result = await conn.execute(

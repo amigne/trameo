@@ -32,6 +32,7 @@ import {
 } from "lucide-react";
 import { Callout, calloutBlock } from "./callout.tsx";
 import { ExitWrapperOnEnter } from "./exit.ts";
+import { FileDropPaste, mediaBlocks } from "./media.tsx";
 
 const LISTS = "Listes";
 const TEXT = "Texte";
@@ -258,9 +259,11 @@ export const coreBlocks: readonly BlockDefinition[] = [
   horizontalRule,
   hardBreak,
   callout,
+  ...mediaBlocks,
 ];
 
-/** Raccourcis de liste (Tab, Maj+Tab, retour arrière) et sortie des encadrés et citations. */
-export const coreExtensions = [ListKeymap, ExitWrapperOnEnter];
+/** Raccourcis de liste (Tab, Maj+Tab, retour arrière), sortie des encadrés et citations,
+ * fichiers collés ou déposés. */
+export const coreExtensions = [ListKeymap, ExitWrapperOnEnter, FileDropPaste];
 
 export { Callout };

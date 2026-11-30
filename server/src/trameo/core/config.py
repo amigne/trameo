@@ -1,6 +1,7 @@
 """Configuration lue dans les variables d'environnement `TRAMEO_*`."""
 
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic import Field, PostgresDsn
@@ -23,8 +24,18 @@ class Settings(BaseSettings):
         default=PostgresDsn("postgresql+asyncpg://trameo:trameo@localhost:5432/trameo"),
     )
 
+    # Fichiers joints (ADR 0008) : dossier de stockage, taille maximale d'un envoi, et délai
+    # avant de supprimer un fichier qu'aucune page ne contient plus.
+    files_dir: Path = Path("/data/files")
+    max_upload_mb: int = Field(default=100, ge=1)
+    files_grace_days: int = Field(default=30, ge=0)
+
     host: str = "0.0.0.0"  # noqa: S104 - écoute dans le conteneur, seul Caddy est exposé
     port: int = 8000
+
+    @property
+    def max_upload_bytes(self) -> int:
+        return self.max_upload_mb * 1024 * 1024
 
     @property
     def database_url_sync(self) -> str:

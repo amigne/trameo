@@ -7,6 +7,7 @@ import type { Schemas } from "@trameo/api-client";
 import { clearLocalDocuments } from "@trameo/sync/indexeddb";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo } from "react";
 import { api } from "./api.ts";
+import { startFiles, stopFiles } from "./files.ts";
 import { startSync, stopSync } from "./sync.ts";
 
 export type User = Schemas["UserOut"];
@@ -34,6 +35,7 @@ function remember(user: User | null): void {
 /** Efface tout ce que Trameo garde sur l'appareil : documents, compte, préférences d'espace. */
 export async function forgetDevice(): Promise<void> {
   stopSync();
+  stopFiles();
   try {
     for (const key of Object.keys(localStorage)) {
       if (key.startsWith("trameo.") && key !== "trameo.theme") localStorage.removeItem(key);
@@ -104,7 +106,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [freshUser, loggedOut]);
 
   const userId = state.kind === "user" ? state.user.id : null;
-  if (userId) startSync(userId);
+  if (userId) {
+    startSync(userId);
+    startFiles(userId).resume();
+  }
 
   const refresh = useCallback(async () => {
     await queryClient.invalidateQueries();
