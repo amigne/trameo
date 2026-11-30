@@ -343,6 +343,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace_id}/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Tags
+         * @description Tags de l'espace, avec le nombre de pages hors corbeille qui les portent.
+         */
+        get: operations["listTags"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pages/{page_id}": {
         parameters: {
             query?: never;
@@ -545,6 +565,8 @@ export interface components {
              * Format: uuid
              */
             workspace_id: string;
+            /** Kind */
+            kind: string;
             /** Title */
             title: string;
             /**
@@ -560,6 +582,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Kind */
+            kind: string;
             /** Parent Id */
             parent_id: string | null;
             /** Position */
@@ -570,6 +594,8 @@ export interface components {
             icon: string | null;
             /** Trashed At */
             trashed_at: string | null;
+            /** Tag Ids */
+            tag_ids: string[];
         };
         /** PasswordIn */
         PasswordIn: {
@@ -607,6 +633,20 @@ export interface components {
             name: string;
             /** Password */
             password: string;
+        };
+        /** TagOut */
+        TagOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Color */
+            color: string;
+            /** Pages */
+            pages: number;
         };
         /** UserOut */
         UserOut: {
@@ -1321,6 +1361,37 @@ export interface operations {
             };
         };
     };
+    listTags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     getPage: {
         parameters: {
             query?: never;
@@ -1380,7 +1451,7 @@ export interface operations {
                     "text/markdown": unknown;
                 };
             };
-            /** @description page inconnue */
+            /** @description page inconnue, ou élément sans contenu (dossier) */
             404: {
                 headers: {
                     [name: string]: unknown;

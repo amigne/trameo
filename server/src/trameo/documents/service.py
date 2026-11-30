@@ -1,34 +1,46 @@
-"""Service public du module documents : projection de l'arborescence en table."""
+"""Service public du module documents : projection de l'arborescence et des tags en tables."""
 
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
 from pycrdt import Doc
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
-from trameo.documents.models import Page
-from trameo.documents.tree import PageNode, effective_parents, read_tree
+from trameo.documents.models import Page, PageTag, Tag
+from trameo.documents.tree import PageNode, TagIndex, effective_parents, read_tags, read_tree
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True, slots=True)
+class TagInfo:
+    id: UUID
+    name: str
+    color: str
+    pages: int
 
 
 class DocumentService:
     def __init__(self, engine: AsyncEngine) -> None:
         self._engine = engine
 
-    async def replace_tree(self, workspace_id: UUID, nodes: list[PageNode]) -> None:
-        """Remplace la projection de l'arbre d'un espace."""
+    async def replace_tree(
+        self, workspace_id: UUID, nodes: list[PageNode], tags: TagIndex | None = None
+    ) -> None:
+        """Remplace la projection de l'arbre (et des tags, s'ils sont fournis) d'un espace."""
         parents = effective_parents(nodes)
         rows = [
             {
                 "id": node.id,
                 "workspace_id": workspace_id,
+                "kind": node.kind,
                 "parent_id": parents[node.id],
                 "position": node.order,
                 "title": node.title,
@@ -56,6 +68,7 @@ class DocumentService:
                         set_={
                             key: stmt.excluded[key]
                             for key in (
+                                "kind",
                                 "parent_id",
                                 "position",
                                 "title",
@@ -67,11 +80,77 @@ class DocumentService:
                         where=Page.workspace_id == stmt.excluded.workspace_id,
                     )
                 )
+            if tags is not None:
+                await self._replace_tags(conn, workspace_id, nodes, tags)
+
+    async def _replace_tags(
+        self, conn: AsyncConnection, workspace_id: UUID, nodes: list[PageNode], tags: TagIndex
+    ) -> None:
+        own = select(Page.id).where(Page.workspace_id == workspace_id)
+        await conn.execute(delete(PageTag).where(PageTag.page_id.in_(own)))
+        gone = delete(Tag).where(Tag.workspace_id == workspace_id)
+        if tags.tags:
+            gone = gone.where(Tag.id.not_in([tag.id for tag in tags.tags]))
+        await conn.execute(gone)
+        if tags.tags:
+            stmt = insert(Tag).values(
+                [
+                    {"id": t.id, "workspace_id": workspace_id, "name": t.name, "color": t.color}
+                    for t in tags.tags
+                ]
+            )
+            await conn.execute(
+                stmt.on_conflict_do_update(
+                    index_elements=[Tag.id],
+                    set_={"name": stmt.excluded.name, "color": stmt.excluded.color},
+                    where=Tag.workspace_id == stmt.excluded.workspace_id,
+                )
+            )
+        # Seulement les pages de cet espace : un identifiant déjà pris ailleurs est ignoré.
+        mine = set((await conn.execute(own)).scalars())
+        links = [
+            {"page_id": node.id, "tag_id": tag_id}
+            for node in nodes
+            if node.id in mine
+            for tag_id in tags.resolve(node.tag_ids)
+        ]
+        if links:
+            stmt = insert(PageTag).values(links).on_conflict_do_nothing()
+            await conn.execute(stmt)
 
     async def get_page(self, page_id: UUID) -> Page | None:
         async with self._engine.connect() as conn:
             row = (await conn.execute(select(Page).where(Page.id == page_id))).first()
             return None if row is None else Page(**row._mapping)
+
+    async def list_tags(self, workspace_id: UUID) -> list[TagInfo]:
+        """Tags d'un espace, avec le nombre de pages hors corbeille qui les portent."""
+        count = (
+            select(func.count())
+            .select_from(PageTag)
+            .join(Page, Page.id == PageTag.page_id)
+            .where(PageTag.tag_id == Tag.id, Page.trashed_at.is_(None))
+            .scalar_subquery()
+        )
+        async with self._engine.connect() as conn:
+            result = await conn.execute(
+                select(Tag.id, Tag.name, Tag.color, count)
+                .where(Tag.workspace_id == workspace_id)
+                .order_by(func.lower(Tag.name), Tag.id)
+            )
+            return [TagInfo(*row) for row in result]
+
+    async def page_tags(self, workspace_id: UUID) -> dict[UUID, list[UUID]]:
+        async with self._engine.connect() as conn:
+            result = await conn.execute(
+                select(PageTag.page_id, PageTag.tag_id)
+                .join(Tag, Tag.id == PageTag.tag_id)
+                .where(Tag.workspace_id == workspace_id)
+            )
+            found: dict[UUID, list[UUID]] = {}
+            for page_id, tag_id in result:
+                found.setdefault(page_id, []).append(tag_id)
+            return found
 
     async def list_pages(self, workspace_id: UUID) -> list[Page]:
         async with self._engine.connect() as conn:
@@ -123,8 +202,9 @@ class TreeProjector:
             return False
         # Lecture synchrone : aucune mise à jour ne peut s'intercaler.
         nodes = read_tree(doc)
+        tags = read_tags(doc)
         try:
-            await self._service.replace_tree(workspace_id, nodes)
+            await self._service.replace_tree(workspace_id, nodes, tags)
         except Exception:
             logger.exception("projection de l'arbre de l'espace %s impossible", workspace_id)
             return False

@@ -5,7 +5,14 @@
 import { generateKeyBetween } from "fractional-indexing";
 import { uuidv4 } from "lib0/random";
 import * as Y from "yjs";
-import { META, type PageEntry, type PageRecord, pagesOf, SCHEMA_VERSION } from "./schema.ts";
+import {
+  type KnownKind,
+  META,
+  type PageEntry,
+  type PageRecord,
+  pagesOf,
+  SCHEMA_VERSION,
+} from "./schema.ts";
 import { readTree, type TreeSnapshot } from "./tree.ts";
 
 /** Clé d'ordre pour une insertion à la position `index` parmi `siblings` (déjà triées). */
@@ -51,6 +58,8 @@ function entry(doc: Y.Doc, id: string): PageEntry {
 }
 
 export interface CreatePageOptions {
+  /** `page` par défaut. */
+  kind?: KnownKind;
   parent?: string | null;
   /** Position parmi les sœurs visibles ; à la fin par défaut. */
   index?: number;
@@ -61,13 +70,16 @@ export interface CreatePageOptions {
 export function createPage(doc: Y.Doc, options: CreatePageOptions = {}): string {
   const tree = readTree(doc);
   const parent = options.parent ?? null;
-  if (parent !== null && !tree.get(parent)) throw new Error(`page parente inconnue : ${parent}`);
+  if (parent !== null && !tree.get(parent)) throw new Error(`parent inconnu : ${parent}`);
   const siblings = tree.children(parent);
   const id = uuidv4();
   doc.transact(() => {
     const meta = doc.getMap(META);
-    if (meta.get("schema") === undefined) meta.set("schema", SCHEMA_VERSION);
+    if (((meta.get("schema") as number | undefined) ?? 0) < SCHEMA_VERSION) {
+      meta.set("schema", SCHEMA_VERSION);
+    }
     const page: PageEntry = new Y.Map();
+    page.set("kind", options.kind ?? "page");
     page.set("parent", parent);
     page.set("order", orderAt(siblings, options.index ?? siblings.length));
     page.set("title", new Y.Text(options.title ?? ""));
@@ -77,6 +89,10 @@ export function createPage(doc: Y.Doc, options: CreatePageOptions = {}): string 
     pagesOf(doc).set(id, page);
   });
   return id;
+}
+
+export function createFolder(doc: Y.Doc, options: Omit<CreatePageOptions, "kind"> = {}): string {
+  return createPage(doc, { ...options, kind: "folder" });
 }
 
 export interface MoveTarget {

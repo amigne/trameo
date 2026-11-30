@@ -1,8 +1,9 @@
 import { Button } from "@trameo/ui";
-import { emptyTrash, purgePage, restorePage } from "@trameo/workspace";
-import { FileText, RotateCcw, Trash2 } from "lucide-react";
+import { emptyTrash, type PageRecord, purgePage, restorePage } from "@trameo/workspace";
+import { RotateCcw, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Header } from "./Header.tsx";
+import { ItemIcon } from "./ItemList.tsx";
 import { navigateToPage } from "./navigation.ts";
 import { pageLabel, useWorkspace } from "./workspace.tsx";
 
@@ -30,7 +31,7 @@ export function TrashView({ onExpand }: { onExpand?: (() => void) | undefined })
                   <>
                     <span className="text-[13px] text-fg-muted">
                       Supprimer définitivement{" "}
-                      {pages.length > 1 ? `ces ${pages.length} pages` : "cette page"} ?
+                      {pages.length > 1 ? `ces ${pages.length} éléments` : "cet élément"} ?
                     </span>
                     <Button
                       size="sm"
@@ -63,7 +64,7 @@ export function TrashView({ onExpand }: { onExpand?: (() => void) | undefined })
                 <TrashRow
                   key={page.id}
                   title={pageLabel(page.title)}
-                  icon={page.icon}
+                  item={page}
                   trashedAt={page.trashedAt}
                   subpages={doc ? tree.subtree(page.id).length - 1 : 0}
                   onOpen={() => navigateToPage(page.id)}
@@ -81,7 +82,7 @@ export function TrashView({ onExpand }: { onExpand?: (() => void) | undefined })
 
 function TrashRow({
   title,
-  icon,
+  item,
   trashedAt,
   subpages,
   onOpen,
@@ -89,7 +90,7 @@ function TrashRow({
   onPurge,
 }: {
   title: string;
-  icon: string | null;
+  item: PageRecord;
   trashedAt: number | null;
   subpages: number;
   onOpen: () => void;
@@ -105,14 +106,10 @@ function TrashRow({
         onClick={onOpen}
         className="flex min-w-0 flex-1 items-center gap-2 rounded px-1 py-1 text-left hover:bg-bg-hover"
       >
-        {icon ? (
-          <span className="w-4 text-center">{icon}</span>
-        ) : (
-          <FileText className="size-4 shrink-0 text-fg-muted" />
-        )}
+        <ItemIcon item={item} className="text-fg-muted" />
         <span className="truncate font-medium">{title}</span>
         <span className="shrink-0 text-[12px] text-fg-faint">
-          {subpages > 0 && `${subpages} sous-page${subpages > 1 ? "s" : ""} · `}
+          {subpages > 0 && `${subpages} élément${subpages > 1 ? "s" : ""} à l'intérieur · `}
           {trashedAt !== null && dateFormat.format(trashedAt)}
         </span>
       </button>

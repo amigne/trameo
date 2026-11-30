@@ -1,19 +1,23 @@
 import { useQuery } from "@tanstack/react-query";
 import { type Editor, PageEditor } from "@trameo/editor";
 import { Button, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@trameo/ui";
-import { purgePage, restorePage, titleText, trashPage } from "@trameo/workspace";
-import { FileDown, FilePlus, MoreHorizontal, RotateCcw, Trash2 } from "lucide-react";
+import { isKnownKind, purgePage, restorePage, titleText, trashPage } from "@trameo/workspace";
+import { FileDown, FilePlus, FolderPlus, MoreHorizontal, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { registry } from "../modules.ts";
 import { api } from "./api.ts";
+import { FolderView, UnsupportedView } from "./FolderView.tsx";
 import { CenteredMessage, Header } from "./Header.tsx";
 import { navigate } from "./navigation.ts";
-import { createAndOpen } from "./PageTree.tsx";
+import { createAndOpen, createFolderAndOpen } from "./PageTree.tsx";
 import { useDocument } from "./sync.ts";
 import { TitleInput } from "./TitleInput.tsx";
+import { TrashBanner } from "./TrashBanner.tsx";
+import { TagBar } from "./tags.tsx";
 import { consumeTitleFocus } from "./ui-state.ts";
 import { pageLabel, useWorkspace } from "./workspace.tsx";
 
+/** Un élément de l'arbre : page, dossier, ou type non pris en charge par cette version. */
 export function PageView({
   pageId,
   onExpand,
@@ -22,11 +26,27 @@ export function PageView({
   onExpand?: (() => void) | undefined;
 }) {
   const workspace = useWorkspace();
-  const { doc: root, tree, canWrite } = workspace;
+  const record = workspace.tree.get(pageId);
+  if (record?.kind === "folder") return <FolderView folderId={pageId} onExpand={onExpand} />;
+  if (record && !isKnownKind(record.kind)) {
+    return <UnsupportedView itemId={pageId} onExpand={onExpand} />;
+  }
+  return <PageContent pageId={pageId} onExpand={onExpand} />;
+}
+
+function PageContent({
+  pageId,
+  onExpand,
+}: {
+  pageId: string;
+  onExpand?: (() => void) | undefined;
+}) {
+  const workspace = useWorkspace();
+  const { doc: root, tree, tags, canWrite } = workspace;
   const record = tree.get(pageId);
   const elsewhere = usePageElsewhere(pageId, !record && workspace.settled);
   // On n'ouvre (et ne crée) le document de la page que si l'arbre la connaît.
-  const page = useDocument(record ? pageId : null);
+  const page = useDocument(record?.kind === "page" ? pageId : null);
   const [focusTitle] = useState(() => consumeTitleFocus(pageId));
   const editorRef = useRef<Editor | null>(null);
   // Entrée dans le titre avant que l'éditeur soit prêt : le focus lui sera donné à son arrivée.
@@ -99,6 +119,11 @@ export function PageView({
                   Ajouter une sous-page
                 </MenuItem>
               )}
+              {canWrite && (
+                <MenuItem icon={FolderPlus} onSelect={() => createFolderAndOpen(root, pageId)}>
+                  Ajouter un sous-dossier
+                </MenuItem>
+              )}
               <MenuItem
                 icon={FileDown}
                 onSelect={() =>
@@ -148,6 +173,13 @@ export function PageView({
               onSubmit={enterContent}
             />
           )}
+          <TagBar
+            doc={root}
+            pageId={pageId}
+            pageTags={record.tags}
+            tags={tags}
+            editable={canWrite && !inTrash}
+          />
           {page.denied === "read" ? (
             <p className="text-fg-muted">Vous n'avez pas accès au contenu de cette page.</p>
           ) : page.document && page.loaded ? (
@@ -164,37 +196,6 @@ export function PageView({
         </div>
       </main>
     </>
-  );
-}
-
-function TrashBanner({ onRestore, onPurge }: { onRestore: () => void; onPurge: () => void }) {
-  const [confirming, setConfirming] = useState(false);
-  return (
-    <div
-      role="alert"
-      className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 border-y border-danger/30 bg-danger/10 px-4 py-2 text-[13px]"
-    >
-      <span>Cette page est dans la corbeille.</span>
-      <Button size="sm" onClick={onRestore}>
-        <RotateCcw className="size-3.5" />
-        Restaurer
-      </Button>
-      {confirming ? (
-        <>
-          <span className="text-fg-muted">Supprimer définitivement ?</span>
-          <Button size="sm" className="border-danger text-danger" onClick={onPurge}>
-            Oui, supprimer
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => setConfirming(false)}>
-            Annuler
-          </Button>
-        </>
-      ) : (
-        <Button size="sm" variant="ghost" onClick={() => setConfirming(true)}>
-          Supprimer définitivement
-        </Button>
-      )}
-    </div>
   );
 }
 

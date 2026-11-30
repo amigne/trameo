@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Schemas } from "@trameo/api-client";
-import { pagesOf, readTree, TreeSnapshot } from "@trameo/workspace";
+import { pagesOf, readTags, readTree, TagSnapshot, TreeSnapshot, tagsOf } from "@trameo/workspace";
 import {
   createContext,
   type ReactNode,
@@ -98,6 +98,30 @@ function useTree(doc: Y.Doc | null): TreeSnapshot {
   return useSyncExternalStore(store.subscribe, store.get);
 }
 
+const EMPTY_TAGS = new TagSnapshot([]);
+
+/** Instantané des tags de l'espace, recalculé à chaque changement. */
+function useTags(doc: Y.Doc | null): TagSnapshot {
+  const store = useMemo(() => {
+    let snapshot = doc ? readTags(doc) : EMPTY_TAGS;
+    return {
+      subscribe(onChange: () => void) {
+        if (!doc) return () => {};
+        const tags = tagsOf(doc);
+        const refresh = () => {
+          snapshot = readTags(doc);
+          onChange();
+        };
+        tags.observeDeep(refresh);
+        refresh();
+        return () => tags.unobserveDeep(refresh);
+      },
+      get: () => snapshot,
+    };
+  }, [doc]);
+  return useSyncExternalStore(store.subscribe, store.get);
+}
+
 export interface WorkspaceState {
   info: WorkspaceInfo | null;
   /** Tous les espaces du compte, l'espace personnel d'abord. */
@@ -108,6 +132,7 @@ export interface WorkspaceState {
   /** Document Yjs racine (arborescence), null tant que l'espace est inconnu. */
   doc: Y.Doc | null;
   tree: TreeSnapshot;
+  tags: TagSnapshot;
   /** Arbre local chargé (IndexedDB) : on peut l'afficher. */
   loaded: boolean;
   /** Arbre confirmé par le serveur depuis la dernière connexion. */
@@ -138,6 +163,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const root = useDocument(info?.root_doc_id ?? null);
   const doc = root.document?.doc ?? null;
   const tree = useTree(doc);
+  const tags = useTags(doc);
   const connection = useConnectionStatus();
   const refresh = useRefreshWorkspaces();
   // Reconnexion (réseau revenu, ou droits changés par le serveur) : on relit les rôles.
@@ -156,12 +182,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       canWrite: canWrite(info?.role) && root.denied === null,
       doc,
       tree,
+      tags,
       loaded,
       synced: root.synced,
       settled: loaded && (root.synced || connection !== "online" || root.denied === "read"),
       failed,
     }),
-    [info, list, select, doc, tree, loaded, root.synced, root.denied, connection, failed],
+    [info, list, select, doc, tree, tags, loaded, root.synced, root.denied, connection, failed],
   );
   return <WorkspaceContext value={value}>{children}</WorkspaceContext>;
 }
@@ -183,4 +210,10 @@ export function useWorkspace(): WorkspaceState {
 
 export function pageLabel(title: string): string {
   return title.trim() || "Sans titre";
+}
+
+export const kindLabel: Record<string, string> = { page: "Page", folder: "Dossier" };
+
+export function itemKindLabel(kind: string): string {
+  return kindLabel[kind] ?? "Élément non pris en charge";
 }

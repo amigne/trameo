@@ -27,6 +27,7 @@ router = APIRouter(prefix="/pages", tags=["pages"])
 class PageInfoOut(BaseModel):
     id: UUID
     workspace_id: UUID
+    kind: str
     title: str
     role: Role
 
@@ -46,19 +47,27 @@ async def readable_page(services: Services, user: CurrentUser, page_id: UUID) ->
 async def get_page(page_id: UUID, services: ServicesDep, user: CurrentUser) -> PageInfoOut:
     """L'espace d'une page : permet d'ouvrir un lien vers une page d'un autre espace."""
     page, role = await readable_page(services, user, page_id)
-    return PageInfoOut(id=page.id, workspace_id=page.workspace_id, title=page.title, role=role)
+    return PageInfoOut(
+        id=page.id, workspace_id=page.workspace_id, kind=page.kind, title=page.title, role=role
+    )
 
 
 @router.get(
     "/{page_id}/markdown",
     operation_id="exportPageMarkdown",
     response_class=PlainTextResponse,
-    responses={200: {"content": {"text/markdown": {}}}, 404: {"description": "page inconnue"}},
+    responses={
+        200: {"content": {"text/markdown": {}}},
+        404: {"description": "page inconnue, ou élément sans contenu (dossier)"},
+    },
 )
 async def export_markdown(
     page_id: UUID, services: ServicesDep, user: CurrentUser
 ) -> PlainTextResponse:
     page, _ = await readable_page(services, user, page_id)
+    if page.kind != "page":
+        # Un dossier n'a pas de contenu ; l'export d'une arborescence viendra avec l'import.
+        raise HTTPException(status_code=404, detail="cet élément n'est pas une page")
     loaded = await services.store.load(str(page_id))
     content = fragment_to_json(loaded.doc.get(CONTENT, type=XmlFragment))
     body = services.blocks.to_markdown(content)

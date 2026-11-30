@@ -1,15 +1,22 @@
 /**
- * Schéma du document Yjs racine d'un espace : l'arborescence des pages.
+ * Schéma du document Yjs racine d'un espace : l'arborescence et les tags.
  *
  * Partagé avec `server/src/trameo/documents/tree.py`, qui le lit pour la projection et
  * crée l'état initial d'un espace. Les deux côtés doivent rester identiques.
  *
- *   pages: Y.Map<pageId, Y.Map>
- *     parent     string | null   page parente, null à la racine
+ *   pages: Y.Map<itemId, Y.Map>     éléments de l'arbre (pages, dossiers…)
+ *     kind       string          `page`, `folder`, ou un type ajouté plus tard ;
+ *                                absent = `page` (schéma 1). Fixé à la création.
+ *     parent     string | null   élément parent, null à la racine
  *     order      string          clé d'ordre fractionnaire parmi les sœurs
  *     title      Y.Text          titre (fusion caractère par caractère)
  *     icon       string | null   émoji
  *     trashedAt  number | null   date de mise à la corbeille (ms)
+ *     createdAt  number          date de création (ms)
+ *     tag:<id>   true            la page porte ce tag (une clé par tag)
+ *   tags: Y.Map<tagId, Y.Map>       tags de l'espace
+ *     name       string          nom affiché
+ *     color      string          nom de couleur (`TAG_COLORS`)
  *     createdAt  number          date de création (ms)
  *   meta: Y.Map
  *     schema     number          version du schéma
@@ -18,30 +25,79 @@
  * avec des tableaux, déplacer une page revient à la supprimer puis la réinsérer, et deux
  * déplacements simultanés la dupliquent. Ici, un déplacement modifie deux champs et le
  * dernier écrit l'emporte : la page reste unique.
+ *
+ * Pourquoi une clé `tag:<id>` par tag, et pas une liste : deux appareils qui ajoutent
+ * chacun un tag hors ligne écrivent deux clés différentes, et les deux ajouts survivent.
+ * Une liste ou une sous-carte créée à la volée ferait perdre l'un des deux.
+ *
+ * Un `kind` inconnu (écrit par une version plus récente) est conservé tel quel : l'élément
+ * s'affiche comme non pris en charge, et seuls ses champs communs sont modifiés.
  */
 import type * as Y from "yjs";
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 export const PAGES = "pages";
+export const TAGS = "tags";
 export const META = "meta";
+export const TAG_PREFIX = "tag:";
 
-/** Identifiants de page : UUID en minuscules (même règle que le serveur). */
+/** Identifiants : UUID en minuscules (même règle que le serveur). */
 export const PAGE_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
+/** Types d'éléments connus de cette version. */
+export const KNOWN_KINDS = ["page", "folder"] as const;
+export type KnownKind = (typeof KNOWN_KINDS)[number];
+/** `page`, `folder`, ou un type inconnu de cette version. */
+export type ItemKind = KnownKind | (string & {});
+export const MAX_KIND = 32;
+
+export function isKnownKind(kind: string): kind is KnownKind {
+  return (KNOWN_KINDS as readonly string[]).includes(kind);
+}
+
+/** Couleurs de tags. Le document stocke le nom ; l'interface choisit la teinte. */
+export const TAG_COLORS = [
+  "gray",
+  "red",
+  "orange",
+  "yellow",
+  "green",
+  "blue",
+  "purple",
+  "pink",
+] as const;
+export type TagColor = (typeof TAG_COLORS)[number];
+export const MAX_TAG_NAME = 60;
+
 export type PageEntry = Y.Map<unknown>;
+export type TagEntry = Y.Map<unknown>;
 
 export function pagesOf(doc: Y.Doc): Y.Map<PageEntry> {
   return doc.getMap<PageEntry>(PAGES);
 }
 
-/** Une page telle que lue dans le document, après validation. */
+export function tagsOf(doc: Y.Doc): Y.Map<TagEntry> {
+  return doc.getMap<TagEntry>(TAGS);
+}
+
+/** Un élément de l'arbre tel que lu dans le document, après validation. */
 export interface PageRecord {
   readonly id: string;
+  readonly kind: ItemKind;
   /** Parent effectif : cycles cassés et parents absents ramenés à la racine. */
   readonly parent: string | null;
   readonly order: string;
   readonly title: string;
   readonly icon: string | null;
   readonly trashedAt: number | null;
+  readonly createdAt: number;
+  /** Tags tels qu'écrits (identifiants bruts, triés) ; voir `TagSnapshot.resolve`. */
+  readonly tags: readonly string[];
+}
+
+export interface TagRecord {
+  readonly id: string;
+  readonly name: string;
+  readonly color: TagColor;
   readonly createdAt: number;
 }

@@ -4,14 +4,18 @@ export type Route =
   | { kind: "home" }
   | { kind: "page"; id: string }
   | { kind: "trash" }
+  | { kind: "tag"; id: string }
   | { kind: "invitation"; token: string };
 
 const PAGE_PATH = /^\/p\/([0-9a-f-]{36})\/?$/;
+const TAG_PATH = /^\/tag\/([0-9a-f-]{36})\/?$/;
 const INVITATION_PATH = /^\/invitation\/([A-Za-z0-9_-]{20,128})\/?$/;
 
 function parse(pathname: string): Route {
   const page = PAGE_PATH.exec(pathname);
   if (page?.[1]) return { kind: "page", id: page[1] };
+  const tag = TAG_PATH.exec(pathname);
+  if (tag?.[1]) return { kind: "tag", id: tag[1] };
   const invitation = INVITATION_PATH.exec(pathname);
   if (invitation?.[1]) return { kind: "invitation", token: invitation[1] };
   if (pathname === "/corbeille") return { kind: "trash" };
@@ -40,6 +44,10 @@ export function navigate(path: string, { replace = false } = {}): void {
   if (replace) history.replaceState(null, "", path);
   else history.pushState(null, "", path);
   for (const listener of listeners) listener();
+}
+
+export function tagPath(id: string): string {
+  return `/tag/${id}`;
 }
 
 export function navigateToPage(id: string, options?: { replace?: boolean }): void {

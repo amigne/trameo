@@ -1,5 +1,6 @@
 export {
   type CreatePageOptions,
+  createFolder,
   createPage,
   emptyTrash,
   type MoveTarget,
@@ -13,11 +14,35 @@ export {
   trashPage,
 } from "./ops.ts";
 export {
+  type ItemKind,
+  isKnownKind,
+  KNOWN_KINDS,
+  type KnownKind,
+  MAX_TAG_NAME,
   META,
   PAGE_ID_PATTERN,
   PAGES,
   type PageRecord,
   pagesOf,
   SCHEMA_VERSION,
+  TAG_COLORS,
+  TAGS,
+  type TagColor,
+  type TagRecord,
+  tagsOf,
 } from "./schema.ts";
+export {
+  addTag,
+  cleanTagName,
+  createTag,
+  deleteTag,
+  type RenameResult,
+  readTags,
+  removeTag,
+  renameTag,
+  setTagColor,
+  TagSnapshot,
+  tagKey,
+  toggleTag,
+} from "./tags.ts";
 export { compareSiblings, effectiveParents, readTree, TreeSnapshot } from "./tree.ts";

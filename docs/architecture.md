@@ -66,32 +66,40 @@ Trois processus tournent à partir de la même image Docker :
 
 ### 3.1 Documents Yjs
 
-| Document Yjs                | Contenu                                                                          | Granularité  |
-| --------------------------- | -------------------------------------------------------------------------------- | ------------ |
-| Document racine d'un espace | Arborescence des pages (ordre fractionnaire), titres, icônes, favoris, corbeille | 1 par espace |
-| Document de page            | Blocs de la page (ProseMirror via `y-prosemirror`) et propriétés                 | 1 par page   |
-| Document de base (phase 2)  | Schéma, lignes et vues d'une base de données                                     | 1 par base   |
+| Document Yjs                | Contenu                                                                                   | Granularité  |
+| --------------------------- | ----------------------------------------------------------------------------------------- | ------------ |
+| Document racine d'un espace | Arborescence des pages et dossiers (ordre fractionnaire), titres, icônes, tags, corbeille | 1 par espace |
+| Document de page            | Blocs de la page (ProseMirror via `y-prosemirror`) et propriétés                          | 1 par page   |
+| Document de base (phase 2)  | Schéma, lignes et vues d'une base de données                                              | 1 par base   |
 
 Une page ne se charge que si on l'ouvre. On ne télécharge donc jamais l'espace entier, et le document racine reste petit.
 
 **Identifiants.** Le document racine d'un espace s'appelle `space-<uuid de l'espace>`, et le document d'une page porte l'UUID de la page. Les UUID de page sont créés par le client, même hors ligne.
 
-**Arborescence dans le document racine** (`packages/workspace/src/schema.ts`, `server/src/trameo/documents/tree.py`) :
+**Arborescence et tags dans le document racine** (`packages/workspace/src/schema.ts`, `server/src/trameo/documents/tree.py`, ADR 0007) :
 
 ```
-pages: Y.Map<pageId, Y.Map>
-  parent     string | null   page parente (null = racine)
+pages: Y.Map<itemId, Y.Map>
+  kind       string          page | folder | type à venir (absent = page)
+  parent     string | null   élément parent (null = racine)
   order      string          clé d'ordre fractionnaire parmi les sœurs
   title      Y.Text          titre, fusionné caractère par caractère
   icon       string | null   émoji
   trashedAt  number | null   date de mise à la corbeille (ms)
   createdAt  number          date de création (ms)
-meta: Y.Map { schema: 1 }
+  tag:<id>   true            la page porte ce tag (une clé par tag)
+tags: Y.Map<tagId, Y.Map>
+  name       string          nom affiché
+  color      string          gray, red, orange, yellow, green, blue, purple, pink
+  createdAt  number          date de création (ms)
+meta: Y.Map { schema: 2 }
 ```
 
 - **Une carte à plat avec un pointeur `parent`**, et non des tableaux imbriqués. Avec des tableaux, déplacer une page revient à la supprimer puis la réinsérer, et deux déplacements simultanés la dupliquent. Ici, un déplacement modifie deux champs, et le dernier écrit l'emporte.
 - **Ordre fractionnaire** (`fractional-indexing`). Une insertion ne modifie que la page insérée. Deux insertions simultanées au même endroit peuvent recevoir la même clé : on départage alors par identifiant.
 - **Cycles.** Deux déplacements croisés (A sous B pendant que B passe sous A) forment un cycle. Client et serveur le cassent de la même façon : la page du cycle au plus petit identifiant remonte à la racine. Une page dont la parente n'existe plus est rattachée à la racine.
+- **Dossiers et types d'éléments.** Un dossier est un élément de l'arbre sans document de contenu ; pages et dossiers s'imbriquent librement, et les sous-pages restent possibles. Un `kind` inconnu de la version (écrit par une version plus récente) est conservé intact et s'affiche comme non pris en charge.
+- **Tags.** Une clé `tag:<id>` par tag sur la page, pour que deux ajouts hors ligne survivent tous les deux. Deux tags homonymes créés hors ligne sont fusionnés à la lecture, de la même façon des deux côtés : le plus petit identifiant fait foi.
 - **Corbeille.** Une page mise à la corbeille cache aussi ses sous-pages. La restaurer les ramène toutes ; si sa parente est elle-même à la corbeille, elle revient à la racine. La suppression définitive retire la branche de l'arbre.
 - **Données venues des clients.** Les deux côtés ignorent les entrées mal formées.
 - **Création d'un espace.** Un espace personnel (un par compte) reçoit un document racine et une page « Bienvenue » écrits avec pycrdt (`initial_workspace`), au format de `y-prosemirror`. Un espace partagé commence vide.
@@ -128,13 +136,14 @@ Quand une page change, le serveur publie l'événement `doc.changed`. Le worker,
 
 | Projection         | Table ou sortie                                                            | Sert à                                                          |
 | ------------------ | -------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| Arborescence       | `pages` (module `documents`) : parent effectif, titre, corbeille           | Droits (remonter jusqu'à l'espace), recherche, tâches serveur   |
+| Arborescence       | `pages` (module `documents`) : type, parent effectif, titre, corbeille     | Droits (remonter jusqu'à l'espace), recherche, tâches serveur   |
+| Tags               | `tags`, `page_tags` (module `documents`)                                   | Liste des tags, filtres, recherche, export                      |
 | Texte brut + titre | `page_search` (`tsvector`, configuration `french` + `unaccent`, `pg_trgm`) | Recherche plein texte (phase 1, socle)                          |
 | Liens entre pages  | `page_links(source, target, block_id)`                                     | Liens bidirectionnels, liens entrants (phase 2), ménage assisté |
 | Markdown / CSV     | Volume `mirror/`                                                           | Miroir en fichiers ouverts                                      |
 | Vecteurs (phase 3) | `page_embeddings` (pgvector)                                               | Assistant IA, recherche sémantique                              |
 
-La projection de l'arborescence est déjà en place. Pour l'instant, elle est recalculée par le processus `api` lui-même, 300 ms après la dernière modification du document racine (`TreeProjector`), puis à chaque démarrage. Elle passera au worker avec la table _outbox_.
+Les projections de l'arborescence et des tags sont déjà en place. Pour l'instant, elle est recalculée par le processus `api` lui-même, 300 ms après la dernière modification du document racine (`TreeProjector`), puis à chaque démarrage. Elle passera au worker avec la table _outbox_.
 
 Aucune de ces tables ne fait autorité. Une commande `trameo reindex` les reconstruit toutes à partir des documents Yjs.
 
@@ -295,8 +304,10 @@ La structure reprend les conventions de Notion, AFFiNE et Obsidian, avec une pr�
 └───────────────┴───────────────────────────────────────────────┴─────────────┘
 ```
 
-- **Barre latérale gauche** (redimensionnable, repliable avec `Ctrl+\`) : sélecteur d'espace, recherche, accueil, favoris, arborescence réorganisable par glisser-déposer, corbeille.
+- **Barre latérale gauche** (redimensionnable, repliable avec `Ctrl+\`) : sélecteur d'espace, recherche, accueil, favoris, arborescence de pages et de dossiers réorganisable par glisser-déposer, tags de l'espace, corbeille.
 - **En-tête** : fil d'Ariane, état de synchro (en ligne, hors ligne, en cours), historique, partage, menu de page.
+- **Tags** : pastilles sous le titre d'une page, sélecteur qui filtre et crée au clavier ; la vue d'un tag liste ses pages, et permet de le renommer, de changer sa couleur ou de le supprimer.
+- **Dossier** : son contenu en liste (titre, type, tags, date). Cette liste est la première vue en table, que les bases de données reprendront.
 - **Éditeur** : largeur de lecture confortable, poignée `⋮⋮` au survol pour déplacer un bloc, menu « / », barre de mise en forme flottante sur une sélection.
 - **Panneau droit** (phase 2) : sommaire, liens entrants et sortants, commentaires, historique.
 - **Palette de commandes** (`Ctrl+K`) pour la navigation et les actions. Tout se fait aussi au clavier.
@@ -316,7 +327,7 @@ trameo/
     editor/               intégration TipTap, registre de blocs
     blocks-core/          module des blocs de base (paragraphe, titres, listes, code, encadré…)
     sync/                 fournisseur Yjs multiplexé, IndexedDB, état de connexion
-    workspace/            arborescence des pages sur le document racine (lecture, opérations)
+    workspace/            arborescence (pages, dossiers) et tags sur le document racine
     api-client/           client et types générés depuis OpenAPI
   extensions/
     progress/             module d'exemple : bloc « barre de progression » (web + python/)
@@ -410,5 +421,6 @@ Le fichier `docker-compose.yml` à la racine décrit tout ce qu'il faut pour fai
 - **Python 3.15.** Les dépendances testées fonctionnent sous la 3.15.2 (section 4.5). Il reste à contrôler les paquets qui s'ajouteront plus tard.
 - **TypeScript 7.** Le compilateur natif ne s'utilise que pour vérifier les types. Il n'expose plus l'API JavaScript du compilateur (`ts.factory`…), ce qui casse les outils qui en dépendent. C'est le cas d'`openapi-typescript` : le hook `.pnpmfile.cjs` lui fournit TypeScript 5.9 en dépendance directe, tandis que le projet reste vérifié avec TypeScript 7. Tout nouvel outil de ce type s'ajoute à la liste `NEEDS_TS5` de ce fichier.
 - **Taille des documents Yjs.** Le compactage et les instantanés sont à mesurer sur des pages de plus de 10 000 blocs avant la phase 2.
-- **Bases de données (phase 2).** Faut-il un document Yjs par base, ou un document par ligne pour les grandes bases ? On tranchera dans un ADR quand la phase 2 commencera.
+- **Bases de données (phase 2).** Le modèle est fixé par l'ADR 0007 : un document Yjs par base (schéma, vues, valeurs), les lignes étant des pages. Une très grosse base ferait un gros document : il faudra mesurer, et découper par tranches de lignes si besoin.
+- **Appareils au schéma 1.** Une version antérieure à l'étape 7 voit un dossier comme une page ; l'ouvrir lui créerait un document de contenu vide, sans autre effet.
 - **Synchro sans serveur sur le réseau local.** Elle reste compatible avec ce modèle (échange direct de mises à jour Yjs), mais ce n'est pas prévu avant la phase 3.

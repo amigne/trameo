@@ -21,6 +21,7 @@ from trameo.documents import (
     TreeProjector,
     initial_workspace,
     page_in_tree,
+    read_tags,
     read_tree,
 )
 from trameo.identity import IdentityService, SessionUser, UserInfo
@@ -190,7 +191,7 @@ async def create_workspace(
         await services.store.append(workspace.root_doc_id, tree_update)
         tree: Doc[Any] = Doc()
         tree.apply_update(tree_update)
-        await services.documents.replace_tree(workspace.id, read_tree(tree))
+        await services.documents.replace_tree(workspace.id, read_tree(tree), read_tags(tree))
     services.authorizer.forget(owner.id)
     return workspace
 
@@ -220,7 +221,9 @@ async def prepare_instance(services: Services) -> None:
     de configuration à recopier depuis le journal pour créer le premier."""
     for workspace in await services.workspaces.list_all():
         loaded = await services.store.load(workspace.root_doc_id)
-        await services.documents.replace_tree(workspace.id, read_tree(loaded.doc))
+        await services.documents.replace_tree(
+            workspace.id, read_tree(loaded.doc), read_tags(loaded.doc)
+        )
     code = await services.identity.issue_setup_code()
     if code is not None:
         announce_setup_code(code)

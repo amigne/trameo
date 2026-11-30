@@ -1,9 +1,21 @@
-import { cn, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@trameo/ui";
 import {
+  cn,
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuSeparator,
+  MenuTrigger,
+  Popover,
+  PopoverAnchor,
+  PopoverContent,
+} from "@trameo/ui";
+import {
+  createFolder,
   createPage,
   movePage,
   type PageRecord,
   replaceText,
+  type TagSnapshot,
   type TreeSnapshot,
   titleText,
   trashPage,
@@ -11,15 +23,17 @@ import {
 import {
   ChevronRight,
   FilePlus,
-  FileText,
+  FolderPlus,
   MoreHorizontal,
   Pencil,
   Plus,
+  Tag,
   Trash2,
 } from "lucide-react";
 import {
   type DragEvent,
   type KeyboardEvent,
+  type ReactNode,
   useCallback,
   useEffect,
   useMemo,
@@ -27,7 +41,9 @@ import {
   useState,
 } from "react";
 import type * as Y from "yjs";
+import { ItemIcon } from "./ItemList.tsx";
 import { navigateToPage } from "./navigation.ts";
+import { TagPicker } from "./tags.tsx";
 import { expandAll, requestTitleFocus, setExpanded, useExpanded } from "./ui-state.ts";
 import { pageLabel } from "./workspace.tsx";
 
@@ -67,14 +83,23 @@ export function createAndOpen(doc: Y.Doc, parent: string | null): void {
   navigateToPage(id);
 }
 
+export function createFolderAndOpen(doc: Y.Doc, parent: string | null): void {
+  const id = createFolder(doc, { parent });
+  if (parent !== null) setExpanded(parent, true);
+  requestTitleFocus(id);
+  navigateToPage(id);
+}
+
 export function PageTree({
   doc,
   tree,
+  tags,
   currentPageId,
   readOnly = false,
 }: {
   doc: Y.Doc;
   tree: TreeSnapshot;
+  tags: TagSnapshot;
   currentPageId: string | null;
   /** Lecteur : on navigue, sans créer, renommer, déplacer ni supprimer. */
   readOnly?: boolean;
@@ -218,6 +243,12 @@ export function PageTree({
             onToggle={() => setExpanded(page.id, !open)}
             onOpen={() => navigateToPage(page.id)}
             onAddChild={() => createAndOpen(doc, page.id)}
+            onAddFolder={() => createFolderAndOpen(doc, page.id)}
+            tagPicker={
+              page.kind === "page" ? (
+                <TagPicker doc={doc} pageId={page.id} pageTags={page.tags} tags={tags} />
+              ) : null
+            }
             onRename={() => setRenamingId(page.id)}
             onRenamed={(title) => {
               const text = titleText(doc, page.id);
@@ -293,6 +324,8 @@ function TreeRow({
   onToggle,
   onOpen,
   onAddChild,
+  onAddFolder,
+  tagPicker,
   onRename,
   onRenamed,
   onTrash,
@@ -313,6 +346,9 @@ function TreeRow({
   onToggle: () => void;
   onOpen: () => void;
   onAddChild: () => void;
+  onAddFolder: () => void;
+  /** Sélecteur de tags (pages seulement), ouvert depuis le menu. */
+  tagPicker: ReactNode;
   onRename: () => void;
   onRenamed: (title: string | null) => void;
   onTrash: () => void;
@@ -322,108 +358,144 @@ function TreeRow({
   onDragEnd: () => void;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [tagsOpen, setTagsOpen] = useState(false);
+  // « Tags… » : le sélecteur s'ouvre une fois le menu fermé, sans que le menu reprenne le focus.
+  const tagsNext = useRef(false);
+  const folder = page.kind === "folder";
+  const label = pageLabel(page.title);
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: la ligne relaie au treeitem parent, focusable et piloté au clavier
-    // biome-ignore lint/a11y/useKeyWithClickEvents: le clavier est géré au niveau de l'arbre (rôle tree)
-    <div
-      draggable={!renaming && !readOnly}
-      onDragStart={onDragStart}
-      onDragOver={onDragOver}
-      onDrop={onDrop}
-      onDragEnd={onDragEnd}
-      onClick={renaming ? undefined : onOpen}
-      onDoubleClick={renaming || readOnly ? undefined : onRename}
-      style={{ paddingLeft: 4 + depth * INDENT }}
-      className={cn(
-        "group relative flex h-7 cursor-pointer items-center gap-1 rounded-md pr-1 text-[13px] transition-colors duration-150",
-        active
-          ? "bg-bg-active font-medium text-fg"
-          : "text-fg-muted hover:bg-bg-hover hover:text-fg",
-        dragging && "opacity-40",
-        drop === "inside" && "bg-accent-subtle ring-1 ring-accent",
-      )}
-    >
-      {drop === "before" && <DropLine className="top-0" indent={4 + depth * INDENT} />}
-      {drop === "after" && <DropLine className="bottom-0" indent={4 + depth * INDENT} />}
-      <button
-        type="button"
-        tabIndex={-1}
-        aria-hidden
-        onClick={(event) => {
-          event.stopPropagation();
-          if (hasChildren) onToggle();
-        }}
-        className={cn(
-          "grid size-5 shrink-0 place-items-center rounded text-fg-faint",
-          hasChildren ? "hover:bg-bg-active hover:text-fg" : "invisible",
-        )}
-      >
-        <ChevronRight
-          className={cn("size-3.5 transition-transform duration-150", open && "rotate-90")}
-        />
-      </button>
-      {page.icon ? (
-        <span className="grid size-4 shrink-0 place-items-center text-[13px] leading-none">
-          {page.icon}
-        </span>
-      ) : (
-        <FileText className="size-4 shrink-0" />
-      )}
-      {renaming ? (
-        <RenameInput initial={page.title} onDone={onRenamed} />
-      ) : (
-        <span className={cn("min-w-0 flex-1 truncate", !page.title.trim() && "text-fg-faint")}>
-          {pageLabel(page.title)}
-        </span>
-      )}
-      {!renaming && !readOnly && (
-        <span
+    <Popover open={tagsOpen} onOpenChange={setTagsOpen}>
+      <PopoverAnchor asChild>
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: la ligne relaie au treeitem parent, focusable et piloté au clavier */}
+        {/* biome-ignore lint/a11y/useKeyWithClickEvents: le clavier est géré au niveau de l'arbre (rôle tree) */}
+        <div
+          draggable={!renaming && !readOnly}
+          onDragStart={onDragStart}
+          onDragOver={onDragOver}
+          onDrop={onDrop}
+          onDragEnd={onDragEnd}
+          onClick={renaming ? undefined : onOpen}
+          onDoubleClick={renaming || readOnly ? undefined : onRename}
+          style={{ paddingLeft: 4 + depth * INDENT }}
           className={cn(
-            "ml-auto flex shrink-0 items-center opacity-0 transition-opacity group-hover:opacity-100",
-            menuOpen && "opacity-100",
+            "group relative flex h-7 cursor-pointer items-center gap-1 rounded-md pr-1 text-[13px] transition-colors duration-150",
+            active
+              ? "bg-bg-active font-medium text-fg"
+              : "text-fg-muted hover:bg-bg-hover hover:text-fg",
+            dragging && "opacity-40",
+            drop === "inside" && "bg-accent-subtle ring-1 ring-accent",
           )}
         >
-          <Menu open={menuOpen} onOpenChange={setMenuOpen}>
-            <MenuTrigger asChild>
-              <button
-                type="button"
-                tabIndex={-1}
-                aria-label={`Actions sur ${pageLabel(page.title)}`}
-                onClick={(event) => event.stopPropagation()}
-                className="grid size-5 place-items-center rounded text-fg-faint hover:bg-bg-active hover:text-fg"
-              >
-                <MoreHorizontal className="size-3.5" />
-              </button>
-            </MenuTrigger>
-            <MenuContent onClick={(event) => event.stopPropagation()}>
-              <MenuItem icon={FilePlus} onSelect={onAddChild}>
-                Ajouter une sous-page
-              </MenuItem>
-              <MenuItem icon={Pencil} onSelect={onRename}>
-                Renommer
-              </MenuItem>
-              <MenuSeparator />
-              <MenuItem icon={Trash2} danger onSelect={onTrash}>
-                Mettre à la corbeille
-              </MenuItem>
-            </MenuContent>
-          </Menu>
+          {drop === "before" && <DropLine className="top-0" indent={4 + depth * INDENT} />}
+          {drop === "after" && <DropLine className="bottom-0" indent={4 + depth * INDENT} />}
           <button
             type="button"
             tabIndex={-1}
-            aria-label={`Ajouter une sous-page à ${pageLabel(page.title)}`}
-            title="Ajouter une sous-page"
+            aria-hidden
             onClick={(event) => {
               event.stopPropagation();
-              onAddChild();
+              if (hasChildren) onToggle();
             }}
-            className="grid size-5 place-items-center rounded text-fg-faint hover:bg-bg-active hover:text-fg"
+            className={cn(
+              "grid size-5 shrink-0 place-items-center rounded text-fg-faint",
+              hasChildren ? "hover:bg-bg-active hover:text-fg" : "invisible",
+            )}
           >
-            <Plus className="size-3.5" />
+            <ChevronRight
+              className={cn("size-3.5 transition-transform duration-150", open && "rotate-90")}
+            />
           </button>
-        </span>
+          <ItemIcon item={page} open={folder && open} />
+          {renaming ? (
+            <RenameInput initial={page.title} onDone={onRenamed} />
+          ) : (
+            <span className={cn("min-w-0 flex-1 truncate", !page.title.trim() && "text-fg-faint")}>
+              {pageLabel(page.title)}
+            </span>
+          )}
+          {!renaming && !readOnly && (
+            <span
+              className={cn(
+                "ml-auto flex shrink-0 items-center opacity-0 transition-opacity group-hover:opacity-100",
+                menuOpen && "opacity-100",
+              )}
+            >
+              <Menu open={menuOpen} onOpenChange={setMenuOpen}>
+                <MenuTrigger asChild>
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    aria-label={`Actions sur ${label}`}
+                    onClick={(event) => event.stopPropagation()}
+                    className="grid size-5 place-items-center rounded text-fg-faint hover:bg-bg-active hover:text-fg"
+                  >
+                    <MoreHorizontal className="size-3.5" />
+                  </button>
+                </MenuTrigger>
+                <MenuContent
+                  onClick={(event) => event.stopPropagation()}
+                  onCloseAutoFocus={(event) => {
+                    if (!tagsNext.current) return;
+                    tagsNext.current = false;
+                    event.preventDefault();
+                    setTagsOpen(true);
+                  }}
+                >
+                  <MenuItem icon={FilePlus} onSelect={onAddChild}>
+                    {folder ? "Nouvelle page dans ce dossier" : "Ajouter une sous-page"}
+                  </MenuItem>
+                  <MenuItem icon={FolderPlus} onSelect={onAddFolder}>
+                    {folder ? "Nouveau sous-dossier" : "Ajouter un sous-dossier"}
+                  </MenuItem>
+                  <MenuItem icon={Pencil} onSelect={onRename}>
+                    Renommer
+                  </MenuItem>
+                  {tagPicker && (
+                    <MenuItem
+                      icon={Tag}
+                      onSelect={() => {
+                        tagsNext.current = true;
+                      }}
+                    >
+                      Tags…
+                    </MenuItem>
+                  )}
+                  <MenuSeparator />
+                  <MenuItem icon={Trash2} danger onSelect={onTrash}>
+                    Mettre à la corbeille
+                  </MenuItem>
+                </MenuContent>
+              </Menu>
+              <button
+                type="button"
+                tabIndex={-1}
+                aria-label={
+                  folder ? `Nouvelle page dans ${label}` : `Ajouter une sous-page à ${label}`
+                }
+                title={folder ? "Nouvelle page dans ce dossier" : "Ajouter une sous-page"}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onAddChild();
+                }}
+                className="grid size-5 place-items-center rounded text-fg-faint hover:bg-bg-active hover:text-fg"
+              >
+                <Plus className="size-3.5" />
+              </button>
+            </span>
+          )}
+        </div>
+      </PopoverAnchor>
+      {tagPicker && (
+        <PopoverContent
+          side="right"
+          onClick={(event) => event.stopPropagation()}
+          onKeyDown={(event) => event.stopPropagation()}
+          aria-label={`Tags de ${label}`}
+        >
+          {tagPicker}
+        </PopoverContent>
       )}
-    </div>
+    </Popover>
   );
 }
 

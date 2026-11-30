@@ -8,9 +8,11 @@ import {
   MenuSeparator,
   MenuTrigger,
 } from "@trameo/ui";
+import type { TagSnapshot, TreeSnapshot } from "@trameo/workspace";
 import {
   Check,
   ChevronsUpDown,
+  FolderPlus,
   House,
   LogOut,
   Monitor,
@@ -27,9 +29,10 @@ import {
 } from "lucide-react";
 import { type ComponentType, type ReactNode, useState } from "react";
 import { AccountDialog, AdminDialog } from "./AccountDialogs.tsx";
-import { navigate } from "./navigation.ts";
-import { createAndOpen, PageTree } from "./PageTree.tsx";
+import { navigate, tagPath } from "./navigation.ts";
+import { createAndOpen, createFolderAndOpen, PageTree } from "./PageTree.tsx";
 import { useSession, useUser } from "./session.tsx";
+import { TagDot } from "./tags.tsx";
 import type { Theme } from "./theme.ts";
 import { CreateWorkspaceDialog, WorkspaceDialog } from "./WorkspaceDialogs.tsx";
 import { roleLabel, useWorkspace } from "./workspace.tsx";
@@ -39,6 +42,7 @@ interface SidebarProps {
   theme: Theme;
   onCycleTheme: () => void;
   currentPageId: string | null;
+  currentTagId: string | null;
   trashOpen: boolean;
 }
 
@@ -59,9 +63,10 @@ export function Sidebar({
   theme,
   onCycleTheme,
   currentPageId,
+  currentTagId,
   trashOpen,
 }: SidebarProps) {
-  const { doc, tree, loaded, canWrite } = useWorkspace();
+  const { doc, tree, tags, loaded, canWrite } = useWorkspace();
   const ThemeIcon = themeIcon[theme];
   const trashCount = tree.trash.length;
   return (
@@ -95,29 +100,53 @@ export function Sidebar({
         <div className="group flex h-6 shrink-0 items-center px-2">
           <h2 className="text-[11px] font-medium tracking-wide text-fg-faint uppercase">Pages</h2>
           {doc && canWrite && (
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Nouvelle page"
-              title="Nouvelle page"
-              className="ml-auto size-5 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
-              onClick={() => createAndOpen(doc, null)}
-            >
-              <Plus className="size-3.5" />
-            </Button>
+            <span className="ml-auto flex opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Nouveau dossier"
+                title="Nouveau dossier"
+                className="size-5"
+                onClick={() => createFolderAndOpen(doc, null)}
+              >
+                <FolderPlus className="size-3.5" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Nouvelle page"
+                title="Nouvelle page"
+                className="size-5"
+                onClick={() => createAndOpen(doc, null)}
+              >
+                <Plus className="size-3.5" />
+              </Button>
+            </span>
           )}
         </div>
         <div className="-mx-2 min-h-0 flex-1 overflow-y-auto px-2 pb-2">
           {doc && loaded ? (
             <>
-              <PageTree doc={doc} tree={tree} currentPageId={currentPageId} readOnly={!canWrite} />
+              <PageTree
+                doc={doc}
+                tree={tree}
+                tags={tags}
+                currentPageId={currentPageId}
+                readOnly={!canWrite}
+              />
               {canWrite ? (
-                <NavItem icon={Plus} muted onClick={() => createAndOpen(doc, null)}>
-                  Nouvelle page
-                </NavItem>
+                <>
+                  <NavItem icon={Plus} muted onClick={() => createAndOpen(doc, null)}>
+                    Nouvelle page
+                  </NavItem>
+                  <NavItem icon={FolderPlus} muted onClick={() => createFolderAndOpen(doc, null)}>
+                    Nouveau dossier
+                  </NavItem>
+                </>
               ) : (
                 !tree.first() && <p className="px-2 py-1 text-[13px] text-fg-faint">Aucune page.</p>
               )}
+              <TagsSection tags={tags} tree={tree} currentTagId={currentTagId} />
             </>
           ) : (
             <p className="px-2 py-1 text-[13px] text-fg-faint">Chargement…</p>
@@ -144,6 +173,54 @@ export function Sidebar({
         <AccountMenu />
       </div>
     </nav>
+  );
+}
+
+/** Tags de l'espace, avec le nombre de pages (hors corbeille) qui les portent. */
+function TagsSection({
+  tags,
+  tree,
+  currentTagId,
+}: {
+  tags: TagSnapshot;
+  tree: TreeSnapshot;
+  currentTagId: string | null;
+}) {
+  if (tags.tags.length === 0) return null;
+  return (
+    <section aria-labelledby="sidebar-tags" className="pt-4">
+      <h2
+        id="sidebar-tags"
+        className="flex h-6 items-center px-2 text-[11px] font-medium tracking-wide text-fg-faint uppercase"
+      >
+        Tags
+      </h2>
+      <ul className="flex flex-col gap-px">
+        {tags.tags.map((tag) => {
+          const count = tree.tagged(tags.aliases(tag.id)).length;
+          return (
+            <li key={tag.id}>
+              <NavItem
+                icon={() => (
+                  <span className="grid size-4 shrink-0 place-items-center">
+                    <TagDot color={tag.color} />
+                  </span>
+                )}
+                active={tag.id === tags.get(currentTagId ?? "")?.id}
+                onClick={() => navigate(tagPath(tag.id))}
+                trailing={
+                  count > 0 ? (
+                    <span className="text-[11px] text-fg-faint tabular-nums">{count}</span>
+                  ) : undefined
+                }
+              >
+                {tag.name}
+              </NavItem>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 

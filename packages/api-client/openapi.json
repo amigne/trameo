@@ -863,6 +863,54 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspace_id}/tags": {
+      "get": {
+        "tags": [
+          "workspaces"
+        ],
+        "summary": "List Tags",
+        "description": "Tags de l'espace, avec le nombre de pages hors corbeille qui les portent.",
+        "operationId": "listTags",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TagOut"
+                  },
+                  "title": "Response Listtags"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/pages/{page_id}": {
       "get": {
         "tags": [
@@ -942,7 +990,7 @@
             }
           },
           "404": {
-            "description": "page inconnue"
+            "description": "page inconnue, ou élément sans contenu (dossier)"
           },
           "422": {
             "description": "Validation Error",
@@ -1389,6 +1437,10 @@
             "format": "uuid",
             "title": "Workspace Id"
           },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
           "title": {
             "type": "string",
             "title": "Title"
@@ -1408,6 +1460,7 @@
         "required": [
           "id",
           "workspace_id",
+          "kind",
           "title",
           "role"
         ],
@@ -1419,6 +1472,10 @@
             "type": "string",
             "format": "uuid",
             "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
           },
           "parent_id": {
             "anyOf": [
@@ -1462,16 +1519,26 @@
               }
             ],
             "title": "Trashed At"
+          },
+          "tag_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Tag Ids"
           }
         },
         "type": "object",
         "required": [
           "id",
+          "kind",
           "parent_id",
           "position",
           "title",
           "icon",
-          "trashed_at"
+          "trashed_at",
+          "tag_ids"
         ],
         "title": "PageOut"
       },
@@ -1583,6 +1650,35 @@
           "password"
         ],
         "title": "SetupIn"
+      },
+      "TagOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "color": {
+            "type": "string",
+            "title": "Color"
+          },
+          "pages": {
+            "type": "integer",
+            "title": "Pages"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "color",
+          "pages"
+        ],
+        "title": "TagOut"
       },
       "UserOut": {
         "properties": {

@@ -8,6 +8,7 @@ import { PageView } from "./PageView.tsx";
 import { Sidebar } from "./Sidebar.tsx";
 import { SessionProvider, useSession } from "./session.tsx";
 import { useConnectionStatus } from "./sync.ts";
+import { TagView } from "./TagView.tsx";
 import { TrashView } from "./TrashView.tsx";
 import { applyTheme, nextTheme, readTheme, type Theme } from "./theme.ts";
 import { useWorkspace, WorkspaceProvider } from "./workspace.tsx";
@@ -88,12 +89,14 @@ function Layout() {
           theme={theme}
           onCycleTheme={cycleTheme}
           currentPageId={route.kind === "page" ? route.id : null}
+          currentTagId={route.kind === "tag" ? route.id : null}
           trashOpen={route.kind === "trash"}
         />
       )}
       <div className="flex min-w-0 flex-1 flex-col">
         {route.kind === "page" && <PageView key={route.id} pageId={route.id} onExpand={expand} />}
         {route.kind === "trash" && <TrashView onExpand={expand} />}
+        {route.kind === "tag" && <TagView key={route.id} tagId={route.id} onExpand={expand} />}
         {route.kind === "home" && <HomeView onExpand={expand} />}
       </div>
     </div>

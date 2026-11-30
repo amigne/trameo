@@ -1,23 +1,31 @@
-"""Arborescence des pages, telle que stockée dans le document Yjs racine d'un espace.
+"""Arborescence et tags, tels que stockés dans le document Yjs racine d'un espace.
 
 Le schéma est partagé avec `packages/workspace/src/schema.ts` : les deux côtés doivent
 rester identiques. Le client fait autorité sur le contenu (CRDT). Le serveur ne fait que
 lire l'arbre (projection) et créer l'état initial d'un espace.
 
-    pages: Map<page_id, Map>
-      parent     str | None    page parente, None à la racine
+    pages: Map<item_id, Map>   éléments de l'arbre (pages, dossiers…)
+      kind       str           `page`, `folder` ou un type à venir ; absent = `page`
+      parent     str | None    élément parent, None à la racine
       order      str           clé d'ordre fractionnaire parmi les sœurs
       title      Text          titre (fusion caractère par caractère)
       icon       str | None    émoji
       trashedAt  float | None  date de mise à la corbeille, en ms depuis l'époque Unix
       createdAt  float         date de création, en ms
+      tag:<id>   True          la page porte ce tag (une clé par tag)
+    tags: Map<tag_id, Map>
+      name       str           nom affiché
+      color      str           nom de couleur (`TAG_COLORS`)
+      createdAt  float         date de création, en ms
     meta: Map
       schema     float         version du schéma
 """
 
+import re
 import time
+import unicodedata
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
 
@@ -25,15 +33,20 @@ from pycrdt import Doc, Map, Text, XmlFragment
 
 from trameo.blocks import write_fragment
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 PAGES = "pages"
+TAGS = "tags"
 META = "meta"
+TAG_PREFIX = "tag:"
+TAG_COLORS = ("gray", "red", "orange", "yellow", "green", "blue", "purple", "pink")
 # Champ du document de page lu par l'éditeur (TipTap, extension Collaboration).
 CONTENT = "content"
 FIRST_ORDER = "a0"
 # Bornes de la projection (les valeurs viennent des clients).
 MAX_ORDER = 128
 MAX_ICON = 32
+MAX_KIND = 32
+MAX_TAG_NAME = 60
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,6 +57,37 @@ class PageNode:
     title: str
     icon: str | None
     trashed_at_ms: float | None
+    kind: str = "page"
+    # Identifiants bruts, tels qu'écrits (voir `TagIndex.resolve`).
+    tag_ids: tuple[UUID, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class TagNode:
+    id: UUID
+    name: str
+    color: str
+
+
+@dataclass(frozen=True, slots=True)
+class TagIndex:
+    """Tags d'un espace, homonymes fusionnés.
+
+    Deux appareils hors ligne peuvent créer chacun un tag du même nom : le tag au plus
+    petit identifiant fait foi. Même règle que `packages/workspace/src/tags.ts`.
+    """
+
+    tags: list[TagNode]
+    canonical: dict[UUID, UUID] = field(default_factory=dict)
+
+    def resolve(self, ids: tuple[UUID, ...]) -> list[UUID]:
+        """Tags d'une page, sans doublon ni tag supprimé."""
+        found: list[UUID] = []
+        for tag_id in ids:
+            kept = self.canonical.get(tag_id)
+            if kept is not None and kept not in found:
+                found.append(kept)
+        return found
 
 
 def _uuid(value: object) -> UUID | None:
@@ -53,6 +97,45 @@ def _uuid(value: object) -> UUID | None:
         return UUID(value)
     except ValueError:
         return None
+
+
+def clean_tag_name(name: str) -> str:
+    return re.sub(r"\s+", " ", unicodedata.normalize("NFC", name)).strip()[:MAX_TAG_NAME]
+
+
+def tag_key(name: str) -> str:
+    return clean_tag_name(name).lower()
+
+
+def _tag_ids(entry: Map[Any]) -> tuple[UUID, ...]:
+    ids: list[UUID] = []
+    for key, value in entry.items():
+        if value is True and key.startswith(TAG_PREFIX):
+            tag_id = _uuid(key[len(TAG_PREFIX) :])
+            if tag_id is not None:
+                ids.append(tag_id)
+    return tuple(sorted(ids, key=str))
+
+
+def read_tags(doc: Doc[Any]) -> TagIndex:
+    """Lit les tags en ignorant les entrées mal formées et en fusionnant les homonymes."""
+    raw: list[TagNode] = []
+    for key, entry in doc.get(TAGS, type=Map).items():
+        tag_id = _uuid(key)
+        if tag_id is None or not isinstance(entry, Map):
+            continue
+        name = entry.get("name")
+        color = entry.get("color")
+        cleaned = clean_tag_name(name) if isinstance(name, str) else ""
+        if not cleaned:
+            continue
+        raw.append(TagNode(tag_id, cleaned, color if color in TAG_COLORS else "gray"))
+    kept: dict[str, TagNode] = {}
+    canonical: dict[UUID, UUID] = {}
+    for tag in sorted(raw, key=lambda t: str(t.id)):
+        first = kept.setdefault(tag_key(tag.name), tag)
+        canonical[tag.id] = first.id
+    return TagIndex(list(kept.values()), canonical)
 
 
 def read_tree(doc: Doc[Any]) -> list[PageNode]:
@@ -67,6 +150,7 @@ def read_tree(doc: Doc[Any]) -> list[PageNode]:
         order = entry.get("order")
         icon = entry.get("icon")
         trashed = entry.get("trashedAt")
+        kind = entry.get("kind")
         nodes.append(
             PageNode(
                 id=page_id,
@@ -75,6 +159,8 @@ def read_tree(doc: Doc[Any]) -> list[PageNode]:
                 title=str(title) if isinstance(title, Text) else "",
                 icon=icon[:MAX_ICON] if isinstance(icon, str) else None,
                 trashed_at_ms=float(trashed) if isinstance(trashed, int | float) else None,
+                kind=kind[:MAX_KIND] if isinstance(kind, str) and kind else "page",
+                tag_ids=_tag_ids(entry),
             )
         )
     return nodes
@@ -125,6 +211,7 @@ def initial_workspace(now_ms: float | None = None) -> tuple[UUID, bytes, bytes]:
     root.get(META, type=Map)["schema"] = float(SCHEMA_VERSION)
     root.get(PAGES, type=Map)[str(page_id)] = Map(
         {
+            "kind": "page",
             "parent": None,
             "order": FIRST_ORDER,
             "title": Text("Bienvenue"),

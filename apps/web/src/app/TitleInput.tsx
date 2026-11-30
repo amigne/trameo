@@ -10,11 +10,15 @@ export function TitleInput({
   text,
   autoFocus,
   readOnly = false,
+  placeholder = "Sans titre",
+  label = "Titre de la page",
   onSubmit,
 }: {
   text: Y.Text;
   autoFocus: boolean;
   readOnly?: boolean;
+  placeholder?: string;
+  label?: string;
   /** Entrée ou flèche bas en fin de titre : on passe au contenu. */
   onSubmit: () => void;
 }) {
@@ -70,8 +74,8 @@ export function TitleInput({
       ref={ref}
       rows={1}
       value={value}
-      placeholder="Sans titre"
-      aria-label="Titre de la page"
+      placeholder={placeholder}
+      aria-label={label}
       readOnly={readOnly}
       spellCheck={!readOnly}
       onChange={(event) => {

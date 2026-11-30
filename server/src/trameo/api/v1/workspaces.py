@@ -58,11 +58,20 @@ class RoleIn(BaseModel):
 
 class PageOut(BaseModel):
     id: UUID
+    kind: str
     parent_id: UUID | None
     position: str
     title: str
     icon: str | None
     trashed_at: datetime | None
+    tag_ids: list[UUID]
+
+
+class TagOut(BaseModel):
+    id: UUID
+    name: str
+    color: str
+    pages: int
 
 
 NOT_FOUND = "espace introuvable"
@@ -201,14 +210,27 @@ async def remove_member(
 async def list_pages(workspace_id: UUID, services: ServicesDep, user: CurrentUser) -> list[PageOut]:
     await require(services, user, workspace_id, "read")
     pages = await services.documents.list_pages(workspace_id)
+    tags = await services.documents.page_tags(workspace_id)
     return [
         PageOut(
             id=p.id,
+            kind=p.kind,
             parent_id=p.parent_id,
             position=p.position,
             title=p.title,
             icon=p.icon,
             trashed_at=p.trashed_at,
+            tag_ids=sorted(tags.get(p.id, []), key=str),
         )
         for p in pages
+    ]
+
+
+@router.get("/{workspace_id}/tags", operation_id="listTags")
+async def list_tags(workspace_id: UUID, services: ServicesDep, user: CurrentUser) -> list[TagOut]:
+    """Tags de l'espace, avec le nombre de pages hors corbeille qui les portent."""
+    await require(services, user, workspace_id, "read")
+    return [
+        TagOut(id=t.id, name=t.name, color=t.color, pages=t.pages)
+        for t in await services.documents.list_tags(workspace_id)
     ]

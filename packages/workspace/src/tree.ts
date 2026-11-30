@@ -2,10 +2,19 @@
  * Lecture de l'arborescence : un instantané immuable, recalculé à chaque changement.
  */
 import * as Y from "yjs";
-import { PAGE_ID_PATTERN, type PageRecord, pagesOf } from "./schema.ts";
+import {
+  type ItemKind,
+  MAX_KIND,
+  PAGE_ID_PATTERN,
+  type PageRecord,
+  pagesOf,
+  TAG_PREFIX,
+} from "./schema.ts";
 
 interface RawPage {
   id: string;
+  kind: ItemKind;
+  tags: string[];
   parent: string | null;
   order: string;
   title: string;
@@ -24,8 +33,17 @@ function readRaw(doc: Y.Doc): RawPage[] {
     const icon = entry.get("icon");
     const trashedAt = entry.get("trashedAt");
     const createdAt = entry.get("createdAt");
+    const kind = entry.get("kind");
+    const tags: string[] = [];
+    for (const [key, value] of entry.entries()) {
+      if (value !== true || !key.startsWith(TAG_PREFIX)) continue;
+      const tagId = key.slice(TAG_PREFIX.length);
+      if (PAGE_ID_PATTERN.test(tagId)) tags.push(tagId);
+    }
     raw.push({
       id,
+      kind: typeof kind === "string" && kind !== "" ? kind.slice(0, MAX_KIND) : "page",
+      tags: tags.sort(),
       parent: typeof parent === "string" && PAGE_ID_PATTERN.test(parent) ? parent : null,
       order: typeof order === "string" ? order : "",
       title: title instanceof Y.Text ? title.toString() : "",
@@ -76,6 +94,8 @@ export function compareSiblings(a: PageRecord, b: PageRecord): number {
   // Deux insertions simultanées au même endroit obtiennent la même clé.
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
+
+const collator = new Intl.Collator("fr", { sensitivity: "base", numeric: true });
 
 export class TreeSnapshot {
   readonly pages: ReadonlyMap<string, PageRecord>;
@@ -159,7 +179,19 @@ export class TreeSnapshot {
     return [...ids];
   }
 
-  /** Première page visible, dans l'ordre de l'arbre. */
+  /** Éléments visibles (hors corbeille) qui portent l'un de ces tags, triés par titre. */
+  tagged(tagIds: ReadonlySet<string>): PageRecord[] {
+    const found: PageRecord[] = [];
+    for (const page of this.pages.values()) {
+      if (this.#inTrash.has(page.id)) continue;
+      if (page.tags.some((tag) => tagIds.has(tag))) found.push(page);
+    }
+    return found.sort(
+      (a, b) => collator.compare(a.title, b.title) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+    );
+  }
+
+  /** Premier élément visible, dans l'ordre de l'arbre. */
   first(): PageRecord | undefined {
     return this.children(null)[0];
   }
