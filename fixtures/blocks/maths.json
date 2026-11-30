@@ -1,0 +1,41 @@
+{
+  "description": "Formules en bloc et dans le texte",
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "mathBlock",
+        "attrs": {
+          "latex": "\\int_0^1 x^2 \\, dx = \\frac{1}{3}"
+        }
+      },
+      {
+        "type": "paragraph",
+        "content": [
+          {
+            "type": "text",
+            "text": "Soit "
+          },
+          {
+            "type": "mathInline",
+            "attrs": {
+              "latex": "a_1 * b"
+            }
+          },
+          {
+            "type": "text",
+            "text": " un produit."
+          }
+        ]
+      },
+      {
+        "type": "mathBlock",
+        "attrs": {
+          "latex": ""
+        }
+      }
+    ]
+  },
+  "markdown": "$$\n\\int_0^1 x^2 \\, dx = \\frac{1}{3}\n$$\n\nSoit $a_1 * b$ un produit.\n\n$$\n\n$$\n",
+  "text": "\\int_0^1 x^2 \\, dx = \\frac{1}{3}\nSoit a_1 * b un produit."
+}

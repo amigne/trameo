@@ -9,6 +9,7 @@ import type {
   BlockNode,
   MarkDefinition,
   MarkdownContext,
+  MarkdownOptions,
   MarkNode,
 } from "./contract.ts";
 
@@ -71,10 +72,37 @@ export class MarkdownSerializer implements MarkdownContext {
     this.#markRank = new Map([...marks.keys()].map((type, i) => [type, i]));
   }
 
-  /** Document complet : blocs séparés par une ligne vide, terminé par un saut de ligne. */
-  document(doc: BlockNode): string {
-    const body = this.blocks(doc.content);
-    return body === "" ? "" : `${body}\n`;
+  /** Notes de bas de page rencontrées pendant la conversion en cours. */
+  #footnotes: string[] = [];
+  #options: MarkdownOptions = {};
+
+  /**
+   * Document complet : blocs séparés par une ligne vide, terminé par un saut de ligne, et
+   * suivi des définitions des notes de bas de page.
+   */
+  document(doc: BlockNode, options: MarkdownOptions = {}): string {
+    this.#footnotes = [];
+    this.#options = options;
+    try {
+      const body = this.blocks(doc.content);
+      const notes = this.#footnotes.map((note, i) =>
+        indentLines(escapeMarkdown(note), "    ", `[^${i + 1}]: `),
+      );
+      const parts = [body, notes.join("\n")].filter((part) => part !== "");
+      return parts.length === 0 ? "" : `${parts.join("\n\n")}\n`;
+    } finally {
+      this.#footnotes = [];
+      this.#options = {};
+    }
+  }
+
+  footnote(text: string): string {
+    this.#footnotes.push(text);
+    return `[^${this.#footnotes.length}]`;
+  }
+
+  pageTitle(id: string): string | null {
+    return this.#options.pageTitle?.(id) ?? null;
   }
 
   documentText(doc: BlockNode): string {

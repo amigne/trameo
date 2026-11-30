@@ -87,3 +87,33 @@ export function useDocument(docId: string | null): DocumentState {
 
   return visible;
 }
+
+/**
+ * Ouvre un document le temps de le lire (titres d'une autre page, par exemple). Attend la
+ * copie locale, et la réponse du serveur pendant `wait` ms au plus si l'on est en ligne.
+ */
+export async function readDocument<T>(
+  docId: string,
+  read: (doc: OpenDocument["doc"]) => T,
+  wait = 1500,
+): Promise<T> {
+  if (client === null) throw new Error("synchro arrêtée");
+  const document = client.open(docId);
+  try {
+    await document.whenLoaded;
+    if (!document.synced && client.status === "online") {
+      await new Promise<void>((resolve) => {
+        const timer = window.setTimeout(done, wait);
+        const off = document.onSynced((synced) => synced && done());
+        function done() {
+          window.clearTimeout(timer);
+          off();
+          resolve();
+        }
+      });
+    }
+    return read(document.doc);
+  } finally {
+    document.release();
+  }
+}

@@ -15,7 +15,10 @@
 
 .trameo-prose h1,
 .trameo-prose h2,
-.trameo-prose h3 {
+.trameo-prose h3,
+.trameo-prose h4,
+.trameo-prose h5,
+.trameo-prose h6 {
   font-weight: 600;
   letter-spacing: -0.01em;
   line-height: 1.3;
@@ -34,6 +37,38 @@
 .trameo-prose h3 {
   font-size: 1.2em;
   margin-top: 1em;
+}
+
+.trameo-prose h4 {
+  font-size: 1.05em;
+  margin-top: 0.9em;
+}
+
+.trameo-prose h5 {
+  font-size: 1em;
+  margin-top: 0.8em;
+}
+
+.trameo-prose h6 {
+  font-size: 0.9em;
+  margin-top: 0.8em;
+  color: var(--tr-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+/* Cible d'un lien vers un titre : brièvement mise en évidence. */
+.trameo-prose .trameo-anchor-target {
+  animation: trameo-anchor-flash 1.6s ease-out;
+}
+
+@keyframes trameo-anchor-flash {
+  from {
+    background: var(--tr-accent-subtle);
+  }
+  to {
+    background: transparent;
+  }
 }
 
 .trameo-prose ul,
@@ -135,33 +170,154 @@
   padding-left: 0.25em;
 }
 
-.trameo-prose ul[data-type="taskList"] li {
+.trameo-task {
   display: flex;
   align-items: flex-start;
   gap: 0.5em;
 }
 
-.trameo-prose ul[data-type="taskList"] li > label {
+.trameo-task-check {
   flex: none;
   margin-top: 0.2em;
   user-select: none;
 }
 
-.trameo-prose ul[data-type="taskList"] li > label input {
+.trameo-task-check input {
   width: 1em;
   height: 1em;
   accent-color: var(--tr-accent);
   cursor: pointer;
 }
 
-.trameo-prose ul[data-type="taskList"] li > div {
+.trameo-task-body {
   flex: 1;
   min-width: 0;
 }
 
-.trameo-prose ul[data-type="taskList"] li[data-checked="true"] > div > p {
+.trameo-task[data-checked="true"] > .trameo-task-body > div > p,
+.trameo-task[data-status="cancelled"] > .trameo-task-body > div > p {
   color: var(--tr-text-muted);
   text-decoration: line-through;
+}
+
+.trameo-task-meta {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 0.15em;
+  user-select: none;
+}
+
+.trameo-task-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--tr-bg-hover);
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--tr-text-muted);
+  white-space: nowrap;
+}
+
+.trameo-task-chip[data-overdue] {
+  background: color-mix(in srgb, var(--tr-danger) 14%, var(--tr-bg));
+  color: var(--tr-danger);
+}
+
+.trameo-task-more {
+  position: relative;
+}
+
+.trameo-task-button {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--tr-text-faint);
+  cursor: pointer;
+  opacity: 0;
+}
+
+.trameo-task-button:hover {
+  background: var(--tr-bg-hover);
+  color: var(--tr-text);
+}
+
+.trameo-task-button[aria-expanded="true"],
+.trameo-task-button:focus-visible {
+  opacity: 1;
+}
+
+.trameo-task:hover > .trameo-task-meta .trameo-task-button {
+  opacity: 1;
+}
+
+.trameo-task-menu {
+  position: absolute;
+  top: 26px;
+  right: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 250px;
+  padding: 8px;
+  border: 1px solid var(--tr-border);
+  border-radius: 8px;
+  background: var(--tr-bg);
+  box-shadow: var(--tr-shadow);
+  font-size: 13px;
+  color: var(--tr-text);
+}
+
+.trameo-task-statuses {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+}
+
+.trameo-task-status {
+  padding: 4px 6px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  font: inherit;
+  color: var(--tr-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.trameo-task-status:hover {
+  background: var(--tr-bg-hover);
+}
+
+.trameo-task-status[aria-pressed="true"] {
+  background: var(--tr-bg-active);
+  font-weight: 600;
+}
+
+.trameo-task-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--tr-text-muted);
+}
+
+.trameo-task-field input {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 8px;
+  border: 1px solid var(--tr-border);
+  border-radius: 5px;
+  background: var(--tr-bg);
+  font: inherit;
+  color: var(--tr-text);
 }
 
 /* --- Encadrés -------------------------------------------------------------- */
@@ -172,30 +328,42 @@
   margin: 0.6em 0;
   padding: 12px 14px;
   border-radius: 8px;
-  background: var(--tr-bg-subtle);
-  border: 1px solid var(--tr-border);
+  border: 1px solid;
   --callout-color: var(--tr-accent);
-}
-
-.trameo-callout[data-tone="tip"] {
-  --callout-color: var(--tr-success);
-}
-
-.trameo-callout[data-tone="warning"] {
-  --callout-color: var(--tr-warning);
-}
-
-.trameo-callout[data-tone="danger"] {
-  --callout-color: var(--tr-danger);
-}
-
-.trameo-callout {
   background: color-mix(in srgb, var(--callout-color) 8%, var(--tr-bg));
   border-color: color-mix(in srgb, var(--callout-color) 25%, var(--tr-bg));
 }
 
-.trameo-callout-icon {
+:is(.trameo-callout, .trameo-callout-tone)[data-tone="tip"],
+:is(.trameo-callout, .trameo-callout-tone)[data-tone="success"] {
+  --callout-color: var(--tr-success);
+}
+
+:is(.trameo-callout, .trameo-callout-tone)[data-tone="important"],
+:is(.trameo-callout, .trameo-callout-tone)[data-tone="example"] {
+  --callout-color: #8b5cf6;
+}
+
+:is(.trameo-callout, .trameo-callout-tone)[data-tone="warning"],
+:is(.trameo-callout, .trameo-callout-tone)[data-tone="question"] {
+  --callout-color: var(--tr-warning);
+}
+
+:is(.trameo-callout, .trameo-callout-tone)[data-tone="danger"],
+:is(.trameo-callout, .trameo-callout-tone)[data-tone="bug"] {
+  --callout-color: var(--tr-danger);
+}
+
+:is(.trameo-callout, .trameo-callout-tone)[data-tone="quote"] {
+  --callout-color: var(--tr-text-muted);
+}
+
+.trameo-callout-aside {
+  position: relative;
   flex: none;
+}
+
+.trameo-callout-icon {
   display: grid;
   place-items: center;
   width: 26px;
@@ -208,7 +376,65 @@
   cursor: pointer;
 }
 
+.trameo-callout-icon:disabled {
+  cursor: default;
+}
+
 .trameo-callout-icon:hover:not(:disabled) {
+  background: var(--tr-bg-hover);
+}
+
+.trameo-callout-emoji {
+  font-size: 18px;
+  line-height: 1;
+}
+
+.trameo-callout-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.trameo-callout-title {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 0.2em;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--callout-color) 70%, var(--tr-text));
+}
+
+.trameo-callout-title input,
+.trameo-callout-title span {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  outline: none;
+}
+
+.trameo-callout-title input::placeholder {
+  color: inherit;
+  opacity: 0.6;
+}
+
+.trameo-callout-fold {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--tr-text-muted);
+  cursor: pointer;
+  transform: rotate(90deg);
+  transition: transform 120ms;
+}
+
+.trameo-callout-fold:hover {
   background: var(--tr-bg-hover);
 }
 
@@ -217,8 +443,97 @@
   min-width: 0;
 }
 
+.trameo-callout[data-collapsed] .trameo-callout-fold {
+  transform: none;
+}
+
+.trameo-callout[data-collapsed] .trameo-callout-body {
+  display: none;
+}
+
 .trameo-callout-body > * + * {
   margin-top: 0.35em;
+}
+
+.trameo-callout-menu {
+  position: absolute;
+  top: 30px;
+  left: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 260px;
+  padding: 8px;
+  border: 1px solid var(--tr-border);
+  border-radius: 8px;
+  background: var(--tr-bg);
+  box-shadow: var(--tr-shadow);
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--tr-text);
+}
+
+.trameo-callout-tones {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+}
+
+.trameo-callout-tone {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  font: inherit;
+  color: var(--tr-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.trameo-callout-tone svg {
+  color: var(--callout-color);
+}
+
+.trameo-callout-tone:hover {
+  background: var(--tr-bg-hover);
+}
+
+.trameo-callout-tone[aria-pressed="true"] {
+  background: var(--tr-bg-active);
+  font-weight: 600;
+}
+
+.trameo-callout-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--tr-text-muted);
+}
+
+.trameo-callout-field input {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 8px;
+  border: 1px solid var(--tr-border);
+  border-radius: 5px;
+  background: var(--tr-bg);
+  font: inherit;
+  color: var(--tr-text);
+}
+
+.trameo-callout-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.trameo-callout-check input {
+  accent-color: var(--tr-accent);
 }
 
 /* --- Blocs de modules absents --------------------------------------------- */
@@ -440,4 +755,8 @@
   .trameo-handle {
     transition: none;
   }
+}
+
+.trameo-callout-tone[data-tone="info"] {
+  --callout-color: var(--tr-accent);
 }

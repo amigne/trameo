@@ -83,6 +83,7 @@ export function BubbleToolbar({
   items: readonly ToolbarItem[];
 }) {
   const [editingLink, setEditingLink] = useState(false);
+  const [panel, setPanel] = useState<ToolbarItem | null>(null);
   const hasLink = editor.schema.marks.link !== undefined;
   const state = useEditorState({
     editor,
@@ -98,7 +99,14 @@ export function BubbleToolbar({
     <BubbleMenu
       editor={editor}
       className="trameo-bubble"
-      options={{ placement: "top", offset: 8, onHide: () => setEditingLink(false) }}
+      options={{
+        placement: "top",
+        offset: 8,
+        onHide: () => {
+          setEditingLink(false);
+          setPanel(null);
+        },
+      }}
       shouldShow={({ editor: e, state: s, from, to }) => {
         if (!e.isEditable || from === to) return false;
         if ("node" in s.selection) return false; // bloc entier sélectionné (poignée)
@@ -112,6 +120,8 @@ export function BubbleToolbar({
     >
       {editingLink ? (
         <LinkEditor editor={editor} onClose={() => setEditingLink(false)} />
+      ) : panel?.panel ? (
+        <panel.panel editor={editor} close={() => setPanel(null)} />
       ) : (
         <div className="trameo-bubble-row" role="toolbar" aria-label="Mise en forme">
           {items.map((item, index) => {
@@ -128,7 +138,7 @@ export function BubbleToolbar({
                 aria-pressed={state?.active[index] ?? false}
                 title={label}
                 onMouseDown={(event) => event.preventDefault()}
-                onClick={() => item.run(editor)}
+                onClick={() => (item.panel ? setPanel(item) : item.run(editor))}
               >
                 <Icon size={16} strokeWidth={2} />
               </button>

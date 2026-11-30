@@ -12,7 +12,7 @@ Trameo est une application de notes et de connaissances **local-first** et auto-
 | Fichiers         | Rangés par empreinte SHA-256 derrière une interface : disque local en V1, S3 compatible plus tard    |
 | Déploiement      | `docker-compose.yml` à la racine, avec toutes les dépendances : `caddy`, `api`, `worker`, `postgres` |
 
-Les décisions structurantes sont détaillées dans des ADR : [0001 Yjs comme format de référence](adr/0001-yjs-format-de-reference.md), [0002 Monolithe modulaire](adr/0002-monolithe-modulaire.md), [0003 PostgreSQL sans Redis](adr/0003-postgresql-sans-redis.md), [0004 Licence BSD 3-Clause](adr/0004-licence-bsd-3-clause.md), [0005 Modules de blocs](adr/0005-modules-de-blocs.md), [0006 Comptes et droits](adr/0006-comptes-et-droits.md), [0007 Dossiers, tags et bases de données](adr/0007-dossiers-tags-et-bases.md), [0008 Fichiers joints](adr/0008-fichiers-joints.md).
+Les décisions structurantes sont détaillées dans des ADR : [0001 Yjs comme format de référence](adr/0001-yjs-format-de-reference.md), [0002 Monolithe modulaire](adr/0002-monolithe-modulaire.md), [0003 PostgreSQL sans Redis](adr/0003-postgresql-sans-redis.md), [0004 Licence BSD 3-Clause](adr/0004-licence-bsd-3-clause.md), [0005 Modules de blocs](adr/0005-modules-de-blocs.md), [0006 Comptes et droits](adr/0006-comptes-et-droits.md), [0007 Dossiers, tags et bases de données](adr/0007-dossiers-tags-et-bases.md), [0008 Fichiers joints](adr/0008-fichiers-joints.md), [0009 Blocs de texte enrichis](adr/0009-blocs-de-texte.md).
 
 ## 1. Principes directeurs
 
@@ -278,7 +278,8 @@ interface BlockDefinition {
 }
 ```
 
-- **Les blocs de base sont un module comme un autre** (`packages/blocks-core`) : paragraphe, titres 1 à 3, listes à puces, numérotées et de tâches, citation, code, séparateur, encadré, image, vidéo, son, PDF et fichier ; marques gras, italique, souligné, barré, code et lien.
+- **Les blocs de base sont un module comme un autre** (`packages/blocks-core`) : paragraphe, titres 1 à 6, listes à puces, numérotées et de tâches (statut, échéance, personne), citation, code coloré (langage, titre, numéros de ligne), séparateur, encadré (dix tons, émoji, titre, repliable), tableau, bloc repliable, formule en bloc et dans le texte (KaTeX), note de bas de page, lien vers une page (avec ancre), image, vidéo, son, PDF et fichier ; marques gras, italique, souligné, barré, surlignage, couleur du texte, exposant, indice, code et lien ([ADR 0009](adr/0009-blocs-de-texte.md)).
+- **Liens entre pages** ([ADR 0009](adr/0009-blocs-de-texte.md)) : `[[` cherche une page de l'espace, `[[Page#titre` vise un de ses titres. L'application fournit au `PageEditor` un `PageHost` (recherche, titre actuel, titres d'une page, ouverture), comme le `FileHost` des fichiers. L'export Markdown donne aux liens le titre actuel des pages du même espace.
 - **Fichiers joints dans les blocs** ([ADR 0008](adr/0008-fichiers-joints.md)) : un attribut `fileId` désigne un fichier joint, quel que soit le module. L'application fournit au `PageEditor` un `FileHost` (envoyer, adresse, état d'envoi), que les blocs lisent avec `useFile`. Coller ou déposer un fichier crée le bloc adapté à son type. Le module d'exemple `extensions/progress` montre un bloc tiers complet.
 - **Le registre** (`BlockRegistry`) réunit les modules, refuse deux déclarations du même type, et fournit au `PageEditor` les extensions, les entrées du menu « / » et les boutons de la barre de mise en forme.
 - **Installation à la compilation** : la liste des modules est dans `apps/web/src/modules.ts`, et côté serveur les paquets du groupe `modules` sont découverts par leur point d'entrée `trameo.blocks` ([ADR 0005](adr/0005-modules-de-blocs.md), guide dans [`modules.md`](modules.md)).

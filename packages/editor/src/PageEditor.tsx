@@ -3,8 +3,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type * as Y from "yjs";
 import { BlockHandle } from "./BlockHandle.tsx";
 import { BubbleToolbar } from "./BubbleToolbar.tsx";
+import { ContextToolbars } from "./ContextToolbars.tsx";
 import { CONTENT_FIELD, editorExtensions } from "./extensions.ts";
 import type { FileHost } from "./files.ts";
+import type { PageHost } from "./pages.ts";
 import { scanUnknown, type UnknownContent, watchUnknown } from "./preserve.ts";
 import type { BlockRegistry } from "./registry.ts";
 import { SlashCommand } from "./slash.tsx";
@@ -19,6 +21,8 @@ export interface PageEditorProps {
   editable?: boolean;
   /** Fichiers joints : envoi et adresses. */
   files?: FileHost | null;
+  /** Liens entre pages. */
+  pages?: PageHost | null;
   /** Reçoit l'éditeur une fois créé (pour lui donner le focus, par exemple), puis null. */
   onEditor?: (editor: Editor | null) => void;
 }
@@ -59,6 +63,7 @@ export function PageEditor({
   autofocus = false,
   editable = true,
   files = null,
+  pages = null,
   onEditor,
 }: PageEditorProps) {
   const unknown = useUnknownContent(doc, registry);
@@ -72,9 +77,10 @@ export function PageEditor({
         unknown,
         placeholder,
         files,
+        pages,
         extra: [SlashCommand.configure({ items: registry.slashItems })],
       }),
-    [registry, doc, signature, placeholder, files],
+    [registry, doc, signature, placeholder, files, pages],
   );
   // Contenu que même le schéma complété ne sait pas afficher : on passe en lecture seule
   // plutôt que de risquer de l'écraser.
@@ -124,6 +130,7 @@ export function PageEditor({
         <>
           <BlockHandle editor={editor} />
           <BubbleToolbar editor={editor} items={registry.toolbarItems} />
+          <ContextToolbars editor={editor} toolbars={registry.contextToolbars} />
         </>
       )}
       <EditorContent editor={editor} />

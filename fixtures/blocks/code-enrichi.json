@@ -1,0 +1,50 @@
+{
+  "description": "Bloc de code : langage, titre, numéros de ligne",
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "codeBlock",
+        "attrs": {
+          "language": "python",
+          "title": "exemple.py",
+          "lineNumbers": true
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "print(\"bonjour\")"
+          }
+        ]
+      },
+      {
+        "type": "codeBlock",
+        "attrs": {
+          "language": null,
+          "title": "Sortie \"brute\""
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "bonjour"
+          }
+        ]
+      },
+      {
+        "type": "codeBlock",
+        "attrs": {
+          "language": "js",
+          "lineNumbers": false
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "let a = 1;"
+          }
+        ]
+      }
+    ]
+  },
+  "markdown": "```python title=\"exemple.py\"\nprint(\"bonjour\")\n```\n\n```text title=\"Sortie \\\"brute\\\"\"\nbonjour\n```\n\n```js\nlet a = 1;\n```\n",
+  "text": "print(\"bonjour\")\nbonjour\nlet a = 1;"
+}

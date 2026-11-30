@@ -1,0 +1,113 @@
+{
+  "description": "Tâches : statuts, échéance, personne",
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "taskList",
+        "content": [
+          {
+            "type": "taskItem",
+            "attrs": {
+              "checked": false,
+              "status": "doing",
+              "due": "2026-12-01"
+            },
+            "content": [
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Écrire l'import"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "taskItem",
+            "attrs": {
+              "checked": false,
+              "status": "cancelled",
+              "assignee": "  Marie   Curie "
+            },
+            "content": [
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Abandonnée"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "taskItem",
+            "attrs": {
+              "checked": true,
+              "status": "doing",
+              "due": "pas une date"
+            },
+            "content": [
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Faite"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "taskItem",
+            "attrs": {
+              "checked": false,
+              "status": ">",
+              "assignee": "Léa",
+              "due": "2027-01-15"
+            },
+            "content": [
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Reportée"
+                  }
+                ]
+              },
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Deuxième ligne"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "taskItem",
+            "attrs": {
+              "checked": false,
+              "status": "inconnu"
+            },
+            "content": [
+              {
+                "type": "paragraph"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "markdown": "- [/] Écrire l'import 📅 2026-12-01\n- [-] Abandonnée @Marie Curie\n- [x] Faite\n- [>] Reportée @Léa 📅 2027-01-15\n  Deuxième ligne\n- [ ]\n",
+  "text": "Écrire l'import\nAbandonnée\nFaite\nReportée\nDeuxième ligne"
+}

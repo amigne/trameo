@@ -1,0 +1,72 @@
+{
+  "description": "Blocs repliables",
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "details",
+        "content": [
+          {
+            "type": "detailsSummary",
+            "content": [
+              {
+                "type": "text",
+                "text": "Voir "
+              },
+              {
+                "type": "text",
+                "text": "plus",
+                "marks": [
+                  {
+                    "type": "italic"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "detailsContent",
+            "content": [
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Le détail"
+                  }
+                ]
+              },
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Encore"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "details",
+        "content": [
+          {
+            "type": "detailsSummary"
+          },
+          {
+            "type": "detailsContent",
+            "content": [
+              {
+                "type": "paragraph"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "markdown": "<details>\n<summary>Voir *plus*</summary>\n\nLe détail\n\nEncore\n\n</details>\n\n<details>\n<summary></summary>\n\n</details>\n",
+  "text": "Voir plus\nLe détail\nEncore"
+}

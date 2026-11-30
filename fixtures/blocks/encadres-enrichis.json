@@ -1,0 +1,61 @@
+{
+  "description": "Encadrés : nouveaux tons, titre, repliable, émoji",
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "callout",
+        "attrs": {
+          "tone": "success",
+          "title": "C'est fait",
+          "fold": "closed",
+          "icon": "🎉"
+        },
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Tout est vert"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "callout",
+        "attrs": {
+          "tone": "question",
+          "fold": "open"
+        },
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Pourquoi ?"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "callout",
+        "attrs": {
+          "tone": "quote",
+          "title": "*Citation*",
+          "fold": "bizarre"
+        },
+        "content": [
+          {
+            "type": "paragraph"
+          }
+        ]
+      }
+    ]
+  },
+  "markdown": "> [!SUCCESS]- C'est fait\n> Tout est vert\n\n> [!QUESTION]+\n> Pourquoi ?\n\n> [!QUOTE] \\*Citation\\*\n",
+  "text": "C'est fait\nTout est vert\nPourquoi ?\n*Citation*"
+}

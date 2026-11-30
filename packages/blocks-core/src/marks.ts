@@ -3,6 +3,8 @@ import Code from "@tiptap/extension-code";
 import Italic from "@tiptap/extension-italic";
 import Link from "@tiptap/extension-link";
 import Strike from "@tiptap/extension-strike";
+import Subscript from "@tiptap/extension-subscript";
+import Superscript from "@tiptap/extension-superscript";
 import Underline from "@tiptap/extension-underline";
 import type { MarkDefinition } from "@trameo/editor";
 import {
@@ -10,16 +12,24 @@ import {
   Code as CodeIcon,
   Italic as ItalicIcon,
   Strikethrough,
+  Subscript as SubscriptIcon,
+  Superscript as SuperscriptIcon,
   Underline as UnderlineIcon,
 } from "lucide-react";
+import { highlightMark, textColorMark } from "./colors.tsx";
 
 function delimiter(token: string): NonNullable<MarkDefinition["markdown"]> {
   return { open: () => token, close: () => token };
 }
 
+function tag(name: string): NonNullable<MarkDefinition["markdown"]> {
+  return { open: () => `<${name}>`, close: () => `</${name}>` };
+}
+
 /**
  * L'ordre compte : c'est celui dans lequel les marques s'ouvrent en Markdown (le lien à
- * l'extérieur, le code à l'intérieur). Le serveur suit le même ordre.
+ * l'extérieur, le code à l'intérieur) et celui des boutons de la barre. Le serveur suit le
+ * même ordre.
  */
 export const coreMarks: readonly MarkDefinition[] = [
   {
@@ -90,6 +100,33 @@ export const coreMarks: readonly MarkDefinition[] = [
       run: (editor) => editor.chain().focus().toggleStrike().run(),
     },
   },
+  highlightMark,
+  {
+    type: "superscript",
+    extensions: [Superscript],
+    markdown: tag("sup"),
+    toolbar: {
+      id: "superscript",
+      title: "Exposant",
+      icon: SuperscriptIcon,
+      shortcut: "Mod+.",
+      isActive: (editor) => editor.isActive("superscript"),
+      run: (editor) => editor.chain().focus().toggleSuperscript().run(),
+    },
+  },
+  {
+    type: "subscript",
+    extensions: [Subscript],
+    markdown: tag("sub"),
+    toolbar: {
+      id: "subscript",
+      title: "Indice",
+      icon: SubscriptIcon,
+      shortcut: "Mod+,",
+      isActive: (editor) => editor.isActive("subscript"),
+      run: (editor) => editor.chain().focus().toggleSubscript().run(),
+    },
+  },
   {
     type: "code",
     extensions: [Code],
@@ -103,4 +140,5 @@ export const coreMarks: readonly MarkDefinition[] = [
       run: (editor) => editor.chain().focus().toggleCode().run(),
     },
   },
+  textColorMark,
 ];

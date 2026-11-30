@@ -328,3 +328,813 @@ body.trameo-resizing {
   position: static;
   align-self: flex-start;
 }
+
+/* --- Couleurs nommées (ADR 0009) ------------------------------------------- */
+
+:root {
+  --trc-gray: #787774;
+  --trc-brown: #9f6b53;
+  --trc-orange: #d9730d;
+  --trc-yellow: #cb912f;
+  --trc-green: #448361;
+  --trc-blue: #337ea9;
+  --trc-purple: #9065b0;
+  --trc-pink: #c14c8a;
+  --trc-red: #d44c47;
+}
+
+[data-text-color="gray"],
+[data-color="gray"] {
+  --trc: var(--trc-gray);
+}
+[data-text-color="brown"],
+[data-color="brown"] {
+  --trc: var(--trc-brown);
+}
+[data-text-color="orange"],
+[data-color="orange"] {
+  --trc: var(--trc-orange);
+}
+[data-text-color="yellow"],
+[data-color="yellow"] {
+  --trc: var(--trc-yellow);
+}
+[data-text-color="green"],
+[data-color="green"] {
+  --trc: var(--trc-green);
+}
+[data-text-color="blue"],
+[data-color="blue"] {
+  --trc: var(--trc-blue);
+}
+[data-text-color="purple"],
+[data-color="purple"] {
+  --trc: var(--trc-purple);
+}
+[data-text-color="pink"],
+[data-color="pink"] {
+  --trc: var(--trc-pink);
+}
+[data-text-color="red"],
+[data-color="red"] {
+  --trc: var(--trc-red);
+}
+
+.trameo-text-color {
+  color: color-mix(in srgb, var(--trc, var(--tr-text)) 82%, var(--tr-text));
+}
+
+.trameo-highlight {
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 1px;
+  background: color-mix(in srgb, var(--trc, var(--trc-yellow)) 26%, var(--tr-bg));
+}
+
+.trameo-colors {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+}
+
+.trameo-colors-group {
+  border: none;
+  margin: 0;
+  padding: 0;
+}
+
+.trameo-colors-group legend {
+  margin-bottom: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--tr-text-muted);
+}
+
+.trameo-colors-row {
+  display: flex;
+  gap: 4px;
+}
+
+.trameo-color-swatch {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--tr-border);
+  border-radius: 5px;
+  background: var(--tr-bg);
+  font-size: 13px;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--trc, var(--tr-text)) 82%, var(--tr-text));
+  cursor: pointer;
+}
+
+.trameo-color-swatch[data-kind="background"] {
+  background: color-mix(in srgb, var(--trc, var(--tr-bg)) 26%, var(--tr-bg));
+  color: var(--tr-text);
+}
+
+.trameo-color-swatch:hover {
+  border-color: var(--tr-border-strong);
+}
+
+.trameo-color-swatch[aria-pressed="true"] {
+  outline: 2px solid var(--tr-accent);
+  outline-offset: 1px;
+}
+
+.trameo-prose sup,
+.trameo-prose sub {
+  font-size: 0.75em;
+  line-height: 0;
+}
+
+/* --- Bloc de code ---------------------------------------------------------- */
+
+.trameo-code {
+  position: relative;
+  margin: 0.6em 0;
+  border: 1px solid var(--tr-border);
+  border-radius: 8px;
+  background: var(--tr-bg-subtle);
+  --hl-keyword: #a626a4;
+  --hl-string: #50a14f;
+  --hl-number: #b76b01;
+  --hl-comment: #9b9b96;
+  --hl-title: #4078f2;
+  --hl-type: #c18401;
+  --hl-attr: #986801;
+  --hl-meta: #0184bc;
+  --hl-deletion: #e45649;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .trameo-code {
+    --hl-keyword: #c678dd;
+    --hl-string: #98c379;
+    --hl-number: #d19a66;
+    --hl-comment: #7f848e;
+    --hl-title: #61afef;
+    --hl-type: #e5c07b;
+    --hl-attr: #d19a66;
+    --hl-meta: #56b6c2;
+    --hl-deletion: #e06c75;
+  }
+}
+
+:root[data-theme="dark"] .trameo-code {
+  --hl-keyword: #c678dd;
+  --hl-string: #98c379;
+  --hl-number: #d19a66;
+  --hl-comment: #7f848e;
+  --hl-title: #61afef;
+  --hl-type: #e5c07b;
+  --hl-attr: #d19a66;
+  --hl-meta: #56b6c2;
+  --hl-deletion: #e06c75;
+}
+
+.trameo-code-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 4px 6px 0 12px;
+  font-size: 12px;
+  color: var(--tr-text-muted);
+  user-select: none;
+}
+
+.trameo-code-title {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: none;
+  padding: 2px 0;
+  font: inherit;
+  font-weight: 500;
+  color: var(--tr-text);
+  outline: none;
+}
+
+.trameo-code-title::placeholder {
+  color: var(--tr-text-faint);
+  opacity: 0;
+  transition: opacity 120ms;
+}
+
+.trameo-code-title:focus::placeholder,
+.trameo-code:hover .trameo-code-title::placeholder {
+  opacity: 1;
+}
+
+.trameo-code-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  opacity: 0;
+  transition: opacity 120ms;
+}
+
+.trameo-code:hover .trameo-code-tools,
+.trameo-code:focus-within .trameo-code-tools {
+  opacity: 1;
+}
+
+.trameo-code-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 6px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  font: inherit;
+  color: var(--tr-text-muted);
+  cursor: pointer;
+}
+
+.trameo-code-tool:hover,
+.trameo-code-tool[aria-pressed="true"] {
+  background: var(--tr-bg-hover);
+  color: var(--tr-text);
+}
+
+.trameo-code-picker {
+  position: relative;
+}
+
+.trameo-code-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 30;
+  width: 200px;
+  padding: 4px;
+  border: 1px solid var(--tr-border);
+  border-radius: 8px;
+  background: var(--tr-bg);
+  box-shadow: var(--tr-shadow);
+}
+
+.trameo-code-search {
+  width: 100%;
+  padding: 4px 8px;
+  margin-bottom: 4px;
+  border: 1px solid var(--tr-border);
+  border-radius: 5px;
+  background: var(--tr-bg);
+  font: inherit;
+  color: var(--tr-text);
+  outline: none;
+}
+
+.trameo-code-search:focus {
+  border-color: var(--tr-accent);
+}
+
+.trameo-code-options {
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.trameo-code-option,
+.trameo-code-empty {
+  padding: 4px 8px;
+  border-radius: 4px;
+  color: var(--tr-text);
+  cursor: pointer;
+}
+
+.trameo-code-empty {
+  color: var(--tr-text-faint);
+  cursor: default;
+}
+
+.trameo-code-option[data-active] {
+  background: var(--tr-bg-hover);
+}
+
+.trameo-code-option[aria-selected="true"] {
+  font-weight: 600;
+}
+
+.trameo-code-body {
+  display: flex;
+  overflow-x: auto;
+}
+
+.trameo-code-gutter {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  padding: 0.75em 0 0.9em 12px;
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  line-height: 1.65;
+  text-align: right;
+  color: var(--tr-text-faint);
+  user-select: none;
+}
+
+.trameo-prose .trameo-code pre {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  background: none;
+  padding: 0.75em 1.1em 0.9em 12px;
+  white-space: pre-wrap;
+  overflow: visible;
+}
+
+.trameo-code[data-line-numbers] pre {
+  white-space: pre;
+}
+
+.trameo-code .hljs-keyword,
+.trameo-code .hljs-selector-tag,
+.trameo-code .hljs-built_in,
+.trameo-code .hljs-literal {
+  color: var(--hl-keyword);
+}
+.trameo-code .hljs-string,
+.trameo-code .hljs-regexp,
+.trameo-code .hljs-addition,
+.trameo-code .hljs-template-variable {
+  color: var(--hl-string);
+}
+.trameo-code .hljs-number,
+.trameo-code .hljs-symbol,
+.trameo-code .hljs-bullet {
+  color: var(--hl-number);
+}
+.trameo-code .hljs-comment,
+.trameo-code .hljs-quote {
+  color: var(--hl-comment);
+  font-style: italic;
+}
+.trameo-code .hljs-title,
+.trameo-code .hljs-section,
+.trameo-code .hljs-name {
+  color: var(--hl-title);
+}
+.trameo-code .hljs-type,
+.trameo-code .hljs-class,
+.trameo-code .hljs-selector-class {
+  color: var(--hl-type);
+}
+.trameo-code .hljs-attr,
+.trameo-code .hljs-attribute,
+.trameo-code .hljs-variable,
+.trameo-code .hljs-property,
+.trameo-code .hljs-params {
+  color: var(--hl-attr);
+}
+.trameo-code .hljs-meta,
+.trameo-code .hljs-link,
+.trameo-code .hljs-tag {
+  color: var(--hl-meta);
+}
+.trameo-code .hljs-deletion {
+  color: var(--hl-deletion);
+}
+.trameo-code .hljs-emphasis {
+  font-style: italic;
+}
+.trameo-code .hljs-strong {
+  font-weight: 600;
+}
+
+/* --- Bloc repliable -------------------------------------------------------- */
+
+.trameo-details {
+  display: flex;
+  gap: 4px;
+  margin: 0.4em 0;
+}
+
+.trameo-details > button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-top: 0.15em;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--tr-text-muted);
+  cursor: pointer;
+}
+
+.trameo-details > button::before {
+  content: "";
+  width: 0;
+  height: 0;
+  border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent;
+  border-left: 7px solid currentColor;
+  transition: transform 120ms;
+}
+
+.trameo-details.is-open > button::before {
+  transform: rotate(90deg);
+}
+
+.trameo-details > button:hover {
+  background: var(--tr-bg-hover);
+}
+
+.trameo-details > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.trameo-details summary {
+  display: block;
+  font-weight: 500;
+  list-style: none;
+}
+
+.trameo-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.trameo-details [data-type="detailsContent"][hidden] {
+  display: none;
+}
+
+/* --- Tableau --------------------------------------------------------------- */
+
+.trameo-prose .tableWrapper {
+  margin: 0.8em 0;
+  overflow-x: auto;
+}
+
+.trameo-prose table {
+  border-collapse: collapse;
+  table-layout: fixed;
+  width: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+.trameo-prose td,
+.trameo-prose th {
+  position: relative;
+  min-width: 80px;
+  padding: 6px 10px;
+  border: 1px solid var(--tr-border-strong);
+  vertical-align: top;
+  box-sizing: border-box;
+}
+
+.trameo-prose th {
+  background: var(--tr-bg-subtle);
+  font-weight: 600;
+  text-align: left;
+}
+
+.trameo-prose td > * + *,
+.trameo-prose th > * + * {
+  margin-top: 0.3em;
+}
+
+.trameo-prose td[data-background],
+.trameo-prose th[data-background] {
+  background: color-mix(in srgb, var(--trc, transparent) 18%, var(--tr-bg));
+}
+
+.trameo-prose td[data-background="gray"],
+.trameo-prose th[data-background="gray"] {
+  --trc: var(--trc-gray);
+}
+.trameo-prose td[data-background="brown"],
+.trameo-prose th[data-background="brown"] {
+  --trc: var(--trc-brown);
+}
+.trameo-prose td[data-background="orange"],
+.trameo-prose th[data-background="orange"] {
+  --trc: var(--trc-orange);
+}
+.trameo-prose td[data-background="yellow"],
+.trameo-prose th[data-background="yellow"] {
+  --trc: var(--trc-yellow);
+}
+.trameo-prose td[data-background="green"],
+.trameo-prose th[data-background="green"] {
+  --trc: var(--trc-green);
+}
+.trameo-prose td[data-background="blue"],
+.trameo-prose th[data-background="blue"] {
+  --trc: var(--trc-blue);
+}
+.trameo-prose td[data-background="purple"],
+.trameo-prose th[data-background="purple"] {
+  --trc: var(--trc-purple);
+}
+.trameo-prose td[data-background="pink"],
+.trameo-prose th[data-background="pink"] {
+  --trc: var(--trc-pink);
+}
+.trameo-prose td[data-background="red"],
+.trameo-prose th[data-background="red"] {
+  --trc: var(--trc-red);
+}
+
+.trameo-prose .selectedCell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--tr-accent) 14%, transparent);
+  pointer-events: none;
+}
+
+.trameo-prose .column-resize-handle {
+  position: absolute;
+  top: 0;
+  right: -2px;
+  bottom: -2px;
+  width: 4px;
+  background: var(--tr-accent);
+  pointer-events: none;
+}
+
+.trameo-prose.resize-cursor {
+  cursor: col-resize;
+}
+
+.trameo-details [data-type="detailsContent"] > * + * {
+  margin-top: 0.35em;
+}
+
+/* --- Formules -------------------------------------------------------------- */
+
+.trameo-math-inline {
+  display: inline;
+}
+
+.trameo-math-block {
+  margin: 0.8em 0;
+}
+
+.trameo-math-view {
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+
+.trameo-math-view:disabled {
+  cursor: text;
+}
+
+.trameo-math-block .trameo-math-view {
+  display: block;
+  width: 100%;
+  padding: 4px 0;
+  overflow-x: auto;
+  text-align: center;
+}
+
+.trameo-math[data-selected] .trameo-math-view {
+  background: var(--tr-bg-hover);
+}
+
+.trameo-prose[contenteditable="true"] .trameo-math-view:hover {
+  background: var(--tr-bg-hover);
+}
+
+.trameo-math-empty {
+  color: var(--tr-text-faint);
+  font-style: italic;
+}
+
+.trameo-math-source {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  color: var(--tr-text-muted);
+}
+
+.trameo-math-editor {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 220px;
+  padding: 6px;
+  vertical-align: top;
+  border: 1px solid var(--tr-border-strong);
+  border-radius: 6px;
+  background: var(--tr-bg);
+  box-shadow: var(--tr-shadow);
+}
+
+.trameo-math-editor[data-display] {
+  display: flex;
+}
+
+.trameo-math-editor textarea {
+  width: 100%;
+  padding: 4px 6px;
+  border: 1px solid var(--tr-border);
+  border-radius: 4px;
+  background: var(--tr-bg-subtle);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--tr-text);
+  resize: vertical;
+  outline: none;
+}
+
+.trameo-math-editor textarea:focus {
+  border-color: var(--tr-accent);
+}
+
+.trameo-math-preview {
+  display: block;
+  min-height: 1.5em;
+  overflow-x: auto;
+  text-align: center;
+}
+
+.trameo-math-hint {
+  font-size: 11px;
+  color: var(--tr-text-faint);
+}
+
+/* --- Notes de bas de page -------------------------------------------------- */
+
+.trameo-footnote {
+  position: relative;
+  display: inline;
+}
+
+.trameo-footnote-ref {
+  position: relative;
+  top: -0.5em;
+  margin: 0 1px;
+  padding: 0 2px;
+  border: none;
+  border-radius: 3px;
+  background: none;
+  font: inherit;
+  font-size: 0.72em;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--tr-accent);
+  cursor: pointer;
+}
+
+.trameo-footnote-ref::before {
+  content: "[";
+}
+
+.trameo-footnote-ref::after {
+  content: "]";
+}
+
+.trameo-footnote-ref:hover {
+  background: var(--tr-accent-subtle);
+}
+
+.trameo-footnote-popover {
+  position: absolute;
+  top: 1.4em;
+  left: 0;
+  z-index: 30;
+  display: block;
+  width: 280px;
+  padding: 6px;
+  border: 1px solid var(--tr-border);
+  border-radius: 8px;
+  background: var(--tr-bg);
+  box-shadow: var(--tr-shadow);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--tr-text);
+}
+
+.trameo-footnote .trameo-footnote-popover textarea {
+  display: block;
+  width: 100%;
+  padding: 4px 6px;
+  border: 1px solid var(--tr-border);
+  border-radius: 4px;
+  background: var(--tr-bg);
+  font: inherit;
+  color: inherit;
+  resize: vertical;
+  outline: none;
+}
+
+.trameo-footnote .trameo-footnote-popover textarea:focus {
+  border-color: var(--tr-accent);
+}
+
+.trameo-footnote-text {
+  display: block;
+  white-space: pre-wrap;
+}
+
+/* --- Liens vers une page --------------------------------------------------- */
+
+.trameo-page-link a {
+  display: inline;
+  padding: 1px 3px;
+  border-radius: 4px;
+  color: var(--tr-text);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.trameo-page-link a:hover {
+  background: var(--tr-bg-hover);
+}
+
+.trameo-page-link-icon {
+  display: inline-flex;
+  margin-right: 3px;
+  vertical-align: -0.15em;
+  color: var(--tr-text-muted);
+}
+
+.trameo-page-link-title {
+  border-bottom: 1px solid var(--tr-border-strong);
+  font-weight: 500;
+}
+
+.trameo-page-link-anchor {
+  color: var(--tr-text-muted);
+}
+
+.trameo-page-link[data-missing] a {
+  color: var(--tr-text-faint);
+  cursor: default;
+}
+
+.trameo-page-link[data-missing] .trameo-page-link-title,
+.trameo-page-link[data-trashed] .trameo-page-link-title {
+  text-decoration: line-through;
+}
+
+.trameo-page-link[data-selected] a {
+  background: var(--tr-accent-subtle);
+}
+
+/* Sans titre, l'en-tête flotte au-dessus du code au lieu d'occuper une ligne. */
+.trameo-code:not([data-has-title]) .trameo-code-header {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  left: 40%;
+  z-index: 1;
+  padding: 0;
+  min-height: 26px;
+  pointer-events: none;
+}
+
+.trameo-code:not([data-has-title]) .trameo-code-header > * {
+  pointer-events: auto;
+}
+
+.trameo-code:not([data-has-title]) .trameo-code-title {
+  text-align: right;
+  opacity: 0;
+}
+
+.trameo-code:not([data-has-title]):hover .trameo-code-title,
+.trameo-code:not([data-has-title]) .trameo-code-title:focus {
+  opacity: 1;
+}
+
+/* Barres « + » au bord d'un tableau (ajouter une colonne, une ligne). */
+.trameo-table-edge {
+  position: absolute;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: var(--tr-bg-hover);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--tr-text-muted);
+  cursor: pointer;
+}
+
+.trameo-table-edge:hover {
+  background: var(--tr-accent-subtle);
+  color: var(--tr-accent);
+}

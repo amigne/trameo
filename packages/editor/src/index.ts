@@ -1,14 +1,18 @@
 export type { Editor } from "@tiptap/react";
+export { revealAnchor } from "./anchors.ts";
 export {
   type BlockDefinition,
   type BlockNode,
+  type ContextToolbar,
   defineModule,
   type IconComponent,
   type MarkDefinition,
   type MarkdownContext,
+  type MarkdownOptions,
   type MarkNode,
   type SlashItem,
   type ToolbarItem,
+  type ToolbarPanelProps,
   type TrameoModule,
 } from "./contract.ts";
 export { CONTENT_FIELD, editorExtensions } from "./extensions.ts";
@@ -29,6 +33,16 @@ export {
 } from "./files.ts";
 export { escapeLineStart, escapeMarkdown, indentLines, stableJson } from "./markdown.ts";
 export { PageEditor, type PageEditorProps } from "./PageEditor.tsx";
+export {
+  anchorOf,
+  headingsOf,
+  type PageHeading,
+  type PageHost,
+  type PageRef,
+  PageSupport,
+  pageHostOf,
+  usePage,
+} from "./pages.ts";
 export {
   EMPTY_UNKNOWN,
   knownSchema,

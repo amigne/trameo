@@ -1,0 +1,597 @@
+/**
+ * Bloc de code (ADR 0009, amigne/trameo#1) : coloration syntaxique, choix du langage,
+ * numéros de ligne, titre et bouton « Copier ».
+ *
+ * La coloration passe par lowlight (highlight.js). Chaque grammaire est téléchargée la
+ * première fois qu'un bloc l'utilise, puis les blocs sont recolorés.
+ */
+import CodeBlock from "@tiptap/extension-code-block";
+import type { Node as PMNode } from "@tiptap/pm/model";
+import { Plugin, PluginKey } from "@tiptap/pm/state";
+import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
+import {
+  NodeViewContent,
+  type NodeViewProps,
+  NodeViewWrapper,
+  ReactNodeViewRenderer,
+} from "@tiptap/react";
+import type { BlockDefinition } from "@trameo/editor";
+import type { LanguageFn } from "highlight.js";
+import { createLowlight } from "lowlight";
+import { Check, ChevronDown, Code2, Copy, ListOrdered } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { copyText } from "./clipboard.ts";
+
+type Loader = () => Promise<{ default: LanguageFn }>;
+
+interface Language {
+  readonly id: string;
+  readonly label: string;
+  readonly aliases?: readonly string[];
+  readonly load?: Loader;
+}
+
+/** Langages proposés. Les noms sont ceux de highlight.js, gardés dans l'attribut `language`. */
+export const LANGUAGES: readonly Language[] = [
+  { id: "plaintext", label: "Texte brut", aliases: ["text", "txt", "plain"] },
+  {
+    id: "bash",
+    label: "Bash",
+    aliases: ["sh", "shell", "zsh"],
+    load: () => import("highlight.js/lib/languages/bash"),
+  },
+  { id: "c", label: "C", aliases: ["h"], load: () => import("highlight.js/lib/languages/c") },
+  {
+    id: "cpp",
+    label: "C++",
+    aliases: ["c++", "hpp", "cc"],
+    load: () => import("highlight.js/lib/languages/cpp"),
+  },
+  {
+    id: "csharp",
+    label: "C#",
+    aliases: ["cs", "c#"],
+    load: () => import("highlight.js/lib/languages/csharp"),
+  },
+  { id: "css", label: "CSS", load: () => import("highlight.js/lib/languages/css") },
+  { id: "dart", label: "Dart", load: () => import("highlight.js/lib/languages/dart") },
+  {
+    id: "diff",
+    label: "Diff",
+    aliases: ["patch"],
+    load: () => import("highlight.js/lib/languages/diff"),
+  },
+  {
+    id: "dockerfile",
+    label: "Dockerfile",
+    aliases: ["docker"],
+    load: () => import("highlight.js/lib/languages/dockerfile"),
+  },
+  {
+    id: "elixir",
+    label: "Elixir",
+    aliases: ["ex", "exs"],
+    load: () => import("highlight.js/lib/languages/elixir"),
+  },
+  {
+    id: "go",
+    label: "Go",
+    aliases: ["golang"],
+    load: () => import("highlight.js/lib/languages/go"),
+  },
+  {
+    id: "graphql",
+    label: "GraphQL",
+    aliases: ["gql"],
+    load: () => import("highlight.js/lib/languages/graphql"),
+  },
+  {
+    id: "haskell",
+    label: "Haskell",
+    aliases: ["hs"],
+    load: () => import("highlight.js/lib/languages/haskell"),
+  },
+  {
+    id: "xml",
+    label: "HTML / XML",
+    aliases: ["html", "xhtml", "svg", "vue"],
+    load: () => import("highlight.js/lib/languages/xml"),
+  },
+  {
+    id: "ini",
+    label: "INI / TOML",
+    aliases: ["toml", "conf", "cfg"],
+    load: () => import("highlight.js/lib/languages/ini"),
+  },
+  {
+    id: "java",
+    label: "Java",
+    aliases: ["jsp"],
+    load: () => import("highlight.js/lib/languages/java"),
+  },
+  {
+    id: "javascript",
+    label: "JavaScript",
+    aliases: ["js", "jsx", "mjs", "cjs"],
+    load: () => import("highlight.js/lib/languages/javascript"),
+  },
+  {
+    id: "json",
+    label: "JSON",
+    aliases: ["jsonc", "json5"],
+    load: () => import("highlight.js/lib/languages/json"),
+  },
+  {
+    id: "kotlin",
+    label: "Kotlin",
+    aliases: ["kt", "kts"],
+    load: () => import("highlight.js/lib/languages/kotlin"),
+  },
+  {
+    id: "latex",
+    label: "LaTeX",
+    aliases: ["tex"],
+    load: () => import("highlight.js/lib/languages/latex"),
+  },
+  { id: "lua", label: "Lua", load: () => import("highlight.js/lib/languages/lua") },
+  {
+    id: "makefile",
+    label: "Makefile",
+    aliases: ["make", "mk"],
+    load: () => import("highlight.js/lib/languages/makefile"),
+  },
+  {
+    id: "markdown",
+    label: "Markdown",
+    aliases: ["md"],
+    load: () => import("highlight.js/lib/languages/markdown"),
+  },
+  {
+    id: "nginx",
+    label: "Nginx",
+    aliases: ["nginxconf"],
+    load: () => import("highlight.js/lib/languages/nginx"),
+  },
+  {
+    id: "objectivec",
+    label: "Objective-C",
+    aliases: ["objc", "mm"],
+    load: () => import("highlight.js/lib/languages/objectivec"),
+  },
+  {
+    id: "perl",
+    label: "Perl",
+    aliases: ["pl", "pm"],
+    load: () => import("highlight.js/lib/languages/perl"),
+  },
+  { id: "php", label: "PHP", load: () => import("highlight.js/lib/languages/php") },
+  {
+    id: "powershell",
+    label: "PowerShell",
+    aliases: ["ps", "ps1", "pwsh"],
+    load: () => import("highlight.js/lib/languages/powershell"),
+  },
+  {
+    id: "python",
+    label: "Python",
+    aliases: ["py", "gyp"],
+    load: () => import("highlight.js/lib/languages/python"),
+  },
+  { id: "r", label: "R", load: () => import("highlight.js/lib/languages/r") },
+  {
+    id: "ruby",
+    label: "Ruby",
+    aliases: ["rb", "gemspec"],
+    load: () => import("highlight.js/lib/languages/ruby"),
+  },
+  {
+    id: "rust",
+    label: "Rust",
+    aliases: ["rs"],
+    load: () => import("highlight.js/lib/languages/rust"),
+  },
+  { id: "scala", label: "Scala", load: () => import("highlight.js/lib/languages/scala") },
+  {
+    id: "scss",
+    label: "SCSS",
+    aliases: ["sass"],
+    load: () => import("highlight.js/lib/languages/scss"),
+  },
+  {
+    id: "sql",
+    label: "SQL",
+    aliases: ["postgresql", "mysql", "sqlite"],
+    load: () => import("highlight.js/lib/languages/sql"),
+  },
+  { id: "swift", label: "Swift", load: () => import("highlight.js/lib/languages/swift") },
+  {
+    id: "typescript",
+    label: "TypeScript",
+    aliases: ["ts", "tsx", "mts", "cts"],
+    load: () => import("highlight.js/lib/languages/typescript"),
+  },
+  {
+    id: "yaml",
+    label: "YAML",
+    aliases: ["yml"],
+    load: () => import("highlight.js/lib/languages/yaml"),
+  },
+];
+
+const byName = new Map<string, Language>();
+for (const language of LANGUAGES) {
+  byName.set(language.id, language);
+  for (const alias of language.aliases ?? []) byName.set(alias, language);
+}
+
+/** Langage d'un attribut `language` (nom ou alias, sans tenir compte de la casse). */
+export function languageOf(value: unknown): Language | null {
+  return typeof value === "string" ? (byName.get(value.trim().toLowerCase()) ?? null) : null;
+}
+
+const lowlight = createLowlight();
+const loading = new Map<string, Promise<void>>();
+const highlightKey = new PluginKey<DecorationSet>("trameoCodeHighlight");
+
+/** Charge la grammaire si besoin ; recolore les blocs une fois arrivée. */
+function ensureLanguage(language: Language, view: EditorView): void {
+  if (!language.load || lowlight.registered(language.id) || loading.has(language.id)) return;
+  const promise = language
+    .load()
+    .then((module) => {
+      lowlight.register(language.id, module.default);
+      if (!view.isDestroyed) view.dispatch(view.state.tr.setMeta(highlightKey, "loaded"));
+    })
+    .catch((error) => {
+      console.warn(`coloration « ${language.id} » indisponible`, error);
+    });
+  loading.set(language.id, promise);
+}
+
+interface HastNode {
+  type: string;
+  value?: string;
+  properties?: { className?: string[] };
+  children?: HastNode[];
+}
+
+type Span = readonly [from: number, to: number, className: string];
+
+/** Plages colorées d'un texte, relatives au début du bloc. */
+function spansOf(
+  nodes: readonly HastNode[],
+  classes: string[] = [],
+  out: Span[] = [],
+  at = { pos: 0 },
+) {
+  for (const node of nodes) {
+    if (node.type === "text") {
+      const length = node.value?.length ?? 0;
+      if (classes.length > 0 && length > 0) out.push([at.pos, at.pos + length, classes.join(" ")]);
+      at.pos += length;
+    } else if (node.children) {
+      spansOf(node.children, [...classes, ...(node.properties?.className ?? [])], out, at);
+    }
+  }
+  return out;
+}
+
+/** Cache par nœud : un bloc inchangé (même objet ProseMirror) n'est pas recoloré. */
+const cache = new WeakMap<PMNode, { language: string; spans: readonly Span[] }>();
+
+function blockSpans(node: PMNode): readonly Span[] {
+  const language = languageOf(node.attrs.language);
+  if (!language?.load || !lowlight.registered(language.id)) return [];
+  const cached = cache.get(node);
+  if (cached?.language === language.id) return cached.spans;
+  let spans: readonly Span[] = [];
+  try {
+    spans = spansOf(lowlight.highlight(language.id, node.textContent).children as HastNode[]);
+  } catch {
+    spans = [];
+  }
+  cache.set(node, { language: language.id, spans });
+  return spans;
+}
+
+function decorate(doc: PMNode, type: string): DecorationSet {
+  const decorations: Decoration[] = [];
+  doc.descendants((node, pos) => {
+    if (node.type.name !== type) return true;
+    for (const [from, to, className] of blockSpans(node)) {
+      decorations.push(Decoration.inline(pos + 1 + from, pos + 1 + to, { class: className }));
+    }
+    return false;
+  });
+  return DecorationSet.create(doc, decorations);
+}
+
+function highlightPlugin(type: string): Plugin<DecorationSet> {
+  return new Plugin<DecorationSet>({
+    key: highlightKey,
+    state: {
+      init: (_, state) => decorate(state.doc, type),
+      apply: (tr, old) =>
+        tr.docChanged || tr.getMeta(highlightKey) ? decorate(tr.doc, type) : old,
+    },
+    props: {
+      decorations: (state) => highlightKey.getState(state),
+    },
+    view: (view) => {
+      const request = () =>
+        view.state.doc.descendants((node) => {
+          if (node.type.name !== type) return true;
+          const language = languageOf(node.attrs.language);
+          if (language) ensureLanguage(language, view);
+          return false;
+        });
+      request();
+      return {
+        update: (_, previous) => {
+          if (previous.doc !== view.state.doc) request();
+        },
+      };
+    },
+  });
+}
+
+function LanguagePicker({
+  value,
+  disabled,
+  onChange,
+}: {
+  value: unknown;
+  disabled: boolean;
+  onChange: (id: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [active, setActive] = useState(0);
+  const root = useRef<HTMLDivElement>(null);
+  const language = languageOf(value);
+  const label = language?.label ?? (typeof value === "string" && value ? value : "Texte brut");
+  const matches = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return LANGUAGES;
+    return LANGUAGES.filter(
+      (l) =>
+        l.label.toLowerCase().includes(q) ||
+        l.id.includes(q) ||
+        (l.aliases ?? []).some((a) => a.startsWith(q)),
+    );
+  }, [query]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (event: MouseEvent) => {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [open]);
+
+  const choose = (id: string) => {
+    onChange(id);
+    setOpen(false);
+    setQuery("");
+  };
+
+  if (disabled) return <span className="trameo-code-language">{label}</span>;
+  return (
+    <div className="trameo-code-picker" ref={root}>
+      <button
+        type="button"
+        className="trameo-code-tool trameo-code-language"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={`Langage : ${label}`}
+        onClick={() => {
+          setOpen((o) => !o);
+          setActive(0);
+        }}
+      >
+        {label}
+        <ChevronDown size={12} strokeWidth={2} />
+      </button>
+      {open && (
+        <div className="trameo-code-menu">
+          <input
+            // biome-ignore lint/a11y/noAutofocus: le menu s'ouvre pour qu'on y tape aussitôt.
+            autoFocus
+            className="trameo-code-search"
+            placeholder="Rechercher un langage"
+            aria-label="Rechercher un langage"
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setActive(0);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "ArrowDown") {
+                event.preventDefault();
+                setActive((i) => Math.min(i + 1, matches.length - 1));
+              } else if (event.key === "ArrowUp") {
+                event.preventDefault();
+                setActive((i) => Math.max(i - 1, 0));
+              } else if (event.key === "Enter") {
+                event.preventDefault();
+                const match = matches[active];
+                if (match) choose(match.id);
+              } else if (event.key === "Escape") {
+                event.preventDefault();
+                setOpen(false);
+              }
+            }}
+          />
+          <div className="trameo-code-options" role="listbox" aria-label="Langages">
+            {matches.map((l, i) => (
+              <div
+                key={l.id}
+                role="option"
+                tabIndex={-1}
+                aria-selected={l.id === language?.id}
+                data-active={i === active || undefined}
+                className="trameo-code-option"
+                onMouseDown={(event) => event.preventDefault()}
+                onMouseEnter={() => setActive(i)}
+                onClick={() => choose(l.id)}
+                onKeyDown={() => {}}
+              >
+                {l.label}
+              </div>
+            ))}
+            {matches.length === 0 && <div className="trameo-code-empty">Aucun langage</div>}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CodeBlockView({ node, updateAttributes, editor }: NodeViewProps) {
+  const [copied, setCopied] = useState(false);
+  const editable = editor.isEditable;
+  const lineNumbers = node.attrs.lineNumbers === true;
+  const title = typeof node.attrs.title === "string" ? node.attrs.title : null;
+  const lines = node.textContent.split("\n").length;
+  const language = languageOf(node.attrs.language);
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 2000);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+
+  return (
+    <NodeViewWrapper
+      className="trameo-code"
+      data-line-numbers={lineNumbers || undefined}
+      data-has-title={title !== null || undefined}
+    >
+      <div className="trameo-code-header" contentEditable={false}>
+        {editable ? (
+          <input
+            className="trameo-code-title"
+            value={title ?? ""}
+            placeholder="Titre (facultatif)"
+            aria-label="Titre du bloc de code"
+            onChange={(event) =>
+              updateAttributes({ title: event.target.value === "" ? null : event.target.value })
+            }
+          />
+        ) : (
+          <span className="trameo-code-title">{title}</span>
+        )}
+        <div className="trameo-code-tools">
+          <LanguagePicker
+            value={node.attrs.language}
+            disabled={!editable}
+            onChange={(id) => updateAttributes({ language: id === "plaintext" ? null : id })}
+          />
+          {editable && (
+            <button
+              type="button"
+              className="trameo-code-tool"
+              aria-pressed={lineNumbers}
+              aria-label="Numéros de ligne"
+              title="Numéros de ligne"
+              onClick={() => updateAttributes({ lineNumbers: !lineNumbers })}
+            >
+              <ListOrdered size={14} strokeWidth={2} />
+            </button>
+          )}
+          <button
+            type="button"
+            className="trameo-code-tool"
+            aria-label={copied ? "Code copié" : "Copier le code"}
+            title="Copier le code"
+            onClick={async () => setCopied(await copyText(node.textContent))}
+          >
+            {copied ? <Check size={14} strokeWidth={2} /> : <Copy size={14} strokeWidth={2} />}
+            <span aria-live="polite">{copied ? "Copié" : ""}</span>
+          </button>
+        </div>
+      </div>
+      <div className="trameo-code-body">
+        {lineNumbers && (
+          <div className="trameo-code-gutter" aria-hidden contentEditable={false}>
+            {Array.from({ length: lines }, (_, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: un numéro de ligne est sa position.
+              <span key={i}>{i + 1}</span>
+            ))}
+          </div>
+        )}
+        <pre spellCheck={false}>
+          <NodeViewContent<"code">
+            as="code"
+            className={`hljs${language?.load ? ` language-${language.id}` : ""}`}
+          />
+        </pre>
+      </div>
+    </NodeViewWrapper>
+  );
+}
+
+export const TrameoCodeBlock = CodeBlock.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      lineNumbers: {
+        default: false,
+        parseHTML: (element) => element.hasAttribute("data-line-numbers"),
+        renderHTML: (attributes) =>
+          attributes.lineNumbers === true ? { "data-line-numbers": "" } : {},
+      },
+      title: {
+        default: null,
+        parseHTML: (element) => element.getAttribute("data-title"),
+        renderHTML: (attributes) =>
+          typeof attributes.title === "string" ? { "data-title": attributes.title } : {},
+      },
+    };
+  },
+  addNodeView() {
+    return ReactNodeViewRenderer(CodeBlockView);
+  },
+  addProseMirrorPlugins() {
+    return [...(this.parent?.() ?? []), highlightPlugin(this.name)];
+  },
+});
+
+function attr<T>(
+  node: { attrs?: Readonly<Record<string, unknown>> },
+  name: string,
+  fallback: T,
+): T {
+  const value = node.attrs?.[name];
+  return value === undefined || value === null ? fallback : (value as T);
+}
+
+export const codeBlock: BlockDefinition = {
+  type: "codeBlock",
+  version: 2,
+  extensions: [TrameoCodeBlock],
+  toMarkdown: (node, ctx) => {
+    const code = ctx.text(node);
+    let fence = "```";
+    while (code.includes(fence)) fence += "`";
+    const language = String(attr(node, "language", ""));
+    const title = attr<unknown>(node, "title", null);
+    const info =
+      typeof title === "string" && title !== ""
+        ? `${language || "text"} title="${title.replace(/["\\]/g, "\\$&").replace(/\n/g, " ")}"`
+        : language;
+    return `${fence}${info}\n${code}\n${fence}`;
+  },
+  slash: [
+    {
+      id: "code",
+      title: "Code",
+      description: "Bloc de code coloré",
+      keywords: ["code", "programme", "pre", "snippet"],
+      icon: Code2,
+      group: "Autres blocs",
+      run: (editor, range) => editor.chain().focus().deleteRange(range).setCodeBlock().run(),
+    },
+  ],
+};

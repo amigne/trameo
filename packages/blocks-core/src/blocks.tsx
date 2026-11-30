@@ -1,16 +1,8 @@
 import Blockquote from "@tiptap/extension-blockquote";
-import CodeBlock from "@tiptap/extension-code-block";
 import HardBreak from "@tiptap/extension-hard-break";
 import Heading from "@tiptap/extension-heading";
 import HorizontalRule from "@tiptap/extension-horizontal-rule";
-import {
-  BulletList,
-  ListItem,
-  ListKeymap,
-  OrderedList,
-  TaskItem,
-  TaskList,
-} from "@tiptap/extension-list";
+import { BulletList, ListItem, ListKeymap, OrderedList, TaskList } from "@tiptap/extension-list";
 import Paragraph from "@tiptap/extension-paragraph";
 import {
   type BlockDefinition,
@@ -19,10 +11,12 @@ import {
   type MarkdownContext,
 } from "@trameo/editor";
 import {
-  Code2,
   Heading1,
   Heading2,
   Heading3,
+  Heading4,
+  Heading5,
+  Heading6,
   List,
   ListChecks,
   ListOrdered,
@@ -31,8 +25,15 @@ import {
   Quote,
 } from "lucide-react";
 import { Callout, calloutBlock } from "./callout.tsx";
+import { codeBlock } from "./code.tsx";
 import { ExitWrapperOnEnter } from "./exit.ts";
+import { footnote } from "./footnote.tsx";
+import { mathBlocks } from "./math.tsx";
 import { FileDropPaste, mediaBlocks } from "./media.tsx";
+import { pageLink } from "./pagelink.tsx";
+import { tableBlocks } from "./table.tsx";
+import { taskItem, taskItemMarkdown } from "./tasks.tsx";
+import { toggleBlocks } from "./toggle.tsx";
 
 const LISTS = "Listes";
 const TEXT = "Texte";
@@ -49,11 +50,6 @@ function intAttr(node: BlockNode, name: string, fallback: number): number {
     return fallback;
   const n = Number(value);
   return Number.isFinite(n) ? Math.trunc(n) : fallback;
-}
-
-function attr<T>(node: BlockNode, name: string, fallback: T): T {
-  const value = node.attrs?.[name];
-  return value === undefined || value === null ? fallback : (value as T);
 }
 
 export const paragraph: BlockDefinition = {
@@ -74,21 +70,35 @@ export const paragraph: BlockDefinition = {
   ],
 };
 
-const headingIcons = { 1: Heading1, 2: Heading2, 3: Heading3 } as const;
+const headingIcons = {
+  1: Heading1,
+  2: Heading2,
+  3: Heading3,
+  4: Heading4,
+  5: Heading5,
+  6: Heading6,
+} as const;
+const headingHints = [
+  "Grand titre de section",
+  "Titre de sous-section",
+  "Petit titre",
+  "Titre de niveau 4",
+  "Titre de niveau 5",
+  "Titre de niveau 6",
+];
 
 export const heading: BlockDefinition = {
   type: "heading",
   version: 1,
-  extensions: [Heading.configure({ levels: [1, 2, 3] })],
+  extensions: [Heading.configure({ levels: [1, 2, 3, 4, 5, 6] })],
   toMarkdown: (node, ctx) => {
     const level = Math.min(Math.max(intAttr(node, "level", 1), 1), 6);
     return `${"#".repeat(level)} ${ctx.inline(node)}`.trimEnd();
   },
-  slash: ([1, 2, 3] as const).map((level) => ({
+  slash: ([1, 2, 3, 4, 5, 6] as const).map((level) => ({
     id: `heading-${level}`,
     title: `Titre ${level}`,
-    description:
-      ["Grand titre de section", "Titre de sous-section", "Petit titre"][level - 1] ?? "",
+    description: headingHints[level - 1] ?? "",
     keywords: [`h${level}`, "titre", "heading", "#".repeat(level)],
     icon: headingIcons[level],
     group: TEXT,
@@ -151,12 +161,7 @@ export const taskList: BlockDefinition = {
   version: 1,
   extensions: [TaskList],
   toMarkdown: (node, ctx) =>
-    (node.content ?? [])
-      .map((item) => {
-        const box = attr<unknown>(item, "checked", false) === true ? "[x]" : "[ ]";
-        return ctx.indent(itemBody(item, ctx), "  ", `- ${box} `);
-      })
-      .join("\n"),
+    (node.content ?? []).map((item) => taskItemMarkdown(item, ctx)).join("\n"),
   slash: [
     {
       id: "task-list",
@@ -168,13 +173,6 @@ export const taskList: BlockDefinition = {
       run: (editor, range) => editor.chain().focus().deleteRange(range).toggleTaskList().run(),
     },
   ],
-};
-
-export const taskItem: BlockDefinition = {
-  type: "taskItem",
-  version: 1,
-  extensions: [TaskItem.configure({ nested: true })],
-  toMarkdown: (node, ctx) => itemBody(node, ctx),
 };
 
 export const blockquote: BlockDefinition = {
@@ -190,30 +188,6 @@ export const blockquote: BlockDefinition = {
       icon: Quote,
       group: TEXT,
       run: (editor, range) => editor.chain().focus().deleteRange(range).toggleBlockquote().run(),
-    },
-  ],
-};
-
-export const codeBlock: BlockDefinition = {
-  type: "codeBlock",
-  version: 1,
-  extensions: [CodeBlock],
-  toMarkdown: (node, ctx) => {
-    const code = ctx.text(node);
-    let fence = "```";
-    while (code.includes(fence)) fence += "`";
-    const language = attr(node, "language", "");
-    return `${fence}${language}\n${code}\n${fence}`;
-  },
-  slash: [
-    {
-      id: "code",
-      title: "Code",
-      description: "Bloc de code",
-      keywords: ["code", "programme", "pre"],
-      icon: Code2,
-      group: OTHER,
-      run: (editor, range) => editor.chain().focus().deleteRange(range).setCodeBlock().run(),
     },
   ],
 };
@@ -259,6 +233,11 @@ export const coreBlocks: readonly BlockDefinition[] = [
   horizontalRule,
   hardBreak,
   callout,
+  ...toggleBlocks,
+  ...tableBlocks,
+  ...mathBlocks,
+  footnote,
+  pageLink,
   ...mediaBlocks,
 ];
 

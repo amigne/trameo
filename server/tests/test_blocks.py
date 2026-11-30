@@ -103,6 +103,27 @@ def test_contenu_ecrit_par_y_prosemirror() -> None:
     assert registry.to_markdown(fragment_to_json(fragment)) == "a **b**\n"
 
 
+def test_notes_et_titres_de_pages_propres_a_chaque_export() -> None:
+    page = "0b6c1f0e-3c4d-4e5f-8a9b-0c1d2e3f4a5b"
+    doc = {
+        "type": "doc",
+        "content": [
+            {
+                "type": "paragraph",
+                "content": [
+                    {"type": "pageLink", "attrs": {"pageId": page, "title": "Ancien"}},
+                    {"type": "footnote", "attrs": {"note": "n"}},
+                ],
+            }
+        ],
+    }
+    titles = {page: "Nouveau"}
+    first = registry.to_markdown(doc, titles.get)
+    assert first == f"[Nouveau](/p/{page})[^1]\n\n[^1]: n\n"
+    # Les notes repartent de 1, et le titre enregistré revient sans résolveur.
+    assert registry.to_markdown(doc) == f"[Ancien](/p/{page})[^1]\n\n[^1]: n\n"
+
+
 # --- Avec la base -----------------------------------------------------------
 
 
@@ -147,3 +168,33 @@ async def _sleep() -> None:
     import asyncio
 
     await asyncio.sleep(0.05)
+
+
+@pytest.mark.db
+async def test_export_suit_le_titre_actuel_des_pages_liees(
+    server_url: str, client: httpx.AsyncClient, alice: Account
+) -> None:
+    h = alice.headers
+    source, target = str(uuid.uuid4()), str(uuid.uuid4())
+    link = {"pageId": target, "title": "Ancien titre", "anchor": "suite"}
+    content = {
+        "type": "doc",
+        "content": [{"type": "paragraph", "content": [{"type": "pageLink", "attrs": link}]}],
+    }
+    async with YClient(server_url, alice.root_doc_id, headers=h) as root:
+        pages = root.doc.get("pages", type=Map)
+        for page_id, title in ((source, "Source"), (target, "Nouveau titre")):
+            pages[page_id] = Map(
+                {"parent": None, "order": "z1", "title": Text(title), "trashedAt": None}
+            )
+        async with YClient(server_url, source, headers=h) as page:
+            write_fragment(page.doc.get("content", type=XmlFragment), content)
+            expected = f"# Source\n\n[Nouveau titre](/p/{target}#suite)\n"
+            for _ in range(100):
+                response = await client.get(f"/api/v1/pages/{source}/markdown", headers=h)
+                if response.status_code == 200 and response.text == expected:
+                    break
+                await _sleep()
+            assert response.text == expected
+        del pages[source]
+        del pages[target]

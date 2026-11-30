@@ -6,7 +6,7 @@ là-bas, et les cas de `fixtures/blocks` le vérifient des deux côtés.
 
 import json
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
 from trameo.blocks.content import Node
@@ -66,10 +66,31 @@ class MarkdownSerializer:
         self._marks = marks
         # Ordre d'ouverture des marques : celui de leur déclaration dans les modules.
         self._rank = {name: i for i, name in enumerate(marks)}
+        self._footnotes: list[str] = []
+        self._page_title: Callable[[str], str | None] | None = None
 
-    def document(self, doc: Node) -> str:
-        body = self.blocks(doc.get("content"))
-        return "" if body == "" else body + "\n"
+    def document(self, doc: Node, page_title: Callable[[str], str | None] | None = None) -> str:
+        """Document complet, suivi des définitions des notes de bas de page."""
+        self._footnotes = []
+        self._page_title = page_title
+        try:
+            body = self.blocks(doc.get("content"))
+            notes = "\n".join(
+                indent_lines(escape_markdown(note), "    ", f"[^{i}]: ")
+                for i, note in enumerate(self._footnotes, start=1)
+            )
+            parts = [part for part in (body, notes) if part != ""]
+            return "" if not parts else "\n\n".join(parts) + "\n"
+        finally:
+            self._footnotes = []
+            self._page_title = None
+
+    def footnote(self, text: str) -> str:
+        self._footnotes.append(text)
+        return f"[^{len(self._footnotes)}]"
+
+    def page_title(self, page_id: str) -> str | None:
+        return None if self._page_title is None else self._page_title(page_id)
 
     def document_text(self, doc: Node) -> str:
         return self.text(doc).strip()

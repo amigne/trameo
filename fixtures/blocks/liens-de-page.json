@@ -1,0 +1,53 @@
+{
+  "description": "Liens vers des pages, avec ancre et libellé",
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "paragraph",
+        "content": [
+          {
+            "type": "text",
+            "text": "Voir "
+          },
+          {
+            "type": "pageLink",
+            "attrs": {
+              "pageId": "0b6c1f0e-3c4d-4e5f-8a9b-0c1d2e3f4a5b",
+              "title": "Guide [v2]"
+            }
+          },
+          {
+            "type": "text",
+            "text": ", "
+          },
+          {
+            "type": "pageLink",
+            "attrs": {
+              "pageId": "0b6c1f0e-3c4d-4e5f-8a9b-0c1d2e3f4a5b",
+              "title": "Guide",
+              "anchor": "étape (1) finale",
+              "label": "l'étape 1"
+            }
+          },
+          {
+            "type": "text",
+            "text": " et "
+          },
+          {
+            "type": "pageLink",
+            "attrs": {
+              "title": "Sans identifiant"
+            }
+          },
+          {
+            "type": "text",
+            "text": "."
+          }
+        ]
+      }
+    ]
+  },
+  "markdown": "Voir [Guide \\[v2\\]](/p/0b6c1f0e-3c4d-4e5f-8a9b-0c1d2e3f4a5b), [l'étape 1](/p/0b6c1f0e-3c4d-4e5f-8a9b-0c1d2e3f4a5b#étape%20%281%29%20finale) et Sans identifiant.\n",
+  "text": "Voir Guide [v2], l'étape 1 et Sans identifiant."
+}

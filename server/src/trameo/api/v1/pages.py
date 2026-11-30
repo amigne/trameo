@@ -67,7 +67,11 @@ async def _page_markdown(
         raise HTTPException(status_code=404, detail="cet élément n'est pas une page")
     loaded = await services.store.load(str(page_id))
     content = fragment_to_json(loaded.doc.get(CONTENT, type=XmlFragment))
-    body = services.blocks.to_markdown(content)
+    # Titres actuels des pages du même espace, pour les liens entre pages. Ceux d'un autre
+    # espace ne sont pas révélés : le lien garde le titre enregistré à son insertion.
+    pages = await services.documents.list_pages(page.workspace_id)
+    titles = {str(other.id): _title(other) for other in pages}
+    body = services.blocks.to_markdown(content, titles.get)
     heading = f"# {escape_markdown(_title(page))}\n"
     if body:
         heading += "\n"

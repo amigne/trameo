@@ -39,6 +39,19 @@ export interface MarkdownContext {
   indent(text: string, prefix: string, first?: string): string;
   /** Échappe les caractères qui ont un sens en Markdown. */
   escape(text: string): string;
+  /**
+   * Note de bas de page : renvoie l'appel (`[^1]`) et ajoute la définition en fin de document.
+   * Les notes sont numérotées dans l'ordre où la conversion les rencontre.
+   */
+  footnote(text: string): string;
+  /** Titre actuel d'une page de l'espace, s'il est connu (null sinon). */
+  pageTitle(id: string): string | null;
+}
+
+/** Ce que la conversion d'une page peut savoir de son espace. */
+export interface MarkdownOptions {
+  /** Titre actuel d'une page ; sans lui, les liens gardent le titre enregistré. */
+  pageTitle?(id: string): string | null | undefined;
 }
 
 export type IconComponent = ComponentType<{ size?: number; strokeWidth?: number }>;
@@ -67,7 +80,23 @@ export interface ToolbarItem {
   /** Raccourci affiché dans l'infobulle, par exemple « Mod+B ». */
   readonly shortcut?: string;
   isActive(editor: Editor): boolean;
+  /** Action du bouton. Ignorée si `panel` est fourni. */
   run(editor: Editor): void;
+  /** Panneau ouvert par le bouton, à la place de la rangée (choix d'une couleur…). */
+  readonly panel?: ComponentType<ToolbarPanelProps>;
+}
+
+export interface ToolbarPanelProps {
+  editor: Editor;
+  /** Referme le panneau et revient à la rangée de boutons. */
+  close(): void;
+}
+
+/** Barre d'outils affichée tant que le curseur est dans un bloc de ce type (tableau…). */
+export interface ContextToolbar {
+  /** Nom accessible de la barre, par exemple « Tableau ». */
+  readonly label: string;
+  readonly items: readonly ToolbarItem[];
 }
 
 export interface BlockDefinition {
@@ -82,6 +111,8 @@ export interface BlockDefinition {
   toMarkdown?(node: BlockNode, ctx: MarkdownContext): string;
   /** Texte brut pour la recherche. Sans elle, le texte des descendants. */
   plainText?(node: BlockNode, ctx: MarkdownContext): string;
+  /** Barre d'outils quand le curseur est dans ce bloc. */
+  readonly contextToolbar?: ContextToolbar;
 }
 
 export interface MarkDefinition {

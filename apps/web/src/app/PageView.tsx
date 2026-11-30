@@ -11,6 +11,7 @@ import { useFileHost } from "./files.ts";
 import { CenteredMessage, Header } from "./Header.tsx";
 import { navigate } from "./navigation.ts";
 import { createAndOpen, createFolderAndOpen } from "./PageTree.tsx";
+import { useAnchorScroll, usePageHost } from "./pagelinks.ts";
 import { useDocument } from "./sync.ts";
 import { TitleInput } from "./TitleInput.tsx";
 import { TrashBanner } from "./TrashBanner.tsx";
@@ -55,14 +56,18 @@ function PageContent({
     canWrite && !(record && tree.isInTrash(pageId)),
     instance.data?.max_upload_bytes ?? null,
   );
+  const pages = usePageHost();
   const editorRef = useRef<Editor | null>(null);
+  const [editor, setEditor] = useState<Editor | null>(null);
+  useAnchorScroll(editor);
   // Entrée dans le titre avant que l'éditeur soit prêt : le focus lui sera donné à son arrivée.
   const pendingFocus = useRef(false);
-  const onEditor = useCallback((editor: Editor | null) => {
-    editorRef.current = editor;
-    if (editor && pendingFocus.current) {
+  const onEditor = useCallback((next: Editor | null) => {
+    editorRef.current = next;
+    setEditor(next);
+    if (next && pendingFocus.current) {
       pendingFocus.current = false;
-      focusEditorStart(editor);
+      focusEditorStart(next);
     }
   }, []);
   const enterContent = useCallback(() => {
@@ -203,6 +208,7 @@ function PageContent({
               autofocus={!focusTitle && !inTrash && canWrite}
               onEditor={onEditor}
               files={files}
+              pages={pages}
             />
           ) : (
             <p className="text-fg-faint">Chargement…</p>

@@ -2,7 +2,9 @@ import type { AnyExtension } from "@tiptap/core";
 import Collaboration from "@tiptap/extension-collaboration";
 import { Dropcursor, Gapcursor, Placeholder, TrailingNode } from "@tiptap/extensions";
 import type * as Y from "yjs";
+import { AnchorFlash } from "./anchors.ts";
 import { type FileHost, FileSupport } from "./files.ts";
+import { type PageHost, PageSupport } from "./pages.ts";
 import { preservingExtensions, type UnknownContent } from "./preserve.ts";
 import type { BlockRegistry } from "./registry.ts";
 
@@ -16,6 +18,8 @@ export interface EditorSetup {
   placeholder?: string;
   /** Fichiers joints : envoi et adresses (ADR 0008). Sans hôte, les blocs médias s'affichent vides. */
   files?: FileHost | null;
+  /** Liens entre pages : recherche, titres, ouverture (ADR 0009). */
+  pages?: PageHost | null;
   extra?: readonly AnyExtension[];
 }
 
@@ -26,6 +30,7 @@ export function editorExtensions({
   unknown,
   placeholder,
   files = null,
+  pages = null,
   extra = [],
 }: EditorSetup): AnyExtension[] {
   return [
@@ -37,15 +42,19 @@ export function editorExtensions({
     Gapcursor,
     TrailingNode,
     FileSupport.configure({ host: files }),
+    PageSupport.configure({ host: pages }),
+    AnchorFlash,
     Placeholder.configure({
       placeholder: ({ node, pos }) =>
         node.type.name === "heading"
           ? "Titre"
-          : isCaption(node.type.spec)
-            ? "Ajouter une légende"
-            : pos === 0 && placeholder
-              ? placeholder
-              : "Tapez « / » pour insérer un bloc",
+          : node.type.name === "detailsSummary"
+            ? "Titre du bloc repliable"
+            : isCaption(node.type.spec)
+              ? "Ajouter une légende"
+              : pos === 0 && placeholder
+                ? placeholder
+                : "Tapez « / » pour insérer un bloc",
       showOnlyCurrent: true,
       includeChildren: false,
     }),

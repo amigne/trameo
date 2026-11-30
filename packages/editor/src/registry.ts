@@ -8,7 +8,9 @@ import Text from "@tiptap/extension-text";
 import type {
   BlockDefinition,
   BlockNode,
+  ContextToolbar,
   MarkDefinition,
+  MarkdownOptions,
   SlashItem,
   ToolbarItem,
   TrameoModule,
@@ -25,6 +27,8 @@ export class BlockRegistry {
   readonly marks: ReadonlyMap<string, MarkDefinition>;
   readonly slashItems: readonly SlashItem[];
   readonly toolbarItems: readonly ToolbarItem[];
+  /** Barres d'outils contextuelles, par type de bloc. */
+  readonly contextToolbars: ReadonlyMap<string, ContextToolbar>;
   /** Extensions TipTap de tous les modules, racine et texte compris. */
   readonly extensions: readonly AnyExtension[];
   readonly known: KnownSchema;
@@ -61,6 +65,11 @@ export class BlockRegistry {
     this.marks = marks;
     this.slashItems = [...blocks.values()].flatMap((b) => b.slash ?? []);
     this.toolbarItems = [...marks.values()].flatMap((m) => (m.toolbar ? [m.toolbar] : []));
+    this.contextToolbars = new Map(
+      [...blocks.values()].flatMap((b) =>
+        b.contextToolbar ? [[b.type, b.contextToolbar] as const] : [],
+      ),
+    );
     this.extensions = [
       Document,
       Text,
@@ -73,8 +82,8 @@ export class BlockRegistry {
   }
 
   /** Page entière en Markdown (même résultat que l'export du serveur). */
-  toMarkdown(doc: BlockNode): string {
-    return this.#markdown.document(doc);
+  toMarkdown(doc: BlockNode, options?: MarkdownOptions): string {
+    return this.#markdown.document(doc, options);
   }
 
   /** Texte brut de la page, pour la recherche. */

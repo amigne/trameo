@@ -1,0 +1,64 @@
+{
+  "description": "Notes de bas de page",
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "paragraph",
+        "content": [
+          {
+            "type": "text",
+            "text": "Premier"
+          },
+          {
+            "type": "footnote",
+            "attrs": {
+              "note": "Une *note*"
+            }
+          },
+          {
+            "type": "text",
+            "text": " et second"
+          },
+          {
+            "type": "footnote",
+            "attrs": {
+              "note": "Sur deux\nlignes"
+            }
+          },
+          {
+            "type": "text",
+            "text": "."
+          }
+        ]
+      },
+      {
+        "type": "bulletList",
+        "content": [
+          {
+            "type": "listItem",
+            "content": [
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Dans une liste"
+                  },
+                  {
+                    "type": "footnote",
+                    "attrs": {
+                      "note": ""
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "markdown": "Premier[^1] et second[^2].\n\n- Dans une liste[^3]\n\n[^1]: Une \\*note\\*\n[^2]: Sur deux\n    lignes\n[^3]:\n",
+  "text": "Premier Une *note* et second Sur deux\nlignes.\nDans une liste"
+}

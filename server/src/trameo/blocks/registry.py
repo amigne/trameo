@@ -32,6 +32,8 @@ class MarkdownContext(Protocol):
     def text(self, node: Node) -> str: ...
     def indent(self, text: str, prefix: str, first: str | None = None) -> str: ...
     def escape(self, text: str) -> str: ...
+    def footnote(self, text: str) -> str: ...
+    def page_title(self, page_id: str) -> str | None: ...
 
 
 type Converter = Callable[[Node, MarkdownContext], str]
@@ -95,9 +97,12 @@ class BlockRegistry:
         self.marks: Mapping[str, MarkConverter] = marks
         self._serializer = MarkdownSerializer(blocks, marks)
 
-    def to_markdown(self, doc: Node) -> str:
-        """Page entière en Markdown (même résultat que `registry.toMarkdown` côté client)."""
-        return self._serializer.document(doc)
+    def to_markdown(self, doc: Node, page_title: Callable[[str], str | None] | None = None) -> str:
+        """Page entière en Markdown (même résultat que `registry.toMarkdown` côté client).
+
+        `page_title` donne le titre actuel d'une page, pour les liens entre pages.
+        """
+        return self._serializer.document(doc, page_title)
 
     def plain_text(self, doc: Node) -> str:
         return self._serializer.document_text(doc)

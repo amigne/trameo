@@ -1,5 +1,6 @@
 """Blocs de base : miroir de `packages/blocks-core`."""
 
+import re
 from typing import Any
 
 from trameo.blocks.content import Node
@@ -13,7 +14,18 @@ from trameo.blocks.registry import (
     MarkdownContext,
 )
 
-CALLOUT_ALERTS = {"info": "NOTE", "tip": "TIP", "warning": "WARNING", "danger": "CAUTION"}
+CALLOUT_ALERTS = {
+    "info": "NOTE",
+    "tip": "TIP",
+    "important": "IMPORTANT",
+    "warning": "WARNING",
+    "danger": "CAUTION",
+    "success": "SUCCESS",
+    "question": "QUESTION",
+    "bug": "BUG",
+    "example": "EXAMPLE",
+    "quote": "QUOTE",
+}
 
 
 def _attr(node: Node, name: str, fallback: Any) -> Any:
@@ -62,12 +74,48 @@ def _ordered_list(node: Node, ctx: MarkdownContext) -> str:
     return "\n".join(lines)
 
 
+_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def _task_marker(item: Node) -> str:
+    """Caractère de la case : `x`, `/` (en cours), `-` (annulée), ou un statut d'origine."""
+    if _attr(item, "checked", False) is True:
+        return "x"
+    status = _attr(item, "status", None)
+    if not isinstance(status, str) or status == "" or len(status) > 16:
+        return " "
+    if status == "doing":
+        return "/"
+    if status == "cancelled":
+        return "-"
+    if len(status) == 1 and status not in "xX":
+        return status
+    return " "
+
+
+def _task_suffix(item: Node) -> str:
+    """Personne et échéance, à la fin de la première ligne (format d'Obsidian Tasks)."""
+    parts = []
+    assignee = _attr(item, "assignee", None)
+    if isinstance(assignee, str) and assignee.strip():
+        parts.append("@" + re.sub(r"\s+", " ", assignee.strip()))
+    due = _attr(item, "due", None)
+    if isinstance(due, str) and _DATE.match(due):
+        parts.append(f"📅 {due}")
+    return " ".join(parts)
+
+
+def _task_item(item: Node, ctx: MarkdownContext) -> str:
+    body = _item_body(item, ctx)
+    suffix = _task_suffix(item)
+    if suffix:
+        first, sep, rest = body.partition("\n")
+        body = f"{first} {suffix}".lstrip() + sep + rest
+    return ctx.indent(body, "  ", f"- [{_task_marker(item)}] ")
+
+
 def _task_list(node: Node, ctx: MarkdownContext) -> str:
-    lines = []
-    for item in _items(node):
-        box = "[x]" if _attr(item, "checked", False) is True else "[ ]"
-        lines.append(ctx.indent(_item_body(item, ctx), "  ", f"- {box} "))
-    return "\n".join(lines)
+    return "\n".join(_task_item(item, ctx) for item in _items(node))
 
 
 def _blockquote(node: Node, ctx: MarkdownContext) -> str:
@@ -79,15 +127,136 @@ def _code_block(node: Node, ctx: MarkdownContext) -> str:
     fence = "```"
     while fence in code:
         fence += "`"
-    language = _attr(node, "language", "")
-    return f"{fence}{language}\n{code}\n{fence}"
+    language = str(_attr(node, "language", ""))
+    title = _attr(node, "title", None)
+    info = language
+    if isinstance(title, str) and title != "":
+        quoted = re.sub(r'["\\]', lambda m: "\\" + m.group(0), title).replace("\n", " ")
+        info = f'{language or "text"} title="{quoted}"'
+    return f"{fence}{info}\n{code}\n{fence}"
+
+
+def _text_attr(node: Node, name: str) -> str | None:
+    value = _attr(node, name, None)
+    return value if isinstance(value, str) and value != "" else None
 
 
 def _callout(node: Node, ctx: MarkdownContext) -> str:
     tone = _attr(node, "tone", "info")
     alert = CALLOUT_ALERTS.get(tone if isinstance(tone, str) else "info", "NOTE")
+    fold_value = _attr(node, "fold", "")
+    fold = {"closed": "-", "open": "+"}.get(fold_value, "") if isinstance(fold_value, str) else ""
+    title = _text_attr(node, "title")
+    head = f"> [!{alert}]{fold}" + (f" {ctx.escape(title.replace(chr(10), ' '))}" if title else "")
     body = ctx.blocks(node.get("content"))
-    return f"> [!{alert}]" if body == "" else f"> [!{alert}]\n{ctx.indent(body, '> ')}"
+    return head if body == "" else f"{head}\n{ctx.indent(body, '> ')}"
+
+
+def _callout_text(node: Node, ctx: MarkdownContext) -> str:
+    title = _text_attr(node, "title")
+    body = "\n".join(ctx.text(child) for child in node.get("content") or [])
+    return f"{title}\n{body}" if title else body
+
+
+def _span(cell: Node) -> int:
+    value = _attr(cell, "colspan", 1)
+    if isinstance(value, bool) or not isinstance(value, int | float) or value != int(value):
+        return 1
+    return min(int(value), 1000) if value > 1 else 1
+
+
+def _cell(cell: Node, ctx: MarkdownContext) -> str:
+    text = ctx.blocks(cell.get("content"), "\n").replace("|", "\\|")
+    return text.replace("\\\n", "<br>").replace("\n", "<br>")
+
+
+def _row_cells(row: Node, ctx: MarkdownContext, width: int) -> list[str]:
+    cells: list[str] = []
+    for cell in row.get("content") or []:
+        cells.append(_cell(cell, ctx))
+        cells.extend("" for _ in range(1, _span(cell)))
+    cells.extend("" for _ in range(len(cells), width))
+    return cells
+
+
+def _line(cells: list[str]) -> str:
+    return "| " + " | ".join(cells) + " |"
+
+
+def _table(node: Node, ctx: MarkdownContext) -> str:
+    """Tableau au format de GitHub ; sans ligne d'en-tête, une ligne vide la remplace."""
+    rows = [row for row in node.get("content") or [] if row.get("type") == "tableRow"]
+    if not rows:
+        return ""
+    width = max(1, *(sum(_span(c) for c in row.get("content") or []) for row in rows))
+    first = rows[0].get("content") or []
+    has_header = bool(first) and all(c.get("type") == "tableHeader" for c in first)
+    body = rows[1:] if has_header else rows
+    head = _row_cells(rows[0], ctx, width) if has_header else [""] * width
+    lines = [_line(head), _line(["---"] * width)]
+    lines.extend(_line(_row_cells(row, ctx, width)) for row in body)
+    return "\n".join(lines)
+
+
+def _child(node: Node, type_: str) -> Node | None:
+    return next((c for c in node.get("content") or [] if c.get("type") == type_), None)
+
+
+def _details(node: Node, ctx: MarkdownContext) -> str:
+    summary = _child(node, "detailsSummary")
+    content = _child(node, "detailsContent")
+    body = ctx.blocks(content.get("content")) if content is not None else ""
+    head = f"<details>\n<summary>{ctx.inline(summary) if summary is not None else ''}</summary>"
+    return f"{head}\n\n</details>" if body == "" else f"{head}\n\n{body}\n\n</details>"
+
+
+def _latex(node: Node) -> str:
+    value = _attr(node, "latex", "")
+    return value if isinstance(value, str) else ""
+
+
+def _footnote_text(node: Node, _ctx: MarkdownContext) -> str:
+    note = _attr(node, "note", "")
+    return f" {note}" if isinstance(note, str) and note != "" else ""
+
+
+def _footnote(node: Node, ctx: MarkdownContext) -> str:
+    note = _attr(node, "note", "")
+    return ctx.footnote(note if isinstance(note, str) else "")
+
+
+_HREF_UNSAFE = re.compile(r"[\s()<>]")
+
+
+def _encode(match: re.Match[str]) -> str:
+    char = match.group(0)
+    return "%20" if char == " " else f"%{ord(char):02X}"
+
+
+def _href_part(text: str) -> str:
+    return _HREF_UNSAFE.sub(_encode, text)
+
+
+def page_href(page_id: str, anchor: str | None) -> str:
+    """Adresse d'une page dans l'application, comme `pageHref` côté client."""
+    return f"/p/{_href_part(page_id)}" + (f"#{_href_part(anchor)}" if anchor else "")
+
+
+def _page_link(node: Node, ctx: MarkdownContext) -> str:
+    page_id = _text_attr(node, "pageId")
+    label = (
+        _text_attr(node, "label")
+        or (ctx.page_title(page_id) if page_id else None)
+        or _text_attr(node, "title")
+        or "Page"
+    )
+    if not page_id:
+        return ctx.escape(label)
+    return f"[{ctx.escape(label)}]({page_href(page_id, _text_attr(node, 'anchor'))})"
+
+
+def _page_link_text(node: Node, _ctx: MarkdownContext) -> str:
+    return _text_attr(node, "label") or _text_attr(node, "title") or ""
 
 
 def _file_link(node: Node, ctx: MarkdownContext, *, image: bool = False) -> str:
@@ -126,6 +295,10 @@ def _delimiter(type_: str, token: str, *, raw: bool = False) -> MarkConverter:
     return MarkConverter(type_, open=lambda _: token, close=lambda _: token, raw=raw)
 
 
+def _tag(type_: str, name: str) -> MarkConverter:
+    return MarkConverter(type_, open=lambda _: f"<{name}>", close=lambda _: f"</{name}>")
+
+
 def _link_close(attrs: Attrs) -> str:
     href = attrs.get("href")
     return f"]({'' if href is None else href})"
@@ -146,7 +319,22 @@ core_module = BlockModule(
         BlockConverter("codeBlock", _code_block),
         BlockConverter("horizontalRule", lambda _n, _c: "---", lambda _n, _c: ""),
         BlockConverter("hardBreak", lambda _n, _c: "\\\n", lambda _n, _c: "\n"),
-        BlockConverter("callout", _callout),
+        BlockConverter("callout", _callout, _callout_text),
+        BlockConverter("table", _table),
+        BlockConverter("tableRow"),
+        BlockConverter("tableHeader"),
+        BlockConverter("tableCell"),
+        BlockConverter("details", _details),
+        BlockConverter("detailsSummary", lambda node, ctx: ctx.inline(node)),
+        BlockConverter("detailsContent", lambda node, ctx: ctx.blocks(node.get("content"))),
+        BlockConverter(
+            "mathBlock", lambda node, _: f"$$\n{_latex(node)}\n$$", lambda node, _: _latex(node)
+        ),
+        BlockConverter(
+            "mathInline", lambda node, _: f"${_latex(node)}$", lambda node, _: _latex(node)
+        ),
+        BlockConverter("footnote", _footnote, _footnote_text),
+        BlockConverter("pageLink", _page_link, _page_link_text),
         _media("image", image=True),
         _media("video"),
         _media("audio"),
@@ -160,6 +348,9 @@ core_module = BlockModule(
         _delimiter("italic", "*"),
         MarkConverter("underline", open=lambda _: "<u>", close=lambda _: "</u>"),
         _delimiter("strike", "~~"),
+        _tag("highlight", "mark"),
+        _tag("superscript", "sup"),
+        _tag("subscript", "sub"),
         _delimiter("code", "`", raw=True),
     ),
 )

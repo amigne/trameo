@@ -40,7 +40,7 @@ function currentRoute(): Route {
 }
 
 export function navigate(path: string, { replace = false } = {}): void {
-  if (path === location.pathname) return;
+  if (path === location.pathname + location.hash) return;
   if (replace) history.replaceState(null, "", path);
   else history.pushState(null, "", path);
   for (const listener of listeners) listener();
@@ -50,8 +50,33 @@ export function tagPath(id: string): string {
   return `/tag/${id}`;
 }
 
-export function navigateToPage(id: string, options?: { replace?: boolean }): void {
-  navigate(pagePath(id), options);
+export function navigateToPage(
+  id: string,
+  options?: { replace?: boolean; anchor?: string | null },
+): void {
+  const anchor = options?.anchor ? `#${encodeURIComponent(options.anchor)}` : "";
+  navigate(pagePath(id) + anchor, options);
+}
+
+window.addEventListener("hashchange", () => {
+  for (const listener of listeners) listener();
+});
+
+/** Ancre de l'adresse (sans « # », décodée), ou null. */
+export function useHash(): string | null {
+  const raw = useSyncExternalStore(
+    (onChange) => {
+      listeners.add(onChange);
+      return () => listeners.delete(onChange);
+    },
+    () => location.hash,
+  );
+  if (raw.length <= 1) return null;
+  try {
+    return decodeURIComponent(raw.slice(1));
+  } catch {
+    return raw.slice(1);
+  }
 }
 
 export function useRoute(): Route {
