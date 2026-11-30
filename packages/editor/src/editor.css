@@ -760,3 +760,46 @@
 .trameo-callout-tone[data-tone="info"] {
   --callout-color: var(--tr-accent);
 }
+
+/* --- Impression (export PDF par le navigateur) ----------------------------- */
+
+@media print {
+  .trameo-prose {
+    min-height: 0;
+  }
+
+  .trameo-handle,
+  .trameo-bubble,
+  .trameo-slash,
+  .trameo-editor-warning,
+  .trameo-callout-fold,
+  .trameo-callout-menu,
+  .trameo-task-more {
+    /* biome-ignore lint/complexity/noImportantStyles: la poignée et les menus sont placés par un style en ligne. */
+    display: none !important;
+  }
+
+  .trameo-prose .is-empty.is-editor-empty:first-child::before,
+  .trameo-prose .is-empty:not(.is-editor-empty)::before {
+    content: none;
+  }
+
+  .trameo-callout[data-collapsed] .trameo-callout-body {
+    display: block;
+  }
+
+  .trameo-callout,
+  .trameo-prose blockquote,
+  .trameo-prose li {
+    break-inside: avoid;
+  }
+
+  .trameo-prose h1,
+  .trameo-prose h2,
+  .trameo-prose h3,
+  .trameo-prose h4,
+  .trameo-prose h5,
+  .trameo-prose h6 {
+    break-after: avoid;
+  }
+}

@@ -72,7 +72,7 @@ export function Sidebar({
   return (
     <nav
       aria-label="Navigation principale"
-      className="flex h-full w-64 shrink-0 flex-col border-r border-border bg-bg-subtle"
+      className="flex h-full w-64 shrink-0 flex-col border-r border-border bg-bg-subtle print:hidden"
     >
       <div className="flex items-center gap-1 px-2 pt-2">
         <WorkspaceSwitcher />

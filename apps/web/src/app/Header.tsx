@@ -31,7 +31,7 @@ export function Header({
 }) {
   const { info } = useWorkspace();
   return (
-    <header className="flex h-11 shrink-0 items-center gap-2 px-3">
+    <header className="flex h-11 shrink-0 items-center gap-2 px-3 print:hidden">
       {onExpand && (
         <Button
           variant="ghost"

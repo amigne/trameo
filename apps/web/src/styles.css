@@ -3,4 +3,5 @@
 @import "@trameo/editor/styles.css";
 @import "@trameo/blocks-core/styles.css";
 @import "trameo-block-progress/styles.css";
+@import "./print.css";
 @source "./";

@@ -1,0 +1,86 @@
+/*
+ * Version imprimable d'une page (« Exporter en PDF ») : thème clair, interface masquée,
+ * contenu sur toute la largeur du papier. Les blocs ont leurs propres règles @media print.
+ */
+
+@media print {
+  @page {
+    margin: 18mm 16mm;
+  }
+
+  /* Thème clair à l'impression, quel que soit le thème choisi à l'écran. */
+  :root:not([data-print]),
+  :root[data-theme="dark"] {
+    --tr-bg: #ffffff;
+    --tr-bg-subtle: #f7f7f5;
+    --tr-bg-hover: #efefed;
+    --tr-bg-active: #e7e7e4;
+    --tr-border: #e6e6e3;
+    --tr-border-strong: #d4d4d0;
+    --tr-text: #1f1f1e;
+    --tr-text-muted: #6b6b67;
+    --tr-text-faint: #9b9b96;
+    --tr-accent: #3b5bdb;
+    --tr-accent-subtle: #edf1fd;
+    color-scheme: light;
+  }
+
+  html:root .trameo-prose .trameo-code {
+    --hl-keyword: #a626a4;
+    --hl-string: #50a14f;
+    --hl-number: #b76b01;
+    --hl-comment: #9b9b96;
+    --hl-title: #4078f2;
+    --hl-type: #c18401;
+    --hl-attr: #986801;
+    --hl-meta: #0184bc;
+    --hl-deletion: #e45649;
+  }
+
+  html,
+  body,
+  #root {
+    /* Les hauteurs de l'écran sont dans la couche `base` : ces règles passent devant. */
+    height: auto;
+    overflow: visible;
+    background: #ffffff;
+  }
+
+  body {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .trameo-print-title {
+    margin: 0 0 18px;
+    font-size: 28px;
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: -0.01em;
+    color: var(--tr-text);
+  }
+
+  .trameo-print-notes {
+    margin-top: 28px;
+    padding-top: 10px;
+    border-top: 1px solid var(--tr-border-strong);
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--tr-text-muted);
+    break-inside: avoid;
+  }
+
+  .trameo-print-notes h2 {
+    margin-bottom: 4px;
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .trameo-print-notes ol {
+    padding-left: 1.6em;
+    list-style: decimal;
+    white-space: pre-wrap;
+  }
+}

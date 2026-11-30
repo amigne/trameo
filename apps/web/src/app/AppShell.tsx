@@ -84,7 +84,7 @@ function Layout() {
 
   const expand = collapsed ? toggleSidebar : undefined;
   return (
-    <div className="flex h-full overflow-hidden">
+    <div className="flex h-full overflow-hidden print:block print:h-auto print:overflow-visible">
       {!collapsed && (
         <Sidebar
           onCollapse={toggleSidebar}
@@ -95,7 +95,7 @@ function Layout() {
           trashOpen={route.kind === "trash"}
         />
       )}
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col print:block">
         {route.kind === "page" && <PageView key={route.id} pageId={route.id} onExpand={expand} />}
         {route.kind === "trash" && <TrashView onExpand={expand} />}
         {route.kind === "tag" && <TagView key={route.id} tagId={route.id} onExpand={expand} />}

@@ -96,7 +96,8 @@ export function PageEditor({
         setBrokenFor(extensions);
       },
       editable: editable && !broken,
-      autofocus: autofocus ? "end" : false,
+      // Au début : le curseur à la fin ferait défiler une longue page jusqu'en bas.
+      autofocus: autofocus ? "start" : false,
       editorProps: {
         attributes: {
           class: "trameo-prose",

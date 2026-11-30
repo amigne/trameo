@@ -249,7 +249,10 @@ export function TagBar({
   const resolved = tags.resolve(pageTags);
   if (!editable && resolved.length === 0) return null;
   return (
-    <ul aria-label="Tags de la page" className="mb-5 flex flex-wrap items-center gap-1.5">
+    <ul
+      aria-label="Tags de la page"
+      className="mb-5 flex flex-wrap items-center gap-1.5 print:hidden"
+    >
       {resolved.map((tag) => (
         <li key={tag.id}>
           <TagChip

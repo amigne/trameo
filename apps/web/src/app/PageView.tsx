@@ -2,7 +2,15 @@ import { useQuery } from "@tanstack/react-query";
 import { type Editor, PageEditor } from "@trameo/editor";
 import { Button, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@trameo/ui";
 import { isKnownKind, purgePage, restorePage, titleText, trashPage } from "@trameo/workspace";
-import { FileArchive, FileDown, FilePlus, FolderPlus, MoreHorizontal, Trash2 } from "lucide-react";
+import {
+  FileArchive,
+  FileDown,
+  FilePlus,
+  FolderPlus,
+  MoreHorizontal,
+  Printer,
+  Trash2,
+} from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { registry } from "../modules.ts";
 import { api, useInstance } from "./api.ts";
@@ -12,6 +20,7 @@ import { CenteredMessage, Header } from "./Header.tsx";
 import { navigate } from "./navigation.ts";
 import { createAndOpen, createFolderAndOpen } from "./PageTree.tsx";
 import { useAnchorScroll, usePageHost } from "./pagelinks.ts";
+import { PrintNotes, usePrintTitle } from "./print.tsx";
 import { useDocument } from "./sync.ts";
 import { TitleInput } from "./TitleInput.tsx";
 import { TrashBanner } from "./TrashBanner.tsx";
@@ -84,6 +93,7 @@ function PageContent({
   useEffect(() => {
     document.title = `${record || workspace.settled ? label : "Chargement…"} · Trameo`;
   }, [label, record, workspace.settled]);
+  usePrintTitle(label);
 
   if (!record || !root) {
     return (
@@ -150,6 +160,9 @@ function PageContent({
               >
                 Exporter avec les fichiers (.zip)
               </MenuItem>
+              <MenuItem icon={Printer} onSelect={() => window.setTimeout(() => window.print(), 0)}>
+                Exporter en PDF (impression)
+              </MenuItem>
               {!inTrash && canWrite && (
                 <>
                   <MenuSeparator />
@@ -163,7 +176,7 @@ function PageContent({
         }
       />
       {!canWrite && (
-        <div className="border-y border-border bg-bg-subtle px-4 py-1.5 text-center text-[12px] text-fg-muted">
+        <div className="border-y border-border bg-bg-subtle px-4 py-1.5 text-center text-[12px] text-fg-muted print:hidden">
           Lecture seule : votre rôle dans cet espace ne permet pas de modifier les pages.
         </div>
       )}
@@ -176,13 +189,14 @@ function PageContent({
           }}
         />
       )}
-      <main className="flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-[760px] px-6 pt-16 pb-32 sm:px-12">
+      <main className="flex-1 overflow-y-auto print:overflow-visible">
+        <div className="mx-auto max-w-[760px] px-6 pt-16 pb-32 sm:px-12 print:max-w-none print:p-0">
           {record.icon && (
             <div aria-hidden className="mb-3 text-[48px] leading-none">
               {record.icon}
             </div>
           )}
+          <h1 className="trameo-print-title hidden print:block">{label}</h1>
           {text && (
             <TitleInput
               text={text}
@@ -213,6 +227,7 @@ function PageContent({
           ) : (
             <p className="text-fg-faint">Chargement…</p>
           )}
+          <PrintNotes editor={editor} />
         </div>
       </main>
     </>

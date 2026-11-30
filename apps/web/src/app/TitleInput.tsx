@@ -94,7 +94,7 @@ export function TitleInput({
           onSubmit();
         }
       }}
-      className="mb-4 block w-full resize-none overflow-hidden bg-transparent text-[32px] leading-tight font-semibold tracking-tight text-fg outline-none placeholder:text-fg-faint"
+      className="mb-4 block w-full print:hidden resize-none overflow-hidden bg-transparent text-[32px] leading-tight font-semibold tracking-tight text-fg outline-none placeholder:text-fg-faint"
     />
   );
 }
