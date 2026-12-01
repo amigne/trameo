@@ -10,6 +10,7 @@ lire l'arbre (projection) et créer l'état initial d'un espace.
       order      str           clé d'ordre fractionnaire parmi les sœurs
       title      Text          titre (fusion caractère par caractère)
       icon       str | None    émoji
+      width      str           largeur d'affichage : `wide` ou `full` ; absente = `narrow`
       trashedAt  float | None  date de mise à la corbeille, en ms depuis l'époque Unix
       createdAt  float         date de création, en ms
       tag:<id>   True          la page porte ce tag (une clé par tag)

@@ -10,6 +10,7 @@ import {
   META,
   type PageEntry,
   type PageRecord,
+  type PageWidth,
   pagesOf,
   SCHEMA_VERSION,
 } from "./schema.ts";
@@ -165,6 +166,15 @@ export function emptyTrash(doc: Y.Doc): string[] {
 
 export function setIcon(doc: Y.Doc, id: string, icon: string | null): void {
   doc.transact(() => entry(doc, id).set("icon", icon));
+}
+
+/** Largeur d'affichage. `narrow`, la valeur par défaut, retire la clé. */
+export function setPageWidth(doc: Y.Doc, id: string, width: PageWidth): void {
+  doc.transact(() => {
+    const page = entry(doc, id);
+    if (width === "narrow") page.delete("width");
+    else page.set("width", width);
+  });
 }
 
 /** Le `Y.Text` du titre, à lier à un champ de saisie. */

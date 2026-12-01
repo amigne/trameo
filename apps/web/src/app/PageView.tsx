@@ -1,7 +1,28 @@
 import { useQuery } from "@tanstack/react-query";
 import { type Editor, PageEditor } from "@trameo/editor";
-import { Button, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@trameo/ui";
-import { isKnownKind, purgePage, restorePage, titleText, trashPage } from "@trameo/workspace";
+import {
+  Button,
+  cn,
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuLabel,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuSeparator,
+  MenuTrigger,
+} from "@trameo/ui";
+import {
+  isKnownKind,
+  isPageWidth,
+  PAGE_WIDTHS,
+  type PageWidth,
+  purgePage,
+  restorePage,
+  setPageWidth,
+  titleText,
+  trashPage,
+} from "@trameo/workspace";
 import {
   FileArchive,
   FileDown,
@@ -27,6 +48,19 @@ import { TrashBanner } from "./TrashBanner.tsx";
 import { TagBar } from "./tags.tsx";
 import { consumeTitleFocus } from "./ui-state.ts";
 import { pageLabel, useWorkspace } from "./workspace.tsx";
+
+/** Largeur maximale du contenu pour chaque largeur de page. */
+const widthClass: Record<PageWidth, string> = {
+  narrow: "max-w-[760px]",
+  wide: "max-w-[1160px]",
+  full: "max-w-none",
+};
+
+const widthLabel: Record<PageWidth, string> = {
+  narrow: "Étroite",
+  wide: "Large",
+  full: "Pleine largeur",
+};
 
 /** Un élément de l'arbre : page, dossier, ou type non pris en charge par cette version. */
 export function PageView({
@@ -146,6 +180,25 @@ function PageContent({
                   Ajouter un sous-dossier
                 </MenuItem>
               )}
+              {canWrite && !inTrash && (
+                <>
+                  <MenuSeparator />
+                  <MenuLabel>Largeur de la page</MenuLabel>
+                  <MenuRadioGroup
+                    value={record.width}
+                    onValueChange={(value) => {
+                      if (isPageWidth(value)) setPageWidth(root, pageId, value);
+                    }}
+                  >
+                    {PAGE_WIDTHS.map((width) => (
+                      <MenuRadioItem key={width} value={width}>
+                        {widthLabel[width]}
+                      </MenuRadioItem>
+                    ))}
+                  </MenuRadioGroup>
+                  <MenuSeparator />
+                </>
+              )}
               <MenuItem
                 icon={FileDown}
                 onSelect={() =>
@@ -190,7 +243,13 @@ function PageContent({
         />
       )}
       <main className="flex-1 overflow-y-auto print:overflow-visible">
-        <div className="mx-auto max-w-[760px] px-6 pt-16 pb-32 sm:px-12 print:max-w-none print:p-0">
+        <div
+          data-page-width={record.width}
+          className={cn(
+            "mx-auto px-6 pt-16 pb-32 sm:px-12 print:max-w-none print:p-0",
+            widthClass[record.width],
+          )}
+        >
           {record.icon && (
             <div aria-hidden className="mb-3 text-[48px] leading-none">
               {record.icon}

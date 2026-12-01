@@ -11,6 +11,8 @@
  *     order      string          clé d'ordre fractionnaire parmi les sœurs
  *     title      Y.Text          titre (fusion caractère par caractère)
  *     icon       string | null   émoji
+ *     width      string          largeur d'affichage : `wide` ou `full` ;
+ *                                absente (ou inconnue) = `narrow`, la largeur par défaut
  *     trashedAt  number | null   date de mise à la corbeille (ms)
  *     createdAt  number          date de création (ms)
  *     tag:<id>   true            la page porte ce tag (une clé par tag)
@@ -69,6 +71,14 @@ export const TAG_COLORS = [
 export type TagColor = (typeof TAG_COLORS)[number];
 export const MAX_TAG_NAME = 60;
 
+/** Largeurs d'affichage d'une page. `narrow` est la valeur par défaut, jamais écrite. */
+export const PAGE_WIDTHS = ["narrow", "wide", "full"] as const;
+export type PageWidth = (typeof PAGE_WIDTHS)[number];
+
+export function isPageWidth(value: unknown): value is PageWidth {
+  return typeof value === "string" && (PAGE_WIDTHS as readonly string[]).includes(value);
+}
+
 export type PageEntry = Y.Map<unknown>;
 export type TagEntry = Y.Map<unknown>;
 
@@ -89,6 +99,7 @@ export interface PageRecord {
   readonly order: string;
   readonly title: string;
   readonly icon: string | null;
+  readonly width: PageWidth;
   readonly trashedAt: number | null;
   readonly createdAt: number;
   /** Tags tels qu'écrits (identifiants bruts, triés) ; voir `TagSnapshot.resolve`. */

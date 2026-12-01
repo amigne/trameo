@@ -9,6 +9,7 @@ import {
   readTree,
   replaceText,
   restorePage,
+  setPageWidth,
   titleText,
   trashPage,
 } from "./index.ts";
@@ -77,6 +78,27 @@ describe("arborescence", () => {
       [c as string]: a,
       [d as string]: c,
     });
+  });
+});
+
+describe("largeur de page", () => {
+  it("vaut « étroite » par défaut et n'écrit rien pour elle", () => {
+    const doc = new Y.Doc();
+    const id = createPage(doc, { title: "A" });
+    const get = () => readTree(doc).get(id)?.width;
+    expect(get()).toBe("narrow");
+    setPageWidth(doc, id, "full");
+    expect(get()).toBe("full");
+    setPageWidth(doc, id, "narrow");
+    expect(get()).toBe("narrow");
+    expect(doc.getMap<Y.Map<unknown>>("pages").get(id)?.has("width")).toBe(false);
+  });
+
+  it("une valeur inconnue (version plus récente) se lit comme « étroite »", () => {
+    const doc = new Y.Doc();
+    const id = createPage(doc, { title: "A" });
+    doc.getMap<Y.Map<unknown>>("pages").get(id)?.set("width", "giant");
+    expect(readTree(doc).get(id)?.width).toBe("narrow");
   });
 });
 

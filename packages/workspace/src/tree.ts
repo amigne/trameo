@@ -4,9 +4,11 @@
 import * as Y from "yjs";
 import {
   type ItemKind,
+  isPageWidth,
   MAX_KIND,
   PAGE_ID_PATTERN,
   type PageRecord,
+  type PageWidth,
   pagesOf,
   TAG_PREFIX,
 } from "./schema.ts";
@@ -19,6 +21,7 @@ interface RawPage {
   order: string;
   title: string;
   icon: string | null;
+  width: PageWidth;
   trashedAt: number | null;
   createdAt: number;
 }
@@ -31,6 +34,7 @@ function readRaw(doc: Y.Doc): RawPage[] {
     const order = entry.get("order");
     const title = entry.get("title");
     const icon = entry.get("icon");
+    const width = entry.get("width");
     const trashedAt = entry.get("trashedAt");
     const createdAt = entry.get("createdAt");
     const kind = entry.get("kind");
@@ -48,6 +52,7 @@ function readRaw(doc: Y.Doc): RawPage[] {
       order: typeof order === "string" ? order : "",
       title: title instanceof Y.Text ? title.toString() : "",
       icon: typeof icon === "string" ? icon : null,
+      width: isPageWidth(width) ? width : "narrow",
       trashedAt: typeof trashedAt === "number" ? trashedAt : null,
       createdAt: typeof createdAt === "number" ? createdAt : 0,
     });

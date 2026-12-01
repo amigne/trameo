@@ -3,5 +3,14 @@ export { Button, type ButtonProps } from "./components/Button.tsx";
 export { Dialog } from "./components/Dialog.tsx";
 export { Field, FormError, Input, Select } from "./components/Field.tsx";
 export { Kbd } from "./components/Kbd.tsx";
-export { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "./components/Menu.tsx";
+export {
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuLabel,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuSeparator,
+  MenuTrigger,
+} from "./components/Menu.tsx";
 export { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "./components/Popover.tsx";

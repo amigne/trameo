@@ -1,4 +1,5 @@
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import { Check } from "lucide-react";
 import type { ComponentProps, ComponentType, ReactNode } from "react";
 import { cn } from "../cn.ts";
 
@@ -56,4 +57,40 @@ export function MenuItem({
 
 export function MenuSeparator() {
   return <DropdownMenu.Separator className="my-1 h-px bg-border" />;
+}
+
+/** Titre d'une rubrique du menu. */
+export function MenuLabel({ children }: { children: ReactNode }) {
+  return (
+    <DropdownMenu.Label className="px-2 pt-1.5 pb-1 text-[11px] font-medium text-fg-faint">
+      {children}
+    </DropdownMenu.Label>
+  );
+}
+
+/** Choix exclusif dans le menu (largeur de page…). */
+export const MenuRadioGroup = DropdownMenu.RadioGroup;
+
+export function MenuRadioItem({
+  children,
+  className,
+  ...props
+}: Omit<ComponentProps<typeof DropdownMenu.RadioItem>, "children"> & { children: ReactNode }) {
+  return (
+    <DropdownMenu.RadioItem
+      className={cn(
+        "flex h-7 cursor-default items-center gap-2 rounded-md px-2 text-fg outline-none select-none",
+        "data-[disabled]:opacity-50 data-[highlighted]:bg-bg-hover",
+        className,
+      )}
+      {...props}
+    >
+      <span className="flex size-4 shrink-0 items-center justify-center">
+        <DropdownMenu.ItemIndicator>
+          <Check className="size-4 opacity-80" />
+        </DropdownMenu.ItemIndicator>
+      </span>
+      {children}
+    </DropdownMenu.RadioItem>
+  );
 }
