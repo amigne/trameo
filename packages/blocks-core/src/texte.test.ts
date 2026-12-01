@@ -39,6 +39,24 @@ describe("blocs de texte enrichis", () => {
     expect(markdown(editor)).toBe("#### Quatre\n\n###### Six\n");
   });
 
+  it("aligne paragraphes et titres, à gauche par défaut", () => {
+    const { editor, doc } = mount();
+    editor.commands.setContent("<h2>Titre</h2><p>Texte</p>");
+    editor.chain().setTextSelection(1).setTextAlign("center").run();
+    editor.chain().setTextSelection(8).setTextAlign("justify").run();
+    const [heading, para] = editor.getJSON().content ?? [];
+    expect(heading?.attrs?.textAlign).toBe("center");
+    expect(para?.attrs?.textAlign).toBe("justify");
+    expect(doc.getXmlFragment("content").toString()).toContain('textAlign="center"');
+    editor.chain().setTextSelection(1).unsetTextAlign().run();
+    expect(editor.getJSON().content?.[0]?.attrs?.textAlign ?? null).toBeNull();
+    // Rien n'est écrit pour un bloc revenu à gauche : seul le paragraphe justifié garde l'attribut.
+    expect(doc.getXmlFragment("content").toString()).toMatch(
+      /^<heading level="2">Titre<\/heading><paragraph textAlign="justify">/,
+    );
+    expect(markdown(editor)).toBe("## Titre\n\nTexte\n");
+  });
+
   it("surligne, colore, met en exposant", () => {
     const { editor } = mount();
     editor.commands.setContent("<p>abc</p>");

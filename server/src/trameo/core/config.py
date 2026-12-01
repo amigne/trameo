@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     files_dir: Path = Path("/data/files")
     max_upload_mb: int = Field(default=100, ge=1)
     files_grace_days: int = Field(default=30, ge=0)
+    # Taille maximale d'une archive d'import (ADR 0010).
+    max_import_mb: int = Field(default=500, ge=1)
 
     host: str = "0.0.0.0"  # noqa: S104 - écoute dans le conteneur, seul Caddy est exposé
     port: int = 8000
@@ -36,6 +38,15 @@ class Settings(BaseSettings):
     @property
     def max_upload_bytes(self) -> int:
         return self.max_upload_mb * 1024 * 1024
+
+    @property
+    def max_import_bytes(self) -> int:
+        return self.max_import_mb * 1024 * 1024
+
+    @property
+    def imports_dir(self) -> Path:
+        """Archives en cours d'import, supprimées une fois l'import terminé."""
+        return self.files_dir / "imports"
 
     @property
     def database_url_sync(self) -> str:

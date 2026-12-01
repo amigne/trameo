@@ -1212,3 +1212,106 @@ body.trameo-resizing {
     }
   }
 }
+
+/* --- Bloc importé (ADR 0010) ----------------------------------------------- */
+
+.trameo-imported {
+  margin: 0.6em 0;
+  border: 1px dashed var(--tr-border-strong);
+  border-radius: 8px;
+  background: var(--tr-bg-subtle);
+}
+
+.trameo-imported-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px 4px 4px;
+  user-select: none;
+}
+
+.trameo-imported-toggle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--tr-text-muted);
+  text-align: left;
+  cursor: pointer;
+}
+
+.trameo-imported-toggle:hover {
+  background: var(--tr-bg-hover);
+}
+
+.trameo-imported-chevron {
+  flex: none;
+  transition: transform 120ms;
+}
+
+.trameo-imported[data-open] .trameo-imported-chevron {
+  transform: rotate(90deg);
+}
+
+.trameo-imported-title {
+  font-weight: 500;
+  color: var(--tr-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.trameo-imported-meta {
+  flex: none;
+  font-size: 12px;
+  color: var(--tr-text-faint);
+}
+
+.trameo-imported-tools {
+  display: flex;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity 120ms;
+}
+
+.trameo-imported:hover .trameo-imported-tools,
+.trameo-imported:focus-within .trameo-imported-tools {
+  opacity: 1;
+}
+
+.trameo-prose .trameo-imported-source {
+  max-height: 320px;
+  margin: 0;
+  border: none;
+  border-top: 1px dashed var(--tr-border);
+  border-radius: 0 0 8px 8px;
+  background: none;
+  overflow: auto;
+  font-size: 0.8em;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--tr-text-muted);
+}
+
+@media print {
+  .trameo-imported-tools {
+    display: none;
+  }
+
+  .trameo-prose .trameo-imported-source {
+    max-height: none;
+    overflow: visible;
+  }
+}
+
+/* Texte justifié : coupure des mots, pour éviter les grands espaces entre eux. */
+.trameo-prose [style*="text-align: justify"] {
+  hyphens: auto;
+}

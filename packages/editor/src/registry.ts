@@ -64,7 +64,10 @@ export class BlockRegistry {
     this.blocks = blocks;
     this.marks = marks;
     this.slashItems = [...blocks.values()].flatMap((b) => b.slash ?? []);
-    this.toolbarItems = [...marks.values()].flatMap((m) => (m.toolbar ? [m.toolbar] : []));
+    this.toolbarItems = [
+      ...[...marks.values()].flatMap((m) => (m.toolbar ? [m.toolbar] : [])),
+      ...modules.flatMap((m) => m.toolbar ?? []),
+    ];
     this.contextToolbars = new Map(
       [...blocks.values()].flatMap((b) =>
         b.contextToolbar ? [[b.type, b.contextToolbar] as const] : [],

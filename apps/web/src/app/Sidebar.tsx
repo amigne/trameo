@@ -14,6 +14,7 @@ import {
   ChevronsUpDown,
   FolderPlus,
   House,
+  Import,
   LogOut,
   Monitor,
   Moon,
@@ -29,6 +30,7 @@ import {
 } from "lucide-react";
 import { type ComponentType, type ReactNode, useState } from "react";
 import { AccountDialog, AdminDialog } from "./AccountDialogs.tsx";
+import { ImportDialog } from "./ImportDialog.tsx";
 import { navigate, tagPath } from "./navigation.ts";
 import { createAndOpen, createFolderAndOpen, PageTree } from "./PageTree.tsx";
 import { useSession, useUser } from "./session.tsx";
@@ -240,8 +242,8 @@ function Initial({ name, className }: { name: string; className?: string }) {
 
 /** Nom de l'espace courant ; ouvre la liste des espaces, la création et les réglages. */
 function WorkspaceSwitcher() {
-  const { info, workspaces, select } = useWorkspace();
-  const [dialog, setDialog] = useState<"create" | "settings" | null>(null);
+  const { info, workspaces, select, canWrite } = useWorkspace();
+  const [dialog, setDialog] = useState<"create" | "settings" | "import" | null>(null);
   const name = info?.name ?? "Trameo";
   return (
     <>
@@ -285,11 +287,23 @@ function WorkspaceSwitcher() {
               {info.personal ? "À propos de cet espace" : "Membres et réglages"}
             </MenuItem>
           )}
+          {info && canWrite && (
+            <MenuItem icon={Import} onSelect={() => setDialog("import")}>
+              Importer des notes…
+            </MenuItem>
+          )}
           <MenuItem icon={Plus} onSelect={() => setDialog("create")}>
             Nouvel espace partagé
           </MenuItem>
         </MenuContent>
       </Menu>
+      {info && (
+        <ImportDialog
+          workspaceId={info.id}
+          open={dialog === "import"}
+          onOpenChange={(open) => setDialog(open ? "import" : null)}
+        />
+      )}
       <CreateWorkspaceDialog
         open={dialog === "create"}
         onOpenChange={(open) => setDialog(open ? "create" : null)}

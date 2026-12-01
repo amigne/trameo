@@ -259,6 +259,29 @@ def _page_link_text(node: Node, _ctx: MarkdownContext) -> str:
     return _text_attr(node, "label") or _text_attr(node, "title") or ""
 
 
+_RAW_FORMATS = {"markdown", "html"}
+_LANGUAGE = re.compile(r"^[A-Za-z0-9+_-]{0,20}$")
+
+
+def _imported_source(node: Node) -> str:
+    value = _attr(node, "source", "")
+    return value if isinstance(value, str) else ""
+
+
+def _imported(node: Node, _ctx: MarkdownContext) -> str:
+    """Bloc importé (ADR 0010) : la source telle quelle, ou dans un bloc de code."""
+    fmt = _attr(node, "format", "")
+    fmt = fmt if isinstance(fmt, str) else ""
+    source = _imported_source(node)
+    if fmt in _RAW_FORMATS:
+        return source
+    language = fmt if _LANGUAGE.match(fmt) else ""
+    fence = "```"
+    while fence in source:
+        fence += "`"
+    return f"{fence}{language}\n{source}\n{fence}"
+
+
 def _file_link(node: Node, ctx: MarkdownContext, *, image: bool = False) -> str:
     name = _attr(node, "name", "")
     name = name if isinstance(name, str) else ""
@@ -335,6 +358,7 @@ core_module = BlockModule(
         ),
         BlockConverter("footnote", _footnote, _footnote_text),
         BlockConverter("pageLink", _page_link, _page_link_text),
+        BlockConverter("importedBlock", _imported, lambda node, _: _imported_source(node)),
         _media("image", image=True),
         _media("video"),
         _media("audio"),

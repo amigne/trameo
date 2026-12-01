@@ -386,7 +386,10 @@ function ImageView({ node, editor, updateAttributes, selected }: NodeViewProps) 
         ref={frame}
         className="trameo-image-frame"
         contentEditable={false}
-        style={{ width: width ? `${width}px` : undefined }}
+        // Sans largeur choisie, une petite image garde sa taille au lieu d'être étirée.
+        style={{
+          width: width ? `${width}px` : naturalWidth ? `${naturalWidth}px` : undefined,
+        }}
       >
         {!fileId ? (
           <Unavailable icon={<ImageIcon size={18} />} name={name} missing />

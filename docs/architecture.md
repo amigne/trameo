@@ -12,7 +12,7 @@ Trameo est une application de notes et de connaissances **local-first** et auto-
 | Fichiers         | Rangés par empreinte SHA-256 derrière une interface : disque local en V1, S3 compatible plus tard    |
 | Déploiement      | `docker-compose.yml` à la racine, avec toutes les dépendances : `caddy`, `api`, `worker`, `postgres` |
 
-Les décisions structurantes sont détaillées dans des ADR : [0001 Yjs comme format de référence](adr/0001-yjs-format-de-reference.md), [0002 Monolithe modulaire](adr/0002-monolithe-modulaire.md), [0003 PostgreSQL sans Redis](adr/0003-postgresql-sans-redis.md), [0004 Licence BSD 3-Clause](adr/0004-licence-bsd-3-clause.md), [0005 Modules de blocs](adr/0005-modules-de-blocs.md), [0006 Comptes et droits](adr/0006-comptes-et-droits.md), [0007 Dossiers, tags et bases de données](adr/0007-dossiers-tags-et-bases.md), [0008 Fichiers joints](adr/0008-fichiers-joints.md), [0009 Blocs de texte enrichis](adr/0009-blocs-de-texte.md).
+Les décisions structurantes sont détaillées dans des ADR : [0001 Yjs comme format de référence](adr/0001-yjs-format-de-reference.md), [0002 Monolithe modulaire](adr/0002-monolithe-modulaire.md), [0003 PostgreSQL sans Redis](adr/0003-postgresql-sans-redis.md), [0004 Licence BSD 3-Clause](adr/0004-licence-bsd-3-clause.md), [0005 Modules de blocs](adr/0005-modules-de-blocs.md), [0006 Comptes et droits](adr/0006-comptes-et-droits.md), [0007 Dossiers, tags et bases de données](adr/0007-dossiers-tags-et-bases.md), [0008 Fichiers joints](adr/0008-fichiers-joints.md), [0009 Blocs de texte enrichis](adr/0009-blocs-de-texte.md), [0010 Import](adr/0010-import.md).
 
 ## 1. Principes directeurs
 
@@ -166,7 +166,7 @@ server/src/trameo/
   search/        indexation et requêtes
   links/         extraction et requêtes des liens
   files/         fichiers joints : envoi, stockage par empreinte, références, ménage (vignettes plus tard)
-  transfer/      import et export (Markdown en phase 1 ; Notion, Evernote, CSV, PDF et HTML en phase 2)
+  transfer/      import d'archives (Obsidian, Notion, Joplin, AFFiNE, Markdown) vers un plan de pages ; écrit par api/importer.py
   mirror/        écriture du miroir sur disque
   backup/        sauvegarde, restauration testée automatiquement, alertes
   plugins/       registre des extensions côté serveur (exporteurs, projections)
@@ -390,14 +390,14 @@ Le fichier `docker-compose.yml` à la racine décrit tout ce qu'il faut pour fai
 
 ## 8. Ce que la V1 contient et ce qu'elle prépare
 
-| Fonction de la phase 1                    | Où dans l'architecture                  |
-| ----------------------------------------- | --------------------------------------- |
-| Éditeur par blocs, glisser-déposer, « / » | `packages/editor`, `blocks-core`        |
-| Pages imbriquées, corbeille               | Document racine Yjs + `documents/`      |
-| Hors ligne et synchro                     | `packages/sync`, `sync/`, IndexedDB     |
-| Serveur Docker, comptes, sauvegarde       | `deploy/`, `identity/`, `backup/`       |
-| Plusieurs espaces par utilisateur         | `workspaces/`, `access/`                |
-| Import et export Markdown                 | `transfer/` + `markdown` de chaque bloc |
+| Fonction de la phase 1                    | Où dans l'architecture                                     |
+| ----------------------------------------- | ---------------------------------------------------------- |
+| Éditeur par blocs, glisser-déposer, « / » | `packages/editor`, `blocks-core`                           |
+| Pages imbriquées, corbeille               | Document racine Yjs + `documents/`                         |
+| Hors ligne et synchro                     | `packages/sync`, `sync/`, IndexedDB                        |
+| Serveur Docker, comptes, sauvegarde       | `deploy/`, `identity/`, `backup/`                          |
+| Plusieurs espaces par utilisateur         | `workspaces/`, `access/`                                   |
+| Import et export Markdown                 | `transfer/` (import, ADR 0010) + `markdown` de chaque bloc |
 
 | Préparé dès la V1                     | Comment                                                                                           |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------- |

@@ -286,3 +286,113 @@ WELCOME: dict[str, Any] = {
         },
     ],
 }
+
+
+# --- Ajout d'éléments par le serveur (import) ------------------------------------------
+
+_DIGITS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+
+
+def _integer_length(head: str) -> int:
+    if "a" <= head <= "z":
+        return ord(head) - ord("a") + 2
+    if "A" <= head <= "Z":
+        return ord("Z") - ord(head) + 2
+    raise ValueError(f"clé d'ordre invalide : {head!r}")
+
+
+def _increment_integer(integer: str) -> str | None:
+    head, digits = integer[0], list(integer[1:])
+    for i in range(len(digits) - 1, -1, -1):
+        value = _DIGITS.index(digits[i]) + 1
+        if value == len(_DIGITS):
+            digits[i] = _DIGITS[0]
+            continue
+        digits[i] = _DIGITS[value]
+        return head + "".join(digits)
+    if head == "Z":
+        return "a" + _DIGITS[0]
+    if head == "z":
+        return None
+    following = chr(ord(head) + 1)
+    if following > "a":
+        digits.append(_DIGITS[0])
+    else:
+        digits.pop()
+    return following + "".join(digits)
+
+
+def order_after(key: str | None) -> str:
+    """Clé d'ordre placée après `key`, comme `generateKeyBetween(key, null)` de la
+    bibliothèque `fractional-indexing` du client."""
+    if not key:
+        return FIRST_ORDER
+    try:
+        integer = key[: _integer_length(key[0])]
+        if any(c not in _DIGITS for c in integer[1:]) or len(integer) != _integer_length(key[0]):
+            raise ValueError(key)
+        following = _increment_integer(integer)
+    except ValueError:
+        return FIRST_ORDER
+    # Au-delà de « z… », la bibliothèque ajouterait une partie fractionnaire : on repart
+    # de la clé donnée, ce qui suffit à trier après elle.
+    return following if following is not None else key + "V"
+
+
+@dataclass(frozen=True, slots=True)
+class NewItem:
+    """Élément à ajouter à l'arbre. `parent_id` None : sous le parent de l'ajout."""
+
+    id: UUID
+    kind: str
+    title: str
+    parent_id: UUID | None = None
+    icon: str | None = None
+    created_ms: float | None = None
+    tags: tuple[str, ...] = ()
+
+
+def add_items(doc: Doc[Any], items: list[NewItem], under: UUID | None) -> bytes:
+    """Ajoute des éléments à l'arbre d'un espace, dans l'ordre de la liste, et renvoie la
+    mise à jour correspondante (à diffuser par le hub).
+
+    Les éléments sans parent vont sous `under` (None : à la racine), après les éléments
+    existants. Les tags sont repris par nom, et créés s'ils n'existent pas.
+    """
+    before = doc.get_state()
+    pages = doc.get(PAGES, type=Map)
+    tags = doc.get(TAGS, type=Map)
+    now = time.time() * 1000
+    last: dict[UUID | None, str | None] = {}
+    for node in read_tree(doc):
+        if node.parent_id == under and node.order > (last.get(under) or ""):
+            last[under] = node.order
+    known = {tag_key(t.name): t.id for t in read_tags(doc).tags}
+    with doc.transaction(origin="import"):
+        for item in items:
+            parent = item.parent_id if item.parent_id is not None else under
+            order = order_after(last.get(parent))
+            last[parent] = order
+            entry: dict[str, Any] = {
+                "kind": item.kind,
+                "parent": str(parent) if parent is not None else None,
+                "order": order,
+                "title": Text(item.title),
+                "icon": item.icon,
+                "trashedAt": None,
+                "createdAt": float(item.created_ms if item.created_ms is not None else now),
+            }
+            for name in item.tags:
+                cleaned = clean_tag_name(name)
+                if not cleaned:
+                    continue
+                tag_id = known.get(tag_key(cleaned))
+                if tag_id is None:
+                    tag_id = uuid.uuid4()
+                    known[tag_key(cleaned)] = tag_id
+                    tags[str(tag_id)] = Map(
+                        {"name": cleaned, "color": "gray", "createdAt": float(now)}
+                    )
+                entry[f"{TAG_PREFIX}{tag_id}"] = True
+            pages[str(item.id)] = Map(entry)
+    return doc.get_update(before)

@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from trameo import __version__
 from trameo.api import health, sync
 from trameo.api.bootstrap import build_services, prepare_instance
+from trameo.api.importer import Importer, prepare_imports
 from trameo.api.security import SameOriginMiddleware
 from trameo.api.v1 import router as v1_router
 from trameo.core.config import Settings, get_settings
@@ -22,12 +23,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         async with lifespan_engine(str(settings.database_url)) as engine:
             services = build_services(engine, settings)
             await prepare_instance(services)
+            importer = Importer(services)
+            services.importer = importer
+            await prepare_imports(services)
+            importer.start()
             app.state.engine = engine
             app.state.services = services
             app.state.sync_hub = services.hub
             try:
                 yield
             finally:
+                await importer.stop()
                 await services.projector.flush()
                 await services.references.flush()
 

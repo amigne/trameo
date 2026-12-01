@@ -1,0 +1,63 @@
+"""Ce qu'une source produit : un plan d'import, sans rien écrire (ADR 0010).
+
+La couche API l'écrit ensuite dans l'espace : fichiers joints, contenu des pages, puis
+une seule mise à jour de l'arbre.
+"""
+
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Any, Literal
+from uuid import UUID
+
+Kind = Literal["page", "folder"]
+
+
+@dataclass(slots=True)
+class PlannedItem:
+    """Une page ou un dossier à créer. `parent_id` None : directement dans le dossier
+    d'import. Les éléments sont rangés dans l'ordre de la liste."""
+
+    id: UUID
+    kind: Kind
+    title: str
+    parent_id: UUID | None = None
+    icon: str | None = None
+    created_ms: float | None = None
+    tags: list[str] = field(default_factory=list)
+    # Contenu au format JSON ProseMirror (pages seulement).
+    content: dict[str, Any] | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class PlannedFile:
+    """Pièce jointe citée par une page, à envoyer avant d'écrire les pages."""
+
+    id: UUID
+    name: str
+    media_type: str
+    size: int
+    read: Callable[[], bytes]
+
+
+@dataclass(slots=True)
+class Plan:
+    source: str
+    items: list[PlannedItem] = field(default_factory=list)
+    files: list[PlannedFile] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+    imported_blocks: int = 0
+
+    def warn(self, message: str) -> None:
+        # Un rapport lisible : au-delà, on résume.
+        if len(self.warnings) < 500:
+            self.warnings.append(message)
+        elif len(self.warnings) == 500:
+            self.warnings.append("… autres avertissements non listés.")
+
+
+@dataclass(frozen=True, slots=True)
+class Source:
+    id: str
+    label: str
+    # Extensions d'archive acceptées, pour l'interface.
+    accept: tuple[str, ...]

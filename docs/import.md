@@ -1,0 +1,185 @@
+# Importer des notes dans Trameo
+
+Trameo importe les notes d'Obsidian, de Notion, de Joplin, d'AFFiNE, et de tout dossier de fichiers Markdown. Les choix techniques sont expliqués dans l'[ADR 0010](adr/0010-import.md).
+
+Il y a trois façons de faire, de la plus simple à la plus automatisée :
+
+| Méthode                                                                                    | Pour qui                     | Disponible           |
+| ------------------------------------------------------------------------------------------ | ---------------------------- | -------------------- |
+| [Exporter, puis importer depuis l'interface](#1-exporter-puis-importer)                    | tout le monde                | oui                  |
+| [Envoyer l'archive par l'API de Trameo](#2-importer-par-script)                            | scripts, migrations répétées | oui                  |
+| [Lire directement l'API du système d'origine](#3-importer-depuis-lapi-du-système-dorigine) | Notion, Confluence           | à venir (étape 8c-3) |
+
+## Ce qu'il faut savoir avant de commencer
+
+- **Rien n'est remplacé.** Chaque import crée un **nouveau dossier**, par exemple « Import Obsidian — Mon coffre — 30 nov. 2026 », à la racine de l'espace courant. Pour recommencer, supprimez ce dossier puis importez de nouveau.
+- **Il faut le droit de modifier l'espace** (propriétaire ou éditeur).
+- **Taille maximale d'une archive :** 500 Mo par défaut (`TRAMEO_MAX_IMPORT_MB`). Une pièce jointe plus grosse que la limite des fichiers joints (`TRAMEO_MAX_UPLOAD_MB`, 100 Mo par défaut) est ignorée, et signalée dans le rapport.
+- **Rien n'est perdu.** Ce que Trameo ne sait pas encore afficher (HTML, propriétés d'en-tête, canevas, syntaxe inconnue) devient un **bloc importé**, qui garde la source d'origine. On peut le copier, le transformer en bloc de code ou le supprimer.
+- **Le rapport** à la fin de l'import liste les pages, dossiers, fichiers et tags créés, ainsi que les avertissements (lien introuvable, fichier trop gros…).
+- L'import se fait sur le serveur. Vous pouvez fermer la fenêtre pendant qu'il tourne : il continue.
+
+## 1. Exporter, puis importer
+
+Dans Trameo : menu de l'espace (en haut de la barre latérale) › **Importer des notes…**, choisissez le système d'origine, puis l'archive.
+
+### Obsidian
+
+1. Fermez Obsidian, ou attendez la fin de la synchronisation.
+2. Compressez **le dossier du coffre** en `.zip` :
+   - Windows : clic droit sur le dossier › _Envoyer vers_ › _Dossier compressé_ ;
+   - macOS : clic droit › _Compresser_ ;
+   - Linux : `zip -r coffre.zip "Mon coffre"`.
+3. Dans Trameo, choisissez **Obsidian**, puis l'archive.
+
+Le dossier `.obsidian/` (réglages, modules) et la corbeille `.trash/` sont ignorés.
+
+| Dans Obsidian                                     | Dans Trameo                                                                    |
+| ------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Dossiers                                          | dossiers                                                                       |
+| `[[Note]]`, `[[Note\|alias]]`, `[[dossier/Note]]` | liens de page                                                                  |
+| `[[Note#Titre]]`                                  | lien vers ce titre de la page                                                  |
+| `[[Note#^bloc]]`                                  | lien vers la page (les références de bloc ne sont pas encore prises en charge) |
+| `![[image.png]]`, `![[document.pdf]]`             | image, PDF, vidéo, son ou fichier joint                                        |
+| `![[Autre note]]` (note intégrée)                 | lien vers la note                                                              |
+| `> [!warning]- Titre`                             | encadré (ton, titre, repliable)                                                |
+| `==surligné==`                                    | surlignage                                                                     |
+| `#tag` dans le texte, `tags:` de l'en-tête        | tags de la page                                                                |
+| `- [/]`, `- [-]`, `- [>]`…                        | tâche en cours, annulée, ou statut conservé                                    |
+| `📅 2026-12-01`                                   | échéance de la tâche                                                           |
+| `$x^2$`, `$$…$$`                                  | formules                                                                       |
+| `[^1]`                                            | notes de bas de page                                                           |
+| En-tête YAML (`aliases`, `status`…)               | bloc importé « Propriétés » en tête de page                                    |
+| Fichiers `.canvas`                                | page avec le canevas gardé en JSON                                             |
+
+Un retour à la ligne simple reste un retour à la ligne, comme dans Obsidian.
+
+### Notion
+
+1. **Paramètres** › **Espace de travail** › **Général** › **Exporter tout le contenu** (ou, pour une seule page : menu `•••` de la page › **Exporter**).
+2. Format : **Markdown & CSV**. Cochez **Inclure les sous-pages** et **Créer des dossiers pour les sous-pages**.
+3. Notion envoie un lien de téléchargement par courriel. Importez le `.zip` tel quel, sans le décompresser, même s'il contient plusieurs parties (`Part-1.zip`…).
+
+| Dans Notion                    | Dans Trameo                                                    |
+| ------------------------------ | -------------------------------------------------------------- |
+| Pages et sous-pages            | pages et sous-pages (les identifiants sont retirés des titres) |
+| Liens entre pages              | liens de page                                                  |
+| Encadrés (`<aside>`)           | encadrés, avec leur émoji                                      |
+| Bases de données               | page avec un tableau ; les lignes en sont les sous-pages       |
+| Images et fichiers de l'export | fichiers joints                                                |
+| Images hébergées ailleurs      | bloc importé (Trameo ne télécharge pas d'image externe)        |
+
+Les vues et les formules des bases ne sont pas reprises : les bases de données arriveront en phase 2.
+
+### Joplin
+
+1. **Fichier** › **Exporter tout** › **JEX - Joplin Export File**.
+2. Dans Trameo, choisissez **Joplin**, puis le fichier `.jex`.
+
+| Dans Joplin                  | Dans Trameo                       |
+| ---------------------------- | --------------------------------- |
+| Carnets et sous-carnets      | dossiers                          |
+| Notes                        | pages, avec leur date de création |
+| Tags                         | tags                              |
+| Ressources (`:/identifiant`) | fichiers joints                   |
+| Liens vers d'autres notes    | liens de page                     |
+
+L'export **MD - Markdown + Front Matter** (un dossier) fonctionne aussi : compressez-le en `.zip` et choisissez **Joplin**. Le JEX reste préférable, car il garde les tags et les liens entre notes de façon sûre.
+
+### AFFiNE
+
+AFFiNE n'exporte pas un espace entier dans un format lisible par d'autres outils : on exporte les documents un par un. Deux formats sont possibles ; préférez l'**instantané**.
+
+**Instantané (recommandé)**
+
+1. Ouvrez le document, menu `⋯` en haut à droite › **Exporter** › **Instantané** (« Snapshot »). AFFiNE télécharge un `.zip`.
+2. Importez ce `.zip` tel quel, en choisissant **AFFiNE**. Pour plusieurs documents, réunissez leurs `.snapshot.json` et le contenu de leurs dossiers `assets/` dans un même `.zip` : les liens entre ces documents deviennent alors des liens de page.
+
+| Dans AFFiNE                                          | Dans Trameo                                                                |
+| ---------------------------------------------------- | -------------------------------------------------------------------------- |
+| Titres, texte, gras, italique, souligné, barré, code | identiques                                                                 |
+| Couleur du texte, surlignage                         | couleur du texte, surlignage                                               |
+| Listes à puces, numérotées, imbriquées, tâches       | identiques                                                                 |
+| Code (langage), citation, séparateur, formules       | identiques                                                                 |
+| Encadré (émoji, couleur)                             | encadré avec son émoji, ton selon la couleur                               |
+| Images (dimensions, légende), pièces jointes (PDF…)  | fichiers joints                                                            |
+| Tableau                                              | tableau                                                                    |
+| Lien vers un document, document intégré              | lien de page s'il fait partie de l'import, sinon texte et avertissement    |
+| Base de données                                      | tableau (une ligne par entrée), définition des vues gardée en bloc importé |
+| Tableau blanc (mode Edgeless), carte mentale         | bloc importé (JSON) en fin de page, suivi de la liste de ses textes        |
+| Alignement (centré, à droite, justifié)              | identique                                                                  |
+
+L'instantané ne donne pas le nom des tags, ni le rangement des documents dans les dossiers de la barre latérale : ils sont à recréer dans Trameo. Un import complet depuis la base d'un serveur AFFiNE auto-hébergé est prévu ([amigne/trameo#3](https://github.com/amigne/trameo/issues/3)).
+
+**Markdown**
+
+Menu `⋯` › **Exporter** › **Markdown** : un `.zip` avec `index.md` et les images. Il s'importe aussi avec **AFFiNE** (le titre vient du premier titre de la page), mais AFFiNE y **laisse tomber les pièces jointes** (PDF…), les couleurs, les encadrés et les bases de données.
+
+### Autre outil : un dossier de fichiers Markdown
+
+Choisissez **Markdown** et envoyez un `.zip` de fichiers `.md` :
+
+- les dossiers deviennent des dossiers ;
+- les images et pièces jointes citées par des liens relatifs (`![](images/a.png)`) deviennent des fichiers joints ;
+- un en-tête YAML donne le titre (`title:`), les tags (`tags:`) et la date de création (`created:`).
+
+Cela convient à la plupart des outils qui exportent en Markdown (Bear, Logseq, Typora, iA Writer, Standard Notes, ou un dépôt Git de documentation).
+
+### Confluence
+
+L'import de l'export HTML d'un espace Confluence arrive à l'étape 8c-2, et l'import par l'API de Confluence Cloud à l'étape 8c-3. Un espace converti en Markdown par un autre outil s'importe déjà comme **Markdown**.
+
+## 2. Importer par script
+
+L'interface utilise une API publique. Un script peut donc lancer le même import, par exemple pour une migration répétée ou pour importer plusieurs coffres.
+
+**Se connecter** (une session dure 30 jours) :
+
+```bash
+curl -c trameo.cookies -H "Content-Type: application/json" \
+  -d '{"email": "vous@example.org", "password": "…"}' \
+  https://notes.example.org/api/v1/auth/login
+```
+
+**Trouver l'identifiant de l'espace** :
+
+```bash
+curl -b trameo.cookies https://notes.example.org/api/v1/workspaces
+```
+
+**Envoyer l'archive** (corps brut). `source` vaut `obsidian`, `notion`, `joplin`, `affine` ou `markdown` ; `parent_id`, facultatif, place le dossier d'import sous un élément existant :
+
+```bash
+curl -b trameo.cookies -X POST \
+  -H "Content-Type: application/zip" --data-binary @coffre.zip \
+  "https://notes.example.org/api/v1/workspaces/<espace>/imports?source=obsidian&name=coffre.zip"
+```
+
+La réponse (`202`) donne l'identifiant de l'import.
+
+**Suivre l'import** jusqu'à `"status": "done"` (ou `failed`) :
+
+```bash
+curl -b trameo.cookies https://notes.example.org/api/v1/imports/<import>
+```
+
+Le champ `report` contient le nombre de pages, de dossiers et de fichiers créés, et la liste des avertissements. Le champ `folder_id` donne le dossier créé, à ouvrir sur `https://notes.example.org/p/<folder_id>`.
+
+Les derniers imports d'un espace se listent avec `GET /api/v1/workspaces/<espace>/imports`. La description complète de l'API est servie sur `/api/v1/openapi.json`.
+
+## 3. Importer depuis l'API du système d'origine
+
+Pour Notion et Confluence Cloud, Trameo pourra lire les pages directement, à partir d'un jeton que vous fournissez, sans passer par une archive. Le jeton ne servira qu'à l'import en cours et ne sera pas conservé. C'est l'étape 8c-3.
+
+En attendant, un script peut récupérer l'export du système d'origine puis l'envoyer à Trameo comme ci-dessus :
+
+- **Notion** : l'API publique ne produit pas d'archive ; utilisez l'export de l'interface.
+- **Joplin** : `joplin export --format jex export.jex` (application en ligne de commande), puis envoyez `export.jex` avec `source=joplin`.
+- **Obsidian** : compressez le coffre (`zip -r coffre.zip "Mon coffre"`), puis envoyez-le avec `source=obsidian`.
+
+## En cas de problème
+
+- **« archive illisible »** : le fichier n'est ni un zip ni un tar. Une archive `.rar` ou `.7z` doit être recompressée en `.zip`.
+- **« Archive trop volumineuse »** : augmentez `TRAMEO_MAX_IMPORT_MB` (et le délai du proxy si besoin), ou découpez l'export en plusieurs archives (un dossier du coffre à la fois).
+- **« interrompu »** : le serveur a redémarré pendant l'import. Supprimez le dossier incomplet s'il existe, puis renvoyez l'archive.
+- **Liens introuvables** dans le rapport : la page visée n'était pas dans l'archive (export partiel), ou son nom a changé. Le texte du lien est gardé.

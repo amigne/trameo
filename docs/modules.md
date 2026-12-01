@@ -58,7 +58,7 @@ Points à respecter :
 - **Les attributs aussi.** Pour faire évoluer un bloc, ajoutez des attributs avec une valeur par défaut plutôt que d'en renommer, et incrémentez `version`.
 - **La conversion travaille sur le JSON ProseMirror** (`BlockNode`), pas sur l'éditeur : elle doit rester pure. `ctx` fournit `blocks`, `inline`, `text`, `indent` et `escape`, avec les mêmes règles que le serveur.
 - Deux modules ne peuvent pas déclarer le même type : le registre refuse de démarrer et nomme les deux modules.
-- **Interface d'un bloc.** Outre le menu « / », un bloc peut déclarer une barre d'outils affichée tant que le curseur est dedans (`contextToolbar`, comme celle du tableau), et un bouton de la barre de mise en forme peut ouvrir un panneau (`panel`, comme le choix des couleurs).
+- **Interface d'un bloc.** Outre le menu « / », un bloc peut déclarer une barre d'outils affichée tant que le curseur est dedans (`contextToolbar`, comme celle du tableau), et un bouton de la barre de mise en forme peut ouvrir un panneau (`panel`, comme le choix des couleurs). Un module peut aussi ajouter des boutons à cette barre sans marque (`toolbar`, comme l'alignement).
 - **Ce qui ne se partage pas ne s'écrit pas.** Un état d'affichage (bloc replié, onglet choisi) reste dans la vue : l'écrire dans la page le changerait pour tout le monde, et un lecteur ne le pourrait pas.
 - **Couleurs par nom** (`red`, `blue`…, voir `COLORS` dans `@trameo/blocks-core`), pas par valeur : le thème choisit la teinte.
 - **Notes et liens dans l'export.** `ctx.footnote(texte)` renvoie l'appel de note (`[^1]`) et ajoute sa définition en fin de page ; `ctx.pageTitle(id)` donne le titre actuel d'une page de l'espace, ou null. Côté serveur : `ctx.footnote` et `ctx.page_title`.

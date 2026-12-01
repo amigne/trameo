@@ -22,18 +22,19 @@ Tous ces blocs font partie du module de base, avec leur conversion en Markdown d
 
 ### Blocs et marques
 
-| Élément             | Type                                            | Attributs                                      | Markdown                           |
-| ------------------- | ----------------------------------------------- | ---------------------------------------------- | ---------------------------------- |
-| Titres 4 à 6        | `heading`                                       | `level` 1 à 6                                  | `####` à `######`                  |
-| Tableau             | `table`, `tableRow`, `tableHeader`, `tableCell` | `colspan`, `rowspan`, `colwidth`, `background` | tableau GitHub                     |
-| Repliable           | `details`, `detailsSummary`, `detailsContent`   | —                                              | `<details><summary>`               |
-| Maths en bloc       | `mathBlock`                                     | `latex`                                        | `$$ … $$`                          |
-| Maths dans le texte | `mathInline`                                    | `latex`                                        | `$…$`                              |
-| Note de bas de page | `footnote` (dans le texte)                      | `note`                                         | `[^1]`, définitions en fin de page |
-| Lien vers une page  | `pageLink` (dans le texte)                      | `pageId`, `anchor`, `label`, `title`           | `[titre](/p/<id>#ancre)`           |
-| Surlignage          | marque `highlight`                              | `color` (défaut `yellow`)                      | `<mark>…</mark>`                   |
-| Couleur du texte    | marque `textColor`                              | `color`                                        | non exportée (texte seul)          |
-| Exposant, indice    | marques `superscript`, `subscript`              | —                                              | `<sup>`, `<sub>`                   |
+| Élément             | Type                                            | Attributs                                        | Markdown                           |
+| ------------------- | ----------------------------------------------- | ------------------------------------------------ | ---------------------------------- |
+| Titres 4 à 6        | `heading`                                       | `level` 1 à 6                                    | `####` à `######`                  |
+| Tableau             | `table`, `tableRow`, `tableHeader`, `tableCell` | `colspan`, `rowspan`, `colwidth`, `background`   | tableau GitHub                     |
+| Repliable           | `details`, `detailsSummary`, `detailsContent`   | —                                                | `<details><summary>`               |
+| Maths en bloc       | `mathBlock`                                     | `latex`                                          | `$$ … $$`                          |
+| Maths dans le texte | `mathInline`                                    | `latex`                                          | `$…$`                              |
+| Note de bas de page | `footnote` (dans le texte)                      | `note`                                           | `[^1]`, définitions en fin de page |
+| Lien vers une page  | `pageLink` (dans le texte)                      | `pageId`, `anchor`, `label`, `title`             | `[titre](/p/<id>#ancre)`           |
+| Surlignage          | marque `highlight`                              | `color` (défaut `yellow`)                        | `<mark>…</mark>`                   |
+| Couleur du texte    | marque `textColor`                              | `color`                                          | non exportée (texte seul)          |
+| Exposant, indice    | marques `superscript`, `subscript`              | —                                                | `<sup>`, `<sub>`                   |
+| Alignement          | attribut `textAlign` des paragraphes et titres  | `center`, `right`, `justify` (absent : à gauche) | non exporté (texte seul)           |
 
 - **Tableau** : les cellules contiennent des blocs, comme dans Notion et Confluence. Le Markdown n'accepte qu'une ligne par cellule : les blocs d'une cellule y sont joints par `<br>`, et une cellule fusionnée laisse des cellules vides pour garder le nombre de colonnes. Sans ligne d'en-tête, l'export en ajoute une vide, comme l'exige GitHub.
 - **Note de bas de page** : un nœud dans le texte qui porte sa note en texte simple, numérotée à l'affichage dans l'ordre de la page. Une liste séparée en fin de page (comme Obsidian) obligerait à garder deux endroits d'accord pendant l'édition simultanée ; un seul nœud ne peut pas se désynchroniser. Pour l'export, le contexte de conversion gagne `footnote(texte)`, qui renvoie `[^n]` et ajoute la définition en fin de document.

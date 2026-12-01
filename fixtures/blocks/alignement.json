@@ -1,0 +1,59 @@
+{
+  "description": "Alignement : sans équivalent en Markdown, le texte est exporté seul",
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "heading",
+        "attrs": {
+          "level": 2,
+          "textAlign": "center"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Titre centré"
+          }
+        ]
+      },
+      {
+        "type": "paragraph",
+        "attrs": {
+          "textAlign": "right"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "À droite"
+          }
+        ]
+      },
+      {
+        "type": "paragraph",
+        "attrs": {
+          "textAlign": "justify"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Texte justifié sur plusieurs lignes."
+          }
+        ]
+      },
+      {
+        "type": "paragraph",
+        "attrs": {
+          "textAlign": "left"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "À gauche"
+          }
+        ]
+      }
+    ]
+  },
+  "markdown": "## Titre centré\n\nÀ droite\n\nTexte justifié sur plusieurs lignes.\n\nÀ gauche\n",
+  "text": "Titre centré\nÀ droite\nTexte justifié sur plusieurs lignes.\nÀ gauche"
+}

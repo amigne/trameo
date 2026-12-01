@@ -4,6 +4,7 @@ Application de notes et de connaissances **local-first** et auto-hébergée, sou
 
 - Architecture : [docs/architecture.md](docs/architecture.md)
 - Décisions : [docs/adr/](docs/adr/)
+- Importer des notes (Obsidian, Notion, Joplin, AFFiNE, Markdown) : [docs/import.md](docs/import.md)
 
 ## Déployer
 

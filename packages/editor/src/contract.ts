@@ -134,8 +134,10 @@ export interface TrameoModule {
   readonly name: string;
   readonly blocks?: readonly BlockDefinition[];
   readonly marks?: readonly MarkDefinition[];
-  /** Extensions sans nœud ni marque (raccourcis, comportements). */
+  /** Extensions sans nœud ni marque (raccourcis, comportements, attributs communs). */
   readonly extensions?: readonly AnyExtension[];
+  /** Boutons de la barre de mise en forme qui ne sont pas liés à une marque (alignement…). */
+  readonly toolbar?: readonly ToolbarItem[];
 }
 
 /** Aide au typage pour écrire un module. */

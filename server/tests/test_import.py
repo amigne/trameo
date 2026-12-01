@@ -1,0 +1,555 @@
+"""Import d'archives d'autres systèmes (ADR 0010)."""
+
+import asyncio
+import io
+import json
+import tarfile
+import uuid
+import zipfile
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+from pycrdt import Map, XmlFragment
+
+from tests.conftest import Account
+from trameo.blocks import BlockRegistry, fragment_to_json, installed_modules
+from trameo.documents import read_tags, read_tree
+from trameo.transfer import Archive, ArchiveError, build_plan
+from trameo.transfer.markdown_in import (
+    FileTarget,
+    Options,
+    PageTarget,
+    anchor_of,
+    convert,
+    split_front_matter,
+)
+
+registry = BlockRegistry(installed_modules())
+PNG = (
+    b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00"
+    b"\x1f\x15\xc4\x89\x00\x00\x00\rIDATx\x9cc\xf8\x0f\x00\x00\x01\x01\x00\x05\x18\xd8N\x00\x00"
+    b"\x00\x00IEND\xaeB`\x82"
+)
+
+
+def zip_bytes(files: dict[str, bytes | str]) -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for name, data in files.items():
+            archive.writestr(name, data.encode() if isinstance(data, str) else data)
+    return buffer.getvalue()
+
+
+def archive_of(tmp_path: Path, data: bytes, name: str = "a.zip") -> Archive:
+    path = tmp_path / name
+    path.write_bytes(data)
+    return Archive(path)
+
+
+class Links:
+    def __init__(self, pages: dict[str, str] | None = None, files: set[str] | None = None) -> None:
+        self.pages = pages or {}
+        self.files = files or set()
+
+    def page(self, target: str) -> PageTarget | None:
+        title = self.pages.get(target)
+        return PageTarget(uuid.UUID(int=len(title)), title) if title else None
+
+    def file(self, target: str) -> FileTarget | None:
+        if target not in self.files:
+            return None
+        return FileTarget(uuid.UUID(int=99), target, "image/png", 3)
+
+
+def md(text: str, *, obsidian: bool = True, links: Links | None = None) -> str:
+    out = convert(
+        text,
+        links or Links(),
+        Options("Obsidian", soft_break="break" if obsidian else "space", obsidian=obsidian),
+    )
+    return registry.to_markdown(out.doc)
+
+
+# --- Conversion ------------------------------------------------------------------------
+
+
+def test_ancres_comme_le_client() -> None:
+    assert anchor_of("Installer Trameo") == "installer-trameo"
+    assert anchor_of("  Étape 2 : l'import ! ") == "étape-2--limport-"
+
+
+def test_en_tete_yaml() -> None:
+    front, raw, body = split_front_matter("---\ntitle: T\ntags: [a, b]\n---\nCorps\n")
+    assert front == {"title": "T", "tags": ["a", "b"]}
+    assert raw == "title: T\ntags: [a, b]"
+    assert body == "Corps\n"
+    assert split_front_matter("---\n: [\n---\nx")[0] is None
+    assert split_front_matter("Pas d'en-tête")[1] is None
+
+
+def test_aller_retour_des_blocs_de_base() -> None:
+    """Le Markdown exporté par Trameo se réimporte à l'identique."""
+    source = (
+        "## Titre\n\nUn **gras** *italique* ~~barré~~ `code` <mark>fluo</mark> "
+        "x<sup>2</sup> H<sub>2</sub>O <u>souligné</u> [lien](https://exemple.org)\n\n"
+        "- un\n  - un.un\n- deux\n\n3. trois\n4. quatre\n\n"
+        "- [ ] à faire\n- [x] fait\n- [/] en cours 📅 2026-12-01\n- [-] annulée\n\n"
+        "> [!WARNING]- Prudence\n> Contenu\n\n> Citation\n\n"
+        '```python title="a.py"\nprint(1)\n```\n\n'
+        "| A | B |\n| --- | --- |\n| 1 | 2 |\n\n"
+        "$$\na+b\n$$\n\nAvec $x^2$ et une note[^1].\n\n---\n\n"
+        "<details>\n<summary>Plus</summary>\n\nDedans\n\n</details>\n\n[^1]: La note\n"
+    )
+    assert md(source, obsidian=False) == source
+
+
+def test_syntaxe_obsidian() -> None:
+    links = Links({"Autre": "Autre", "Dossier/Note": "Note"}, {"img.png"})
+    out = md(
+        "Voir [[Autre]], [[Autre#Mon Titre|là]], [[Dossier/Note]], [[Absente]].\n"
+        "Retour ==fluo==\n\n![[img.png]]\n\n- [?] question",
+        links=links,
+    )
+    assert "[Autre](/p/00000000-0000-0000-0000-000000000005)" in out
+    assert "[là](/p/00000000-0000-0000-0000-000000000005#mon-titre)" in out
+    assert "\\[\\[Absente\\]\\]" in out
+    assert ".\\\nRetour <mark>fluo</mark>" in out
+    assert "![](fichiers/00000000-img.png)" in out
+    assert "- [?] question" in out
+
+
+def test_ce_qui_n_est_pas_reconnu_est_garde() -> None:
+    result = convert(
+        '<video src="v.mp4"></video>\n\nTexte <kbd>Ctrl</kbd> <abbr title="x">y</abbr>\n\n'
+        "![distante](https://exemple.org/a.png)\n\n<aside>\n💡 Astuce\n\n</aside>\n",
+        Links(),
+        Options("Notion"),
+    )
+    kinds = [n["type"] for n in result.doc["content"]]
+    assert kinds == ["importedBlock", "paragraph", "importedBlock", "callout"]
+    assert result.doc["content"][0]["attrs"]["source"] == '<video src="v.mp4"></video>'
+    assert result.doc["content"][3]["attrs"] == {"tone": "info", "icon": "💡"}
+    text = json.dumps(result.doc["content"][1], ensure_ascii=False)
+    assert "Ctrl" in text
+    assert '<abbr title=\\"x\\">' in text
+    assert result.imported_blocks == 2
+
+
+# --- Archives --------------------------------------------------------------------------
+
+
+def test_archive_refuse_les_chemins_pieges(tmp_path: Path) -> None:
+    data = zip_bytes({"../evil.md": "x", "/abs.md": "x", "C:/win.md": "x", "ok/a.md": "x"})
+    with archive_of(tmp_path, data) as archive:
+        assert list(archive.entries) == ["ok/a.md"]
+
+
+def test_archive_notion_en_plusieurs_parties(tmp_path: Path) -> None:
+    inner = zip_bytes({"Page 0123456789abcdef0123456789abcdef.md": "# Page\n\nTexte"})
+    data = zip_bytes({"Export-Part-1.zip": inner})
+    with archive_of(tmp_path, data) as archive:
+        plan, _ = build_plan("notion", archive, None)
+    assert [i.title for i in plan.items] == ["Page"]
+
+
+def test_archive_qui_n_en_est_pas_une(tmp_path: Path) -> None:
+    path = tmp_path / "x.zip"
+    path.write_bytes(b"pas une archive")
+    with pytest.raises(ArchiveError):
+        Archive(path)
+
+
+def test_plan_notion(tmp_path: Path) -> None:
+    ident = "0123456789abcdef0123456789abcdef"
+    other = "fedcba9876543210fedcba9876543210"
+    data = zip_bytes(
+        {
+            f"Projet {ident}.md": "# Projet\n\n"
+            f"Voir [Tâches](Projet%20{ident}/Taches%20{other}.csv) "
+            f"et [Sous-page](Projet%20{ident}/Sous-page%20{other}.md).",
+            f"Projet {ident}/Sous-page {other}.md": "# Sous-page\n\nStatus: Fait\n",
+            f"Projet {ident}/Taches {other}.csv": "Nom,Statut\nA,Fait\n",
+            f"Projet {ident}/Taches {other}_all.csv": "Nom,Statut\nA,Fait\nB,À faire\n",
+        }
+    )
+    with archive_of(tmp_path, data) as archive:
+        plan, _ = build_plan("notion", archive, None)
+    by_title = {i.title: i for i in plan.items}
+    assert set(by_title) == {"Projet", "Sous-page", "Taches"}
+    projet = by_title["Projet"]
+    assert by_title["Sous-page"].parent_id == projet.id
+    assert by_title["Taches"].parent_id == projet.id
+    assert projet.content is not None
+    rendered = registry.to_markdown(projet.content)
+    assert rendered.startswith("Voir [Tâches](/p/")
+    assert "[Sous-page](/p/" in rendered
+    table = registry.to_markdown(by_title["Taches"].content or {})
+    assert "| B | À faire |" in table
+
+
+def test_plan_obsidian(tmp_path: Path) -> None:
+    data = zip_bytes(
+        {
+            "Coffre/.obsidian/app.json": "{}",
+            "Coffre/Accueil.md": "---\ntags: [projet]\naliases: [Home]\ncreated: 2025-02-03\n---\n"
+            "Voir [[Idées]] et ![[photo.png]] #urgent",
+            "Coffre/Notes/Idées.md": "# Idées\n\n## Une idée\n",
+            "Coffre/pièces/photo.png": PNG,
+            "Coffre/Carte.canvas": '{"nodes": []}',
+        }
+    )
+    with archive_of(tmp_path, data) as archive:
+        plan, root = build_plan("obsidian", archive, None)
+        assert root == "Coffre"
+        by_title = {i.title: i for i in plan.items}
+        assert set(by_title) == {"Notes", "Accueil", "Idées", "Carte"}
+        accueil = by_title["Accueil"]
+        assert accueil.tags == ["projet", "urgent"]
+        assert accueil.created_ms == 1738540800000
+        assert by_title["Idées"].parent_id == by_title["Notes"].id
+        assert accueil.content is not None
+        first = accueil.content["content"][0]
+        assert first["type"] == "importedBlock"
+        assert first["attrs"]["source"] == "aliases:\n- Home"
+        assert [f.name for f in plan.files] == ["photo.png"]
+        assert plan.files[0].read() == PNG
+    assert plan.imported_blocks == 2  # propriétés et canevas
+
+
+def jex_bytes(items: list[tuple[str, str]]) -> bytes:
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w") as tar:
+        for name, text in items:
+            data = text.encode()
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+    return buffer.getvalue()
+
+
+def test_plan_joplin_jex(tmp_path: Path) -> None:
+    folder, note, res, tag, link = (f"{n:032x}" for n in range(1, 6))
+    data = jex_bytes(
+        [
+            (f"{folder}.md", f"Carnet\n\nid: {folder}\nparent_id: \ntype_: 2"),
+            (
+                f"{note}.md",
+                f"Ma note\n\nTexte ![image](:/{res}) et [autre](:/{note})\n\nid: {note}\n"
+                f"parent_id: {folder}\ncreated_time: 2024-05-06T07:08:09.000Z\ntype_: 1",
+            ),
+            (
+                f"{res}.md",
+                f"photo.png\n\nid: {res}\nmime: image/png\nfile_extension: png\ntype_: 4",
+            ),
+            (f"resources/{res}.png", "PNG"),
+            (f"{tag}.md", f"travail\n\nid: {tag}\ntype_: 5"),
+            (f"{link}.md", f"id: {link}\nnote_id: {note}\ntag_id: {tag}\ntype_: 6"),
+        ]
+    )
+    with archive_of(tmp_path, data, "export.jex") as archive:
+        plan, _ = build_plan("joplin", archive, None)
+    by_title = {i.title: i for i in plan.items}
+    assert set(by_title) == {"Carnet", "Ma note"}
+    ma_note = by_title["Ma note"]
+    assert ma_note.parent_id == by_title["Carnet"].id
+    assert ma_note.tags == ["travail"]
+    assert ma_note.created_ms == 1714979289000
+    rendered = registry.to_markdown(ma_note.content or {})
+    assert "![image](fichiers/" in rendered
+    assert f"(/p/{ma_note.id})" in rendered
+    assert [f.name for f in plan.files] == ["photo.png"]
+
+
+# --- De bout en bout ---------------------------------------------------------------------
+
+
+async def _wait(client: httpx.AsyncClient, account: Account, job: str) -> dict[str, Any]:
+    for _ in range(200):
+        response = await client.get(f"/api/v1/imports/{job}", headers=account.headers)
+        body = response.json()
+        if body["status"] not in ("pending", "running"):
+            return body
+        await asyncio.sleep(0.05)
+    raise AssertionError("import trop long")
+
+
+@pytest.mark.db
+async def test_import_d_un_coffre_obsidian(
+    client: httpx.AsyncClient, alice: Account, make_account: Any
+) -> None:
+    data = zip_bytes(
+        {
+            "Coffre/Accueil.md": "---\ntags: [projet]\n---\n"
+            "Voir [[Idées#Une idée]] et ![[photo.png]]",
+            "Coffre/Notes/Idées.md": "## Une idée\n\nTexte",
+            "Coffre/photo.png": PNG,
+        }
+    )
+    url = f"/api/v1/workspaces/{alice.workspace_id}/imports?source=obsidian&name=coffre.zip"
+    response = await client.post(url, headers=alice.headers, content=data)
+    assert response.status_code == 202, response.text
+    job = await _wait(client, alice, response.json()["id"])
+    assert job["status"] == "done", job
+    assert job["report"]["pages"] == 2
+    assert job["report"]["folders"] == 1
+    assert job["report"]["files"] == 1
+    assert job["report"]["warnings"] == []
+
+    app = client._transport.app  # type: ignore[attr-defined]
+    services = app.state.services
+    root = (await services.store.load(alice.root_doc_id)).doc
+    tree = {n.title: n for n in read_tree(root)}
+    folder = tree["Import Obsidian — Coffre — " + tree_date(tree)]
+    assert folder.kind == "folder"
+    assert str(folder.id) == job["folder_id"]
+    assert tree["Notes"].parent_id == folder.id
+    assert tree["Idées"].parent_id == tree["Notes"].id
+    assert [t.name for t in read_tags(root).tags] == ["projet"]
+
+    accueil = tree["Accueil"]
+    exported = await client.get(f"/api/v1/pages/{accueil.id}/markdown", headers=alice.headers)
+    assert exported.status_code == 200
+    assert f"[Idées](/p/{tree['Idées'].id}#une-idée)" in exported.text
+    page = (await services.store.load(str(accueil.id))).doc
+    content = fragment_to_json(page.get("content", type=XmlFragment))
+    image = next(n for n in content["content"] if n["type"] == "image")
+    served = await client.get(f"/api/v1/files/{image['attrs']['fileId']}", headers=alice.headers)
+    assert served.status_code == 200
+    assert served.content == PNG
+
+    # Un lecteur ne peut pas importer ; hors de l'espace, l'import est invisible.
+    shared = await client.post("/api/v1/workspaces", headers=alice.headers, json={"name": "Équipe"})
+    assert shared.status_code == 201, shared.text
+    reader = await make_account(shared.json()["id"], "viewer")
+    refused = await client.post(
+        f"/api/v1/workspaces/{shared.json()['id']}/imports?source=obsidian",
+        headers=reader.headers,
+        content=data,
+    )
+    assert refused.status_code == 403
+    hidden = await client.get(f"/api/v1/imports/{job['id']}", headers=reader.headers)
+    assert hidden.status_code == 404
+    listed = await client.get(
+        f"/api/v1/workspaces/{alice.workspace_id}/imports", headers=alice.headers
+    )
+    assert listed.json()[0]["id"] == job["id"]
+
+
+def tree_date(tree: dict[str, Any]) -> str:
+    name = next(t for t in tree if t.startswith("Import Obsidian"))
+    return name.rsplit(" — ", 1)[1]
+
+
+@pytest.mark.db
+async def test_archive_illisible_ou_trop_grosse(client: httpx.AsyncClient, alice: Account) -> None:
+    url = f"/api/v1/workspaces/{alice.workspace_id}/imports?source=markdown"
+    response = await client.post(url, headers=alice.headers, content=b"pas un zip")
+    job = await _wait(client, alice, response.json()["id"])
+    assert job["status"] == "failed"
+    assert "illisible" in job["error"]
+    app = client._transport.app  # type: ignore[attr-defined]
+    settings = app.state.services.settings
+    previous = settings.max_import_mb
+    settings.max_import_mb = 1
+    try:
+        big = await client.post(url, headers=alice.headers, content=b"x" * (1024 * 1024 + 1))
+        assert big.status_code == 413
+    finally:
+        settings.max_import_mb = previous
+    unknown = await client.post(
+        f"/api/v1/workspaces/{alice.workspace_id}/imports?source=evernote",
+        headers=alice.headers,
+        content=b"x",
+    )
+    assert unknown.status_code == 422
+
+
+@pytest.mark.db
+async def test_un_client_connecte_voit_arriver_l_import(
+    server_url: str, client: httpx.AsyncClient, alice: Account
+) -> None:
+    from tests.yclient import YClient
+
+    http = server_url.replace("ws://", "http://").removesuffix("/sync")
+    async with (
+        YClient(server_url, alice.root_doc_id, headers=alice.headers) as device,
+        httpx.AsyncClient(base_url=http) as live,
+    ):
+        before = len(device.doc.get("pages", type=Map))
+        data = zip_bytes({"Une note.md": "Bonjour"})
+        url = f"/api/v1/workspaces/{alice.workspace_id}/imports?source=markdown"
+        response = await live.post(url, headers=alice.headers, content=data)
+        assert response.status_code == 202, response.text
+        assert (await _wait(live, alice, response.json()["id"]))["status"] == "done"
+        for _ in range(100):
+            if len(device.doc.get("pages", type=Map)) == before + 2:
+                break
+            await asyncio.sleep(0.05)
+        assert len(device.doc.get("pages", type=Map)) == before + 2
+
+
+def test_dimensions_des_images() -> None:
+    from trameo.transfer.images import image_size
+
+    assert image_size(PNG) == (1, 1)
+    assert image_size(b"GIF89a\x10\x00\x20\x00") == (16, 32)
+    jpeg = b"\xff\xd8\xff\xe0\x00\x04ab\xff\xc0\x00\x11\x08\x00\x30\x00\x40\x03"
+    assert image_size(jpeg + b"\x00" * 12) == (64, 48)
+    assert image_size(b"pas une image") is None
+
+
+def test_plan_affine_markdown(tmp_path: Path) -> None:
+    """Export Markdown d'AFFiNE : `index.md`, titre en premier `# `, puis le contenu."""
+    data = zip_bytes(
+        {
+            "index.md": "# Test\n\n# Test\n\nThis is a test page !\n\n![](assets/a=.png)\n",
+            "assets/a=.png": PNG,
+        }
+    )
+    with archive_of(tmp_path, data) as archive:
+        plan, _ = build_plan("affine", archive, None)
+    [page] = plan.items
+    assert page.title == "Test"
+    rendered = registry.to_markdown(page.content or {})
+    assert rendered.startswith("# Test\n\nThis is a test page !")
+    assert [f.name for f in plan.files] == ["a=.png"]
+
+
+def _text(value: str, **attributes: Any) -> dict[str, Any]:
+    op: dict[str, Any] = {"insert": value}
+    if attributes:
+        op["attributes"] = attributes
+    return {"$blocksuite:internal:text$": True, "delta": [op]}
+
+
+def _block(flavour: str, children: list[Any] | None = None, **props: Any) -> dict[str, Any]:
+    return {
+        "type": "block",
+        "id": uuid.uuid4().hex[:10],
+        "flavour": flavour,
+        "version": 1,
+        "props": props,
+        "children": children or [],
+    }
+
+
+def test_plan_affine_instantane(tmp_path: Path) -> None:
+    """Instantané AFFiNE (BlockSuite) : structure d'un vrai export d'AFFiNE 0.27."""
+    other = {
+        "type": "page",
+        "meta": {"id": "DocB", "title": "Autre", "createDate": 1, "tags": []},
+        "blocks": _block(
+            "affine:page",
+            [_block("affine:note", [_block("affine:paragraph", type="text", text=_text("B"))])],
+            title=_text("Autre"),
+        ),
+    }
+    note = _block(
+        "affine:note",
+        [
+            _block("affine:paragraph", type="h2", text=_text("Section")),
+            {
+                **_block("affine:paragraph", type="text"),
+                "props": {
+                    "type": "text",
+                    "text": {
+                        "$blocksuite:internal:text$": True,
+                        "delta": [
+                            {"insert": "gras", "attributes": {"bold": True}},
+                            {"insert": " "},
+                            {
+                                "insert": "rouge",
+                                "attributes": {
+                                    "color": "var(--affine-text-highlight-foreground-red)"
+                                },
+                            },
+                            {"insert": " ", "attributes": {"latex": "x^2"}},
+                            {
+                                "insert": " ",
+                                "attributes": {
+                                    "reference": {"type": "LinkedPage", "pageId": "DocB"}
+                                },
+                            },
+                            {
+                                "insert": " ",
+                                "attributes": {
+                                    "reference": {"type": "LinkedPage", "pageId": "Absent"}
+                                },
+                            },
+                        ],
+                    },
+                    "textAlign": "center",
+                },
+            },
+            _block("affine:code", text=_text('printf "x"'), language="shellscript"),
+            _block("affine:list", type="numbered", text=_text("un"), order=1, checked=False),
+            _block("affine:list", type="numbered", text=_text("deux"), order=2, checked=False),
+            _block("affine:list", type="todo", text=_text("tâche"), checked=True),
+            _block(
+                "affine:callout",
+                [_block("affine:paragraph", type="text", text=_text("Note"))],
+                icon={"type": "emoji", "unicode": "💡"},
+                backgroundColorName="red",
+                text=_text(""),
+            ),
+            _block("affine:image", sourceId="img=", width=40, height=24, caption=""),
+            _block(
+                "affine:attachment", sourceId="doc=", name="rapport.pdf", type="application/pdf"
+            ),
+            _block("affine:embed-linked-doc", pageId="DocB"),
+            _block("affine:frame"),
+        ],
+    )
+    surface = _block(
+        "affine:surface",
+        elements={
+            "s1": {
+                "type": "shape",
+                "text": {"affine:surface:text": True, "delta": [{"insert": "Idée"}]},
+            }
+        },
+    )
+    main = {
+        "type": "page",
+        "meta": {"id": "DocA", "title": "Principal", "createDate": 1796079928589, "tags": []},
+        "blocks": _block("affine:page", [surface, note], title=_text("Principal")),
+    }
+    data = zip_bytes(
+        {
+            "Principal-DocA.snapshot.json": json.dumps(main),
+            "Autre-DocB.snapshot.json": json.dumps(other),
+            "assets/img=.png": PNG,
+            "assets/doc=.pdf": b"%PDF-1.4",
+        }
+    )
+    with archive_of(tmp_path, data) as archive:
+        plan, _ = build_plan("affine", archive, None)
+    by_title = {i.title: i for i in plan.items}
+    assert set(by_title) == {"Autre", "Principal"}
+    principal = by_title["Principal"]
+    assert principal.created_ms == 1796079928589
+    rendered = registry.to_markdown(principal.content or {})
+    autre = by_title["Autre"].id
+    # La formule et les liens remplacent le caractère qui les porte dans AFFiNE.
+    assert rendered.startswith(f"## Section\n\n**gras** rouge$x^2$[Autre](/p/{autre})")
+    assert f"[Autre](/p/{autre})" in rendered
+    assert "\\[document AFFiNE Absent\\]" in rendered
+    assert '```bash\nprintf "x"\n```' in rendered
+    assert "1. un\n2. deux" in rendered
+    assert "- [x] tâche" in rendered
+    assert "> [!CAUTION]\n> Note" in rendered
+    assert "[rapport.pdf](fichiers/" in rendered
+    assert rendered.rstrip().endswith("- Idée")
+    content = principal.content or {}
+    image = next(n for n in content["content"] if n["type"] == "image")
+    assert image["attrs"]["naturalWidth"] == 40
+    text = json.dumps(content, ensure_ascii=False)
+    assert '"textColor", "attrs": {"color": "red"}' in text
+    assert '"icon": "💡"' in text
+    assert sorted(f.name for f in plan.files) == ["img=.png", "rapport.pdf"]
+    assert plan.imported_blocks == 2  # bloc inconnu (affine:frame) et tableau blanc
+    centered = next(n for n in content["content"] if (n.get("attrs") or {}).get("textAlign"))
+    assert centered["attrs"]["textAlign"] == "center"
+    assert any("Absent" in w for w in plan.warnings)

@@ -161,6 +161,7 @@ describe("sortie des encadrés et citations", () => {
     const [callout, after] = editor.getJSON().content ?? [];
     expect(callout?.type).toBe("callout");
     expect(callout?.content).toHaveLength(1);
-    expect(after).toEqual({ type: "paragraph", content: [{ type: "text", text: "Après" }] });
+    expect(after?.type).toBe("paragraph");
+    expect(after?.content).toEqual([{ type: "text", text: "Après" }]);
   });
 });

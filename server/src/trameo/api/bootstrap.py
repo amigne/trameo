@@ -30,6 +30,7 @@ from trameo.files import AttachmentInfo, FileService, LocalStorage, ReferencePro
 from trameo.identity import IdentityService, SessionUser, UserInfo
 from trameo.sync import Decision, DocStore, SyncHub
 from trameo.sync.hub import Action
+from trameo.transfer import ImportJobs
 from trameo.workspaces import WorkspaceInfo, WorkspaceService, parse_root_doc_id, root_doc_id
 
 logger = logging.getLogger(__name__)
@@ -138,6 +139,9 @@ class Services:
     files: FileService
     references: ReferenceProjector
     settings: Settings
+    imports: ImportJobs
+    # Exécution des imports (ADR 0010), créée une fois les services réunis.
+    importer: Any = None
 
     def revoke_user(self, user_id: UUID) -> None:
         """Ses droits ont changé : on oublie le cache et on ferme ses connexions de synchro."""
@@ -200,6 +204,7 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
         files=files,
         references=references,
         settings=settings,
+        imports=ImportJobs(engine),
     )
 
 

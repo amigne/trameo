@@ -182,7 +182,22 @@ class SyncHub:
         if self._pending:
             await self.retry_pending()
 
-    async def _apply(self, peer: Peer, room: Room, payload: bytes) -> None:
+    async def apply_server_update(self, doc_id: str, payload: bytes) -> None:
+        """Mise à jour écrite par le serveur (import) : appliquée, enregistrée, diffusée à
+        toutes les connexions abonnées, et transmise aux projections comme les autres.
+
+        Le document est chargé s'il ne l'est pas, puis libéré si personne n'y est abonné.
+        """
+        room = await self._room(doc_id)
+        try:
+            await self._apply(None, room, payload)
+        finally:
+            if not room.peers and self._rooms.get(doc_id) is room:
+                del self._rooms[doc_id]
+        if self._pending:
+            await self.retry_pending()
+
+    async def _apply(self, peer: Peer | None, room: Room, payload: bytes) -> None:
         frame = SyncFrame(room.doc_id, SyncStep.UPDATE, payload)
         async with room.lock:
             try:

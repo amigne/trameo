@@ -1222,6 +1222,222 @@
           }
         }
       }
+    },
+    "/api/v1/workspaces/{workspace_id}/imports": {
+      "post": {
+        "tags": [
+          "imports"
+        ],
+        "summary": "Start Import",
+        "description": "Reçoit l'archive (corps brut) et lance l'import en arrière-plan. Tout arrive dans un\nnouveau dossier, à la racine de l'espace ou sous `parent_id`.",
+        "operationId": "startImport",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "markdown",
+                "obsidian",
+                "notion",
+                "joplin",
+                "affine"
+              ],
+              "type": "string",
+              "title": "Source"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 500,
+              "default": "archive",
+              "title": "Name"
+            }
+          },
+          {
+            "name": "parent_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Parent Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "rôle sans droit d'écriture"
+          },
+          "404": {
+            "description": "espace inconnu"
+          },
+          "413": {
+            "description": "archive trop volumineuse"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "imports"
+        ],
+        "summary": "List Imports",
+        "description": "Les derniers imports de l'espace, du plus récent au plus ancien.",
+        "operationId": "listImports",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ImportOut"
+                  },
+                  "title": "Response Listimports"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/imports/{import_id}": {
+      "get": {
+        "tags": [
+          "imports"
+        ],
+        "summary": "Get Import",
+        "description": "État d'un import : avancement, puis rapport (pages, fichiers, avertissements).",
+        "operationId": "getImport",
+        "parameters": [
+          {
+            "name": "import_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Import Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "import inconnu"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/import-sources": {
+      "get": {
+        "tags": [
+          "imports"
+        ],
+        "summary": "List Sources",
+        "description": "Systèmes d'origine reconnus et extensions d'archive acceptées.",
+        "operationId": "listImportSources",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SourceOut"
+                  },
+                  "type": "array",
+                  "title": "Response Listimportsources"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1329,6 +1545,113 @@
         ],
         "title": "Health"
       },
+      "ImportOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Workspace Id"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "archive_name": {
+            "type": "string",
+            "title": "Archive Name"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "running",
+              "done",
+              "failed",
+              "interrupted"
+            ],
+            "title": "Status"
+          },
+          "phase": {
+            "type": "string",
+            "title": "Phase"
+          },
+          "done": {
+            "type": "integer",
+            "title": "Done"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "folder_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder Id"
+          },
+          "report": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Report"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "workspace_id",
+          "source",
+          "archive_name",
+          "status",
+          "phase",
+          "done",
+          "total",
+          "folder_id",
+          "report",
+          "error",
+          "created_at",
+          "finished_at"
+        ],
+        "title": "ImportOut"
+      },
       "InstanceInfo": {
         "properties": {
           "name": {
@@ -1347,6 +1670,10 @@
           "max_upload_bytes": {
             "type": "integer",
             "title": "Max Upload Bytes"
+          },
+          "max_import_bytes": {
+            "type": "integer",
+            "title": "Max Import Bytes"
           }
         },
         "type": "object",
@@ -1354,7 +1681,8 @@
           "name",
           "version",
           "instance_id",
-          "max_upload_bytes"
+          "max_upload_bytes",
+          "max_import_bytes"
         ],
         "title": "InstanceInfo"
       },
@@ -1914,6 +2242,32 @@
           "password"
         ],
         "title": "SetupIn"
+      },
+      "SourceOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "accept": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Accept"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "accept"
+        ],
+        "title": "SourceOut"
       },
       "TagOut": {
         "properties": {

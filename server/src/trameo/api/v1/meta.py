@@ -16,6 +16,7 @@ class InstanceInfo(BaseModel):
     version: str
     instance_id: UUID
     max_upload_bytes: int
+    max_import_bytes: int
 
 
 @router.get("/instance", operation_id="getInstance")
@@ -27,4 +28,5 @@ async def get_instance(request: Request) -> InstanceInfo:
         version=__version__,
         instance_id=instance_id,
         max_upload_bytes=request.app.state.services.settings.max_upload_bytes,
+        max_import_bytes=request.app.state.services.settings.max_import_bytes,
     )

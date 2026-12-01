@@ -1,0 +1,48 @@
+{
+  "description": "Blocs importés : source brute, conservée telle quelle ou dans un bloc de code",
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "importedBlock",
+        "attrs": {
+          "format": "html",
+          "source": "<video src=\"a.mp4\"></video>",
+          "origin": "Notion"
+        }
+      },
+      {
+        "type": "importedBlock",
+        "attrs": {
+          "format": "yaml",
+          "source": "aliases: [Projet]\nstatus: actif",
+          "origin": "Obsidian",
+          "label": "Propriétés"
+        }
+      },
+      {
+        "type": "importedBlock",
+        "attrs": {
+          "format": "csv",
+          "source": "Nom,Statut\n```a```,ok"
+        }
+      },
+      {
+        "type": "importedBlock",
+        "attrs": {
+          "format": "bad\nformat",
+          "source": "x"
+        }
+      },
+      {
+        "type": "importedBlock",
+        "attrs": {
+          "format": "markdown",
+          "source": "%% commentaire Obsidian %%"
+        }
+      }
+    ]
+  },
+  "markdown": "<video src=\"a.mp4\"></video>\n\n```yaml\naliases: [Projet]\nstatus: actif\n```\n\n````csv\nNom,Statut\n```a```,ok\n````\n\n```\nx\n```\n\n%% commentaire Obsidian %%\n",
+  "text": "<video src=\"a.mp4\"></video>\naliases: [Projet]\nstatus: actif\nNom,Statut\n```a```,ok\nx\n%% commentaire Obsidian %%"
+}

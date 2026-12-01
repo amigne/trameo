@@ -24,10 +24,12 @@ import {
   Pilcrow,
   Quote,
 } from "lucide-react";
+import { TextAlignment } from "./align.tsx";
 import { Callout, calloutBlock } from "./callout.tsx";
 import { codeBlock } from "./code.tsx";
 import { ExitWrapperOnEnter } from "./exit.ts";
 import { footnote } from "./footnote.tsx";
+import { importedBlock } from "./imported.tsx";
 import { mathBlocks } from "./math.tsx";
 import { FileDropPaste, mediaBlocks } from "./media.tsx";
 import { pageLink } from "./pagelink.tsx";
@@ -54,7 +56,8 @@ function intAttr(node: BlockNode, name: string, fallback: number): number {
 
 export const paragraph: BlockDefinition = {
   type: "paragraph",
-  version: 1,
+  // 2 : attribut `textAlign` (alignement), absent par défaut.
+  version: 2,
   extensions: [Paragraph],
   toMarkdown: (node, ctx) => escapeLineStart(ctx.inline(node)),
   slash: [
@@ -89,7 +92,8 @@ const headingHints = [
 
 export const heading: BlockDefinition = {
   type: "heading",
-  version: 1,
+  // 2 : niveaux 4 à 6, attribut `textAlign`.
+  version: 2,
   extensions: [Heading.configure({ levels: [1, 2, 3, 4, 5, 6] })],
   toMarkdown: (node, ctx) => {
     const level = Math.min(Math.max(intAttr(node, "level", 1), 1), 6);
@@ -239,10 +243,11 @@ export const coreBlocks: readonly BlockDefinition[] = [
   footnote,
   pageLink,
   ...mediaBlocks,
+  importedBlock,
 ];
 
 /** Raccourcis de liste (Tab, Maj+Tab, retour arrière), sortie des encadrés et citations,
- * fichiers collés ou déposés. */
-export const coreExtensions = [ListKeymap, ExitWrapperOnEnter, FileDropPaste];
+ * fichiers collés ou déposés, alignement des paragraphes et des titres. */
+export const coreExtensions = [ListKeymap, ExitWrapperOnEnter, FileDropPaste, TextAlignment];
 
 export { Callout };

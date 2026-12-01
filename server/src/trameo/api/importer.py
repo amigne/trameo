@@ -1,0 +1,246 @@
+"""Exécution des imports (ADR 0010) : lecture de l'archive, puis écriture dans l'espace.
+
+Un seul import à la fois par instance, dans le processus de l'API (le hub de synchro y
+vit). L'écriture suit un ordre qui ne laisse jamais de lien orphelin : fichiers joints,
+contenu des pages, puis une seule mise à jour de l'arbre, diffusée aux clients connectés.
+"""
+
+import asyncio
+import contextlib
+import logging
+from collections.abc import AsyncIterator
+from datetime import datetime
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+from uuid import UUID, uuid4
+
+from pycrdt import Doc, XmlFragment
+
+from trameo.blocks import write_fragment
+from trameo.documents import CONTENT, NewItem, add_items, read_tree
+from trameo.files import TooLarge
+from trameo.transfer import SOURCES, Archive, ArchiveError, ImportInfo, PlannedItem, build_plan
+from trameo.transfer.images import image_size
+
+if TYPE_CHECKING:
+    from trameo.api.bootstrap import Services
+
+logger = logging.getLogger(__name__)
+
+MONTHS = (
+    "janv.",
+    "févr.",
+    "mars",
+    "avr.",
+    "mai",
+    "juin",
+    "juil.",
+    "août",
+    "sept.",
+    "oct.",
+    "nov.",
+    "déc.",
+)
+
+
+def folder_title(source: str, root_title: str | None, now: datetime) -> str:
+    """« Import Obsidian — Mon coffre — 30 nov. 2026 »."""
+    label = SOURCES[source].label if source in SOURCES else source
+    when = f"{now.day} {MONTHS[now.month - 1]} {now.year}"
+    parts = [f"Import {label}", *([root_title] if root_title else []), when]
+    return " — ".join(parts)[:200]
+
+
+async def _one_chunk(data: bytes) -> AsyncIterator[bytes]:
+    yield data
+
+
+class Importer:
+    def __init__(self, services: Services) -> None:
+        self.services = services
+        self._queue: asyncio.Queue[tuple[UUID, Path]] = asyncio.Queue()
+        self._task: asyncio.Task[None] | None = None
+
+    def start(self) -> None:
+        if self._task is None:
+            self._task = asyncio.create_task(self._loop())
+
+    async def stop(self) -> None:
+        if self._task is not None:
+            self._task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._task
+            self._task = None
+
+    def submit(self, job_id: UUID, archive: Path) -> None:
+        self._queue.put_nowait((job_id, archive))
+
+    async def wait_idle(self) -> None:
+        """Attend que la file soit vide (tests)."""
+        await self._queue.join()
+
+    async def _loop(self) -> None:
+        while True:
+            job_id, path = await self._queue.get()
+            try:
+                job = await self.services.imports.get(job_id)
+                if job is not None and job.status == "pending":
+                    await self.run(job, path)
+            except Exception:
+                logger.exception("import %s : échec inattendu", job_id)
+            finally:
+                path.unlink(missing_ok=True)
+                self._queue.task_done()
+
+    async def run(self, job: ImportInfo, path: Path) -> None:
+        jobs = self.services.imports
+        await jobs.update(job.id, status="running", phase="lecture")
+        try:
+            report = await self._run(job, path)
+        except ArchiveError as exc:
+            await jobs.update(job.id, status="failed", error=str(exc))
+            return
+        except Exception:
+            logger.exception("import %s : échec", job.id)
+            await jobs.update(
+                job.id,
+                status="failed",
+                error="Erreur inattendue pendant l'import (voir le journal).",
+            )
+            return
+        await jobs.update(
+            job.id, status="done", phase="", folder_id=report.pop("folder_id"), report=report
+        )
+
+    async def _run(self, job: ImportInfo, path: Path) -> dict[str, Any]:
+        services = self.services
+        settings = services.settings
+        archive = await asyncio.to_thread(Archive, path)
+        try:
+            plan, root_title = await asyncio.to_thread(
+                build_plan, job.source, archive, settings.max_upload_bytes
+            )
+            pages = [i for i in plan.items if i.kind == "page"]
+            total = len(plan.files) + len(pages) + 1
+            await services.imports.update(job.id, phase="fichiers", total=total, done=0)
+            workspace = await services.workspaces.get(job.workspace_id)
+            if workspace is None:
+                raise ArchiveError("l'espace n'existe plus")
+
+            done = 0
+            uploaded = 0
+            sizes: dict[str, tuple[int, int]] = {}
+            for file in plan.files:
+                data = await asyncio.to_thread(file.read)
+                if file.media_type.startswith("image/"):
+                    size = image_size(data)
+                    if size is not None:
+                        sizes[str(file.id)] = size
+                try:
+                    await services.files.upload(
+                        job.workspace_id,
+                        file.id,
+                        name=file.name,
+                        media_type=file.media_type,
+                        chunks=_one_chunk(data),
+                        user_id=job.user_id,
+                    )
+                    uploaded += 1
+                except TooLarge:
+                    plan.warn(f"fichier trop volumineux, ignoré : {file.name}")
+                done += 1
+                if done % 20 == 0:
+                    await services.imports.update(job.id, done=done)
+
+            await services.imports.update(job.id, phase="pages", done=done)
+            written: dict[UUID, Doc[Any]] = {}
+            for item in pages:
+                if item.content is not None and sizes:
+                    _set_image_sizes(item.content, sizes)
+                doc: Doc[Any] = Doc()
+                write_fragment(doc.get(CONTENT, type=XmlFragment), item.content or _EMPTY)
+                await services.hub.apply_server_update(str(item.id), doc.get_update())
+                written[item.id] = doc
+                done += 1
+                if done % 20 == 0:
+                    await services.imports.update(job.id, done=done)
+
+            await services.imports.update(job.id, phase="arbre", done=done)
+            folder = PlannedItem(
+                uuid4(), "folder", folder_title(job.source, root_title, datetime.now().astimezone())
+            )
+            loaded = await services.store.load(workspace.root_doc_id)
+            under = _valid_parent(loaded.doc, job.parent_id)
+            items = [
+                NewItem(
+                    id=folder.id,
+                    kind="folder",
+                    title=folder.title,
+                    parent_id=None,
+                )
+            ]
+            for item in plan.items:
+                items.append(
+                    NewItem(
+                        id=item.id,
+                        kind=item.kind,
+                        title=item.title[:500],
+                        parent_id=item.parent_id or folder.id,
+                        icon=item.icon,
+                        created_ms=item.created_ms,
+                        tags=tuple(item.tags),
+                    )
+                )
+            update = add_items(loaded.doc, items, under)
+            await services.hub.apply_server_update(workspace.root_doc_id, update)
+            await services.projector.flush()
+            # Les références de fichiers relevées avant l'arbre n'avaient pas d'espace.
+            for page_id, doc in written.items():
+                services.references.notify(page_id, doc)
+            await services.imports.update(job.id, done=total)
+            tags = sorted({t for i in plan.items for t in i.tags})
+            return {
+                "folder_id": folder.id,
+                "pages": len(pages),
+                "folders": len(plan.items) - len(pages),
+                "files": uploaded,
+                "imported_blocks": plan.imported_blocks,
+                "tags": tags[:200],
+                "warnings": plan.warnings,
+            }
+        finally:
+            archive.close()
+
+
+_EMPTY: dict[str, Any] = {"type": "doc", "content": [{"type": "paragraph"}]}
+
+
+def _set_image_sizes(node: dict[str, Any], sizes: dict[str, tuple[int, int]]) -> None:
+    """Dimensions naturelles des images importées (voir `trameo.transfer.images`)."""
+    if node.get("type") == "image":
+        attrs = node.setdefault("attrs", {})
+        size = sizes.get(str(attrs.get("fileId")))
+        if size is not None:
+            attrs["naturalWidth"], attrs["naturalHeight"] = size
+    for child in node.get("content") or []:
+        _set_image_sizes(child, sizes)
+
+
+def _valid_parent(doc: Doc[Any], parent_id: UUID | None) -> UUID | None:
+    """L'élément choisi comme parent, s'il existe encore (sinon : la racine)."""
+    if parent_id is None:
+        return None
+    return parent_id if any(node.id == parent_id for node in read_tree(doc)) else None
+
+
+async def prepare_imports(services: Services) -> None:
+    """Au démarrage : les imports interrompus le sont pour de bon, et leurs archives sont
+    supprimées (on ne peut pas reprendre un import à moitié écrit sans risque de doublon)."""
+    interrupted = await services.imports.interrupt_unfinished()
+    if interrupted:
+        logger.warning("%d import(s) interrompu(s) par le redémarrage", len(interrupted))
+    folder = services.settings.imports_dir
+    if folder.is_dir():
+        for leftover in folder.iterdir():
+            if leftover.is_file():
+                leftover.unlink(missing_ok=True)
