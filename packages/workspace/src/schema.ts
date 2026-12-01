@@ -51,7 +51,7 @@ export const TAG_PREFIX = "tag:";
 export const PAGE_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** Types d'éléments connus de cette version. */
-export const KNOWN_KINDS = ["page", "folder"] as const;
+export const KNOWN_KINDS = ["page", "folder", "database"] as const;
 export type KnownKind = (typeof KNOWN_KINDS)[number];
 /** `page`, `folder`, ou un type inconnu de cette version. */
 export type ItemKind = KnownKind | (string & {});

@@ -109,6 +109,7 @@ export function PropertiesPanel({
   raw,
   properties,
   editable,
+  prepare,
 }: {
   doc: Y.Doc;
   pageId: string;
@@ -116,6 +117,8 @@ export function PropertiesPanel({
   raw: Readonly<Record<string, unknown>>;
   properties: PropertySnapshot;
   editable: boolean;
+  /** Called before a write (a database row creates its value entry). */
+  prepare?: () => void;
 }) {
   const values = useMemo(() => properties.values(raw), [properties, raw]);
   // Properties added from this panel stay visible while empty, until another page opens.
@@ -138,8 +141,10 @@ export function PropertiesPanel({
   const hiddenCount = properties.properties.length - shown.length;
   if (shown.length === 0 && !editable) return null;
 
-  const set = (property: PropertyRecord, value: PropertyValue | undefined) =>
+  const set = (property: PropertyRecord, value: PropertyValue | undefined) => {
+    prepare?.();
     setPropertyValue(doc, pageId, property.id, value);
+  };
 
   return (
     <section aria-label="Propriétés" className="mb-5 flex flex-col gap-0.5 text-[13px]">
@@ -200,7 +205,7 @@ export function PropertiesPanel({
   );
 }
 
-function PropertyName({
+export function PropertyName({
   doc,
   property,
   editable,
@@ -309,7 +314,7 @@ function PropertyName({
 const fieldClass =
   "h-7 w-full min-w-0 rounded-md border border-transparent bg-transparent px-1.5 outline-none hover:bg-bg-hover focus:border-accent focus:bg-bg";
 
-function ValueEditor({
+export function ValueEditor({
   doc,
   property,
   value,
@@ -853,16 +858,21 @@ function OptionPicker({
   );
 }
 
-function AddProperty({
+export function AddProperty({
   doc,
   properties,
   shown,
   onAdd,
+  label = "Ajouter une propriété",
+  create: createIn = createProperty,
 }: {
   doc: Y.Doc;
   properties: PropertySnapshot;
   shown: ReadonlySet<string>;
   onAdd: (id: string) => void;
+  label?: string;
+  /** How the property is created (a database column is always shown). */
+  create?: (doc: Y.Doc, name: string, type: KnownPropertyType) => string;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -882,7 +892,7 @@ function AddProperty({
         );
         return;
       }
-      onAdd(createProperty(doc, name, type));
+      onAdd(createIn(doc, name, type));
       setQuery("");
       setError(null);
       setOpen(false);
@@ -898,7 +908,7 @@ function AddProperty({
           className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-[12px] text-fg-faint hover:bg-bg-hover hover:text-fg"
         >
           <Plus className="size-3.5" />
-          Ajouter une propriété
+          {label}
         </button>
       </PopoverTrigger>
       <PopoverContent className="w-72">

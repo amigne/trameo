@@ -7,7 +7,7 @@
 import { IconGlyph } from "@trameo/editor";
 import { cn } from "@trameo/ui";
 import type { PageRecord, TagSnapshot, TreeSnapshot } from "@trameo/workspace";
-import { FileText, Folder, FolderOpen, Puzzle } from "lucide-react";
+import { FileText, Folder, FolderOpen, Puzzle, Table2 } from "lucide-react";
 import { navigateToPage } from "./navigation.ts";
 import { TagChip } from "./tags.tsx";
 import { itemKindLabel, pageLabel } from "./workspace.tsx";
@@ -43,7 +43,9 @@ export function ItemIcon({
         : Folder
       : item.kind === "page"
         ? FileText
-        : Puzzle;
+        : item.kind === "database"
+          ? Table2
+          : Puzzle;
   return <Icon aria-hidden className={cn("size-4 shrink-0", className)} />;
 }
 

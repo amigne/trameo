@@ -13,6 +13,8 @@ import {
   MenuTrigger,
 } from "@trameo/ui";
 import {
+  databaseOf,
+  ensureRow,
   isKnownKind,
   isPageWidth,
   PAGE_WIDTHS,
@@ -36,6 +38,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import { registry } from "../modules.ts";
 import { api, useInstance } from "./api.ts";
+import { DatabaseView, useRowValues } from "./DatabaseView.tsx";
 import { useDateHost } from "./dates.ts";
 import { FolderView, UnsupportedView } from "./FolderView.tsx";
 import { useFileHost } from "./files.ts";
@@ -53,7 +56,9 @@ import { TitleInput } from "./TitleInput.tsx";
 import { TrashBanner } from "./TrashBanner.tsx";
 import { TagBar } from "./tags.tsx";
 import { consumeTitleFocus } from "./ui-state.ts";
-import { pageLabel, useWorkspace } from "./workspace.tsx";
+import { pageLabel, useProperties, useWorkspace } from "./workspace.tsx";
+
+const NO_VALUES: Readonly<Record<string, unknown>> = {};
 
 /** Largeur maximale du contenu pour chaque largeur de page. */
 const widthClass: Record<PageWidth, string> = {
@@ -79,6 +84,9 @@ export function PageView({
   const workspace = useWorkspace();
   const record = workspace.tree.get(pageId);
   if (record?.kind === "folder") return <FolderView folderId={pageId} onExpand={onExpand} />;
+  if (record?.kind === "database") {
+    return <DatabaseView databaseId={pageId} onExpand={onExpand} />;
+  }
   if (record && !isKnownKind(record.kind)) {
     return <UnsupportedView itemId={pageId} onExpand={onExpand} />;
   }
@@ -98,6 +106,11 @@ function PageContent({
   const elsewhere = usePageElsewhere(pageId, !record && workspace.settled);
   // On n'ouvre (et ne crée) le document de la page que si l'arbre la connaît.
   const page = useDocument(record?.kind === "page" ? pageId : null);
+  // A row of a database reads its properties from the database document.
+  const rowOf = record ? databaseOf(tree, pageId) : null;
+  const row = useDocument(rowOf);
+  const columns = useProperties(row.document?.doc ?? null);
+  const rowValues = useRowValues(row.document?.doc ?? null);
   const [focusTitle] = useState(() => consumeTitleFocus(pageId));
   const instance = useInstance();
   const files = useFileHost(
@@ -296,13 +309,27 @@ function PageContent({
             tags={tags}
             editable={canWrite && !inTrash}
           />
-          <PropertiesPanel
-            doc={root}
-            pageId={pageId}
-            raw={record.props}
-            properties={properties}
-            editable={canWrite && !inTrash}
-          />
+          {rowOf ? (
+            // A database row: its properties are the columns of the database (#4).
+            row.document && row.loaded ? (
+              <PropertiesPanel
+                doc={row.document.doc}
+                pageId={pageId}
+                raw={rowValues.get(pageId) ?? NO_VALUES}
+                properties={columns}
+                editable={canWrite && !inTrash && row.denied === null}
+                prepare={() => row.document && ensureRow(row.document.doc, pageId)}
+              />
+            ) : null
+          ) : (
+            <PropertiesPanel
+              doc={root}
+              pageId={pageId}
+              raw={record.props}
+              properties={properties}
+              editable={canWrite && !inTrash}
+            />
+          )}
           {page.denied === "read" ? (
             <p className="text-fg-muted">Vous n'avez pas accès au contenu de cette page.</p>
           ) : page.document && page.loaded ? (

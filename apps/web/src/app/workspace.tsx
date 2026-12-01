@@ -135,7 +135,7 @@ function useTags(doc: Y.Doc | null): TagSnapshot {
 const EMPTY_PROPERTIES = new PropertySnapshot([]);
 
 /** Workspace property definitions (ADR 0014), recomputed on every change. */
-function useProperties(doc: Y.Doc | null): PropertySnapshot {
+export function useProperties(doc: Y.Doc | null): PropertySnapshot {
   const store = useMemo(() => {
     let snapshot = doc ? readProperties(doc) : EMPTY_PROPERTIES;
     return {
@@ -262,7 +262,11 @@ export function pageLabel(title: string): string {
   return title.trim() || "Sans titre";
 }
 
-export const kindLabel: Record<string, string> = { page: "Page", folder: "Dossier" };
+export const kindLabel: Record<string, string> = {
+  page: "Page",
+  folder: "Dossier",
+  database: "Base de données",
+};
 
 export function itemKindLabel(kind: string): string {
   return kindLabel[kind] ?? "Élément non pris en charge";

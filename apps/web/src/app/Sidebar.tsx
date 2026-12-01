@@ -24,6 +24,7 @@ import {
   Settings,
   ShieldCheck,
   Sun,
+  Table2,
   Trash2,
   UserRound,
   Users,
@@ -33,7 +34,12 @@ import { AccountDialog, AdminDialog } from "./AccountDialogs.tsx";
 import { BackupWarning } from "./Backups.tsx";
 import { ImportDialog } from "./ImportDialog.tsx";
 import { navigate, tagPath } from "./navigation.ts";
-import { createAndOpen, createFolderAndOpen, PageTree } from "./PageTree.tsx";
+import {
+  createAndOpen,
+  createDatabaseAndOpen,
+  createFolderAndOpen,
+  PageTree,
+} from "./PageTree.tsx";
 import { useSession, useUser } from "./session.tsx";
 import { TagDot } from "./tags.tsx";
 import type { Theme } from "./theme.ts";
@@ -144,6 +150,9 @@ export function Sidebar({
                   </NavItem>
                   <NavItem icon={FolderPlus} muted onClick={() => createFolderAndOpen(doc, null)}>
                     Nouveau dossier
+                  </NavItem>
+                  <NavItem icon={Table2} muted onClick={() => createDatabaseAndOpen(doc, null)}>
+                    Nouvelle base de données
                   </NavItem>
                 </>
               ) : (

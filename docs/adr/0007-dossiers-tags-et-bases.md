@@ -1,6 +1,6 @@
 # ADR 0007 — Dossiers, tags et modèle des bases de données
 
-- **Statut** : accepté (dossiers et tags : réalisés ; bases de données : modèle retenu, réalisation en phase 2)
+- **Statut** : accepté (dossiers et tags : réalisés ; bases de données : table réalisée, voir [ADR 0016](0016-databases.md) ; le reste en phase 2)
 - **Date** : 2026-11-30
 
 ## Contexte

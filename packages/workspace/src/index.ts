@@ -8,6 +8,16 @@ export {
   setCoverPosition,
 } from "./covers.ts";
 export {
+  createColumn,
+  createDatabase,
+  createRow,
+  DATABASE_KIND,
+  databaseOf,
+  databaseRows,
+  ensureRow,
+  readColumns,
+} from "./database.ts";
+export {
   type CreatePageOptions,
   createFolder,
   createPage,

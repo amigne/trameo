@@ -10,6 +10,7 @@ import {
   PopoverContent,
 } from "@trameo/ui";
 import {
+  createDatabase,
   createFolder,
   createPage,
   movePage,
@@ -29,6 +30,7 @@ import {
   Pencil,
   Plus,
   SmilePlus,
+  Table2,
   Tag,
   Trash2,
 } from "lucide-react";
@@ -70,7 +72,8 @@ function visibleRows(tree: TreeSnapshot, expanded: ReadonlySet<string>): Visible
   const rows: VisibleRow[] = [];
   const walk = (parent: string | null, depth: number) => {
     for (const page of tree.children(parent)) {
-      const hasChildren = tree.children(page.id).length > 0;
+      // The rows of a database are shown in its table, not in the sidebar.
+      const hasChildren = page.kind !== "database" && tree.children(page.id).length > 0;
       rows.push({ page, depth, hasChildren });
       if (hasChildren && expanded.has(page.id)) walk(page.id, depth + 1);
     }
@@ -81,6 +84,13 @@ function visibleRows(tree: TreeSnapshot, expanded: ReadonlySet<string>): Visible
 
 export function createAndOpen(doc: Y.Doc, parent: string | null): void {
   const id = createPage(doc, { parent });
+  if (parent !== null) setExpanded(parent, true);
+  requestTitleFocus(id);
+  navigateToPage(id);
+}
+
+export function createDatabaseAndOpen(doc: Y.Doc, parent: string | null): void {
+  const id = createDatabase(doc, { parent });
   if (parent !== null) setExpanded(parent, true);
   requestTitleFocus(id);
   navigateToPage(id);
@@ -216,7 +226,8 @@ export function PageTree({
 
   const renderLevel = (parent: string | null, depth: number) =>
     tree.children(parent).map((page) => {
-      const children = tree.children(page.id);
+      // The rows of a database are shown in its table, not in the sidebar.
+      const children = page.kind === "database" ? [] : tree.children(page.id);
       const open = children.length > 0 && expanded.has(page.id);
       return (
         <div
@@ -247,6 +258,7 @@ export function PageTree({
             onOpen={() => navigateToPage(page.id)}
             onAddChild={() => createAndOpen(doc, page.id)}
             onAddFolder={() => createFolderAndOpen(doc, page.id)}
+            onAddDatabase={() => createDatabaseAndOpen(doc, page.id)}
             tagPicker={
               page.kind === "page" ? (
                 <TagPicker doc={doc} pageId={page.id} pageTags={page.tags} tags={tags} />
@@ -329,6 +341,7 @@ function TreeRow({
   onOpen,
   onAddChild,
   onAddFolder,
+  onAddDatabase,
   tagPicker,
   onIcon,
   onRename,
@@ -352,6 +365,7 @@ function TreeRow({
   onOpen: () => void;
   onAddChild: () => void;
   onAddFolder: () => void;
+  onAddDatabase: () => void;
   /** Sélecteur de tags (pages seulement), ouvert depuis le menu. */
   tagPicker: ReactNode;
   onIcon: (icon: string | null) => void;
@@ -369,6 +383,7 @@ function TreeRow({
   const [panel, setPanel] = useState<"tags" | "icon" | null>(null);
   const nextPanel = useRef<"tags" | "icon" | null>(null);
   const folder = page.kind === "folder";
+  const database = page.kind === "database";
   const label = pageLabel(page.title);
   return (
     <Popover open={panel !== null} onOpenChange={(open) => !open && setPanel(null)}>
@@ -449,11 +464,22 @@ function TreeRow({
                   }}
                 >
                   <MenuItem icon={FilePlus} onSelect={onAddChild}>
-                    {folder ? "Nouvelle page dans ce dossier" : "Ajouter une sous-page"}
+                    {database
+                      ? "Nouvelle ligne"
+                      : folder
+                        ? "Nouvelle page dans ce dossier"
+                        : "Ajouter une sous-page"}
                   </MenuItem>
-                  <MenuItem icon={FolderPlus} onSelect={onAddFolder}>
-                    {folder ? "Nouveau sous-dossier" : "Ajouter un sous-dossier"}
-                  </MenuItem>
+                  {!database && (
+                    <>
+                      <MenuItem icon={FolderPlus} onSelect={onAddFolder}>
+                        {folder ? "Nouveau sous-dossier" : "Ajouter un sous-dossier"}
+                      </MenuItem>
+                      <MenuItem icon={Table2} onSelect={onAddDatabase}>
+                        Ajouter une base de données
+                      </MenuItem>
+                    </>
+                  )}
                   <MenuItem icon={Pencil} onSelect={onRename}>
                     Renommer
                   </MenuItem>
@@ -485,9 +511,19 @@ function TreeRow({
                 type="button"
                 tabIndex={-1}
                 aria-label={
-                  folder ? `Nouvelle page dans ${label}` : `Ajouter une sous-page à ${label}`
+                  database
+                    ? `Nouvelle ligne dans ${label}`
+                    : folder
+                      ? `Nouvelle page dans ${label}`
+                      : `Ajouter une sous-page à ${label}`
                 }
-                title={folder ? "Nouvelle page dans ce dossier" : "Ajouter une sous-page"}
+                title={
+                  database
+                    ? "Nouvelle ligne"
+                    : folder
+                      ? "Nouvelle page dans ce dossier"
+                      : "Ajouter une sous-page"
+                }
                 onClick={(event) => {
                   event.stopPropagation();
                   onAddChild();
