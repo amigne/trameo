@@ -29,10 +29,12 @@ export function filterSlashItems(items: readonly SlashItem[], query: string): Sl
   const scored: Array<[number, number, SlashItem]> = [];
   items.forEach((item, index) => {
     const title = fold(item.title);
+    // Le titre l'emporte sur les mots-clés : « colonnes » propose « 2 colonnes » avant
+    // « Tableau » (mot-clé « colonnes »).
     if (title.startsWith(q)) scored.push([0, index, item]);
-    else if (title.includes(q) || (item.keywords ?? []).some((k) => fold(k).includes(q))) {
-      scored.push([1, index, item]);
-    }
+    else if (title.split(/\s+/).some((word) => word.startsWith(q))) scored.push([1, index, item]);
+    else if (title.includes(q)) scored.push([2, index, item]);
+    else if ((item.keywords ?? []).some((k) => fold(k).includes(q))) scored.push([3, index, item]);
   });
   return scored.sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(([, , item]) => item);
 }

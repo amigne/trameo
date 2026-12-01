@@ -5,13 +5,22 @@
 import type { Schemas } from "@trameo/api-client";
 import { formatSize } from "@trameo/editor";
 import { Button, cn, Dialog } from "@trameo/ui";
-import { CheckCircle2, FileArchive, FolderOpen, TriangleAlert, Upload } from "lucide-react";
+import {
+  CheckCircle2,
+  FileArchive,
+  FolderOpen,
+  KeyRound,
+  TriangleAlert,
+  Upload,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api, useInstance } from "./api.ts";
 import { navigateToPage } from "./navigation.ts";
 
 type ImportJob = Schemas["ImportOut"];
 type SourceId = "obsidian" | "notion" | "joplin" | "affine" | "markdown";
+/** Notion s'importe aussi par son API, avec le jeton d'une connexion interne. */
+type Method = "archive" | "api";
 
 export const GUIDE_URL = "https://github.com/amigne/trameo/blob/main/docs/import.md";
 
@@ -55,6 +64,8 @@ const SOURCES: readonly [SourceInfo, ...SourceInfo[]] = [
   },
 ];
 
+const NOTION_INTEGRATIONS = "https://app.notion.com/developers/connections";
+
 const PHASES: Record<string, string> = {
   lecture: "Lecture de l'archive",
   fichiers: "Envoi des pièces jointes",
@@ -69,6 +80,7 @@ function formatMb(bytes: number): string {
 type Stage =
   | { kind: "choose" }
   | { kind: "upload"; progress: number }
+  | { kind: "connect" }
   | { kind: "job"; job: ImportJob }
   | { kind: "error"; message: string };
 
@@ -109,10 +121,13 @@ export function ImportDialog({
   const instance = useInstance();
   const maxSize = instance.data?.max_import_bytes ?? null;
   const [source, setSource] = useState<SourceId>("obsidian");
+  const [method, setMethod] = useState<Method>("api");
+  const [token, setToken] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [stage, setStage] = useState<Stage>({ kind: "choose" });
   const input = useRef<HTMLInputElement>(null);
   const current = SOURCES.find((s) => s.id === source) ?? SOURCES[0];
+  const viaApi = source === "notion" && method === "api";
   const jobId = stage.kind === "job" ? stage.job.id : null;
   const running =
     stage.kind === "upload" ||
@@ -137,10 +152,41 @@ export function ImportDialog({
   const reset = () => {
     setStage({ kind: "choose" });
     setFile(null);
+    setToken("");
     if (input.current) input.current.value = "";
   };
 
+  const startNotion = async () => {
+    const secret = token.trim();
+    if (!secret) return;
+    setStage({ kind: "connect" });
+    // Le jeton ne reste pas dans la fenêtre : il ne sert qu'à cet import.
+    setToken("");
+    const { data, error, response } = await api.POST(
+      "/api/v1/workspaces/{workspace_id}/imports/notion",
+      { params: { path: { workspace_id: workspaceId } }, body: { token: secret } },
+    );
+    if (data) {
+      setStage({ kind: "job", job: data });
+      return;
+    }
+    const detail = (error as { detail?: unknown } | undefined)?.detail;
+    setStage({
+      kind: "error",
+      message:
+        response.status === 403
+          ? "Votre rôle ne permet pas d'importer ici."
+          : typeof detail === "string"
+            ? detail
+            : `Le serveur a refusé l'import (${response.status}).`,
+    });
+  };
+
   const start = async () => {
+    if (viaApi) {
+      await startNotion();
+      return;
+    }
     if (!file) return;
     if (maxSize !== null && file.size > maxSize) {
       setStage({
@@ -199,45 +245,127 @@ export function ImportDialog({
                 </label>
               ))}
             </div>
-            <p className="mt-2 text-fg-muted">
-              {current.how}{" "}
-              <a
-                href={GUIDE_URL}
-                target="_blank"
-                rel="noreferrer"
-                className="text-accent underline"
-              >
-                Guide d'import
-              </a>
-            </p>
+            {source === "notion" && (
+              <fieldset className="mt-3 flex gap-1.5">
+                <legend className="sr-only">Méthode d'import</legend>
+                {(
+                  [
+                    ["api", "Connexion à Notion"],
+                    ["archive", "Archive d'export"],
+                  ] as const
+                ).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={method === value}
+                    onClick={() => setMethod(value)}
+                    className={cn(
+                      "flex-1 rounded-md border px-2 py-1.5 font-medium",
+                      method === value
+                        ? "border-accent bg-accent-subtle text-fg"
+                        : "border-border text-fg-muted hover:bg-bg-hover",
+                    )}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </fieldset>
+            )}
+            {!viaApi && (
+              <p className="mt-2 text-fg-muted">
+                {current.how}{" "}
+                <a
+                  href={GUIDE_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-accent underline"
+                >
+                  Guide d'import
+                </a>
+              </p>
+            )}
           </fieldset>
-          <div>
-            <input
-              ref={input}
-              type="file"
-              accept={current.accept}
-              aria-label="Archive à importer"
-              className="sr-only"
-              onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-            />
-            <button
-              type="button"
-              onClick={() => input.current?.click()}
-              className="flex w-full items-center gap-3 rounded-lg border border-dashed border-border-strong px-4 py-4 text-left hover:bg-bg-hover"
-            >
-              <FileArchive className="size-5 shrink-0 text-fg-muted" />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-medium text-fg">
-                  {file ? file.name : "Choisir l'archive…"}
+          {viaApi ? (
+            <div className="flex flex-col gap-2">
+              <ol className="list-decimal pl-5 text-fg-muted">
+                <li>
+                  Dans{" "}
+                  <a
+                    href={NOTION_INTEGRATIONS}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-accent underline"
+                  >
+                    le portail développeur de Notion
+                  </a>
+                  , « New connection », méthode « API token », puis « Create connection ».
+                </li>
+                <li>
+                  Onglet « Content access » › « Edit access » : choisissez les pages à importer.
+                  Leurs sous-pages et leurs bases suivent.
+                </li>
+                <li>Onglet « Configuration » : copiez le jeton (« ntn_… ») ici.</li>
+              </ol>
+              <label className="flex flex-col gap-1">
+                <span className="font-medium text-fg">Jeton de la connexion</span>
+                <span className="relative">
+                  <KeyRound className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-fg-faint" />
+                  <input
+                    type="password"
+                    autoComplete="off"
+                    spellCheck={false}
+                    value={token}
+                    onChange={(event) => setToken(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") void start();
+                    }}
+                    placeholder="ntn_…"
+                    className="h-9 w-full rounded-md border border-border bg-bg pr-3 pl-8 text-fg outline-none focus:border-accent"
+                  />
                 </span>
-                <span className="block text-fg-faint">
-                  {file
-                    ? formatSize(file.size)
-                    : `${current.accept.replaceAll(",", ", ")}${maxSize ? ` · ${formatMb(maxSize)} au plus` : ""}`}
+              </label>
+              <p className="text-fg-faint">
+                Le jeton sert à cet import seulement : Trameo ne l'enregistre pas. Vous pouvez
+                supprimer la connexion dans Notion une fois l'import terminé.{" "}
+                <a
+                  href={GUIDE_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-accent underline"
+                >
+                  Guide d'import
+                </a>
+              </p>
+            </div>
+          ) : (
+            <div>
+              <input
+                ref={input}
+                type="file"
+                accept={current.accept}
+                aria-label="Archive à importer"
+                className="sr-only"
+                onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+              />
+              <button
+                type="button"
+                onClick={() => input.current?.click()}
+                className="flex w-full items-center gap-3 rounded-lg border border-dashed border-border-strong px-4 py-4 text-left hover:bg-bg-hover"
+              >
+                <FileArchive className="size-5 shrink-0 text-fg-muted" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium text-fg">
+                    {file ? file.name : "Choisir l'archive…"}
+                  </span>
+                  <span className="block text-fg-faint">
+                    {file
+                      ? formatSize(file.size)
+                      : `${current.accept.replaceAll(",", ", ")}${maxSize ? ` · ${formatMb(maxSize)} au plus` : ""}`}
+                  </span>
                 </span>
-              </span>
-            </button>
-          </div>
+              </button>
+            </div>
+          )}
           {stage.kind === "error" && (
             <p role="alert" className="text-danger">
               {stage.message}
@@ -247,7 +375,7 @@ export function ImportDialog({
             <Button variant="ghost" onClick={() => onOpenChange(false)}>
               Annuler
             </Button>
-            <Button onClick={start} disabled={!file}>
+            <Button onClick={start} disabled={viaApi ? !token.trim() : !file}>
               <Upload className="size-3.5" />
               Importer
             </Button>
@@ -255,6 +383,8 @@ export function ImportDialog({
         </div>
       ) : stage.kind === "upload" ? (
         <Progress label="Envoi de l'archive" ratio={stage.progress} />
+      ) : stage.kind === "connect" ? (
+        <Progress label="Connexion à Notion" ratio={null} />
       ) : (
         <JobView
           job={stage.job}
@@ -314,7 +444,10 @@ function JobView({
   onAgain: () => void;
 }) {
   if (job.status === "pending" || job.status === "running") {
-    const label = PHASES[job.phase] ?? "En attente";
+    const reading = job.source === "notion-api" && job.phase === "lecture";
+    const label = reading
+      ? `Lecture des pages Notion${job.total > 0 ? ` (${job.done} sur ${job.total})` : "…"}`
+      : (PHASES[job.phase] ?? "En attente");
     return <Progress label={label} ratio={job.total > 0 ? job.done / job.total : null} />;
   }
   if (job.status !== "done") {

@@ -1,6 +1,7 @@
 """Blocs de base : miroir de `packages/blocks-core`."""
 
 import re
+import unicodedata
 from typing import Any
 
 from trameo.blocks.content import Node
@@ -327,6 +328,66 @@ def _link_close(attrs: Attrs) -> str:
     return f"]({'' if href is None else href})"
 
 
+def _columns(node: Node, ctx: MarkdownContext) -> str:
+    """Colonnes : Markdown n'en a pas, leur contenu est écrit l'un après l'autre."""
+    return ctx.blocks(node.get("content"))
+
+
+def anchor_of(text: str) -> str:
+    """Ancre d'un titre, comme `anchorOf` côté client (règle de GitHub)."""
+    kept = (
+        c
+        for c in text.strip().lower()
+        if c in " _-" or unicodedata.category(c)[0] in ("L", "N", "M")
+    )
+    return "".join(kept).replace(" ", "-")
+
+
+def _plain(node: Node) -> str:
+    """Texte des nœuds `text` seulement, comme `plain` de `headingsOf` côté client."""
+    if isinstance(node.get("text"), str):
+        return str(node["text"])
+    return "".join(_plain(child) for child in node.get("content") or [])
+
+
+def headings_of(doc: Node) -> list[tuple[str, int, str]]:
+    """Titres d'un document : (texte, niveau, ancre), dans l'ordre, sans les titres vides."""
+    out: list[tuple[str, int, str]] = []
+
+    def walk(nodes: list[Node] | None) -> None:
+        for node in nodes or []:
+            if node.get("type") == "heading":
+                text = _plain(node).strip()
+                if text:
+                    out.append((text, _int(_attr(node, "level", 1), 1), anchor_of(text)))
+            else:
+                walk(node.get("content"))
+
+    walk(doc.get("content"))
+    return out
+
+
+def _toc(_node: Node, ctx: MarkdownContext) -> str:
+    """Sommaire : liste de liens vers les ancres, indentée à partir du titre le plus haut."""
+    entries = headings_of(ctx.root) if ctx.root is not None else []
+    if not entries:
+        return ""
+    top = min(level for _, level, _ in entries)
+    lines = (
+        f"{'  ' * (level - top)}- [{ctx.escape(text)}](#{anchor})"
+        for text, level, anchor in entries
+    )
+    return "\n".join(lines)
+
+
+def _mention_label(node: Node) -> str:
+    return _text_attr(node, "label") or "Personne"
+
+
+def _mention(node: Node, ctx: MarkdownContext) -> str:
+    return "@" + ctx.escape(_mention_label(node))
+
+
 core_module = BlockModule(
     id="core",
     name="Blocs de base",
@@ -358,6 +419,10 @@ core_module = BlockModule(
         ),
         BlockConverter("footnote", _footnote, _footnote_text),
         BlockConverter("pageLink", _page_link, _page_link_text),
+        BlockConverter("mention", _mention, lambda node, _: "@" + _mention_label(node)),
+        BlockConverter("columns", _columns),
+        BlockConverter("column", lambda node, ctx: ctx.blocks(node.get("content"))),
+        BlockConverter("tableOfContents", _toc, lambda _n, _c: ""),
         BlockConverter("importedBlock", _imported, lambda node, _: _imported_source(node)),
         _media("image", image=True),
         _media("video"),

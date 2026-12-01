@@ -1,0 +1,105 @@
+{
+  "description": "Sommaire : liens vers les titres, indentés par niveau",
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "tableOfContents"
+      },
+      {
+        "type": "heading",
+        "attrs": {
+          "level": 2
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Installer "
+          },
+          {
+            "type": "text",
+            "text": "Trameo",
+            "marks": [
+              {
+                "type": "bold"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "paragraph",
+        "content": [
+          {
+            "type": "text",
+            "text": "Texte"
+          }
+        ]
+      },
+      {
+        "type": "heading",
+        "attrs": {
+          "level": 3
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Étape (1) : *Docker*"
+          }
+        ]
+      },
+      {
+        "type": "heading",
+        "attrs": {
+          "level": 2
+        },
+        "content": []
+      },
+      {
+        "type": "details",
+        "content": [
+          {
+            "type": "detailsSummary",
+            "content": [
+              {
+                "type": "text",
+                "text": "Plus"
+              }
+            ]
+          },
+          {
+            "type": "detailsContent",
+            "content": [
+              {
+                "type": "heading",
+                "attrs": {
+                  "level": 4
+                },
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Caché"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "heading",
+        "attrs": {
+          "level": 2
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Fin"
+          }
+        ]
+      }
+    ]
+  },
+  "markdown": "- [Installer Trameo](#installer-trameo)\n  - [Étape (1) : \\*Docker\\*](#étape-1--docker)\n    - [Caché](#caché)\n- [Fin](#fin)\n\n## Installer **Trameo**\n\nTexte\n\n### Étape (1) : \\*Docker\\*\n\n##\n\n<details>\n<summary>Plus</summary>\n\n#### Caché\n\n</details>\n\n## Fin\n",
+  "text": "Installer Trameo\nTexte\nÉtape (1) : *Docker*\n\nPlus\nCaché\nFin"
+}

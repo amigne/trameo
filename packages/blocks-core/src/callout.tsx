@@ -5,7 +5,7 @@ import {
   NodeViewWrapper,
   ReactNodeViewRenderer,
 } from "@tiptap/react";
-import type { BlockDefinition } from "@trameo/editor";
+import { type BlockDefinition, IconGlyph } from "@trameo/editor";
 import {
   Bug,
   ChevronRight,
@@ -202,7 +202,7 @@ function CalloutView({ node, updateAttributes, editor }: NodeViewProps) {
           onClick={() => setMenu((open) => !open)}
         >
           {emoji ? (
-            <span className="trameo-callout-emoji">{emoji}</span>
+            <IconGlyph icon={emoji} size={18} className="trameo-callout-emoji" />
           ) : (
             <Icon size={18} strokeWidth={1.75} />
           )}

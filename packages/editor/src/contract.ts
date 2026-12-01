@@ -46,6 +46,8 @@ export interface MarkdownContext {
   footnote(text: string): string;
   /** Titre actuel d'une page de l'espace, s'il est connu (null sinon). */
   pageTitle(id: string): string | null;
+  /** Document entier en cours de conversion (null hors d'une conversion de document). */
+  readonly root: BlockNode | null;
 }
 
 /** Ce que la conversion d'une page peut savoir de son espace. */

@@ -1,4 +1,5 @@
 /** Vue d'un dossier (son contenu), et d'un élément d'un type inconnu de cette version. */
+import { IconGlyph } from "@trameo/editor";
 import { Button, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@trameo/ui";
 import { purgePage, restorePage, titleText, trashPage } from "@trameo/workspace";
 import { FilePlus, Folder, FolderPlus, MoreHorizontal, Puzzle, Trash2 } from "lucide-react";
@@ -94,7 +95,11 @@ export function FolderView({
       <main className="flex-1 overflow-y-auto">
         <div className="mx-auto max-w-[960px] px-6 pt-16 pb-32 sm:px-12">
           <div aria-hidden className="mb-3 text-[48px] leading-none text-fg-faint">
-            {record.icon ?? <Folder className="size-12" strokeWidth={1.5} />}
+            {record.icon ? (
+              <IconGlyph icon={record.icon} size={48} strokeWidth={1.5} />
+            ) : (
+              <Folder className="size-12" strokeWidth={1.5} />
+            )}
           </div>
           {text && (
             <TitleInput

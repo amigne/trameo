@@ -27,14 +27,17 @@ import {
 import { TextAlignment } from "./align.tsx";
 import { Callout, calloutBlock } from "./callout.tsx";
 import { codeBlock } from "./code.tsx";
+import { columnBlocks } from "./columns.tsx";
 import { ExitWrapperOnEnter } from "./exit.ts";
 import { footnote } from "./footnote.tsx";
 import { importedBlock } from "./imported.tsx";
 import { mathBlocks } from "./math.tsx";
 import { FileDropPaste, mediaBlocks } from "./media.tsx";
+import { mention } from "./mention.tsx";
 import { pageLink } from "./pagelink.tsx";
 import { tableBlocks } from "./table.tsx";
 import { taskItem, taskItemMarkdown } from "./tasks.tsx";
+import { tableOfContents } from "./toc.tsx";
 import { toggleBlocks } from "./toggle.tsx";
 
 const LISTS = "Listes";
@@ -242,6 +245,9 @@ export const coreBlocks: readonly BlockDefinition[] = [
   ...mathBlocks,
   footnote,
   pageLink,
+  mention,
+  ...columnBlocks,
+  tableOfContents,
   ...mediaBlocks,
   importedBlock,
 ];

@@ -4,11 +4,11 @@ Trameo importe les notes d'Obsidian, de Notion, de Joplin, d'AFFiNE, et de tout 
 
 Il y a trois façons de faire, de la plus simple à la plus automatisée :
 
-| Méthode                                                                                    | Pour qui                     | Disponible           |
-| ------------------------------------------------------------------------------------------ | ---------------------------- | -------------------- |
-| [Exporter, puis importer depuis l'interface](#1-exporter-puis-importer)                    | tout le monde                | oui                  |
-| [Envoyer l'archive par l'API de Trameo](#2-importer-par-script)                            | scripts, migrations répétées | oui                  |
-| [Lire directement l'API du système d'origine](#3-importer-depuis-lapi-du-système-dorigine) | Notion, Confluence           | à venir (étape 8c-3) |
+| Méthode                                                                                    | Pour qui                     | Disponible                 |
+| ------------------------------------------------------------------------------------------ | ---------------------------- | -------------------------- |
+| [Exporter, puis importer depuis l'interface](#1-exporter-puis-importer)                    | tout le monde                | oui                        |
+| [Envoyer l'archive par l'API de Trameo](#2-importer-par-script)                            | scripts, migrations répétées | oui                        |
+| [Lire directement l'API du système d'origine](#3-importer-depuis-lapi-du-système-dorigine) | Notion                       | oui (Confluence : à venir) |
 
 ## Ce qu'il faut savoir avant de commencer
 
@@ -55,6 +55,8 @@ Le dossier `.obsidian/` (réglages, modules) et la corbeille `.trash/` sont igno
 Un retour à la ligne simple reste un retour à la ligne, comme dans Obsidian.
 
 ### Notion
+
+Pour Notion, préférez la **connexion à Notion** ([section 3](#3-importer-depuis-lapi-du-système-dorigine)) : elle reprend les couleurs, les colonnes, les propriétés des bases et les fichiers, sans export à télécharger. L'archive reste possible :
 
 1. **Paramètres** › **Espace de travail** › **Général** › **Exporter tout le contenu** (ou, pour une seule page : menu `•••` de la page › **Exporter**).
 2. Format : **Markdown & CSV**. Cochez **Inclure les sous-pages** et **Créer des dossiers pour les sous-pages**.
@@ -127,7 +129,7 @@ Cela convient à la plupart des outils qui exportent en Markdown (Bear, Logseq, 
 
 ### Confluence
 
-L'import de l'export HTML d'un espace Confluence arrive à l'étape 8c-2, et l'import par l'API de Confluence Cloud à l'étape 8c-3. Un espace converti en Markdown par un autre outil s'importe déjà comme **Markdown**.
+L'import de l'export HTML d'un espace Confluence et l'import par l'API de Confluence sont prévus ([amigne/trameo#5](https://github.com/amigne/trameo/issues/5)). Un espace converti en Markdown par un autre outil s'importe déjà comme **Markdown**.
 
 ## 2. Importer par script
 
@@ -169,11 +171,59 @@ Les derniers imports d'un espace se listent avec `GET /api/v1/workspaces/<espace
 
 ## 3. Importer depuis l'API du système d'origine
 
-Pour Notion et Confluence Cloud, Trameo pourra lire les pages directement, à partir d'un jeton que vous fournissez, sans passer par une archive. Le jeton ne servira qu'à l'import en cours et ne sera pas conservé. C'est l'étape 8c-3.
+### Notion
 
-En attendant, un script peut récupérer l'export du système d'origine puis l'envoyer à Trameo comme ci-dessus :
+Trameo lit les pages directement dans Notion, à partir du jeton d'une **connexion interne** que vous créez. Le jeton ne sert qu'à l'import en cours : il n'est enregistré nulle part (ni en base, ni dans le journal), et vous pouvez supprimer la connexion dans Notion une fois l'import terminé.
 
-- **Notion** : l'API publique ne produit pas d'archive ; utilisez l'export de l'interface.
+1. Ouvrez le [portail développeur de Notion](https://app.notion.com/developers/connections) (il faut être propriétaire de l'espace Notion ; changez d'espace dans la barre latérale si besoin). Onglet **Developer connections** › **New connection** : donnez un nom, choisissez la méthode **API token**, puis **Create connection**.
+2. Onglet **Configuration** : copiez l'**API token** (« ntn_… »). Les capacités par défaut suffisent ; **Read content** est indispensable (**Read user information** garde le nom des personnes mentionnées).
+3. **Donnez accès aux pages** : onglet **Content access** › **Edit access**, cochez les pages de premier niveau à importer. Leurs sous-pages et leurs bases suivent. On peut aussi le faire depuis une page : `•••` › **Connections** › **+ Add connection**.
+4. Dans Trameo : menu de l'espace › **Importer des notes…** › **Notion** › **Connexion à Notion**, collez le jeton, puis **Importer**.
+
+Le jeton est vérifié tout de suite ; l'import se poursuit ensuite sur le serveur. Il respecte les limites de débit de Notion (3 requêtes par seconde en moyenne pour la plupart des offres) : comptez quelques minutes pour quelques centaines de pages.
+
+| Dans Notion                                                 | Dans Trameo                                                                                                           |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Pages, sous-pages, icônes, date de création                 | pages et sous-pages, à leur place dans le contenu ; émojis et icônes natives (couleur comprise)                       |
+| Titres, listes, tâches, citations, séparateurs              | blocs équivalents                                                                                                     |
+| Gras, italique, souligné, barré, code, couleurs             | marques équivalentes, couleurs du texte et surlignage ; le code ne garde que sa marque                                |
+| Liens et mentions de pages                                  | liens de page                                                                                                         |
+| Mentions de personnes                                       | mentions « @Nom » mises en évidence, non reliées à un compte (voir ci-dessous)                                        |
+| Mentions de dates                                           | texte ([amigne/trameo#6](https://github.com/amigne/trameo/issues/6))                                                  |
+| Blocs et titres repliables, onglets                         | blocs repliables (onglets : [amigne/trameo#7](https://github.com/amigne/trameo/issues/7))                             |
+| Encadrés                                                    | encadrés, avec leur émoji ou leur icône ; le ton suit la couleur                                                      |
+| Code, formules (bloc et en ligne), tableaux                 | blocs équivalents                                                                                                     |
+| Colonnes (2 à 10)                                           | colonnes, avec leur largeur                                                                                           |
+| Blocs synchronisés                                          | leur contenu, à chaque emplacement ([amigne/trameo#8](https://github.com/amigne/trameo/issues/8))                     |
+| Images, fichiers, PDF, vidéos, sons hébergés par Notion     | fichiers joints                                                                                                       |
+| Fichiers hébergés ailleurs, signets, intégrations           | liens (Trameo ne télécharge pas d'adresse externe)                                                                    |
+| Bases de données                                            | page avec un tableau des lignes ; les lignes en sont les sous-pages                                                   |
+| Propriétés d'une ligne                                      | en tête de la page (bloc importé YAML) ; une propriété « Tags » devient des tags                                      |
+| Notes de réunion IA (notes seules)                          | encadré « Notes de réunion » qui contient les notes                                                                   |
+| Notes de réunion IA avec résumé, transcription ou événement | bloc importé, signalé ([amigne/trameo#10](https://github.com/amigne/trameo/issues/10))                                |
+| Sommaire                                                    | sommaire                                                                                                              |
+| Fil d'Ariane                                                | non repris : Trameo affiche déjà le chemin (signalé)                                                                  |
+| Boutons                                                     | non repris : l'API ne donne pas leurs actions (signalé, [amigne/trameo#9](https://github.com/amigne/trameo/issues/9)) |
+| Blocs que l'API ne lit pas (formulaires…)                   | bloc importé, signalé dans le rapport                                                                                 |
+
+**Mentions de personnes.** Une personne de Notion n'a pas de compte Trameo connu : sa mention garde son nom, mais n'est reliée à personne. Elle s'affiche avec une bordure pointillée et l'étiquette « Notion », et son infobulle l'explique. Les mentions tapées dans Trameo (`@`) désignent, elles, un membre de l'espace.
+
+**Icônes natives.** Les icônes du sélecteur de Notion (« Icônes ») sont rapprochées d'une icône de Trameo de même sens, avec leur couleur. Une icône sans équivalent devient un cercle de la même couleur, et son nom figure dans le rapport.
+
+Ne sont pas repris : les vues, filtres et formules des bases (elles arriveront en phase 2), les commentaires, les pages dans la corbeille de Notion, et les **vues liées** d'une base (seule la base d'origine est lue).
+
+Par script, le même import se lance avec le jeton :
+
+```bash
+curl -b trameo.cookies -X POST -H "Content-Type: application/json" \
+  -d '{"token": "ntn_…"}' \
+  https://notes.example.org/api/v1/workspaces/<espace>/imports/notion
+```
+
+### Autres systèmes
+
+Un script peut récupérer l'export du système d'origine, puis l'envoyer à Trameo comme ci-dessus :
+
 - **Joplin** : `joplin export --format jex export.jex` (application en ligne de commande), puis envoyez `export.jex` avec `source=joplin`.
 - **Obsidian** : compressez le coffre (`zip -r coffre.zip "Mon coffre"`), puis envoyez-le avec `source=obsidian`.
 
@@ -181,5 +231,8 @@ En attendant, un script peut récupérer l'export du système d'origine puis l'e
 
 - **« archive illisible »** : le fichier n'est ni un zip ni un tar. Une archive `.rar` ou `.7z` doit être recompressée en `.zip`.
 - **« Archive trop volumineuse »** : augmentez `TRAMEO_MAX_IMPORT_MB` (et le délai du proxy si besoin), ou découpez l'export en plusieurs archives (un dossier du coffre à la fois).
-- **« interrompu »** : le serveur a redémarré pendant l'import. Supprimez le dossier incomplet s'il existe, puis renvoyez l'archive.
+- **« interrompu »** : le serveur a redémarré pendant l'import. Supprimez le dossier incomplet s'il existe, puis renvoyez l'archive (ou relancez la connexion à Notion).
+- **« Notion a refusé le jeton »** : le jeton est mal copié, ou la connexion a été supprimée. Copiez-le de nouveau depuis la page de la connexion.
+- **« La connexion Notion n'a accès à aucune page »** : partagez les pages avec la connexion (`•••` › **Connexions**), puis relancez.
+- **Une page manque** : elle n'est pas partagée avec la connexion. Partager une page de premier niveau suffit pour ses sous-pages.
 - **Liens introuvables** dans le rapport : la page visée n'était pas dans l'archive (export partiel), ou son nom a changé. Le texte du lien est gardé.

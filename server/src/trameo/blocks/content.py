@@ -88,8 +88,25 @@ def write_fragment(fragment: XmlFragment, doc: Node) -> None:
     # Le texte mis en forme ne peut s'écrire qu'une fois l'élément rattaché au document.
     for text, runs in pending:
         for run in runs:
-            marks = {m["type"]: dict(m.get("attrs") or {}) for m in run.get("marks", [])}
+            marks = _compatible(
+                {m["type"]: dict(m.get("attrs") or {}) for m in run.get("marks", [])}
+            )
             text.insert(len(text), run.get("text", ""), marks or None)
+
+
+def _compatible(marks: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Marques qu'un même texte peut porter ensemble dans l'éditeur.
+
+    La marque `code` exclut toutes les autres (`excludes: "_"` de TipTap) : un document
+    qui les combine est refusé par ProseMirror, et la page passe en lecture seule. Un import
+    (code coloré de Notion, `**`gras`**` de Markdown…) peut pourtant les combiner : le code
+    reste seul, sauf s'il porte un lien, qui est alors gardé à sa place.
+    """
+    if "code" not in marks or len(marks) == 1:
+        return marks
+    if "link" in marks:
+        return {name: attrs for name, attrs in marks.items() if name != "code"}
+    return {"code": marks["code"]}
 
 
 def _build(node: Node, pending: list[tuple[XmlText, list[Node]]]) -> XmlElement:

@@ -61,12 +61,19 @@ Contraintes :
 | Joplin   | export JEX, ou « Markdown + Front Matter »                      | carnets, tags, ressources `:/id`                                                                                                                                          |
 | AFFiNE   | instantanés (`.snapshot.json` et `assets/`), ou export Markdown | blocs de BlockSuite (texte, listes, code, encadrés, images, pièces jointes, tableaux, liens entre documents) ; base de données en tableau ; tableau blanc en bloc importé |
 
-Viendront ensuite :
+### Connecteur Notion (8c-3)
 
-- **8c-2, HTML** : l'export d'un espace Confluence, et l'export HTML de Notion ;
-- **8c-3, connecteurs** : un import par l'API du système d'origine, à partir d'un jeton fourni par l'utilisateur (Notion, Confluence Cloud). Le jeton ne sert qu'à l'import en cours et n'est pas conservé.
+Notion s'importe aussi **par son API**, ce qui est plus fidèle que son export Markdown : couleurs, colonnes, propriétés des bases, fichiers et liens entre pages arrivent tels quels.
 
-Le même moteur d'écriture servira : seule la lecture de la source change.
+- **Jeton** : celui d'une connexion interne créée par l'utilisateur et partagée avec les pages à importer (`POST /api/v1/workspaces/{espace}/imports/notion`, corps `{"token": …}`). Il est vérifié avant de créer l'import (`GET /users/me`), puis ne vit qu'en mémoire, dans la file des imports, jusqu'à la fin de l'import. Il n'est écrit ni en base, ni dans le journal, ni dans le rapport. Un redémarrage le perd : l'import est alors « interrompu », et l'utilisateur le relance.
+- **Lecture** : recherche de tout ce que la connexion voit (pages et sources de données), contenu de chaque page bloc par bloc, bases et leurs lignes. La version de l'API est fixée (`2026-03-11`). Les réponses 429 et 529 sont reprises après `Retry-After`.
+- **Arborescence** : une sous-page est rangée à l'endroit où elle apparaît dans le contenu de son parent, y compris dans une colonne ou un bloc repliable. Une page dont le parent n'est pas partagé arrive à la racine du dossier d'import.
+- **Bases** : une page avec un tableau de ses lignes (une colonne par propriété), les lignes en sous-pages. Les propriétés d'une ligne sont gardées en tête de sa page, dans un bloc importé YAML, en attendant les propriétés de page (amigne/trameo#4).
+- **Fichiers** : ceux hébergés par Notion ont une adresse signée valable une heure ; ils sont téléchargés dès la lecture de leur bloc, dans un dossier propre à l'import (`TRAMEO_FILES_DIR/imports/<import>/`), supprimé à la fin. Le jeton n'est pas envoyé à l'hébergeur des fichiers. Les fichiers hébergés ailleurs restent des liens : le serveur ne va pas chercher d'adresse choisie par le contenu importé.
+
+Le moteur d'écriture est le même que pour une archive : seule la lecture de la source change.
+
+Viendra ensuite l'import de **Confluence** (export HTML d'un espace, puis API), suivi dans amigne/trameo#5. L'export HTML de Notion n'est plus prévu : la connexion le remplace.
 
 ## Conséquences
 
@@ -75,6 +82,9 @@ Le même moteur d'écriture servira : seule la lecture de la source change.
 - L'historique d'annulation d'un client ne contient pas l'import : on le défait en supprimant le dossier.
 
 ## Options écartées
+
+- **Connexion Notion par OAuth** (intégration publique) : il faudrait déclarer chaque serveur Trameo auprès de Notion, avec une adresse de retour publique. La connexion interne marche pour tout serveur, même sans accès depuis Internet.
+- **Garder le jeton Notion pour des imports suivants** : il donne accès à tout ce que la connexion voit. Le redemander à chaque import est plus sûr, et un import n'est pas une synchronisation.
 
 - **Import dans le navigateur** : il fonctionnerait hors ligne, mais un coffre de plusieurs gigaoctets ne tient pas dans un onglet, et les fichiers joints devraient passer deux fois par le réseau.
 - **Import dans le worker** : le worker n'a pas le hub de synchro, et les clients connectés ne verraient l'arbre changer qu'après reconnexion. On y reviendra si les imports deviennent assez lourds pour gêner l'API ; il faudra alors un canal (`LISTEN/NOTIFY`) vers le hub.

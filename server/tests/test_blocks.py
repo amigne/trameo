@@ -198,3 +198,20 @@ async def test_export_suit_le_titre_actuel_des_pages_liees(
             assert response.text == expected
         del pages[source]
         del pages[target]
+
+
+def test_le_code_ne_garde_pas_d_autre_marque() -> None:
+    """ProseMirror refuse `code` avec une autre marque : l'écriture les rend compatibles."""
+    doc = Doc()
+    fragment = doc.get("content", type=XmlFragment)
+    color = {"type": "textColor", "attrs": {"color": "red"}}
+    link = {"type": "link", "attrs": {"href": "https://example.org"}}
+    code = {"type": "code"}
+    runs = [
+        {"type": "text", "text": "a", "marks": [code, color, {"type": "bold"}]},
+        {"type": "text", "text": "b", "marks": [code, link]},
+        {"type": "text", "text": "c", "marks": [color]},
+    ]
+    write_fragment(fragment, {"type": "doc", "content": [{"type": "paragraph", "content": runs}]})
+    paragraph = fragment_to_json(fragment)["content"][0]["content"]
+    assert [n.get("marks") for n in paragraph] == [[code], [link], [color]]

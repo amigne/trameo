@@ -1,8 +1,13 @@
-"""Imports (ADR 0010) : envoi d'une archive d'un autre système, puis suivi de l'import.
+"""Imports (ADR 0010) : envoi d'une archive d'un autre système, ou connexion à son API,
+puis suivi de l'import.
 
     curl -X POST "https://notes.example.org/api/v1/workspaces/<espace>/imports?source=obsidian" \\
          -H "Cookie: trameo_session=…" -H "Content-Type: application/zip" \\
          --data-binary @coffre.zip
+
+    curl -X POST "https://notes.example.org/api/v1/workspaces/<espace>/imports/notion" \\
+         -H "Cookie: trameo_session=…" -H "Content-Type: application/json" \\
+         -d '{"token": "ntn_…"}'
 """
 
 import asyncio
@@ -11,11 +16,12 @@ from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, SecretStr
 
 from trameo.api.security import CurrentUser, ServicesDep
 from trameo.api.v1.workspaces import require
 from trameo.transfer import SOURCES, ImportInfo
+from trameo.transfer.notion import NotionDenied, NotionError
 
 router = APIRouter(tags=["imports"])
 
@@ -102,6 +108,49 @@ async def start_import(
         raise
     job = await services.imports.create(workspace_id, user.user.id, source, name, parent_id)
     services.importer.submit(job.id, path)
+    return ImportOut.of(job)
+
+
+class NotionImportIn(BaseModel):
+    # Jeton d'une connexion interne Notion. Il ne sert qu'à cet import et n'est jamais
+    # enregistré ; `SecretStr` évite qu'il apparaisse dans une trace ou un journal.
+    token: SecretStr = Field(min_length=1, max_length=500)
+    parent_id: UUID | None = None
+
+
+@router.post(
+    "/workspaces/{workspace_id}/imports/notion",
+    operation_id="startNotionImport",
+    status_code=status.HTTP_202_ACCEPTED,
+    responses={
+        400: {"description": "jeton refusé par Notion"},
+        403: {"description": "rôle sans droit d'écriture"},
+        404: {"description": "espace inconnu"},
+        502: {"description": "Notion injoignable"},
+    },
+)
+async def start_notion_import(
+    workspace_id: UUID, body: NotionImportIn, services: ServicesDep, user: CurrentUser
+) -> ImportOut:
+    """Importe tout ce que la connexion Notion peut lire, dans un nouveau dossier. Le jeton
+    est vérifié tout de suite ; l'import se poursuit en arrière-plan."""
+    await require(services, user, workspace_id, "write")
+    client = services.importer.notion_client(body.token.get_secret_value().strip())
+    try:
+        name = await client.workspace_name()
+    except NotionDenied as exc:
+        await client.close()
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
+    except NotionError as exc:
+        await client.close()
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from None
+    except BaseException:
+        await client.close()
+        raise
+    job = await services.imports.create(
+        workspace_id, user.user.id, "notion-api", name or "Notion", body.parent_id
+    )
+    services.importer.submit_notion(job.id, client)
     return ImportOut.of(job)
 
 

@@ -1,0 +1,1483 @@
+"""Import depuis Notion par son API (ADR 0010, 8c-3).
+
+L'utilisateur crée une connexion interne dans Notion, la partage avec les pages à importer,
+et donne son jeton à Trameo. Le jeton ne sert qu'à cet import : il reste en mémoire le
+temps de l'import et n'est jamais écrit (ni en base, ni dans le journal).
+
+Ce qui est lu :
+- toutes les pages et sources de données accessibles à la connexion (`POST /search`) ;
+- le contenu de chaque page, bloc par bloc (`GET /blocks/{id}/children`, récursif) ;
+- les bases de données (`GET /databases/{id}`) et leurs lignes
+  (`POST /data_sources/{id}/query`).
+
+Ce qui est produit : un plan d'import (`Plan`), comme pour une archive. Une base devient
+une page qui contient un tableau de ses lignes (en attendant les bases de la phase 2), et
+ses lignes en sont les sous-pages, avec leurs propriétés en tête (bloc importé YAML).
+
+Les fichiers hébergés par Notion ont une adresse valable une heure : ils sont téléchargés
+dès que leur bloc est lu, dans un dossier temporaire de l'import. Les fichiers hébergés
+ailleurs restent des liens (le serveur ne va pas chercher d'adresse arbitraire).
+
+Version de l'API : fixée (`NOTION_VERSION`) pour que la réponse ne change pas sous nos
+pieds. Les limites de débit sont respectées (attente de `Retry-After` sur 429 et 529).
+"""
+
+import asyncio
+import contextlib
+import json
+import logging
+import mimetypes
+import posixpath
+import random
+import re
+import unicodedata
+import uuid
+from collections.abc import AsyncIterator, Awaitable, Callable
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+from urllib.parse import unquote, urlsplit
+
+import httpx
+import yaml
+
+from trameo.transfer.archive import MAX_ENTRIES, MAX_TOTAL, ArchiveError
+from trameo.transfer.markdown_in import FileTarget, Node, imported, media_block, paragraph
+from trameo.transfer.markdown_in import text_node as _text
+from trameo.transfer.model import Plan, PlannedFile, PlannedItem
+
+logger = logging.getLogger(__name__)
+
+API_URL = "https://api.notion.com/v1"
+NOTION_VERSION = "2026-03-11"
+ORIGIN = "Notion"
+MAX_TABLE_ROWS = 2000
+MAX_DEPTH = 40
+MAX_RETRIES = 6
+# Nombre de colonnes d'un bloc `columns` (comme `MIN_COLUMNS` et `MAX_COLUMNS` côté client).
+MIN_COLUMNS = 2
+MAX_COLUMNS = 10
+
+_COLORS = {"gray", "brown", "orange", "yellow", "green", "blue", "purple", "pink", "red"}
+_CALLOUT_TONES = {
+    "red": "danger",
+    "orange": "warning",
+    "yellow": "warning",
+    "green": "success",
+    "blue": "info",
+    "purple": "important",
+    "pink": "important",
+    "brown": "quote",
+}
+_LANGUAGES: dict[str, str | None] = {
+    "plain text": None,
+    "c++": "cpp",
+    "c#": "csharp",
+    "f#": "fsharp",
+    "shell": "bash",
+    "docker": "dockerfile",
+    "markup": "xml",
+    "objective-c": "objectivec",
+    "vb.net": "vbnet",
+    "visual basic": "vbnet",
+    "java/c/c++/c#": "java",
+    "webassembly": "wasm",
+}
+_TAG_PROPERTIES = {"tags", "tag", "etiquettes", "etiquette", "labels", "mots-cles", "mots cles"}
+_ID_IN_URL = re.compile(r"([0-9a-f]{32})(?:[?#]|$)")
+_DASHED = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+
+
+class NotionError(ArchiveError):
+    """Échec de l'import, avec un message destiné à l'utilisateur."""
+
+
+class NotionDenied(NotionError):
+    """Le jeton est refusé par Notion."""
+
+
+class _Missing(Exception):
+    """Objet absent ou non partagé avec la connexion (404, 403)."""
+
+
+def _id(value: Any) -> str | None:
+    """Identifiant Notion normalisé (avec tirets, minuscules)."""
+    if not isinstance(value, str):
+        return None
+    raw = value.replace("-", "").lower()
+    if not re.fullmatch(r"[0-9a-f]{32}", raw):
+        return None
+    return f"{raw[:8]}-{raw[8:12]}-{raw[12:16]}-{raw[16:20]}-{raw[20:]}"
+
+
+def _fold(text: str) -> str:
+    decomposed = unicodedata.normalize("NFKD", text.strip().lower())
+    return "".join(c for c in decomposed if not unicodedata.combining(c))
+
+
+def _plain(rich: Any) -> str:
+    if not isinstance(rich, list):
+        return ""
+    return "".join(str(r.get("plain_text", "")) for r in rich if isinstance(r, dict))
+
+
+def _timestamp(value: Any) -> float | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp() * 1000
+    except ValueError:
+        return None
+
+
+# Jeu d'icônes natives de Trameo : mêmes noms que `NATIVE_ICONS` dans
+# `packages/editor/src/icons.tsx` (un test vérifie que les deux listes concordent).
+TRAMEO_ICONS = frozenset(
+    """
+    activity alarm-clock anchor archive arrow-down arrow-left arrow-right arrow-up at-sign
+    award baby banknote bell bike bird book brick-wall book-open bookmark box briefcase brush bug
+    building bus calculator calendar calendar-days camera car cat chart-bar chart-line
+    chart-pie check circle circle-alert circle-check circle-dashed circle-help circle-minus
+    circle-plus circle-user circle-x clipboard clipboard-list clock cloud code coffee coins
+    compass credit-card database diamond dog dollar download droplet dumbbell euro eye
+    feather file file-text fish flag flame flower folder gamepad gift globe graduation-cap
+    hammer hash headphones heart hexagon hourglass house image inbox infinity info kanban
+    key landmark laptop layers layout-grid leaf library lightbulb link list list-checks
+    list-todo lock mail map map-pin megaphone message mic minus monitor moon mountain music
+    newspaper notebook package palette paperclip pencil phone piggy-bank pill pizza plane
+    plus printer puzzle quote receipt refresh repeat rocket scale search send server
+    settings share shield shopping-cart smartphone smile sparkles square star stethoscope
+    sticky-note store sun table tag target tent terminal thumbs-up timer train tree
+    trending-up triangle triangle-alert trophy truck tv upload user users utensils video
+    wallet waves wrench x zap
+    """.split()  # noqa: SIM905 (liste lisible, un nom par mot)
+)
+
+# Noms d'icônes Notion qui ne se déduisent pas des noms de Trameo.
+_NOTION_ICONS = {
+    "add": "plus",
+    "remove": "minus",
+    "checkmark": "check",
+    "checkmark-line": "check",
+    "close": "x",
+    "circle-remove": "circle-minus",
+    "circle-add": "circle-plus",
+    "circle-checkmark": "circle-check",
+    "circle-close": "circle-x",
+    "currency-coin": "coins",
+    "coin": "coins",
+    "money": "banknote",
+    "currency-dollar": "dollar",
+    "currency-euro": "euro",
+    "home": "house",
+    "document": "file-text",
+    "page": "file-text",
+    "documents": "file-text",
+    "gear": "settings",
+    "cog": "settings",
+    "people": "users",
+    "person": "user",
+    "user-circle": "circle-user",
+    "light-bulb": "lightbulb",
+    "bulb": "lightbulb",
+    "chart": "chart-bar",
+    "graph": "chart-line",
+    "pie-chart": "chart-pie",
+    "warning": "triangle-alert",
+    "alert": "circle-alert",
+    "question": "circle-help",
+    "help": "circle-help",
+    "information": "info",
+    "info-circle": "info",
+    "lightning": "zap",
+    "bolt": "zap",
+    "fire": "flame",
+    "water": "droplet",
+    "plant": "leaf",
+    "sprout": "leaf",
+    "trees": "tree",
+    "pine": "tree",
+    "envelope": "mail",
+    "chat": "message",
+    "comment": "message",
+    "speech-bubble": "message",
+    "pin": "map-pin",
+    "location": "map-pin",
+    "earth": "globe",
+    "world": "globe",
+    "trophy-cup": "trophy",
+    "medal": "award",
+    "ribbon": "award",
+    "graduation": "graduation-cap",
+    "school": "graduation-cap",
+    "shopping": "shopping-cart",
+    "cart": "shopping-cart",
+    "bag": "shopping-cart",
+    "card": "credit-card",
+    "bank": "landmark",
+    "pig": "piggy-bank",
+    "savings": "piggy-bank",
+    "invoice": "receipt",
+    "todo": "list-todo",
+    "checklist": "list-checks",
+    "to-do": "list-todo",
+    "board": "kanban",
+    "grid": "layout-grid",
+    "stack": "layers",
+    "attachment": "paperclip",
+    "pen": "pencil",
+    "edit": "pencil",
+    "paint": "palette",
+    "paintbrush": "brush",
+    "tool": "wrench",
+    "tools": "wrench",
+    "padlock": "lock",
+    "security": "shield",
+    "eye-open": "eye",
+    "magnifying-glass": "search",
+    "loupe": "search",
+    "music-note": "music",
+    "film": "video",
+    "movie": "video",
+    "photo": "image",
+    "picture": "image",
+    "phone-mobile": "smartphone",
+    "mobile": "smartphone",
+    "computer": "monitor",
+    "desktop": "monitor",
+    "notification": "bell",
+    "time": "clock",
+    "watch": "clock",
+    "stopwatch": "timer",
+    "alarm": "alarm-clock",
+    "date": "calendar",
+    "event": "calendar",
+    "airplane": "plane",
+    "automobile": "car",
+    "bicycle": "bike",
+    "boat": "anchor",
+    "food": "utensils",
+    "fork-knife": "utensils",
+    "cup": "coffee",
+    "tea": "coffee",
+    "present": "gift",
+    "star-circle": "star",
+    "token": "star",
+    "heart-outline": "heart",
+    "thumb-up": "thumbs-up",
+    "like": "thumbs-up",
+    "smiley": "smile",
+    "emoji": "smile",
+    "sparkle": "sparkles",
+    "magic": "sparkles",
+    "target-arrow": "target",
+    "goal": "target",
+    "flag-checkered": "flag",
+    "megaphone-loud": "megaphone",
+    "news": "newspaper",
+    "books": "library",
+    "book-closed": "book",
+    "notes": "notebook",
+    "note": "sticky-note",
+    "sticky": "sticky-note",
+    "box-open": "package",
+    "shipping": "truck",
+    "delivery": "truck",
+    "building-office": "building",
+    "office": "building",
+    "shop": "store",
+    "doctor": "stethoscope",
+    "health": "stethoscope",
+    "medicine": "pill",
+    "sport": "dumbbell",
+    "fitness": "dumbbell",
+    "game": "gamepad",
+    "controller": "gamepad",
+    "cloud-upload": "upload",
+    "cloud-download": "download",
+    "sync": "refresh",
+    "loop": "repeat",
+    "redirect": "arrow-right",
+    "arrow-redirect-heavy": "arrow-right",
+    "hashtag": "hash",
+    "at": "at-sign",
+    "terminal-window": "terminal",
+    "code-brackets": "code",
+    "server-rack": "server",
+    "dashboard": "layout-grid",
+    "notion": "file-text",
+    "language": "globe",
+    "translate": "globe",
+    "gym": "dumbbell",
+    "verified": "circle-check",
+    "badge-check": "circle-check",
+    "wall": "brick-wall",
+    "bricks": "brick-wall",
+}
+
+_NOTION_COLORS = frozenset(
+    ("gray", "lightgray", "brown", "orange", "yellow", "green", "blue", "purple", "pink", "red")
+)
+_ICON_URL = re.compile(r"/icons/([a-z0-9_-]+?)_([a-z]+)\.svg$")
+
+
+def trameo_icon_name(notion: str) -> str | None:
+    """Icône de Trameo la plus proche d'une icône native de Notion (None : aucune)."""
+    name = re.sub(r"[\s_]+", "-", notion.strip().lower())
+    if name in _NOTION_ICONS:
+        return _NOTION_ICONS[name]
+    if name in TRAMEO_ICONS:
+        return name
+    parts = name.split("-")
+    candidates = ["-".join(reversed(parts))]
+    for part in reversed(parts):
+        candidates += [part, f"{part}s", part.removesuffix("s")]
+    for candidate in candidates:
+        mapped = _NOTION_ICONS.get(candidate, candidate)
+        if mapped in TRAMEO_ICONS:
+            return mapped
+    return None
+
+
+def _native(name: str, color: str) -> str:
+    color = color if color in _NOTION_COLORS else "gray"
+    return f"icon:{name}" if color == "gray" else f"icon:{name}:{color}"
+
+
+def notion_icon(icon: Any, unknown: Callable[[str], None] | None = None) -> str | None:
+    """Icône d'une page, d'une base ou d'un encadré : émoji, ou icône native (`icon:…`).
+
+    Une icône native sans équivalent prend une icône neutre de la même couleur ; `unknown`
+    reçoit alors son nom, pour le rapport.
+    """
+    if not isinstance(icon, dict):
+        return None
+    kind = icon.get("type")
+    if kind == "emoji":
+        emoji = icon.get("emoji")
+        return emoji if isinstance(emoji, str) and emoji else None
+    name: str | None = None
+    color = "gray"
+    if kind == "icon" and isinstance(icon.get("icon"), dict):
+        raw = icon["icon"]
+        name = raw.get("name") if isinstance(raw.get("name"), str) else None
+        color = raw.get("color") if isinstance(raw.get("color"), str) else "gray"
+    elif kind == "external":
+        url = (icon.get("external") or {}).get("url")
+        match = _ICON_URL.search(url) if isinstance(url, str) and "notion.so" in url else None
+        if match:
+            name, color = match.group(1), match.group(2)
+    if not name:
+        return None
+    mapped = trameo_icon_name(name)
+    if mapped is None:
+        if unknown is not None:
+            unknown(name)
+        mapped = "circle"
+    return _native(mapped, color)
+
+
+# --- Client HTTP ---------------------------------------------------------------------------
+
+
+class NotionClient:
+    """Appels à l'API de Notion, avec reprise sur limite de débit.
+
+    `transport` permet aux tests de simuler Notion. Les téléchargements de fichiers passent
+    par un second client, sans le jeton : les adresses de fichiers sont signées, et le
+    jeton n'a rien à faire chez l'hébergeur des fichiers.
+    """
+
+    def __init__(
+        self,
+        token: str,
+        *,
+        base_url: str = API_URL,
+        transport: httpx.AsyncBaseTransport | None = None,
+        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    ) -> None:
+        self._sleep = sleep
+        timeout = httpx.Timeout(60.0, connect=15.0)
+        self._api = httpx.AsyncClient(
+            base_url=base_url.rstrip("/") + "/",
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Notion-Version": NOTION_VERSION,
+                "Accept": "application/json",
+            },
+            transport=transport,
+            timeout=timeout,
+        )
+        self._files = httpx.AsyncClient(transport=transport, timeout=timeout, follow_redirects=True)
+        self.requests = 0
+
+    async def close(self) -> None:
+        await self._api.aclose()
+        await self._files.aclose()
+
+    async def request(
+        self, method: str, path: str, *, body: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        idempotent = method == "GET"
+        for attempt in range(MAX_RETRIES + 1):
+            self.requests += 1
+            try:
+                response = await self._api.request(method, path.lstrip("/"), json=body)
+            except httpx.TransportError as exc:
+                if attempt < MAX_RETRIES and idempotent:
+                    await self._sleep(float(min(2**attempt, 30)))
+                    continue
+                raise NotionError(f"Notion ne répond pas ({type(exc).__name__}).") from exc
+            status = response.status_code
+            retry = status in (429, 529) or (idempotent and status in (500, 502, 503, 504))
+            if retry and _reason(response) != "public_api_request_blocked":
+                if attempt < MAX_RETRIES:
+                    await self._sleep(_delay(response, attempt))
+                    continue
+                raise NotionError("Notion limite les requêtes : réessayez plus tard.")
+            if status == 401:
+                raise NotionDenied("Notion a refusé le jeton : vérifiez-le, puis réessayez.")
+            if status in (403, 404):
+                raise _Missing(path)
+            if status >= 400:
+                raise NotionError(f"Notion a répondu {status} : {_message(response)}")
+            data = response.json()
+            if not isinstance(data, dict):
+                raise NotionError("réponse inattendue de Notion")
+            return data
+        raise NotionError("Notion limite les requêtes : réessayez plus tard.")
+
+    async def paginate(
+        self, method: str, path: str, body: dict[str, Any] | None = None
+    ) -> AsyncIterator[dict[str, Any]]:
+        cursor: str | None = None
+        while True:
+            if method == "GET":
+                query = "page_size=100" + (f"&start_cursor={cursor}" if cursor else "")
+                page = await self.request("GET", f"{path}?{query}")
+            else:
+                payload = {**(body or {}), "page_size": 100}
+                if cursor:
+                    payload["start_cursor"] = cursor
+                page = await self.request(method, path, body=payload)
+            for result in page.get("results") or []:
+                if isinstance(result, dict):
+                    yield result
+            cursor = page.get("next_cursor") if page.get("has_more") else None
+            if not isinstance(cursor, str) or not cursor:
+                return
+
+    async def workspace_name(self) -> str | None:
+        """Vérifie le jeton ; renvoie le nom de l'espace Notion de la connexion."""
+        me = await self.request("GET", "users/me")
+        bot = me.get("bot") or {}
+        name = bot.get("workspace_name") if isinstance(bot, dict) else None
+        return name if isinstance(name, str) and name.strip() else None
+
+    async def download(self, url: str, target: Path, limit: int | None) -> tuple[int, str | None]:
+        """Télécharge un fichier signé ; renvoie sa taille et son type annoncé."""
+        if urlsplit(url).scheme != "https":
+            raise _Missing(url)
+        size = 0
+        try:
+            async with self._files.stream("GET", url) as response:
+                if response.status_code != 200:
+                    raise _Missing(url)
+                out = await asyncio.to_thread(target.open, "wb")
+                try:
+                    async for chunk in response.aiter_bytes():
+                        size += len(chunk)
+                        if limit is not None and size > limit:
+                            raise _TooBig
+                        await asyncio.to_thread(out.write, chunk)
+                finally:
+                    await asyncio.to_thread(out.close)
+                kind = response.headers.get("content-type")
+        except httpx.HTTPError as exc:
+            await asyncio.to_thread(target.unlink, missing_ok=True)
+            raise _Missing(url) from exc
+        except BaseException:
+            await asyncio.to_thread(target.unlink, missing_ok=True)
+            raise
+        return size, kind.split(";")[0].strip() if kind else None
+
+
+class _TooBig(Exception):
+    pass
+
+
+def _reason(response: httpx.Response) -> str | None:
+    with contextlib.suppress(ValueError, AttributeError):
+        data = response.json()
+        reason = (data.get("additional_data") or {}).get("rate_limit_reason")
+        return reason if isinstance(reason, str) else None
+    return None
+
+
+def _delay(response: httpx.Response, attempt: int) -> float:
+    header = response.headers.get("retry-after")
+    if header is not None and header.strip().isdigit():
+        return min(float(header), 120.0) + _jitter()
+    return float(min(2**attempt, 30)) + _jitter()
+
+
+def _jitter() -> float:
+    # Étale les reprises ; rien de secret ici.
+    return random.random() / 4  # noqa: S311
+
+
+def _message(response: httpx.Response) -> str:
+    with contextlib.suppress(ValueError, AttributeError):
+        message = response.json().get("message")
+        if isinstance(message, str):
+            return message[:300]
+    return response.reason_phrase
+
+
+# --- Lecture -------------------------------------------------------------------------------
+
+
+@dataclass(slots=True)
+class _Block:
+    data: dict[str, Any]
+    children: list[_Block] = field(default_factory=list)
+
+    @property
+    def type(self) -> str:
+        return str(self.data.get("type", ""))
+
+    @property
+    def body(self) -> dict[str, Any]:
+        body = self.data.get(self.type)
+        return body if isinstance(body, dict) else {}
+
+
+@dataclass(slots=True)
+class _Entry:
+    """Page, base ou ligne de base Notion, et l'élément de Trameo qui lui correspond."""
+
+    notion_id: str
+    kind: str  # page | database | row
+    item: PlannedItem
+    data: dict[str, Any]
+    parent: str | None = None  # identifiant Notion du parent, s'il est importé
+    placed: bool = False  # parent connu grâce au contenu du parent (sous-page en ligne)
+    children: list[str] = field(default_factory=list)
+
+
+Progress = Callable[[int, int], Awaitable[None]]
+
+
+class NotionReader:
+    """Construit un plan d'import à partir de tout ce que la connexion peut lire."""
+
+    def __init__(
+        self,
+        client: NotionClient,
+        files_dir: Path,
+        *,
+        max_file: int | None,
+        progress: Progress | None = None,
+    ) -> None:
+        self.client = client
+        self.files_dir = files_dir
+        self.max_file = max_file
+        self.progress = progress
+        self.plan = Plan("notion-api")
+        self.entries: dict[str, _Entry] = {}
+        self.data_sources: dict[str, list[dict[str, Any]]] = {}
+        self.downloaded = 0
+        self.files: dict[str, FileTarget] = {}
+        self._warned: set[str] = set()
+
+    def warn(self, message: str, *, once: str | None = None) -> None:
+        if once is not None:
+            if once in self._warned:
+                return
+            self._warned.add(once)
+        self.plan.warn(message)
+
+    def icon(self, value: Any) -> str | None:
+        return notion_icon(
+            value,
+            lambda name: self.warn(
+                f"icône Notion « {name} » sans équivalent dans Trameo : remplacée par un cercle",
+                once=f"icon:{name}",
+            ),
+        )
+
+    async def read(self) -> tuple[Plan, str | None]:
+        name = await self.client.workspace_name()
+        await self._discover()
+        if not self.entries:
+            raise NotionError(
+                "La connexion Notion n'a accès à aucune page : dans Notion, ouvrez les pages "
+                "à importer, puis « ⋯ › Connexions » et ajoutez la connexion."
+            )
+        total = len(self.entries)
+        for done, entry in enumerate(list(self.entries.values()), start=1):
+            await self._content(entry)
+            if self.progress is not None:
+                await self.progress(done, total)
+        self._arrange()
+        return self.plan, name
+
+    # Découverte ------------------------------------------------------------------------
+
+    async def _discover(self) -> None:
+        sources: list[dict[str, Any]] = []
+        body = {"sort": {"direction": "ascending", "timestamp": "last_edited_time"}}
+        async for result in self.client.paginate("POST", "search", body):
+            if result.get("in_trash") or result.get("archived"):
+                continue
+            if result.get("object") == "page":
+                self._add_page(result)
+            elif result.get("object") == "data_source":
+                sources.append(result)
+            if len(self.entries) > MAX_ENTRIES:
+                raise NotionError(f"plus de {MAX_ENTRIES} pages : import refusé")
+        databases: dict[str, list[dict[str, Any]]] = {}
+        for source in sources:
+            parent = source.get("parent") or {}
+            database = _id(parent.get("database_id"))
+            if database is not None:
+                databases.setdefault(database, []).append(source)
+        for database_id in databases:
+            await self._add_database(database_id)
+        # Lignes : pages dont le parent est une source de données. Toutes ne sortent pas
+        # forcément de la recherche ; la requête de chaque source les donne toutes.
+        for database_id, entry in list(self.entries.items()):
+            if entry.kind != "database":
+                continue
+            for source in self.data_sources.get(database_id, []):
+                source_id = _id(source.get("id"))
+                if source_id is None:
+                    continue
+                try:
+                    async for row in self.client.paginate(
+                        "POST", f"data_sources/{source_id}/query", {"result_type": "page"}
+                    ):
+                        if row.get("object") == "page" and not row.get("in_trash"):
+                            self._add_page(row)
+                except _Missing:
+                    self.warn(f"source de données Notion illisible : {source.get('id')}")
+
+    def _add_page(self, page: dict[str, Any]) -> None:
+        notion_id = _id(page.get("id"))
+        if notion_id is None:
+            return
+        parent = page.get("parent") or {}
+        kind = "page"
+        parent_id: str | None = None
+        if parent.get("type") in ("data_source_id", "database_id"):
+            kind = "row"
+            parent_id = _id(parent.get("database_id"))
+        elif parent.get("type") == "page_id":
+            parent_id = _id(parent.get("page_id"))
+        title = _page_title(page) or "Sans titre"
+        existing = self.entries.get(notion_id)
+        if existing is not None:
+            existing.data = page
+            return
+        item = PlannedItem(
+            uuid.uuid4(),
+            "page",
+            title[:500],
+            icon=self.icon(page.get("icon")),
+            created_ms=_timestamp(page.get("created_time")),
+        )
+        self.entries[notion_id] = _Entry(notion_id, kind, item, page, parent_id)
+
+    async def _add_database(self, database_id: str) -> None:
+        try:
+            database = await self.client.request("GET", f"databases/{database_id}")
+        except _Missing:
+            self.warn(f"base Notion illisible ({database_id}) : ses lignes restent à part")
+            return
+        parent = database.get("parent") or {}
+        parent_id = _id(parent.get("page_id")) if parent.get("type") == "page_id" else None
+        title = _plain(database.get("title")) or "Base de données"
+        item = PlannedItem(
+            uuid.uuid4(),
+            "page",
+            title[:500],
+            icon=self.icon(database.get("icon")),
+            created_ms=_timestamp(database.get("created_time")),
+        )
+        self.entries[database_id] = _Entry(database_id, "database", item, database, parent_id)
+        sources: list[dict[str, Any]] = []
+        for ref in database.get("data_sources") or []:
+            source_id = _id((ref or {}).get("id"))
+            if source_id is None:
+                continue
+            try:
+                sources.append(await self.client.request("GET", f"data_sources/{source_id}"))
+            except _Missing:
+                self.warn(f"source de données Notion illisible : {source_id}")
+        self.data_sources[database_id] = sources
+
+    # Contenu ---------------------------------------------------------------------------
+
+    async def _children(self, block_id: str, depth: int) -> list[_Block]:
+        if depth > MAX_DEPTH:
+            self.warn("blocs Notion imbriqués trop profondément : la fin est coupée", once="depth")
+            return []
+        out: list[_Block] = []
+        try:
+            async for data in self.client.paginate("GET", f"blocks/{block_id}/children"):
+                if data.get("in_trash"):
+                    continue
+                block = _Block(data)
+                await self._files_of(block)
+                kind = block.type
+                # Les sous-pages et sous-bases sont lues pour elles-mêmes.
+                if data.get("has_children") and kind not in ("child_page", "child_database"):
+                    child_id = _id(data.get("id"))
+                    if child_id is not None:
+                        block.children = await self._children(child_id, depth + 1)
+                if kind == "synced_block" and not block.children:
+                    original = _id((block.body.get("synced_from") or {}).get("block_id"))
+                    if original is not None:
+                        block.children = await self._children(original, depth + 1)
+                out.append(block)
+        except _Missing:
+            self.warn(f"contenu Notion illisible : {block_id}", once=f"missing:{block_id}")
+        return out
+
+    async def _content(self, entry: _Entry) -> None:
+        converter = _Converter(self, entry)
+        if entry.kind == "database":
+            entry.item.content = converter.database()
+        else:
+            blocks = await self._children(entry.notion_id, 0)
+            entry.item.content = converter.page(blocks)
+        self.plan.imported_blocks += converter.imported_blocks
+
+    async def _files_of(self, block: _Block) -> None:
+        """Télécharge tout de suite un fichier hébergé par Notion (adresse valable 1 h)."""
+        kind = block.type
+        if kind not in ("image", "file", "pdf", "video", "audio"):
+            return
+        body = block.body
+        if body.get("type") != "file":
+            return
+        url = (body.get("file") or {}).get("url")
+        block_id = _id(block.data.get("id"))
+        if not isinstance(url, str) or block_id is None:
+            return
+        name = body.get("name") if isinstance(body.get("name"), str) else None
+        name = name or unquote(posixpath.basename(urlsplit(url).path)) or "fichier"
+        if self.downloaded >= MAX_TOTAL:
+            self.warn("fichiers Notion au-delà de la taille totale permise : ignorés", once="total")
+            return
+        file_id = uuid.uuid4()
+        target = self.files_dir / str(file_id)
+        remaining = MAX_TOTAL - self.downloaded
+        limit = remaining if self.max_file is None else min(self.max_file, remaining)
+        try:
+            size, announced = await self.client.download(url, target, limit)
+        except _TooBig:
+            self.warn(f"fichier trop volumineux, ignoré : {name}")
+            return
+        except _Missing:
+            self.warn(f"fichier Notion introuvable, ignoré : {name}")
+            return
+        self.downloaded += size
+        media_type = _media_type(name, announced)
+        self.plan.files.append(PlannedFile(file_id, name[:255], media_type, size, _reader(target)))
+        self.files[block_id] = FileTarget(file_id, name[:255], media_type, size)
+
+    # Arborescence ----------------------------------------------------------------------
+
+    def _arrange(self) -> None:
+        """Parents et ordre : l'ordre du contenu du parent, puis le titre."""
+        for entry in self.entries.values():
+            if entry.parent is not None and entry.parent not in self.entries:
+                entry.parent = None
+        kids: dict[str | None, list[_Entry]] = {}
+        for entry in self.entries.values():
+            kids.setdefault(entry.parent, []).append(entry)
+        seen: set[str] = set()
+
+        def visit(parent: str | None) -> None:
+            listed = self.entries[parent].children if parent is not None else []
+            rank = {notion_id: i for i, notion_id in enumerate(listed)}
+            ordered = sorted(
+                kids.get(parent, []),
+                key=lambda e: (
+                    rank.get(e.notion_id, len(rank)),
+                    e.kind == "row",
+                    _fold(e.item.title),
+                ),
+            )
+            if parent is not None and self.entries[parent].kind == "database":
+                # Les lignes gardent l'ordre de la base.
+                ordered = kids.get(parent, [])
+            for entry in ordered:
+                if entry.notion_id in seen:
+                    continue
+                seen.add(entry.notion_id)
+                entry.item.parent_id = self.entries[parent].item.id if parent is not None else None
+                self.plan.items.append(entry.item)
+                visit(entry.notion_id)
+
+        visit(None)
+        # Cycles (impossibles chez Notion, mais on ne perd rien) : à la racine.
+        for entry in self.entries.values():
+            if entry.notion_id not in seen:
+                seen.add(entry.notion_id)
+                entry.item.parent_id = None
+                self.plan.items.append(entry.item)
+
+
+def _reader(path: Path) -> Callable[[], bytes]:
+    return path.read_bytes
+
+
+def _media_type(name: str, announced: str | None) -> str:
+    guessed, _ = mimetypes.guess_type(name)
+    if guessed:
+        return guessed
+    if announced and announced not in ("application/octet-stream", "binary/octet-stream"):
+        return announced
+    return "application/octet-stream"
+
+
+def _page_title(page: dict[str, Any]) -> str:
+    for value in (page.get("properties") or {}).values():
+        if isinstance(value, dict) and value.get("type") == "title":
+            return _plain(value.get("title")).strip()
+    return ""
+
+
+# --- Conversion ----------------------------------------------------------------------------
+
+
+class _Converter:
+    """Blocs Notion d'une page vers les blocs de Trameo (JSON ProseMirror)."""
+
+    def __init__(self, reader: NotionReader, entry: _Entry) -> None:
+        self.r = reader
+        self.entry = entry
+        self.imported_blocks = 0
+
+    def imported(self, fmt: str, source: str, label: str) -> Node:
+        self.imported_blocks += 1
+        return imported(fmt, source, ORIGIN, label)
+
+    def page(self, blocks: list[_Block]) -> Node:
+        prelude: list[Node] = []
+        if self.entry.kind == "row":
+            prelude = self.row_properties()
+        content = [*prelude, *self.blocks(blocks)]
+        return {"type": "doc", "content": content or [paragraph()]}
+
+    # Texte -----------------------------------------------------------------------------
+
+    def inline(self, rich: Any, block_color: str | None = None) -> list[Node]:
+        out: list[Node] = []
+        if not isinstance(rich, list):
+            return out
+        for run in rich:
+            if not isinstance(run, dict):
+                continue
+            kind = run.get("type")
+            annotations = run.get("annotations") or {}
+            if kind == "equation":
+                latex = (run.get("equation") or {}).get("expression")
+                out.append({"type": "mathInline", "attrs": {"latex": str(latex or "")}})
+                continue
+            marks = self.marks(annotations, block_color)
+            text = str(run.get("plain_text", ""))
+            if kind == "mention":
+                node = self.mention(run.get("mention") or {}, text, marks)
+                if node is not None:
+                    out.append(node)
+                    continue
+            link = (run.get("text") or {}).get("link") if kind == "text" else None
+            href = link.get("url") if isinstance(link, dict) else None
+            if href is None and kind == "mention":
+                href = run.get("href")
+            if isinstance(href, str) and href:
+                target = self.page_of_url(href)
+                if target is not None:
+                    out.append(self.page_link(target, text))
+                    continue
+                marks = [{"type": "link", "attrs": {"href": href}}, *marks]
+            for i, part in enumerate(text.split("\n")):
+                if i > 0:
+                    out.append({"type": "hardBreak"})
+                if part:
+                    out.append(_text(part, marks))
+        return out
+
+    @staticmethod
+    def marks(annotations: dict[str, Any], block_color: str | None) -> list[Node]:
+        marks: list[Node] = []
+        for key, mark in (
+            ("bold", "bold"),
+            ("italic", "italic"),
+            ("underline", "underline"),
+            ("strikethrough", "strike"),
+            ("code", "code"),
+        ):
+            if annotations.get(key):
+                marks.append({"type": mark})
+        color = annotations.get("color")
+        if not isinstance(color, str) or color == "default":
+            color = block_color
+        if isinstance(color, str):
+            if color.endswith("_background"):
+                name = color.removesuffix("_background")
+                if name in _COLORS:
+                    marks.append({"type": "highlight", "attrs": {"color": name}})
+            elif color in _COLORS:
+                marks.append({"type": "textColor", "attrs": {"color": color}})
+        return marks
+
+    def mention(self, mention: dict[str, Any], text: str, marks: list[Node]) -> Node | None:
+        kind = mention.get("type")
+        if kind in ("page", "database"):
+            target = _id((mention.get(kind) or {}).get("id"))
+            if target is not None and target in self.r.entries:
+                return self.page_link(target, None)
+            return None
+        if kind == "user":
+            user = mention.get("user") or {}
+            name = user.get("name") if isinstance(user.get("name"), str) else None
+            label = name or text.lstrip("@").strip() or "Personne"
+            # Pas de compte Trameo connu pour cette personne : mention « à plat », signalée.
+            return {"type": "mention", "attrs": {"label": label, "origin": "Notion"}}
+        return None
+
+    def page_of_url(self, href: str) -> str | None:
+        """Lien vers une page Notion importée (`/abc…`, `notion.so/Titre-abc…`)."""
+        parts = urlsplit(href)
+        host = parts.netloc.lower()
+        if host and not (host.endswith("notion.so") or host.endswith("notion.com")):
+            return None
+        match = _ID_IN_URL.search(parts.path.replace("-", "") + "#")
+        target = _id(match.group(1)) if match else None
+        return target if target is not None and target in self.r.entries else None
+
+    def page_link(self, notion_id: str, label: str | None) -> Node:
+        entry = self.r.entries[notion_id]
+        attrs: dict[str, Any] = {"pageId": str(entry.item.id), "title": entry.item.title}
+        if label and label.strip() and label.strip() != entry.item.title:
+            attrs["label"] = label.strip()
+        return {"type": "pageLink", "attrs": attrs}
+
+    # Blocs -----------------------------------------------------------------------------
+
+    def blocks(self, blocks: list[_Block]) -> list[Node]:
+        out: list[Node] = []
+        i = 0
+        while i < len(blocks):
+            kind = blocks[i].type
+            if kind in ("bulleted_list_item", "numbered_list_item", "to_do"):
+                run = [blocks[i]]
+                while i + len(run) < len(blocks) and blocks[i + len(run)].type == kind:
+                    run.append(blocks[i + len(run)])
+                out.append(self.list_block(kind, run))
+                i += len(run)
+                continue
+            out.extend(self.block(blocks[i]))
+            i += 1
+        return out
+
+    def block(self, block: _Block) -> list[Node]:
+        kind = block.type
+        body = block.body
+        color = body.get("color") if isinstance(body.get("color"), str) else None
+        if kind == "paragraph":
+            content = self.inline(body.get("rich_text"), color)
+            return [paragraph(content), *self.blocks(block.children)]
+        if kind in ("heading_1", "heading_2", "heading_3", "heading_4"):
+            level = int(kind[-1])
+            content = self.inline(body.get("rich_text"), color)
+            heading: Node = {"type": "heading", "attrs": {"level": level}}
+            if content:
+                heading["content"] = content
+            if body.get("is_toggleable"):
+                summary = self.inline(body.get("rich_text"), color)
+                return [self.details([{"type": "bold"}], summary, block.children)]
+            return [heading]
+        if kind == "toggle":
+            return [self.details([], self.inline(body.get("rich_text"), color), block.children)]
+        if kind == "quote":
+            content = [paragraph(self.inline(body.get("rich_text"), color))]
+            return [{"type": "blockquote", "content": [*content, *self.blocks(block.children)]}]
+        if kind == "callout":
+            return [self.callout(block)]
+        if kind == "code":
+            return self.code(body)
+        if kind == "divider":
+            return [{"type": "horizontalRule"}]
+        if kind == "equation":
+            return [{"type": "mathBlock", "attrs": {"latex": str(body.get("expression") or "")}}]
+        if kind in ("image", "file", "pdf", "video", "audio"):
+            return self.media(block)
+        if kind in ("bookmark", "embed", "link_preview"):
+            return self.web_link(body)
+        if kind == "table":
+            return [self.table(block)]
+        if kind == "column_list":
+            return self.columns(block)
+        if kind in ("column", "synced_block"):
+            return self.blocks(block.children)
+        if kind in ("child_page", "child_database"):
+            child = _id(block.data.get("id"))
+            if child is not None and child in self.r.entries:
+                self.adopt(child)
+                return [paragraph([self.page_link(child, None)])]
+            title = body.get("title") if isinstance(body.get("title"), str) else ""
+            if kind == "child_database" and child is not None:
+                self.r.warn(
+                    f"vue liée ou base Notion illisible ({title or child}) : non importée",
+                    once=f"db:{child}",
+                )
+            return [paragraph([_text(title, [{"type": "italic"}])])] if title else []
+        if kind == "link_to_page":
+            target = _id(body.get("page_id") or body.get("database_id"))
+            if target is not None and target in self.r.entries:
+                return [paragraph([self.page_link(target, None)])]
+            return []
+        if kind == "tab":
+            return [
+                self.details([], self.inline(tab.body.get("rich_text")), tab.children)
+                for tab in block.children
+            ]
+        if kind == "template":
+            label = [_text("Modèle : ", [{"type": "italic"}]), *self.inline(body.get("rich_text"))]
+            return [self.details([], label, block.children)]
+        if kind == "table_of_contents":
+            return [{"type": "tableOfContents"}]
+        if kind == "breadcrumb":
+            self.r.warn(
+                "fils d'Ariane Notion non repris (Trameo affiche déjà le chemin de la page)",
+                once="breadcrumb",
+            )
+            return []
+        if kind == "meeting_notes":
+            return self.meeting_notes(block)
+        if kind == "button" or (kind == "unsupported" and body.get("block_type") == "button"):
+            self.r.warn(
+                "boutons Notion non repris : leurs actions ne sont pas lisibles par l'API "
+                "(automatisations à venir, issue #9)",
+                once="button",
+            )
+            return []
+        if kind == "unsupported":
+            what = body.get("block_type") or "inconnu"
+            self.r.warn(f"bloc Notion non lisible par l'API ({what}) : signalé", once=f"u:{what}")
+            return [self.imported("json", _json(block.data), f"Bloc Notion « {what} »")]
+        self.r.warn(f"bloc Notion non reconnu ({kind}) : gardé en JSON", once=f"k:{kind}")
+        return [self.imported("json", _json(_tree(block)), f"Bloc Notion « {kind} »")]
+
+    def adopt(self, child: str) -> None:
+        """Sous-page placée dans le contenu : elle devient une sous-page ici."""
+        entry = self.r.entries[child]
+        if child == self.entry.notion_id or entry.placed:
+            return
+        entry.parent = self.entry.notion_id
+        entry.placed = True
+        self.entry.children.append(child)
+
+    def details(self, marks: list[Node], summary: list[Node], children: list[_Block]) -> Node:
+        if marks:
+            summary = [
+                {**n, "marks": [*n.get("marks", []), *marks]} if n.get("type") == "text" else n
+                for n in summary
+            ]
+        head: Node = {"type": "detailsSummary"}
+        if summary:
+            head["content"] = summary
+        body = self.blocks(children) or [paragraph()]
+        return {"type": "details", "content": [head, {"type": "detailsContent", "content": body}]}
+
+    def list_block(self, kind: str, items: list[_Block]) -> Node:
+        def body(item: _Block) -> list[Node]:
+            color = item.body.get("color") if isinstance(item.body.get("color"), str) else None
+            return [
+                paragraph(self.inline(item.body.get("rich_text"), color)),
+                *self.blocks(item.children),
+            ]
+
+        if kind == "to_do":
+            return {
+                "type": "taskList",
+                "content": [
+                    {
+                        "type": "taskItem",
+                        "attrs": {"checked": item.body.get("checked") is True},
+                        "content": body(item),
+                    }
+                    for item in items
+                ],
+            }
+        content = [{"type": "listItem", "content": body(item)} for item in items]
+        if kind == "numbered_list_item":
+            start = items[0].body.get("list_start_index")
+            first = start if isinstance(start, int) and start > 0 else 1
+            return {"type": "orderedList", "attrs": {"start": first}, "content": content}
+        return {"type": "bulletList", "content": content}
+
+    def meeting_notes(self, block: _Block) -> list[Node]:
+        """Notes de réunion IA de Notion (issue #10).
+
+        Sans résumé, transcription, enregistrement ni événement de calendrier, ce ne sont que
+        des notes : un encadré titré qui les contient, modifiables. Sinon, le bloc est gardé
+        tel quel, pour être converti quand Trameo aura un bloc équivalent.
+        """
+        body = block.body
+        refs = body.get("children")
+        notes_id = refs.get("notes_block_id") if isinstance(refs, dict) else None
+        notes: list[_Block] = []
+        extra = False
+        for child in block.children:
+            if child.data.get("id") == notes_id:
+                notes.append(child)
+            elif _has_content(child):
+                # Résumé, transcription, ou section inconnue d'une version plus récente.
+                extra = True
+        if extra or body.get("recording") or body.get("calendar_event"):
+            self.r.warn(
+                "notes de réunion Notion avec résumé, transcription, enregistrement ou "
+                "événement : gardées telles quelles (bloc à venir, issue #10)",
+                once="meeting",
+            )
+            return [self.imported("json", _json(_tree(block)), "Notes de réunion Notion")]
+        title = "".join(
+            r.get("plain_text", "")
+            for r in body.get("title") or []
+            if isinstance(r, dict) and isinstance(r.get("plain_text"), str)
+        ).strip()
+        content: list[Node] = []
+        for section in notes:
+            own = self.inline(section.body.get("rich_text"))
+            if own:
+                content.append(paragraph(own))
+            content.extend(self.blocks(section.children))
+        while content and content[-1] == paragraph():
+            content.pop()
+        return [
+            {
+                "type": "callout",
+                "attrs": {
+                    "tone": "info",
+                    "icon": "icon:calendar",
+                    "title": title or "Notes de réunion",
+                },
+                "content": content or [paragraph()],
+            }
+        ]
+
+    def columns(self, block: _Block) -> list[Node]:
+        """Colonnes Notion : de 2 à 10 colonnes gardées, avec leur largeur ; sinon à plat."""
+        columns = [c for c in block.children if c.type == "column"]
+        if not MIN_COLUMNS <= len(columns) <= MAX_COLUMNS:
+            if len(columns) > MAX_COLUMNS:
+                self.r.warn(
+                    f"plus de {MAX_COLUMNS} colonnes : contenu mis l'un après l'autre",
+                    once="columns",
+                )
+            return self.blocks(block.children)
+        nodes: list[Node] = []
+        for column in columns:
+            ratio = column.body.get("width_ratio")
+            content = self.blocks(column.children) or [paragraph()]
+            node: Node = {"type": "column", "content": content}
+            if isinstance(ratio, int | float) and not isinstance(ratio, bool) and ratio > 0:
+                # Notion donne des fractions dont la somme vaut 1 ; Trameo, des parts
+                # relatives à la largeur moyenne (1 par défaut, non écrite).
+                width = round(ratio * len(columns), 3)
+                if abs(width - 1) > 0.01:
+                    node["attrs"] = {"width": width}
+            nodes.append(node)
+        return [{"type": "columns", "content": nodes}]
+
+    def callout(self, block: _Block) -> Node:
+        body = block.body
+        color = body.get("color")
+        name = color.removesuffix("_background") if isinstance(color, str) else "default"
+        attrs: dict[str, Any] = {"tone": _CALLOUT_TONES.get(name, "info")}
+        icon = self.r.icon(body.get("icon"))
+        if icon:
+            attrs["icon"] = icon
+        own = self.inline(body.get("rich_text"))
+        content = [paragraph(own)] if own else []
+        content.extend(self.blocks(block.children))
+        return {"type": "callout", "attrs": attrs, "content": content or [paragraph()]}
+
+    def code(self, body: dict[str, Any]) -> list[Node]:
+        language = body.get("language")
+        lang = _LANGUAGES.get(language, language) if isinstance(language, str) else None
+        if lang == "mermaid":
+            self.r.warn("diagrammes Mermaid importés en code (bloc à venir)", once="mermaid")
+        node: Node = {"type": "codeBlock", "attrs": {"language": lang}}
+        text = _plain(body.get("rich_text"))
+        if text:
+            node["content"] = [{"type": "text", "text": text}]
+        out = [node]
+        caption = self.inline(body.get("caption"))
+        if caption:
+            out.append(paragraph(caption))
+        return out
+
+    def media(self, block: _Block) -> list[Node]:
+        body = block.body
+        block_id = _id(block.data.get("id"))
+        file = self.r.files.get(block_id) if block_id is not None else None
+        caption = self.inline(body.get("caption"))
+        if file is not None:
+            node = media_block(file, _plain(body.get("caption")))
+            if node["type"] == "image" and caption:
+                node["content"] = [n for n in caption if n.get("type") == "text"]
+                return [node]
+            return [node, paragraph(caption)] if caption else [node]
+        external = (body.get("external") or {}).get("url")
+        if isinstance(external, str) and external:
+            label = _plain(body.get("caption")) or body.get("name") or external
+            self.r.warn(
+                "fichiers hébergés hors de Notion gardés en lien (non téléchargés)",
+                once="external",
+            )
+            return [paragraph([_text(str(label), [{"type": "link", "attrs": {"href": external}}])])]
+        return []
+
+    def web_link(self, body: dict[str, Any]) -> list[Node]:
+        url = body.get("url")
+        if not isinstance(url, str) or not url:
+            return []
+        target = self.page_of_url(url)
+        if target is not None:
+            return [paragraph([self.page_link(target, None)])]
+        label = _plain(body.get("caption")) or url
+        return [paragraph([_text(label, [{"type": "link", "attrs": {"href": url}}])])]
+
+    def table(self, block: _Block) -> Node:
+        body = block.body
+        column_header = body.get("has_column_header") is True
+        row_header = body.get("has_row_header") is True
+        declared = body.get("table_width")
+        width = declared if isinstance(declared, int) else 0
+        rows: list[Node] = []
+        for n, row in enumerate(block.children):
+            if row.type != "table_row":
+                continue
+            cells = row.body.get("cells") or []
+            count = max(width, len(cells), 1)
+            content = []
+            for c in range(count):
+                value = cells[c] if c < len(cells) else []
+                header = (column_header and n == 0) or (row_header and c == 0)
+                content.append(_cell(self.inline(value), header))
+            rows.append({"type": "tableRow", "content": content})
+        return {"type": "table", "content": rows or [{"type": "tableRow", "content": [_cell([])]}]}
+
+    # Bases de données -------------------------------------------------------------------
+
+    def database(self) -> Node:
+        """Une base : un tableau par source de données, une ligne par page."""
+        out: list[Node] = [
+            {
+                "type": "callout",
+                "attrs": {"tone": "info"},
+                "content": [
+                    paragraph(
+                        [
+                            _text(
+                                "Base de données importée en tableau. "
+                                "Ses lignes sont les sous-pages de cette page.",
+                                [],
+                            )
+                        ]
+                    )
+                ],
+            }
+        ]
+        description = self.inline(self.entry.data.get("description"))
+        if description:
+            out.append(paragraph(description))
+        rows = [e for e in self.r.entries.values() if e.parent == self.entry.notion_id]
+        sources = self.r.data_sources.get(self.entry.notion_id, [])
+        for source in sources:
+            source_id = _id(source.get("id"))
+            mine = [r for r in rows if _source_of(r) in (source_id, None)]
+            if len(sources) > 1:
+                name = _plain(source.get("title")) or source.get("name") or "Source"
+                out.append(
+                    {"type": "heading", "attrs": {"level": 2}, "content": [_text(str(name), [])]}
+                )
+            out.append(self.database_table(source, mine))
+        for row in rows:
+            self.entry.children.append(row.notion_id)
+        return {"type": "doc", "content": out}
+
+    def database_table(self, source: dict[str, Any], rows: list[_Entry]) -> Node:
+        schema = _schema(source)
+        header = [_cell([_text(name, [])], header=True) for name, _ in schema]
+        table_rows = [{"type": "tableRow", "content": header or [_cell([], header=True)]}]
+        if len(rows) > MAX_TABLE_ROWS:
+            self.r.warn(
+                f"base « {self.entry.item.title} » : plus de {MAX_TABLE_ROWS} lignes, "
+                "tableau coupé (toutes les pages sont importées)"
+            )
+        for row in rows[:MAX_TABLE_ROWS]:
+            values = row.data.get("properties") or {}
+            content = []
+            for name, kind in schema:
+                value = values.get(name) or {}
+                if kind == "title":
+                    content.append(_cell([self.page_link(row.notion_id, None)]))
+                else:
+                    content.append(_cell(self.property_nodes(value)))
+            table_rows.append({"type": "tableRow", "content": content or [_cell([])]})
+        return {"type": "table", "content": table_rows}
+
+    def row_properties(self) -> list[Node]:
+        """Propriétés d'une ligne de base : tags repris, le reste en tête (YAML)."""
+        values: dict[str, Any] = {}
+        for name, prop in (self.entry.data.get("properties") or {}).items():
+            if not isinstance(prop, dict) or prop.get("type") == "title":
+                continue
+            if prop.get("type") == "multi_select" and _fold(str(name)) in _TAG_PROPERTIES:
+                for option in prop.get("multi_select") or []:
+                    tag = str((option or {}).get("name", "")).strip()
+                    if tag and tag not in self.entry.item.tags:
+                        self.entry.item.tags.append(tag)
+                continue
+            value = property_value(prop)
+            if value not in (None, "", [], {}):
+                values[str(name)] = value
+        if not values:
+            return []
+        source = yaml.safe_dump(values, allow_unicode=True, sort_keys=False).rstrip()
+        return [self.imported("yaml", source, "Propriétés")]
+
+    def property_nodes(self, prop: dict[str, Any]) -> list[Node]:
+        kind = prop.get("type")
+        if kind == "rich_text":
+            return self.inline(prop.get("rich_text"))
+        if kind == "relation":
+            links: list[Node] = []
+            for ref in prop.get("relation") or []:
+                target = _id((ref or {}).get("id"))
+                if target is not None and target in self.r.entries:
+                    if links:
+                        links.append(_text(", ", []))
+                    links.append(self.page_link(target, None))
+            return links
+        if kind == "url":
+            url = prop.get("url")
+            if isinstance(url, str) and url:
+                return [_text(url, [{"type": "link", "attrs": {"href": url}}])]
+            return []
+        value = property_value(prop)
+        if value in (None, "", []):
+            return []
+        text = ", ".join(map(str, value)) if isinstance(value, list) else str(value)
+        return [_text(text, [])]
+
+
+def _source_of(row: _Entry) -> str | None:
+    parent = row.data.get("parent") or {}
+    return _id(parent.get("data_source_id"))
+
+
+def _schema(source: dict[str, Any]) -> list[tuple[str, str]]:
+    """Propriétés d'une source : le titre d'abord, puis l'ordre de Notion."""
+    props = source.get("properties") or {}
+    columns = [
+        (str(name), str((p or {}).get("type", "")))
+        for name, p in props.items()
+        if isinstance(p, dict) and p.get("type") != "button"
+    ]
+    return sorted(columns, key=lambda c: c[1] != "title")
+
+
+def property_value(prop: dict[str, Any]) -> Any:
+    """Valeur d'une propriété de page Notion, en type simple (texte, nombre, liste…)."""
+    kind = prop.get("type")
+    value = prop.get(kind) if isinstance(kind, str) else None
+    if kind in ("title", "rich_text"):
+        return _plain(value)
+    if kind in ("number", "checkbox", "url", "email", "phone_number"):
+        return value
+    if kind in ("select", "status"):
+        return value.get("name") if isinstance(value, dict) else None
+    if kind == "multi_select":
+        return [str(o.get("name")) for o in value or [] if isinstance(o, dict)]
+    if kind == "date":
+        return _date(value)
+    if kind in ("people", "created_by", "last_edited_by"):
+        people = value if isinstance(value, list) else [value]
+        names = [str(p.get("name")) for p in people if isinstance(p, dict) and p.get("name")]
+        return names if kind == "people" else (names[0] if names else None)
+    if kind == "files":
+        return [str(f.get("name")) for f in value or [] if isinstance(f, dict)]
+    if kind in ("created_time", "last_edited_time"):
+        return value
+    if kind == "relation":
+        return len(value or []) or None
+    if kind == "formula" and isinstance(value, dict):
+        inner = value.get("type")
+        result = value.get(inner) if isinstance(inner, str) else None
+        return _date(result) if inner == "date" else result
+    if kind == "rollup" and isinstance(value, dict):
+        inner = value.get("type")
+        if inner == "array":
+            return [property_value(v) for v in value.get("array") or [] if isinstance(v, dict)]
+        result = value.get(inner) if isinstance(inner, str) else None
+        return _date(result) if inner == "date" else result
+    if kind == "unique_id" and isinstance(value, dict):
+        number = value.get("number")
+        prefix = value.get("prefix")
+        return f"{prefix}-{number}" if prefix else number
+    if kind == "verification" and isinstance(value, dict):
+        return value.get("state")
+    return None
+
+
+def _date(value: Any) -> str | None:
+    if not isinstance(value, dict) or not value.get("start"):
+        return None
+    start, end = value.get("start"), value.get("end")
+    return f"{start} → {end}" if end else str(start)
+
+
+def _cell(content: list[Node], header: bool = False) -> Node:
+    return {
+        "type": "tableHeader" if header else "tableCell",
+        "attrs": {"colspan": 1, "rowspan": 1},
+        "content": [paragraph(content)],
+    }
+
+
+def _has_content(block: _Block) -> bool:
+    """Vrai si le bloc ou ses descendants contiennent autre chose que des paragraphes vides."""
+    if block.type != "paragraph":
+        return True
+    if any(isinstance(r, dict) and r.get("plain_text") for r in block.body.get("rich_text") or []):
+        return True
+    return any(_has_content(child) for child in block.children)
+
+
+def _tree(block: _Block) -> dict[str, Any]:
+    return {**block.data, "children": [_tree(c) for c in block.children]}
+
+
+def _json(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False, indent=2)
+
+
+__all__ = [
+    "API_URL",
+    "NOTION_VERSION",
+    "NotionClient",
+    "NotionDenied",
+    "NotionError",
+    "NotionReader",
+    "property_value",
+]

@@ -68,11 +68,14 @@ class MarkdownSerializer:
         self._rank = {name: i for i, name in enumerate(marks)}
         self._footnotes: list[str] = []
         self._page_title: Callable[[str], str | None] | None = None
+        # Document en cours de conversion (le sommaire en lit les titres).
+        self.root: Node | None = None
 
     def document(self, doc: Node, page_title: Callable[[str], str | None] | None = None) -> str:
         """Document complet, suivi des définitions des notes de bas de page."""
         self._footnotes = []
         self._page_title = page_title
+        self.root = doc
         try:
             body = self.blocks(doc.get("content"))
             notes = "\n".join(
@@ -84,6 +87,7 @@ class MarkdownSerializer:
         finally:
             self._footnotes = []
             self._page_title = None
+            self.root = None
 
     def footnote(self, text: str) -> str:
         self._footnotes.append(text)

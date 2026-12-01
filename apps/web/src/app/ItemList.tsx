@@ -4,6 +4,7 @@
  * C'est la première « vue » en table : les vues des bases de données (ADR 0007) en
  * reprendront la forme (colonnes, ligne cliquable, pastilles de tags).
  */
+import { IconGlyph } from "@trameo/editor";
 import { cn } from "@trameo/ui";
 import type { PageRecord, TagSnapshot, TreeSnapshot } from "@trameo/workspace";
 import { FileText, Folder, FolderOpen, Puzzle } from "lucide-react";
@@ -31,7 +32,7 @@ export function ItemIcon({
           className,
         )}
       >
-        {item.icon}
+        <IconGlyph icon={item.icon} size={15} />
       </span>
     );
   }

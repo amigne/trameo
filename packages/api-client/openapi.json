@@ -1366,6 +1366,72 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspace_id}/imports/notion": {
+      "post": {
+        "tags": [
+          "imports"
+        ],
+        "summary": "Start Notion Import",
+        "description": "Importe tout ce que la connexion Notion peut lire, dans un nouveau dossier. Le jeton\nest vérifié tout de suite ; l'import se poursuit en arrière-plan.",
+        "operationId": "startNotionImport",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotionImportIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "jeton refusé par Notion"
+          },
+          "403": {
+            "description": "rôle sans droit d'écriture"
+          },
+          "404": {
+            "description": "espace inconnu"
+          },
+          "502": {
+            "description": "Notion injoignable"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/imports/{import_id}": {
       "get": {
         "tags": [
@@ -2016,6 +2082,35 @@
           "role"
         ],
         "title": "MemberOut"
+      },
+      "NotionImportIn": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "format": "password",
+            "title": "Token",
+            "writeOnly": true
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "title": "NotionImportIn"
       },
       "PageInfoOut": {
         "properties": {

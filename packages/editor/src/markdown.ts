@@ -75,6 +75,12 @@ export class MarkdownSerializer implements MarkdownContext {
   /** Notes de bas de page rencontrées pendant la conversion en cours. */
   #footnotes: string[] = [];
   #options: MarkdownOptions = {};
+  #root: BlockNode | null = null;
+
+  /** Document en cours de conversion (le sommaire en lit les titres). */
+  get root(): BlockNode | null {
+    return this.#root;
+  }
 
   /**
    * Document complet : blocs séparés par une ligne vide, terminé par un saut de ligne, et
@@ -83,6 +89,7 @@ export class MarkdownSerializer implements MarkdownContext {
   document(doc: BlockNode, options: MarkdownOptions = {}): string {
     this.#footnotes = [];
     this.#options = options;
+    this.#root = doc;
     try {
       const body = this.blocks(doc.content);
       const notes = this.#footnotes.map((note, i) =>
@@ -93,6 +100,7 @@ export class MarkdownSerializer implements MarkdownContext {
     } finally {
       this.#footnotes = [];
       this.#options = {};
+      this.#root = null;
     }
   }
 

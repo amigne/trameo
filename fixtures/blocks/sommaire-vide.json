@@ -1,0 +1,22 @@
+{
+  "description": "Sommaire d'une page sans titre",
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "tableOfContents"
+      },
+      {
+        "type": "paragraph",
+        "content": [
+          {
+            "type": "text",
+            "text": "Seul texte"
+          }
+        ]
+      }
+    ]
+  },
+  "markdown": "Seul texte\n",
+  "text": "Seul texte"
+}

@@ -84,7 +84,7 @@ pages: Y.Map<itemId, Y.Map>
   parent     string | null   élément parent (null = racine)
   order      string          clé d'ordre fractionnaire parmi les sœurs
   title      Y.Text          titre, fusionné caractère par caractère
-  icon       string | null   émoji
+  icon       string | null   émoji, ou icône native « icon:<nom>[:<couleur>] » (ADR 0011)
   trashedAt  number | null   date de mise à la corbeille (ms)
   createdAt  number          date de création (ms)
   tag:<id>   true            la page porte ce tag (une clé par tag)
@@ -166,7 +166,7 @@ server/src/trameo/
   search/        indexation et requêtes
   links/         extraction et requêtes des liens
   files/         fichiers joints : envoi, stockage par empreinte, références, ménage (vignettes plus tard)
-  transfer/      import d'archives (Obsidian, Notion, Joplin, AFFiNE, Markdown) vers un plan de pages ; écrit par api/importer.py
+  transfer/      import d'archives (Obsidian, Notion, Joplin, AFFiNE, Markdown) et connexion à Notion (notion.py) vers un plan de pages ; écrit par api/importer.py
   mirror/        écriture du miroir sur disque
   backup/        sauvegarde, restauration testée automatiquement, alertes
   plugins/       registre des extensions côté serveur (exporteurs, projections)
@@ -278,7 +278,7 @@ interface BlockDefinition {
 }
 ```
 
-- **Les blocs de base sont un module comme un autre** (`packages/blocks-core`) : paragraphe, titres 1 à 6, listes à puces, numérotées et de tâches (statut, échéance, personne), citation, code coloré (langage, titre, numéros de ligne), séparateur, encadré (dix tons, émoji, titre, repliable), tableau, bloc repliable, formule en bloc et dans le texte (KaTeX), note de bas de page, lien vers une page (avec ancre), image, vidéo, son, PDF et fichier ; marques gras, italique, souligné, barré, surlignage, couleur du texte, exposant, indice, code et lien ([ADR 0009](adr/0009-blocs-de-texte.md)).
+- **Les blocs de base sont un module comme un autre** (`packages/blocks-core`) : paragraphe, titres 1 à 6, listes à puces, numérotées et de tâches (statut, échéance, personne), citation, code coloré (langage, titre, numéros de ligne), séparateur, encadré (dix tons, émoji, titre, repliable), tableau, bloc repliable, formule en bloc et dans le texte (KaTeX), note de bas de page, lien vers une page (avec ancre), mention de personne, colonnes, sommaire, image, vidéo, son, PDF et fichier ; marques gras, italique, souligné, barré, surlignage, couleur du texte, exposant, indice, code et lien ([ADR 0009](adr/0009-blocs-de-texte.md), [ADR 0011](adr/0011-colonnes-sommaire-mentions-icones.md)).
 - **Liens entre pages** ([ADR 0009](adr/0009-blocs-de-texte.md)) : `[[` cherche une page de l'espace, `[[Page#titre` vise un de ses titres. L'application fournit au `PageEditor` un `PageHost` (recherche, titre actuel, titres d'une page, ouverture), comme le `FileHost` des fichiers. L'export Markdown donne aux liens le titre actuel des pages du même espace.
 - **Fichiers joints dans les blocs** ([ADR 0008](adr/0008-fichiers-joints.md)) : un attribut `fileId` désigne un fichier joint, quel que soit le module. L'application fournit au `PageEditor` un `FileHost` (envoyer, adresse, état d'envoi), que les blocs lisent avec `useFile`. Coller ou déposer un fichier crée le bloc adapté à son type. Le module d'exemple `extensions/progress` montre un bloc tiers complet.
 - **Le registre** (`BlockRegistry`) réunit les modules, refuse deux déclarations du même type, et fournit au `PageEditor` les extensions, les entrées du menu « / » et les boutons de la barre de mise en forme.

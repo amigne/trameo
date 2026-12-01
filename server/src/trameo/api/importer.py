@@ -8,19 +8,30 @@ contenu des pages, puis une seule mise à jour de l'arbre, diffusée aux clients
 import asyncio
 import contextlib
 import logging
-from collections.abc import AsyncIterator
+import shutil
+from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Protocol
 from uuid import UUID, uuid4
 
+import httpx
 from pycrdt import Doc, XmlFragment
 
 from trameo.blocks import write_fragment
 from trameo.documents import CONTENT, NewItem, add_items, read_tree
 from trameo.files import TooLarge
-from trameo.transfer import SOURCES, Archive, ArchiveError, ImportInfo, PlannedItem, build_plan
+from trameo.transfer import (
+    SOURCES,
+    Archive,
+    ArchiveError,
+    ImportInfo,
+    Plan,
+    PlannedItem,
+    build_plan,
+)
 from trameo.transfer.images import image_size
+from trameo.transfer.notion import NotionClient, NotionReader
 
 if TYPE_CHECKING:
     from trameo.api.bootstrap import Services
@@ -43,9 +54,13 @@ MONTHS = (
 )
 
 
+# Sources sans archive (connecteurs) : leur nom affiché.
+CONNECTORS = {"notion-api": "Notion"}
+
+
 def folder_title(source: str, root_title: str | None, now: datetime) -> str:
     """« Import Obsidian — Mon coffre — 30 nov. 2026 »."""
-    label = SOURCES[source].label if source in SOURCES else source
+    label = SOURCES[source].label if source in SOURCES else CONNECTORS.get(source, source)
     when = f"{now.day} {MONTHS[now.month - 1]} {now.year}"
     parts = [f"Import {label}", *([root_title] if root_title else []), when]
     return " — ".join(parts)[:200]
@@ -55,11 +70,65 @@ async def _one_chunk(data: bytes) -> AsyncIterator[bytes]:
     yield data
 
 
+Progress = Callable[[int, int], Awaitable[None]]
+
+
+class _Task(Protocol):
+    """Ce qu'il faut lire pour un import : une archive, ou une connexion à un service."""
+
+    async def plan(
+        self, job: ImportInfo, max_file: int | None, progress: Progress
+    ) -> tuple[Plan, str | None]: ...
+
+    async def close(self) -> None: ...
+
+
+class _ArchiveTask:
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self.archive: Archive | None = None
+
+    async def plan(
+        self, job: ImportInfo, max_file: int | None, progress: Progress
+    ) -> tuple[Plan, str | None]:
+        del progress
+        self.archive = await asyncio.to_thread(Archive, self.path)
+        return await asyncio.to_thread(build_plan, job.source, self.archive, max_file)
+
+    async def close(self) -> None:
+        if self.archive is not None:
+            self.archive.close()
+        await asyncio.to_thread(self.path.unlink, missing_ok=True)
+
+
+class _NotionTask:
+    """Import par l'API de Notion. Le jeton ne vit qu'ici, en mémoire, le temps de
+    l'import ; les fichiers téléchargés attendent dans un dossier propre à l'import."""
+
+    def __init__(self, client: NotionClient, files_dir: Path) -> None:
+        self.client = client
+        self.files_dir = files_dir
+
+    async def plan(
+        self, job: ImportInfo, max_file: int | None, progress: Progress
+    ) -> tuple[Plan, str | None]:
+        del job
+        await asyncio.to_thread(self.files_dir.mkdir, parents=True, exist_ok=True)
+        reader = NotionReader(self.client, self.files_dir, max_file=max_file, progress=progress)
+        return await reader.read()
+
+    async def close(self) -> None:
+        await self.client.close()
+        await asyncio.to_thread(shutil.rmtree, self.files_dir, True)
+
+
 class Importer:
     def __init__(self, services: Services) -> None:
         self.services = services
-        self._queue: asyncio.Queue[tuple[UUID, Path]] = asyncio.Queue()
+        self._queue: asyncio.Queue[tuple[UUID, _Task]] = asyncio.Queue()
         self._task: asyncio.Task[None] | None = None
+        # Les tests remplacent Notion par un serveur simulé.
+        self.notion_transport: httpx.AsyncBaseTransport | None = None
 
     def start(self) -> None:
         if self._task is None:
@@ -73,7 +142,14 @@ class Importer:
             self._task = None
 
     def submit(self, job_id: UUID, archive: Path) -> None:
-        self._queue.put_nowait((job_id, archive))
+        self._queue.put_nowait((job_id, _ArchiveTask(archive)))
+
+    def notion_client(self, token: str) -> NotionClient:
+        return NotionClient(token, transport=self.notion_transport)
+
+    def submit_notion(self, job_id: UUID, client: NotionClient) -> None:
+        files_dir = self.services.settings.imports_dir / str(job_id)
+        self._queue.put_nowait((job_id, _NotionTask(client, files_dir)))
 
     async def wait_idle(self) -> None:
         """Attend que la file soit vide (tests)."""
@@ -81,22 +157,25 @@ class Importer:
 
     async def _loop(self) -> None:
         while True:
-            job_id, path = await self._queue.get()
+            job_id, task = await self._queue.get()
             try:
                 job = await self.services.imports.get(job_id)
                 if job is not None and job.status == "pending":
-                    await self.run(job, path)
+                    await self.run(job, task)
             except Exception:
                 logger.exception("import %s : échec inattendu", job_id)
             finally:
-                path.unlink(missing_ok=True)
+                try:
+                    await task.close()
+                except Exception:
+                    logger.exception("import %s : nettoyage impossible", job_id)
                 self._queue.task_done()
 
-    async def run(self, job: ImportInfo, path: Path) -> None:
+    async def run(self, job: ImportInfo, task: _Task) -> None:
         jobs = self.services.imports
         await jobs.update(job.id, status="running", phase="lecture")
         try:
-            report = await self._run(job, path)
+            report = await self._run(job, task)
         except ArchiveError as exc:
             await jobs.update(job.id, status="failed", error=str(exc))
             return
@@ -112,104 +191,103 @@ class Importer:
             job.id, status="done", phase="", folder_id=report.pop("folder_id"), report=report
         )
 
-    async def _run(self, job: ImportInfo, path: Path) -> dict[str, Any]:
+    async def _run(self, job: ImportInfo, task: _Task) -> dict[str, Any]:
         services = self.services
         settings = services.settings
-        archive = await asyncio.to_thread(Archive, path)
-        try:
-            plan, root_title = await asyncio.to_thread(
-                build_plan, job.source, archive, settings.max_upload_bytes
+
+        async def progress(done: int, total: int) -> None:
+            if done % 10 == 0 or done == total:
+                await services.imports.update(job.id, done=done, total=total)
+
+        plan, root_title = await task.plan(job, settings.max_upload_bytes, progress)
+        pages = [i for i in plan.items if i.kind == "page"]
+        total = len(plan.files) + len(pages) + 1
+        await services.imports.update(job.id, phase="fichiers", total=total, done=0)
+        workspace = await services.workspaces.get(job.workspace_id)
+        if workspace is None:
+            raise ArchiveError("l'espace n'existe plus")
+
+        done = 0
+        uploaded = 0
+        sizes: dict[str, tuple[int, int]] = {}
+        for file in plan.files:
+            data = await asyncio.to_thread(file.read)
+            if file.media_type.startswith("image/"):
+                size = image_size(data)
+                if size is not None:
+                    sizes[str(file.id)] = size
+            try:
+                await services.files.upload(
+                    job.workspace_id,
+                    file.id,
+                    name=file.name,
+                    media_type=file.media_type,
+                    chunks=_one_chunk(data),
+                    user_id=job.user_id,
+                )
+                uploaded += 1
+            except TooLarge:
+                plan.warn(f"fichier trop volumineux, ignoré : {file.name}")
+            done += 1
+            if done % 20 == 0:
+                await services.imports.update(job.id, done=done)
+
+        await services.imports.update(job.id, phase="pages", done=done)
+        written: dict[UUID, Doc[Any]] = {}
+        for item in pages:
+            if item.content is not None and sizes:
+                _set_image_sizes(item.content, sizes)
+            doc: Doc[Any] = Doc()
+            write_fragment(doc.get(CONTENT, type=XmlFragment), item.content or _EMPTY)
+            await services.hub.apply_server_update(str(item.id), doc.get_update())
+            written[item.id] = doc
+            done += 1
+            if done % 20 == 0:
+                await services.imports.update(job.id, done=done)
+
+        await services.imports.update(job.id, phase="arbre", done=done)
+        folder = PlannedItem(
+            uuid4(), "folder", folder_title(job.source, root_title, datetime.now().astimezone())
+        )
+        loaded = await services.store.load(workspace.root_doc_id)
+        under = _valid_parent(loaded.doc, job.parent_id)
+        items = [
+            NewItem(
+                id=folder.id,
+                kind="folder",
+                title=folder.title,
+                parent_id=None,
             )
-            pages = [i for i in plan.items if i.kind == "page"]
-            total = len(plan.files) + len(pages) + 1
-            await services.imports.update(job.id, phase="fichiers", total=total, done=0)
-            workspace = await services.workspaces.get(job.workspace_id)
-            if workspace is None:
-                raise ArchiveError("l'espace n'existe plus")
-
-            done = 0
-            uploaded = 0
-            sizes: dict[str, tuple[int, int]] = {}
-            for file in plan.files:
-                data = await asyncio.to_thread(file.read)
-                if file.media_type.startswith("image/"):
-                    size = image_size(data)
-                    if size is not None:
-                        sizes[str(file.id)] = size
-                try:
-                    await services.files.upload(
-                        job.workspace_id,
-                        file.id,
-                        name=file.name,
-                        media_type=file.media_type,
-                        chunks=_one_chunk(data),
-                        user_id=job.user_id,
-                    )
-                    uploaded += 1
-                except TooLarge:
-                    plan.warn(f"fichier trop volumineux, ignoré : {file.name}")
-                done += 1
-                if done % 20 == 0:
-                    await services.imports.update(job.id, done=done)
-
-            await services.imports.update(job.id, phase="pages", done=done)
-            written: dict[UUID, Doc[Any]] = {}
-            for item in pages:
-                if item.content is not None and sizes:
-                    _set_image_sizes(item.content, sizes)
-                doc: Doc[Any] = Doc()
-                write_fragment(doc.get(CONTENT, type=XmlFragment), item.content or _EMPTY)
-                await services.hub.apply_server_update(str(item.id), doc.get_update())
-                written[item.id] = doc
-                done += 1
-                if done % 20 == 0:
-                    await services.imports.update(job.id, done=done)
-
-            await services.imports.update(job.id, phase="arbre", done=done)
-            folder = PlannedItem(
-                uuid4(), "folder", folder_title(job.source, root_title, datetime.now().astimezone())
-            )
-            loaded = await services.store.load(workspace.root_doc_id)
-            under = _valid_parent(loaded.doc, job.parent_id)
-            items = [
+        ]
+        for item in plan.items:
+            items.append(
                 NewItem(
-                    id=folder.id,
-                    kind="folder",
-                    title=folder.title,
-                    parent_id=None,
+                    id=item.id,
+                    kind=item.kind,
+                    title=item.title[:500],
+                    parent_id=item.parent_id or folder.id,
+                    icon=item.icon,
+                    created_ms=item.created_ms,
+                    tags=tuple(item.tags),
                 )
-            ]
-            for item in plan.items:
-                items.append(
-                    NewItem(
-                        id=item.id,
-                        kind=item.kind,
-                        title=item.title[:500],
-                        parent_id=item.parent_id or folder.id,
-                        icon=item.icon,
-                        created_ms=item.created_ms,
-                        tags=tuple(item.tags),
-                    )
-                )
-            update = add_items(loaded.doc, items, under)
-            await services.hub.apply_server_update(workspace.root_doc_id, update)
-            await services.projector.flush()
-            # Les références de fichiers relevées avant l'arbre n'avaient pas d'espace.
-            for page_id, doc in written.items():
-                services.references.notify(page_id, doc)
-            await services.imports.update(job.id, done=total)
-            tags = sorted({t for i in plan.items for t in i.tags})
-            return {
-                "folder_id": folder.id,
-                "pages": len(pages),
-                "folders": len(plan.items) - len(pages),
-                "files": uploaded,
-                "imported_blocks": plan.imported_blocks,
-                "tags": tags[:200],
-                "warnings": plan.warnings,
-            }
-        finally:
-            archive.close()
+            )
+        update = add_items(loaded.doc, items, under)
+        await services.hub.apply_server_update(workspace.root_doc_id, update)
+        await services.projector.flush()
+        # Les références de fichiers relevées avant l'arbre n'avaient pas d'espace.
+        for page_id, doc in written.items():
+            services.references.notify(page_id, doc)
+        await services.imports.update(job.id, done=total)
+        tags = sorted({t for i in plan.items for t in i.tags})
+        return {
+            "folder_id": folder.id,
+            "pages": len(pages),
+            "folders": len(plan.items) - len(pages),
+            "files": uploaded,
+            "imported_blocks": plan.imported_blocks,
+            "tags": tags[:200],
+            "warnings": plan.warnings,
+        }
 
 
 _EMPTY: dict[str, Any] = {"type": "doc", "content": [{"type": "paragraph"}]}
@@ -242,5 +320,7 @@ async def prepare_imports(services: Services) -> None:
     folder = services.settings.imports_dir
     if folder.is_dir():
         for leftover in folder.iterdir():
-            if leftover.is_file():
+            if leftover.is_dir():
+                shutil.rmtree(leftover, ignore_errors=True)
+            else:
                 leftover.unlink(missing_ok=True)

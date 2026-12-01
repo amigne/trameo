@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { type Editor, PageEditor } from "@trameo/editor";
+import { type Editor, IconGlyph, PageEditor } from "@trameo/editor";
 import {
   Button,
   cn,
@@ -41,6 +41,7 @@ import { CenteredMessage, Header } from "./Header.tsx";
 import { navigate } from "./navigation.ts";
 import { createAndOpen, createFolderAndOpen } from "./PageTree.tsx";
 import { useAnchorScroll, usePageHost } from "./pagelinks.ts";
+import { usePeopleHost } from "./people.ts";
 import { PrintNotes, usePrintTitle } from "./print.tsx";
 import { useDocument } from "./sync.ts";
 import { TitleInput } from "./TitleInput.tsx";
@@ -100,6 +101,7 @@ function PageContent({
     instance.data?.max_upload_bytes ?? null,
   );
   const pages = usePageHost();
+  const people = usePeopleHost();
   const editorRef = useRef<Editor | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
   useAnchorScroll(editor);
@@ -252,7 +254,7 @@ function PageContent({
         >
           {record.icon && (
             <div aria-hidden className="mb-3 text-[48px] leading-none">
-              {record.icon}
+              <IconGlyph icon={record.icon} size={48} strokeWidth={1.5} />
             </div>
           )}
           <h1 className="trameo-print-title hidden print:block">{label}</h1>
@@ -282,6 +284,7 @@ function PageContent({
               onEditor={onEditor}
               files={files}
               pages={pages}
+              people={people}
             />
           ) : (
             <p className="text-fg-faint">Chargement…</p>

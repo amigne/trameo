@@ -1141,6 +1141,136 @@ body.trameo-resizing {
 
 /* --- Impression (export PDF par le navigateur) ----------------------------- */
 
+/* --- Colonnes --------------------------------------------------------------- */
+
+.trameo-columns {
+  display: flex;
+  gap: 24px;
+  margin: 4px 0;
+}
+
+.trameo-column {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.trameo-column-content > :first-child {
+  margin-top: 0;
+}
+
+.trameo-column-resize {
+  position: absolute;
+  top: 0;
+  right: -15px;
+  bottom: 0;
+  width: 6px;
+  border-radius: 3px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.trameo-column-resize:hover,
+.trameo-column.is-resizing > .trameo-column-resize {
+  background: var(--tr-accent);
+}
+
+.trameo-column:last-child > .trameo-column-resize,
+.ProseMirror:not([contenteditable="true"]) .trameo-column-resize {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .trameo-columns {
+    flex-direction: column;
+    gap: 4px;
+  }
+  .ProseMirror .trameo-column > .trameo-column-resize {
+    display: none;
+  }
+}
+
+/* --- Sommaire --------------------------------------------------------------- */
+
+.trameo-toc {
+  margin: 8px 0;
+  padding: 4px 0;
+}
+
+.trameo-toc[data-selected] {
+  border-radius: 6px;
+  background: var(--tr-accent-subtle);
+}
+
+.trameo-prose .trameo-toc-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.trameo-toc-list li {
+  margin: 0;
+  padding-block: 1px;
+}
+
+.trameo-toc-link {
+  display: inline-block;
+  padding: 1px 4px;
+  border-radius: 4px;
+  color: var(--tr-text-muted);
+  text-decoration: underline;
+  text-decoration-color: var(--tr-border-strong);
+  text-underline-offset: 3px;
+}
+
+.trameo-toc-link:hover {
+  background: var(--tr-bg-hover);
+  color: var(--tr-text);
+}
+
+.trameo-toc-empty {
+  margin: 0;
+  color: var(--tr-text-faint);
+  font-size: 0.9em;
+}
+
+/* --- Mentions de personnes -------------------------------------------------- */
+
+.trameo-mention {
+  padding: 1px 3px;
+  border-radius: 4px;
+  color: var(--tr-accent);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.trameo-mention[data-selected] {
+  background: var(--tr-accent-subtle);
+}
+
+.trameo-mention[data-status="absent"] {
+  color: var(--tr-text-muted);
+}
+
+/* Mention importée qui ne désigne aucun membre : mise en évidence, avec sa source. */
+.trameo-mention[data-status="unlinked"] {
+  border: 1px dashed color-mix(in srgb, var(--trc-orange) 70%, var(--tr-bg));
+  background: color-mix(in srgb, var(--trc-orange) 12%, var(--tr-bg));
+  color: var(--tr-text);
+  cursor: help;
+}
+
+.trameo-mention-origin {
+  margin-left: 4px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--trc-orange) 22%, var(--tr-bg));
+  color: var(--tr-text-muted);
+  font-size: 0.75em;
+  font-weight: 500;
+  vertical-align: 0.1em;
+}
+
 @media print {
   /* Les outils d'édition disparaissent. */
   .trameo-details > button,

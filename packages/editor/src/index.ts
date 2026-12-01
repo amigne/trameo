@@ -31,6 +31,16 @@ export {
   formatSize,
   useFile,
 } from "./files.ts";
+export {
+  ICON_COLORS,
+  type IconColor,
+  IconGlyph,
+  iconColor,
+  NATIVE_ICONS,
+  nativeIcon,
+  type ParsedIcon,
+  parseIcon,
+} from "./icons.tsx";
 export { escapeLineStart, escapeMarkdown, indentLines, stableJson } from "./markdown.ts";
 export { PageEditor, type PageEditorProps } from "./PageEditor.tsx";
 export {
@@ -43,6 +53,14 @@ export {
   pageHostOf,
   usePage,
 } from "./pages.ts";
+export {
+  type PeopleHost,
+  PeopleSupport,
+  type PersonRef,
+  type PersonState,
+  peopleHostOf,
+  usePerson,
+} from "./people.ts";
 export {
   EMPTY_UNKNOWN,
   knownSchema,

@@ -17,6 +17,7 @@ import Suggestion, {
 } from "@tiptap/suggestion";
 import {
   type BlockDefinition,
+  IconGlyph,
   type MarkdownContext,
   type PageHeading,
   type PageRef,
@@ -84,7 +85,11 @@ function PageLinkView({ node, editor, selected }: NodeViewProps) {
         }}
       >
         <span className="trameo-page-link-icon" aria-hidden>
-          {page?.icon ? page.icon : <FileText size={14} strokeWidth={2} />}
+          {page?.icon ? (
+            <IconGlyph icon={page.icon} size={14} />
+          ) : (
+            <FileText size={14} strokeWidth={2} />
+          )}
         </span>
         <span className="trameo-page-link-title">{title}</span>
         {anchor && <span className="trameo-page-link-anchor"> › {anchorLabel(anchor)}</span>}
@@ -183,7 +188,7 @@ const PageMenu = forwardRef<MenuHandle, MenuProps>(function PageMenu(
               {item.kind === "heading" ? (
                 <Hash size={16} strokeWidth={1.75} />
               ) : item.kind === "page" && item.page.icon ? (
-                item.page.icon
+                <IconGlyph icon={item.page.icon} size={16} strokeWidth={1.75} />
               ) : (
                 <FileText size={16} strokeWidth={1.75} />
               )}

@@ -10,7 +10,7 @@
  *     parent     string | null   élément parent, null à la racine
  *     order      string          clé d'ordre fractionnaire parmi les sœurs
  *     title      Y.Text          titre (fusion caractère par caractère)
- *     icon       string | null   émoji
+ *     icon       string | null   émoji, ou « icon:<nom>[:<couleur>] » (ADR 0011)
  *     width      string          largeur d'affichage : `wide` ou `full` ;
  *                                absente (ou inconnue) = `narrow`, la largeur par défaut
  *     trashedAt  number | null   date de mise à la corbeille (ms)

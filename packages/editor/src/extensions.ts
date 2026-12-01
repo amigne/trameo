@@ -5,6 +5,7 @@ import type * as Y from "yjs";
 import { AnchorFlash } from "./anchors.ts";
 import { type FileHost, FileSupport } from "./files.ts";
 import { type PageHost, PageSupport } from "./pages.ts";
+import { type PeopleHost, PeopleSupport } from "./people.ts";
 import { preservingExtensions, type UnknownContent } from "./preserve.ts";
 import type { BlockRegistry } from "./registry.ts";
 
@@ -20,6 +21,8 @@ export interface EditorSetup {
   files?: FileHost | null;
   /** Liens entre pages : recherche, titres, ouverture (ADR 0009). */
   pages?: PageHost | null;
+  /** Membres de l'espace, pour les mentions de personnes. */
+  people?: PeopleHost | null;
   extra?: readonly AnyExtension[];
 }
 
@@ -31,6 +34,7 @@ export function editorExtensions({
   placeholder,
   files = null,
   pages = null,
+  people = null,
   extra = [],
 }: EditorSetup): AnyExtension[] {
   return [
@@ -43,6 +47,7 @@ export function editorExtensions({
     TrailingNode,
     FileSupport.configure({ host: files }),
     PageSupport.configure({ host: pages }),
+    PeopleSupport.configure({ host: people }),
     AnchorFlash,
     Placeholder.configure({
       placeholder: ({ node, pos }) =>

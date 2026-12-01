@@ -1,0 +1,638 @@
+"""Import par l'API de Notion (ADR 0010, 8c-3), contre un Notion simulé."""
+
+import asyncio
+import json
+import re
+import uuid
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+from pycrdt import XmlFragment
+
+from tests.conftest import Account
+from tests.test_import import PNG, _wait
+from trameo.blocks import fragment_to_json
+from trameo.documents import read_tags, read_tree
+from trameo.transfer.notion import (
+    NOTION_VERSION,
+    TRAMEO_ICONS,
+    NotionClient,
+    NotionReader,
+    notion_icon,
+    property_value,
+    trameo_icon_name,
+)
+
+TOKEN = "ntn_jeton_de_test"  # noqa: S105 (faux jeton)
+
+
+def nid() -> str:
+    return str(uuid.uuid4())
+
+
+def rt(text: str, **annotations: Any) -> dict[str, Any]:
+    link = annotations.pop("link", None)
+    return {
+        "type": "text",
+        "text": {"content": text, "link": {"url": link} if link else None},
+        "annotations": {"color": "default", **annotations},
+        "plain_text": text,
+        "href": link,
+    }
+
+
+def block(
+    kind: str, body: dict[str, Any] | None = None, *, children: bool = False
+) -> dict[str, Any]:
+    return {
+        "object": "block",
+        "id": nid(),
+        "type": kind,
+        "has_children": children,
+        "in_trash": False,
+        kind: body or {},
+    }
+
+
+def text_block(
+    kind: str, *runs: dict[str, Any], children: bool = False, **extra: Any
+) -> dict[str, Any]:
+    return block(kind, {"rich_text": list(runs), "color": "default", **extra}, children=children)
+
+
+def page(
+    page_id: str,
+    title: str,
+    parent: dict[str, Any],
+    *,
+    icon: str | None = None,
+    properties: dict[str, Any] | None = None,
+    title_name: str = "title",
+) -> dict[str, Any]:
+    return {
+        "object": "page",
+        "id": page_id,
+        "created_time": "2025-03-04T10:00:00.000Z",
+        "in_trash": False,
+        "icon": {"type": "emoji", "emoji": icon} if icon else None,
+        "parent": parent,
+        "properties": {
+            title_name: {"id": "title", "type": "title", "title": [rt(title)]},
+            **(properties or {}),
+        },
+    }
+
+
+class FakeNotion:
+    """Un espace Notion minimal : pages, blocs, une base et ses lignes, des fichiers."""
+
+    def __init__(self) -> None:
+        self.calls: list[str] = []
+        self.file_requests: list[httpx.Request] = []
+        self.throttled = False
+        self.home = nid()
+        self.sub = nid()
+        self.database = nid()
+        self.source = nid()
+        self.row1 = nid()
+        self.row2 = nid()
+        self.trashed = nid()
+        self.other = nid()
+        column_list = block("column_list", children=True)
+        column_a = block("column", {"width_ratio": 0.6}, children=True)
+        column_b = block("column", {"width_ratio": 0.4}, children=True)
+        # Notes de réunion : l'une n'a que des notes (convertie), l'autre une transcription.
+        notes = text_block("paragraph", children=True)
+        transcript = text_block("paragraph", children=True)
+        meeting = block(
+            "meeting_notes",
+            {
+                "is_full_page": False,
+                "title": [rt("Séance IS-IT")],
+                "status": "transcription_not_started",
+                "children": {
+                    "notes_block_id": notes["id"],
+                    "transcript_block_id": transcript["id"],
+                },
+            },
+            children=True,
+        )
+        notes2 = text_block("paragraph", children=True)
+        transcript2 = text_block("paragraph", children=True)
+        recorded = block(
+            "meeting_notes",
+            {
+                "status": "notes_ready",
+                "children": {
+                    "notes_block_id": notes2["id"],
+                    "transcript_block_id": transcript2["id"],
+                },
+            },
+            children=True,
+        )
+        sub_block = block("child_page", {"title": "Sous-page"})
+        sub_block["id"] = self.sub
+        db_block = block("child_database", {"title": "Tâches"})
+        db_block["id"] = self.database
+        toggle = text_block("toggle", rt("Détails"), children=True)
+        toggle_heading = text_block(
+            "heading_2", rt("Section repliable"), children=True, is_toggleable=True
+        )
+        callout = block(
+            "callout",
+            {
+                "rich_text": [rt("Astuce importante")],
+                "icon": {"type": "emoji", "emoji": "💡"},
+                "color": "gray_background",
+            },
+            children=True,
+        )
+        bullet = text_block("bulleted_list_item", rt("Premier"), children=True)
+        table = block("table", {"table_width": 2, "has_column_header": True}, children=True)
+        image = block(
+            "image",
+            {
+                "type": "file",
+                "file": {"url": "https://fichiers.example/s3/photo.png?signature=1"},
+                "caption": [rt("Une photo")],
+            },
+        )
+        synced = block("synced_block", {"synced_from": None}, children=True)
+        self.blocks: dict[str, list[dict[str, Any]]] = {
+            self.home: [
+                text_block("heading_1", rt("Bienvenue")),
+                text_block(
+                    "paragraph",
+                    rt("gras", bold=True),
+                    rt(" rouge", color="red"),
+                    rt(" fond", color="yellow_background"),
+                    rt(" lien", link="https://example.org"),
+                    rt(" interne", link=f"/{self.sub.replace('-', '')}"),
+                    {
+                        "type": "mention",
+                        "mention": {"type": "page", "page": {"id": self.sub}},
+                        "annotations": {"color": "default"},
+                        "plain_text": "Sous-page",
+                        "href": None,
+                    },
+                    {
+                        "type": "mention",
+                        "mention": {"type": "user", "user": {"id": nid(), "name": "Ada"}},
+                        "annotations": {"color": "default"},
+                        "plain_text": "@Ada",
+                        "href": None,
+                    },
+                    {
+                        "type": "equation",
+                        "equation": {"expression": "e=mc^2"},
+                        "annotations": {"color": "default"},
+                        "plain_text": "e=mc^2",
+                        "href": None,
+                    },
+                ),
+                bullet,
+                text_block("bulleted_list_item", rt("Second")),
+                text_block("numbered_list_item", rt("Un"), list_start_index=3),
+                text_block("to_do", rt("Fait"), checked=True),
+                text_block("to_do", rt("À faire"), checked=False),
+                toggle,
+                toggle_heading,
+                callout,
+                block(
+                    "code",
+                    {
+                        "rich_text": [rt("print('ok')")],
+                        "language": "python",
+                        "caption": [rt("Exemple")],
+                    },
+                ),
+                block("divider"),
+                block("equation", {"expression": "a^2+b^2=c^2"}),
+                image,
+                block(
+                    "file",
+                    {
+                        "type": "external",
+                        "external": {"url": "https://ailleurs.example/doc.txt"},
+                        "name": "doc.txt",
+                        "caption": [],
+                    },
+                ),
+                table,
+                column_list,
+                db_block,
+                synced,
+                block("table_of_contents", {"color": "default"}),
+                block("unsupported", {"block_type": "form"}),
+                block("unsupported", {"block_type": "button"}),
+                meeting,
+                recorded,
+                block("bookmark", {"url": "https://example.com", "caption": []}),
+                block("link_to_page", {"type": "page_id", "page_id": self.other}),
+            ],
+            bullet["id"]: [text_block("paragraph", rt("Imbriqué"))],
+            toggle["id"]: [text_block("paragraph", rt("Caché"))],
+            toggle_heading["id"]: [text_block("paragraph", rt("Sous la section"))],
+            callout["id"]: [text_block("paragraph", rt("Suite de l'encadré"))],
+            table["id"]: [
+                block("table_row", {"cells": [[rt("A")], [rt("B")]]}),
+                block("table_row", {"cells": [[rt("1")], [rt("2", bold=True)]]}),
+            ],
+            column_list["id"]: [column_a, column_b],
+            meeting["id"]: [notes, transcript],
+            notes["id"]: [
+                text_block("heading_2", rt("Ordre du jour")),
+                text_block("bulleted_list_item", rt("Intervention")),
+                text_block("paragraph"),
+            ],
+            transcript["id"]: [text_block("paragraph")],
+            recorded["id"]: [notes2, transcript2],
+            notes2["id"]: [text_block("paragraph", rt("Mes notes"))],
+            transcript2["id"]: [text_block("paragraph", rt("Bonjour à tous."))],
+            column_a["id"]: [text_block("paragraph", rt("Colonne A")), sub_block],
+            column_b["id"]: [text_block("paragraph", rt("Colonne B"))],
+            synced["id"]: [text_block("paragraph", rt("Contenu synchronisé"))],
+            self.sub: [text_block("paragraph", rt(f"Ligne {n}")) for n in range(150)],
+            self.row1: [text_block("paragraph", rt("Contenu de la tâche"))],
+            self.row2: [],
+            self.other: [text_block("paragraph", rt("Autre page"))],
+        }
+        properties: dict[str, Any] = {
+            "Statut": {"id": "st", "type": "status", "status": {}},
+            "Tags": {"id": "tg", "type": "multi_select", "multi_select": {}},
+            "Échéance": {"id": "ec", "type": "date", "date": {}},
+            "Fait": {"id": "ft", "type": "checkbox", "checkbox": {}},
+            "Liée": {"id": "rl", "type": "relation", "relation": {}},
+        }
+        self.source_obj: dict[str, Any] = {
+            "object": "data_source",
+            "id": self.source,
+            "title": [rt("Tâches")],
+            "parent": {"type": "database_id", "database_id": self.database},
+            "properties": {
+                "Nom": {"id": "title", "type": "title", "title": {}},
+                **properties,
+            },
+        }
+        row_parent = {
+            "type": "data_source_id",
+            "data_source_id": self.source,
+            "database_id": self.database,
+        }
+
+        def row(
+            row_id: str, title: str, status: str, tags: list[str], done: bool
+        ) -> dict[str, Any]:
+            return page(
+                row_id,
+                title,
+                row_parent,
+                title_name="Nom",
+                properties={
+                    "Statut": {"type": "status", "status": {"name": status}},
+                    "Tags": {
+                        "type": "multi_select",
+                        "multi_select": [{"name": t} for t in tags],
+                    },
+                    "Échéance": {"type": "date", "date": {"start": "2026-12-15", "end": None}},
+                    "Fait": {"type": "checkbox", "checkbox": done},
+                    "Liée": {"type": "relation", "relation": [{"id": self.sub}]},
+                },
+            )
+
+        self.rows = [
+            row(self.row1, "Écrire", "En cours", ["projet", "urgent"], False),
+            row(self.row2, "Publier", "À faire", [], True),
+        ]
+        self.pages = [
+            page(self.home, "Accueil", {"type": "workspace", "workspace": True}, icon="📘"),
+            page(self.sub, "Sous-page", {"type": "block_id", "block_id": column_a["id"]}),
+            page(self.other, "Autre", {"type": "workspace", "workspace": True}),
+            {
+                **page(self.trashed, "Jetée", {"type": "workspace", "workspace": True}),
+                "in_trash": True,
+            },
+            self.rows[0],
+        ]
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        if request.url.host == "fichiers.example":
+            self.file_requests.append(request)
+            return httpx.Response(200, content=PNG, headers={"content-type": "image/png"})
+        assert request.url.host == "api.notion.com"
+        assert request.headers["authorization"] == f"Bearer {TOKEN}" or request.url.path.endswith(
+            "/users/me"
+        )
+        assert request.headers["notion-version"] == NOTION_VERSION
+        path = request.url.path.removeprefix("/v1/")
+        self.calls.append(f"{request.method} {path}")
+        if request.headers["authorization"] != f"Bearer {TOKEN}":
+            return httpx.Response(401, json={"object": "error", "code": "unauthorized"})
+        if path == "search" and not self.throttled:
+            self.throttled = True
+            return httpx.Response(
+                429,
+                headers={"retry-after": "0"},
+                json={"code": "rate_limited", "additional_data": {"retry_after": "0"}},
+            )
+        if path == "users/me":
+            return httpx.Response(200, json={"bot": {"workspace_name": "Mon Notion"}})
+        if path == "search":
+            body = json.loads(request.content)
+            results = [*self.pages, self.source_obj]
+            return _paged(results, body.get("start_cursor"), 3)
+        if path == f"databases/{self.database}":
+            return httpx.Response(
+                200,
+                json={
+                    "object": "database",
+                    "id": self.database,
+                    "title": [rt("Tâches")],
+                    "icon": {"type": "icon", "icon": {"name": "checkmark", "color": "green"}},
+                    "parent": {"type": "page_id", "page_id": self.home},
+                    "data_sources": [{"id": self.source, "name": "Tâches"}],
+                },
+            )
+        if path == f"data_sources/{self.source}":
+            return httpx.Response(200, json=self.source_obj)
+        if path == f"data_sources/{self.source}/query":
+            return _paged(self.rows, json.loads(request.content).get("start_cursor"), 1)
+        if path.startswith("blocks/") and path.endswith("/children"):
+            block_id = path.split("/")[1]
+            if block_id not in self.blocks:
+                return httpx.Response(404, json={"code": "object_not_found"})
+            return _paged(self.blocks[block_id], request.url.params.get("start_cursor"), 100)
+        return httpx.Response(404, json={"code": "object_not_found"})
+
+
+def _paged(items: list[dict[str, Any]], cursor: str | None, size: int) -> httpx.Response:
+    start = int(cursor) if cursor else 0
+    end = start + size
+    more = end < len(items)
+    return httpx.Response(
+        200,
+        json={
+            "object": "list",
+            "results": items[start:end],
+            "has_more": more,
+            "next_cursor": str(end) if more else None,
+        },
+    )
+
+
+def _find(node: dict[str, Any], kind: str) -> list[dict[str, Any]]:
+    found = [node] if node.get("type") == kind else []
+    for child in node.get("content") or []:
+        found.extend(_find(child, kind))
+    return found
+
+
+async def _read(tmp_path: Path, fake: FakeNotion) -> Any:
+    client = NotionClient(TOKEN, transport=httpx.MockTransport(fake.handler))
+    try:
+        return await NotionReader(client, tmp_path, max_file=None).read()
+    finally:
+        await client.close()
+
+
+async def test_lecture_d_un_espace_notion(tmp_path: Path) -> None:
+    fake = FakeNotion()
+    plan, name = await _read(tmp_path, fake)
+    assert name == "Mon Notion"
+    items = {i.title: i for i in plan.items}
+    assert "Jetée" not in items
+    # Arborescence : sous-page placée par le contenu (dans une colonne), base sous sa page,
+    # lignes sous la base, dans l'ordre de la base.
+    home, sub, base = items["Accueil"], items["Sous-page"], items["Tâches"]
+    assert home.parent_id is None
+    assert home.icon == "📘"
+    assert sub.parent_id == home.id
+    assert base.parent_id == home.id
+    assert base.icon == "icon:check:green"
+    assert [i.title for i in plan.items if i.parent_id == base.id] == ["Écrire", "Publier"]
+    assert items["Autre"].parent_id is None
+    assert home.created_ms is not None
+
+    doc = home.content
+    assert doc is not None
+    kinds = [n["type"] for n in doc["content"]]
+    assert kinds[:2] == ["heading", "paragraph"]
+    paragraph = doc["content"][1]["content"]
+    marks = {n.get("text"): [m["type"] for m in n.get("marks", [])] for n in paragraph}
+    assert marks["gras"] == ["bold"]
+    assert {"type": "textColor", "attrs": {"color": "red"}} in paragraph[1]["marks"]
+    assert {"type": "highlight", "attrs": {"color": "yellow"}} in paragraph[2]["marks"]
+    assert paragraph[3]["marks"][0] == {"type": "link", "attrs": {"href": "https://example.org"}}
+    links = [n for n in paragraph if n["type"] == "pageLink"]
+    assert [link["attrs"]["pageId"] for link in links] == [str(sub.id), str(sub.id)]
+    assert links[0]["attrs"]["label"] == "interne"
+    mention = next(n for n in paragraph if n["type"] == "mention")
+    assert mention["attrs"] == {"label": "Ada", "origin": "Notion"}
+    assert any(n["type"] == "mathInline" for n in paragraph)
+
+    bullet = next(n for n in doc["content"] if n["type"] == "bulletList")
+    assert len(bullet["content"]) == 2
+    assert bullet["content"][0]["content"][1]["content"][0]["text"] == "Imbriqué"
+    ordered = next(n for n in doc["content"] if n["type"] == "orderedList")
+    assert ordered["attrs"]["start"] == 3
+    tasks = next(n for n in doc["content"] if n["type"] == "taskList")
+    assert [t["attrs"]["checked"] for t in tasks["content"]] == [True, False]
+    details = [n for n in doc["content"] if n["type"] == "details"]
+    assert len(details) == 2
+    assert details[1]["content"][0]["content"][0]["marks"] == [{"type": "bold"}]
+    callout = next(n for n in doc["content"] if n["type"] == "callout")
+    assert callout["attrs"] == {"tone": "info", "icon": "💡"}
+    assert len(callout["content"]) == 2
+    code = next(n for n in doc["content"] if n["type"] == "codeBlock")
+    assert code["attrs"]["language"] == "python"
+    assert _find(doc, "mathBlock")[0]["attrs"]["latex"] == "a^2+b^2=c^2"
+    table = _find(doc, "table")[0]
+    assert [c["type"] for c in table["content"][0]["content"]] == ["tableHeader"] * 2
+    texts = json.dumps(doc, ensure_ascii=False)
+    for expected in ("Contenu synchronisé", "https://example.com"):
+        assert expected in texts
+    # Colonnes gardées, avec leur largeur ; la sous-page placée dans une colonne y reste.
+    columns = _find(doc, "columns")[0]
+    assert [c.get("attrs") for c in columns["content"]] == [{"width": 1.2}, {"width": 0.8}]
+    assert _find(columns["content"][0], "text")[0]["text"] == "Colonne A"
+    assert _find(columns["content"][0], "pageLink")[0]["attrs"]["pageId"] == str(sub.id)
+    assert _find(columns["content"][1], "text")[0]["text"] == "Colonne B"
+    assert len(_find(doc, "tableOfContents")) == 1
+
+    # Fichiers : le fichier hébergé par Notion est téléchargé, sans le jeton.
+    assert len(plan.files) == 1
+    file = plan.files[0]
+    assert file.name == "photo.png"
+    assert file.media_type == "image/png"
+    assert file.read() == PNG
+    assert all("authorization" not in r.headers for r in fake.file_requests)
+    image = _find(doc, "image")[0]
+    assert image["attrs"]["fileId"] == str(file.id)
+    assert image["content"][0]["text"] == "Une photo"
+    external = [n for n in _find(doc, "text") if n.get("text") == "doc.txt"]
+    assert external[0]["marks"][0]["attrs"]["href"] == "https://ailleurs.example/doc.txt"
+
+    # Bloc illisible par l'API : gardé et signalé ; bouton retiré et signalé.
+    assert [b["attrs"]["label"] for b in _find(doc, "importedBlock")] == [
+        "Bloc Notion « form »",
+        "Notes de réunion Notion",
+    ]
+    # Notes de réunion sans transcription : un encadré modifiable, sans le paragraphe vide.
+    meeting = next(c for c in _find(doc, "callout") if c["attrs"].get("title") == "Séance IS-IT")
+    assert meeting["attrs"]["icon"] == "icon:calendar"
+    assert [n["type"] for n in meeting["content"]] == ["heading", "bulletList"]
+    assert any("notes de réunion" in w for w in plan.warnings)
+    assert any("form" in w for w in plan.warnings)
+    assert any("boutons" in w for w in plan.warnings)
+    # Le bloc « form », la réunion transcrite et les propriétés des deux lignes.
+    assert plan.imported_blocks == 4
+
+    # Sous-page longue : les 150 blocs, sur deux appels paginés.
+    assert sub.content is not None
+    assert len(sub.content["content"]) == 150
+
+    # Base : tableau des lignes, liens vers les lignes et vers la relation.
+    base_doc = base.content
+    assert base_doc is not None
+    rows = _find(base_doc, "tableRow")
+    header = [_find(c, "text")[0]["text"] for c in rows[0]["content"]]
+    assert header == ["Nom", "Statut", "Tags", "Échéance", "Fait", "Liée"]
+    first = rows[1]["content"]
+    assert first[0]["content"][0]["content"][0]["attrs"]["pageId"] == str(items["Écrire"].id)
+    assert _find(first[2], "text")[0]["text"] == "projet, urgent"
+    assert _find(first[5], "pageLink")[0]["attrs"]["pageId"] == str(sub.id)
+
+    # Ligne : tags repris, autres propriétés en tête.
+    row = items["Écrire"]
+    assert row.tags == ["projet", "urgent"]
+    assert row.content is not None
+    props = row.content["content"][0]
+    assert props["type"] == "importedBlock"
+    assert props["attrs"]["format"] == "yaml"
+    assert "Statut: En cours" in props["attrs"]["source"]
+    assert "Échéance: '2026-12-15'" in props["attrs"]["source"]
+
+    # La limite de débit a été respectée (429 puis reprise).
+    assert fake.throttled
+
+
+async def test_jeton_refuse(tmp_path: Path) -> None:
+    fake = FakeNotion()
+    client = NotionClient("mauvais", transport=httpx.MockTransport(fake.handler))
+    try:
+        from trameo.transfer.notion import NotionDenied
+
+        with pytest.raises(NotionDenied):
+            await client.workspace_name()
+    finally:
+        await client.close()
+
+
+def test_valeurs_des_proprietes() -> None:
+    assert property_value({"type": "number", "number": 3}) == 3
+    assert property_value({"type": "select", "select": {"name": "A"}}) == "A"
+    assert property_value(
+        {"type": "date", "date": {"start": "2026-01-01", "end": "2026-01-03"}}
+    ) == ("2026-01-01 → 2026-01-03")
+    assert property_value({"type": "people", "people": [{"name": "Ada"}, {"id": "x"}]}) == ["Ada"]
+    assert property_value({"type": "formula", "formula": {"type": "string", "string": "x"}}) == "x"
+    assert (
+        property_value({"type": "unique_id", "unique_id": {"prefix": "TCH", "number": 7}})
+        == "TCH-7"
+    )
+    assert property_value(
+        {"type": "rollup", "rollup": {"type": "array", "array": [{"type": "number", "number": 1}]}}
+    ) == [1]
+
+
+# --- De bout en bout ---------------------------------------------------------------------
+
+
+@pytest.mark.db
+async def test_import_notion_par_l_api(
+    client: httpx.AsyncClient, alice: Account, make_account: Any
+) -> None:
+    app = client._transport.app  # type: ignore[attr-defined]
+    services = app.state.services
+    fake = FakeNotion()
+    services.importer.notion_transport = httpx.MockTransport(fake.handler)
+    url = f"/api/v1/workspaces/{alice.workspace_id}/imports/notion"
+
+    refused = await client.post(url, headers=alice.headers, json={"token": "mauvais"})
+    assert refused.status_code == 400
+    assert "jeton" in refused.json()["detail"]
+
+    response = await client.post(url, headers=alice.headers, json={"token": TOKEN})
+    assert response.status_code == 202, response.text
+    assert response.json()["source"] == "notion-api"
+    assert response.json()["archive_name"] == "Mon Notion"
+    job = await _wait(client, alice, response.json()["id"])
+    assert job["status"] == "done", job
+    assert job["report"]["pages"] == 6
+    assert job["report"]["files"] == 1
+    assert TOKEN not in json.dumps(job)
+
+    root = (await services.store.load(alice.root_doc_id)).doc
+    tree = {n.title: n for n in read_tree(root)}
+    folder = next(n for t, n in tree.items() if t.startswith("Import Notion — Mon Notion — "))
+    assert tree["Accueil"].parent_id == folder.id
+    assert tree["Écrire"].parent_id == tree["Tâches"].id
+    assert {t.name for t in read_tags(root).tags} == {"projet", "urgent"}
+    page_doc = (await services.store.load(str(tree["Accueil"].id))).doc
+    content = fragment_to_json(page_doc.get("content", type=XmlFragment))
+    image = _find(content, "image")[0]
+    served = await client.get(f"/api/v1/files/{image['attrs']['fileId']}", headers=alice.headers)
+    assert served.content == PNG
+    # Le dossier temporaire des fichiers a disparu.
+    await asyncio.sleep(0.05)
+    assert not (services.settings.imports_dir / job["id"]).exists()
+
+    # Un lecteur ne peut pas lancer d'import.
+    shared = await client.post("/api/v1/workspaces", headers=alice.headers, json={"name": "Équipe"})
+    reader = await make_account(shared.json()["id"], "viewer")
+    denied = await client.post(
+        f"/api/v1/workspaces/{shared.json()['id']}/imports/notion",
+        headers=reader.headers,
+        json={"token": TOKEN},
+    )
+    assert denied.status_code == 403
+
+
+def test_icones_natives_notion() -> None:
+    assert notion_icon({"type": "emoji", "emoji": "🚀"}) == "🚀"
+    assert notion_icon(
+        {"type": "icon", "icon": {"name": "currency-coin", "color": "lightgray"}}
+    ) == ("icon:coins:lightgray")
+    assert notion_icon({"type": "icon", "icon": {"name": "list", "color": "gray"}}) == "icon:list"
+    assert notion_icon({"type": "icon", "icon": {"name": "user-circle"}}) == "icon:circle-user"
+    assert notion_icon({"type": "icon", "icon": {"name": "circle-remove", "color": "red"}}) == (
+        "icon:circle-minus:red"
+    )
+    assert notion_icon({"type": "icon", "icon": {"name": "add", "color": "green"}}) == (
+        "icon:plus:green"
+    )
+    # Adresse d'une icône native, et nom déduit des mots du nom Notion.
+    url = "https://www.notion.so/icons/pizza_blue.svg"
+    assert notion_icon({"type": "external", "external": {"url": url}}) == "icon:pizza:blue"
+    assert trameo_icon_name("star_circle") == "star"
+    assert trameo_icon_name("book-open") == "book-open"
+    # Icône inconnue : un cercle de la même couleur, et son nom pour le rapport.
+    unknown: list[str] = []
+    icon = {"type": "icon", "icon": {"name": "zorglub", "color": "pink"}}
+    assert notion_icon(icon, unknown.append) == "icon:circle:pink"
+    assert unknown == ["zorglub"]
+    assert notion_icon({"type": "custom_emoji", "custom_emoji": {"id": "x"}}) is None
+    # Toujours dans la colonne `icon` (32 caractères).
+    for name in TRAMEO_ICONS:
+        assert len(f"icon:{name}:lightgray") <= 32
+
+
+def test_jeu_d_icones_identique_au_client() -> None:
+    source = (Path(__file__).parents[2] / "packages/editor/src/icons.tsx").read_text("utf-8")
+    block = source[
+        source.index("export const NATIVE_ICONS") : source.index("export const ICON_COLORS")
+    ]
+    names = set(re.findall(r'^\s+"?([a-z0-9-]+)"?: [A-Z]', block, re.M))
+    assert names == TRAMEO_ICONS
