@@ -140,6 +140,7 @@ export const tableOfContents: BlockDefinition = {
   slash: [
     {
       id: "table-of-contents",
+      command: "toc",
       title: "Sommaire",
       description: "La liste des titres de la page",
       keywords: ["sommaire", "table des matières", "toc", "titres", "plan", "index"],

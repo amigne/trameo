@@ -150,6 +150,7 @@ export const footnote: BlockDefinition = {
   slash: [
     {
       id: "footnote",
+      command: "footnote",
       title: "Note de bas de page",
       description: "Une note numérotée, en fin de page à l'export",
       keywords: ["note", "footnote", "bas de page", "référence", "renvoi"],

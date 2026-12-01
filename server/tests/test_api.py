@@ -47,7 +47,7 @@ async def test_migrations_idempotentes_et_extensions(migrated: str) -> None:
         ).scalar_one()
         server = (await conn.execute(text("SHOW server_version"))).scalar_one()
     await engine.dispose()
-    assert version == "0007"
+    assert version == "0008"
     assert {"unaccent", "pg_trgm"} <= extensions
     assert jobs_table
     assert server.startswith("19")

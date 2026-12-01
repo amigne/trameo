@@ -3,6 +3,7 @@ import Collaboration from "@tiptap/extension-collaboration";
 import { Dropcursor, Gapcursor, Placeholder, TrailingNode } from "@tiptap/extensions";
 import type * as Y from "yjs";
 import { AnchorFlash } from "./anchors.ts";
+import { type DateHost, DateSupport } from "./dates.ts";
 import { type FileHost, FileSupport } from "./files.ts";
 import { type PageHost, PageSupport } from "./pages.ts";
 import { type PeopleHost, PeopleSupport } from "./people.ts";
@@ -23,6 +24,8 @@ export interface EditorSetup {
   pages?: PageHost | null;
   /** Membres de l'espace, pour les mentions de personnes. */
   people?: PeopleHost | null;
+  /** Préférences du lecteur pour l'affichage des dates. */
+  dates?: DateHost | null;
   extra?: readonly AnyExtension[];
 }
 
@@ -35,6 +38,7 @@ export function editorExtensions({
   files = null,
   pages = null,
   people = null,
+  dates = null,
   extra = [],
 }: EditorSetup): AnyExtension[] {
   return [
@@ -48,6 +52,7 @@ export function editorExtensions({
     FileSupport.configure({ host: files }),
     PageSupport.configure({ host: pages }),
     PeopleSupport.configure({ host: people }),
+    DateSupport.configure({ host: dates }),
     AnchorFlash,
     Placeholder.configure({
       placeholder: ({ node, pos }) =>

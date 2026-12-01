@@ -4,6 +4,7 @@ import type * as Y from "yjs";
 import { BlockHandle } from "./BlockHandle.tsx";
 import { BubbleToolbar } from "./BubbleToolbar.tsx";
 import { ContextToolbars } from "./ContextToolbars.tsx";
+import type { DateHost } from "./dates.ts";
 import { CONTENT_FIELD, editorExtensions } from "./extensions.ts";
 import type { FileHost } from "./files.ts";
 import type { PageHost } from "./pages.ts";
@@ -26,6 +27,8 @@ export interface PageEditorProps {
   pages?: PageHost | null;
   /** Membres de l'espace, pour les mentions. */
   people?: PeopleHost | null;
+  /** Préférences du lecteur pour l'affichage des dates. */
+  dates?: DateHost | null;
   /** Reçoit l'éditeur une fois créé (pour lui donner le focus, par exemple), puis null. */
   onEditor?: (editor: Editor | null) => void;
 }
@@ -68,6 +71,7 @@ export function PageEditor({
   files = null,
   pages = null,
   people = null,
+  dates = null,
   onEditor,
 }: PageEditorProps) {
   const unknown = useUnknownContent(doc, registry);
@@ -83,9 +87,10 @@ export function PageEditor({
         files,
         pages,
         people,
+        dates,
         extra: [SlashCommand.configure({ items: registry.slashItems })],
       }),
-    [registry, doc, signature, placeholder, files, pages, people],
+    [registry, doc, signature, placeholder, files, pages, people, dates],
   );
   // Contenu que même le schéma complété ne sait pas afficher : on passe en lecture seule
   // plutôt que de risquer de l'écraser.

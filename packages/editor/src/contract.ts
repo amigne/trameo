@@ -61,6 +61,11 @@ export type IconComponent = ComponentType<{ size?: number; strokeWidth?: number 
 /** Entrée du menu « / ». */
 export interface SlashItem {
   readonly id: string;
+  /**
+   * Stable English command typed after "/" (`tabs`, `h1`, `todo`), the same whatever the
+   * interface language. Lowercase letters, digits and hyphens; unique across modules.
+   */
+  readonly command: string;
   readonly title: string;
   readonly description?: string;
   /** Mots-clés de recherche, en plus du titre (sans tenir compte des accents). */

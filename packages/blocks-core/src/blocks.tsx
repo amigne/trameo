@@ -28,6 +28,7 @@ import { TextAlignment } from "./align.tsx";
 import { Callout, calloutBlock } from "./callout.tsx";
 import { codeBlock } from "./code.tsx";
 import { columnBlocks } from "./columns.tsx";
+import { date } from "./date.tsx";
 import { ExitWrapperOnEnter } from "./exit.ts";
 import { footnote } from "./footnote.tsx";
 import { importedBlock } from "./imported.tsx";
@@ -36,6 +37,7 @@ import { FileDropPaste, mediaBlocks } from "./media.tsx";
 import { mention } from "./mention.tsx";
 import { pageLink } from "./pagelink.tsx";
 import { tableBlocks } from "./table.tsx";
+import { tabBlocks } from "./tabs.tsx";
 import { taskItem, taskItemMarkdown } from "./tasks.tsx";
 import { tableOfContents } from "./toc.tsx";
 import { toggleBlocks } from "./toggle.tsx";
@@ -66,6 +68,7 @@ export const paragraph: BlockDefinition = {
   slash: [
     {
       id: "paragraph",
+      command: "text",
       title: "Texte",
       description: "Un simple paragraphe",
       keywords: ["paragraphe", "texte", "text"],
@@ -104,6 +107,7 @@ export const heading: BlockDefinition = {
   },
   slash: ([1, 2, 3, 4, 5, 6] as const).map((level) => ({
     id: `heading-${level}`,
+    command: `h${level}`,
     title: `Titre ${level}`,
     description: headingHints[level - 1] ?? "",
     keywords: [`h${level}`, "titre", "heading", "#".repeat(level)],
@@ -122,6 +126,7 @@ export const bulletList: BlockDefinition = {
   slash: [
     {
       id: "bullet-list",
+      command: "bullet",
       title: "Liste à puces",
       keywords: ["liste", "puces", "ul", "bullet"],
       icon: List,
@@ -147,6 +152,7 @@ export const orderedList: BlockDefinition = {
   slash: [
     {
       id: "ordered-list",
+      command: "numbered",
       title: "Liste numérotée",
       keywords: ["liste", "numéros", "ol", "ordered"],
       icon: ListOrdered,
@@ -172,6 +178,7 @@ export const taskList: BlockDefinition = {
   slash: [
     {
       id: "task-list",
+      command: "todo",
       title: "Liste de tâches",
       description: "Des cases à cocher",
       keywords: ["tâches", "todo", "cases", "checkbox", "task"],
@@ -190,6 +197,7 @@ export const blockquote: BlockDefinition = {
   slash: [
     {
       id: "quote",
+      command: "quote",
       title: "Citation",
       keywords: ["citation", "quote", "blockquote"],
       icon: Quote,
@@ -208,6 +216,7 @@ export const horizontalRule: BlockDefinition = {
   slash: [
     {
       id: "divider",
+      command: "divider",
       title: "Séparateur",
       keywords: ["séparateur", "ligne", "hr", "divider"],
       icon: Minus,
@@ -246,7 +255,9 @@ export const coreBlocks: readonly BlockDefinition[] = [
   footnote,
   pageLink,
   mention,
+  date,
   ...columnBlocks,
+  ...tabBlocks,
   tableOfContents,
   ...mediaBlocks,
   importedBlock,

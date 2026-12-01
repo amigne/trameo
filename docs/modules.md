@@ -38,6 +38,7 @@ export default defineModule({
       slash: [
         {
           id: "ha-sensor",
+          command: "ha-sensor",
           title: "Capteur",
           keywords: ["domotique", "sensor"],
           group: "Modules",
@@ -58,6 +59,7 @@ Points à respecter :
 - **Les attributs aussi.** Pour faire évoluer un bloc, ajoutez des attributs avec une valeur par défaut plutôt que d'en renommer, et incrémentez `version`.
 - **La conversion travaille sur le JSON ProseMirror** (`BlockNode`), pas sur l'éditeur : elle doit rester pure. `ctx` fournit `blocks`, `inline`, `text`, `indent` et `escape`, avec les mêmes règles que le serveur.
 - Deux modules ne peuvent pas déclarer le même type : le registre refuse de démarrer et nomme les deux modules.
+- **Chaque entrée du menu « / » a une commande en anglais** (`command`), la même quelle que soit la langue de l'interface : minuscules, chiffres et tirets, unique parmi tous les modules (le registre refuse sinon). Elle passe avant le titre dans la recherche et s'affiche à droite de l'entrée. Préfixez-la par l'identifiant du module.
 - **Interface d'un bloc.** Outre le menu « / », un bloc peut déclarer une barre d'outils affichée tant que le curseur est dedans (`contextToolbar`, comme celle du tableau), et un bouton de la barre de mise en forme peut ouvrir un panneau (`panel`, comme le choix des couleurs). Un module peut aussi ajouter des boutons à cette barre sans marque (`toolbar`, comme l'alignement).
 - **Ce qui ne se partage pas ne s'écrit pas.** Un état d'affichage (bloc replié, onglet choisi) reste dans la vue : l'écrire dans la page le changerait pour tout le monde, et un lecteur ne le pourrait pas.
 - **Couleurs par nom** (`red`, `blue`…, voir `COLORS` dans `@trameo/blocks-core`), pas par valeur : le thème choisit la teinte.

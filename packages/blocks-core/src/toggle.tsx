@@ -35,6 +35,7 @@ export const details: BlockDefinition = {
   slash: [
     {
       id: "toggle",
+      command: "toggle",
       title: "Bloc repliable",
       description: "Un titre, et un contenu qui se replie",
       keywords: ["repliable", "toggle", "details", "accordéon", "déplier", "replier"],

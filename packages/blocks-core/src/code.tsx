@@ -586,6 +586,7 @@ export const codeBlock: BlockDefinition = {
   slash: [
     {
       id: "code",
+      command: "code",
       title: "Code",
       description: "Bloc de code coloré",
       keywords: ["code", "programme", "pre", "snippet"],

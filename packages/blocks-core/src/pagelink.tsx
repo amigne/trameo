@@ -389,6 +389,7 @@ export const pageLink: BlockDefinition = {
   slash: [
     {
       id: "page-link",
+      command: "page-link",
       title: "Lien vers une page",
       description: "Ou tapez « [[ » dans le texte",
       keywords: ["lien", "page", "mention", "wiki", "[[", "link"],

@@ -225,6 +225,7 @@ export const mathBlock: BlockDefinition = {
   slash: [
     {
       id: "math-block",
+      command: "math",
       title: "Formule",
       description: "Équation en LaTeX, sur sa propre ligne",
       keywords: ["maths", "formule", "équation", "latex", "katex", "math"],
@@ -250,6 +251,7 @@ export const mathInline: BlockDefinition = {
   slash: [
     {
       id: "math-inline",
+      command: "math-inline",
       title: "Formule dans le texte",
       description: "Équation en LaTeX au fil du texte (ou tapez $x^2$)",
       keywords: ["maths", "formule", "équation", "latex", "katex", "math", "inline"],

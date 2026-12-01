@@ -127,6 +127,7 @@ export const progressModule = defineModule({
       slash: [
         {
           id: "progress-bar",
+          command: "progress",
           title: "Barre de progression",
           description: "Suivre l'avancement (module d'exemple)",
           keywords: ["progression", "avancement", "pourcentage", "progress"],

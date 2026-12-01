@@ -189,8 +189,9 @@ Le jeton est vérifié tout de suite ; l'import se poursuit ensuite sur le serve
 | Gras, italique, souligné, barré, code, couleurs             | marques équivalentes, couleurs du texte et surlignage ; le code ne garde que sa marque                                |
 | Liens et mentions de pages                                  | liens de page                                                                                                         |
 | Mentions de personnes                                       | mentions « @Nom » mises en évidence, non reliées à un compte (voir ci-dessous)                                        |
-| Mentions de dates                                           | texte ([amigne/trameo#6](https://github.com/amigne/trameo/issues/6))                                                  |
-| Blocs et titres repliables, onglets                         | blocs repliables (onglets : [amigne/trameo#7](https://github.com/amigne/trameo/issues/7))                             |
+| Mentions de dates (rappels compris)                         | dates, affichées au format de chaque lecteur ; heure convertie en UTC                                                 |
+| Blocs et titres repliables                                  | blocs repliables                                                                                                      |
+| Onglets                                                     | onglets, avec leur titre et leur icône                                                                                |
 | Encadrés                                                    | encadrés, avec leur émoji ou leur icône ; le ton suit la couleur                                                      |
 | Code, formules (bloc et en ligne), tableaux                 | blocs équivalents                                                                                                     |
 | Colonnes (2 à 10)                                           | colonnes, avec leur largeur                                                                                           |

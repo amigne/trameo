@@ -15,6 +15,27 @@ export {
   type ToolbarPanelProps,
   type TrameoModule,
 } from "./contract.ts";
+export {
+  DATE_FORMATS,
+  type DateFormat,
+  type DateHost,
+  type DateSettings,
+  DateSupport,
+  type DateValue,
+  DEFAULT_DATE_SETTINGS,
+  dateHostOf,
+  dateTimeValue,
+  dateValue,
+  foldText,
+  formatDateRange,
+  formatDateValue,
+  neutralDate,
+  neutralRange,
+  parseDateValue,
+  parseTypedDate,
+  todayValue,
+  useDateSettings,
+} from "./dates.ts";
 export { CONTENT_FIELD, editorExtensions } from "./extensions.ts";
 export {
   collectFileIds,

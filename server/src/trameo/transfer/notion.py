@@ -34,10 +34,11 @@ import unicodedata
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlsplit
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import httpx
 import yaml
@@ -58,6 +59,8 @@ MAX_RETRIES = 6
 # Nombre de colonnes d'un bloc `columns` (comme `MIN_COLUMNS` et `MAX_COLUMNS` côté client).
 MIN_COLUMNS = 2
 MAX_COLUMNS = 10
+
+MAX_TABS = 20
 
 _COLORS = {"gray", "brown", "orange", "yellow", "green", "blue", "purple", "pink", "red"}
 _CALLOUT_TONES = {
@@ -949,6 +952,13 @@ class _Converter:
             label = name or text.lstrip("@").strip() or "Personne"
             # Pas de compte Trameo connu pour cette personne : mention « à plat », signalée.
             return {"type": "mention", "attrs": {"label": label, "origin": "Notion"}}
+        if kind == "date":
+            return date_node(mention.get("date"))
+        if kind == "template_mention":
+            # « @Aujourd'hui » d'un modèle : remplacé par la date du jour à l'usage du modèle.
+            template = mention.get("template_mention") or {}
+            if template.get("template_mention_date") in ("today", "now"):
+                return {"type": "date", "attrs": {"start": _today()}}
         return None
 
     def page_of_url(self, href: str) -> str | None:
@@ -1044,10 +1054,7 @@ class _Converter:
                 return [paragraph([self.page_link(target, None)])]
             return []
         if kind == "tab":
-            return [
-                self.details([], self.inline(tab.body.get("rich_text")), tab.children)
-                for tab in block.children
-            ]
+            return [self.tabs(block)] if block.children else []
         if kind == "template":
             label = [_text("Modèle : ", [{"type": "italic"}]), *self.inline(body.get("rich_text"))]
             return [self.details([], label, block.children)]
@@ -1083,6 +1090,35 @@ class _Converter:
         entry.parent = self.entry.notion_id
         entry.placed = True
         self.entry.children.append(child)
+
+    def tabs(self, block: _Block) -> Node:
+        """Onglets : chaque enfant est un paragraphe dont le texte est le titre du volet."""
+        panes: list[Node] = []
+        for pane in block.children[:MAX_TABS]:
+            attrs: dict[str, Any] = {}
+            title = _plain(pane.body.get("rich_text")).strip()
+            if title:
+                attrs["title"] = title[:200]
+            icon = self.r.icon(pane.body.get("icon"))
+            if icon:
+                attrs["icon"] = icon
+            node: Node = {"type": "tab", "content": self.blocks(pane.children) or [paragraph()]}
+            if attrs:
+                node["attrs"] = attrs
+            panes.append(node)
+        extra = block.children[MAX_TABS:]
+        if extra:
+            # Au-delà de la limite : les volets restants rejoignent le dernier, avec leur titre.
+            last = panes[-1]["content"]
+            for pane in extra:
+                heading: Node = {"type": "heading", "attrs": {"level": 3}}
+                runs = self.inline(pane.body.get("rich_text"))
+                if runs:
+                    heading["content"] = runs
+                last.append(heading)
+                last.extend(self.blocks(pane.children))
+            self.r.warn(f"plus de {MAX_TABS} onglets : les derniers sont regroupés", once="tabs")
+        return {"type": "tabs", "content": panes}
 
     def details(self, marks: list[Node], summary: list[Node], children: list[_Block]) -> Node:
         if marks:
@@ -1438,6 +1474,55 @@ def property_value(prop: dict[str, Any]) -> Any:
     if kind == "verification" and isinstance(value, dict):
         return value.get("state")
     return None
+
+
+def _today() -> str:
+    return datetime.now(UTC).date().isoformat()
+
+
+def notion_date(value: object, time_zone: object = None) -> str | None:
+    """Date de Notion → valeur de Trameo : `AAAA-MM-JJ`, ou un instant `AAAA-MM-JJTHH:MMZ`.
+
+    Notion écrit une heure avec son décalage (`2026-09-03T14:00:00.000+02:00`), ou sans
+    décalage avec un fuseau à part (`time_zone`)."""
+    if not isinstance(value, str) or not value:
+        return None
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+        try:
+            datetime.fromisoformat(value)
+        except ValueError:
+            return None
+        return value
+    try:
+        moment = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if moment.tzinfo is None:
+        zone: Any = UTC
+        if isinstance(time_zone, str):
+            with contextlib.suppress(ZoneInfoNotFoundError, ValueError):
+                zone = ZoneInfo(time_zone)
+        moment = moment.replace(tzinfo=zone)
+    return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%MZ")
+
+
+def date_node(value: object) -> Node | None:
+    """Mention de date de Notion (rappels compris) → nœud `date` ; None si illisible."""
+    if not isinstance(value, dict):
+        return None
+    zone = value.get("time_zone")
+    start = notion_date(value.get("start"), zone)
+    if start is None:
+        return None
+    attrs: dict[str, Any] = {"start": start}
+    end = notion_date(value.get("end"), zone)
+    if end is not None:
+        # Une fin se lit comme le début : jour avec jour, instant avec instant.
+        if ("T" in end) != ("T" in start):
+            end = end[:10] if "T" not in start else None
+        if end is not None:
+            attrs["end"] = end
+    return {"type": "date", "attrs": attrs}
 
 
 def _date(value: Any) -> str | None:

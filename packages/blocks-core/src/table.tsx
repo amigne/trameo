@@ -213,6 +213,7 @@ export const table: BlockDefinition = {
   slash: [
     {
       id: "table",
+      command: "table",
       title: "Tableau",
       description: "Lignes et colonnes",
       keywords: ["tableau", "table", "grille", "colonnes"],

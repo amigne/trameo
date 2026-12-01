@@ -641,6 +641,16 @@
   white-space: nowrap;
 }
 
+/* English command, the same in every interface language. */
+.trameo-slash-command {
+  flex-shrink: 0;
+  margin-left: auto;
+  padding-left: 8px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--tr-text-faint);
+}
+
 /* --- Barre de mise en forme ------------------------------------------------ */
 
 .trameo-bubble {

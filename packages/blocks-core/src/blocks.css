@@ -1271,8 +1271,211 @@ body.trameo-resizing {
   vertical-align: 0.1em;
 }
 
+/* --- Onglets ------------------------------------------------------------------ */
+
+.trameo-tabs {
+  margin: 0.5em 0;
+}
+
+.trameo-tabs-bar {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  border-bottom: 1px solid var(--tr-border);
+  user-select: none;
+}
+
+.trameo-tabs-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  min-width: 0;
+}
+
+.trameo-tabs-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: -1px;
+  padding: 4px 10px;
+  border: 1px solid transparent;
+  border-radius: 6px 6px 0 0;
+  background: none;
+  font: inherit;
+  font-size: 0.9em;
+  color: var(--tr-text-muted);
+  cursor: pointer;
+}
+
+.trameo-tabs-tab:hover {
+  background: var(--tr-bg-hover);
+  color: var(--tr-text);
+}
+
+.trameo-tabs-tab[aria-selected="true"] {
+  border-color: var(--tr-border);
+  border-bottom-color: var(--tr-bg);
+  background: var(--tr-bg);
+  font-weight: 500;
+  color: var(--tr-text);
+}
+
+.trameo-tabs-rename {
+  width: 10em;
+  margin-bottom: 2px;
+  padding: 3px 6px;
+  border: 1px solid var(--tr-accent);
+  border-radius: 4px;
+  background: var(--tr-bg);
+  font: inherit;
+  font-size: 0.9em;
+  color: inherit;
+  outline: none;
+}
+
+.trameo-tabs-add {
+  display: inline-flex;
+  align-items: center;
+  margin-bottom: 3px;
+  padding: 4px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--tr-text-muted);
+  cursor: pointer;
+}
+
+.trameo-tabs-add:hover {
+  background: var(--tr-bg-hover);
+  color: var(--tr-text);
+}
+
+.trameo-tabs-panels {
+  padding: 8px 2px 2px;
+}
+
+.trameo-tab > :first-child {
+  margin-top: 0;
+}
+
+@media screen {
+  .trameo-tab[data-inactive] {
+    display: none;
+  }
+}
+
+/* --- Dates ------------------------------------------------------------------- */
+
+.trameo-date {
+  position: relative;
+}
+
+.trameo-date-chip {
+  padding: 0 3px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  font: inherit;
+  color: var(--tr-accent);
+  cursor: pointer;
+}
+
+.trameo-date-chip::before {
+  content: "@";
+  opacity: 0.6;
+}
+
+.trameo-date-chip:hover,
+.trameo-date[data-selected] .trameo-date-chip {
+  background: var(--tr-accent-subtle);
+}
+
+.trameo-date[data-invalid] .trameo-date-chip {
+  color: var(--tr-text-muted);
+  text-decoration: line-through;
+}
+
+.trameo-date-popover {
+  position: absolute;
+  top: 1.6em;
+  left: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 260px;
+  padding: 8px;
+  border: 1px solid var(--tr-border);
+  border-radius: 8px;
+  background: var(--tr-bg);
+  box-shadow: var(--tr-shadow);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.4;
+  white-space: normal;
+  color: var(--tr-text);
+}
+
+.trameo-date-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.trameo-date-field > span {
+  width: 3.5em;
+  color: var(--tr-text-muted);
+}
+
+.trameo-date-field input {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 6px;
+  border: 1px solid var(--tr-border);
+  border-radius: 4px;
+  background: var(--tr-bg);
+  font: inherit;
+  color: inherit;
+}
+
+.trameo-date-field input:focus {
+  border-color: var(--tr-accent);
+  outline: none;
+}
+
+.trameo-date-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.trameo-date-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  padding-top: 4px;
+  border-top: 1px solid var(--tr-border);
+}
+
+.trameo-date-action {
+  padding: 2px 6px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  font: inherit;
+  color: var(--tr-text-muted);
+  cursor: pointer;
+}
+
+.trameo-date-action:hover {
+  background: var(--tr-bg-hover, var(--tr-accent-subtle));
+  color: var(--tr-text);
+}
+
 @media print {
   /* Les outils d'édition disparaissent. */
+  .trameo-tabs-bar,
+  .trameo-date-popover,
   .trameo-details > button,
   .trameo-code-tools,
   .trameo-code-gutter,
@@ -1289,6 +1492,16 @@ body.trameo-resizing {
 
   .trameo-code:not([data-has-title]) .trameo-code-header {
     display: none;
+  }
+
+  /* Onglets : tous les volets, l'un après l'autre, chacun avec son titre. */
+  .trameo-tab::before {
+    content: attr(data-print-title);
+    display: block;
+    margin: 0.8em 0 0.3em;
+    padding-bottom: 2px;
+    border-bottom: 1px solid var(--tr-border);
+    font-weight: 600;
   }
 
   /* Le papier ne défile pas : le code revient à la ligne. */

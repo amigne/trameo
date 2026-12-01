@@ -1,6 +1,7 @@
 """Utilisateurs, sessions, mots de passe, invitations (groupes : phase 2)."""
 
 from trameo.identity.credentials import WeakPassword
+from trameo.identity.preferences import DATE_FORMATS, DateFormat, Preferences
 from trameo.identity.service import (
     BadSetupCode,
     EmailTaken,
@@ -17,7 +18,9 @@ from trameo.identity.service import (
 )
 
 __all__ = [
+    "DATE_FORMATS",
     "BadSetupCode",
+    "DateFormat",
     "EmailTaken",
     "IdentityError",
     "IdentityService",
@@ -25,6 +28,7 @@ __all__ = [
     "InvalidName",
     "InvitationInfo",
     "InvitationInvalid",
+    "Preferences",
     "SessionUser",
     "SetupClosed",
     "UserInfo",

@@ -360,6 +360,7 @@ export const columns: BlockDefinition = {
   contextToolbar: { label: "Colonnes", items: columnTools },
   slash: ([2, 3, 4] as const).map((n) => ({
     id: `columns-${n}`,
+    command: `columns${n}`,
     title: `${n} colonnes`,
     description: "Des blocs côte à côte",
     keywords: ["colonnes", "columns", "côte à côte", "mise en page", "layout", String(n)],

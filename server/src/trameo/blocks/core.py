@@ -2,6 +2,7 @@
 
 import re
 import unicodedata
+from datetime import date
 from typing import Any
 
 from trameo.blocks.content import Node
@@ -380,6 +381,70 @@ def _toc(_node: Node, ctx: MarkdownContext) -> str:
     return "\n".join(lines)
 
 
+_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+_DATETIME = re.compile(r"(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})Z")
+
+
+def neutral_date(value: object) -> str | None:
+    """Date enregistrée en texte neutre : `2026-09-03`, `2026-09-03 12:00 UTC` (issue #6)."""
+    if not isinstance(value, str):
+        return None
+    if _DATE.fullmatch(value):
+        return value if _valid_day(value) else None
+    match = _DATETIME.fullmatch(value)
+    if match and _valid_day(match[1]):
+        hour, minute = (int(x) for x in match[2].split(":"))
+        if hour <= 23 and minute <= 59:
+            return f"{match[1]} {match[2]} UTC"
+    return None
+
+
+def _valid_day(day: str) -> bool:
+    try:
+        date.fromisoformat(day)
+    except ValueError:
+        return False
+    return True
+
+
+def neutral_range(node: Node) -> str:
+    start = neutral_date(_attr(node, "start", None))
+    if start is None:
+        return "Date"
+    end = neutral_date(_attr(node, "end", None))
+    return f"{start} → {end}" if end else start
+
+
+def tab_title(node: Node, index: int) -> str:
+    """Titre affiché d'un volet d'onglets : le sien, ou « Onglet n » (issue #7)."""
+    title = _attr(node, "title", None)
+    return title.strip() if isinstance(title, str) and title.strip() else f"Onglet {index + 1}"
+
+
+def _tabs(node: Node, ctx: MarkdownContext) -> str:
+    """Chaque volet devient un `<details>`, le premier ouvert."""
+    parts = []
+    for index, tab in enumerate(node.get("content") or []):
+        body = ctx.blocks(tab.get("content"))
+        head = (
+            f"<details{' open' if index == 0 else ''}>\n"
+            f"<summary>{ctx.escape(tab_title(tab, index))}</summary>"
+        )
+        parts.append(f"{head}\n\n</details>" if body == "" else f"{head}\n\n{body}\n\n</details>")
+    return "\n\n".join(parts)
+
+
+def _tabs_text(node: Node, ctx: MarkdownContext) -> str:
+    return "\n".join(
+        "\n".join([tab_title(tab, index), *(ctx.text(c) for c in tab.get("content") or [])])
+        for index, tab in enumerate(node.get("content") or [])
+    )
+
+
+def _date_markdown(node: Node, ctx: MarkdownContext) -> str:
+    return ctx.escape(neutral_range(node))
+
+
 def _mention_label(node: Node) -> str:
     return _text_attr(node, "label") or "Personne"
 
@@ -420,8 +485,11 @@ core_module = BlockModule(
         BlockConverter("footnote", _footnote, _footnote_text),
         BlockConverter("pageLink", _page_link, _page_link_text),
         BlockConverter("mention", _mention, lambda node, _: "@" + _mention_label(node)),
+        BlockConverter("date", _date_markdown, lambda node, _: neutral_range(node)),
         BlockConverter("columns", _columns),
         BlockConverter("column", lambda node, ctx: ctx.blocks(node.get("content"))),
+        BlockConverter("tabs", _tabs, _tabs_text),
+        BlockConverter("tab", lambda node, ctx: ctx.blocks(node.get("content"))),
         BlockConverter("tableOfContents", _toc, lambda _n, _c: ""),
         BlockConverter("importedBlock", _imported, lambda node, _: _imported_source(node)),
         _media("image", image=True),

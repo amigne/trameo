@@ -17,8 +17,10 @@ from trameo.api.security import (
 )
 from trameo.identity import (
     BadSetupCode,
+    DateFormat,
     EmailTaken,
     IdentityError,
+    Preferences,
     SessionUser,
     UserInfo,
     WeakPassword,
@@ -31,15 +33,32 @@ router = APIRouter(tags=["auth"])
 login_limiter = RateLimiter(limit=10, window=15 * 60)
 
 
+class PreferencesOut(BaseModel):
+    """Préférences d'affichage : elles ne changent que le rendu pour ce compte."""
+
+    date_format: DateFormat
+    relative_dates: bool
+
+
 class UserOut(BaseModel):
     id: str
     email: str
     name: str
     is_admin: bool
+    preferences: PreferencesOut
 
     @classmethod
     def of(cls, user: UserInfo) -> UserOut:
-        return cls(id=str(user.id), email=user.email, name=user.name, is_admin=user.is_admin)
+        prefs = user.preferences
+        return cls(
+            id=str(user.id),
+            email=user.email,
+            name=user.name,
+            is_admin=user.is_admin,
+            preferences=PreferencesOut(
+                date_format=prefs.date_format, relative_dates=prefs.relative_dates
+            ),
+        )
 
 
 class SessionOut(BaseModel):
@@ -60,8 +79,16 @@ class SetupIn(BaseModel):
     password: str = Field(max_length=1024)
 
 
+class PreferencesIn(BaseModel):
+    """Champs à changer ; les autres gardent leur valeur."""
+
+    date_format: DateFormat | None = None
+    relative_dates: bool | None = None
+
+
 class ProfileIn(BaseModel):
-    name: str = Field(max_length=200)
+    name: str | None = Field(default=None, max_length=200)
+    preferences: PreferencesIn | None = None
 
 
 class PasswordIn(BaseModel):
@@ -136,10 +163,16 @@ async def logout(
 
 @router.patch("/me", operation_id="updateProfile")
 async def update_profile(body: ProfileIn, services: ServicesDep, user: CurrentUser) -> UserOut:
+    updated: UserInfo | None = user.user
     try:
-        updated = await services.identity.rename(user.user.id, body.name)
+        if body.name is not None:
+            updated = await services.identity.rename(user.user.id, body.name)
     except IdentityError as exc:
         raise bad_request(exc) from exc
+    if updated is not None and body.preferences is not None:
+        changes = body.preferences.model_dump(exclude_none=True)
+        merged = Preferences.of({**updated.preferences.as_json(), **changes})
+        updated = await services.identity.set_preferences(user.user.id, merged)
     if updated is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="compte introuvable")
     return UserOut.of(updated)

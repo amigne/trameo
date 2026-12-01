@@ -35,6 +35,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import { registry } from "../modules.ts";
 import { api, useInstance } from "./api.ts";
+import { useDateHost } from "./dates.ts";
 import { FolderView, UnsupportedView } from "./FolderView.tsx";
 import { useFileHost } from "./files.ts";
 import { CenteredMessage, Header } from "./Header.tsx";
@@ -102,6 +103,7 @@ function PageContent({
   );
   const pages = usePageHost();
   const people = usePeopleHost();
+  const dates = useDateHost();
   const editorRef = useRef<Editor | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
   useAnchorScroll(editor);
@@ -285,6 +287,7 @@ function PageContent({
               files={files}
               pages={pages}
               people={people}
+              dates={dates}
             />
           ) : (
             <p className="text-fg-faint">Chargement…</p>

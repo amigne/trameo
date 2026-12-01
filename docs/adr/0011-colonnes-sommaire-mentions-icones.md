@@ -70,7 +70,7 @@ La marque `code` de TipTap exclut toutes les autres. Un document qui combine du 
 
 - Un appareil resté sur une version antérieure affiche ces nouveaux blocs comme « non pris en charge ici », sans les perdre (ADR 0005). Il affiche une icône native comme du texte.
 - Les blocs boutons de Notion ne sont pas repris : l'API ne donne pas leurs actions. Ils sont signalés dans le rapport, en attendant les automatisations ([amigne/trameo#9](https://github.com/amigne/trameo/issues/9)).
-- Les mentions de date, les onglets et les blocs synchronisés restent aplatis à l'import : [amigne/trameo#6](https://github.com/amigne/trameo/issues/6), [amigne/trameo#7](https://github.com/amigne/trameo/issues/7) et [amigne/trameo#8](https://github.com/amigne/trameo/issues/8).
+- Les mentions de date, les onglets et les blocs synchronisés restent aplatis à l'import : [amigne/trameo#6](https://github.com/amigne/trameo/issues/6), [amigne/trameo#7](https://github.com/amigne/trameo/issues/7) et [amigne/trameo#8](https://github.com/amigne/trameo/issues/8). Les dates et les onglets sont repris depuis l'[ADR 0013](0013-dates-et-onglets.md).
 
 ## Options écartées
 

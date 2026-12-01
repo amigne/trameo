@@ -1,12 +1,14 @@
 /** Fenêtres du compte : profil et mot de passe, administration (comptes et invitations). */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { DATE_FORMATS, type DateFormat, formatDateValue } from "@trameo/editor";
 import { Button, Dialog, Field, FormError, Input, Select } from "@trameo/ui";
 import { Check, Copy, Trash2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { api } from "./api.ts";
 import { BackupsSection } from "./Backups.tsx";
+import { dateFormatLabel, useDateSettings } from "./dates.ts";
 import { invitationUrl } from "./navigation.ts";
-import { errorMessage, useSession, useUser } from "./session.tsx";
+import { errorMessage, type User, useSession, useUser } from "./session.tsx";
 import { type Role, roleLabel, useWorkspace } from "./workspace.tsx";
 
 const dateFormat = new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium" });
@@ -79,6 +81,7 @@ export function AccountDialog({
           </form>
           <FormError>{profileError}</FormError>
         </Section>
+        <DisplaySection />
         <Section title="Mot de passe">
           <form className="flex flex-col gap-3" onSubmit={savePassword}>
             <Field label="Mot de passe actuel">
@@ -122,6 +125,73 @@ export function AccountDialog({
         </Section>
       </div>
     </Dialog>
+  );
+}
+
+/** Préférences d'affichage : elles ne changent que ce que voit ce compte. */
+function DisplaySection() {
+  const settings = useDateSettings();
+  const queryClient = useQueryClient();
+  const [error, setError] = useState<string | null>(null);
+  type SessionData = { user: User | null; setup_required: boolean };
+  const save = async (preferences: { date_format?: DateFormat; relative_dates?: boolean }) => {
+    // Affiché tout de suite (les pages ouvertes aussi), confirmé par le serveur ensuite.
+    const previous = queryClient.getQueryData<SessionData>(["session"]);
+    if (previous?.user) {
+      queryClient.setQueryData<SessionData>(["session"], {
+        ...previous,
+        user: { ...previous.user, preferences: { ...previous.user.preferences, ...preferences } },
+      });
+    }
+    const { data, error } = await api.PATCH("/api/v1/me", { body: { preferences } });
+    setError(error ? errorMessage(error) : null);
+    const current = queryClient.getQueryData<SessionData>(["session"]);
+    if (data && current)
+      queryClient.setQueryData<SessionData>(["session"], { ...current, user: data });
+    else if (error) await queryClient.invalidateQueries({ queryKey: ["session"] });
+  };
+  const now = new Date();
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const example = formatDateValue(
+    {
+      kind: "date",
+      year: tomorrow.getFullYear(),
+      month: tomorrow.getMonth() + 1,
+      day: tomorrow.getDate(),
+    },
+    settings,
+    now,
+  );
+  return (
+    <Section title="Affichage">
+      <Field
+        label="Format des dates"
+        hint={`Les dates des pages s'affichent ainsi pour vous seulement. Demain : ${example}.`}
+      >
+        {(props) => (
+          <Select
+            {...props}
+            value={settings.format}
+            onChange={(event) => void save({ date_format: event.target.value as DateFormat })}
+          >
+            {DATE_FORMATS.map((format) => (
+              <option key={format} value={format}>
+                {dateFormatLabel[format]}
+              </option>
+            ))}
+          </Select>
+        )}
+      </Field>
+      <label className="flex items-center gap-2 text-[13px]">
+        <input
+          type="checkbox"
+          checked={settings.relative}
+          onChange={(event) => void save({ relative_dates: event.target.checked })}
+        />
+        Dates proches en toutes lettres (« aujourd'hui », « demain », « dans 3 jours »)
+      </label>
+      <FormError>{error}</FormError>
+    </Section>
   );
 }
 

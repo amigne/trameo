@@ -2474,18 +2474,92 @@
         ],
         "title": "PasswordIn"
       },
-      "ProfileIn": {
+      "PreferencesIn": {
         "properties": {
-          "name": {
+          "date_format": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "medium",
+                  "numeric",
+                  "iso",
+                  "long"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date Format"
+          },
+          "relative_dates": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relative Dates"
+          }
+        },
+        "type": "object",
+        "title": "PreferencesIn",
+        "description": "Champs à changer ; les autres gardent leur valeur."
+      },
+      "PreferencesOut": {
+        "properties": {
+          "date_format": {
             "type": "string",
-            "maxLength": 200,
-            "title": "Name"
+            "enum": [
+              "medium",
+              "numeric",
+              "iso",
+              "long"
+            ],
+            "title": "Date Format"
+          },
+          "relative_dates": {
+            "type": "boolean",
+            "title": "Relative Dates"
           }
         },
         "type": "object",
         "required": [
-          "name"
+          "date_format",
+          "relative_dates"
         ],
+        "title": "PreferencesOut",
+        "description": "Préférences d'affichage : elles ne changent que le rendu pour ce compte."
+      },
+      "ProfileIn": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "preferences": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PreferencesIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
         "title": "ProfileIn"
       },
       "RoleIn": {
@@ -2635,6 +2709,9 @@
           "is_admin": {
             "type": "boolean",
             "title": "Is Admin"
+          },
+          "preferences": {
+            "$ref": "#/components/schemas/PreferencesOut"
           }
         },
         "type": "object",
@@ -2642,7 +2719,8 @@
           "id",
           "email",
           "name",
-          "is_admin"
+          "is_admin",
+          "preferences"
         ],
         "title": "UserOut"
       },

@@ -21,13 +21,16 @@ import Suggestion, {
 } from "@tiptap/suggestion";
 import {
   type BlockDefinition,
+  DEFAULT_DATE_SETTINGS,
+  dateHostOf,
   type MarkdownContext,
   type PersonRef,
   peopleHostOf,
   usePerson,
 } from "@trameo/editor";
-import { AtSign, UserRound } from "lucide-react";
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { AtSign, CalendarDays, UserRound } from "lucide-react";
+import { Fragment, forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { type DateSuggestion, dateSuggestions } from "./date.tsx";
 
 function textOf(value: unknown): string | null {
   return typeof value === "string" && value !== "" ? value : null;
@@ -88,7 +91,10 @@ interface MenuHandle {
   onKeyDown(event: KeyboardEvent): boolean;
 }
 
-type Item = { kind: "person"; person: PersonRef } | { kind: "empty"; message: string };
+type Item =
+  | { kind: "person"; person: PersonRef }
+  | { kind: "date"; date: DateSuggestion }
+  | { kind: "empty"; message: string };
 type MenuProps = SuggestionProps<Item, Item>;
 
 const PeopleMenu = forwardRef<MenuHandle, MenuProps>(function PeopleMenu(
@@ -97,7 +103,7 @@ const PeopleMenu = forwardRef<MenuHandle, MenuProps>(function PeopleMenu(
 ) {
   const [active, setActive] = useState(0);
   const list = useRef<HTMLDivElement>(null);
-  const choices = items.filter((item) => item.kind === "person");
+  const choices = items.filter((item) => item.kind !== "empty");
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: on revient en tête à chaque recherche.
   useEffect(() => setActive(0), [query]);
@@ -133,31 +139,58 @@ const PeopleMenu = forwardRef<MenuHandle, MenuProps>(function PeopleMenu(
       </div>
     );
   }
+  const option = (item: Item, index: number) => {
+    if (item.kind === "empty") return null;
+    const isDate = item.kind === "date";
+    return (
+      <div
+        key={isDate ? `date:${item.date.title}` : item.person.id}
+        role="option"
+        tabIndex={-1}
+        data-index={index}
+        aria-selected={index === active}
+        className="trameo-slash-item"
+        onMouseEnter={() => setActive(index)}
+        onMouseDown={(event) => {
+          event.preventDefault();
+          command(item);
+        }}
+      >
+        <span className="trameo-slash-icon">
+          {isDate ? (
+            <CalendarDays size={16} strokeWidth={1.75} />
+          ) : (
+            <UserRound size={16} strokeWidth={1.75} />
+          )}
+        </span>
+        <span className="trameo-slash-text">
+          <span className="trameo-slash-title">{isDate ? item.date.title : item.person.name}</span>
+          {isDate && item.date.hint !== item.date.title && (
+            <span className="trameo-slash-description">{item.date.hint}</span>
+          )}
+        </span>
+      </div>
+    );
+  };
+  const groups: Array<[string, Item["kind"]]> = [
+    ["Membres de l'espace", "person"],
+    ["Dates", "date"],
+  ];
+  // L'ordre des groupes suit celui des choix (la date tapée en tête, sinon les membres).
+  if (choices[0]?.kind === "date") groups.reverse();
   return (
-    <div ref={list} className="trameo-slash" role="listbox" aria-label="Mentionner une personne">
-      <div className="trameo-slash-group">Membres de l'espace</div>
-      {choices.map((item, index) =>
-        item.kind === "person" ? (
-          <div
-            key={item.person.id}
-            role="option"
-            tabIndex={-1}
-            data-index={index}
-            aria-selected={index === active}
-            className="trameo-slash-item"
-            onMouseEnter={() => setActive(index)}
-            onMouseDown={(event) => {
-              event.preventDefault();
-              command(item);
-            }}
-          >
-            <span className="trameo-slash-icon">
-              <UserRound size={16} strokeWidth={1.75} />
-            </span>
-            <span className="trameo-slash-text">
-              <span className="trameo-slash-title">{item.person.name}</span>
-            </span>
-          </div>
+    <div
+      ref={list}
+      className="trameo-slash"
+      role="listbox"
+      aria-label="Mentionner une personne ou une date"
+    >
+      {groups.map(([title, kind]) =>
+        choices.some((item) => item.kind === kind) ? (
+          <Fragment key={kind}>
+            <div className="trameo-slash-group">{title}</div>
+            {choices.map((item, index) => (item.kind === kind ? option(item, index) : null))}
+          </Fragment>
         ) : null,
       )}
     </div>
@@ -167,13 +200,22 @@ const PeopleMenu = forwardRef<MenuHandle, MenuProps>(function PeopleMenu(
 export const mentionKey = new PluginKey("trameoMention");
 
 function suggestions(editor: Editor, query: string): Item[] {
+  const settings = dateHostOf(editor)?.settings() ?? DEFAULT_DATE_SETTINGS;
+  const dates: Item[] = dateSuggestions(query, settings).map((date) => ({ kind: "date", date }));
   const host = peopleHostOf(editor);
-  if (!host) return [{ kind: "empty", message: "Mentions indisponibles ici" }];
-  if (!host.ready()) return [{ kind: "empty", message: "Chargement des membres…" }];
-  const people = host.search(query, 10);
-  return people.length > 0
-    ? people.map((person) => ({ kind: "person", person }))
-    : [{ kind: "empty", message: `Aucun membre ne correspond à « ${query} »` }];
+  const people: Item[] = host?.ready()
+    ? host.search(query, 10).map((person) => ({ kind: "person", person }))
+    : [];
+  // Une date tapée (« 3/9 ») passe avant les membres ; sinon les membres d'abord.
+  const typed = dates[0]?.kind === "date" && dates[0].date.hint === "Date";
+  const items = typed ? [...dates, ...people] : [...people, ...dates];
+  if (items.length > 0) return items;
+  const message = !host
+    ? `Aucune date ne correspond à « ${query} »`
+    : !host.ready()
+      ? "Chargement des membres…"
+      : `Aucun membre ni date ne correspond à « ${query} »`;
+  return [{ kind: "empty", message }];
 }
 
 export const Mention = Node.create({
@@ -227,12 +269,14 @@ export const Mention = Node.create({
         offset: { mainAxis: 6 },
         allow: ({ state, range }) => {
           const parent = state.doc.resolve(range.from).parent;
-          return parent.type.spec.code !== true && peopleHostOf(this.editor) !== null;
+          return parent.type.spec.code !== true;
         },
         items: ({ query, editor }) => suggestions(editor, query),
         command: ({ editor, range, props }) => {
-          if (props.kind !== "person") return;
-          editor.chain().focus().insertMention(range, props.person).run();
+          if (props.kind === "person")
+            editor.chain().focus().insertMention(range, props.person).run();
+          else if (props.kind === "date")
+            editor.chain().focus().insertDate(props.date.start, { range }).run();
         },
         render: () => {
           let renderer: ReactRenderer<MenuHandle, MenuProps> | null = null;
@@ -276,6 +320,7 @@ export const mention: BlockDefinition = {
   slash: [
     {
       id: "mention",
+      command: "mention",
       title: "Mentionner une personne",
       description: "Ou tapez « @ » dans le texte",
       keywords: ["mention", "personne", "membre", "@", "people", "utilisateur"],

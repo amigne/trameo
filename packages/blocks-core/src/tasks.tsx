@@ -9,7 +9,15 @@ import {
   NodeViewWrapper,
   ReactNodeViewRenderer,
 } from "@tiptap/react";
-import type { BlockDefinition, BlockNode, MarkdownContext } from "@trameo/editor";
+import {
+  type BlockDefinition,
+  type BlockNode,
+  type DateSettings,
+  formatDateValue,
+  type MarkdownContext,
+  parseDateValue,
+  useDateSettings,
+} from "@trameo/editor";
 import { CalendarDays, MoreHorizontal, User } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -62,9 +70,12 @@ const yearFormat = new Intl.DateTimeFormat("fr-FR", {
   year: "numeric",
 });
 
-function formatDue(due: string): string {
+/** Échéance au format du lecteur ; au format par défaut, sans l'année en cours. */
+function formatDue(due: string, settings: DateSettings): string {
+  const value = parseDateValue(due);
+  if (!value) return due;
+  if (settings.format !== "medium" || settings.relative) return formatDateValue(value, settings);
   const date = new Date(`${due}T00:00:00`);
-  if (Number.isNaN(date.getTime())) return due;
   const sameYear = date.getFullYear() === new Date().getFullYear();
   return (sameYear ? dateFormat : yearFormat).format(date);
 }
@@ -164,6 +175,7 @@ function TaskItemView({ node, updateAttributes, editor }: NodeViewProps) {
   const [menu, setMenu] = useState(false);
   const choice = choiceOf(checked, status);
   const text = node.textContent || "tâche vide";
+  const dates = useDateSettings(editor);
 
   return (
     <NodeViewWrapper
@@ -203,7 +215,7 @@ function TaskItemView({ node, updateAttributes, editor }: NodeViewProps) {
             title={`Échéance : ${due}`}
           >
             <CalendarDays size={12} strokeWidth={2} aria-hidden />
-            {formatDue(due)}
+            {formatDue(due, dates)}
           </span>
         )}
         {editable && (

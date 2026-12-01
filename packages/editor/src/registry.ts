@@ -64,6 +64,7 @@ export class BlockRegistry {
     this.blocks = blocks;
     this.marks = marks;
     this.slashItems = [...blocks.values()].flatMap((b) => b.slash ?? []);
+    checkCommands(this.slashItems);
     this.toolbarItems = [
       ...[...marks.values()].flatMap((m) => (m.toolbar ? [m.toolbar] : [])),
       ...modules.flatMap((m) => m.toolbar ?? []),
@@ -92,5 +93,22 @@ export class BlockRegistry {
   /** Texte brut de la page, pour la recherche. */
   plainText(doc: BlockNode): string {
     return this.#markdown.documentText(doc);
+  }
+}
+
+const COMMAND = /^[a-z][a-z0-9-]*$/;
+
+/** Slash commands must be well-formed and unique: "/tabs" has to mean one thing. */
+function checkCommands(items: readonly SlashItem[]): void {
+  const seen = new Map<string, string>();
+  for (const item of items) {
+    if (!COMMAND.test(item.command)) {
+      throw new Error(`Slash item "${item.id}" has an invalid command "${item.command}".`);
+    }
+    const other = seen.get(item.command);
+    if (other !== undefined) {
+      throw new Error(`Slash command "/${item.command}" is used by "${other}" and "${item.id}".`);
+    }
+    seen.set(item.command, item.id);
   }
 }

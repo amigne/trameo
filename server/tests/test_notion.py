@@ -137,6 +137,11 @@ class FakeNotion:
         db_block = block("child_database", {"title": "Tâches"})
         db_block["id"] = self.database
         toggle = text_block("toggle", rt("Détails"), children=True)
+        tabs = block("tab", {}, children=True)
+        pane_a = text_block(
+            "paragraph", rt("Plan"), children=True, icon={"type": "emoji", "emoji": "🗺️"}
+        )
+        pane_b = text_block("paragraph", children=True)
         toggle_heading = text_block(
             "heading_2", rt("Section repliable"), children=True, is_toggleable=True
         )
@@ -185,6 +190,30 @@ class FakeNotion:
                         "href": None,
                     },
                     {
+                        "type": "mention",
+                        "mention": {
+                            "type": "date",
+                            "date": {
+                                "start": "2026-09-03T14:00:00.000+02:00",
+                                "end": None,
+                                "time_zone": None,
+                            },
+                        },
+                        "annotations": {"color": "default"},
+                        "plain_text": "3 septembre 2026 14:00",
+                        "href": None,
+                    },
+                    {
+                        "type": "mention",
+                        "mention": {
+                            "type": "date",
+                            "date": {"start": "2026-12-21", "end": "2027-01-04"},
+                        },
+                        "annotations": {"color": "default"},
+                        "plain_text": "21 décembre 2026 → 4 janvier 2027",
+                        "href": None,
+                    },
+                    {
                         "type": "equation",
                         "equation": {"expression": "e=mc^2"},
                         "annotations": {"color": "default"},
@@ -198,6 +227,7 @@ class FakeNotion:
                 text_block("to_do", rt("Fait"), checked=True),
                 text_block("to_do", rt("À faire"), checked=False),
                 toggle,
+                tabs,
                 toggle_heading,
                 callout,
                 block(
@@ -234,6 +264,9 @@ class FakeNotion:
             ],
             bullet["id"]: [text_block("paragraph", rt("Imbriqué"))],
             toggle["id"]: [text_block("paragraph", rt("Caché"))],
+            tabs["id"]: [pane_a, pane_b],
+            pane_a["id"]: [text_block("paragraph", rt("Contenu A"))],
+            pane_b["id"]: [text_block("paragraph", rt("Contenu B"))],
             toggle_heading["id"]: [text_block("paragraph", rt("Sous la section"))],
             callout["id"]: [text_block("paragraph", rt("Suite de l'encadré"))],
             table["id"]: [
@@ -430,6 +463,11 @@ async def test_lecture_d_un_espace_notion(tmp_path: Path) -> None:
     assert links[0]["attrs"]["label"] == "interne"
     mention = next(n for n in paragraph if n["type"] == "mention")
     assert mention["attrs"] == {"label": "Ada", "origin": "Notion"}
+    dates = [n["attrs"] for n in paragraph if n["type"] == "date"]
+    assert dates == [
+        {"start": "2026-09-03T12:00Z"},
+        {"start": "2026-12-21", "end": "2027-01-04"},
+    ]
     assert any(n["type"] == "mathInline" for n in paragraph)
 
     bullet = next(n for n in doc["content"] if n["type"] == "bulletList")
@@ -454,6 +492,9 @@ async def test_lecture_d_un_espace_notion(tmp_path: Path) -> None:
     for expected in ("Contenu synchronisé", "https://example.com"):
         assert expected in texts
     # Colonnes gardées, avec leur largeur ; la sous-page placée dans une colonne y reste.
+    tabs = _find(doc, "tabs")[0]
+    assert [t.get("attrs") for t in tabs["content"]] == [{"title": "Plan", "icon": "🗺️"}, None]
+    assert tabs["content"][1]["content"][0]["content"][0]["text"] == "Contenu B"
     columns = _find(doc, "columns")[0]
     assert [c.get("attrs") for c in columns["content"]] == [{"width": 1.2}, {"width": 0.8}]
     assert _find(columns["content"][0], "text")[0]["text"] == "Colonne A"
@@ -636,3 +677,18 @@ def test_jeu_d_icones_identique_au_client() -> None:
     ]
     names = set(re.findall(r'^\s+"?([a-z0-9-]+)"?: [A-Z]', block, re.M))
     assert names == TRAMEO_ICONS
+
+
+def test_dates_notion() -> None:
+    from trameo.transfer.notion import date_node, notion_date
+
+    assert notion_date("2026-09-03") == "2026-09-03"
+    assert notion_date("2026-09-03T14:00:00.000+02:00") == "2026-09-03T12:00Z"
+    assert notion_date("2026-09-03T14:00:00.000", "Europe/Paris") == "2026-09-03T12:00Z"
+    assert notion_date("2026-09-03T14:00:00.000", "Pas/Un_Fuseau") == "2026-09-03T14:00Z"
+    assert notion_date("2026-02-30") is None
+    assert notion_date(None) is None
+    # Fin d'un autre genre que le début : ramenée au même genre.
+    mixed = date_node({"start": "2026-09-03", "end": "2026-09-05T10:00:00.000+00:00"})
+    assert mixed == {"type": "date", "attrs": {"start": "2026-09-03", "end": "2026-09-05"}}
+    assert date_node({"start": None}) is None

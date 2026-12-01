@@ -1,0 +1,46 @@
+{
+  "description": "Onglets : titres, volet sans titre, volet vide",
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "tabs",
+        "content": [
+          {
+            "type": "tab",
+            "attrs": { "title": "Résumé *court*", "icon": "📝" },
+            "content": [
+              { "type": "paragraph", "content": [{ "type": "text", "text": "Premier volet." }] },
+              {
+                "type": "bulletList",
+                "content": [
+                  {
+                    "type": "listItem",
+                    "content": [
+                      { "type": "paragraph", "content": [{ "type": "text", "text": "point" }] }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "tab",
+            "attrs": { "title": "  " },
+            "content": [
+              { "type": "paragraph", "content": [{ "type": "text", "text": "Deuxième volet." }] }
+            ]
+          },
+          {
+            "type": "tab",
+            "attrs": { "title": "Vide" },
+            "content": [{ "type": "paragraph" }]
+          }
+        ]
+      },
+      { "type": "paragraph", "content": [{ "type": "text", "text": "Après." }] }
+    ]
+  },
+  "markdown": "<details open>\n<summary>Résumé \\*court\\*</summary>\n\nPremier volet.\n\n- point\n\n</details>\n\n<details>\n<summary>Onglet 2</summary>\n\nDeuxième volet.\n\n</details>\n\n<details>\n<summary>Vide</summary>\n\n</details>\n\nAprès.\n",
+  "text": "Résumé *court*\nPremier volet.\npoint\nOnglet 2\nDeuxième volet.\nVide\n\nAprès."
+}

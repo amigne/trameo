@@ -322,6 +322,7 @@ export const calloutBlock: BlockDefinition = {
   slash: [
     {
       id: "callout",
+      command: "callout",
       title: "Encadré",
       description: "Mettre une information en valeur",
       keywords: ["encadré", "callout", "note", "alerte", "info", "admonition"],

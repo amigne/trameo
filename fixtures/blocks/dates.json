@@ -1,0 +1,37 @@
+{
+  "description": "Dates dans le texte : jour, instant, plage, valeur illisible",
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "paragraph",
+        "content": [
+          { "type": "text", "text": "Rendu le " },
+          { "type": "date", "attrs": { "start": "2026-09-03" } },
+          { "type": "text", "text": ", réunion " },
+          { "type": "date", "attrs": { "start": "2026-09-03T12:30Z" } },
+          { "type": "text", "text": "." }
+        ]
+      },
+      {
+        "type": "paragraph",
+        "content": [
+          { "type": "text", "text": "Congés : " },
+          { "type": "date", "attrs": { "start": "2026-12-21", "end": "2027-01-04" } }
+        ]
+      },
+      {
+        "type": "paragraph",
+        "content": [
+          { "type": "date", "attrs": { "start": "2026-02-30" } },
+          { "type": "text", "text": " " },
+          { "type": "date", "attrs": { "start": "2026-09-03", "end": "demain" } },
+          { "type": "text", "text": " " },
+          { "type": "date" }
+        ]
+      }
+    ]
+  },
+  "markdown": "Rendu le 2026-09-03, réunion 2026-09-03 12:30 UTC.\n\nCongés : 2026-12-21 → 2027-01-04\n\nDate 2026-09-03 Date\n",
+  "text": "Rendu le 2026-09-03, réunion 2026-09-03 12:30 UTC.\nCongés : 2026-12-21 → 2027-01-04\nDate 2026-09-03 Date"
+}

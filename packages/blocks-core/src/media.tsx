@@ -890,6 +890,7 @@ function slash(
 ) {
   return {
     id,
+    command: id,
     title,
     description,
     keywords,

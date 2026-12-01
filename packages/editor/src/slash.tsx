@@ -22,19 +22,25 @@ function fold(text: string): string {
     .toLowerCase();
 }
 
-/** Filtre sans tenir compte des accents ; les titres qui commencent par la recherche d'abord. */
+/**
+ * Accent-insensitive filter. The English command wins (exact, then prefix), then the
+ * title (start, then a word, then anywhere), then the keywords.
+ */
 export function filterSlashItems(items: readonly SlashItem[], query: string): SlashItem[] {
   const q = fold(query.trim());
   if (!q) return [...items];
   const scored: Array<[number, number, SlashItem]> = [];
   items.forEach((item, index) => {
+    const command = item.command.toLowerCase();
     const title = fold(item.title);
-    // Le titre l'emporte sur les mots-clés : « colonnes » propose « 2 colonnes » avant
-    // « Tableau » (mot-clé « colonnes »).
-    if (title.startsWith(q)) scored.push([0, index, item]);
-    else if (title.split(/\s+/).some((word) => word.startsWith(q))) scored.push([1, index, item]);
-    else if (title.includes(q)) scored.push([2, index, item]);
-    else if ((item.keywords ?? []).some((k) => fold(k).includes(q))) scored.push([3, index, item]);
+    if (command === q) scored.push([0, index, item]);
+    else if (command.startsWith(q)) scored.push([1, index, item]);
+    // The title beats the keywords: "colonnes" offers "2 colonnes" before "Tableau"
+    // (keyword "colonnes").
+    else if (title.startsWith(q)) scored.push([2, index, item]);
+    else if (title.split(/\s+/).some((word) => word.startsWith(q))) scored.push([3, index, item]);
+    else if (title.includes(q)) scored.push([4, index, item]);
+    else if ((item.keywords ?? []).some((k) => fold(k).includes(q))) scored.push([5, index, item]);
   });
   return scored.sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(([, , item]) => item);
 }
@@ -113,6 +119,9 @@ const SlashMenu = forwardRef<MenuHandle, MenuProps>(function SlashMenu(
                 {item.description && (
                   <span className="trameo-slash-description">{item.description}</span>
                 )}
+              </span>
+              <span className="trameo-slash-command" aria-hidden>
+                /{item.command}
               </span>
             </div>
           </div>

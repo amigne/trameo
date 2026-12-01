@@ -916,10 +916,34 @@ export interface components {
             /** New Password */
             new_password: string;
         };
+        /**
+         * PreferencesIn
+         * @description Champs à changer ; les autres gardent leur valeur.
+         */
+        PreferencesIn: {
+            /** Date Format */
+            date_format?: ("medium" | "numeric" | "iso" | "long") | null;
+            /** Relative Dates */
+            relative_dates?: boolean | null;
+        };
+        /**
+         * PreferencesOut
+         * @description Préférences d'affichage : elles ne changent que le rendu pour ce compte.
+         */
+        PreferencesOut: {
+            /**
+             * Date Format
+             * @enum {string}
+             */
+            date_format: "medium" | "numeric" | "iso" | "long";
+            /** Relative Dates */
+            relative_dates: boolean;
+        };
         /** ProfileIn */
         ProfileIn: {
             /** Name */
-            name: string;
+            name?: string | null;
+            preferences?: components["schemas"]["PreferencesIn"] | null;
         };
         /** RoleIn */
         RoleIn: {
@@ -979,6 +1003,7 @@ export interface components {
             name: string;
             /** Is Admin */
             is_admin: boolean;
+            preferences: components["schemas"]["PreferencesOut"];
         };
         /** ValidationError */
         ValidationError: {

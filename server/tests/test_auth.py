@@ -157,6 +157,30 @@ async def test_changer_de_mot_de_passe_ferme_les_autres_sessions(
     assert renamed.json()["name"] == "Alice"
 
 
+async def test_preferences_d_affichage(client: httpx.AsyncClient, alice: Account) -> None:
+    session = (await client.get("/api/v1/auth/session", headers=alice.headers)).json()
+    assert session["user"]["preferences"] == {"date_format": "medium", "relative_dates": False}
+
+    changed = await client.patch(
+        "/api/v1/me", headers=alice.headers, json={"preferences": {"date_format": "iso"}}
+    )
+    assert changed.status_code == 200
+    assert changed.json()["preferences"] == {"date_format": "iso", "relative_dates": False}
+    # Un seul champ change ; le nom n'est pas touché.
+    changed = await client.patch(
+        "/api/v1/me", headers=alice.headers, json={"preferences": {"relative_dates": True}}
+    )
+    assert changed.json()["preferences"] == {"date_format": "iso", "relative_dates": True}
+    assert changed.json()["name"] == session["user"]["name"]
+    again = (await client.get("/api/v1/auth/session", headers=alice.headers)).json()
+    assert again["user"]["preferences"]["date_format"] == "iso"
+
+    wrong = await client.patch(
+        "/api/v1/me", headers=alice.headers, json={"preferences": {"date_format": "%d"}}
+    )
+    assert wrong.status_code == 422
+
+
 # --- Invitations ----------------------------------------------------------------
 
 

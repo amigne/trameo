@@ -22,6 +22,7 @@ from trameo.identity.credentials import (
     verify_password,
 )
 from trameo.identity.models import Invitation, Session, SetupCode, User
+from trameo.identity.preferences import DEFAULT_PREFERENCES, Preferences
 
 logger = logging.getLogger(__name__)
 
@@ -91,6 +92,7 @@ class UserInfo:
     email: str
     name: str
     is_admin: bool
+    preferences: Preferences = DEFAULT_PREFERENCES
 
 
 @dataclass(frozen=True, slots=True)
@@ -119,6 +121,7 @@ def _user(row: object) -> UserInfo:
         email=row.email,  # type: ignore[attr-defined]
         name=row.name,  # type: ignore[attr-defined]
         is_admin=row.is_admin,  # type: ignore[attr-defined]
+        preferences=Preferences.of(row.preferences),  # type: ignore[attr-defined]
     )
 
 
@@ -135,7 +138,7 @@ def _invitation(row: object) -> InvitationInfo:
     )
 
 
-_USER_COLUMNS = (User.id, User.email, User.name, User.is_admin)
+_USER_COLUMNS = (User.id, User.email, User.name, User.is_admin, User.preferences)
 
 
 class IdentityService:
@@ -210,6 +213,18 @@ class IdentityService:
                     update(User)
                     .where(User.id == user_id)
                     .values(name=value)
+                    .returning(*_USER_COLUMNS)
+                )
+            ).first()
+            return None if row is None else _user(row)
+
+    async def set_preferences(self, user_id: UUID, preferences: Preferences) -> UserInfo | None:
+        async with self._engine.begin() as conn:
+            row = (
+                await conn.execute(
+                    update(User)
+                    .where(User.id == user_id)
+                    .values(preferences=preferences.as_json())
                     .returning(*_USER_COLUMNS)
                 )
             ).first()
