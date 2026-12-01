@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import { type ComponentType, type ReactNode, useState } from "react";
 import { AccountDialog, AdminDialog } from "./AccountDialogs.tsx";
+import { BackupWarning } from "./Backups.tsx";
 import { ImportDialog } from "./ImportDialog.tsx";
 import { navigate, tagPath } from "./navigation.ts";
 import { createAndOpen, createFolderAndOpen, PageTree } from "./PageTree.tsx";
@@ -327,6 +328,7 @@ function AccountMenu() {
   const [dialog, setDialog] = useState<"account" | "admin" | null>(null);
   return (
     <>
+      {user.is_admin && <BackupWarning onOpen={() => setDialog("admin")} />}
       <Menu>
         <MenuTrigger asChild>
           <button

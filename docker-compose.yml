@@ -12,6 +12,19 @@ x-server-env: &server-env
   TRAMEO_MAX_UPLOAD_MB: ${TRAMEO_MAX_UPLOAD_MB:-100}
   TRAMEO_FILES_GRACE_DAYS: ${TRAMEO_FILES_GRACE_DAYS:-30}
   TRAMEO_MAX_IMPORT_MB: ${TRAMEO_MAX_IMPORT_MB:-500}
+  # Sauvegarde (ADR 0012, docs/sauvegarde.md)
+  TRAMEO_BACKUPS_DIR: /data/backups
+  TRAMEO_BACKUP_CRON: ${TRAMEO_BACKUP_CRON:-30 3 * * *}
+  TRAMEO_BACKUP_KEEP: ${TRAMEO_BACKUP_KEEP:-14}
+  TRAMEO_BACKUP_MAX_AGE_HOURS: ${TRAMEO_BACKUP_MAX_AGE_HOURS:-36}
+  TRAMEO_ALERT_WEBHOOK_URL: ${TRAMEO_ALERT_WEBHOOK_URL:-}
+  TRAMEO_ALERT_EMAIL: ${TRAMEO_ALERT_EMAIL:-}
+  TRAMEO_SMTP_HOST: ${TRAMEO_SMTP_HOST:-}
+  TRAMEO_SMTP_PORT: ${TRAMEO_SMTP_PORT:-587}
+  TRAMEO_SMTP_USER: ${TRAMEO_SMTP_USER:-}
+  TRAMEO_SMTP_PASSWORD: ${TRAMEO_SMTP_PASSWORD:-}
+  TRAMEO_SMTP_FROM: ${TRAMEO_SMTP_FROM:-}
+  TRAMEO_SMTP_SECURITY: ${TRAMEO_SMTP_SECURITY:-starttls}
   TRAMEO_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-trameo}:${POSTGRES_PASSWORD:?définir POSTGRES_PASSWORD dans .env}@postgres:5432/${POSTGRES_DB:-trameo}
 
 services:
@@ -43,6 +56,8 @@ services:
     environment: *server-env
     volumes:
       - files:/data/files
+      # Lecture seule : l'API affiche l'état des sauvegardes, le worker les fait.
+      - backups:/data/backups:ro
     depends_on:
       postgres:
         condition: service_healthy

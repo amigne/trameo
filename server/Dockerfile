@@ -32,6 +32,20 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --group modules --no-editable
 
 FROM debian:trixie-slim
+# Client PostgreSQL de la même version majeure que le serveur, pour la sauvegarde
+# (pg_dump, pg_restore ; ADR 0012), depuis le dépôt officiel de PostgreSQL.
+ARG PG_MAJOR=19
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl \
+    && install -d /usr/share/postgresql-common/pgdg \
+    && curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
+        https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+    && echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt trixie-pgdg main" \
+        > /etc/apt/sources.list.d/pgdg.list \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends postgresql-client-${PG_MAJOR} \
+    && apt-get purge -y curl && apt-get autoremove -y \
+    && rm -rf /var/lib/apt/lists/*
 RUN groupadd --system trameo && useradd --system --gid trameo --home /app trameo \
     && mkdir -p /data/files /data/mirror /data/backups && chown -R trameo:trameo /data
 COPY --from=build /opt/python /opt/python

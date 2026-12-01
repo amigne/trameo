@@ -32,6 +32,27 @@ class Settings(BaseSettings):
     # Taille maximale d'une archive d'import (ADR 0010).
     max_import_mb: int = Field(default=500, ge=1)
 
+    # Sauvegarde (ADR 0012) : dossier, heure (cron, UTC), nombre de sauvegardes prouvées
+    # gardées, âge au-delà duquel on alerte, et commandes du client PostgreSQL (réglables
+    # pour les tests).
+    backups_dir: Path = Path("/data/backups")
+    backup_cron: str = "30 3 * * *"
+    backup_keep: int = Field(default=14, ge=1)
+    backup_max_age_hours: int = Field(default=36, ge=1)
+    pg_dump: str = "pg_dump"
+    pg_restore: str = "pg_restore"
+
+    # Alertes : webhook (POST JSON) et/ou courriel.
+    alert_webhook_url: str | None = None
+    alert_email: str | None = None
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_user: str | None = None
+    smtp_password: str | None = None
+    smtp_from: str | None = None
+    # « starttls » (port 587), « tls » (port 465) ou « none » (relais local).
+    smtp_security: Literal["starttls", "tls", "none"] = "starttls"
+
     host: str = "0.0.0.0"  # noqa: S104 - écoute dans le conteneur, seul Caddy est exposé
     port: int = 8000
 

@@ -549,6 +549,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Backups */
+        get: operations["getBackups"];
+        put?: never;
+        /**
+         * Start Backup
+         * @description Demande une sauvegarde au worker ; l'état se suit avec `GET /admin/backups`.
+         */
+        post: operations["startBackup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -585,6 +606,67 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /** BackupCheckOut */
+        BackupCheckOut: {
+            /** Name */
+            name: string;
+            /** Ok */
+            ok: boolean;
+            /** Detail */
+            detail: string;
+        };
+        /** BackupConfigOut */
+        BackupConfigOut: {
+            /** Cron */
+            cron: string;
+            /** Keep */
+            keep: number;
+            /** Max Age Hours */
+            max_age_hours: number;
+            /** Alerts */
+            alerts: string[];
+        };
+        /** BackupOut */
+        BackupOut: {
+            /** Name */
+            name: string;
+            /** Kind */
+            kind: string;
+            /** Created At */
+            created_at: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "failed" | "running" | "unverified";
+            /** Size */
+            size: number;
+            /** Pages */
+            pages: number | null;
+            /** Files */
+            files: number;
+            /** Verified At */
+            verified_at: string | null;
+            /** Error */
+            error: string | null;
+            /** Checks */
+            checks: components["schemas"]["BackupCheckOut"][];
+        };
+        /** BackupStateOut */
+        BackupStateOut: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "failed" | "stale" | "never";
+            /** Message */
+            message: string;
+            /** Running */
+            running: boolean;
+            config: components["schemas"]["BackupConfigOut"];
+            /** Backups */
+            backups: components["schemas"]["BackupOut"][];
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -2067,6 +2149,53 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SourceOut"][];
                 };
+            };
+        };
+    };
+    getBackups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupStateOut"];
+                };
+            };
+        };
+    };
+    startBackup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description une sauvegarde est déjà en cours ou demandée */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -4,6 +4,7 @@ import { Button, Dialog, Field, FormError, Input, Select } from "@trameo/ui";
 import { Check, Copy, Trash2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { api } from "./api.ts";
+import { BackupsSection } from "./Backups.tsx";
 import { invitationUrl } from "./navigation.ts";
 import { errorMessage, useSession, useUser } from "./session.tsx";
 import { type Role, roleLabel, useWorkspace } from "./workspace.tsx";
@@ -212,9 +213,13 @@ export function AdminDialog({
         if (!value) setCreated(null);
       }}
       title="Administration"
-      description="Comptes de l'instance et invitations."
+      description="Sauvegardes, comptes de l'instance et invitations."
     >
       <div className="flex flex-col gap-5">
+        <Section title="Sauvegardes">
+          <BackupsSection open={open} />
+        </Section>
+
         <Section title="Inviter quelqu'un">
           <form
             className="flex flex-col gap-3"

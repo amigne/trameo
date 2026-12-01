@@ -32,6 +32,41 @@ async def files_gc(timestamp: int) -> None:
     logger.info("ménage des fichiers joints : %s", report)
 
 
+@app.periodic(cron=get_settings().backup_cron)
+@app.task(name="trameo.backup", queue="backup", queueing_lock="backup")
+async def scheduled_backup(timestamp: int) -> None:
+    """Sauvegarde planifiée, prouvée par une restauration (ADR 0012)."""
+    del timestamp
+    await run_backup("scheduled")
+
+
+@app.task(name="trameo.backup_now", queue="backup", queueing_lock="backup")
+async def backup_now() -> None:
+    """Sauvegarde lancée par un administrateur."""
+    await run_backup("manual")
+
+
+@app.periodic(cron="47 * * * *")
+@app.task(name="trameo.backup_check", queue="maintenance")
+async def backup_check(timestamp: int) -> None:
+    """Alerte si aucune sauvegarde prouvée n'est assez récente (worker arrêté, échecs…)."""
+    del timestamp
+    from trameo.backup import BackupService, settings_from_env
+
+    await BackupService(settings_from_env()).check()
+
+
+async def run_backup(kind: str) -> None:
+    from trameo.backup import BackupBusy, BackupService, settings_from_env
+
+    try:
+        info = await BackupService(settings_from_env()).run(kind)
+    except BackupBusy:
+        logger.warning("sauvegarde ignorée : une autre est en cours")
+        return
+    logger.info("sauvegarde %s : %s", info.name, info.status)
+
+
 async def collect_file_garbage() -> object:
     from trameo.db.engine import lifespan_engine
     from trameo.documents import DocumentService

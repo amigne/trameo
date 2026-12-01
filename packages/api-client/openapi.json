@@ -1504,6 +1504,48 @@
           }
         }
       }
+    },
+    "/api/v1/admin/backups": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Get Backups",
+        "operationId": "getBackups",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupStateOut"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Start Backup",
+        "description": "Demande une sauvegarde au worker ; l'état se suit avec `GET /admin/backups`.",
+        "operationId": "startBackup",
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "409": {
+            "description": "une sauvegarde est déjà en cours ou demandée"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1580,6 +1622,189 @@
           "created_at"
         ],
         "title": "AttachmentOut"
+      },
+      "BackupCheckOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "ok",
+          "detail"
+        ],
+        "title": "BackupCheckOut"
+      },
+      "BackupConfigOut": {
+        "properties": {
+          "cron": {
+            "type": "string",
+            "title": "Cron"
+          },
+          "keep": {
+            "type": "integer",
+            "title": "Keep"
+          },
+          "max_age_hours": {
+            "type": "integer",
+            "title": "Max Age Hours"
+          },
+          "alerts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Alerts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cron",
+          "keep",
+          "max_age_hours",
+          "alerts"
+        ],
+        "title": "BackupConfigOut"
+      },
+      "BackupOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "failed",
+              "running",
+              "unverified"
+            ],
+            "title": "Status"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size"
+          },
+          "pages": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pages"
+          },
+          "files": {
+            "type": "integer",
+            "title": "Files"
+          },
+          "verified_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verified At"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/BackupCheckOut"
+            },
+            "type": "array",
+            "title": "Checks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "kind",
+          "created_at",
+          "status",
+          "size",
+          "pages",
+          "files",
+          "verified_at",
+          "error",
+          "checks"
+        ],
+        "title": "BackupOut"
+      },
+      "BackupStateOut": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "failed",
+              "stale",
+              "never"
+            ],
+            "title": "Status"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "running": {
+            "type": "boolean",
+            "title": "Running"
+          },
+          "config": {
+            "$ref": "#/components/schemas/BackupConfigOut"
+          },
+          "backups": {
+            "items": {
+              "$ref": "#/components/schemas/BackupOut"
+            },
+            "type": "array",
+            "title": "Backups"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "message",
+          "running",
+          "config",
+          "backups"
+        ],
+        "title": "BackupStateOut"
       },
       "HTTPValidationError": {
         "properties": {

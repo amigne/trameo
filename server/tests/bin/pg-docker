@@ -1,0 +1,9 @@
+#!/bin/sh
+# Lance un outil du client PostgreSQL 19 (pg_dump, pg_restore) depuis l'image officielle,
+# pour les tests sur une machine sans client PostgreSQL installé. Les chemins sous /tmp
+# (dossiers temporaires de pytest) sont visibles tels quels dans le conteneur.
+tool="$1"
+shift
+exec docker run --rm -i --network host -u "$(id -u):$(id -g)" \
+  -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD -e HOME=/tmp \
+  -v /tmp:/tmp postgres:19 "$tool" "$@"
