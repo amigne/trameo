@@ -267,6 +267,7 @@ class Importer:
                     title=item.title[:500],
                     parent_id=item.parent_id or folder.id,
                     icon=item.icon,
+                    cover=item.cover,
                     created_ms=item.created_ms,
                     tags=tuple(item.tags),
                     properties=tuple(item.properties),

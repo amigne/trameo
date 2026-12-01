@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { type Editor, IconGlyph, PageEditor } from "@trameo/editor";
+import { type Editor, PageEditor } from "@trameo/editor";
 import {
   Button,
   cn,
@@ -19,6 +19,7 @@ import {
   type PageWidth,
   purgePage,
   restorePage,
+  setIcon,
   setPageWidth,
   titleText,
   trashPage,
@@ -40,6 +41,8 @@ import { FolderView, UnsupportedView } from "./FolderView.tsx";
 import { useFileHost } from "./files.ts";
 import { CenteredMessage, Header } from "./Header.tsx";
 import { navigate } from "./navigation.ts";
+import { AddCoverButton, CoverBanner } from "./PageCover.tsx";
+import { IconHeader } from "./PageIcon.tsx";
 import { createAndOpen, createFolderAndOpen } from "./PageTree.tsx";
 import { useAnchorScroll, usePageHost } from "./pagelinks.ts";
 import { usePeopleHost } from "./people.ts";
@@ -248,18 +251,35 @@ function PageContent({
         />
       )}
       <main className="flex-1 overflow-y-auto print:overflow-visible">
+        {record.cover && (
+          <CoverBanner
+            doc={root}
+            pageId={pageId}
+            cover={record.cover}
+            files={files}
+            editable={canWrite && !inTrash}
+          />
+        )}
         <div
           data-page-width={record.width}
           className={cn(
-            "mx-auto px-6 pt-16 pb-32 sm:px-12 print:max-w-none print:p-0",
+            "mx-auto px-6 pb-32 sm:px-12 print:max-w-none print:p-0",
+            record.cover ? (record.icon ? "pt-0" : "pt-8") : "pt-16",
             widthClass[record.width],
           )}
         >
-          {record.icon && (
-            <div aria-hidden className="mb-3 text-[48px] leading-none">
-              <IconGlyph icon={record.icon} size={48} strokeWidth={1.5} />
-            </div>
-          )}
+          <IconHeader
+            icon={record.icon}
+            editable={canWrite && !inTrash}
+            onChange={(icon) => setIcon(root, pageId, icon)}
+            label={label}
+            overlap={record.cover !== null}
+            actions={
+              !record.cover && canWrite && !inTrash ? (
+                <AddCoverButton doc={root} pageId={pageId} files={files} />
+              ) : undefined
+            }
+          />
           <h1 className="trameo-print-title hidden print:block">{label}</h1>
           {text && (
             <TitleInput

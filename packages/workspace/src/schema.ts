@@ -11,6 +11,7 @@
  *     order      string          clé d'ordre fractionnaire parmi les sœurs
  *     title      Y.Text          titre (fusion caractère par caractère)
  *     icon       string | null   émoji, ou « icon:<nom>[:<couleur>] » (ADR 0011)
+ *     cover      object          cover image (#15, `covers.ts`)
  *     width      string          largeur d'affichage : `wide` ou `full` ;
  *                                absente (ou inconnue) = `narrow`, la largeur par défaut
  *     trashedAt  number | null   date de mise à la corbeille (ms)
@@ -38,6 +39,7 @@
  * s'affiche comme non pris en charge, et seuls ses champs communs sont modifiés.
  */
 import type * as Y from "yjs";
+import type { PageCover } from "./covers.ts";
 
 export const SCHEMA_VERSION = 2;
 export const PAGES = "pages";
@@ -101,6 +103,8 @@ export interface PageRecord {
   readonly order: string;
   readonly title: string;
   readonly icon: string | null;
+  /** Cover image (#15), or null. */
+  readonly cover: PageCover | null;
   readonly width: PageWidth;
   readonly trashedAt: number | null;
   readonly createdAt: number;

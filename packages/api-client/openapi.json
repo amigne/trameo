@@ -2503,6 +2503,19 @@
               }
             ],
             "title": "Relative Dates"
+          },
+          "emoji_skin_tone": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 5.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Emoji Skin Tone"
           }
         },
         "type": "object",
@@ -2524,12 +2537,17 @@
           "relative_dates": {
             "type": "boolean",
             "title": "Relative Dates"
+          },
+          "emoji_skin_tone": {
+            "type": "integer",
+            "title": "Emoji Skin Tone"
           }
         },
         "type": "object",
         "required": [
           "date_format",
-          "relative_dates"
+          "relative_dates",
+          "emoji_skin_tone"
         ],
         "title": "PreferencesOut",
         "description": "Préférences d'affichage : elles ne changent que le rendu pour ce compte."

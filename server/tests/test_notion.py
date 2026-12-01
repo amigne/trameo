@@ -15,6 +15,7 @@ from tests.conftest import Account
 from tests.test_import import PNG, _wait
 from trameo.blocks import fragment_to_json
 from trameo.documents import read_tags, read_tree
+from trameo.documents.covers import Cover
 from trameo.transfer.notion import (
     NOTION_VERSION,
     TRAMEO_ICONS,
@@ -349,8 +350,26 @@ class FakeNotion:
             },
             self.rows[0],
         ]
+        # Covers (#15): a Notion-hosted file, a Notion gallery image, an external image.
+        self.pages[0]["cover"] = {
+            "type": "file",
+            "file": {"url": "https://fichiers.example/couverture.png?sig=1"},
+        }
+        self.pages[2]["cover"] = {
+            "type": "external",
+            "external": {"url": "https://www.notion.so/images/page-cover/gradients_2.png"},
+        }
+        self.pages[1]["cover"] = {
+            "type": "external",
+            "external": {"url": "https://images.example/montagne.jpg"},
+        }
 
     def handler(self, request: httpx.Request) -> httpx.Response:
+        if request.url.host == "www.notion.so":
+            # Gallery covers: public images, never sent the token.
+            assert "authorization" not in request.headers
+            self.file_requests.append(request)
+            return httpx.Response(200, content=PNG, headers={"content-type": "image/png"})
         if request.url.host == "fichiers.example":
             self.file_requests.append(request)
             return httpx.Response(200, content=PNG, headers={"content-type": "image/png"})
@@ -503,9 +522,10 @@ async def test_lecture_d_un_espace_notion(tmp_path: Path) -> None:
     assert len(_find(doc, "tableOfContents")) == 1
 
     # Fichiers : le fichier hébergé par Notion est téléchargé, sans le jeton.
-    assert len(plan.files) == 1
-    file = plan.files[0]
-    assert file.name == "photo.png"
+    # The image block, plus two covers (#15).
+    assert sorted(f.name for f in plan.files) == ["couverture.png", "gradients_2.png", "photo.png"]
+    file = next(f for f in plan.files if f.name == "photo.png")
+
     assert file.media_type == "image/png"
     assert file.read() == PNG
     assert all("authorization" not in r.headers for r in fake.file_requests)
@@ -615,7 +635,7 @@ async def test_import_notion_par_l_api(
     job = await _wait(client, alice, response.json()["id"])
     assert job["status"] == "done", job
     assert job["report"]["pages"] == 6
-    assert job["report"]["files"] == 1
+    assert job["report"]["files"] == 3  # image and two covers
     assert TOKEN not in json.dumps(job)
 
     root = (await services.store.load(alice.root_doc_id)).doc
@@ -642,6 +662,23 @@ async def test_import_notion_par_l_api(
         json={"token": TOKEN},
     )
     assert denied.status_code == 403
+
+
+async def test_couvertures_notion(tmp_path: Path) -> None:
+    fake = FakeNotion()
+    plan, _ = await _read(tmp_path, fake)
+    items = {i.title: i for i in plan.items}
+    files = {f.id: f for f in plan.files}
+    home = items["Accueil"].cover
+    assert home is not None
+    assert home.file_id in files
+    assert files[home.file_id].name == "couverture.png"
+    gallery = items["Autre"].cover
+    assert gallery is not None
+    assert gallery.file_id in files
+    assert files[gallery.file_id].name == "gradients_2.png"
+    assert items["Sous-page"].cover == Cover(None, None, "https://images.example/montagne.jpg")
+    assert items["Écrire"].cover is None
 
 
 def test_icones_natives_notion() -> None:

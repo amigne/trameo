@@ -925,6 +925,8 @@ export interface components {
             date_format?: ("medium" | "numeric" | "iso" | "long") | null;
             /** Relative Dates */
             relative_dates?: boolean | null;
+            /** Emoji Skin Tone */
+            emoji_skin_tone?: number | null;
         };
         /**
          * PreferencesOut
@@ -938,6 +940,8 @@ export interface components {
             date_format: "medium" | "numeric" | "iso" | "long";
             /** Relative Dates */
             relative_dates: boolean;
+            /** Emoji Skin Tone */
+            emoji_skin_tone: number;
         };
         /** ProfileIn */
         ProfileIn: {

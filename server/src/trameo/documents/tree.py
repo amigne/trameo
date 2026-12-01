@@ -10,6 +10,7 @@ lire l'arbre (projection) et créer l'état initial d'un espace.
       order      str           clé d'ordre fractionnaire parmi les sœurs
       title      Text          titre (fusion caractère par caractère)
       icon       str | None    émoji, ou « icon:<nom>[:<couleur>] » (ADR 0011)
+      cover      dict          cover image (#15, `covers.py`)
       width      str           largeur d'affichage : `wide` ou `full` ; absente = `narrow`
       trashedAt  float | None  date de mise à la corbeille, en ms depuis l'époque Unix
       createdAt  float         date de création, en ms
@@ -35,6 +36,7 @@ from uuid import UUID
 from pycrdt import Doc, Map, Text, XmlFragment
 
 from trameo.blocks import write_fragment
+from trameo.documents.covers import COVER, Cover
 from trameo.documents.properties import PlannedValue, PropertyWriter
 
 SCHEMA_VERSION = 2
@@ -355,6 +357,7 @@ class NewItem:
     created_ms: float | None = None
     tags: tuple[str, ...] = ()
     properties: tuple[PlannedValue, ...] = ()
+    cover: Cover | None = None
 
 
 def add_items(doc: Doc[Any], items: list[NewItem], under: UUID | None) -> bytes:
@@ -401,5 +404,7 @@ def add_items(doc: Doc[Any], items: list[NewItem], under: UUID | None) -> bytes:
                     )
                 entry[f"{TAG_PREFIX}{tag_id}"] = True
             entry.update(properties.values(list(item.properties)))
+            if item.cover is not None:
+                entry[COVER] = item.cover.as_json()
             pages[str(item.id)] = Map(entry)
     return doc.get_update(before)

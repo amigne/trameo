@@ -1,4 +1,13 @@
 export {
+  COVER,
+  DEFAULT_COVER_POSITION,
+  isCoverUrl,
+  type PageCover,
+  readCover,
+  setCover,
+  setCoverPosition,
+} from "./covers.ts";
+export {
   type CreatePageOptions,
   createFolder,
   createPage,

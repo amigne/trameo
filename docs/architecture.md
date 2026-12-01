@@ -66,11 +66,11 @@ Trois processus tournent à partir de la même image Docker :
 
 ### 3.1 Documents Yjs
 
-| Document Yjs                | Contenu                                                                                                                  | Granularité  |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------ |
-| Document racine d'un espace | Arborescence des pages et dossiers (ordre fractionnaire), titres, icônes, tags, propriétés de page (ADR 0014), corbeille | 1 par espace |
-| Document de page            | Blocs de la page (ProseMirror via `y-prosemirror`)                                                                       | 1 par page   |
-| Document de base (phase 2)  | Schéma, lignes et vues d'une base de données                                                                             | 1 par base   |
+| Document Yjs                | Contenu                                                                                                                                            | Granularité  |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| Document racine d'un espace | Arborescence des pages et dossiers (ordre fractionnaire), titres, icônes et couvertures (ADR 0015), tags, propriétés de page (ADR 0014), corbeille | 1 par espace |
+| Document de page            | Blocs de la page (ProseMirror via `y-prosemirror`)                                                                                                 | 1 par page   |
+| Document de base (phase 2)  | Schéma, lignes et vues d'une base de données                                                                                                       | 1 par base   |
 
 Une page ne se charge que si on l'ouvre. On ne télécharge donc jamais l'espace entier, et le document racine reste petit.
 
@@ -85,6 +85,7 @@ pages: Y.Map<itemId, Y.Map>
   order      string          clé d'ordre fractionnaire parmi les sœurs
   title      Y.Text          titre, fusionné caractère par caractère
   icon       string | null   émoji, ou icône native « icon:<nom>[:<couleur>] » (ADR 0011)
+  cover      object          couverture { fileId, name, position } | { url, position } (ADR 0015)
   trashedAt  number | null   date de mise à la corbeille (ms)
   createdAt  number          date de création (ms)
   tag:<id>   true            la page porte ce tag (une clé par tag)

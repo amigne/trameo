@@ -15,6 +15,7 @@ import {
   movePage,
   type PageRecord,
   replaceText,
+  setIcon,
   type TagSnapshot,
   type TreeSnapshot,
   titleText,
@@ -27,6 +28,7 @@ import {
   MoreHorizontal,
   Pencil,
   Plus,
+  SmilePlus,
   Tag,
   Trash2,
 } from "lucide-react";
@@ -41,6 +43,7 @@ import {
   useState,
 } from "react";
 import type * as Y from "yjs";
+import { IconPicker } from "./IconPicker.tsx";
 import { ItemIcon } from "./ItemList.tsx";
 import { navigateToPage } from "./navigation.ts";
 import { TagPicker } from "./tags.tsx";
@@ -249,6 +252,7 @@ export function PageTree({
                 <TagPicker doc={doc} pageId={page.id} pageTags={page.tags} tags={tags} />
               ) : null
             }
+            onIcon={(icon) => setIcon(doc, page.id, icon)}
             onRename={() => setRenamingId(page.id)}
             onRenamed={(title) => {
               const text = titleText(doc, page.id);
@@ -326,6 +330,7 @@ function TreeRow({
   onAddChild,
   onAddFolder,
   tagPicker,
+  onIcon,
   onRename,
   onRenamed,
   onTrash,
@@ -349,6 +354,7 @@ function TreeRow({
   onAddFolder: () => void;
   /** Sélecteur de tags (pages seulement), ouvert depuis le menu. */
   tagPicker: ReactNode;
+  onIcon: (icon: string | null) => void;
   onRename: () => void;
   onRenamed: (title: string | null) => void;
   onTrash: () => void;
@@ -358,13 +364,14 @@ function TreeRow({
   onDragEnd: () => void;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const [tagsOpen, setTagsOpen] = useState(false);
-  // « Tags… » : le sélecteur s'ouvre une fois le menu fermé, sans que le menu reprenne le focus.
-  const tagsNext = useRef(false);
+  // Tags or icon picker, opened from the menu once it has closed (so that the menu
+  // does not take the focus back).
+  const [panel, setPanel] = useState<"tags" | "icon" | null>(null);
+  const nextPanel = useRef<"tags" | "icon" | null>(null);
   const folder = page.kind === "folder";
   const label = pageLabel(page.title);
   return (
-    <Popover open={tagsOpen} onOpenChange={setTagsOpen}>
+    <Popover open={panel !== null} onOpenChange={(open) => !open && setPanel(null)}>
       <PopoverAnchor asChild>
         {/* biome-ignore lint/a11y/noStaticElementInteractions: la ligne relaie au treeitem parent, focusable et piloté au clavier */}
         {/* biome-ignore lint/a11y/useKeyWithClickEvents: le clavier est géré au niveau de l'arbre (rôle tree) */}
@@ -435,10 +442,10 @@ function TreeRow({
                 <MenuContent
                   onClick={(event) => event.stopPropagation()}
                   onCloseAutoFocus={(event) => {
-                    if (!tagsNext.current) return;
-                    tagsNext.current = false;
+                    if (!nextPanel.current) return;
+                    setPanel(nextPanel.current);
+                    nextPanel.current = null;
                     event.preventDefault();
-                    setTagsOpen(true);
                   }}
                 >
                   <MenuItem icon={FilePlus} onSelect={onAddChild}>
@@ -450,11 +457,19 @@ function TreeRow({
                   <MenuItem icon={Pencil} onSelect={onRename}>
                     Renommer
                   </MenuItem>
+                  <MenuItem
+                    icon={SmilePlus}
+                    onSelect={() => {
+                      nextPanel.current = "icon";
+                    }}
+                  >
+                    {page.icon ? "Changer l'icône…" : "Ajouter une icône…"}
+                  </MenuItem>
                   {tagPicker && (
                     <MenuItem
                       icon={Tag}
                       onSelect={() => {
-                        tagsNext.current = true;
+                        nextPanel.current = "tags";
                       }}
                     >
                       Tags…
@@ -485,7 +500,7 @@ function TreeRow({
           )}
         </div>
       </PopoverAnchor>
-      {tagPicker && (
+      {panel === "tags" && tagPicker && (
         <PopoverContent
           side="right"
           onClick={(event) => event.stopPropagation()}
@@ -493,6 +508,23 @@ function TreeRow({
           aria-label={`Tags de ${label}`}
         >
           {tagPicker}
+        </PopoverContent>
+      )}
+      {panel === "icon" && (
+        <PopoverContent
+          side="right"
+          className="w-auto p-2"
+          onClick={(event) => event.stopPropagation()}
+          onKeyDown={(event) => event.stopPropagation()}
+          aria-label={`Icône de ${label}`}
+        >
+          <IconPicker
+            value={page.icon}
+            onChange={(icon) => {
+              onIcon(icon);
+              setPanel(null);
+            }}
+          />
         </PopoverContent>
       )}
     </Popover>

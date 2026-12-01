@@ -26,6 +26,7 @@ from trameo.documents import (
     read_tags,
     read_tree,
 )
+from trameo.documents.covers import cover_file_ids, cover_ref_key
 from trameo.files import AttachmentInfo, FileService, LocalStorage, ReferenceProjector
 from trameo.identity import IdentityService, SessionUser, UserInfo
 from trameo.sync import Decision, DocStore, SyncHub
@@ -138,6 +139,8 @@ class Services:
     blocks: BlockRegistry
     files: FileService
     references: ReferenceProjector
+    # Cover files of the root documents (#15).
+    covers: ReferenceProjector
     settings: Settings
     imports: ImportJobs
     # Exécution des imports (ADR 0010), créée une fois les services réunis.
@@ -170,11 +173,21 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
         return None if page is None else page.workspace_id
 
     references = ReferenceProjector(files, page_file_ids, workspace_of)
+    # Cover files (#15) are read from the root document, one reference key per workspace.
+    cover_keys: dict[UUID, UUID] = {}
+
+    async def cover_workspace(key: UUID) -> UUID | None:
+        return cover_keys.get(key)
+
+    covers = ReferenceProjector(files, cover_file_ids, cover_workspace)
 
     def on_change(doc_id: str, doc: Doc[Any]) -> None:
         workspace_id = parse_root_doc_id(doc_id)
         if workspace_id is not None:
             projector.notify(workspace_id, doc)
+            key = cover_ref_key(workspace_id)
+            cover_keys[key] = workspace_id
+            covers.notify(key, doc)
             return
         try:
             page_id = UUID(doc_id)
@@ -203,6 +216,7 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
         blocks=BlockRegistry(installed_modules()),
         files=files,
         references=references,
+        covers=covers,
         settings=settings,
         imports=ImportJobs(engine),
     )

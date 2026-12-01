@@ -70,11 +70,15 @@ async def run_backup(kind: str) -> None:
 async def collect_file_garbage() -> object:
     from trameo.db.engine import lifespan_engine
     from trameo.documents import DocumentService
+    from trameo.documents.covers import cover_ref_key
     from trameo.files import FileService, LocalStorage
+    from trameo.workspaces import WorkspaceService
 
     settings = get_settings()
     async with lifespan_engine(str(settings.database_url)) as engine:
         live = await DocumentService(engine).all_page_ids()
+        # Covers (#15) are referenced under one key per workspace.
+        live += [cover_ref_key(w.id) for w in await WorkspaceService(engine).list_all()]
         files = FileService(engine, LocalStorage(settings.files_dir), settings.max_upload_bytes)
         return await files.collect_garbage(live, grace=timedelta(days=settings.files_grace_days))
 

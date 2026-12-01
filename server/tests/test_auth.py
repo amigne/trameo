@@ -159,18 +159,38 @@ async def test_changer_de_mot_de_passe_ferme_les_autres_sessions(
 
 async def test_preferences_d_affichage(client: httpx.AsyncClient, alice: Account) -> None:
     session = (await client.get("/api/v1/auth/session", headers=alice.headers)).json()
-    assert session["user"]["preferences"] == {"date_format": "medium", "relative_dates": False}
+    assert session["user"]["preferences"] == {
+        "date_format": "medium",
+        "relative_dates": False,
+        "emoji_skin_tone": 0,
+    }
 
     changed = await client.patch(
         "/api/v1/me", headers=alice.headers, json={"preferences": {"date_format": "iso"}}
     )
     assert changed.status_code == 200
-    assert changed.json()["preferences"] == {"date_format": "iso", "relative_dates": False}
+    assert changed.json()["preferences"] == {
+        "date_format": "iso",
+        "relative_dates": False,
+        "emoji_skin_tone": 0,
+    }
     # Un seul champ change ; le nom n'est pas touché.
     changed = await client.patch(
         "/api/v1/me", headers=alice.headers, json={"preferences": {"relative_dates": True}}
     )
-    assert changed.json()["preferences"] == {"date_format": "iso", "relative_dates": True}
+    assert changed.json()["preferences"] == {
+        "date_format": "iso",
+        "relative_dates": True,
+        "emoji_skin_tone": 0,
+    }
+    toned = await client.patch(
+        "/api/v1/me", headers=alice.headers, json={"preferences": {"emoji_skin_tone": 3}}
+    )
+    assert toned.json()["preferences"]["emoji_skin_tone"] == 3
+    out_of_range = await client.patch(
+        "/api/v1/me", headers=alice.headers, json={"preferences": {"emoji_skin_tone": 6}}
+    )
+    assert out_of_range.status_code == 422
     assert changed.json()["name"] == session["user"]["name"]
     again = (await client.get("/api/v1/auth/session", headers=alice.headers)).json()
     assert again["user"]["preferences"]["date_format"] == "iso"

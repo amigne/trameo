@@ -2,6 +2,7 @@
  * Lecture de l'arborescence : un instantané immuable, recalculé à chaque changement.
  */
 import * as Y from "yjs";
+import { COVER, type PageCover, readCover } from "./covers.ts";
 import { rawValues } from "./properties.ts";
 import {
   type ItemKind,
@@ -23,6 +24,7 @@ interface RawPage {
   order: string;
   title: string;
   icon: string | null;
+  cover: PageCover | null;
   width: PageWidth;
   trashedAt: number | null;
   createdAt: number;
@@ -55,6 +57,7 @@ function readRaw(doc: Y.Doc): RawPage[] {
       order: typeof order === "string" ? order : "",
       title: title instanceof Y.Text ? title.toString() : "",
       icon: typeof icon === "string" ? icon : null,
+      cover: readCover(entry.get(COVER)),
       width: isPageWidth(width) ? width : "narrow",
       trashedAt: typeof trashedAt === "number" ? trashedAt : null,
       createdAt: typeof createdAt === "number" ? createdAt : 0,

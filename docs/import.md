@@ -50,6 +50,7 @@ Le dossier `.obsidian/` (réglages, modules) et la corbeille `.trash/` sont igno
 | `$x^2$`, `$$…$$`                                  | formules                                                                                               |
 | `[^1]`                                            | notes de bas de page                                                                                   |
 | En-tête YAML (`aliases`, `status`…)               | propriétés de la page (nombre, date, case à cocher, lien, liste…) ; valeurs imbriquées en bloc importé |
+| `banner` / `cover` (Banners, Pixel Banner)        | couverture de la page (image du coffre ou adresse `https`), avec sa position (`banner_y`, `banner-y`)  |
 | Fichiers `.canvas`                                | page avec le canevas gardé en JSON                                                                     |
 
 Un retour à la ligne simple reste un retour à la ligne, comme dans Obsidian.
@@ -185,6 +186,7 @@ Le jeton est vérifié tout de suite ; l'import se poursuit ensuite sur le serve
 | Dans Notion                                                 | Dans Trameo                                                                                                           |
 | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | Pages, sous-pages, icônes, date de création                 | pages et sous-pages, à leur place dans le contenu ; émojis et icônes natives (couleur comprise)                       |
+| Couverture                                                  | couverture de la page : image hébergée par Notion ou de sa galerie téléchargée, autre image gardée par son adresse    |
 | Titres, listes, tâches, citations, séparateurs              | blocs équivalents                                                                                                     |
 | Gras, italique, souligné, barré, code, couleurs             | marques équivalentes, couleurs du texte et surlignage ; le code ne garde que sa marque                                |
 | Liens et mentions de pages                                  | liens de page                                                                                                         |

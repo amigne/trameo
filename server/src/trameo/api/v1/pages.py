@@ -27,6 +27,7 @@ from trameo.api.security import CurrentUser, ServicesDep
 from trameo.api.v1.workspaces import require
 from trameo.blocks import Node, escape_markdown, export_path, file_names, fragment_to_json
 from trameo.documents import CONTENT, read_tags, read_tree
+from trameo.documents.covers import DEFAULT_COVER_POSITION, page_cover
 from trameo.documents.models import Page
 from trameo.documents.properties import page_values, readable_value
 from trameo.workspaces import root_doc_id
@@ -94,6 +95,16 @@ def front_matter(doc: Doc[Any], page_id: UUID) -> str:
         found = [names[t] for t in tags.resolve(node.tag_ids) if t in names]
         if found:
             data["tags"] = found
+    cover = page_cover(doc, page_id)
+    if cover is not None:
+        # The file path of the archive, or the external address.
+        data["cover"] = (
+            export_path(cover.file_id, cover.name or "couverture")
+            if cover.file_id is not None
+            else cover.url
+        )
+        if cover.position != DEFAULT_COVER_POSITION:
+            data["cover_position"] = cover.position
     for prop, value in page_values(doc, page_id):
         readable = readable_value(prop, value)
         if readable not in (None, "", []) and prop.name not in data:
@@ -145,6 +156,10 @@ async def export_archive(page_id: UUID, services: ServicesDep, user: CurrentUser
     pas encore envoyés par leur appareil d'origine sont absents."""
     page, content, markdown = await _page_markdown(services, user, page_id)
     names = file_names(content)
+    root = await services.store.load(root_doc_id(page.workspace_id))
+    cover = page_cover(root.doc, page.id)
+    if cover is not None and cover.file_id is not None:
+        names.setdefault(cover.file_id, set()).add(cover.name or "couverture")
     found = await services.files.get_many(names.keys())
     entries: dict[str, Path] = {}
     for file_id, aliases in names.items():

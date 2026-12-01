@@ -20,7 +20,7 @@ import unicodedata
 import uuid
 from collections import defaultdict
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 from typing import Any
 from urllib.parse import unquote
@@ -28,6 +28,7 @@ from uuid import UUID
 
 import yaml
 
+from trameo.documents.covers import DEFAULT_COVER_POSITION, Cover, is_cover_url
 from trameo.documents.properties import PlannedValue, date_value
 from trameo.transfer import affine
 from trameo.transfer.archive import Archive, Entry
@@ -93,6 +94,27 @@ def _timestamp(value: Any) -> float | None:
             return None
         return _timestamp(parsed)
     return None
+
+
+def _cover_target(value: str) -> str:
+    """`![[image.png]]`, `[[image.png|alias]]`, `![](image.png)` or a plain path/URL."""
+    text = value.strip()
+    wiki = re.fullmatch(r"!?\[\[([^\]|#]+)(?:[|#][^\]]*)?\]\]", text)
+    if wiki:
+        return wiki.group(1).strip()
+    markdown = re.fullmatch(r"!?\[[^\]]*\]\(\s*<?([^)>\s]+)>?(?:\s+\"[^\"]*\")?\s*\)", text)
+    if markdown:
+        return markdown.group(1).strip()
+    return text
+
+
+def _cover_position(front: dict[Any, Any], keys: dict[str, Any]) -> tuple[float, set[str]]:
+    """Vertical position: `banner_y` (Banners, 0 to 1) or `banner-y` (Pixel Banner, %)."""
+    for name, scale in (("cover_position", 1), ("banner_y", 100), ("banner-y", 1)):
+        value = front.get(keys[name]) if name in keys else None
+        if isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value):
+            return min(100.0, max(0.0, float(value) * scale)), {name}
+    return DEFAULT_COVER_POSITION, set()
 
 
 def _tags(value: Any) -> list[str]:
@@ -334,10 +356,12 @@ class _FileTree:
                 if created is not None:
                     note.item.created_ms = created
                     break
+            used = self._front_cover(front, note)
             rest = {
                 k: v
                 for k, v in front.items()
-                if str(k).lower() not in FRONT_USED | FRONT_NOISE and v not in (None, "", [], {})
+                if str(k).lower() not in FRONT_USED | FRONT_NOISE | used
+                and v not in (None, "", [], {})
             }
             for key in list(rest):
                 planned = front_matter_property(str(key), rest[key])
@@ -364,6 +388,32 @@ class _FileTree:
         if prelude:
             outcome.doc["content"] = [*prelude, *outcome.doc["content"]]
         note.item.content = outcome.doc
+
+    def _front_cover(self, front: dict[Any, Any], note: _Note) -> set[str]:
+        """Cover (#15) from `cover` (Trameo export) or `banner` (Obsidian Banners and Pixel
+        Banner plugins): a file of the archive or an https image. Returns the keys used."""
+        keys = {str(k).lower(): k for k in front}
+        for name in ("cover", "banner"):
+            if name not in keys:
+                continue
+            value = front[keys[name]]
+            if not isinstance(value, str) or not value.strip():
+                continue
+            target = _cover_target(value)
+            if is_cover_url(target):
+                cover = Cover(None, None, target)
+            elif re.match(r"^[a-z][a-z0-9+.-]*:", target, re.IGNORECASE):
+                continue
+            else:
+                found = _Resolver(self, note).file(target)
+                if found is None or not found.media_type.startswith("image/"):
+                    self.plan.warn(f"{note.path} : image de couverture introuvable ({target})")
+                    continue
+                cover = Cover(found.id, found.name, None)
+            position, position_keys = _cover_position(front, keys)
+            note.item.cover = replace(cover, position=position)
+            return {name, *position_keys}
+        return set()
 
     def _title_from_heading(self, note: _Note) -> bool:
         """AFFiNE nomme chaque export `index.md` ; un `README.md` porte aussi son vrai titre

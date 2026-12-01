@@ -42,6 +42,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import httpx
 
+from trameo.documents.covers import Cover, is_cover_url
 from trameo.documents.properties import PlannedValue
 from trameo.transfer.archive import MAX_ENTRIES, MAX_TOTAL, ArchiveError
 from trameo.transfer.markdown_in import FileTarget, Node, imported, media_block, paragraph
@@ -346,6 +347,14 @@ def trameo_icon_name(notion: str) -> str | None:
 def _native(name: str, color: str) -> str:
     color = color if color in _NOTION_COLORS else "gray"
     return f"icon:{name}" if color == "gray" else f"icon:{name}:{color}"
+
+
+def _notion_gallery(url: str) -> bool:
+    """A cover of Notion's own gallery (`/images/page-cover/…`), downloaded like a file."""
+    parts = urlsplit(url)
+    host = parts.netloc.lower()
+    in_notion = host in ("", "www.notion.so", "notion.so", "app.notion.com", "www.notion.com")
+    return in_notion and parts.path.startswith("/images/")
 
 
 def notion_icon(icon: Any, unknown: Callable[[str], None] | None = None) -> str | None:
@@ -755,6 +764,7 @@ class NotionReader:
         else:
             blocks = await self._children(entry.notion_id, 0)
             entry.item.content = converter.page(blocks)
+        await self._cover(entry)
         self.plan.imported_blocks += converter.imported_blocks
 
     async def _files_of(self, block: _Block) -> None:
@@ -770,10 +780,18 @@ class NotionReader:
         if not isinstance(url, str) or block_id is None:
             return
         name = body.get("name") if isinstance(body.get("name"), str) else None
+        target = await self._download(url, name)
+        if target is not None:
+            self.files[block_id] = target
+
+    async def _download(
+        self, url: str, name: str | None, *, missing_ok: bool = False
+    ) -> FileTarget | None:
+        """Downloads a file into the plan, or None (warning given) when it cannot be."""
         name = name or unquote(posixpath.basename(urlsplit(url).path)) or "fichier"
         if self.downloaded >= MAX_TOTAL:
             self.warn("fichiers Notion au-delà de la taille totale permise : ignorés", once="total")
-            return
+            return None
         file_id = uuid.uuid4()
         target = self.files_dir / str(file_id)
         remaining = MAX_TOTAL - self.downloaded
@@ -782,14 +800,48 @@ class NotionReader:
             size, announced = await self.client.download(url, target, limit)
         except _TooBig:
             self.warn(f"fichier trop volumineux, ignoré : {name}")
-            return
+            return None
         except _Missing:
-            self.warn(f"fichier Notion introuvable, ignoré : {name}")
-            return
+            if not missing_ok:
+                self.warn(f"fichier Notion introuvable, ignoré : {name}")
+            return None
         self.downloaded += size
         media_type = _media_type(name, announced)
         self.plan.files.append(PlannedFile(file_id, name[:255], media_type, size, _reader(target)))
-        self.files[block_id] = FileTarget(file_id, name[:255], media_type, size)
+        return FileTarget(file_id, name[:255], media_type, size)
+
+    async def _cover(self, entry: _Entry) -> None:
+        """Page cover (#15): a Notion-hosted file or a Notion gallery image is downloaded,
+        another external image is kept as an address."""
+        raw = entry.data.get("cover")
+        if not isinstance(raw, dict):
+            return
+        kind = raw.get("type")
+        url = (raw.get(kind) or {}).get("url") if isinstance(kind, str) else None
+        if not isinstance(url, str) or not url:
+            return
+        if kind == "external" and not _notion_gallery(url):
+            if is_cover_url(url):
+                entry.item.cover = Cover(None, None, url)
+            return
+        if kind == "external" and url.startswith("/"):
+            url = f"https://app.notion.com{url}"
+        if kind not in ("file", "external"):
+            return
+        # The address read at discovery may have expired (1 h): read the page again.
+        target = await self._download(url, None, missing_ok=kind == "file")
+        if target is None and kind == "file":
+            path = "databases" if entry.kind == "database" else "pages"
+            try:
+                fresh = await self.client.request("GET", f"{path}/{entry.notion_id}")
+            except _Missing:
+                return
+            again = ((fresh.get("cover") or {}).get("file") or {}).get("url")
+            if isinstance(again, str):
+                target = await self._download(again, None)
+        if target is None or not target.media_type.startswith("image/"):
+            return
+        entry.item.cover = Cover(target.id, target.name, None)
 
     # Arborescence ----------------------------------------------------------------------
 

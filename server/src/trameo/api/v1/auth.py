@@ -38,6 +38,7 @@ class PreferencesOut(BaseModel):
 
     date_format: DateFormat
     relative_dates: bool
+    emoji_skin_tone: int
 
 
 class UserOut(BaseModel):
@@ -56,7 +57,9 @@ class UserOut(BaseModel):
             name=user.name,
             is_admin=user.is_admin,
             preferences=PreferencesOut(
-                date_format=prefs.date_format, relative_dates=prefs.relative_dates
+                date_format=prefs.date_format,
+                relative_dates=prefs.relative_dates,
+                emoji_skin_tone=prefs.emoji_skin_tone,
             ),
         )
 
@@ -84,6 +87,7 @@ class PreferencesIn(BaseModel):
 
     date_format: DateFormat | None = None
     relative_dates: bool | None = None
+    emoji_skin_tone: int | None = Field(default=None, ge=0, le=5)
 
 
 class ProfileIn(BaseModel):
