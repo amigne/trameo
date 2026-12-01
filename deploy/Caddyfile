@@ -16,6 +16,10 @@
 		root * /srv
 		@assets path /assets/*
 		header @assets Cache-Control "public, max-age=31536000, immutable"
+		# index.html names the current assets: always revalidated, so that a new version
+		# is picked up at the next load instead of an old cached copy.
+		@app not path /assets/*
+		header @app Cache-Control "no-cache"
 		try_files {path} /index.html
 		file_server
 	}

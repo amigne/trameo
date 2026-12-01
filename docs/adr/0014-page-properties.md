@@ -1,0 +1,82 @@
+# ADR 0014 — Page properties
+
+- **Status**: accepted (workspace properties, panel, imports and export: done; built-in properties, folder view columns and database moves: later)
+- **Date**: 2026-12-01
+- Completes [ADR 0007](0007-dossiers-tags-et-bases.md); decision recorded in [amigne/trameo#4](https://github.com/amigne/trameo/issues/4).
+
+## Context
+
+Pages need **properties** shown under the title (status, amount, due date…), like AFFiNE for any page and Notion for database rows. Imports were the main loss: Notion row properties and Obsidian/Markdown front matter were kept as raw YAML blocks (266 such blocks in the author's four Notion workspaces).
+
+ADR 0007 puts the values of a **database** in the database document. Pages outside a database need another home, and the two must never be shown at the same time.
+
+## Decision
+
+### One source of values per page
+
+The source of a page's custom properties depends on its **effective parent** in the tree:
+
+- a page **under a database** (a row, phase 2) reads its values from the database document;
+- **any other page** reads them from its **entry in the workspace root document**.
+
+There is never a second source on display. Until databases exist, every page uses its root entry. Moving pages in and out of a database follows the rules of [the decision in #4](https://github.com/amigne/trameo/issues/4) (transfer by property id, matching by name and type, confirmation before any loss, write order destination → parent → source).
+
+### Storage (root document)
+
+```
+properties: Y.Map<propertyId, Y.Map>     workspace property definitions
+  name       string
+  type       string    text | number | checkbox | date | select | multiSelect | url | email
+  display    string    always | filled (default, not written) | hidden
+  order      string    fractional order key
+  createdAt  number
+  options    Y.Map<optionId, Y.Map{ name, color, order }>     select types only
+pages[id]["prop:<propertyId>"] = value     one key per filled property
+```
+
+| Type                   | Value                                                 |
+| ---------------------- | ----------------------------------------------------- |
+| `text`, `url`, `email` | string (≤ 2,000 characters)                           |
+| `number`               | finite number                                         |
+| `checkbox`             | boolean                                               |
+| `date`                 | `{ start, end? }`, values of the date node (ADR 0013) |
+| `select`               | option id                                             |
+| `multiSelect`          | option ids (≤ 50)                                     |
+
+- **One key per property and page**, like tags (ADR 0007): two devices filling two properties offline keep both values. A value is replaced as a whole (last writer wins for the same property), which is enough for single values; multi-selects edited concurrently keep one side.
+- **Definitions are workspace-wide**: the same property (id, name, type, options) is offered on every page, and will be the column a database "takes over" (same id, ADR 0007).
+- **Options have ids**: renaming or recoloring an option changes every page at once; deleting it removes it from every page.
+- **Validation on read**: a value that does not fit its type (written by a buggy or newer client) is ignored, never "repaired" on write. A property of an unknown type is kept and shown as unsupported.
+- **Limits**: 200 properties per workspace, 200 options per property. Values are small; the root document grows with pages × filled properties, which stays far below the content documents.
+- Client: `packages/workspace/src/properties.ts`; server mirror: `server/src/trameo/documents/properties.py`.
+
+### Display
+
+- The **Properties** panel sits under the title and the tags.
+- `always`: shown on every page (empty, ready to fill) for editors; `filled` (default): shown when the page has a value; `hidden`: only after "N other properties".
+- A property added from the panel stays visible while empty until another page opens.
+- Editors per type: text field, decimal number (comma or point), checkbox, date panel (day, time, end, in the reader's format and time zone, ADR 0013), option picker with search, creation, color and deletion.
+- The property menu renames, sets the display and deletes the property (with its values, after confirmation).
+
+### Imports
+
+- **Notion database rows**: each column becomes a property of the matching type. Status → select, people/files/relations/phone → text (names or titles), formulas and rollups by result type, option colors kept. Creation date and author stay built-in. Tag-like multi-selects (`Tags`, `Étiquettes`…) still become workspace tags.
+- **Obsidian, Markdown, Joplin front matter**: booleans → checkbox, numbers → number, dates → date, `http(s)` links → url, addresses → email, lists of scalars → multi-select, other strings → text. Nested values stay in an imported YAML block.
+- **Matching**: a property is reused when the workspace already has one with the same name and type; the same name with another type gives a new property named after its type label, e.g. `Catégorie (sélection multiple)`. Options are matched by name.
+
+### Export
+
+Markdown export starts with a YAML front matter: `tags`, then each filled property by name (option names, dates as ISO `start/end`). The Markdown import reads it back.
+
+## Consequences
+
+- A device on an older version ignores `properties` and `prop:` keys; they survive its edits (Yjs keeps unknown keys).
+- Root document schema stays at version 2: the new keys are additive.
+- Search and filters on properties come with the search projection; the folder view columns and built-in properties (aliases, description, lock, modified by…) are follow-ups of #4.
+
+## Rejected options
+
+- **Values in each page's content document**: folder views, filters and search would open every page.
+- **One map of values per page** (`props: Y.Map`): two devices creating it offline would lose one map.
+- **Properties per page without workspace definitions** (free key/value): no shared options, no database columns later, typos create near-duplicates.
+- **Options stored by name in values**: renaming an option would rewrite every page.

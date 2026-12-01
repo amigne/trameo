@@ -269,6 +269,7 @@ class Importer:
                     icon=item.icon,
                     created_ms=item.created_ms,
                     tags=tuple(item.tags),
+                    properties=tuple(item.properties),
                 )
             )
         update = add_items(loaded.doc, items, under)

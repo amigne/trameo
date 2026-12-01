@@ -10,12 +10,14 @@ import os
 import tempfile
 import zipfile
 from pathlib import Path
+from typing import Any
 from urllib.parse import quote
 from uuid import UUID
 
+import yaml
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse, PlainTextResponse
-from pycrdt import XmlFragment
+from pycrdt import Doc, XmlFragment
 from pydantic import BaseModel
 from starlette.background import BackgroundTask
 
@@ -24,8 +26,10 @@ from trameo.api.bootstrap import Services
 from trameo.api.security import CurrentUser, ServicesDep
 from trameo.api.v1.workspaces import require
 from trameo.blocks import Node, escape_markdown, export_path, file_names, fragment_to_json
-from trameo.documents import CONTENT
+from trameo.documents import CONTENT, read_tags, read_tree
 from trameo.documents.models import Page
+from trameo.documents.properties import page_values, readable_value
+from trameo.workspaces import root_doc_id
 
 router = APIRouter(prefix="/pages", tags=["pages"])
 
@@ -75,7 +79,28 @@ async def _page_markdown(
     heading = f"# {escape_markdown(_title(page))}\n"
     if body:
         heading += "\n"
-    return page, content, heading + body
+    root = await services.store.load(root_doc_id(page.workspace_id))
+    return page, content, front_matter(root.doc, page.id) + heading + body
+
+
+def front_matter(doc: Doc[Any], page_id: UUID) -> str:
+    """YAML front matter with the page tags and properties (ADR 0014), or "" if none.
+    Read back by the Markdown import."""
+    data: dict[str, Any] = {}
+    tags = read_tags(doc)
+    names = {t.id: t.name for t in tags.tags}
+    node = next((n for n in read_tree(doc) if n.id == page_id), None)
+    if node is not None:
+        found = [names[t] for t in tags.resolve(node.tag_ids) if t in names]
+        if found:
+            data["tags"] = found
+    for prop, value in page_values(doc, page_id):
+        readable = readable_value(prop, value)
+        if readable not in (None, "", []) and prop.name not in data:
+            data[prop.name] = readable
+    if not data:
+        return ""
+    return "---\n" + yaml.safe_dump(data, allow_unicode=True, sort_keys=False) + "---\n\n"
 
 
 def _title(page: Page) -> str:

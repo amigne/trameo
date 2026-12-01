@@ -1,6 +1,16 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Schemas } from "@trameo/api-client";
-import { pagesOf, readTags, readTree, TagSnapshot, TreeSnapshot, tagsOf } from "@trameo/workspace";
+import {
+  PropertySnapshot,
+  pagesOf,
+  propertiesOf,
+  readProperties,
+  readTags,
+  readTree,
+  TagSnapshot,
+  TreeSnapshot,
+  tagsOf,
+} from "@trameo/workspace";
 import {
   createContext,
   type ReactNode,
@@ -122,6 +132,30 @@ function useTags(doc: Y.Doc | null): TagSnapshot {
   return useSyncExternalStore(store.subscribe, store.get);
 }
 
+const EMPTY_PROPERTIES = new PropertySnapshot([]);
+
+/** Workspace property definitions (ADR 0014), recomputed on every change. */
+function useProperties(doc: Y.Doc | null): PropertySnapshot {
+  const store = useMemo(() => {
+    let snapshot = doc ? readProperties(doc) : EMPTY_PROPERTIES;
+    return {
+      subscribe(onChange: () => void) {
+        if (!doc) return () => {};
+        const map = propertiesOf(doc);
+        const refresh = () => {
+          snapshot = readProperties(doc);
+          onChange();
+        };
+        map.observeDeep(refresh);
+        refresh();
+        return () => map.unobserveDeep(refresh);
+      },
+      get: () => snapshot,
+    };
+  }, [doc]);
+  return useSyncExternalStore(store.subscribe, store.get);
+}
+
 export interface WorkspaceState {
   info: WorkspaceInfo | null;
   /** Tous les espaces du compte, l'espace personnel d'abord. */
@@ -133,6 +167,7 @@ export interface WorkspaceState {
   doc: Y.Doc | null;
   tree: TreeSnapshot;
   tags: TagSnapshot;
+  properties: PropertySnapshot;
   /** Arbre local chargé (IndexedDB) : on peut l'afficher. */
   loaded: boolean;
   /** Arbre confirmé par le serveur depuis la dernière connexion. */
@@ -164,6 +199,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const doc = root.document?.doc ?? null;
   const tree = useTree(doc);
   const tags = useTags(doc);
+  const properties = useProperties(doc);
   const connection = useConnectionStatus();
   const refresh = useRefreshWorkspaces();
   // Reconnexion (réseau revenu, ou droits changés par le serveur) : on relit les rôles.
@@ -183,12 +219,26 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       doc,
       tree,
       tags,
+      properties,
       loaded,
       synced: root.synced,
       settled: loaded && (root.synced || connection !== "online" || root.denied === "read"),
       failed,
     }),
-    [info, list, select, doc, tree, tags, loaded, root.synced, root.denied, connection, failed],
+    [
+      info,
+      list,
+      select,
+      doc,
+      tree,
+      tags,
+      properties,
+      loaded,
+      root.synced,
+      root.denied,
+      connection,
+      failed,
+    ],
   );
   return <WorkspaceContext value={value}>{children}</WorkspaceContext>;
 }

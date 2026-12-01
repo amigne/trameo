@@ -12,6 +12,9 @@ import {
 import { useEffect, useMemo, useRef } from "react";
 import { useUser } from "./session.tsx";
 
+/** Locale of the interface until I18N (#13) makes it an account preference. */
+export const APP_LOCALE = "fr-FR";
+
 export const dateFormatLabel: Record<DateFormat, string> = {
   medium: "3 sept. 2026",
   numeric: "03/09/2026",

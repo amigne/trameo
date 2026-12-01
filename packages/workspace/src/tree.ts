@@ -2,6 +2,7 @@
  * Lecture de l'arborescence : un instantané immuable, recalculé à chaque changement.
  */
 import * as Y from "yjs";
+import { rawValues } from "./properties.ts";
 import {
   type ItemKind,
   isPageWidth,
@@ -17,6 +18,7 @@ interface RawPage {
   id: string;
   kind: ItemKind;
   tags: string[];
+  props: Record<string, unknown>;
   parent: string | null;
   order: string;
   title: string;
@@ -48,6 +50,7 @@ function readRaw(doc: Y.Doc): RawPage[] {
       id,
       kind: typeof kind === "string" && kind !== "" ? kind.slice(0, MAX_KIND) : "page",
       tags: tags.sort(),
+      props: rawValues(entry),
       parent: typeof parent === "string" && PAGE_ID_PATTERN.test(parent) ? parent : null,
       order: typeof order === "string" ? order : "",
       title: title instanceof Y.Text ? title.toString() : "",

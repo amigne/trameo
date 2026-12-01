@@ -5,6 +5,7 @@ import type * as Y from "yjs";
 import { AnchorFlash } from "./anchors.ts";
 import { type DateHost, DateSupport } from "./dates.ts";
 import { type FileHost, FileSupport } from "./files.ts";
+import { LinkClick } from "./links.ts";
 import { type PageHost, PageSupport } from "./pages.ts";
 import { type PeopleHost, PeopleSupport } from "./people.ts";
 import { preservingExtensions, type UnknownContent } from "./preserve.ts";
@@ -54,6 +55,7 @@ export function editorExtensions({
     PeopleSupport.configure({ host: people }),
     DateSupport.configure({ host: dates }),
     AnchorFlash,
+    LinkClick,
     Placeholder.configure({
       placeholder: ({ node, pos }) =>
         node.type.name === "heading"

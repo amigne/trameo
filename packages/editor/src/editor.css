@@ -127,6 +127,8 @@
   color: var(--tr-accent);
   text-decoration: underline;
   text-underline-offset: 2px;
+  /* A click opens the link (links.ts), even while editing. */
+  cursor: pointer;
 }
 
 /* --- Conteneur ------------------------------------------------------------- */
@@ -652,6 +654,46 @@
 }
 
 /* --- Barre de mise en forme ------------------------------------------------ */
+
+/* Address of a hovered link. */
+.trameo-link-address {
+  position: absolute;
+  z-index: 60;
+  max-width: min(480px, calc(100vw - 16px));
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--tr-text);
+  color: var(--tr-bg);
+  font-size: 12px;
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* Link bubble: the address, clickable. */
+.trameo-link-preview {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 320px;
+  padding: 0 8px;
+  color: var(--tr-accent);
+  font-size: 13px;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.trameo-link-preview span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trameo-link-preview:hover span {
+  text-decoration: underline;
+}
 
 .trameo-bubble {
   z-index: 40;

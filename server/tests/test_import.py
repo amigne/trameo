@@ -16,6 +16,7 @@ from pycrdt import Map, XmlFragment
 from tests.conftest import Account
 from trameo.blocks import BlockRegistry, fragment_to_json, installed_modules
 from trameo.documents import read_tags, read_tree
+from trameo.documents.properties import page_values, read_properties
 from trameo.transfer import Archive, ArchiveError, build_plan
 from trameo.transfer.markdown_in import (
     FileTarget,
@@ -193,7 +194,9 @@ def test_plan_obsidian(tmp_path: Path) -> None:
     data = zip_bytes(
         {
             "Coffre/.obsidian/app.json": "{}",
-            "Coffre/Accueil.md": "---\ntags: [projet]\naliases: [Home]\ncreated: 2025-02-03\n---\n"
+            "Coffre/Accueil.md": "---\ntags: [projet]\naliases: [Home]\ncreated: 2025-02-03\n"
+            "note: 4.5\nlu: true\nsource: https://exemple.org\necheance: 2026-09-03\n"
+            "auteur: Ada\nmeta: {a: 1}\n---\n"
             "Voir [[Idées]] et ![[photo.png]] #urgent",
             "Coffre/Notes/Idées.md": "# Idées\n\n## Une idée\n",
             "Coffre/pièces/photo.png": PNG,
@@ -210,9 +213,18 @@ def test_plan_obsidian(tmp_path: Path) -> None:
         assert accueil.created_ms == 1738540800000
         assert by_title["Idées"].parent_id == by_title["Notes"].id
         assert accueil.content is not None
+        # Front matter → page properties (ADR 0014); nested values stay as YAML.
+        assert [(v.name, v.type, v.value) for v in accueil.properties] == [
+            ("aliases", "multiSelect", ["Home"]),
+            ("note", "number", 4.5),
+            ("lu", "checkbox", True),
+            ("source", "url", "https://exemple.org"),
+            ("echeance", "date", {"start": "2026-09-03"}),
+            ("auteur", "text", "Ada"),
+        ]
         first = accueil.content["content"][0]
         assert first["type"] == "importedBlock"
-        assert first["attrs"]["source"] == "aliases:\n- Home"
+        assert first["attrs"]["source"] == "meta:\n  a: 1"
         assert [f.name for f in plan.files] == ["photo.png"]
         assert plan.files[0].read() == PNG
     assert plan.imported_blocks == 2  # propriétés et canevas
@@ -281,8 +293,9 @@ async def test_import_d_un_coffre_obsidian(
 ) -> None:
     data = zip_bytes(
         {
-            "Coffre/Accueil.md": "---\ntags: [projet]\n---\n"
+            "Coffre/Accueil.md": "---\ntags: [projet]\nstatut: [actif, suivi]\nnote: 4\n---\n"
             "Voir [[Idées#Une idée]] et ![[photo.png]]",
+            "Coffre/Autre.md": "---\nstatut: [actif]\nnote: lue\n---\nTexte",
             "Coffre/Notes/Idées.md": "## Une idée\n\nTexte",
             "Coffre/photo.png": PNG,
         }
@@ -292,7 +305,7 @@ async def test_import_d_un_coffre_obsidian(
     assert response.status_code == 202, response.text
     job = await _wait(client, alice, response.json()["id"])
     assert job["status"] == "done", job
-    assert job["report"]["pages"] == 2
+    assert job["report"]["pages"] == 3
     assert job["report"]["folders"] == 1
     assert job["report"]["files"] == 1
     assert job["report"]["warnings"] == []
@@ -312,6 +325,19 @@ async def test_import_d_un_coffre_obsidian(
     exported = await client.get(f"/api/v1/pages/{accueil.id}/markdown", headers=alice.headers)
     assert exported.status_code == 200
     assert f"[Idées](/p/{tree['Idées'].id}#une-idée)" in exported.text
+    # Properties (ADR 0014): one definition per name and type, options shared.
+    props = {p.name: p for p in read_properties(root)}
+    assert {n: p.type for n, p in props.items()} == {
+        "statut": "multiSelect",
+        "note": "number",
+        "note (texte)": "text",
+    }
+    assert [o.name for o in props["statut"].options] == ["actif", "suivi"]
+    autre = [(p.name, v) for p, v in page_values(root, tree["Autre"].id)]
+    assert autre == [("statut", [props["statut"].options[0].id]), ("note (texte)", "lue")]
+    assert exported.text.startswith(
+        "---\ntags:\n- projet\nstatut:\n- actif\n- suivi\nnote: 4\n---\n\n# Accueil\n"
+    )
     page = (await services.store.load(str(accueil.id))).doc
     content = fragment_to_json(page.get("content", type=XmlFragment))
     image = next(n for n in content["content"] if n["type"] == "image")

@@ -14,10 +14,12 @@ lire l'arbre (projection) et créer l'état initial d'un espace.
       trashedAt  float | None  date de mise à la corbeille, en ms depuis l'époque Unix
       createdAt  float         date de création, en ms
       tag:<id>   True          la page porte ce tag (une clé par tag)
+      prop:<id>  Any           property value (ADR 0014, `properties.py`)
     tags: Map<tag_id, Map>
       name       str           nom affiché
       color      str           nom de couleur (`TAG_COLORS`)
       createdAt  float         date de création, en ms
+    properties: Map<property_id, Map>   workspace properties (ADR 0014)
     meta: Map
       schema     float         version du schéma
 """
@@ -33,6 +35,7 @@ from uuid import UUID
 from pycrdt import Doc, Map, Text, XmlFragment
 
 from trameo.blocks import write_fragment
+from trameo.documents.properties import PlannedValue, PropertyWriter
 
 SCHEMA_VERSION = 2
 PAGES = "pages"
@@ -351,6 +354,7 @@ class NewItem:
     icon: str | None = None
     created_ms: float | None = None
     tags: tuple[str, ...] = ()
+    properties: tuple[PlannedValue, ...] = ()
 
 
 def add_items(doc: Doc[Any], items: list[NewItem], under: UUID | None) -> bytes:
@@ -370,6 +374,7 @@ def add_items(doc: Doc[Any], items: list[NewItem], under: UUID | None) -> bytes:
             last[under] = node.order
     known = {tag_key(t.name): t.id for t in read_tags(doc).tags}
     with doc.transaction(origin="import"):
+        properties = PropertyWriter(doc)
         for item in items:
             parent = item.parent_id if item.parent_id is not None else under
             order = order_after(last.get(parent))
@@ -395,5 +400,6 @@ def add_items(doc: Doc[Any], items: list[NewItem], under: UUID | None) -> bytes:
                         {"name": cleaned, "color": "gray", "createdAt": float(now)}
                     )
                 entry[f"{TAG_PREFIX}{tag_id}"] = True
+            entry.update(properties.values(list(item.properties)))
             pages[str(item.id)] = Map(entry)
     return doc.get_update(before)

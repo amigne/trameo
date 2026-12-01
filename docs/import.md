@@ -15,7 +15,7 @@ Il y a trois façons de faire, de la plus simple à la plus automatisée :
 - **Rien n'est remplacé.** Chaque import crée un **nouveau dossier**, par exemple « Import Obsidian — Mon coffre — 30 nov. 2026 », à la racine de l'espace courant. Pour recommencer, supprimez ce dossier puis importez de nouveau.
 - **Il faut le droit de modifier l'espace** (propriétaire ou éditeur).
 - **Taille maximale d'une archive :** 500 Mo par défaut (`TRAMEO_MAX_IMPORT_MB`). Une pièce jointe plus grosse que la limite des fichiers joints (`TRAMEO_MAX_UPLOAD_MB`, 100 Mo par défaut) est ignorée, et signalée dans le rapport.
-- **Rien n'est perdu.** Ce que Trameo ne sait pas encore afficher (HTML, propriétés d'en-tête, canevas, syntaxe inconnue) devient un **bloc importé**, qui garde la source d'origine. On peut le copier, le transformer en bloc de code ou le supprimer.
+- **Rien n'est perdu.** Ce que Trameo ne sait pas encore afficher (HTML, valeurs d'en-tête imbriquées, canevas, syntaxe inconnue) devient un **bloc importé**, qui garde la source d'origine. On peut le copier, le transformer en bloc de code ou le supprimer.
 - **Le rapport** à la fin de l'import liste les pages, dossiers, fichiers et tags créés, ainsi que les avertissements (lien introuvable, fichier trop gros…).
 - L'import se fait sur le serveur. Vous pouvez fermer la fenêtre pendant qu'il tourne : il continue.
 
@@ -34,23 +34,23 @@ Dans Trameo : menu de l'espace (en haut de la barre latérale) › **Importer de
 
 Le dossier `.obsidian/` (réglages, modules) et la corbeille `.trash/` sont ignorés.
 
-| Dans Obsidian                                     | Dans Trameo                                                                    |
-| ------------------------------------------------- | ------------------------------------------------------------------------------ |
-| Dossiers                                          | dossiers                                                                       |
-| `[[Note]]`, `[[Note\|alias]]`, `[[dossier/Note]]` | liens de page                                                                  |
-| `[[Note#Titre]]`                                  | lien vers ce titre de la page                                                  |
-| `[[Note#^bloc]]`                                  | lien vers la page (les références de bloc ne sont pas encore prises en charge) |
-| `![[image.png]]`, `![[document.pdf]]`             | image, PDF, vidéo, son ou fichier joint                                        |
-| `![[Autre note]]` (note intégrée)                 | lien vers la note                                                              |
-| `> [!warning]- Titre`                             | encadré (ton, titre, repliable)                                                |
-| `==surligné==`                                    | surlignage                                                                     |
-| `#tag` dans le texte, `tags:` de l'en-tête        | tags de la page                                                                |
-| `- [/]`, `- [-]`, `- [>]`…                        | tâche en cours, annulée, ou statut conservé                                    |
-| `📅 2026-12-01`                                   | échéance de la tâche                                                           |
-| `$x^2$`, `$$…$$`                                  | formules                                                                       |
-| `[^1]`                                            | notes de bas de page                                                           |
-| En-tête YAML (`aliases`, `status`…)               | bloc importé « Propriétés » en tête de page                                    |
-| Fichiers `.canvas`                                | page avec le canevas gardé en JSON                                             |
+| Dans Obsidian                                     | Dans Trameo                                                                                            |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Dossiers                                          | dossiers                                                                                               |
+| `[[Note]]`, `[[Note\|alias]]`, `[[dossier/Note]]` | liens de page                                                                                          |
+| `[[Note#Titre]]`                                  | lien vers ce titre de la page                                                                          |
+| `[[Note#^bloc]]`                                  | lien vers la page (les références de bloc ne sont pas encore prises en charge)                         |
+| `![[image.png]]`, `![[document.pdf]]`             | image, PDF, vidéo, son ou fichier joint                                                                |
+| `![[Autre note]]` (note intégrée)                 | lien vers la note                                                                                      |
+| `> [!warning]- Titre`                             | encadré (ton, titre, repliable)                                                                        |
+| `==surligné==`                                    | surlignage                                                                                             |
+| `#tag` dans le texte, `tags:` de l'en-tête        | tags de la page                                                                                        |
+| `- [/]`, `- [-]`, `- [>]`…                        | tâche en cours, annulée, ou statut conservé                                                            |
+| `📅 2026-12-01`                                   | échéance de la tâche                                                                                   |
+| `$x^2$`, `$$…$$`                                  | formules                                                                                               |
+| `[^1]`                                            | notes de bas de page                                                                                   |
+| En-tête YAML (`aliases`, `status`…)               | propriétés de la page (nombre, date, case à cocher, lien, liste…) ; valeurs imbriquées en bloc importé |
+| Fichiers `.canvas`                                | page avec le canevas gardé en JSON                                                                     |
 
 Un retour à la ligne simple reste un retour à la ligne, comme dans Obsidian.
 
@@ -199,7 +199,7 @@ Le jeton est vérifié tout de suite ; l'import se poursuit ensuite sur le serve
 | Images, fichiers, PDF, vidéos, sons hébergés par Notion     | fichiers joints                                                                                                       |
 | Fichiers hébergés ailleurs, signets, intégrations           | liens (Trameo ne télécharge pas d'adresse externe)                                                                    |
 | Bases de données                                            | page avec un tableau des lignes ; les lignes en sont les sous-pages                                                   |
-| Propriétés d'une ligne                                      | en tête de la page (bloc importé YAML) ; une propriété « Tags » devient des tags                                      |
+| Propriétés d'une ligne                                      | propriétés de la page, du type correspondant (options et couleurs reprises) ; une propriété « Tags » devient des tags |
 | Notes de réunion IA (notes seules)                          | encadré « Notes de réunion » qui contient les notes                                                                   |
 | Notes de réunion IA avec résumé, transcription ou événement | bloc importé, signalé ([amigne/trameo#10](https://github.com/amigne/trameo/issues/10))                                |
 | Sommaire                                                    | sommaire                                                                                                              |

@@ -16,10 +16,12 @@
  *     trashedAt  number | null   date de mise à la corbeille (ms)
  *     createdAt  number          date de création (ms)
  *     tag:<id>   true            la page porte ce tag (une clé par tag)
+ *     prop:<id>  any             property value (ADR 0014, `properties.ts`)
  *   tags: Y.Map<tagId, Y.Map>       tags de l'espace
  *     name       string          nom affiché
  *     color      string          nom de couleur (`TAG_COLORS`)
  *     createdAt  number          date de création (ms)
+ *   properties: Y.Map<propertyId, Y.Map>   workspace properties (ADR 0014)
  *   meta: Y.Map
  *     schema     number          version du schéma
  *
@@ -104,6 +106,8 @@ export interface PageRecord {
   readonly createdAt: number;
   /** Tags tels qu'écrits (identifiants bruts, triés) ; voir `TagSnapshot.resolve`. */
   readonly tags: readonly string[];
+  /** Raw property values by property id (`prop:` keys); see `PropertySnapshot.values`. */
+  readonly props: Readonly<Record<string, unknown>>;
 }
 
 export interface TagRecord {

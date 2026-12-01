@@ -4,9 +4,10 @@
 import type { Editor } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
-import { Link2, Link2Off } from "lucide-react";
+import { ExternalLink, Link2, Link2Off, Pencil } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { ToolbarItem } from "./contract.ts";
+import { closeLinkMenu, LINK_BUBBLE, linkMenuOpen, openHref } from "./links.ts";
 
 /** Adresse acceptée pour un lien ; les schémas exécutables (javascript:…) sont refusés. */
 export function normalizeHref(input: string): string | null {
@@ -174,6 +175,79 @@ export function BubbleToolbar({
               )}
             </>
           )}
+        </div>
+      )}
+    </BubbleMenu>
+  );
+}
+
+/**
+ * Link toolbox, opened by a right click on a link: the address (opens it), edit and
+ * remove. It closes when the cursor leaves the link.
+ */
+export function LinkBubble({ editor }: { editor: Editor }) {
+  const [editing, setEditing] = useState(false);
+  const href = useEditorState({
+    editor,
+    selector: ({ editor: e }) =>
+      e.isActive("link") ? String(e.getAttributes("link").href ?? "") : "",
+  });
+  if (editor.schema.marks.link === undefined) return null;
+  return (
+    <BubbleMenu
+      editor={editor}
+      pluginKey={LINK_BUBBLE}
+      className="trameo-bubble"
+      options={{
+        placement: "bottom",
+        offset: 6,
+        onHide: () => {
+          setEditing(false);
+          closeLinkMenu(editor);
+        },
+      }}
+      shouldShow={({ editor: e, from, to }) =>
+        e.isEditable && from === to && e.isActive("link") && linkMenuOpen(e)
+      }
+    >
+      {editing ? (
+        <LinkEditor editor={editor} onClose={() => setEditing(false)} />
+      ) : (
+        <div className="trameo-bubble-row" role="toolbar" aria-label="Lien">
+          <a
+            href={href}
+            className="trameo-link-preview"
+            title={href}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={(event) => {
+              event.preventDefault();
+              openHref(href);
+            }}
+          >
+            <ExternalLink size={14} strokeWidth={2} aria-hidden />
+            <span>{href.replace(/^https?:\/\//, "").replace(/\/$/, "")}</span>
+          </a>
+          <span className="trameo-bubble-separator" />
+          <button
+            type="button"
+            className="trameo-bubble-button"
+            aria-label="Modifier le lien"
+            title="Modifier le lien"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => setEditing(true)}
+          >
+            <Pencil size={16} strokeWidth={2} />
+          </button>
+          <button
+            type="button"
+            className="trameo-bubble-button"
+            aria-label="Retirer le lien"
+            title="Retirer le lien"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => editor.chain().focus().extendMarkRange("link").unsetMark("link").run()}
+          >
+            <Link2Off size={16} strokeWidth={2} />
+          </button>
         </div>
       )}
     </BubbleMenu>

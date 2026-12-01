@@ -2,7 +2,7 @@ import { type Editor, EditorContent, useEditor } from "@tiptap/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type * as Y from "yjs";
 import { BlockHandle } from "./BlockHandle.tsx";
-import { BubbleToolbar } from "./BubbleToolbar.tsx";
+import { BubbleToolbar, LinkBubble } from "./BubbleToolbar.tsx";
 import { ContextToolbars } from "./ContextToolbars.tsx";
 import type { DateHost } from "./dates.ts";
 import { CONTENT_FIELD, editorExtensions } from "./extensions.ts";
@@ -141,6 +141,7 @@ export function PageEditor({
         <>
           <BlockHandle editor={editor} />
           <BubbleToolbar editor={editor} items={registry.toolbarItems} />
+          <LinkBubble editor={editor} />
           <ContextToolbars editor={editor} toolbars={registry.contextToolbars} />
         </>
       )}

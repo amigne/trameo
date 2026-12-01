@@ -44,6 +44,7 @@ import { createAndOpen, createFolderAndOpen } from "./PageTree.tsx";
 import { useAnchorScroll, usePageHost } from "./pagelinks.ts";
 import { usePeopleHost } from "./people.ts";
 import { PrintNotes, usePrintTitle } from "./print.tsx";
+import { PropertiesPanel } from "./properties.tsx";
 import { useDocument } from "./sync.ts";
 import { TitleInput } from "./TitleInput.tsx";
 import { TrashBanner } from "./TrashBanner.tsx";
@@ -89,7 +90,7 @@ function PageContent({
   onExpand?: (() => void) | undefined;
 }) {
   const workspace = useWorkspace();
-  const { doc: root, tree, tags, canWrite } = workspace;
+  const { doc: root, tree, tags, properties, canWrite } = workspace;
   const record = tree.get(pageId);
   const elsewhere = usePageElsewhere(pageId, !record && workspace.settled);
   // On n'ouvre (et ne crée) le document de la page que si l'arbre la connaît.
@@ -273,6 +274,13 @@ function PageContent({
             pageId={pageId}
             pageTags={record.tags}
             tags={tags}
+            editable={canWrite && !inTrash}
+          />
+          <PropertiesPanel
+            doc={root}
+            pageId={pageId}
+            raw={record.props}
+            properties={properties}
             editable={canWrite && !inTrash}
           />
           {page.denied === "read" ? (

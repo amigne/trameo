@@ -9,6 +9,8 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 from uuid import UUID
 
+from trameo.documents.properties import PlannedValue
+
 Kind = Literal["page", "folder"]
 
 
@@ -24,6 +26,8 @@ class PlannedItem:
     icon: str | None = None
     created_ms: float | None = None
     tags: list[str] = field(default_factory=list)
+    # Page properties (ADR 0014), matched by name and type against the workspace.
+    properties: list[PlannedValue] = field(default_factory=list)
     # Contenu au format JSON ProseMirror (pages seulement).
     content: dict[str, Any] | None = None
 

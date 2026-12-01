@@ -527,8 +527,8 @@ async def test_lecture_d_un_espace_notion(tmp_path: Path) -> None:
     assert any("notes de réunion" in w for w in plan.warnings)
     assert any("form" in w for w in plan.warnings)
     assert any("boutons" in w for w in plan.warnings)
-    # Le bloc « form », la réunion transcrite et les propriétés des deux lignes.
-    assert plan.imported_blocks == 4
+    # The "form" block and the transcribed meeting; row properties are real properties.
+    assert plan.imported_blocks == 2
 
     # Sous-page longue : les 150 blocs, sur deux appels paginés.
     assert sub.content is not None
@@ -545,15 +545,18 @@ async def test_lecture_d_un_espace_notion(tmp_path: Path) -> None:
     assert _find(first[2], "text")[0]["text"] == "projet, urgent"
     assert _find(first[5], "pageLink")[0]["attrs"]["pageId"] == str(sub.id)
 
-    # Ligne : tags repris, autres propriétés en tête.
+    # Row: tags kept as tags, the other columns become page properties (ADR 0014).
     row = items["Écrire"]
     assert row.tags == ["projet", "urgent"]
     assert row.content is not None
-    props = row.content["content"][0]
-    assert props["type"] == "importedBlock"
-    assert props["attrs"]["format"] == "yaml"
-    assert "Statut: En cours" in props["attrs"]["source"]
-    assert "Échéance: '2026-12-15'" in props["attrs"]["source"]
+    assert all(n["type"] != "importedBlock" for n in row.content["content"])
+    assert [(p.name, p.type, p.value) for p in row.properties] == [
+        ("Statut", "select", "En cours"),
+        ("Échéance", "date", {"start": "2026-12-15"}),
+        ("Fait", "checkbox", False),
+        ("Liée", "text", "Sous-page"),
+    ]
+    assert items["Publier"].properties[2].value is True
 
     # La limite de débit a été respectée (429 puis reprise).
     assert fake.throttled

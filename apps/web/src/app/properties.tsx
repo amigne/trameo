@@ -1,0 +1,982 @@
+/**
+ * Page properties panel (ADR 0014), under the page title: workspace properties with
+ * their value for this page, an editor per type, and "Add a property".
+ *
+ * Which rows show: `always` properties, `filled` ones that have a value, and the ones
+ * just added here (until another page opens, or until hidden from their menu). Other
+ * `hidden` ones only with "show all".
+ */
+import { formatDateRange, parseDateValue } from "@trameo/editor";
+import {
+  cn,
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuSeparator,
+  MenuTrigger,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@trameo/ui";
+import {
+  addOption,
+  cleanPropertyName,
+  createProperty,
+  type DateRange,
+  deleteOption,
+  deleteProperty,
+  isKnownPropertyType,
+  type KnownPropertyType,
+  MAX_PROPERTY_NAME,
+  MAX_TEXT_VALUE,
+  type OptionRecord,
+  PROPERTY_TYPES,
+  type PropertyDisplay,
+  type PropertyRecord,
+  type PropertySnapshot,
+  type PropertyValue,
+  renameProperty,
+  setOptionColor,
+  setPropertyDisplay,
+  setPropertyValue,
+} from "@trameo/workspace";
+import {
+  AtSign,
+  Calendar,
+  CheckSquare,
+  ChevronDown,
+  CircleDot,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  Hash,
+  Link,
+  List,
+  Pencil,
+  Plus,
+  Text,
+  Trash2,
+  X,
+} from "lucide-react";
+import { type ComponentType, useEffect, useId, useMemo, useState } from "react";
+import type * as Y from "yjs";
+import { APP_LOCALE, useDateSettings } from "./dates.ts";
+import { ColorPicker, tagStyle } from "./tags.tsx";
+
+export const PROPERTY_TYPE_LABEL: Record<KnownPropertyType, string> = {
+  text: "Texte",
+  number: "Nombre",
+  checkbox: "Case à cocher",
+  date: "Date",
+  select: "Sélection",
+  multiSelect: "Sélection multiple",
+  url: "Lien (URL)",
+  email: "Courriel",
+};
+
+const TYPE_ICON: Record<KnownPropertyType, ComponentType<{ className?: string }>> = {
+  text: Text,
+  number: Hash,
+  checkbox: CheckSquare,
+  date: Calendar,
+  select: CircleDot,
+  multiSelect: List,
+  url: Link,
+  email: AtSign,
+};
+
+const DISPLAY_LABEL: Record<PropertyDisplay, string> = {
+  always: "Toujours afficher",
+  filled: "Afficher si remplie",
+  hidden: "Masquer",
+};
+
+function fold(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase();
+}
+
+function TypeIcon({ type, className }: { type: string; className?: string }) {
+  const Icon = isKnownPropertyType(type) ? TYPE_ICON[type] : Text;
+  return <Icon className={cn("size-3.5 shrink-0", className)} />;
+}
+
+export function PropertiesPanel({
+  doc,
+  pageId,
+  raw,
+  properties,
+  editable,
+}: {
+  doc: Y.Doc;
+  pageId: string;
+  /** Raw `prop:` values of the page (`PageRecord.props`). */
+  raw: Readonly<Record<string, unknown>>;
+  properties: PropertySnapshot;
+  editable: boolean;
+}) {
+  const values = useMemo(() => properties.values(raw), [properties, raw]);
+  // Properties added from this panel stay visible while empty, until another page opens.
+  const [added, setAdded] = useState<ReadonlySet<string>>(new Set());
+  const [showAll, setShowAll] = useState(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset when another page opens.
+  useEffect(() => {
+    setAdded(new Set());
+    setShowAll(false);
+  }, [pageId]);
+
+  const shown = properties.properties.filter(
+    (p) =>
+      showAll ||
+      // Added from this panel: shown even when hidden by default, until hidden here.
+      added.has(p.id) ||
+      (p.display !== "hidden" &&
+        ((p.display === "always" && (editable || values.has(p.id))) || values.has(p.id))),
+  );
+  const hiddenCount = properties.properties.length - shown.length;
+  if (shown.length === 0 && !editable) return null;
+
+  const set = (property: PropertyRecord, value: PropertyValue | undefined) =>
+    setPropertyValue(doc, pageId, property.id, value);
+
+  return (
+    <section aria-label="Propriétés" className="mb-5 flex flex-col gap-0.5 text-[13px]">
+      {shown.map((property) => (
+        <div
+          key={property.id}
+          data-property={property.name}
+          className="grid grid-cols-[minmax(8rem,12rem)_1fr] items-start gap-2"
+        >
+          <PropertyName
+            doc={doc}
+            property={property}
+            editable={editable}
+            onHide={() => setAdded((prev) => new Set([...prev].filter((id) => id !== property.id)))}
+          />
+          <div className="min-h-7 min-w-0">
+            <ValueEditor
+              doc={doc}
+              property={property}
+              value={values.get(property.id)}
+              editable={editable}
+              onChange={(value) => set(property, value)}
+            />
+          </div>
+        </div>
+      ))}
+      <div className="flex items-center gap-2 pt-0.5 print:hidden">
+        {editable && (
+          <AddProperty
+            properties={properties}
+            shown={new Set(shown.map((p) => p.id))}
+            onAdd={(id) => setAdded((prev) => new Set([...prev, id]))}
+            doc={doc}
+          />
+        )}
+        {hiddenCount > 0 && !showAll && (
+          <button
+            type="button"
+            className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-[12px] text-fg-faint hover:bg-bg-hover hover:text-fg"
+            onClick={() => setShowAll(true)}
+          >
+            <Eye className="size-3.5" />
+            {hiddenCount === 1 ? "1 autre propriété" : `${hiddenCount} autres propriétés`}
+          </button>
+        )}
+        {showAll && (
+          <button
+            type="button"
+            className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-[12px] text-fg-faint hover:bg-bg-hover hover:text-fg"
+            onClick={() => setShowAll(false)}
+          >
+            <EyeOff className="size-3.5" />
+            Masquer les propriétés vides
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function PropertyName({
+  doc,
+  property,
+  editable,
+  onHide,
+}: {
+  doc: Y.Doc;
+  property: PropertyRecord;
+  editable: boolean;
+  /** The property was hidden from its menu: it leaves this page's panel. */
+  onHide: () => void;
+}) {
+  const [renaming, setRenaming] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const label = (
+    <>
+      <TypeIcon type={property.type} className="text-fg-faint" />
+      <span className="truncate">{property.name}</span>
+    </>
+  );
+  if (!editable) {
+    return <div className="flex h-7 items-center gap-1.5 text-fg-muted">{label}</div>;
+  }
+  if (renaming) {
+    return (
+      <div className="flex flex-col">
+        <input
+          // biome-ignore lint/a11y/noAutofocus: the field opens to rename the property.
+          autoFocus
+          aria-label="Nom de la propriété"
+          defaultValue={property.name}
+          maxLength={MAX_PROPERTY_NAME}
+          className="h-7 rounded-md border border-accent bg-bg px-1.5 outline-none"
+          onBlur={(event) => {
+            const result = renameProperty(doc, property.id, event.target.value);
+            setError(result === "taken" ? "Ce nom est déjà pris" : null);
+            setRenaming(false);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") event.currentTarget.blur();
+            if (event.key === "Escape") setRenaming(false);
+          }}
+        />
+      </div>
+    );
+  }
+  if (confirm) {
+    return (
+      <div className="flex h-7 items-center gap-1 text-[12px]">
+        <button
+          type="button"
+          className="rounded-md bg-danger/10 px-1.5 py-0.5 text-danger hover:bg-danger/20"
+          onClick={() => deleteProperty(doc, property.id)}
+        >
+          Supprimer de toutes les pages
+        </button>
+        <button
+          type="button"
+          className="rounded-md px-1.5 py-0.5 text-fg-muted hover:bg-bg-hover"
+          onClick={() => setConfirm(false)}
+        >
+          Annuler
+        </button>
+      </div>
+    );
+  }
+  return (
+    <Menu>
+      <MenuTrigger asChild>
+        <button
+          type="button"
+          title={error ?? undefined}
+          className="flex h-7 min-w-0 items-center gap-1.5 rounded-md px-1 text-left text-fg-muted hover:bg-bg-hover"
+        >
+          {label}
+        </button>
+      </MenuTrigger>
+      <MenuContent>
+        <MenuItem icon={Pencil} onSelect={() => setRenaming(true)}>
+          Renommer
+        </MenuItem>
+        <MenuSeparator />
+        {(["always", "filled", "hidden"] as const).map((display) => (
+          <MenuItem
+            key={display}
+            icon={display === "hidden" ? EyeOff : Eye}
+            onSelect={() => {
+              setPropertyDisplay(doc, property.id, display);
+              if (display === "hidden") onHide();
+            }}
+            aria-checked={property.display === display}
+          >
+            <span className="flex-1">{DISPLAY_LABEL[display]}</span>
+            {property.display === display && <span aria-hidden>✓</span>}
+          </MenuItem>
+        ))}
+        <MenuSeparator />
+        <MenuItem icon={Trash2} danger onSelect={() => setConfirm(true)}>
+          Supprimer la propriété…
+        </MenuItem>
+      </MenuContent>
+    </Menu>
+  );
+}
+
+const fieldClass =
+  "h-7 w-full min-w-0 rounded-md border border-transparent bg-transparent px-1.5 outline-none hover:bg-bg-hover focus:border-accent focus:bg-bg";
+
+function ValueEditor({
+  doc,
+  property,
+  value,
+  editable,
+  onChange,
+}: {
+  doc: Y.Doc;
+  property: PropertyRecord;
+  value: PropertyValue | undefined;
+  editable: boolean;
+  onChange: (value: PropertyValue | undefined) => void;
+}) {
+  const type = property.type;
+  if (!isKnownPropertyType(type)) {
+    return (
+      <span className="flex h-7 items-center px-1.5 text-fg-faint">Type non pris en charge</span>
+    );
+  }
+  switch (type) {
+    case "text":
+    case "url":
+    case "email":
+      return (
+        <TextValue
+          type={type}
+          name={property.name}
+          value={typeof value === "string" ? value : ""}
+          editable={editable}
+          onChange={onChange}
+        />
+      );
+    case "number":
+      return (
+        <NumberValue
+          name={property.name}
+          value={typeof value === "number" ? value : undefined}
+          editable={editable}
+          onChange={onChange}
+        />
+      );
+    case "checkbox":
+      return (
+        <label className="flex h-7 items-center px-1.5">
+          <input
+            type="checkbox"
+            aria-label={property.name}
+            checked={value === true}
+            disabled={!editable}
+            onChange={(event) => onChange(event.target.checked)}
+          />
+        </label>
+      );
+    case "date":
+      return (
+        <DateValue
+          name={property.name}
+          value={
+            typeof value === "object" && !Array.isArray(value) ? (value as DateRange) : undefined
+          }
+          editable={editable}
+          onChange={onChange}
+        />
+      );
+    case "select":
+    case "multiSelect":
+      return (
+        <SelectValue
+          doc={doc}
+          property={property}
+          selected={
+            typeof value === "string" ? [value] : Array.isArray(value) ? (value as string[]) : []
+          }
+          editable={editable}
+          onChange={onChange}
+        />
+      );
+  }
+}
+
+function TextValue({
+  type,
+  name,
+  value,
+  editable,
+  onChange,
+}: {
+  type: "text" | "url" | "email";
+  name: string;
+  value: string;
+  editable: boolean;
+  onChange: (value: PropertyValue | undefined) => void;
+}) {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
+  if (!editable) {
+    if (type === "url") {
+      return (
+        <a
+          href={value}
+          target="_blank"
+          rel="noreferrer"
+          className="flex h-7 items-center px-1.5 text-accent hover:underline"
+        >
+          <span className="truncate">{value}</span>
+        </a>
+      );
+    }
+    return <span className="block px-1.5 py-1 whitespace-pre-wrap">{value}</span>;
+  }
+  const commit = () => {
+    const next = draft.trim();
+    if (next !== value) onChange(next === "" ? undefined : next);
+  };
+  return (
+    <div className="flex items-center">
+      <input
+        aria-label={name}
+        type={type === "text" ? "text" : type}
+        value={draft}
+        maxLength={MAX_TEXT_VALUE}
+        placeholder="Vide"
+        className={cn(
+          fieldClass,
+          "placeholder:text-fg-faint",
+          type === "url" && value && "text-accent",
+        )}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") event.currentTarget.blur();
+          if (event.key === "Escape") {
+            setDraft(value);
+            event.currentTarget.blur();
+          }
+        }}
+      />
+      {type === "url" && value && (
+        <a
+          href={value}
+          target="_blank"
+          rel="noreferrer"
+          title="Ouvrir le lien"
+          aria-label="Ouvrir le lien"
+          className="grid size-7 shrink-0 place-items-center rounded-md text-fg-faint hover:bg-bg-hover hover:text-fg"
+        >
+          <ExternalLink className="size-3.5" />
+        </a>
+      )}
+    </div>
+  );
+}
+
+// TODO(#13): number format from the account locale and personal overrides.
+const numberFormat = new Intl.NumberFormat(APP_LOCALE, { maximumFractionDigits: 10 });
+// Same, without grouping: what the field shows while editing.
+const numberInput = new Intl.NumberFormat(APP_LOCALE, {
+  maximumFractionDigits: 10,
+  useGrouping: false,
+});
+
+/** Typed number: comma or point as decimal separator, spaces ignored. */
+function parseNumber(text: string): number | null {
+  const cleaned = text.replace(/[\s\u00a0\u202f']/g, "").replace(",", ".");
+  if (cleaned === "") return null;
+  const n = Number(cleaned);
+  return Number.isFinite(n) ? n : Number.NaN;
+}
+
+function NumberValue({
+  name,
+  value,
+  editable,
+  onChange,
+}: {
+  name: string;
+  value: number | undefined;
+  editable: boolean;
+  onChange: (value: PropertyValue | undefined) => void;
+}) {
+  const shown = value === undefined ? "" : numberInput.format(value);
+  const [draft, setDraft] = useState(shown);
+  useEffect(() => setDraft(shown), [shown]);
+  if (!editable) {
+    return (
+      <span className="flex h-7 items-center px-1.5">
+        {value === undefined ? "" : numberFormat.format(value)}
+      </span>
+    );
+  }
+  const commit = () => {
+    const n = parseNumber(draft);
+    if (n === null) {
+      if (value !== undefined) onChange(undefined);
+    } else if (Number.isNaN(n)) setDraft(shown);
+    else if (n !== value) onChange(n);
+    else setDraft(shown);
+  };
+  return (
+    <input
+      aria-label={name}
+      inputMode="decimal"
+      value={draft}
+      placeholder="Vide"
+      className={cn(fieldClass, "placeholder:text-fg-faint")}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") event.currentTarget.blur();
+        if (event.key === "Escape") {
+          setDraft(shown);
+          event.currentTarget.blur();
+        }
+      }}
+    />
+  );
+}
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+function localDay(value: string): string {
+  if (!value.includes("T")) return value;
+  const d = new Date(value.replace("Z", ":00Z"));
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+function localDateTime(value: string): string {
+  const d = value.includes("T") ? new Date(value.replace("Z", ":00Z")) : new Date(`${value}T09:00`);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function fromInput(text: string, withTime: boolean): string | null {
+  if (!withTime) return parseDateValue(text) ? text : null;
+  const d = new Date(text);
+  if (Number.isNaN(d.getTime())) return null;
+  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}T${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}Z`;
+}
+
+function convert(value: string | undefined, withTime: boolean): string | undefined {
+  if (value === undefined) return undefined;
+  return (withTime ? fromInput(localDateTime(value), true) : localDay(value)) ?? undefined;
+}
+
+function DateValue({
+  name,
+  value,
+  editable,
+  onChange,
+}: {
+  name: string;
+  value: DateRange | undefined;
+  editable: boolean;
+  onChange: (value: PropertyValue | undefined) => void;
+}) {
+  const settings = useDateSettings();
+  const id = useId();
+  const text = value ? formatDateRange(value.start, value.end, settings) : null;
+  if (!editable) return <span className="flex h-7 items-center px-1.5">{text}</span>;
+  const withTime = value?.start.includes("T") ?? false;
+  const today = (() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  })();
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          aria-label={`${name} : ${text ?? "vide"}`}
+          className={cn(fieldClass, "text-left", !text && "text-fg-faint")}
+        >
+          {text ?? "Vide"}
+        </button>
+      </PopoverTrigger>
+      <PopoverContent className="flex w-72 flex-col gap-2 p-2">
+        <label className="flex items-center gap-2" htmlFor={`${id}-start`}>
+          <span className="w-12 text-fg-muted">{value?.end ? "Début" : "Date"}</span>
+          <input
+            id={`${id}-start`}
+            type={withTime ? "datetime-local" : "date"}
+            className="h-7 flex-1 rounded-md border border-border bg-bg px-1.5"
+            value={value ? (withTime ? localDateTime(value.start) : localDay(value.start)) : ""}
+            onChange={(event) => {
+              const start = fromInput(event.target.value, withTime);
+              if (start) onChange(value?.end ? { start, end: value.end } : { start });
+            }}
+          />
+        </label>
+        {value?.end && (
+          <label className="flex items-center gap-2" htmlFor={`${id}-end`}>
+            <span className="w-12 text-fg-muted">Fin</span>
+            <input
+              id={`${id}-end`}
+              type={withTime ? "datetime-local" : "date"}
+              className="h-7 flex-1 rounded-md border border-border bg-bg px-1.5"
+              value={withTime ? localDateTime(value.end) : localDay(value.end)}
+              onChange={(event) => {
+                const end = fromInput(event.target.value, withTime);
+                if (end) onChange({ start: value.start, end });
+              }}
+            />
+          </label>
+        )}
+        <label className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            checked={withTime}
+            disabled={!value}
+            onChange={(event) => {
+              if (!value) return;
+              const start = convert(value.start, event.target.checked) ?? value.start;
+              const end = convert(value.end, event.target.checked);
+              onChange(end ? { start, end } : { start });
+            }}
+          />
+          Heure
+        </label>
+        <label className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            checked={Boolean(value?.end)}
+            disabled={!value}
+            onChange={(event) => {
+              if (!value) return;
+              onChange(
+                event.target.checked
+                  ? { start: value.start, end: value.start }
+                  : { start: value.start },
+              );
+            }}
+          />
+          Date de fin
+        </label>
+        <div className="flex justify-between border-t border-border pt-2">
+          <button
+            type="button"
+            className="rounded-md px-1.5 py-0.5 text-fg-muted hover:bg-bg-hover hover:text-fg"
+            onClick={() => onChange({ start: today })}
+          >
+            Aujourd'hui
+          </button>
+          <button
+            type="button"
+            className="rounded-md px-1.5 py-0.5 text-fg-muted hover:bg-bg-hover hover:text-fg"
+            onClick={() => onChange(undefined)}
+          >
+            Effacer
+          </button>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function OptionChip({
+  option,
+  onRemove,
+}: {
+  option: OptionRecord;
+  onRemove?: (() => void) | undefined;
+}) {
+  return (
+    <span
+      className="inline-flex h-6 max-w-48 items-center gap-1 rounded-md px-2 text-[12px] font-medium"
+      style={tagStyle(option.color)}
+    >
+      <span className="truncate">{option.name}</span>
+      {onRemove && (
+        <button
+          type="button"
+          aria-label={`Retirer ${option.name}`}
+          className="-mr-1 rounded-sm opacity-60 hover:opacity-100"
+          onClick={(event) => {
+            event.stopPropagation();
+            onRemove();
+          }}
+        >
+          <X className="size-3" />
+        </button>
+      )}
+    </span>
+  );
+}
+
+function SelectValue({
+  doc,
+  property,
+  selected,
+  editable,
+  onChange,
+}: {
+  doc: Y.Doc;
+  property: PropertyRecord;
+  selected: readonly string[];
+  editable: boolean;
+  onChange: (value: PropertyValue | undefined) => void;
+}) {
+  const multi = property.type === "multiSelect";
+  const chosen = property.options.filter((o) => selected.includes(o.id));
+  const chips = (remove: boolean) =>
+    chosen.map((option) => (
+      <OptionChip
+        key={option.id}
+        option={option}
+        onRemove={
+          remove
+            ? () => {
+                const rest = selected.filter((id) => id !== option.id);
+                onChange(multi ? (rest.length ? rest : undefined) : undefined);
+              }
+            : undefined
+        }
+      />
+    ));
+  if (!editable)
+    return <div className="flex min-h-7 flex-wrap items-center gap-1 px-1.5">{chips(false)}</div>;
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          aria-label={`${property.name} : ${chosen.map((o) => o.name).join(", ") || "vide"}`}
+          className="flex min-h-7 w-full flex-wrap items-center gap-1 rounded-md px-1.5 py-0.5 text-left hover:bg-bg-hover"
+        >
+          {chosen.length ? chips(false) : <span className="text-fg-faint">Vide</span>}
+        </button>
+      </PopoverTrigger>
+      <PopoverContent className="w-72">
+        <OptionPicker doc={doc} property={property} selected={selected} onChange={onChange} />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function OptionPicker({
+  doc,
+  property,
+  selected,
+  onChange,
+}: {
+  doc: Y.Doc;
+  property: PropertyRecord;
+  selected: readonly string[];
+  onChange: (value: PropertyValue | undefined) => void;
+}) {
+  const multi = property.type === "multiSelect";
+  const [query, setQuery] = useState("");
+  const [editing, setEditing] = useState<string | null>(null);
+  const wanted = fold(query.trim());
+  const found = property.options.filter((o) => fold(o.name).includes(wanted));
+  const name = cleanPropertyName(query);
+  const canCreate = name !== "" && !property.options.some((o) => fold(o.name) === fold(name));
+
+  const toggle = (id: string) => {
+    if (!multi) {
+      onChange(selected.includes(id) ? undefined : id);
+      return;
+    }
+    const next = selected.includes(id) ? selected.filter((s) => s !== id) : [...selected, id];
+    onChange(next.length ? next : undefined);
+  };
+  const create = () => {
+    const id = addOption(doc, property.id, name);
+    setQuery("");
+    // `setPropertyValue` reads the definitions from the document: the option exists.
+    if (multi) onChange([...selected.filter((s) => s !== id), id]);
+    else onChange(id);
+  };
+
+  return (
+    <div className="flex flex-col gap-1">
+      <input
+        aria-label="Rechercher ou créer une option"
+        placeholder="Rechercher ou créer une option…"
+        value={query}
+        maxLength={MAX_PROPERTY_NAME}
+        className="h-7 rounded-md border border-border bg-bg px-2 outline-none focus:border-accent"
+        onChange={(event) => setQuery(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter") return;
+          event.preventDefault();
+          if (found[0] && !canCreate) toggle(found[0].id);
+          else if (canCreate) create();
+        }}
+      />
+      <ul aria-label="Options" className="flex max-h-64 flex-col overflow-y-auto">
+        {found.map((option) => (
+          <li key={option.id} className="flex flex-col">
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={selected.includes(option.id)}
+                className="flex h-7 flex-1 items-center gap-2 rounded-md px-1.5 text-left hover:bg-bg-hover"
+                onClick={() => toggle(option.id)}
+              >
+                <span className="w-4 text-accent">{selected.includes(option.id) ? "✓" : ""}</span>
+                <OptionChip option={option} />
+              </button>
+              <button
+                type="button"
+                aria-label={`Modifier ${option.name}`}
+                className="grid size-7 place-items-center rounded-md text-fg-faint hover:bg-bg-hover hover:text-fg"
+                onClick={() => setEditing(editing === option.id ? null : option.id)}
+              >
+                <ChevronDown className="size-3.5" />
+              </button>
+            </div>
+            {editing === option.id && (
+              <div className="flex items-center justify-between gap-2 px-1.5 pb-1">
+                <ColorPicker
+                  value={option.color}
+                  onChange={(color) => setOptionColor(doc, property.id, option.id, color)}
+                />
+                <button
+                  type="button"
+                  aria-label={`Supprimer l'option ${option.name}`}
+                  title="Supprimer l'option (sur toutes les pages)"
+                  className="grid size-7 place-items-center rounded-md text-danger hover:bg-danger/10"
+                  onClick={() => deleteOption(doc, property.id, option.id)}
+                >
+                  <Trash2 className="size-3.5" />
+                </button>
+              </div>
+            )}
+          </li>
+        ))}
+        {canCreate && (
+          <li>
+            <button
+              type="button"
+              className="flex h-7 w-full items-center gap-2 rounded-md px-1.5 text-left hover:bg-bg-hover"
+              onClick={create}
+            >
+              <Plus className="size-3.5" />
+              Créer « {name} »
+            </button>
+          </li>
+        )}
+      </ul>
+    </div>
+  );
+}
+
+function AddProperty({
+  doc,
+  properties,
+  shown,
+  onAdd,
+}: {
+  doc: Y.Doc;
+  properties: PropertySnapshot;
+  shown: ReadonlySet<string>;
+  onAdd: (id: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [type, setType] = useState<KnownPropertyType>("text");
+  const [error, setError] = useState<string | null>(null);
+  const wanted = fold(query.trim());
+  const existing = properties.properties.filter(
+    (p) => !shown.has(p.id) && fold(p.name).includes(wanted),
+  );
+  const name = cleanPropertyName(query);
+  const create = () => {
+    try {
+      const same = properties.byName(name);
+      if (same && same.type !== type) {
+        setError(
+          `« ${same.name} » existe déjà (${isKnownPropertyType(same.type) ? PROPERTY_TYPE_LABEL[same.type].toLowerCase() : same.type})`,
+        );
+        return;
+      }
+      onAdd(createProperty(doc, name, type));
+      setQuery("");
+      setError(null);
+      setOpen(false);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-[12px] text-fg-faint hover:bg-bg-hover hover:text-fg"
+        >
+          <Plus className="size-3.5" />
+          Ajouter une propriété
+        </button>
+      </PopoverTrigger>
+      <PopoverContent className="w-72">
+        <div className="flex flex-col gap-1">
+          <input
+            aria-label="Nom de la propriété"
+            placeholder="Nom de la propriété…"
+            value={query}
+            maxLength={MAX_PROPERTY_NAME}
+            className="h-7 rounded-md border border-border bg-bg px-2 outline-none focus:border-accent"
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setError(null);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && name) {
+                event.preventDefault();
+                create();
+              }
+            }}
+          />
+          {existing.length > 0 && (
+            <ul
+              aria-label="Propriétés de l'espace"
+              className="flex max-h-48 flex-col overflow-y-auto"
+            >
+              {existing.map((property) => (
+                <li key={property.id}>
+                  <button
+                    type="button"
+                    className="flex h-7 w-full items-center gap-2 rounded-md px-1.5 text-left hover:bg-bg-hover"
+                    onClick={() => {
+                      onAdd(property.id);
+                      setOpen(false);
+                      setQuery("");
+                    }}
+                  >
+                    <TypeIcon type={property.type} className="text-fg-faint" />
+                    <span className="truncate">{property.name}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {name && (
+            <div className="flex flex-col gap-1 border-t border-border pt-1">
+              <div className="text-[12px] text-fg-faint">Nouvelle propriété « {name} »</div>
+              <div className="grid grid-cols-2 gap-0.5" role="radiogroup" aria-label="Type">
+                {PROPERTY_TYPES.map((t) => (
+                  // biome-ignore lint/a11y/useSemanticElements: compact type picker.
+                  <button
+                    key={t}
+                    type="button"
+                    role="radio"
+                    aria-checked={type === t}
+                    className={cn(
+                      "flex h-7 items-center gap-1.5 rounded-md px-1.5 text-left hover:bg-bg-hover",
+                      type === t && "bg-accent/10 text-accent",
+                    )}
+                    onClick={() => setType(t)}
+                  >
+                    <TypeIcon type={t} />
+                    <span className="truncate">{PROPERTY_TYPE_LABEL[t]}</span>
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                className="h-7 rounded-md bg-accent px-2 text-accent-fg hover:opacity-90"
+                onClick={create}
+              >
+                Créer
+              </button>
+              {error && <p className="text-[12px] text-danger">{error}</p>}
+            </div>
+          )}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}

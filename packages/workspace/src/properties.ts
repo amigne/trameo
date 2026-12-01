@@ -1,0 +1,426 @@
+/**
+ * Page properties (ADR 0014): definitions shared by the whole workspace, one value per
+ * page. Mirrored by `server/src/trameo/documents/properties.py`; both sides must agree.
+ *
+ *   properties: Y.Map<propertyId, Y.Map>   workspace property definitions
+ *     name       string     display name
+ *     type       string     `PROPERTY_TYPES`; an unknown type is kept and shown read-only
+ *     display    string     `always`, `filled` (default, never written) or `hidden`
+ *     order      string     fractional order key among properties
+ *     createdAt  number     ms
+ *     options    Y.Map<optionId, Y.Map>   choices of `select` / `multiSelect`
+ *       name     string
+ *       color    string     `TAG_COLORS`
+ *       order    string
+ *   pages[id]["prop:<propertyId>"] = value   one key per filled property
+ *
+ * Values are plain JSON, replaced as a whole (last writer wins per page and property):
+ *   text, url, email  string
+ *   number            finite number
+ *   checkbox          boolean
+ *   date              { start, end? } with the values of the date node (`2026-09-03` or
+ *                     `2026-09-03T12:30Z`)
+ *   select            option id
+ *   multiSelect       option ids (array)
+ *
+ * One key per property and page, like tags: two devices filling two properties offline
+ * both keep their value.
+ */
+import { generateKeyBetween } from "fractional-indexing";
+import { uuidv4 } from "lib0/random";
+import * as Y from "yjs";
+import {
+  META,
+  PAGE_ID_PATTERN,
+  type PageEntry,
+  pagesOf,
+  SCHEMA_VERSION,
+  TAG_COLORS,
+  type TagColor,
+} from "./schema.ts";
+
+export const PROPERTIES = "properties";
+export const PROP_PREFIX = "prop:";
+
+export const PROPERTY_TYPES = [
+  "text",
+  "number",
+  "checkbox",
+  "date",
+  "select",
+  "multiSelect",
+  "url",
+  "email",
+] as const;
+export type KnownPropertyType = (typeof PROPERTY_TYPES)[number];
+/** A known type, or one written by a newer version (kept, shown read-only). */
+export type PropertyType = KnownPropertyType | (string & {});
+
+export const PROPERTY_DISPLAYS = ["always", "filled", "hidden"] as const;
+export type PropertyDisplay = (typeof PROPERTY_DISPLAYS)[number];
+
+export const MAX_PROPERTIES = 200;
+export const MAX_PROPERTY_NAME = 80;
+export const MAX_OPTIONS = 200;
+export const MAX_TEXT_VALUE = 2000;
+export const MAX_MULTI = 50;
+
+const DATE_VALUE = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}Z)?$/;
+
+export interface OptionRecord {
+  readonly id: string;
+  readonly name: string;
+  readonly color: TagColor;
+  readonly order: string;
+}
+
+export interface PropertyRecord {
+  readonly id: string;
+  readonly name: string;
+  readonly type: PropertyType;
+  readonly display: PropertyDisplay;
+  readonly order: string;
+  readonly createdAt: number;
+  /** Choices, in order (select and multiSelect only). */
+  readonly options: readonly OptionRecord[];
+}
+
+export interface DateRange {
+  readonly start: string;
+  readonly end?: string;
+}
+
+export type PropertyValue = string | number | boolean | DateRange | readonly string[];
+
+export function isKnownPropertyType(type: string): type is KnownPropertyType {
+  return (PROPERTY_TYPES as readonly string[]).includes(type);
+}
+
+export function propertiesOf(doc: Y.Doc): Y.Map<Y.Map<unknown>> {
+  return doc.getMap<Y.Map<unknown>>(PROPERTIES);
+}
+
+export function cleanPropertyName(name: string): string {
+  return name.normalize("NFC").replace(/\s+/g, " ").trim().slice(0, MAX_PROPERTY_NAME);
+}
+
+function isColor(value: unknown): value is TagColor {
+  return typeof value === "string" && (TAG_COLORS as readonly string[]).includes(value);
+}
+
+function byOrder<T extends { order: string; id: string }>(a: T, b: T): number {
+  if (a.order !== b.order) return a.order < b.order ? -1 : 1;
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
+function readOptions(raw: unknown): OptionRecord[] {
+  if (!(raw instanceof Y.Map)) return [];
+  const out: OptionRecord[] = [];
+  raw.forEach((entry, id) => {
+    if (!(entry instanceof Y.Map)) return;
+    const name = entry.get("name");
+    if (typeof name !== "string" || cleanPropertyName(name) === "") return;
+    const color = entry.get("color");
+    const order = entry.get("order");
+    out.push({
+      id,
+      name: cleanPropertyName(name),
+      color: isColor(color) ? color : "gray",
+      order: typeof order === "string" ? order : "",
+    });
+  });
+  return out.sort(byOrder);
+}
+
+/**
+ * Normalized value of a property, or undefined when the raw value does not fit the type
+ * (an invalid value is ignored on read, never "repaired" on write).
+ */
+export function normalizeValue(
+  property: Pick<PropertyRecord, "type" | "options">,
+  raw: unknown,
+): PropertyValue | undefined {
+  switch (property.type) {
+    case "text":
+    case "url":
+    case "email":
+      return typeof raw === "string" && raw.trim() !== ""
+        ? raw.slice(0, MAX_TEXT_VALUE)
+        : undefined;
+    case "number":
+      return typeof raw === "number" && Number.isFinite(raw) ? raw : undefined;
+    case "checkbox":
+      return typeof raw === "boolean" ? raw : undefined;
+    case "date": {
+      if (typeof raw !== "object" || raw === null) return undefined;
+      const { start, end } = raw as { start?: unknown; end?: unknown };
+      if (typeof start !== "string" || !DATE_VALUE.test(start)) return undefined;
+      return typeof end === "string" && DATE_VALUE.test(end) ? { start, end } : { start };
+    }
+    case "select":
+      return typeof raw === "string" && property.options.some((o) => o.id === raw)
+        ? raw
+        : undefined;
+    case "multiSelect": {
+      if (!Array.isArray(raw)) return undefined;
+      const known = new Set(property.options.map((o) => o.id));
+      const ids = [...new Set(raw.filter((v): v is string => typeof v === "string"))].filter((id) =>
+        known.has(id),
+      );
+      return ids.length > 0 ? ids.slice(0, MAX_MULTI) : undefined;
+    }
+    default:
+      return undefined;
+  }
+}
+
+export class PropertySnapshot {
+  /** Workspace properties, in order. */
+  readonly properties: readonly PropertyRecord[];
+  readonly #byId: ReadonlyMap<string, PropertyRecord>;
+
+  constructor(properties: PropertyRecord[]) {
+    this.properties = [...properties].sort(byOrder);
+    this.#byId = new Map(this.properties.map((p) => [p.id, p]));
+  }
+
+  get(id: string): PropertyRecord | undefined {
+    return this.#byId.get(id);
+  }
+
+  /** Property with this name (case-insensitive), or undefined. */
+  byName(name: string): PropertyRecord | undefined {
+    const key = cleanPropertyName(name).toLowerCase();
+    return this.properties.find((p) => p.name.toLowerCase() === key);
+  }
+
+  /** Valid values of a page entry, by property id. */
+  values(raw: Readonly<Record<string, unknown>>): Map<string, PropertyValue> {
+    const out = new Map<string, PropertyValue>();
+    for (const property of this.properties) {
+      const value = normalizeValue(property, raw[property.id]);
+      if (value !== undefined) out.set(property.id, value);
+    }
+    return out;
+  }
+}
+
+export function readProperties(doc: Y.Doc): PropertySnapshot {
+  const out: PropertyRecord[] = [];
+  propertiesOf(doc).forEach((entry, id) => {
+    if (!PAGE_ID_PATTERN.test(id) || !(entry instanceof Y.Map)) return;
+    const name = entry.get("name");
+    const type = entry.get("type");
+    if (typeof name !== "string" || typeof type !== "string" || type === "") return;
+    const cleaned = cleanPropertyName(name);
+    if (cleaned === "") return;
+    const display = entry.get("display");
+    const order = entry.get("order");
+    const createdAt = entry.get("createdAt");
+    out.push({
+      id,
+      name: cleaned,
+      type: type.slice(0, 32),
+      display: display === "always" || display === "hidden" ? display : "filled",
+      order: typeof order === "string" ? order : "",
+      createdAt: typeof createdAt === "number" ? createdAt : 0,
+      options: readOptions(entry.get("options")),
+    });
+  });
+  return new PropertySnapshot(out);
+}
+
+/** Raw property values written on a page entry, by property id (`prop:` keys). */
+export function rawValues(entry: PageEntry): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of entry.entries()) {
+    if (key.startsWith(PROP_PREFIX)) out[key.slice(PROP_PREFIX.length)] = value;
+  }
+  return out;
+}
+
+// --- Changes ----------------------------------------------------------------------
+
+function definition(doc: Y.Doc, id: string): Y.Map<unknown> {
+  const entry = propertiesOf(doc).get(id);
+  if (!(entry instanceof Y.Map)) throw new Error(`unknown property: ${id}`);
+  return entry;
+}
+
+function lastOrder(items: readonly { order: string }[]): string | null {
+  const keys = items.map((i) => i.order).filter((k) => k !== "");
+  if (keys.length === 0) return null;
+  const last = keys.sort().at(-1) ?? null;
+  try {
+    generateKeyBetween(last, null);
+    return last;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Creates a workspace property, or returns the one that already has this name and type.
+ * Throws on an empty name, an unknown type or when the workspace is full.
+ */
+export function createProperty(doc: Y.Doc, name: string, type: KnownPropertyType): string {
+  const cleaned = cleanPropertyName(name);
+  if (cleaned === "") throw new Error("empty property name");
+  if (!isKnownPropertyType(type)) throw new Error(`unknown property type: ${type}`);
+  const snapshot = readProperties(doc);
+  const same = snapshot.byName(cleaned);
+  if (same && same.type === type) return same.id;
+  if (snapshot.properties.length >= MAX_PROPERTIES) throw new Error("too many properties");
+  const id = uuidv4();
+  doc.transact(() => {
+    const meta = doc.getMap(META);
+    if (((meta.get("schema") as number | undefined) ?? 0) < SCHEMA_VERSION) {
+      meta.set("schema", SCHEMA_VERSION);
+    }
+    const entry = new Y.Map<unknown>();
+    entry.set("name", cleaned);
+    entry.set("type", type);
+    entry.set("order", generateKeyBetween(lastOrder(snapshot.properties), null));
+    entry.set("createdAt", Date.now());
+    if (type === "select" || type === "multiSelect") entry.set("options", new Y.Map());
+    propertiesOf(doc).set(id, entry);
+  });
+  return id;
+}
+
+export type PropertyRenameResult = "renamed" | "unchanged" | "empty" | "taken";
+
+export function renameProperty(doc: Y.Doc, id: string, name: string): PropertyRenameResult {
+  const cleaned = cleanPropertyName(name);
+  if (cleaned === "") return "empty";
+  const snapshot = readProperties(doc);
+  const property = snapshot.get(id);
+  if (!property || property.name === cleaned) return "unchanged";
+  const other = snapshot.byName(cleaned);
+  if (other && other.id !== id) return "taken";
+  doc.transact(() => definition(doc, id).set("name", cleaned));
+  return "renamed";
+}
+
+export function setPropertyDisplay(doc: Y.Doc, id: string, display: PropertyDisplay): void {
+  doc.transact(() => {
+    const entry = definition(doc, id);
+    if (display === "filled") entry.delete("display");
+    else entry.set("display", display);
+  });
+}
+
+/** Moves a property before the one at `index` of the current order (or to the end). */
+export function moveProperty(doc: Y.Doc, id: string, index: number): void {
+  const others = readProperties(doc).properties.filter((p) => p.id !== id);
+  const before = index > 0 ? (others[index - 1]?.order ?? null) : null;
+  const after = others[index]?.order ?? null;
+  let key: string;
+  try {
+    key = generateKeyBetween(before || null, after || null);
+  } catch {
+    key = generateKeyBetween(lastOrder(others), null);
+  }
+  doc.transact(() => definition(doc, id).set("order", key));
+}
+
+/** Deletes a property and its value on every page. */
+export function deleteProperty(doc: Y.Doc, id: string): void {
+  doc.transact(() => {
+    propertiesOf(doc).delete(id);
+    pagesOf(doc).forEach((entry) => {
+      if (entry instanceof Y.Map && entry.has(PROP_PREFIX + id)) entry.delete(PROP_PREFIX + id);
+    });
+  });
+}
+
+/** Adds a choice to a select property, or returns the one with this name. */
+export function addOption(doc: Y.Doc, propertyId: string, name: string, color?: TagColor): string {
+  const cleaned = cleanPropertyName(name);
+  if (cleaned === "") throw new Error("empty option name");
+  const property = readProperties(doc).get(propertyId);
+  if (!property) throw new Error(`unknown property: ${propertyId}`);
+  const key = cleaned.toLowerCase();
+  const existing = property.options.find((o) => o.name.toLowerCase() === key);
+  if (existing) return existing.id;
+  if (property.options.length >= MAX_OPTIONS) throw new Error("too many options");
+  const id = uuidv4();
+  const palette = TAG_COLORS.filter((c) => c !== "gray");
+  doc.transact(() => {
+    const entry = definition(doc, propertyId);
+    let options = entry.get("options");
+    if (!(options instanceof Y.Map)) {
+      options = new Y.Map();
+      entry.set("options", options);
+    }
+    const option = new Y.Map<unknown>();
+    option.set("name", cleaned);
+    option.set("color", color ?? palette[property.options.length % palette.length] ?? "blue");
+    option.set("order", generateKeyBetween(lastOrder(property.options), null));
+    (options as Y.Map<unknown>).set(id, option);
+  });
+  return id;
+}
+
+function optionEntry(doc: Y.Doc, propertyId: string, optionId: string): Y.Map<unknown> | null {
+  const options = definition(doc, propertyId).get("options");
+  const option = options instanceof Y.Map ? options.get(optionId) : undefined;
+  return option instanceof Y.Map ? option : null;
+}
+
+export function renameOption(doc: Y.Doc, propertyId: string, optionId: string, name: string) {
+  const cleaned = cleanPropertyName(name);
+  if (cleaned === "") return;
+  doc.transact(() => optionEntry(doc, propertyId, optionId)?.set("name", cleaned));
+}
+
+export function setOptionColor(
+  doc: Y.Doc,
+  propertyId: string,
+  optionId: string,
+  color: TagColor,
+): void {
+  doc.transact(() => optionEntry(doc, propertyId, optionId)?.set("color", color));
+}
+
+/** Deletes a choice; pages that had it lose it (ignored on read, cleaned here). */
+export function deleteOption(doc: Y.Doc, propertyId: string, optionId: string): void {
+  doc.transact(() => {
+    const options = definition(doc, propertyId).get("options");
+    if (options instanceof Y.Map) options.delete(optionId);
+    const key = PROP_PREFIX + propertyId;
+    pagesOf(doc).forEach((entry) => {
+      if (!(entry instanceof Y.Map)) return;
+      const value = entry.get(key);
+      if (value === optionId) entry.delete(key);
+      else if (Array.isArray(value) && value.includes(optionId)) {
+        const rest = value.filter((v) => v !== optionId);
+        if (rest.length > 0) entry.set(key, rest);
+        else entry.delete(key);
+      }
+    });
+  });
+}
+
+/** Sets (or clears, with `undefined`) a property value on a page. */
+export function setPropertyValue(
+  doc: Y.Doc,
+  pageId: string,
+  propertyId: string,
+  value: PropertyValue | undefined,
+): void {
+  const page = pagesOf(doc).get(pageId);
+  if (!(page instanceof Y.Map)) throw new Error(`unknown page: ${pageId}`);
+  const property = readProperties(doc).get(propertyId);
+  if (!property) throw new Error(`unknown property: ${propertyId}`);
+  const normalized = value === undefined ? undefined : normalizeValue(property, value);
+  doc.transact(() => {
+    const key = PROP_PREFIX + propertyId;
+    if (normalized === undefined) {
+      if (page.has(key)) page.delete(key);
+    } else {
+      // Plain JSON copy: Yjs stores it as one atomic value.
+      page.set(key, Array.isArray(normalized) ? [...normalized] : normalized);
+    }
+  });
+}

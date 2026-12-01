@@ -133,6 +133,7 @@ function TabsView({ node, editor, getPos }: NodeViewProps) {
         panel.toggleAttribute("data-inactive", inactive);
       // Titre lu par la version imprimable (CSS `attr(data-print-title)`).
       const attrs: Record<string, string> = {
+        role: "tabpanel",
         id: `${id}-panel-${index}`,
         "aria-labelledby": `${id}-tab-${index}`,
         "data-print-title": tabTitle(node.maybeChild(index)?.attrs, index),
@@ -305,7 +306,7 @@ export const Tab = Node.create({
   parseHTML: () => [{ tag: 'div[data-type="tab"]' }],
   renderHTML: ({ HTMLAttributes }) => [
     "div",
-    mergeAttributes(HTMLAttributes, { "data-type": "tab", class: "trameo-tab" }),
+    mergeAttributes(HTMLAttributes, { "data-type": "tab", class: "trameo-tab", role: "tabpanel" }),
     0,
   ],
   addNodeView() {

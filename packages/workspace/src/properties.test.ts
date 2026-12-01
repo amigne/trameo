@@ -1,0 +1,126 @@
+import { describe, expect, it } from "vitest";
+import * as Y from "yjs";
+import {
+  addOption,
+  createPage,
+  createProperty,
+  deleteOption,
+  deleteProperty,
+  moveProperty,
+  normalizeValue,
+  readProperties,
+  readTree,
+  renameProperty,
+  setPropertyDisplay,
+  setPropertyValue,
+} from "./index.ts";
+
+function exchange(a: Y.Doc, b: Y.Doc): void {
+  const toB = Y.encodeStateAsUpdate(a, Y.encodeStateVector(b));
+  const toA = Y.encodeStateAsUpdate(b, Y.encodeStateVector(a));
+  Y.applyUpdate(b, toB);
+  Y.applyUpdate(a, toA);
+}
+
+function fork(doc: Y.Doc): Y.Doc {
+  const copy = new Y.Doc();
+  Y.applyUpdate(copy, Y.encodeStateAsUpdate(doc));
+  return copy;
+}
+
+function values(doc: Y.Doc, pageId: string) {
+  const page = readTree(doc).get(pageId);
+  return Object.fromEntries(readProperties(doc).values(page?.props ?? {}));
+}
+
+describe("workspace properties", () => {
+  it("creates, renames, orders and deletes definitions", () => {
+    const doc = new Y.Doc();
+    const status = createProperty(doc, "  Statut ", "select");
+    const due = createProperty(doc, "Échéance", "date");
+    expect(createProperty(doc, "statut", "select")).toBe(status);
+    expect(readProperties(doc).properties.map((p) => p.name)).toEqual(["Statut", "Échéance"]);
+    moveProperty(doc, due, 0);
+    expect(readProperties(doc).properties.map((p) => p.id)).toEqual([due, status]);
+    expect(renameProperty(doc, due, "Statut")).toBe("taken");
+    expect(renameProperty(doc, due, "Date limite")).toBe("renamed");
+    setPropertyDisplay(doc, due, "always");
+    expect(readProperties(doc).get(due)?.display).toBe("always");
+    setPropertyDisplay(doc, due, "filled");
+    expect(readProperties(doc).get(due)?.display).toBe("filled");
+
+    const page = createPage(doc, { title: "Tâche" });
+    setPropertyValue(doc, page, due, { start: "2026-09-03" });
+    deleteProperty(doc, due);
+    expect(readProperties(doc).get(due)).toBeUndefined();
+    expect(readTree(doc).get(page)?.props).toEqual({});
+  });
+
+  it("stores and validates values per type", () => {
+    const doc = new Y.Doc();
+    const page = createPage(doc, { title: "Page" });
+    const text = createProperty(doc, "Note", "text");
+    const num = createProperty(doc, "Montant", "number");
+    const done = createProperty(doc, "Fait", "checkbox");
+    const when = createProperty(doc, "Quand", "date");
+    const tags = createProperty(doc, "Thèmes", "multiSelect");
+    const a = addOption(doc, tags, "Alpha");
+    const b = addOption(doc, tags, "Bêta");
+    expect(addOption(doc, tags, "alpha")).toBe(a);
+
+    setPropertyValue(doc, page, text, "Bonjour");
+    setPropertyValue(doc, page, num, 450.5);
+    setPropertyValue(doc, page, done, false);
+    setPropertyValue(doc, page, when, { start: "2026-09-03T12:30Z", end: "2026-09-03T14:00Z" });
+    setPropertyValue(doc, page, tags, [a, b, a]);
+    expect(values(doc, page)).toEqual({
+      [text]: "Bonjour",
+      [num]: 450.5,
+      [done]: false,
+      [when]: { start: "2026-09-03T12:30Z", end: "2026-09-03T14:00Z" },
+      [tags]: [a, b],
+    });
+
+    // Invalid values are refused on write and ignored on read.
+    setPropertyValue(doc, page, num, Number.NaN);
+    expect(values(doc, page)[num]).toBeUndefined();
+    const property = readProperties(doc).get(when);
+    if (!property) throw new Error("missing");
+    expect(normalizeValue(property, { start: "demain" })).toBeUndefined();
+    expect(normalizeValue(property, "2026-09-03")).toBeUndefined();
+
+    deleteOption(doc, tags, a);
+    expect(values(doc, page)[tags]).toEqual([b]);
+    deleteOption(doc, tags, b);
+    expect(values(doc, page)[tags]).toBeUndefined();
+  });
+
+  it("keeps both values filled offline on two devices", () => {
+    const a = new Y.Doc();
+    const page = createPage(a, { title: "Page" });
+    const note = createProperty(a, "Note", "text");
+    const amount = createProperty(a, "Montant", "number");
+    const b = fork(a);
+    setPropertyValue(a, page, note, "écrit sur A");
+    setPropertyValue(b, page, amount, 12);
+    exchange(a, b);
+    expect(values(a, page)).toEqual({ [note]: "écrit sur A", [amount]: 12 });
+    expect(values(b, page)).toEqual(values(a, page));
+  });
+
+  it("keeps a property of an unknown type without showing values", () => {
+    const doc = new Y.Doc();
+    const page = createPage(doc, { title: "Page" });
+    const entry = new Y.Map<unknown>();
+    entry.set("name", "Formule");
+    entry.set("type", "formula");
+    entry.set("order", "a0");
+    doc.getMap("properties").set("0b5d8f8e-1111-4c4c-8d8d-aaaaaaaaaaaa", entry);
+    doc
+      .getMap<Y.Map<unknown>>("pages")
+      .get(page)
+      ?.set("prop:0b5d8f8e-1111-4c4c-8d8d-aaaaaaaaaaaa", { anything: 1 });
+    expect(readProperties(doc).properties[0]?.type).toBe("formula");
+    expect(values(doc, page)).toEqual({});
+  });
+});

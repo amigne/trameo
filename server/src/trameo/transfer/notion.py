@@ -41,8 +41,8 @@ from urllib.parse import unquote, urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import httpx
-import yaml
 
+from trameo.documents.properties import PlannedValue
 from trameo.transfer.archive import MAX_ENTRIES, MAX_TOTAL, ArchiveError
 from trameo.transfer.markdown_in import FileTarget, Node, imported, media_block, paragraph
 from trameo.transfer.markdown_in import text_node as _text
@@ -1373,8 +1373,8 @@ class _Converter:
         return {"type": "table", "content": table_rows}
 
     def row_properties(self) -> list[Node]:
-        """Propriétés d'une ligne de base : tags repris, le reste en tête (YAML)."""
-        values: dict[str, Any] = {}
+        """Properties of a database row (ADR 0014): tag-like multi-selects become tags,
+        the others page properties. Nothing is left in the content."""
         for name, prop in (self.entry.data.get("properties") or {}).items():
             if not isinstance(prop, dict) or prop.get("type") == "title":
                 continue
@@ -1384,13 +1384,14 @@ class _Converter:
                     if tag and tag not in self.entry.item.tags:
                         self.entry.item.tags.append(tag)
                 continue
-            value = property_value(prop)
-            if value not in (None, "", [], {}):
-                values[str(name)] = value
-        if not values:
-            return []
-        source = yaml.safe_dump(values, allow_unicode=True, sort_keys=False).rstrip()
-        return [self.imported("yaml", source, "Propriétés")]
+            planned = planned_property(str(name), prop, self.relation_title)
+            if planned is not None:
+                self.entry.item.properties.append(planned)
+        return []
+
+    def relation_title(self, notion_id: str) -> str | None:
+        entry = self.r.entries.get(notion_id)
+        return entry.item.title if entry is not None else None
 
     def property_nodes(self, prop: dict[str, Any]) -> list[Node]:
         kind = prop.get("type")
@@ -1474,6 +1475,79 @@ def property_value(prop: dict[str, Any]) -> Any:
     if kind == "verification" and isinstance(value, dict):
         return value.get("state")
     return None
+
+
+# Notion colors → Trameo colors (`TAG_COLORS`).
+_OPTION_COLORS = {"default": "gray", "brown": "orange"}
+
+
+def _option_colors(options: list[Any]) -> dict[str, str]:
+    colors: dict[str, str] = {}
+    for option in options:
+        if isinstance(option, dict) and option.get("name"):
+            color = str(option.get("color") or "default")
+            colors[str(option["name"])] = _OPTION_COLORS.get(color, color)
+    return colors
+
+
+def planned_property(
+    name: str, prop: dict[str, Any], relation_title: Callable[[str], str | None]
+) -> PlannedValue | None:
+    """A Notion page property → a Trameo property value (ADR 0014), or None if empty.
+
+    Types without an equivalent keep their value as text (people, files, relations…)."""
+    kind = prop.get("type")
+    value = prop.get(kind) if isinstance(kind, str) else None
+    if kind in ("created_time", "created_by", "button"):
+        return None  # the page creation date is kept as the built-in "created" date
+    if kind == "rich_text":
+        text = _plain(value).strip()
+        return PlannedValue(name, "text", text) if text else None
+    if kind == "number":
+        return PlannedValue(name, "number", value) if isinstance(value, int | float) else None
+    if kind == "checkbox":
+        return PlannedValue(name, "checkbox", bool(value))
+    if kind in ("url", "email"):
+        return PlannedValue(name, kind, value) if isinstance(value, str) and value else None
+    if kind == "phone_number":
+        return PlannedValue(name, "text", value) if isinstance(value, str) and value else None
+    if kind in ("select", "status"):
+        if not isinstance(value, dict) or not value.get("name"):
+            return None
+        return PlannedValue(name, "select", str(value["name"]), _option_colors([value]))
+    if kind == "multi_select":
+        options = [o for o in value or [] if isinstance(o, dict) and o.get("name")]
+        names = [str(o["name"]) for o in options]
+        return PlannedValue(name, "multiSelect", names, _option_colors(options)) if names else None
+    if kind in ("date", "last_edited_time"):
+        node = date_node(value if kind == "date" else {"start": value})
+        return PlannedValue(name, "date", node["attrs"]) if node else None
+    if kind == "relation":
+        titles = [relation_title(_id((ref or {}).get("id")) or "") for ref in value or []]
+        text = ", ".join(t for t in titles if t)
+        return PlannedValue(name, "text", text) if text else None
+    if kind in ("formula", "rollup") and isinstance(value, dict):
+        inner = value.get("type")
+        result = value.get(inner) if isinstance(inner, str) else None
+        if inner == "string" and isinstance(result, str) and result.strip():
+            return PlannedValue(name, "text", result)
+        if inner == "number" and isinstance(result, int | float):
+            return PlannedValue(name, "number", result)
+        if inner == "boolean" and isinstance(result, bool):
+            return PlannedValue(name, "checkbox", result)
+        if inner == "date":
+            node = date_node(result)
+            return PlannedValue(name, "date", node["attrs"]) if node else None
+    simple = property_value(prop)
+    if simple in (None, "", [], {}):
+        return None
+    if isinstance(simple, list):
+        simple = ", ".join(str(v) for v in simple if v not in (None, ""))
+    elif isinstance(simple, bool):
+        return PlannedValue(name, "checkbox", simple)
+    elif isinstance(simple, int | float):
+        return PlannedValue(name, "number", simple)
+    return PlannedValue(name, "text", str(simple)) if str(simple).strip() else None
 
 
 def _today() -> str:

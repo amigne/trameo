@@ -12,6 +12,7 @@ Tout ce qui se passe ici est synchrone et ne touche ni à la base ni aux documen
 import csv
 import io
 import json
+import math
 import mimetypes
 import posixpath
 import re
@@ -27,6 +28,7 @@ from uuid import UUID
 
 import yaml
 
+from trameo.documents.properties import PlannedValue, date_value
 from trameo.transfer import affine
 from trameo.transfer.archive import Archive, Entry
 from trameo.transfer.markdown_in import (
@@ -337,6 +339,11 @@ class _FileTree:
                 for k, v in front.items()
                 if str(k).lower() not in FRONT_USED | FRONT_NOISE and v not in (None, "", [], {})
             }
+            for key in list(rest):
+                planned = front_matter_property(str(key), rest[key])
+                if planned is not None:
+                    note.item.properties.append(planned)
+                    del rest[key]
             if rest:
                 source = yaml.safe_dump(rest, allow_unicode=True, sort_keys=False).rstrip()
                 prelude.append(imported("yaml", source, self.options.origin, "Propriétés"))
@@ -590,3 +597,38 @@ def build_plan(source: str, archive: Archive, max_file: int | None) -> tuple[Pla
     if not tree.notes:
         plan.warn("aucune page trouvée dans l'archive (fichiers .md attendus)")
     return plan, tree.root_title
+
+
+_EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+
+
+def front_matter_property(key: str, value: Any) -> PlannedValue | None:
+    """A YAML front matter entry → a page property (ADR 0014), or None when it has no
+    equivalent (nested values stay in an imported YAML block)."""
+    if isinstance(value, bool):
+        return PlannedValue(key, "checkbox", value)
+    if isinstance(value, int | float):
+        return PlannedValue(key, "number", value) if math.isfinite(value) else None
+    if isinstance(value, date):
+        stored = date_value(value)
+        return PlannedValue(key, "date", {"start": stored}) if stored else None
+    if isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return None
+        if re.fullmatch(r"https?://\S+", text):
+            return PlannedValue(key, "url", text)
+        if _EMAIL.fullmatch(text):
+            return PlannedValue(key, "email", text)
+        stored = date_value(text)
+        if stored is not None:
+            return PlannedValue(key, "date", {"start": stored})
+        return PlannedValue(key, "text", text)
+    if (
+        isinstance(value, list)
+        and value
+        and all(isinstance(v, str | int | float) and not isinstance(v, bool) for v in value)
+    ):
+        names = [str(v).strip() for v in value if str(v).strip()]
+        return PlannedValue(key, "multiSelect", names) if names else None
+    return None

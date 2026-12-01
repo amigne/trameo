@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { DATE_FORMATS, type DateFormat, formatDateValue } from "@trameo/editor";
 import { Button, Dialog, Field, FormError, Input, Select } from "@trameo/ui";
 import { Check, Copy, Trash2 } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 import { api } from "./api.ts";
 import { BackupsSection } from "./Backups.tsx";
 import { dateFormatLabel, useDateSettings } from "./dates.ts";
@@ -130,9 +130,13 @@ export function AccountDialog({
 
 /** Préférences d'affichage : elles ne changent que ce que voit ce compte. */
 function DisplaySection() {
-  const settings = useDateSettings();
+  const saved = useDateSettings();
+  // Shown at once, before the session cache catches up (and while the server answers).
+  const [pending, setPending] = useState<{ format?: DateFormat; relative?: boolean }>({});
+  const settings = { ...saved, ...pending };
   const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
+  const latest = useRef(0);
   type SessionData = { user: User | null; setup_required: boolean };
   const save = async (preferences: { date_format?: DateFormat; relative_dates?: boolean }) => {
     // Affiché tout de suite (les pages ouvertes aussi), confirmé par le serveur ensuite.
@@ -143,7 +147,16 @@ function DisplaySection() {
         user: { ...previous.user, preferences: { ...previous.user.preferences, ...preferences } },
       });
     }
+    setPending((prev) => ({
+      ...prev,
+      ...(preferences.date_format ? { format: preferences.date_format } : {}),
+      ...(preferences.relative_dates !== undefined ? { relative: preferences.relative_dates } : {}),
+    }));
+    const request = ++latest.current;
     const { data, error } = await api.PATCH("/api/v1/me", { body: { preferences } });
+    // A later change is on its way: its answer, not this one, is the current state.
+    if (request !== latest.current) return;
+    setPending({});
     setError(error ? errorMessage(error) : null);
     const current = queryClient.getQueryData<SessionData>(["session"]);
     if (data && current)
