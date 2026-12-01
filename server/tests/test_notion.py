@@ -16,6 +16,7 @@ from tests.test_import import PNG, _wait
 from trameo.blocks import fragment_to_json
 from trameo.documents import read_tags, read_tree
 from trameo.documents.covers import Cover
+from trameo.documents.properties import page_values, read_properties
 from trameo.transfer.notion import (
     NOTION_VERSION,
     TRAMEO_ICONS,
@@ -294,7 +295,18 @@ class FakeNotion:
             self.other: [text_block("paragraph", rt("Autre page"))],
         }
         properties: dict[str, Any] = {
-            "Statut": {"id": "st", "type": "status", "status": {}},
+            "Statut": {
+                "id": "st",
+                "type": "status",
+                "status": {
+                    "options": [
+                        {"name": "À faire", "color": "gray"},
+                        {"name": "En cours", "color": "blue"},
+                        {"name": "Fini", "color": "green"},
+                    ]
+                },
+            },
+            "Note": {"id": "nt", "type": "number", "number": {}},
             "Tags": {"id": "tg", "type": "multi_select", "multi_select": {}},
             "Échéance": {"id": "ec", "type": "date", "date": {}},
             "Fait": {"id": "ft", "type": "checkbox", "checkbox": {}},
@@ -554,16 +566,18 @@ async def test_lecture_d_un_espace_notion(tmp_path: Path) -> None:
     assert sub.content is not None
     assert len(sub.content["content"]) == 150
 
-    # Base : tableau des lignes, liens vers les lignes et vers la relation.
-    base_doc = base.content
-    assert base_doc is not None
-    rows = _find(base_doc, "tableRow")
-    header = [_find(c, "text")[0]["text"] for c in rows[0]["content"]]
-    assert header == ["Nom", "Statut", "Tags", "Échéance", "Fait", "Liée"]
-    first = rows[1]["content"]
-    assert first[0]["content"][0]["content"][0]["attrs"]["pageId"] == str(items["Écrire"].id)
-    assert _find(first[2], "text")[0]["text"] == "projet, urgent"
-    assert _find(first[5], "pageLink")[0]["attrs"]["pageId"] == str(sub.id)
+    # Database (ADR 0016): a database item with the columns of its schema, in order,
+    # including an empty one (Note); tag-like multi-selects are workspace tags.
+    assert base.kind == "database"
+    assert base.content is None
+    assert [(c.name, c.type) for c in base.columns] == [
+        ("Statut", "select"),
+        ("Note", "number"),
+        ("Échéance", "date"),
+        ("Fait", "checkbox"),
+        ("Liée", "text"),
+    ]
+    assert base.columns[0].options == (("À faire", "gray"), ("En cours", "blue"), ("Fini", "green"))
 
     # Row: tags kept as tags, the other columns become page properties (ADR 0014).
     row = items["Écrire"]
@@ -634,7 +648,8 @@ async def test_import_notion_par_l_api(
     assert response.json()["archive_name"] == "Mon Notion"
     job = await _wait(client, alice, response.json()["id"])
     assert job["status"] == "done", job
-    assert job["report"]["pages"] == 6
+    assert job["report"]["pages"] == 5
+    assert job["report"]["databases"] == 1
     assert job["report"]["files"] == 3  # image and two covers
     assert TOKEN not in json.dumps(job)
 
@@ -644,6 +659,20 @@ async def test_import_notion_par_l_api(
     assert tree["Accueil"].parent_id == folder.id
     assert tree["Écrire"].parent_id == tree["Tâches"].id
     assert {t.name for t in read_tags(root).tags} == {"projet", "urgent"}
+    # The row values are in the database document, not in the root entries (#4).
+    assert tree["Tâches"].kind == "database"
+    db = (await services.store.load(str(tree["Tâches"].id))).doc
+    columns = {p.name: p for p in read_properties(db)}
+    assert list(columns) == ["Statut", "Note", "Échéance", "Fait", "Liée"]
+    assert {p.display for p in columns.values()} == {"always"}
+    assert [o.name for o in columns["Statut"].options] == ["À faire", "En cours", "Fini"]
+    by_name = {p.name: v for p, v in page_values(db, tree["Écrire"].id)}
+    assert by_name["Fait"] is False
+    assert by_name["Échéance"] == {"start": "2026-12-15"}
+    statut = columns["Statut"]
+    assert by_name["Statut"] == next(o.id for o in statut.options if o.name == "En cours")
+    assert page_values(root, tree["Écrire"].id) == []
+    assert read_properties(root) == []
     page_doc = (await services.store.load(str(tree["Accueil"].id))).doc
     content = fragment_to_json(page_doc.get("content", type=XmlFragment))
     image = _find(content, "image")[0]

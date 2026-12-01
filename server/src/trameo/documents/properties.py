@@ -213,6 +213,16 @@ class PlannedValue:
     colors: dict[str, str] = field(default_factory=dict)
 
 
+@dataclass(frozen=True, slots=True)
+class PlannedColumn:
+    """A column of an imported database (#17), created even when no row fills it.
+    Options are (name, color) pairs, in their order."""
+
+    name: str
+    type: str
+    options: tuple[tuple[str, str | None], ...] = ()
+
+
 def date_value(value: object) -> str | None:
     """A YAML / Python date or datetime → stored date value."""
     if isinstance(value, datetime):
@@ -250,7 +260,7 @@ class PropertyWriter:
 
         return order_after(key or None)
 
-    def _property(self, name: str, kind: str) -> str | None:
+    def property(self, name: str, kind: str) -> str | None:
         cleaned = clean_property_name(name)
         if not cleaned or kind not in PROPERTY_TYPES:
             return None
@@ -284,7 +294,7 @@ class PropertyWriter:
         self._count += 1
         return property_id
 
-    def _option(self, property_id: str, name: str, color: str | None) -> str | None:
+    def option(self, property_id: str, name: str, color: str | None) -> str | None:
         cleaned = clean_property_name(name)
         known = self._options[property_id]
         if not cleaned:
@@ -312,17 +322,40 @@ class PropertyWriter:
         """`prop:` keys and values for a page entry."""
         out: dict[str, Any] = {}
         for item in planned:
-            property_id = self._property(item.name, item.type)
+            property_id = self.property(item.name, item.type)
             if property_id is None:
                 continue
             value: Any = item.value
             if item.type == "select":
-                value = self._option(property_id, str(value), item.colors.get(str(value)))
+                value = self.option(property_id, str(value), item.colors.get(str(value)))
             elif item.type == "multiSelect":
-                ids = [self._option(property_id, str(v), item.colors.get(str(v))) for v in value]
+                ids = [self.option(property_id, str(v), item.colors.get(str(v))) for v in value]
                 value = list(dict.fromkeys(i for i in ids if i)) or None
             elif item.type in ("text", "url", "email"):
                 value = str(value)[:MAX_TEXT_VALUE] if str(value).strip() else None
             if value is not None:
                 out[PROP_PREFIX + property_id] = value
         return out
+
+
+def write_database(
+    doc: Doc[Any],
+    columns: list[PlannedColumn],
+    rows: list[tuple[UUID, list[PlannedValue]]],
+) -> None:
+    """Fills a new database document (ADR 0016): its columns, in order, then the values
+    of each row. Every column is shown on the row pages (`display: always`)."""
+    with doc.transaction(origin="import"):
+        writer = PropertyWriter(doc)
+        for column in columns:
+            property_id = writer.property(column.name, column.type)
+            if property_id is None or column.type not in SELECT_TYPES:
+                continue
+            for name, color in column.options:
+                writer.option(property_id, name, color)
+        pages = doc.get("pages", type=Map)
+        for row_id, values in rows:
+            pages[str(row_id)] = Map(writer.values(values))
+        for entry in doc.get(PROPERTIES, type=Map).values():
+            if isinstance(entry, Map):
+                entry["display"] = "always"

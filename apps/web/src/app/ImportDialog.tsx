@@ -465,6 +465,7 @@ function JobView({
   }
   const report = job.report as {
     pages?: number;
+    databases?: number;
     folders?: number;
     files?: number;
     imported_blocks?: number;
@@ -481,6 +482,9 @@ function JobView({
       <ul className="list-disc pl-5 text-fg-muted">
         <li>{plural(report.pages ?? 0, "page", "pages")}</li>
         <li>{plural(report.folders ?? 0, "dossier", "dossiers")}</li>
+        {(report.databases ?? 0) > 0 && (
+          <li>{plural(report.databases ?? 0, "base de données", "bases de données")}</li>
+        )}
         <li>{plural(report.files ?? 0, "fichier joint", "fichiers joints")}</li>
         {(report.tags?.length ?? 0) > 0 && (
           <li>{plural(report.tags?.length ?? 0, "tag", "tags")}</li>

@@ -43,7 +43,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import httpx
 
 from trameo.documents.covers import Cover, is_cover_url
-from trameo.documents.properties import PlannedValue
+from trameo.documents.properties import PlannedColumn, PlannedValue
 from trameo.transfer.archive import MAX_ENTRIES, MAX_TOTAL, ArchiveError
 from trameo.transfer.markdown_in import FileTarget, Node, imported, media_block, paragraph
 from trameo.transfer.markdown_in import text_node as _text
@@ -54,7 +54,6 @@ logger = logging.getLogger(__name__)
 API_URL = "https://api.notion.com/v1"
 NOTION_VERSION = "2026-03-11"
 ORIGIN = "Notion"
-MAX_TABLE_ROWS = 2000
 MAX_DEPTH = 40
 MAX_RETRIES = 6
 # Nombre de colonnes d'un bloc `columns` (comme `MIN_COLUMNS` et `MAX_COLUMNS` côté client).
@@ -712,7 +711,7 @@ class NotionReader:
         title = _plain(database.get("title")) or "Base de données"
         item = PlannedItem(
             uuid.uuid4(),
-            "page",
+            "database",
             title[:500],
             icon=self.icon(database.get("icon")),
             created_ms=_timestamp(database.get("created_time")),
@@ -760,7 +759,7 @@ class NotionReader:
     async def _content(self, entry: _Entry) -> None:
         converter = _Converter(self, entry)
         if entry.kind == "database":
-            entry.item.content = converter.database()
+            converter.database()
         else:
             blocks = await self._children(entry.notion_id, 0)
             entry.item.content = converter.page(blocks)
@@ -1366,63 +1365,21 @@ class _Converter:
 
     # Bases de données -------------------------------------------------------------------
 
-    def database(self) -> Node:
-        """Une base : un tableau par source de données, une ligne par page."""
-        out: list[Node] = [
-            {
-                "type": "callout",
-                "attrs": {"tone": "info"},
-                "content": [
-                    paragraph(
-                        [
-                            _text(
-                                "Base de données importée en tableau. "
-                                "Ses lignes sont les sous-pages de cette page.",
-                                [],
-                            )
-                        ]
-                    )
-                ],
-            }
-        ]
-        description = self.inline(self.entry.data.get("description"))
-        if description:
-            out.append(paragraph(description))
+    def database(self) -> None:
+        """A Notion database → a Trameo database (ADR 0016): its columns from the schema
+        of its data sources, its rows as child pages, in the order of the database."""
         rows = [e for e in self.r.entries.values() if e.parent == self.entry.notion_id]
-        sources = self.r.data_sources.get(self.entry.notion_id, [])
-        for source in sources:
-            source_id = _id(source.get("id"))
-            mine = [r for r in rows if _source_of(r) in (source_id, None)]
-            if len(sources) > 1:
-                name = _plain(source.get("title")) or source.get("name") or "Source"
-                out.append(
-                    {"type": "heading", "attrs": {"level": 2}, "content": [_text(str(name), [])]}
-                )
-            out.append(self.database_table(source, mine))
+        columns: dict[tuple[str, str], PlannedColumn] = {}
+        for source in self.r.data_sources.get(self.entry.notion_id, []):
+            for name, prop in (source.get("properties") or {}).items():
+                column = planned_column(str(name), prop)
+                if column is not None and (column.name, column.type) not in columns:
+                    columns[(column.name, column.type)] = column
+        self.entry.item.columns = list(columns.values())
+        if self.inline(self.entry.data.get("description")):
+            self.r.warn("description des bases Notion non reprise", once="db-description")
         for row in rows:
             self.entry.children.append(row.notion_id)
-        return {"type": "doc", "content": out}
-
-    def database_table(self, source: dict[str, Any], rows: list[_Entry]) -> Node:
-        schema = _schema(source)
-        header = [_cell([_text(name, [])], header=True) for name, _ in schema]
-        table_rows = [{"type": "tableRow", "content": header or [_cell([], header=True)]}]
-        if len(rows) > MAX_TABLE_ROWS:
-            self.r.warn(
-                f"base « {self.entry.item.title} » : plus de {MAX_TABLE_ROWS} lignes, "
-                "tableau coupé (toutes les pages sont importées)"
-            )
-        for row in rows[:MAX_TABLE_ROWS]:
-            values = row.data.get("properties") or {}
-            content = []
-            for name, kind in schema:
-                value = values.get(name) or {}
-                if kind == "title":
-                    content.append(_cell([self.page_link(row.notion_id, None)]))
-                else:
-                    content.append(_cell(self.property_nodes(value)))
-            table_rows.append({"type": "tableRow", "content": content or [_cell([])]})
-        return {"type": "table", "content": table_rows}
 
     def row_properties(self) -> list[Node]:
         """Properties of a database row (ADR 0014): tag-like multi-selects become tags,
@@ -1444,46 +1401,6 @@ class _Converter:
     def relation_title(self, notion_id: str) -> str | None:
         entry = self.r.entries.get(notion_id)
         return entry.item.title if entry is not None else None
-
-    def property_nodes(self, prop: dict[str, Any]) -> list[Node]:
-        kind = prop.get("type")
-        if kind == "rich_text":
-            return self.inline(prop.get("rich_text"))
-        if kind == "relation":
-            links: list[Node] = []
-            for ref in prop.get("relation") or []:
-                target = _id((ref or {}).get("id"))
-                if target is not None and target in self.r.entries:
-                    if links:
-                        links.append(_text(", ", []))
-                    links.append(self.page_link(target, None))
-            return links
-        if kind == "url":
-            url = prop.get("url")
-            if isinstance(url, str) and url:
-                return [_text(url, [{"type": "link", "attrs": {"href": url}}])]
-            return []
-        value = property_value(prop)
-        if value in (None, "", []):
-            return []
-        text = ", ".join(map(str, value)) if isinstance(value, list) else str(value)
-        return [_text(text, [])]
-
-
-def _source_of(row: _Entry) -> str | None:
-    parent = row.data.get("parent") or {}
-    return _id(parent.get("data_source_id"))
-
-
-def _schema(source: dict[str, Any]) -> list[tuple[str, str]]:
-    """Propriétés d'une source : le titre d'abord, puis l'ordre de Notion."""
-    props = source.get("properties") or {}
-    columns = [
-        (str(name), str((p or {}).get("type", "")))
-        for name, p in props.items()
-        if isinstance(p, dict) and p.get("type") != "button"
-    ]
-    return sorted(columns, key=lambda c: c[1] != "title")
 
 
 def property_value(prop: dict[str, Any]) -> Any:
@@ -1540,6 +1457,42 @@ def _option_colors(options: list[Any]) -> dict[str, str]:
             color = str(option.get("color") or "default")
             colors[str(option["name"])] = _OPTION_COLORS.get(color, color)
     return colors
+
+
+def planned_column(name: str, prop: Any) -> PlannedColumn | None:
+    """A property of a Notion data source → a database column (#17), or None: the title,
+    built-in dates and authors, tag-like multi-selects (workspace tags), and formulas or
+    rollups, whose type comes from their values."""
+    if not isinstance(prop, dict):
+        return None
+    kind = prop.get("type")
+    config = prop.get(kind) if isinstance(kind, str) else None
+    if kind in ("title", "created_time", "created_by", "button", "formula", "rollup"):
+        return None
+    if kind == "multi_select" and _fold(name) in _TAG_PROPERTIES:
+        return None
+    if kind in ("select", "status", "multi_select"):
+        options = (config or {}).get("options") if isinstance(config, dict) else None
+        colors = _option_colors(list(options or []))
+        target = "multiSelect" if kind == "multi_select" else "select"
+        return PlannedColumn(name, target, tuple(colors.items()))
+    simple = {
+        "rich_text": "text",
+        "number": "number",
+        "checkbox": "checkbox",
+        "url": "url",
+        "email": "email",
+        "date": "date",
+        "last_edited_time": "date",
+        "phone_number": "text",
+        "people": "text",
+        "files": "text",
+        "relation": "text",
+        "last_edited_by": "text",
+        "unique_id": "text",
+    }
+    plain = simple.get(str(kind))
+    return PlannedColumn(name, plain) if plain else None
 
 
 def planned_property(

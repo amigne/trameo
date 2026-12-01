@@ -200,7 +200,7 @@ Le jeton est vérifié tout de suite ; l'import se poursuit ensuite sur le serve
 | Blocs synchronisés                                          | leur contenu, à chaque emplacement ([amigne/trameo#8](https://github.com/amigne/trameo/issues/8))                     |
 | Images, fichiers, PDF, vidéos, sons hébergés par Notion     | fichiers joints                                                                                                       |
 | Fichiers hébergés ailleurs, signets, intégrations           | liens (Trameo ne télécharge pas d'adresse externe)                                                                    |
-| Bases de données                                            | page avec un tableau des lignes ; les lignes en sont les sous-pages                                                   |
+| Bases de données                                            | bases de données Trameo : colonnes typées (options et couleurs comprises), lignes en pages, valeurs dans la base      |
 | Propriétés d'une ligne                                      | propriétés de la page, du type correspondant (options et couleurs reprises) ; une propriété « Tags » devient des tags |
 | Notes de réunion IA (notes seules)                          | encadré « Notes de réunion » qui contient les notes                                                                   |
 | Notes de réunion IA avec résumé, transcription ou événement | bloc importé, signalé ([amigne/trameo#10](https://github.com/amigne/trameo/issues/10))                                |
@@ -213,7 +213,7 @@ Le jeton est vérifié tout de suite ; l'import se poursuit ensuite sur le serve
 
 **Icônes natives.** Les icônes du sélecteur de Notion (« Icônes ») sont rapprochées d'une icône de Trameo de même sens, avec leur couleur. Une icône sans équivalent devient un cercle de la même couleur, et son nom figure dans le rapport.
 
-Ne sont pas repris : les vues, filtres et formules des bases (elles arriveront en phase 2), les commentaires, les pages dans la corbeille de Notion, et les **vues liées** d'une base (seule la base d'origine est lue).
+Ne sont pas repris : les vues, filtres et descriptions des bases (les vues arrivent avec [amigne/trameo#17](https://github.com/amigne/trameo/issues/17)), les formules et agrégations (gardées par leur résultat), les commentaires, les pages dans la corbeille de Notion, et les **vues liées** d'une base (seule la base d'origine est lue).
 
 Par script, le même import se lance avec le jeton :
 

@@ -10,9 +10,9 @@ from typing import Any, Literal
 from uuid import UUID
 
 from trameo.documents.covers import Cover
-from trameo.documents.properties import PlannedValue
+from trameo.documents.properties import PlannedColumn, PlannedValue
 
-Kind = Literal["page", "folder"]
+Kind = Literal["page", "folder", "database"]
 
 
 @dataclass(slots=True)
@@ -33,6 +33,9 @@ class PlannedItem:
     properties: list[PlannedValue] = field(default_factory=list)
     # Contenu au format JSON ProseMirror (pages seulement).
     content: dict[str, Any] | None = None
+    # Columns of a database (#17), in order. Its rows are the items whose parent it is;
+    # their `properties` go into the database document instead of their root entry.
+    columns: list[PlannedColumn] = field(default_factory=list)
 
 
 @dataclass(frozen=True, slots=True)

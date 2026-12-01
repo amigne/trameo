@@ -20,6 +20,7 @@ from pycrdt import Doc, XmlFragment
 
 from trameo.blocks import write_fragment
 from trameo.documents import CONTENT, NewItem, add_items, read_tree
+from trameo.documents.properties import write_database
 from trameo.files import TooLarge
 from trameo.transfer import (
     SOURCES,
@@ -201,7 +202,14 @@ class Importer:
 
         plan, root_title = await task.plan(job, settings.max_upload_bytes, progress)
         pages = [i for i in plan.items if i.kind == "page"]
-        total = len(plan.files) + len(pages) + 1
+        databases = [i for i in plan.items if i.kind == "database"]
+        # Rows of a database keep their properties in its document (ADR 0016, #4).
+        database_ids = {d.id for d in databases}
+        rows: dict[UUID, list[PlannedItem]] = {d.id: [] for d in databases}
+        for item in pages:
+            if item.parent_id in database_ids:
+                rows[item.parent_id].append(item)
+        total = len(plan.files) + len(pages) + len(databases) + 1
         await services.imports.update(job.id, phase="fichiers", total=total, done=0)
         workspace = await services.workspaces.get(job.workspace_id)
         if workspace is None:
@@ -245,6 +253,16 @@ class Importer:
             if done % 20 == 0:
                 await services.imports.update(job.id, done=done)
 
+        for database in databases:
+            db_doc: Doc[Any] = Doc()
+            write_database(
+                db_doc,
+                database.columns,
+                [(row.id, row.properties) for row in rows[database.id]],
+            )
+            await services.hub.apply_server_update(str(database.id), db_doc.get_update())
+            done += 1
+
         await services.imports.update(job.id, phase="arbre", done=done)
         folder = PlannedItem(
             uuid4(), "folder", folder_title(job.source, root_title, datetime.now().astimezone())
@@ -270,7 +288,7 @@ class Importer:
                     cover=item.cover,
                     created_ms=item.created_ms,
                     tags=tuple(item.tags),
-                    properties=tuple(item.properties),
+                    properties=() if item.parent_id in database_ids else tuple(item.properties),
                 )
             )
         update = add_items(loaded.doc, items, under)
@@ -284,7 +302,8 @@ class Importer:
         return {
             "folder_id": folder.id,
             "pages": len(pages),
-            "folders": len(plan.items) - len(pages),
+            "databases": len(databases),
+            "folders": len(plan.items) - len(pages) - len(databases),
             "files": uploaded,
             "imported_blocks": plan.imported_blocks,
             "tags": tags[:200],

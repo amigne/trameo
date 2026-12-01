@@ -1,6 +1,6 @@
 # ADR 0016 — Databases: documents and table
 
-- **Status**: accepted (slice 1, the table: done; the other slices of [amigne/trameo#17](https://github.com/amigne/trameo/issues/17): to come)
+- **Status**: accepted (slices 1 and 2, the table and the Notion import: done; the other slices of [amigne/trameo#17](https://github.com/amigne/trameo/issues/17): to come)
 - **Date**: 2026-12-01
 - Implements the model of [ADR 0007](0007-dossiers-tags-et-bases.md) with the single-source rule of [#4](https://github.com/amigne/trameo/issues/4) and the property format of [ADR 0014](0014-page-properties.md).
 
@@ -31,10 +31,15 @@ pages:      Y.Map<rowId, Y.Map>         row values: "prop:<propertyId>" → valu
 - **Sidebar**: a database is not expandable; its rows are shown in its table only.
 - Older clients see a database as an unsupported item (ADR 0007) and its rows as its sub-pages.
 
+### Import (slice 2)
+
+- A Notion database (API connection) becomes a Trameo database: its columns come from the schema of its data sources, in Notion's order, even when no row fills them (status and select → select with their options and colors, multi-select → multi-select, people, files, relations and phone → text, formulas and rollups → the type of their results, created by/at → built-in). Tag-like multi-selects (`Tags`, `Étiquettes`…) stay workspace tags.
+- The importer writes one database document per database (`write_database`): columns, then the values of its rows, which are left out of the root entries (#4). Columns are created per database, so two databases with a "Statut" column have two columns.
+- Notion's zip export (CSV) still gives a page with a table, the rows as sub-pages.
+
 ## Consequences
 
 - No server change: documents are authorized by the tree whatever the kind, and the projections ignore the database document for now (search and CSV export come with slice 7).
-- Notion databases are still imported as pages with a table and properties in the root entries until slice 2.
 
 ## Rejected options
 
