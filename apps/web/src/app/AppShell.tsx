@@ -6,6 +6,7 @@ import { MoveDialog } from "./moves.tsx";
 import { navigateToPage, useRoute } from "./navigation.ts";
 import { createAndOpen } from "./PageTree.tsx";
 import { PageView } from "./PageView.tsx";
+import { PropertiesView } from "./PropertiesView.tsx";
 import { Sidebar } from "./Sidebar.tsx";
 import { SessionProvider, useSession } from "./session.tsx";
 import { useConnectionStatus } from "./sync.ts";
@@ -95,11 +96,13 @@ function Layout() {
           currentPageId={route.kind === "page" ? route.id : null}
           currentTagId={route.kind === "tag" ? route.id : null}
           trashOpen={route.kind === "trash"}
+          propertiesOpen={route.kind === "properties"}
         />
       )}
       <div className="flex min-w-0 flex-1 flex-col print:block">
         {route.kind === "page" && <PageView key={route.id} pageId={route.id} onExpand={expand} />}
         {route.kind === "trash" && <TrashView onExpand={expand} />}
+        {route.kind === "properties" && <PropertiesView onExpand={expand} />}
         {route.kind === "tag" && <TagView key={route.id} tagId={route.id} onExpand={expand} />}
         {route.kind === "home" && <HomeView onExpand={expand} />}
       </div>

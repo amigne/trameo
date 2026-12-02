@@ -8,9 +8,11 @@ import {
   createProperty,
   deleteOption,
   deleteProperty,
+  mergeProperty,
   moveProperty,
   normalizeValue,
   pagesOf,
+  propertyUsage,
   rawValues,
   readProperties,
   readTree,
@@ -164,5 +166,32 @@ describe("workspace properties", () => {
       ?.set("prop:0b5d8f8e-1111-4c4c-8d8d-aaaaaaaaaaaa", { anything: 1 });
     expect(readProperties(doc).properties[0]?.type).toBe("formula");
     expect(values(doc, page)).toEqual({});
+  });
+
+  it("merges two properties of the same type (ADR 0017)", () => {
+    const doc = new Y.Doc();
+    const a = createPage(doc, { title: "A" });
+    const b = createPage(doc, { title: "B" });
+    const c = createPage(doc, { title: "C" });
+    const status = createProperty(doc, "Statut", "select");
+    const etat = createProperty(doc, "État", "select");
+    const open = addOption(doc, status, "Ouvert");
+    const openToo = addOption(doc, etat, "ouvert");
+    const closed = addOption(doc, etat, "Fermé");
+    setPropertyValue(doc, a, etat, openToo);
+    setPropertyValue(doc, b, etat, closed);
+    setPropertyValue(doc, b, status, open);
+    addPropertyToPage(doc, c, etat);
+    expect(propertyUsage(readTree(doc).pages.values()).get(etat)).toBe(3);
+
+    expect(mergeProperty(doc, etat, status)).toEqual({ moved: 2, conflicts: 1 });
+    const after = readProperties(doc);
+    expect(after.get(etat)).toBeUndefined();
+    expect(after.get(status)?.options.map((o) => o.name)).toEqual(["Ouvert", "Fermé"]);
+    expect(values(doc, a)[status]).toBe(open);
+    expect(values(doc, b)[status]).toBe(open);
+    const tree = readTree(doc);
+    expect(tree.get(c)?.props).toEqual({ [status]: null });
+    expect(() => mergeProperty(doc, status, createProperty(doc, "N", "number"))).toThrow();
   });
 });

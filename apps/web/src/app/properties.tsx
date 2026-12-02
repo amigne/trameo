@@ -113,7 +113,7 @@ function fold(text: string): string {
     .toLowerCase();
 }
 
-function TypeIcon({ type, className }: { type: string; className?: string }) {
+export function TypeIcon({ type, className }: { type: string; className?: string }) {
   const Icon = isKnownPropertyType(type) ? TYPE_ICON[type] : Text;
   return <Icon className={cn("size-3.5 shrink-0", className)} />;
 }

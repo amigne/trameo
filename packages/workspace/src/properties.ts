@@ -526,3 +526,67 @@ export function setNumberFormat(doc: Y.Doc, id: string, format: NumberFormat): v
     else entry.set("numberFormat", format);
   });
 }
+
+export interface MergeResult {
+  /** Pages whose value (or empty property) moved to the kept property. */
+  readonly moved: number;
+  /** Pages that had both: the kept property's value stays, the other is dropped. */
+  readonly conflicts: number;
+}
+
+/**
+ * Merges `fromId` into `intoId` (same type, ADR 0017): pages carrying `fromId` carry
+ * `intoId` instead, choices matched by name (missing ones added); a page that already has
+ * a value for `intoId` keeps it. Then `fromId` is deleted.
+ */
+export function mergeProperty(doc: Y.Doc, fromId: string, intoId: string): MergeResult {
+  const snapshot = readProperties(doc);
+  const from = snapshot.get(fromId);
+  const into = snapshot.get(intoId);
+  if (!from || !into) throw new Error("unknown property");
+  if (fromId === intoId) throw new Error("same property");
+  if (from.type !== into.type) throw new Error("types differ");
+  let moved = 0;
+  let conflicts = 0;
+  doc.transact(() => {
+    // Choices: by name in the kept property, added when missing.
+    const optionMap = new Map<string, string>();
+    for (const option of from.options) {
+      optionMap.set(option.id, addOption(doc, intoId, option.name, option.color));
+    }
+    const target = readProperties(doc).get(intoId) ?? into;
+    const fromKey = PROP_PREFIX + fromId;
+    const intoKey = PROP_PREFIX + intoId;
+    pagesOf(doc).forEach((entry) => {
+      if (!(entry instanceof Y.Map) || !entry.has(fromKey)) return;
+      const raw = entry.get(fromKey);
+      const value = normalizeValue(from, raw);
+      const current = normalizeValue(target, entry.get(intoKey));
+      if (current !== undefined) {
+        if (value !== undefined) conflicts += 1;
+        return;
+      }
+      let converted: unknown = value ?? null;
+      if (value !== undefined && from.type === "select") converted = optionMap.get(value as string);
+      if (value !== undefined && from.type === "multiSelect") {
+        converted = (value as readonly string[]).map((id) => optionMap.get(id)).filter(Boolean);
+      }
+      const normalized = converted === null ? undefined : normalizeValue(target, converted);
+      entry.set(intoKey, normalized === undefined ? null : normalized);
+      moved += 1;
+    });
+    deleteProperty(doc, fromId);
+  });
+  return { moved, conflicts };
+}
+
+/** Number of pages carrying each property (trash included), from the root entries. */
+export function propertyUsage(
+  pages: Iterable<{ readonly props: Readonly<Record<string, unknown>> }>,
+): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const page of pages) {
+    for (const id of Object.keys(page.props)) out.set(id, (out.get(id) ?? 0) + 1);
+  }
+  return out;
+}

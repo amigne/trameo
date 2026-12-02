@@ -1,6 +1,6 @@
 # ADR 0017 — Properties carried by each page
 
-- **Status**: accepted (slice 1: carried properties, panel, import and export: done; slices 2 to 4: to come)
+- **Status**: accepted (slice 1: carried properties, panel, import and export; slice 2: workspace properties page: done; slices 3 and 4: to come)
 - **Date**: 2026-12-02
 - Amends the display rules of [ADR 0014](0014-page-properties.md); relies on templates ([amigne/trameo#19](https://github.com/amigne/trameo/issues/19)) and keeps the database rules of [ADR 0016](0016-databases.md).
 
@@ -56,6 +56,8 @@ A **"Workspace properties"** page lists every definition with its type and numbe
 - **merge** two properties of the same type (values moved, choices matched by name, the other definition deleted);
 - delete: at once when unused, after confirmation when pages still carry it;
 - later, change the type of a property with conversion of its values, after confirmation.
+
+The page is reached from the sidebar ("Propriétés", `/proprietes`). A merge keeps the value already on a page that had both properties and reports how many were kept; deleting an unused property needs no confirmation. Uses count every page entry, trash included.
 
 Unused definitions are not deleted automatically: a device offline, a template or a database may still need them.
 

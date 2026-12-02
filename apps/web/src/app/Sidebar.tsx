@@ -15,6 +15,7 @@ import {
   FolderPlus,
   House,
   Import,
+  ListTree,
   LogOut,
   Monitor,
   Moon,
@@ -53,6 +54,7 @@ interface SidebarProps {
   currentPageId: string | null;
   currentTagId: string | null;
   trashOpen: boolean;
+  propertiesOpen: boolean;
 }
 
 const themeIcon: Record<Theme, ComponentType<{ className?: string }>> = {
@@ -74,6 +76,7 @@ export function Sidebar({
   currentPageId,
   currentTagId,
   trashOpen,
+  propertiesOpen,
 }: SidebarProps) {
   const { doc, tree, tags, loaded, canWrite } = useWorkspace();
   const ThemeIcon = themeIcon[theme];
@@ -167,6 +170,9 @@ export function Sidebar({
       </section>
 
       <div className="flex flex-col gap-px border-t border-border p-2">
+        <NavItem icon={ListTree} active={propertiesOpen} onClick={() => navigate("/proprietes")}>
+          Propriétés
+        </NavItem>
         <NavItem
           icon={Trash2}
           active={trashOpen}
