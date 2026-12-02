@@ -13,7 +13,7 @@ import {
   createDatabase,
   createFolder,
   createPage,
-  movePage,
+  type MoveTarget,
   type PageRecord,
   replaceText,
   setIcon,
@@ -47,6 +47,7 @@ import {
 import type * as Y from "yjs";
 import { IconPicker } from "./IconPicker.tsx";
 import { ItemIcon } from "./ItemList.tsx";
+import { movePageWithValues } from "./moves.tsx";
 import { navigateToPage } from "./navigation.ts";
 import { TagPicker } from "./tags.tsx";
 import { expandAll, requestTitleFocus, setExpanded, useExpanded } from "./ui-state.ts";
@@ -197,23 +198,25 @@ export function PageTree({
 
   const applyDrop = (target: DropTarget) => {
     if (!dragId) return;
+    // Values move with the page when it enters or leaves a database (#4).
+    const move = (to: MoveTarget) => movePageWithValues(doc, dragId, to);
     if (target.id === null) {
       const roots = tree.children(null).filter((p) => p.id !== dragId);
-      movePage(doc, dragId, { parent: null, index: roots.length });
+      void move({ parent: null, index: roots.length });
       return;
     }
     const page = tree.get(target.id);
     if (!page) return;
     if (target.position === "inside") {
       const children = tree.children(page.id).filter((p) => p.id !== dragId);
-      if (movePage(doc, dragId, { parent: page.id, index: children.length })) {
-        setExpanded(page.id, true);
-      }
+      void move({ parent: page.id, index: children.length }).then((moved) => {
+        if (moved && page.kind !== "database") setExpanded(page.id, true);
+      });
       return;
     }
     const siblings = tree.children(page.parent).filter((p) => p.id !== dragId);
     const at = siblings.findIndex((p) => p.id === page.id);
-    movePage(doc, dragId, {
+    void move({
       parent: page.parent,
       index: at + (target.position === "after" ? 1 : 0),
     });

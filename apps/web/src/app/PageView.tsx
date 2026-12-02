@@ -30,6 +30,7 @@ import {
   FileArchive,
   FileDown,
   FilePlus,
+  FolderInput,
   FolderPlus,
   MoreHorizontal,
   Printer,
@@ -43,6 +44,7 @@ import { useDateHost } from "./dates.ts";
 import { FolderView, UnsupportedView } from "./FolderView.tsx";
 import { useFileHost } from "./files.ts";
 import { CenteredMessage, Header } from "./Header.tsx";
+import { MoveToDialog } from "./moves.tsx";
 import { navigate } from "./navigation.ts";
 import { AddCoverButton, CoverBanner } from "./PageCover.tsx";
 import { IconHeader } from "./PageIcon.tsx";
@@ -124,6 +126,7 @@ function PageContent({
   const databases = useDatabaseHost(pageId, canWrite && !(record && tree.isInTrash(pageId)));
   const editorRef = useRef<Editor | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
+  const [moving, setMoving] = useState(false);
   useAnchorScroll(editor);
   // Entrée dans le titre avant que l'éditeur soit prêt : le focus lui sera donné à son arrivée.
   const pendingFocus = useRef(false);
@@ -241,6 +244,9 @@ function PageContent({
               {!inTrash && canWrite && (
                 <>
                   <MenuSeparator />
+                  <MenuItem icon={FolderInput} onSelect={() => setMoving(true)}>
+                    Déplacer vers…
+                  </MenuItem>
                   <MenuItem icon={Trash2} danger onSelect={() => trashPage(root, pageId)}>
                     Mettre à la corbeille
                   </MenuItem>
@@ -250,6 +256,7 @@ function PageContent({
           </Menu>
         }
       />
+      <MoveToDialog root={root} pageId={pageId} open={moving} onOpenChange={setMoving} />
       {!canWrite && (
         <div className="border-y border-border bg-bg-subtle px-4 py-1.5 text-center text-[12px] text-fg-muted print:hidden">
           Lecture seule : votre rôle dans cet espace ne permet pas de modifier les pages.

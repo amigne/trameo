@@ -97,6 +97,19 @@ export async function readDocument<T>(
   read: (doc: OpenDocument["doc"]) => T,
   wait = 1500,
 ): Promise<T> {
+  const document = await holdDocument(docId, wait);
+  try {
+    return read(document.doc);
+  } finally {
+    document.release();
+  }
+}
+
+/**
+ * Ouvre un document pour y écrire hors d'un composant (déplacement vers une base, par
+ * exemple) : même attente que `readDocument`. L'appelant le libère avec `release()`.
+ */
+export async function holdDocument(docId: string, wait = 1500): Promise<OpenDocument> {
   if (client === null) throw new Error("synchro arrêtée");
   const document = client.open(docId);
   try {
@@ -112,8 +125,9 @@ export async function readDocument<T>(
         }
       });
     }
-    return read(document.doc);
-  } finally {
+    return document;
+  } catch (error) {
     document.release();
+    throw error;
   }
 }

@@ -32,6 +32,7 @@ properties: Y.Map<propertyId, Y.Map>     workspace property definitions
   createdAt  number
   options    Y.Map<optionId, Y.Map{ name, color, order }>     select types only
   numberFormat string  thousands | percent | currency code (number only, ADR 0016)
+  required     boolean true on a required database column (ADR 0016, slice 6)
 pages[id]["prop:<propertyId>"] = value     one key per filled property
 ```
 

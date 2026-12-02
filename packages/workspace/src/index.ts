@@ -71,6 +71,7 @@ export {
   setOptionColor,
   setPropertyDisplay,
   setPropertyValue,
+  setRequired,
 } from "./properties.ts";
 export {
   type ItemKind,
@@ -108,6 +109,19 @@ export {
   tagKey,
   toggleTag,
 } from "./tags.ts";
+export {
+  clearSource,
+  copyDefinition,
+  isSilent,
+  type Loss,
+  type MoveDecisions,
+  type MovePlan,
+  missingAfter,
+  planMove,
+  type Transfer,
+  valuesIn,
+  writeDestination,
+} from "./transfer.ts";
 export { compareSiblings, effectiveParents, readTree, TreeSnapshot } from "./tree.ts";
 export {
   applyView,

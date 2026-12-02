@@ -48,8 +48,10 @@ import {
   setOptionColor,
   setPropertyDisplay,
   setPropertyValue,
+  setRequired,
 } from "@trameo/workspace";
 import {
+  Asterisk,
   AtSign,
   Calendar,
   CheckSquare,
@@ -220,12 +222,15 @@ export function PropertyName({
   property,
   editable,
   onHide,
+  column = false,
 }: {
   doc: Y.Doc;
   property: PropertyRecord;
   editable: boolean;
   /** The property was hidden from its menu: it leaves this page's panel. */
   onHide: () => void;
+  /** A database column: it can be made required. */
+  column?: boolean;
 }) {
   const [renaming, setRenaming] = useState(false);
   const [confirm, setConfirm] = useState(false);
@@ -234,6 +239,11 @@ export function PropertyName({
     <>
       <TypeIcon type={property.type} className="text-fg-faint" />
       <span className="truncate">{property.name}</span>
+      {column && property.required && (
+        <span className="text-danger" title="Obligatoire">
+          *
+        </span>
+      )}
     </>
   );
   if (!editable) {
@@ -298,6 +308,16 @@ export function PropertyName({
           Renommer
         </MenuItem>
         <MenuSeparator />
+        {column && (
+          <MenuItem
+            icon={Asterisk}
+            onSelect={() => setRequired(doc, property.id, !property.required)}
+            aria-checked={property.required}
+          >
+            <span className="flex-1">Obligatoire</span>
+            {property.required && <span aria-hidden>✓</span>}
+          </MenuItem>
+        )}
         {(["always", "filled", "hidden"] as const).map((display) => (
           <MenuItem
             key={display}
@@ -904,6 +924,7 @@ export function AddProperty({
   onAdd,
   label = "Ajouter une propriété",
   create: createIn = createProperty,
+  workspace,
 }: {
   doc: Y.Doc;
   properties: PropertySnapshot;
@@ -912,6 +933,8 @@ export function AddProperty({
   label?: string;
   /** How the property is created (a database column is always shown). */
   create?: (doc: Y.Doc, name: string, type: KnownPropertyType) => string;
+  /** Workspace properties offered as columns (same id: their values follow moves, #4). */
+  workspace?: { properties: readonly PropertyRecord[]; onPick: (id: string) => void };
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -921,6 +944,7 @@ export function AddProperty({
   const existing = properties.properties.filter(
     (p) => !shown.has(p.id) && fold(p.name).includes(wanted),
   );
+  const fromWorkspace = (workspace?.properties ?? []).filter((p) => fold(p.name).includes(wanted));
   const name = cleanPropertyName(query);
   const create = () => {
     try {
@@ -981,6 +1005,30 @@ export function AddProperty({
                     className="flex h-7 w-full items-center gap-2 rounded-md px-1.5 text-left hover:bg-bg-hover"
                     onClick={() => {
                       onAdd(property.id);
+                      setOpen(false);
+                      setQuery("");
+                    }}
+                  >
+                    <TypeIcon type={property.type} className="text-fg-faint" />
+                    <span className="truncate">{property.name}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {workspace && fromWorkspace.length > 0 && (
+            <ul
+              aria-label="Propriétés de l'espace à reprendre"
+              className="flex max-h-48 flex-col overflow-y-auto border-t border-border pt-1"
+            >
+              <li className="px-1.5 text-[12px] text-fg-faint">Propriétés de l'espace</li>
+              {fromWorkspace.map((property) => (
+                <li key={property.id}>
+                  <button
+                    type="button"
+                    className="flex h-7 w-full items-center gap-2 rounded-md px-1.5 text-left hover:bg-bg-hover"
+                    onClick={() => {
+                      workspace.onPick(property.id);
                       setOpen(false);
                       setQuery("");
                     }}

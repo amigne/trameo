@@ -8,6 +8,7 @@
  *     display    string     `always`, `filled` (default, never written) or `hidden`
  *     order      string     fractional order key among properties
  *     createdAt  number     ms
+ *     required   boolean    database columns only: a row must have a value (true or absent)
  *     options    Y.Map<optionId, Y.Map>   choices of `select` / `multiSelect`
  *       name     string
  *       color    string     `TAG_COLORS`
@@ -118,6 +119,8 @@ export interface PropertyRecord {
   readonly options: readonly OptionRecord[];
   /** Display of a number property ("plain" when not set). */
   readonly numberFormat: NumberFormat;
+  /** A database column every row must fill (#4): enforced by the interface, flagged when missing. */
+  readonly required: boolean;
 }
 
 export interface DateRange {
@@ -263,6 +266,7 @@ export function readProperties(doc: Y.Doc): PropertySnapshot {
       numberFormat: isNumberFormat(entry.get("numberFormat"))
         ? (entry.get("numberFormat") as NumberFormat)
         : "plain",
+      required: entry.get("required") === true,
     });
   });
   return new PropertySnapshot(out);
@@ -460,6 +464,15 @@ export function setPropertyValue(
       // Plain JSON copy: Yjs stores it as one atomic value.
       page.set(key, Array.isArray(normalized) ? [...normalized] : normalized);
     }
+  });
+}
+
+/** Makes a database column required, or optional again (the key is removed). */
+export function setRequired(doc: Y.Doc, id: string, required: boolean): void {
+  doc.transact(() => {
+    const entry = definition(doc, id);
+    if (required) entry.set("required", true);
+    else entry.delete("required");
   });
 }
 

@@ -2,6 +2,7 @@ import { Button } from "@trameo/ui";
 import { useCallback, useEffect, useState } from "react";
 import { InvitationScreen, LoginScreen, SetupScreen } from "./AuthScreens.tsx";
 import { CenteredMessage, Header } from "./Header.tsx";
+import { MoveDialog } from "./moves.tsx";
 import { navigateToPage, useRoute } from "./navigation.ts";
 import { createAndOpen } from "./PageTree.tsx";
 import { PageView } from "./PageView.tsx";
@@ -42,6 +43,7 @@ function Gate() {
           <SessionWatcher />
           <Layout />
           <Toaster />
+          <MoveDialog />
         </WorkspaceProvider>
       );
   }

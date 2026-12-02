@@ -74,6 +74,15 @@ views: Y.Map<viewId, Y.Map>
 - Events inside the block are left to the view (`stopEvent`), and the table tools of the editor ignore its table.
 - Markdown: a link to the database page. Notion "child database" blocks become this block when the database is imported.
 
+### Moves in and out (slice 6)
+
+- A move that changes where the custom values of a page live (into a database, out of one, from one database to another) carries them (`transfer.ts`): same id and type, transferred without question; same name and type, suggested as a match; no equivalent, created in the destination with the same id (default) or dropped; a required column without value, asked. With no question, the page moves at once.
+- Writes follow #4: values in the destination, then the parent, then the source cleared. Choices are matched by id, then by name; missing ones are added to the destination property.
+- A workspace property can be taken as a column ("Ajouter une colonne" lists them): its definition is copied with the same id, options included, so its values follow moves silently. A column kept on the way out becomes a workspace property the same way.
+- Columns can be **required** (`required: true` in the definition). The interface asks the value before a page enters; a missing value (offline device, import, API) is flagged in the table, never assumed impossible.
+- Only pages become rows: a folder or a database dropped on a database is refused. "Déplacer vers…" in the page menu is the way out, since the sidebar does not list rows.
+- Not done yet: moves of several pages at once (one window for all), and an API move strategy; restoring from the trash keeps the parent, so the source does not change.
+
 ### CSV export (slice 7, first part)
 
 - `GET /api/v1/pages/{database}/csv`: "Nom" then the columns in order, one line per row in the order of the database (trash excluded); option names, dates as ISO `start/end`, checkboxes "Oui"/"Non", empty cells for missing values. UTF-8 with a BOM, so that spreadsheets read the accents. "Exporter en CSV" in the database menu, for readers too.
@@ -86,4 +95,4 @@ views: Y.Map<viewId, Y.Map>
 ## Rejected options
 
 - **Separate maps for database columns** (`schema`, `rows`): a second implementation of definitions, options, validation and deletion, for the same data.
-- **Columns referencing the workspace properties only**: a database could not have a column of its own; taking a workspace property as a column (same id) comes with the moves of slice 6.
+- **Columns referencing the workspace properties only**: a database could not have a column of its own; a workspace property can be taken as a column instead (same id, slice 6).

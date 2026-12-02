@@ -11,6 +11,7 @@ import {
 import { Button, cn, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@trameo/ui";
 import {
   applyView,
+  copyDefinition,
   createColumn,
   createDatabase,
   createRow,
@@ -359,6 +360,8 @@ function DatabaseTable({
     setFocusRow(id);
   };
   const shown = useMemo(() => new Set(allColumns.properties.map((p) => p.id)), [allColumns]);
+  const workspaceProperties = useProperties(root);
+  const offered = workspaceProperties.properties.filter((p) => !shown.has(p.id));
   const hidden = new Set(view.hidden);
   const visible = allColumns.properties.filter((p) => !hidden.has(p.id));
   const rows = useMemo(
@@ -409,7 +412,13 @@ function DatabaseTable({
                 style={sized(property.id)}
                 className="relative border-l border-border px-1 py-1 font-normal"
               >
-                <PropertyName doc={db} property={property} editable={editable} onHide={() => {}} />
+                <PropertyName
+                  doc={db}
+                  property={property}
+                  editable={editable}
+                  onHide={() => {}}
+                  column
+                />
                 {handle(property.id, property.name)}
               </th>
             ))}
@@ -425,6 +434,10 @@ function DatabaseTable({
                   onAdd={() => {}}
                   label="Ajouter une colonne"
                   create={createColumn}
+                  workspace={{
+                    properties: offered,
+                    onPick: (id) => copyDefinition(root, db, id, "always"),
+                  }}
                 />
               </th>
             )}
@@ -477,7 +490,17 @@ function DatabaseTable({
                   </div>
                 </td>
                 {visible.map((property) => (
-                  <td key={property.id} className="border-l border-border px-1 py-0.5 align-top">
+                  <td
+                    key={property.id}
+                    // A required value can still be missing (offline device, import, API): flagged.
+                    data-missing={property.required && !rowValues.has(property.id) ? "" : undefined}
+                    title={
+                      property.required && !rowValues.has(property.id)
+                        ? "Valeur obligatoire manquante"
+                        : undefined
+                    }
+                    className="border-l border-border px-1 py-0.5 align-top data-[missing]:bg-danger/5 data-[missing]:shadow-[inset_0_0_0_1px_var(--color-danger)]"
+                  >
                     <ValueEditor
                       doc={db}
                       property={property}
