@@ -1,6 +1,6 @@
 # ADR 0017 — Properties carried by each page
 
-- **Status**: accepted (slices 1 to 3: carried properties, workspace properties page, templates: done; slice 4: to come)
+- **Status**: accepted (slices 1 to 4: done; the rest of templates is followed in #19)
 - **Date**: 2026-12-02
 - Amends the display rules of [ADR 0014](0014-page-properties.md); relies on templates ([amigne/trameo#19](https://github.com/amigne/trameo/issues/19)) and keeps the database rules of [ADR 0016](0016-databases.md).
 
@@ -60,6 +60,8 @@ A **"Workspace properties"** page lists every definition with its type and numbe
 - later, change the type of a property with conversion of its values, after confirmation.
 
 The page is reached from the sidebar ("Propriétés", `/proprietes`). A merge keeps the value already on a page that had both properties and reports how many were kept; deleting an unused property needs no confirmation. Uses count every page entry, trash included.
+
+**Type change (slice 4).** The "Type" sub-menu of a property (page panel, database column, workspace properties page) converts every value: text ↔ number (decimal comma), checkbox (oui/non, true/false…), date (`2026-12-24` or `24/12/2026`), url and email when they match, choices by name (created when missing, a comma-separated text giving several), one choice ↔ several (only the first kept), number ↔ checkbox. A value that cannot convert is emptied and the page keeps the property. With no loss the change is immediate; otherwise a window gives the counts and asks. The number format and the options are removed when the new type has none. A database column copied from a workspace property is a separate definition: changing one does not change the other.
 
 Unused definitions are not deleted automatically: a device offline, a template or a database may still need them.
 

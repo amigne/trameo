@@ -7,6 +7,7 @@ import { navigateToPage, useRoute } from "./navigation.ts";
 import { createAndOpen } from "./PageTree.tsx";
 import { PageView } from "./PageView.tsx";
 import { PropertiesView } from "./PropertiesView.tsx";
+import { RetypeDialog } from "./retype.tsx";
 import { Sidebar } from "./Sidebar.tsx";
 import { SessionProvider, useSession } from "./session.tsx";
 import { useConnectionStatus } from "./sync.ts";
@@ -46,6 +47,7 @@ function Gate() {
           <Layout />
           <Toaster />
           <MoveDialog />
+          <RetypeDialog />
         </WorkspaceProvider>
       );
   }

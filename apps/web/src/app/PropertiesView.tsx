@@ -20,6 +20,7 @@ import { Header } from "./Header.tsx";
 import { ItemIcon } from "./ItemList.tsx";
 import { navigateToPage } from "./navigation.ts";
 import { PROPERTY_TYPE_LABEL, TypeIcon } from "./properties.tsx";
+import { RetypeSub } from "./retype.tsx";
 import { notify } from "./toasts.tsx";
 import { pageLabel, useWorkspace } from "./workspace.tsx";
 
@@ -182,6 +183,7 @@ function PropertyRow({
               <MenuItem icon={Pencil} onSelect={() => setRenaming(true)}>
                 Renommer
               </MenuItem>
+              {doc && <RetypeSub doc={doc} property={property} />}
               {others.length > 0 && <MenuSeparator />}
               {others.map((other) => (
                 <MenuItem key={other.id} icon={Combine} onSelect={() => setConfirm(other)}>

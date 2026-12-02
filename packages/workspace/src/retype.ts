@@ -1,0 +1,190 @@
+/**
+ * Changing the type of a property (ADR 0017, slice 4). Every value is converted when it
+ * can be (a number written as text, an option name, a date…); a value that cannot is
+ * emptied, and the page keeps the property (`null`). `planRetype` counts both before the
+ * user confirms; `retype` applies. Works on the root document and on a database document.
+ */
+import * as Y from "yjs";
+import {
+  addOption,
+  type KnownPropertyType,
+  MAX_TEXT_VALUE,
+  normalizeValue,
+  PROP_PREFIX,
+  type PropertyRecord,
+  type PropertyValue,
+  propertiesOf,
+  readProperties,
+} from "./properties.ts";
+import { pagesOf } from "./schema.ts";
+
+export interface RetypePlan {
+  /** Pages whose value converts. */
+  readonly converted: number;
+  /** Pages carrying the property empty (they stay so). */
+  readonly empty: number;
+  /** Pages whose value cannot convert: emptied. */
+  readonly lost: number;
+  /** Values only partly kept (several choices into a single one). */
+  readonly partial: number;
+}
+
+const TRUE = new Set(["oui", "vrai", "true", "yes", "x", "1", "✓"]);
+const FALSE = new Set(["non", "faux", "false", "no", "0", ""]);
+const URL = /^https?:\/\/\S+$/;
+const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+const ISO_DATE = /^(\d{4}-\d{2}-\d{2})(T\d{2}:\d{2}Z)?$/;
+const FR_DATE = /^(\d{1,2})[./](\d{1,2})[./](\d{4})$/;
+
+function isSelect(type: string): boolean {
+  return type === "select" || type === "multiSelect";
+}
+
+/** A value as text: option names, `start/end` for a period, "Oui"/"Non". */
+export function valueText(property: PropertyRecord, value: PropertyValue): string {
+  const name = (id: string) => property.options.find((o) => o.id === id)?.name ?? "";
+  switch (property.type) {
+    case "checkbox":
+      return value === true ? "Oui" : "Non";
+    case "date": {
+      const range = value as { start: string; end?: string };
+      return range.end ? `${range.start}/${range.end}` : range.start;
+    }
+    case "select":
+      return name(value as string);
+    case "multiSelect":
+      return (value as readonly string[]).map(name).filter(Boolean).join(", ");
+    default:
+      return String(value);
+  }
+}
+
+function parseDate(text: string): { start: string } | undefined {
+  const iso = ISO_DATE.exec(text);
+  if (iso) return { start: text };
+  const fr = FR_DATE.exec(text);
+  if (!fr) return undefined;
+  const [, d, m, y] = fr;
+  const start = `${y}-${(m ?? "").padStart(2, "0")}-${(d ?? "").padStart(2, "0")}`;
+  return Number.isNaN(Date.parse(start)) ? undefined : { start };
+}
+
+type Converted =
+  | { kind: "value"; value: unknown; partial?: boolean }
+  | { kind: "names"; names: string[]; partial?: boolean }
+  | { kind: "lost" };
+
+/** Conversion of one valid value to the new type (option names resolved on write). */
+function convert(from: PropertyRecord, value: PropertyValue, to: KnownPropertyType): Converted {
+  if (from.type === "select" && to === "multiSelect") return { kind: "value", value: [value] };
+  if (from.type === "multiSelect" && to === "select") {
+    const ids = value as readonly string[];
+    return { kind: "value", value: ids[0], partial: ids.length > 1 };
+  }
+  if (from.type === "number" && to === "checkbox") return { kind: "value", value: value !== 0 };
+  if (from.type === "checkbox" && to === "number") return { kind: "value", value: value ? 1 : 0 };
+  const text = valueText(from, value).trim();
+  switch (to) {
+    case "text":
+      return { kind: "value", value: text.slice(0, MAX_TEXT_VALUE) };
+    case "url":
+      return URL.test(text) ? { kind: "value", value: text } : { kind: "lost" };
+    case "email":
+      return EMAIL.test(text) ? { kind: "value", value: text } : { kind: "lost" };
+    case "number": {
+      const n = Number(text.replace(/[\s  ]/g, "").replace(",", "."));
+      return text !== "" && Number.isFinite(n) ? { kind: "value", value: n } : { kind: "lost" };
+    }
+    case "checkbox": {
+      const key = text.toLowerCase();
+      if (TRUE.has(key)) return { kind: "value", value: true };
+      return FALSE.has(key) ? { kind: "value", value: false } : { kind: "lost" };
+    }
+    case "date": {
+      const date = from.type === "date" ? value : parseDate(text);
+      return date ? { kind: "value", value: date } : { kind: "lost" };
+    }
+    case "select": {
+      const names = text
+        .split(",")
+        .map((n) => n.trim())
+        .filter(Boolean);
+      return names.length > 0
+        ? { kind: "names", names: names.slice(0, 1), partial: names.length > 1 }
+        : { kind: "lost" };
+    }
+    case "multiSelect": {
+      const names = text
+        .split(",")
+        .map((n) => n.trim())
+        .filter(Boolean);
+      return names.length > 0 ? { kind: "names", names } : { kind: "lost" };
+    }
+  }
+}
+
+function entries(doc: Y.Doc, id: string): [Y.Map<unknown>, unknown][] {
+  const key = PROP_PREFIX + id;
+  const out: [Y.Map<unknown>, unknown][] = [];
+  pagesOf(doc).forEach((entry) => {
+    if (entry instanceof Y.Map && entry.has(key)) out.push([entry, entry.get(key)]);
+  });
+  return out;
+}
+
+/** What a type change would do to the values. */
+export function planRetype(doc: Y.Doc, id: string, to: KnownPropertyType): RetypePlan {
+  const from = readProperties(doc).get(id);
+  if (!from) throw new Error(`unknown property: ${id}`);
+  let converted = 0;
+  let empty = 0;
+  let lost = 0;
+  let partial = 0;
+  for (const [, raw] of entries(doc, id)) {
+    const value = normalizeValue(from, raw);
+    if (value === undefined) {
+      empty += 1;
+      continue;
+    }
+    const result = convert(from, value, to);
+    if (result.kind === "lost") lost += 1;
+    else {
+      converted += 1;
+      if (result.partial) partial += 1;
+    }
+  }
+  return { converted, empty, lost, partial };
+}
+
+/** Changes the type of a property and converts its values (see `planRetype`). */
+export function retype(doc: Y.Doc, id: string, to: KnownPropertyType): RetypePlan {
+  const from = readProperties(doc).get(id);
+  if (!from) throw new Error(`unknown property: ${id}`);
+  if (from.type === to) return { converted: 0, empty: 0, lost: 0, partial: 0 };
+  const plan = planRetype(doc, id, to);
+  const key = PROP_PREFIX + id;
+  const values = entries(doc, id).map(([entry, raw]) => {
+    const value = normalizeValue(from, raw);
+    return [entry, value === undefined ? null : convert(from, value, to)] as const;
+  });
+  doc.transact(() => {
+    const definition = propertiesOf(doc).get(id);
+    if (!definition) return;
+    definition.set("type", to);
+    if (to !== "number") definition.delete("numberFormat");
+    if (!isSelect(to)) definition.delete("options");
+    else if (!(definition.get("options") instanceof Y.Map)) definition.set("options", new Y.Map());
+    for (const [entry, result] of values) {
+      if (result === null || result.kind === "lost") {
+        entry.set(key, null);
+      } else if (result.kind === "names") {
+        const ids = result.names.map((name) => addOption(doc, id, name));
+        entry.set(key, to === "select" ? (ids[0] ?? null) : ids);
+      } else {
+        const value = result.value;
+        entry.set(key, Array.isArray(value) ? [...value] : (value as never));
+      }
+    }
+  });
+  return plan;
+}

@@ -76,6 +76,7 @@ import { type ComponentType, useEffect, useId, useMemo, useState } from "react";
 import type * as Y from "yjs";
 import { APP_LOCALE, useDateSettings } from "./dates.ts";
 import { formatNumber, NUMBER_FORMAT_LABEL } from "./numbers.ts";
+import { RetypeSub } from "./retype.tsx";
 import { ColorPicker, tagStyle } from "./tags.tsx";
 
 export const PROPERTY_TYPE_LABEL: Record<KnownPropertyType, string> = {
@@ -362,9 +363,10 @@ export function PropertyName({
               {property.display === display && <span aria-hidden>✓</span>}
             </MenuItem>
           ))}
+        <MenuSeparator />
+        <RetypeSub doc={doc} property={property} />
         {property.type === "number" && (
           <>
-            <MenuSeparator />
             <MenuSub>
               <MenuSubTrigger icon={Hash}>
                 Format : {NUMBER_FORMAT_LABEL[property.numberFormat]}
