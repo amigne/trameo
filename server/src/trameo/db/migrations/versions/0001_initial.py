@@ -1,12 +1,13 @@
 """Initial schema: instance, sync, workspaces and pages, accounts and access, tags, files,
 imports
 
-Revision: 0001
+Revision: 0001_initial
 Previous:
 Created: 2026-12-02
 
-Replaces revisions 0001 to 0008 (squashed before any release): same tables, columns,
-constraints, indexes, functions and triggers.
+Replaces the revisions written before the first release (squashed twice: 0001 to 0008,
+then that 0001 and 0002): same tables, columns, constraints, indexes, functions and
+triggers. Databases at an old head are taken over by `trameo.db.migrate`.
 """
 
 from collections.abc import Sequence
@@ -15,7 +16,7 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision: str = "0001"
+revision: str = "0001_initial"
 down_revision: str | None = None
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
@@ -222,6 +223,15 @@ def upgrade() -> None:
     )
     op.create_index("ix_page_tags_tag_id", "page_tags", ["tag_id"])
 
+    # Workspace that first held each page id, for good: a purged page's stored content
+    # cannot be claimed by adding its id to another tree.
+    op.create_table(
+        "page_owners",
+        sa.Column("page_id", sa.Uuid(), primary_key=True),
+        sa.Column("workspace_id", sa.Uuid()),
+    )
+    op.create_index("ix_page_owners_workspace_id", "page_owners", ["workspace_id"])
+
     # --- files ------------------------------------------------------------------------
     op.create_table(
         "blobs",
@@ -251,12 +261,14 @@ def upgrade() -> None:
     )
     op.create_index("ix_attachments_workspace_id", "attachments", ["workspace_id"])
     op.create_index("ix_attachments_sha256", "attachments", ["sha256"])
-    # Projection of the page documents: not authoritative.
+    # Projection of the page documents: not authoritative. A citation of a file gives
+    # read access only once granted.
     op.create_table(
         "attachment_refs",
         sa.Column("attachment_id", sa.Uuid(), primary_key=True),
         sa.Column("page_id", sa.Uuid(), primary_key=True),
         sa.Column("workspace_id", sa.Uuid()),
+        sa.Column("granted", sa.Boolean(), nullable=False, server_default=sa.false()),
     )
     op.create_index("ix_attachment_refs_page_id", "attachment_refs", ["page_id"])
 
@@ -300,6 +312,7 @@ def downgrade() -> None:
         "blobs",
         "page_tags",
         "tags",
+        "page_owners",
         "pages",
         "workspaces",
         "acl_entries",

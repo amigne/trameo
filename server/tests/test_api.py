@@ -47,24 +47,37 @@ async def test_migrations_idempotentes_et_extensions(migrated: str) -> None:
         ).scalar_one()
         server = (await conn.execute(text("SHOW server_version"))).scalar_one()
     await engine.dispose()
-    assert version == "0002"
+    assert version == "0001_initial"
     assert {"unaccent", "pg_trgm"} <= extensions
     assert jobs_table
     assert server.startswith("19")
 
 
-async def test_base_a_l_ancienne_revision_finale_reconnue(migrated: str) -> None:
+@pytest.mark.parametrize("old", ["0008", "0001", "0002"])
+async def test_base_aux_anciennes_revisions_reprise(migrated: str, old: str) -> None:
     from trameo.db.migrate import upgrade_head
 
-    # A database (or a restored backup) at the head of the squashed revisions.
+    # A database (or a restored backup) at a head of the squashed revisions: before 0002
+    # it has no page ownership nor granted citations yet.
     engine = create_async_engine(migrated)
     async with engine.begin() as conn:
-        # Without what 0002 adds, as at the time of 0008.
-        await conn.execute(text("DROP TABLE page_owners"))
-        await conn.execute(text("ALTER TABLE attachment_refs DROP COLUMN granted"))
-        await conn.execute(text("UPDATE alembic_version SET version_num = '0008'"))
+        await conn.execute(text("UPDATE alembic_version SET version_num = :old"), {"old": old})
+        if old != "0002":
+            await conn.execute(text("DROP TABLE page_owners"))
+            await conn.execute(text("ALTER TABLE attachment_refs DROP COLUMN granted"))
     upgrade_head(migrated)
     async with engine.connect() as conn:
         version = (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one()
+        owners = (
+            await conn.execute(text("SELECT to_regclass('page_owners') IS NOT NULL"))
+        ).scalar_one()
+        granted = (
+            await conn.execute(
+                text(
+                    "SELECT count(*) FROM information_schema.columns"
+                    " WHERE table_name = 'attachment_refs' AND column_name = 'granted'"
+                )
+            )
+        ).scalar_one()
     await engine.dispose()
-    assert version == "0002"
+    assert (version, owners, granted) == ("0001_initial", True, 1)
