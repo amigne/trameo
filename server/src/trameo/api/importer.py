@@ -286,6 +286,7 @@ class Importer:
                     parent_id=item.parent_id or folder.id,
                     icon=item.icon,
                     cover=item.cover,
+                    description=item.description,
                     created_ms=item.created_ms,
                     tags=tuple(item.tags),
                     properties=() if item.parent_id in database_ids else tuple(item.properties),

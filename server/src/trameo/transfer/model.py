@@ -9,8 +9,7 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 from uuid import UUID
 
-from trameo.documents.covers import Cover
-from trameo.documents.properties import PlannedColumn, PlannedValue
+from trameo.core.planned import Cover, PlannedColumn, PlannedValue
 
 Kind = Literal["page", "folder", "database"]
 
@@ -27,6 +26,8 @@ class PlannedItem:
     icon: str | None = None
     # Cover image (#15): a planned file or an external https image.
     cover: Cover | None = None
+    # Short text under the title (Notion database description).
+    description: str = ""
     created_ms: float | None = None
     tags: list[str] = field(default_factory=list)
     # Page properties (ADR 0014), matched by name and type against the workspace.

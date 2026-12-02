@@ -100,6 +100,9 @@ export const TableEdges = Extension.create({
             const { clientX: x, clientY: y } = event;
             let near: { table: HTMLElement; column: boolean; row: boolean } | null = null;
             for (const table of view.dom.querySelectorAll<HTMLElement>("table")) {
+              // Only the table blocks of the page: not a table drawn inside a node view
+              // (the table of a database view, #17).
+              if (table.closest("[data-database-view], [contenteditable='false']")) continue;
               const r = table.getBoundingClientRect();
               const column =
                 x >= r.right - 8 && x <= r.right + REACH && y >= r.top && y <= r.bottom;

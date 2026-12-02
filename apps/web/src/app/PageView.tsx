@@ -38,7 +38,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import { registry } from "../modules.ts";
 import { api, useInstance } from "./api.ts";
-import { DatabaseView, useRowValues } from "./DatabaseView.tsx";
+import { DatabaseView, useDatabaseHost, useRowValues } from "./DatabaseView.tsx";
 import { useDateHost } from "./dates.ts";
 import { FolderView, UnsupportedView } from "./FolderView.tsx";
 import { useFileHost } from "./files.ts";
@@ -121,6 +121,7 @@ function PageContent({
   const pages = usePageHost();
   const people = usePeopleHost();
   const dates = useDateHost();
+  const databases = useDatabaseHost(pageId, canWrite && !(record && tree.isInTrash(pageId)));
   const editorRef = useRef<Editor | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
   useAnchorScroll(editor);
@@ -343,6 +344,7 @@ function PageContent({
               pages={pages}
               people={people}
               dates={dates}
+              databases={databases}
             />
           ) : (
             <p className="text-fg-faint">Chargement…</p>

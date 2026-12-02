@@ -16,6 +16,13 @@ export {
   type TrameoModule,
 } from "./contract.ts";
 export {
+  type DatabaseEmbedProps,
+  type DatabaseHost,
+  type DatabaseRef,
+  DatabaseSupport,
+  databaseHostOf,
+} from "./databases.ts";
+export {
   DATE_FORMATS,
   type DateFormat,
   type DateHost,

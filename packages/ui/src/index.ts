@@ -11,6 +11,9 @@ export {
   MenuRadioGroup,
   MenuRadioItem,
   MenuSeparator,
+  MenuSub,
+  MenuSubContent,
+  MenuSubTrigger,
   MenuTrigger,
 } from "./components/Menu.tsx";
 export { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "./components/Popover.tsx";

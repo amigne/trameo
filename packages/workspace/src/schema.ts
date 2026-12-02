@@ -12,6 +12,7 @@
  *     title      Y.Text          titre (fusion caractère par caractère)
  *     icon       string | null   émoji, ou « icon:<nom>[:<couleur>] » (ADR 0011)
  *     cover      object          cover image (#15, `covers.ts`)
+ *     description string         short text under the title (databases, #17)
  *     width      string          largeur d'affichage : `wide` ou `full` ;
  *                                absente (ou inconnue) = `narrow`, la largeur par défaut
  *     trashedAt  number | null   date de mise à la corbeille (ms)
@@ -74,6 +75,7 @@ export const TAG_COLORS = [
 ] as const;
 export type TagColor = (typeof TAG_COLORS)[number];
 export const MAX_TAG_NAME = 60;
+export const MAX_DESCRIPTION = 2000;
 
 /** Largeurs d'affichage d'une page. `narrow` est la valeur par défaut, jamais écrite. */
 export const PAGE_WIDTHS = ["narrow", "wide", "full"] as const;
@@ -105,6 +107,8 @@ export interface PageRecord {
   readonly icon: string | null;
   /** Cover image (#15), or null. */
   readonly cover: PageCover | null;
+  /** Short text under the title ("" when none). */
+  readonly description: string;
   readonly width: PageWidth;
   readonly trashedAt: number | null;
   readonly createdAt: number;

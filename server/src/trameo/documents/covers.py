@@ -9,40 +9,18 @@ of a workspace is read for them, under a key of its own (`cover_ref_key`).
 import math
 import re
 import uuid
-from dataclasses import dataclass
 from typing import Any
-from urllib.parse import urlsplit
 from uuid import UUID
 
 from pycrdt import Doc, Map
 
+from trameo.core.planned import DEFAULT_COVER_POSITION, MAX_COVER_URL, Cover, is_cover_url  # noqa: F401  (re-exported)
+
 COVER = "cover"
-MAX_COVER_URL = 2000
 MAX_COVER_NAME = 255
-DEFAULT_COVER_POSITION = 50.0
 _UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 # Namespace of the reference keys of covers (one per workspace).
 _COVER_REFS = UUID("6d1f5a3c-2b7e-4e0a-9c4d-8f3b2a1e0c5d")
-
-
-@dataclass(frozen=True, slots=True)
-class Cover:
-    file_id: UUID | None
-    name: str | None
-    url: str | None
-    position: float = DEFAULT_COVER_POSITION
-
-    def as_json(self) -> dict[str, Any]:
-        if self.file_id is not None:
-            return {"fileId": str(self.file_id), "name": self.name or "", "position": self.position}
-        return {"url": self.url, "position": self.position}
-
-
-def is_cover_url(value: object) -> bool:
-    if not isinstance(value, str) or len(value) > MAX_COVER_URL:
-        return False
-    parts = urlsplit(value)
-    return parts.scheme == "https" and bool(parts.netloc)
 
 
 def _position(value: object) -> float:

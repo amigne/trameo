@@ -1,0 +1,73 @@
+"""Values shared by the import (`trameo.transfer`) and the documents (`trameo.documents`):
+what a source plans to write (page property values, database columns, a cover), with
+no behaviour of either module. Here so that neither module imports the other."""
+
+import re
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime
+from typing import Any
+from urllib.parse import urlsplit
+from uuid import UUID
+
+DEFAULT_COVER_POSITION = 50.0
+MAX_COVER_URL = 2000
+_DATE_VALUE = re.compile(r"\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}Z)?")
+
+
+@dataclass(slots=True)
+class PlannedValue:
+    """A property value to write on import. Select values are option names; the
+    property and its options are reused by name (and type), or created."""
+
+    name: str
+    type: str
+    value: Any
+    # Option name → color, for select types (Notion colors).
+    colors: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
+class PlannedColumn:
+    """A column of an imported database (#17), created even when no row fills it.
+    Options are (name, color) pairs, in their order."""
+
+    name: str
+    type: str
+    options: tuple[tuple[str, str | None], ...] = ()
+    # Display of a number column ("plain", "thousands", "percent" or a currency code).
+    number_format: str = "plain"
+
+
+@dataclass(frozen=True, slots=True)
+class Cover:
+    """Page cover (#15): a workspace file or an external https image."""
+
+    file_id: UUID | None
+    name: str | None
+    url: str | None
+    position: float = DEFAULT_COVER_POSITION
+
+    def as_json(self) -> dict[str, Any]:
+        if self.file_id is not None:
+            return {"fileId": str(self.file_id), "name": self.name or "", "position": self.position}
+        return {"url": self.url, "position": self.position}
+
+
+def is_cover_url(value: object) -> bool:
+    if not isinstance(value, str) or len(value) > MAX_COVER_URL:
+        return False
+    parts = urlsplit(value)
+    return parts.scheme == "https" and bool(parts.netloc)
+
+
+def date_value(value: object) -> str | None:
+    """A YAML / Python date or datetime → stored date value."""
+    if isinstance(value, datetime):
+        if value.tzinfo is None:
+            return value.strftime("%Y-%m-%dT%H:%MZ")
+        return value.astimezone(UTC).strftime("%Y-%m-%dT%H:%MZ")
+    if isinstance(value, date):
+        return value.isoformat()
+    if isinstance(value, str) and _DATE_VALUE.fullmatch(value):
+        return value
+    return None

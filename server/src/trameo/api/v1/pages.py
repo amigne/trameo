@@ -6,6 +6,8 @@ que le client (`fixtures/blocks`).
 """
 
 import asyncio
+import csv
+import io
 import os
 import tempfile
 import zipfile
@@ -26,10 +28,11 @@ from trameo.api.bootstrap import Services
 from trameo.api.security import CurrentUser, ServicesDep
 from trameo.api.v1.workspaces import require
 from trameo.blocks import Node, escape_markdown, export_path, file_names, fragment_to_json
+from trameo.core.planned import DEFAULT_COVER_POSITION
 from trameo.documents import CONTENT, read_tags, read_tree
-from trameo.documents.covers import DEFAULT_COVER_POSITION, page_cover
+from trameo.documents.covers import page_cover
 from trameo.documents.models import Page
-from trameo.documents.properties import page_values, readable_value
+from trameo.documents.properties import page_values, read_properties, readable_value
 from trameo.workspaces import root_doc_id
 
 router = APIRouter(prefix="/pages", tags=["pages"])
@@ -139,6 +142,63 @@ async def export_markdown(
         markdown,
         media_type="text/markdown; charset=utf-8",
         headers={"Content-Disposition": f"inline; filename*=UTF-8''{_filename(page, 'md')}"},
+    )
+
+
+def database_csv(root: Doc[Any], db: Doc[Any], database_id: UUID) -> str:
+    """A database as CSV (#17): "Nom", then its columns in order; one line per row in
+    the order of the database, trash excluded. Option names, dates as ISO `start/end`."""
+    nodes = read_tree(root)
+    trashed = {n.id for n in nodes if n.trashed_at_ms is not None}
+    rows = sorted(
+        (
+            n
+            for n in nodes
+            if n.parent_id == database_id and n.kind == "page" and n.id not in trashed
+        ),
+        key=lambda n: (n.order, str(n.id)),
+    )
+    columns = read_properties(db)
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(["Nom", *(c.name for c in columns)])
+    for row in rows:
+        values = {prop.id: readable_value(prop, value) for prop, value in page_values(db, row.id)}
+        cells: list[str] = [row.title.strip()]
+        for column in columns:
+            value = values.get(column.id)
+            if isinstance(value, list):
+                value = ", ".join(str(v) for v in value)
+            elif isinstance(value, bool):
+                value = "Oui" if value else "Non"
+            elif isinstance(value, float) and value.is_integer():
+                value = int(value)
+            cells.append("" if value is None else str(value))
+        writer.writerow(cells)
+    return out.getvalue()
+
+
+@router.get(
+    "/{page_id}/csv",
+    operation_id="exportDatabaseCsv",
+    response_class=PlainTextResponse,
+    responses={
+        200: {"content": {"text/csv": {}}},
+        404: {"description": "élément inconnu, ou qui n'est pas une base de données"},
+    },
+)
+async def export_csv(page_id: UUID, services: ServicesDep, user: CurrentUser) -> PlainTextResponse:
+    page, _ = await readable_page(services, user, page_id)
+    if page.kind != "database":
+        raise HTTPException(status_code=404, detail="cet élément n'est pas une base de données")
+    root = await services.store.load(root_doc_id(page.workspace_id))
+    db = await services.store.load(str(page_id))
+    # BOM: spreadsheets then read the accents correctly.
+    text = "\ufeff" + database_csv(root.doc, db.doc, page_id)
+    return PlainTextResponse(
+        text,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{_filename(page, 'csv')}"},
     )
 
 

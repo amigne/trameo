@@ -18,14 +18,39 @@ import re
 import time
 import unicodedata
 import uuid
-from dataclasses import dataclass, field
-from datetime import UTC, date, datetime
+from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
 from pycrdt import Doc, Map
 
+from trameo.core.planned import PlannedColumn, PlannedValue, date_value  # noqa: F401  (re-exported)
+
 PROPERTIES = "properties"
+# Number display (#17), mirror of `NUMBER_FORMATS` in `properties.ts`; "plain" not written.
+NUMBER_FORMATS = (
+    "plain",
+    "thousands",
+    "percent",
+    "EUR",
+    "CHF",
+    "USD",
+    "GBP",
+    "JPY",
+    "CAD",
+    "AUD",
+    "CNY",
+    "INR",
+    "KRW",
+    "BRL",
+    "RUB",
+    "TRY",
+    "MXN",
+    "SEK",
+    "NOK",
+    "DKK",
+    "PLN",
+)
 PROP_PREFIX = "prop:"
 PROPERTY_TYPES = ("text", "number", "checkbox", "date", "select", "multiSelect", "url", "email")
 SELECT_TYPES = ("select", "multiSelect")
@@ -201,41 +226,6 @@ def _date_text(value: str) -> str:
 # --- Import -----------------------------------------------------------------------
 
 
-@dataclass(slots=True)
-class PlannedValue:
-    """A property value to write on import. Select values are option names; the
-    property and its options are reused by name (and type), or created."""
-
-    name: str
-    type: str
-    value: Any
-    # Option name → color, for select types (Notion colors).
-    colors: dict[str, str] = field(default_factory=dict)
-
-
-@dataclass(frozen=True, slots=True)
-class PlannedColumn:
-    """A column of an imported database (#17), created even when no row fills it.
-    Options are (name, color) pairs, in their order."""
-
-    name: str
-    type: str
-    options: tuple[tuple[str, str | None], ...] = ()
-
-
-def date_value(value: object) -> str | None:
-    """A YAML / Python date or datetime → stored date value."""
-    if isinstance(value, datetime):
-        if value.tzinfo is None:
-            return value.strftime("%Y-%m-%dT%H:%MZ")
-        return value.astimezone(UTC).strftime("%Y-%m-%dT%H:%MZ")
-    if isinstance(value, date):
-        return value.isoformat()
-    if isinstance(value, str) and _DATE_VALUE.fullmatch(value):
-        return value
-    return None
-
-
 class PropertyWriter:
     """Resolves planned values against the workspace properties, creating what is
     missing. Use inside a transaction of `doc`."""
@@ -349,7 +339,11 @@ def write_database(
         writer = PropertyWriter(doc)
         for column in columns:
             property_id = writer.property(column.name, column.type)
-            if property_id is None or column.type not in SELECT_TYPES:
+            if property_id is None:
+                continue
+            if column.type == "number" and column.number_format in NUMBER_FORMATS[1:]:
+                doc.get(PROPERTIES, type=Map)[property_id]["numberFormat"] = column.number_format
+            if column.type not in SELECT_TYPES:
                 continue
             for name, color in column.options:
                 writer.option(property_id, name, color)

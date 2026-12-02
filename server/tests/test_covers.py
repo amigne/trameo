@@ -9,8 +9,8 @@ from uuid import UUID, uuid4
 from pycrdt import Doc, Map
 
 from trameo.api.v1.pages import front_matter
+from trameo.core.planned import Cover
 from trameo.documents.covers import (
-    Cover,
     cover_file_ids,
     cover_ref_key,
     page_cover,

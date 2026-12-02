@@ -11,6 +11,7 @@ lire l'arbre (projection) et créer l'état initial d'un espace.
       title      Text          titre (fusion caractère par caractère)
       icon       str | None    émoji, ou « icon:<nom>[:<couleur>] » (ADR 0011)
       cover      dict          cover image (#15, `covers.py`)
+      description str          short text under the title (databases, #17)
       width      str           largeur d'affichage : `wide` ou `full` ; absente = `narrow`
       trashedAt  float | None  date de mise à la corbeille, en ms depuis l'époque Unix
       createdAt  float         date de création, en ms
@@ -36,8 +37,9 @@ from uuid import UUID
 from pycrdt import Doc, Map, Text, XmlFragment
 
 from trameo.blocks import write_fragment
-from trameo.documents.covers import COVER, Cover
-from trameo.documents.properties import PlannedValue, PropertyWriter
+from trameo.core.planned import Cover, PlannedValue
+from trameo.documents.covers import COVER
+from trameo.documents.properties import PropertyWriter
 
 SCHEMA_VERSION = 2
 PAGES = "pages"
@@ -53,6 +55,7 @@ MAX_ORDER = 128
 MAX_ICON = 32
 MAX_KIND = 32
 MAX_TAG_NAME = 60
+MAX_DESCRIPTION = 2000
 
 
 @dataclass(frozen=True, slots=True)
@@ -358,6 +361,7 @@ class NewItem:
     tags: tuple[str, ...] = ()
     properties: tuple[PlannedValue, ...] = ()
     cover: Cover | None = None
+    description: str = ""
 
 
 def add_items(doc: Doc[Any], items: list[NewItem], under: UUID | None) -> bytes:
@@ -406,5 +410,7 @@ def add_items(doc: Doc[Any], items: list[NewItem], under: UUID | None) -> bytes:
             entry.update(properties.values(list(item.properties)))
             if item.cover is not None:
                 entry[COVER] = item.cover.as_json()
+            if item.description.strip():
+                entry["description"] = item.description[:MAX_DESCRIPTION]
             pages[str(item.id)] = Map(entry)
     return doc.get_update(before)

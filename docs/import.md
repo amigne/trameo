@@ -183,31 +183,31 @@ Trameo lit les pages directement dans Notion, à partir du jeton d'une **connexi
 
 Le jeton est vérifié tout de suite ; l'import se poursuit ensuite sur le serveur. Il respecte les limites de débit de Notion (3 requêtes par seconde en moyenne pour la plupart des offres) : comptez quelques minutes pour quelques centaines de pages.
 
-| Dans Notion                                                 | Dans Trameo                                                                                                           |
-| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| Pages, sous-pages, icônes, date de création                 | pages et sous-pages, à leur place dans le contenu ; émojis et icônes natives (couleur comprise)                       |
-| Couverture                                                  | couverture de la page : image hébergée par Notion ou de sa galerie téléchargée, autre image gardée par son adresse    |
-| Titres, listes, tâches, citations, séparateurs              | blocs équivalents                                                                                                     |
-| Gras, italique, souligné, barré, code, couleurs             | marques équivalentes, couleurs du texte et surlignage ; le code ne garde que sa marque                                |
-| Liens et mentions de pages                                  | liens de page                                                                                                         |
-| Mentions de personnes                                       | mentions « @Nom » mises en évidence, non reliées à un compte (voir ci-dessous)                                        |
-| Mentions de dates (rappels compris)                         | dates, affichées au format de chaque lecteur ; heure convertie en UTC                                                 |
-| Blocs et titres repliables                                  | blocs repliables                                                                                                      |
-| Onglets                                                     | onglets, avec leur titre et leur icône                                                                                |
-| Encadrés                                                    | encadrés, avec leur émoji ou leur icône ; le ton suit la couleur                                                      |
-| Code, formules (bloc et en ligne), tableaux                 | blocs équivalents                                                                                                     |
-| Colonnes (2 à 10)                                           | colonnes, avec leur largeur                                                                                           |
-| Blocs synchronisés                                          | leur contenu, à chaque emplacement ([amigne/trameo#8](https://github.com/amigne/trameo/issues/8))                     |
-| Images, fichiers, PDF, vidéos, sons hébergés par Notion     | fichiers joints                                                                                                       |
-| Fichiers hébergés ailleurs, signets, intégrations           | liens (Trameo ne télécharge pas d'adresse externe)                                                                    |
-| Bases de données                                            | bases de données Trameo : colonnes typées (options et couleurs comprises), lignes en pages, valeurs dans la base      |
-| Propriétés d'une ligne                                      | propriétés de la page, du type correspondant (options et couleurs reprises) ; une propriété « Tags » devient des tags |
-| Notes de réunion IA (notes seules)                          | encadré « Notes de réunion » qui contient les notes                                                                   |
-| Notes de réunion IA avec résumé, transcription ou événement | bloc importé, signalé ([amigne/trameo#10](https://github.com/amigne/trameo/issues/10))                                |
-| Sommaire                                                    | sommaire                                                                                                              |
-| Fil d'Ariane                                                | non repris : Trameo affiche déjà le chemin (signalé)                                                                  |
-| Boutons                                                     | non repris : l'API ne donne pas leurs actions (signalé, [amigne/trameo#9](https://github.com/amigne/trameo/issues/9)) |
-| Blocs que l'API ne lit pas (formulaires…)                   | bloc importé, signalé dans le rapport                                                                                 |
+| Dans Notion                                                 | Dans Trameo                                                                                                                                                      |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pages, sous-pages, icônes, date de création                 | pages et sous-pages, à leur place dans le contenu ; émojis et icônes natives (couleur comprise)                                                                  |
+| Couverture                                                  | couverture de la page : image hébergée par Notion ou de sa galerie téléchargée, autre image gardée par son adresse                                               |
+| Titres, listes, tâches, citations, séparateurs              | blocs équivalents                                                                                                                                                |
+| Gras, italique, souligné, barré, code, couleurs             | marques équivalentes, couleurs du texte et surlignage ; le code ne garde que sa marque                                                                           |
+| Liens et mentions de pages                                  | liens de page                                                                                                                                                    |
+| Mentions de personnes                                       | mentions « @Nom » mises en évidence, non reliées à un compte (voir ci-dessous)                                                                                   |
+| Mentions de dates (rappels compris)                         | dates, affichées au format de chaque lecteur ; heure convertie en UTC                                                                                            |
+| Blocs et titres repliables                                  | blocs repliables                                                                                                                                                 |
+| Onglets                                                     | onglets, avec leur titre et leur icône                                                                                                                           |
+| Encadrés                                                    | encadrés, avec leur émoji ou leur icône ; le ton suit la couleur                                                                                                 |
+| Code, formules (bloc et en ligne), tableaux                 | blocs équivalents                                                                                                                                                |
+| Colonnes (2 à 10)                                           | colonnes, avec leur largeur                                                                                                                                      |
+| Blocs synchronisés                                          | leur contenu, à chaque emplacement ([amigne/trameo#8](https://github.com/amigne/trameo/issues/8))                                                                |
+| Images, fichiers, PDF, vidéos, sons hébergés par Notion     | fichiers joints                                                                                                                                                  |
+| Fichiers hébergés ailleurs, signets, intégrations           | liens (Trameo ne télécharge pas d'adresse externe)                                                                                                               |
+| Bases de données                                            | bases de données Trameo : colonnes typées (options et couleurs comprises), lignes en pages, valeurs dans la base ; une base intégrée à une page y reste affichée |
+| Propriétés d'une ligne                                      | propriétés de la page, du type correspondant (options et couleurs reprises) ; une propriété « Tags » devient des tags                                            |
+| Notes de réunion IA (notes seules)                          | encadré « Notes de réunion » qui contient les notes                                                                                                              |
+| Notes de réunion IA avec résumé, transcription ou événement | bloc importé, signalé ([amigne/trameo#10](https://github.com/amigne/trameo/issues/10))                                                                           |
+| Sommaire                                                    | sommaire                                                                                                                                                         |
+| Fil d'Ariane                                                | non repris : Trameo affiche déjà le chemin (signalé)                                                                                                             |
+| Boutons                                                     | non repris : l'API ne donne pas leurs actions (signalé, [amigne/trameo#9](https://github.com/amigne/trameo/issues/9))                                            |
+| Blocs que l'API ne lit pas (formulaires…)                   | bloc importé, signalé dans le rapport                                                                                                                            |
 
 **Mentions de personnes.** Une personne de Notion n'a pas de compte Trameo connu : sa mention garde son nom, mais n'est reliée à personne. Elle s'affiche avec une bordure pointillée et l'étiquette « Notion », et son infobulle l'explique. Les mentions tapées dans Trameo (`@`) désignent, elles, un membre de l'espace.
 

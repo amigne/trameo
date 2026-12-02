@@ -28,8 +28,13 @@ from uuid import UUID
 
 import yaml
 
-from trameo.documents.covers import DEFAULT_COVER_POSITION, Cover, is_cover_url
-from trameo.documents.properties import PlannedValue, date_value
+from trameo.core.planned import (
+    DEFAULT_COVER_POSITION,
+    Cover,
+    PlannedValue,
+    date_value,
+    is_cover_url,
+)
 from trameo.transfer import affine
 from trameo.transfer.archive import Archive, Entry
 from trameo.transfer.markdown_in import (

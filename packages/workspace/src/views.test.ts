@@ -1,0 +1,107 @@
+import { describe, expect, it } from "vitest";
+import * as Y from "yjs";
+import { createColumn, createDatabase, createRow } from "./database.ts";
+import { addOption, rawValues, readProperties, setPropertyValue } from "./properties.ts";
+import { pagesOf } from "./schema.ts";
+import { readTree } from "./tree.ts";
+import {
+  applyView,
+  createView,
+  DEFAULT_VIEW,
+  deleteView,
+  duplicateView,
+  readViews,
+  renameView,
+  setColumnWidth,
+  setViewFilters,
+  setViewHidden,
+  setViewSorts,
+} from "./views.ts";
+
+function setup() {
+  const root = new Y.Doc();
+  const db = new Y.Doc();
+  const base = createDatabase(root, { title: "Livres" });
+  const pages = createColumn(db, "Pages", "number");
+  const status = createColumn(db, "Statut", "select");
+  const done = addOption(db, status, "Lu");
+  const reading = addOption(db, status, "En cours");
+  const read = createColumn(db, "Lu le", "date");
+  const titles = ["Dune", "Fondation", "Hypérion", "Solaris"];
+  const ids = titles.map((title) => createRow(root, db, base, { title }));
+  const [dune, fondation, hyperion] = ids as [string, string, string];
+  setPropertyValue(db, dune, pages, 600);
+  setPropertyValue(db, fondation, pages, 250);
+  setPropertyValue(db, hyperion, pages, 480);
+  setPropertyValue(db, dune, status, done);
+  setPropertyValue(db, hyperion, status, reading);
+  setPropertyValue(db, fondation, status, done);
+  setPropertyValue(db, dune, read, { start: "2026-03-01" });
+  setPropertyValue(db, fondation, read, { start: "2025-11-20" });
+  const shown = (view = readViews(db)[0]) => {
+    const columns = readProperties(db);
+    const rows = readTree(root).children(base);
+    const values = (id: string) =>
+      columns.values(rawValues((pagesOf(db).get(id) as Y.Map<unknown>) ?? new Y.Map()));
+    return applyView(rows, values, columns, view as never).map((r) => r.title);
+  };
+  return { db, pages, status, done, reading, read, shown };
+}
+
+describe("database views", () => {
+  it("has an implicit default view, written on its first change", () => {
+    const { db, shown } = setup();
+    expect(readViews(db).map((v) => [v.id, v.name])).toEqual([[DEFAULT_VIEW, "Tableau"]]);
+    expect(shown()).toEqual(["Dune", "Fondation", "Hypérion", "Solaris"]);
+    setColumnWidth(db, DEFAULT_VIEW, "title", 40);
+    expect(readViews(db)[0]?.widths).toEqual({ title: 80 });
+  });
+
+  it("sorts by number, select order and title, empty values last", () => {
+    const { db, pages, status, shown } = setup();
+    setViewSorts(db, DEFAULT_VIEW, [{ property: pages, direction: "desc" }]);
+    expect(shown()).toEqual(["Dune", "Hypérion", "Fondation", "Solaris"]);
+    setViewSorts(db, DEFAULT_VIEW, [{ property: pages, direction: "asc" }]);
+    expect(shown()).toEqual(["Fondation", "Hypérion", "Dune", "Solaris"]);
+    setViewSorts(db, DEFAULT_VIEW, [
+      { property: status, direction: "asc" },
+      { property: "title", direction: "desc" },
+    ]);
+    expect(shown()).toEqual(["Fondation", "Dune", "Hypérion", "Solaris"]);
+  });
+
+  it("filters with every condition", () => {
+    const { db, pages, status, done, read, shown } = setup();
+    setViewFilters(db, DEFAULT_VIEW, [{ property: status, op: "is", value: done }]);
+    expect(shown()).toEqual(["Dune", "Fondation"]);
+    setViewFilters(db, DEFAULT_VIEW, [
+      { property: status, op: "is", value: done },
+      { property: pages, op: "gt", value: 300 },
+    ]);
+    expect(shown()).toEqual(["Dune"]);
+    setViewFilters(db, DEFAULT_VIEW, [{ property: read, op: "before", value: "2026-01-01" }]);
+    expect(shown()).toEqual(["Fondation"]);
+    setViewFilters(db, DEFAULT_VIEW, [{ property: pages, op: "empty" }]);
+    expect(shown()).toEqual(["Solaris"]);
+    setViewFilters(db, DEFAULT_VIEW, [{ property: "title", op: "contains", value: "HYPER" }]);
+    expect(shown()).toEqual(["Hypérion"]);
+    // An incomplete filter is ignored.
+    setViewFilters(db, DEFAULT_VIEW, [{ property: pages, op: "gt" }]);
+    expect(shown()).toHaveLength(4);
+  });
+
+  it("creates, renames, duplicates and deletes views", () => {
+    const { db, pages } = setup();
+    setViewHidden(db, DEFAULT_VIEW, [pages]);
+    const second = createView(db, "table", "À lire");
+    expect(readViews(db).map((v) => v.name)).toEqual(["Tableau", "À lire"]);
+    renameView(db, second, "Pile");
+    const copy = duplicateView(db, DEFAULT_VIEW);
+    expect(readViews(db).map((v) => v.name)).toEqual(["Tableau", "Pile", "Tableau (copie)"]);
+    expect(readViews(db).find((v) => v.id === copy)?.hidden).toEqual([pages]);
+    deleteView(db, second);
+    deleteView(db, copy);
+    deleteView(db, DEFAULT_VIEW); // the last view stays
+    expect(readViews(db)).toHaveLength(1);
+  });
+});

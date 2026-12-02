@@ -42,8 +42,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import httpx
 
-from trameo.documents.covers import Cover, is_cover_url
-from trameo.documents.properties import PlannedColumn, PlannedValue
+from trameo.core.planned import Cover, PlannedColumn, PlannedValue, is_cover_url
 from trameo.transfer.archive import MAX_ENTRIES, MAX_TOTAL, ArchiveError
 from trameo.transfer.markdown_in import FileTarget, Node, imported, media_block, paragraph
 from trameo.transfer.markdown_in import text_node as _text
@@ -86,6 +85,29 @@ _LANGUAGES: dict[str, str | None] = {
     "visual basic": "vbnet",
     "java/c/c++/c#": "java",
     "webassembly": "wasm",
+}
+# Notion number formats → Trameo (`NUMBER_FORMATS`); the others are shown as plain numbers.
+_NUMBER_FORMATS = {
+    "number_with_commas": "thousands",
+    "percent": "percent",
+    "euro": "EUR",
+    "franc": "CHF",
+    "dollar": "USD",
+    "pound": "GBP",
+    "yen": "JPY",
+    "canadian_dollar": "CAD",
+    "australian_dollar": "AUD",
+    "yuan": "CNY",
+    "rupee": "INR",
+    "won": "KRW",
+    "real": "BRL",
+    "ruble": "RUB",
+    "lira": "TRY",
+    "mexican_peso": "MXN",
+    "krona": "SEK",
+    "norwegian_krone": "NOK",
+    "danish_krone": "DKK",
+    "zloty": "PLN",
 }
 _TAG_PROPERTIES = {"tags", "tag", "etiquettes", "etiquette", "labels", "mots-cles", "mots cles"}
 _ID_IN_URL = re.compile(r"([0-9a-f]{32})(?:[?#]|$)")
@@ -1091,6 +1113,10 @@ class _Converter:
             child = _id(block.data.get("id"))
             if child is not None and child in self.r.entries:
                 self.adopt(child)
+                shown = self.r.entries[child]
+                if kind == "child_database" and shown.kind == "database":
+                    # The database shown in the page, as in Notion (#17).
+                    return [{"type": "databaseView", "attrs": {"databaseId": str(shown.item.id)}}]
                 return [paragraph([self.page_link(child, None)])]
             title = body.get("title") if isinstance(body.get("title"), str) else ""
             if kind == "child_database" and child is not None:
@@ -1376,8 +1402,7 @@ class _Converter:
                 if column is not None and (column.name, column.type) not in columns:
                     columns[(column.name, column.type)] = column
         self.entry.item.columns = list(columns.values())
-        if self.inline(self.entry.data.get("description")):
-            self.r.warn("description des bases Notion non reprise", once="db-description")
+        self.entry.item.description = _plain(self.entry.data.get("description")).strip()
         for row in rows:
             self.entry.children.append(row.notion_id)
 
@@ -1476,6 +1501,11 @@ def planned_column(name: str, prop: Any) -> PlannedColumn | None:
         colors = _option_colors(list(options or []))
         target = "multiSelect" if kind == "multi_select" else "select"
         return PlannedColumn(name, target, tuple(colors.items()))
+    if kind == "number":
+        notion_format = str((config or {}).get("format") if isinstance(config, dict) else "")
+        return PlannedColumn(
+            name, "number", number_format=_NUMBER_FORMATS.get(notion_format, "plain")
+        )
     simple = {
         "rich_text": "text",
         "number": "number",

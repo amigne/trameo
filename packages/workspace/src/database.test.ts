@@ -8,7 +8,7 @@ import {
   databaseRows,
   ensureRow,
 } from "./database.ts";
-import { createPage, trashPage } from "./ops.ts";
+import { createPage, setDescription, trashPage } from "./ops.ts";
 import { rawValues, readProperties, setPropertyValue } from "./properties.ts";
 import { pagesOf } from "./schema.ts";
 import { readTree } from "./tree.ts";
@@ -53,5 +53,17 @@ describe("databases", () => {
     const parent = createPage(root);
     const child = createPage(root, { parent });
     expect(databaseOf(readTree(root), child)).toBeNull();
+  });
+
+  it("keeps a description under the title", () => {
+    const root = new Y.Doc();
+    const base = createDatabase(root);
+    expect(readTree(root).get(base)?.description).toBe("");
+    setDescription(root, base, "Suivi des tâches");
+    expect(readTree(root).get(base)?.description).toBe("Suivi des tâches");
+    setDescription(root, base, "  ");
+    expect(readTree(root).get(base)?.description).toBe("");
+    setDescription(root, base, "x".repeat(3000));
+    expect(readTree(root).get(base)?.description).toHaveLength(2000);
   });
 });

@@ -1658,3 +1658,97 @@ body.trameo-resizing {
 .trameo-prose [style*="text-align: justify"] {
   hyphens: auto;
 }
+
+/* --- Database view (#17) ---------------------------------------------------------------- */
+.trameo-prose .trameo-database-view {
+  margin: 0.75rem 0;
+  font-size: 13px;
+}
+.trameo-prose .trameo-database-view[data-selected] {
+  outline: 2px solid var(--tr-accent);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+.trameo-database-missing {
+  color: var(--tr-text-faint, #9b9a97);
+  padding: 0.5rem;
+  border: 1px dashed var(--tr-border, #e5e5e3);
+  border-radius: 6px;
+}
+.trameo-database-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  max-width: 22rem;
+  padding: 0.5rem;
+  border: 1px solid var(--tr-border, #e5e5e3);
+  border-radius: 8px;
+}
+.trameo-database-picker-title {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-weight: 500;
+}
+.trameo-database-picker-input {
+  height: 1.75rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--tr-border, #e5e5e3);
+  border-radius: 6px;
+  background: transparent;
+  outline: none;
+}
+.trameo-database-picker-input:focus {
+  border-color: var(--tr-accent);
+}
+.trameo-database-picker ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.trameo-database-picker-item {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.375rem;
+  height: 1.75rem;
+  padding: 0 0.375rem;
+  border-radius: 6px;
+  text-align: left;
+}
+.trameo-database-picker-item:hover {
+  background: var(--tr-bg-hover, #f1f1ef);
+}
+.trameo-database-picker-empty {
+  color: var(--tr-text-faint, #9b9a97);
+  padding: 0 0.375rem;
+}
+
+/* The views of a database are not page content: no list bullets, no table block style
+   (the rules above are unlayered and would win over the utility classes of the view). */
+.trameo-prose .trameo-database-view ul,
+.trameo-prose .trameo-database-view ol {
+  padding-left: 0;
+  list-style: none;
+}
+.trameo-prose .trameo-database-view table {
+  table-layout: auto;
+  width: max-content;
+  min-width: 100%;
+  overflow: visible;
+}
+.trameo-prose .trameo-database-view th,
+.trameo-prose .trameo-database-view td {
+  min-width: 0;
+  padding: 2px 4px;
+  border: 0;
+  background: transparent;
+  font-weight: 400;
+}
+.trameo-prose .trameo-database-view th {
+  padding: 4px;
+}
+.trameo-prose .trameo-database-view th + th,
+.trameo-prose .trameo-database-view td + td {
+  border-left: 1px solid var(--tr-border);
+}

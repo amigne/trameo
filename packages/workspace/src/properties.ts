@@ -56,6 +56,39 @@ export type KnownPropertyType = (typeof PROPERTY_TYPES)[number];
 /** A known type, or one written by a newer version (kept, shown read-only). */
 export type PropertyType = KnownPropertyType | (string & {});
 
+/**
+ * Display of a number property (#17): plain (default, not written), with thousands
+ * separators, a percentage (0.5 → 50 %) or an amount in a currency (ISO 4217 code).
+ */
+export const NUMBER_FORMATS = [
+  "plain",
+  "thousands",
+  "percent",
+  "EUR",
+  "CHF",
+  "USD",
+  "GBP",
+  "JPY",
+  "CAD",
+  "AUD",
+  "CNY",
+  "INR",
+  "KRW",
+  "BRL",
+  "RUB",
+  "TRY",
+  "MXN",
+  "SEK",
+  "NOK",
+  "DKK",
+  "PLN",
+] as const;
+export type NumberFormat = (typeof NUMBER_FORMATS)[number];
+
+export function isNumberFormat(value: unknown): value is NumberFormat {
+  return typeof value === "string" && (NUMBER_FORMATS as readonly string[]).includes(value);
+}
+
 export const PROPERTY_DISPLAYS = ["always", "filled", "hidden"] as const;
 export type PropertyDisplay = (typeof PROPERTY_DISPLAYS)[number];
 
@@ -83,6 +116,8 @@ export interface PropertyRecord {
   readonly createdAt: number;
   /** Choices, in order (select and multiSelect only). */
   readonly options: readonly OptionRecord[];
+  /** Display of a number property ("plain" when not set). */
+  readonly numberFormat: NumberFormat;
 }
 
 export interface DateRange {
@@ -225,6 +260,9 @@ export function readProperties(doc: Y.Doc): PropertySnapshot {
       order: typeof order === "string" ? order : "",
       createdAt: typeof createdAt === "number" ? createdAt : 0,
       options: readOptions(entry.get("options")),
+      numberFormat: isNumberFormat(entry.get("numberFormat"))
+        ? (entry.get("numberFormat") as NumberFormat)
+        : "plain",
     });
   });
   return new PropertySnapshot(out);
@@ -422,5 +460,14 @@ export function setPropertyValue(
       // Plain JSON copy: Yjs stores it as one atomic value.
       page.set(key, Array.isArray(normalized) ? [...normalized] : normalized);
     }
+  });
+}
+
+/** Display format of a number property ("plain" removes the key). */
+export function setNumberFormat(doc: Y.Doc, id: string, format: NumberFormat): void {
+  doc.transact(() => {
+    const entry = definition(doc, id);
+    if (format === "plain") entry.delete("numberFormat");
+    else entry.set("numberFormat", format);
   });
 }

@@ -1,0 +1,33 @@
+{
+  "description": "Base de données affichée dans une page (#17) : lien vers la base",
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "paragraph",
+        "content": [
+          {
+            "type": "text",
+            "text": "Mes tâches :"
+          }
+        ]
+      },
+      {
+        "type": "databaseView",
+        "attrs": {
+          "databaseId": "5d0c1e2f-3a4b-4c5d-8e6f-7a8b9c0d1e2f",
+          "viewId": null
+        }
+      },
+      {
+        "type": "databaseView",
+        "attrs": {
+          "databaseId": null,
+          "viewId": null
+        }
+      }
+    ]
+  },
+  "markdown": "Mes tâches :\n\n[Base de données](/p/5d0c1e2f-3a4b-4c5d-8e6f-7a8b9c0d1e2f)\n",
+  "text": "Mes tâches :"
+}

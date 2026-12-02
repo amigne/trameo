@@ -7,6 +7,7 @@ import { rawValues } from "./properties.ts";
 import {
   type ItemKind,
   isPageWidth,
+  MAX_DESCRIPTION,
   MAX_KIND,
   PAGE_ID_PATTERN,
   type PageRecord,
@@ -25,6 +26,7 @@ interface RawPage {
   title: string;
   icon: string | null;
   cover: PageCover | null;
+  description: string;
   width: PageWidth;
   trashedAt: number | null;
   createdAt: number;
@@ -58,6 +60,10 @@ function readRaw(doc: Y.Doc): RawPage[] {
       title: title instanceof Y.Text ? title.toString() : "",
       icon: typeof icon === "string" ? icon : null,
       cover: readCover(entry.get(COVER)),
+      description:
+        typeof entry.get("description") === "string"
+          ? (entry.get("description") as string).slice(0, MAX_DESCRIPTION)
+          : "",
       width: isPageWidth(width) ? width : "narrow",
       trashedAt: typeof trashedAt === "number" ? trashedAt : null,
       createdAt: typeof createdAt === "number" ? createdAt : 0,

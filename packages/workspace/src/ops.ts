@@ -7,6 +7,7 @@ import { uuidv4 } from "lib0/random";
 import * as Y from "yjs";
 import {
   type KnownKind,
+  MAX_DESCRIPTION,
   META,
   type PageEntry,
   type PageRecord,
@@ -166,6 +167,16 @@ export function emptyTrash(doc: Y.Doc): string[] {
 
 export function setIcon(doc: Y.Doc, id: string, icon: string | null): void {
   doc.transact(() => entry(doc, id).set("icon", icon));
+}
+
+/** Short text under the title (empty removes it). */
+export function setDescription(doc: Y.Doc, id: string, text: string): void {
+  const cleaned = text.slice(0, MAX_DESCRIPTION);
+  doc.transact(() => {
+    const page = entry(doc, id);
+    if (cleaned.trim() === "") page.delete("description");
+    else page.set("description", cleaned);
+  });
 }
 
 /** Largeur d'affichage. `narrow`, la valeur par défaut, retire la clé. */

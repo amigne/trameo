@@ -90,5 +90,6 @@ describe.skipIf(!client)("export Markdown par le serveur", () => {
     } finally {
       for (const id of created) purgePage(root.doc, id);
     }
-  });
+    // Every shared case goes through the server one after the other (about 30 of them).
+  }, 120_000);
 });

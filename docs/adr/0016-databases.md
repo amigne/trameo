@@ -1,6 +1,6 @@
 # ADR 0016 — Databases: documents and table
 
-- **Status**: accepted (slices 1 and 2, the table and the Notion import: done; the other slices of [amigne/trameo#17](https://github.com/amigne/trameo/issues/17): to come)
+- **Status**: accepted (slices 1 to 5: table, Notion import, number formats and descriptions, view settings, other views, database block: done; the other slices of [amigne/trameo#17](https://github.com/amigne/trameo/issues/17): to come)
 - **Date**: 2026-12-01
 - Implements the model of [ADR 0007](0007-dossiers-tags-et-bases.md) with the single-source rule of [#4](https://github.com/amigne/trameo/issues/4) and the property format of [ADR 0014](0014-page-properties.md).
 
@@ -36,6 +36,48 @@ pages:      Y.Map<rowId, Y.Map>         row values: "prop:<propertyId>" → valu
 - A Notion database (API connection) becomes a Trameo database: its columns come from the schema of its data sources, in Notion's order, even when no row fills them (status and select → select with their options and colors, multi-select → multi-select, people, files, relations and phone → text, formulas and rollups → the type of their results, created by/at → built-in). Tag-like multi-selects (`Tags`, `Étiquettes`…) stay workspace tags.
 - The importer writes one database document per database (`write_database`): columns, then the values of its rows, which are left out of the root entries (#4). Columns are created per database, so two databases with a "Statut" column have two columns.
 - Notion's zip export (CSV) still gives a page with a table, the rows as sub-pages.
+
+### Number formats and descriptions (slice 2bis)
+
+- A number property may have a `numberFormat` in its definition: `thousands`, `percent` (0.5 shows 50 %), or an ISO 4217 currency code (`EUR`, `CHF`, `USD`…); `plain` is the default and is not written. The value stays a plain number; only its display changes, in the interface locale (`450,00 €`). The field shows the formatted value and the plain number while it is edited. "Format" in the property menu chooses it, for database columns and page properties alike. Notion formats are imported (`euro` → `EUR`, `number_with_commas` → `thousands`…).
+- A page entry may have a `description` (plain text, at most 2,000 characters), a built-in attribute of the page as decided in #4. The database view shows it under the title, editable in place; the Notion database description is imported into it.
+
+### Views (slice 3)
+
+```
+views: Y.Map<viewId, Y.Map>
+  name, type (table | list | board | gallery | calendar), order
+  sorts    JSON [{ property, direction }]        replaced as a whole
+  filters  JSON [{ property, op, value? }]       all must match
+  hidden   JSON [propertyId]
+  widths   Y.Map<propertyId | "title", px>       one key per column
+  group    propertyId (board), date propertyId (calendar)
+```
+
+- A database without views shows a default table view; its settings are written under the fixed id `default`, so two devices changing it offline write the same entry.
+- Filters by type: text (contains, is, empty…), number (=, ≠, <, >, ≤, ≥), date (on, before, after a day), select (is, is not), multi-select (contains), checkbox (checked or not); an incomplete filter is ignored. Sorts compare numbers, days, the option order of selects and titles (natural order); empty values come last in both directions. Filtering and sorting run on the device (`applyView`), offline included.
+- Rows added in a view stay shown until its filters change, so that a new row does not vanish while it is filled in.
+- The last view opened is remembered per device.
+
+### Other views (slice 4)
+
+- **List**: one line per row, its shown values on the right.
+- **Board**: lanes by a select column (the view's `group`, else the first select column), in option order, then "Sans …" for rows without a value. Dragging a card to a lane sets the value; "Nouvelle carte" creates a row with the lane value and opens it.
+- **Gallery**: cards with the cover of the row page (else its icon), its title and shown values.
+- **Calendar**: a month from Monday, rows on the days of a date column (the view's `date`, else the first date column), periods on each of their days (62 at most). Dragging a card to a day moves the date, keeping its time and the length of a period; "+" on a day creates a row on that day. Rows without a date are listed under the month.
+- Filters, sorts and hidden columns apply to every view type. Card drags use the browser's drag and drop; the table stays the way to edit every cell from the keyboard.
+
+### Database block (slice 5)
+
+- Block `databaseView` (core module): `{ databaseId, viewId }`. "/database" creates a database as a child of the page (so it is also in the sidebar, under the page) and shows it; "/linked-database" shows an existing one, chosen from a search list. Several blocks may show the same database, each with its own view.
+- The editor receives a `DatabaseHost` (like the hosts of files, pages and people): it searches the databases and draws a view (`Embed`). The block only stores the ids; the view is the same component as the database page (tabs, settings, table and other views). In a read-only page another view can be looked at without being saved.
+- Events inside the block are left to the view (`stopEvent`), and the table tools of the editor ignore its table.
+- Markdown: a link to the database page. Notion "child database" blocks become this block when the database is imported.
+
+### CSV export (slice 7, first part)
+
+- `GET /api/v1/pages/{database}/csv`: "Nom" then the columns in order, one line per row in the order of the database (trash excluded); option names, dates as ISO `start/end`, checkboxes "Oui"/"Non", empty cells for missing values. UTF-8 with a BOM, so that spreadsheets read the accents. "Exporter en CSV" in the database menu, for readers too.
+- Search over database values waits for the search projection (not built yet).
 
 ## Consequences
 

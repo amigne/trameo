@@ -1,0 +1,578 @@
+/**
+ * Views of a database (#17, slice 3): tabs to switch, add, rename, duplicate or delete a
+ * view, and the settings of the current one (filters, sorts, shown columns).
+ */
+import {
+  Button,
+  cn,
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuSeparator,
+  MenuTrigger,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@trameo/ui";
+import {
+  createView,
+  deleteView,
+  duplicateView,
+  type FilterOp,
+  type PropertyRecord,
+  type PropertySnapshot,
+  readViews,
+  renameView,
+  setViewFilters,
+  setViewHidden,
+  setViewSorts,
+  TITLE_COLUMN,
+  type ViewFilter,
+  type ViewRecord,
+  type ViewSort,
+  type ViewType,
+  viewsOf,
+} from "@trameo/workspace";
+import {
+  ArrowDownUp,
+  CalendarDays,
+  Columns3,
+  Copy,
+  Filter,
+  GalleryVerticalEnd,
+  KanbanSquare,
+  List,
+  Pencil,
+  Plus,
+  Table2,
+  Trash2,
+  X,
+} from "lucide-react";
+import { type ComponentType, useMemo, useState, useSyncExternalStore } from "react";
+import type * as Y from "yjs";
+
+export const VIEW_ICON: Record<ViewType, ComponentType<{ className?: string }>> = {
+  table: Table2,
+  list: List,
+  board: KanbanSquare,
+  gallery: GalleryVerticalEnd,
+  calendar: CalendarDays,
+};
+
+const VIEW_LABEL: Record<ViewType, string> = {
+  table: "Tableau",
+  list: "Liste",
+  board: "Kanban",
+  gallery: "Galerie",
+  calendar: "Calendrier",
+};
+
+/** Views of a database document, updated as they change. */
+export function useViews(db: Y.Doc | null): ViewRecord[] {
+  const store = useMemo(() => {
+    let snapshot = db ? readViews(db) : [];
+    return {
+      subscribe(onChange: () => void) {
+        if (!db) return () => {};
+        const views = viewsOf(db);
+        const refresh = () => {
+          snapshot = readViews(db);
+          onChange();
+        };
+        views.observeDeep(refresh);
+        refresh();
+        return () => views.unobserveDeep(refresh);
+      },
+      get: () => snapshot,
+    };
+  }, [db]);
+  return useSyncExternalStore(store.subscribe, store.get);
+}
+
+/** Columns a view can filter or sort on: the title, then the properties. */
+function columnChoices(columns: PropertySnapshot): { id: string; name: string; type: string }[] {
+  return [
+    { id: TITLE_COLUMN, name: "Nom", type: "text" },
+    ...columns.properties.map((p) => ({ id: p.id, name: p.name, type: p.type })),
+  ];
+}
+
+const OPS_BY_TYPE: Record<string, readonly FilterOp[]> = {
+  text: ["contains", "notContains", "is", "isNot", "empty", "notEmpty"],
+  url: ["contains", "notContains", "is", "isNot", "empty", "notEmpty"],
+  email: ["contains", "notContains", "is", "isNot", "empty", "notEmpty"],
+  number: ["is", "isNot", "gt", "lt", "gte", "lte", "empty", "notEmpty"],
+  date: ["is", "before", "after", "empty", "notEmpty"],
+  select: ["is", "isNot", "empty", "notEmpty"],
+  multiSelect: ["contains", "notContains", "empty", "notEmpty"],
+  checkbox: ["checked", "unchecked"],
+};
+
+const OP_LABEL: Record<FilterOp, string> = {
+  contains: "contient",
+  notContains: "ne contient pas",
+  is: "est",
+  isNot: "n'est pas",
+  empty: "est vide",
+  notEmpty: "n'est pas vide",
+  gt: ">",
+  lt: "<",
+  gte: "≥",
+  lte: "≤",
+  before: "avant le",
+  after: "après le",
+  checked: "est cochée",
+  unchecked: "n'est pas cochée",
+};
+
+const NO_VALUE: readonly FilterOp[] = ["empty", "notEmpty", "checked", "unchecked"];
+
+const selectClass =
+  "h-7 min-w-0 rounded-md border border-border bg-bg px-1.5 text-[13px] outline-none focus:border-accent";
+
+function FilterRow({
+  filter,
+  columns,
+  onChange,
+  onRemove,
+}: {
+  filter: ViewFilter;
+  columns: PropertySnapshot;
+  onChange: (filter: ViewFilter) => void;
+  onRemove: () => void;
+}) {
+  const choices = columnChoices(columns);
+  const property: PropertyRecord | undefined = columns.get(filter.property);
+  const type = filter.property === TITLE_COLUMN ? "text" : (property?.type ?? "text");
+  const ops = OPS_BY_TYPE[type] ?? OPS_BY_TYPE.text ?? [];
+  const value = filter.value ?? "";
+  return (
+    <div className="flex flex-wrap items-center gap-1" data-filter>
+      <select
+        aria-label="Colonne filtrée"
+        className={selectClass}
+        value={filter.property}
+        onChange={(event) => {
+          const next = choices.find((c) => c.id === event.target.value);
+          const nextOps = OPS_BY_TYPE[next?.type ?? "text"] ?? [];
+          onChange({ property: event.target.value, op: nextOps[0] ?? "contains" });
+        }}
+      >
+        {choices.map((c) => (
+          <option key={c.id} value={c.id}>
+            {c.name}
+          </option>
+        ))}
+      </select>
+      <select
+        aria-label="Condition"
+        className={selectClass}
+        value={filter.op}
+        onChange={(event) => {
+          const op = event.target.value as FilterOp;
+          onChange(NO_VALUE.includes(op) ? { property: filter.property, op } : { ...filter, op });
+        }}
+      >
+        {ops.map((op) => (
+          <option key={op} value={op}>
+            {OP_LABEL[op]}
+          </option>
+        ))}
+      </select>
+      {!NO_VALUE.includes(filter.op) &&
+        (type === "select" || type === "multiSelect" ? (
+          <select
+            aria-label="Valeur"
+            className={selectClass}
+            value={String(value)}
+            onChange={(event) => onChange({ ...filter, value: event.target.value })}
+          >
+            <option value="">—</option>
+            {property?.options.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.name}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <input
+            aria-label="Valeur"
+            className={cn(selectClass, "w-32")}
+            type={type === "date" ? "date" : "text"}
+            inputMode={type === "number" ? "decimal" : undefined}
+            value={String(value)}
+            onChange={(event) => {
+              const text = event.target.value;
+              const n = Number(text.replace(",", "."));
+              onChange({
+                ...filter,
+                value: type === "number" && text.trim() && Number.isFinite(n) ? n : text,
+              });
+            }}
+          />
+        ))}
+      <button
+        type="button"
+        aria-label="Retirer le filtre"
+        onClick={onRemove}
+        className="grid size-7 place-items-center rounded text-fg-faint hover:bg-bg-hover hover:text-fg"
+      >
+        <X className="size-3.5" />
+      </button>
+    </div>
+  );
+}
+
+function SettingButton({
+  icon: Icon,
+  label,
+  count,
+}: {
+  icon: ComponentType<{ className?: string }>;
+  label: string;
+  count?: number;
+}) {
+  return (
+    <PopoverTrigger asChild>
+      <button
+        type="button"
+        className={cn(
+          "flex h-7 items-center gap-1 rounded-md px-2 text-[13px] text-fg-muted hover:bg-bg-hover hover:text-fg",
+          count ? "text-accent" : "",
+        )}
+      >
+        <Icon className="size-3.5" />
+        {label}
+        {count ? <span className="text-[12px]">({count})</span> : null}
+      </button>
+    </PopoverTrigger>
+  );
+}
+
+function FilterSettings({
+  db,
+  view,
+  columns,
+}: {
+  db: Y.Doc;
+  view: ViewRecord;
+  columns: PropertySnapshot;
+}) {
+  const set = (filters: ViewFilter[]) => setViewFilters(db, view.id, filters);
+  return (
+    <Popover>
+      <SettingButton icon={Filter} label="Filtrer" count={view.filters.length} />
+      <PopoverContent className="flex w-auto max-w-[calc(100vw-2rem)] flex-col gap-1.5 p-2">
+        <div className="text-[12px] text-fg-faint">
+          {view.filters.length === 0
+            ? "Aucun filtre : toutes les lignes sont affichées."
+            : "Lignes qui remplissent toutes ces conditions :"}
+        </div>
+        {view.filters.map((filter, index) => (
+          <FilterRow
+            // biome-ignore lint/suspicious/noArrayIndexKey: filters have no id; their place is their identity
+            key={index}
+            filter={filter}
+            columns={columns}
+            onChange={(next) => set(view.filters.map((f, i) => (i === index ? next : f)))}
+            onRemove={() => set(view.filters.filter((_, i) => i !== index))}
+          />
+        ))}
+        <Button
+          size="sm"
+          variant="ghost"
+          className="justify-start"
+          onClick={() => set([...view.filters, { property: TITLE_COLUMN, op: "contains" }])}
+        >
+          <Plus className="size-3.5" />
+          Ajouter un filtre
+        </Button>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function SortSettings({
+  db,
+  view,
+  columns,
+}: {
+  db: Y.Doc;
+  view: ViewRecord;
+  columns: PropertySnapshot;
+}) {
+  const set = (sorts: ViewSort[]) => setViewSorts(db, view.id, sorts);
+  const choices = columnChoices(columns);
+  const unused = choices.filter((c) => !view.sorts.some((s) => s.property === c.id));
+  return (
+    <Popover>
+      <SettingButton icon={ArrowDownUp} label="Trier" count={view.sorts.length} />
+      <PopoverContent className="flex w-auto flex-col gap-1.5 p-2">
+        {view.sorts.length === 0 && (
+          <div className="text-[12px] text-fg-faint">Ordre des lignes dans la base.</div>
+        )}
+        {view.sorts.map((sort, index) => (
+          <div key={sort.property} className="flex items-center gap-1" data-sort>
+            <select
+              aria-label="Colonne triée"
+              className={selectClass}
+              value={sort.property}
+              onChange={(event) =>
+                set(
+                  view.sorts.map((s, i) =>
+                    i === index ? { ...s, property: event.target.value } : s,
+                  ),
+                )
+              }
+            >
+              {choices
+                .filter((c) => c.id === sort.property || unused.includes(c))
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+            </select>
+            <select
+              aria-label="Sens"
+              className={selectClass}
+              value={sort.direction}
+              onChange={(event) =>
+                set(
+                  view.sorts.map((s, i) =>
+                    i === index ? { ...s, direction: event.target.value as "asc" | "desc" } : s,
+                  ),
+                )
+              }
+            >
+              <option value="asc">Croissant</option>
+              <option value="desc">Décroissant</option>
+            </select>
+            <button
+              type="button"
+              aria-label="Retirer le tri"
+              onClick={() => set(view.sorts.filter((_, i) => i !== index))}
+              className="grid size-7 place-items-center rounded text-fg-faint hover:bg-bg-hover hover:text-fg"
+            >
+              <X className="size-3.5" />
+            </button>
+          </div>
+        ))}
+        {unused[0] && (
+          <Button
+            size="sm"
+            variant="ghost"
+            className="justify-start"
+            onClick={() =>
+              set([...view.sorts, { property: unused[0]?.id ?? TITLE_COLUMN, direction: "asc" }])
+            }
+          >
+            <Plus className="size-3.5" />
+            Ajouter un tri
+          </Button>
+        )}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function ColumnSettings({
+  db,
+  view,
+  columns,
+}: {
+  db: Y.Doc;
+  view: ViewRecord;
+  columns: PropertySnapshot;
+}) {
+  const hidden = new Set(view.hidden);
+  const shownCount = columns.properties.filter((p) => !hidden.has(p.id)).length;
+  return (
+    <Popover>
+      <SettingButton
+        icon={Columns3}
+        label="Colonnes"
+        count={columns.properties.length - shownCount}
+      />
+      <PopoverContent className="flex w-60 flex-col p-1">
+        <div className="px-1.5 py-1 text-[12px] text-fg-faint">Colonnes affichées</div>
+        {columns.properties.map((property) => (
+          <label
+            key={property.id}
+            className="flex h-7 items-center gap-2 rounded-md px-1.5 hover:bg-bg-hover"
+          >
+            <input
+              type="checkbox"
+              checked={!hidden.has(property.id)}
+              onChange={(event) =>
+                setViewHidden(
+                  db,
+                  view.id,
+                  event.target.checked
+                    ? view.hidden.filter((id) => id !== property.id)
+                    : [...view.hidden, property.id],
+                )
+              }
+            />
+            <span className="truncate">{property.name}</span>
+          </label>
+        ))}
+        {columns.properties.length === 0 && (
+          <p className="px-1.5 py-1 text-fg-faint">Aucune colonne.</p>
+        )}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function ViewTab({
+  db,
+  view,
+  active,
+  editable,
+  canDelete,
+  onSelect,
+}: {
+  db: Y.Doc;
+  view: ViewRecord;
+  active: boolean;
+  editable: boolean;
+  canDelete: boolean;
+  onSelect: (id: string) => void;
+}) {
+  const [renaming, setRenaming] = useState(false);
+  const Icon = VIEW_ICON[view.type];
+  const tabClass = cn(
+    "flex h-8 items-center gap-1.5 border-b-2 px-2 text-[13px]",
+    active ? "border-fg font-medium text-fg" : "border-transparent text-fg-muted hover:text-fg",
+  );
+  if (renaming) {
+    return (
+      <input
+        // biome-ignore lint/a11y/noAutofocus: renaming starts from the menu
+        autoFocus
+        aria-label="Nom de la vue"
+        defaultValue={view.name}
+        className="h-7 w-36 rounded-md border border-accent bg-bg px-1.5 text-[13px] outline-none"
+        onBlur={(event) => {
+          renameView(db, view.id, event.target.value);
+          setRenaming(false);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") event.currentTarget.blur();
+          if (event.key === "Escape") setRenaming(false);
+        }}
+      />
+    );
+  }
+  if (!active || !editable) {
+    return (
+      <button
+        type="button"
+        role="tab"
+        aria-selected={active}
+        className={tabClass}
+        onClick={() => onSelect(view.id)}
+      >
+        <Icon className="size-3.5" />
+        {view.name}
+      </button>
+    );
+  }
+  // The current view: a click opens its menu.
+  return (
+    <Menu>
+      <MenuTrigger asChild>
+        <button type="button" role="tab" aria-selected className={tabClass}>
+          <Icon className="size-3.5" />
+          {view.name}
+        </button>
+      </MenuTrigger>
+      <MenuContent>
+        <MenuItem icon={Pencil} onSelect={() => setRenaming(true)}>
+          Renommer la vue
+        </MenuItem>
+        <MenuItem icon={Copy} onSelect={() => onSelect(duplicateView(db, view.id))}>
+          Dupliquer la vue
+        </MenuItem>
+        {canDelete && (
+          <>
+            <MenuSeparator />
+            <MenuItem icon={Trash2} danger onSelect={() => deleteView(db, view.id)}>
+              Supprimer la vue
+            </MenuItem>
+          </>
+        )}
+      </MenuContent>
+    </Menu>
+  );
+}
+
+export function DatabaseViewBar({
+  db,
+  views,
+  view,
+  columns,
+  editable,
+  types,
+  onSelect,
+}: {
+  db: Y.Doc;
+  views: readonly ViewRecord[];
+  view: ViewRecord;
+  columns: PropertySnapshot;
+  editable: boolean;
+  /** View types this version can show. */
+  types: readonly ViewType[];
+  onSelect: (id: string) => void;
+}) {
+  return (
+    <div className="mb-1 flex flex-wrap items-end gap-x-3 border-b border-border">
+      <div role="tablist" aria-label="Vues" className="flex flex-wrap items-end gap-0.5">
+        {views.map((v) => (
+          <ViewTab
+            key={v.id}
+            db={db}
+            view={v}
+            active={v.id === view.id}
+            editable={editable}
+            canDelete={views.length > 1}
+            onSelect={onSelect}
+          />
+        ))}
+        {editable && (
+          <Menu>
+            <MenuTrigger asChild>
+              <button
+                type="button"
+                aria-label="Ajouter une vue"
+                title="Ajouter une vue"
+                className="mb-0.5 grid size-7 place-items-center rounded text-fg-faint hover:bg-bg-hover hover:text-fg"
+              >
+                <Plus className="size-3.5" />
+              </button>
+            </MenuTrigger>
+            <MenuContent>
+              {types.map((type) => (
+                <MenuItem
+                  key={type}
+                  icon={VIEW_ICON[type]}
+                  onSelect={() => onSelect(createView(db, type))}
+                >
+                  {VIEW_LABEL[type]}
+                </MenuItem>
+              ))}
+            </MenuContent>
+          </Menu>
+        )}
+      </div>
+      {editable && (
+        <div className="ml-auto flex items-center gap-0.5 pb-0.5">
+          <FilterSettings db={db} view={view} columns={columns} />
+          <SortSettings db={db} view={view} columns={columns} />
+          <ColumnSettings db={db} view={view} columns={columns} />
+        </div>
+      )}
+    </div>
+  );
+}

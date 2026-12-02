@@ -9,13 +9,13 @@ from typing import Any
 
 import httpx
 import pytest
-from pycrdt import XmlFragment
+from pycrdt import Map, XmlFragment
 
 from tests.conftest import Account
 from tests.test_import import PNG, _wait
 from trameo.blocks import fragment_to_json
+from trameo.core.planned import Cover
 from trameo.documents import read_tags, read_tree
-from trameo.documents.covers import Cover
 from trameo.documents.properties import page_values, read_properties
 from trameo.transfer.notion import (
     NOTION_VERSION,
@@ -306,7 +306,7 @@ class FakeNotion:
                     ]
                 },
             },
-            "Note": {"id": "nt", "type": "number", "number": {}},
+            "Note": {"id": "nt", "type": "number", "number": {"format": "euro"}},
             "Tags": {"id": "tg", "type": "multi_select", "multi_select": {}},
             "Échéance": {"id": "ec", "type": "date", "date": {}},
             "Fait": {"id": "ft", "type": "checkbox", "checkbox": {}},
@@ -414,6 +414,7 @@ class FakeNotion:
                     "object": "database",
                     "id": self.database,
                     "title": [rt("Tâches")],
+                    "description": [rt("Suivi des tâches")],
                     "icon": {"type": "icon", "icon": {"name": "checkmark", "color": "green"}},
                     "parent": {"type": "page_id", "page_id": self.home},
                     "data_sources": [{"id": self.source, "name": "Tâches"}],
@@ -570,6 +571,9 @@ async def test_lecture_d_un_espace_notion(tmp_path: Path) -> None:
     # including an empty one (Note); tag-like multi-selects are workspace tags.
     assert base.kind == "database"
     assert base.content is None
+    # The database block of the home page shows it (#17, slice 5).
+    shown = _find(home.content, "databaseView")
+    assert [n["attrs"]["databaseId"] for n in shown] == [str(base.id)]
     assert [(c.name, c.type) for c in base.columns] == [
         ("Statut", "select"),
         ("Note", "number"),
@@ -578,6 +582,8 @@ async def test_lecture_d_un_espace_notion(tmp_path: Path) -> None:
         ("Liée", "text"),
     ]
     assert base.columns[0].options == (("À faire", "gray"), ("En cours", "blue"), ("Fini", "green"))
+    assert base.columns[1].number_format == "EUR"
+    assert base.description == "Suivi des tâches"
 
     # Row: tags kept as tags, the other columns become page properties (ADR 0014).
     row = items["Écrire"]
@@ -661,10 +667,13 @@ async def test_import_notion_par_l_api(
     assert {t.name for t in read_tags(root).tags} == {"projet", "urgent"}
     # The row values are in the database document, not in the root entries (#4).
     assert tree["Tâches"].kind == "database"
+    assert root.get("pages", type=Map)[str(tree["Tâches"].id)]["description"] == "Suivi des tâches"
     db = (await services.store.load(str(tree["Tâches"].id))).doc
     columns = {p.name: p for p in read_properties(db)}
     assert list(columns) == ["Statut", "Note", "Échéance", "Fait", "Liée"]
     assert {p.display for p in columns.values()} == {"always"}
+    note = db.get("properties", type=Map)[str(columns["Note"].id)]
+    assert note["numberFormat"] == "EUR"
     assert [o.name for o in columns["Statut"].options] == ["À faire", "En cours", "Fini"]
     by_name = {p.name: v for p, v in page_values(db, tree["Écrire"].id)}
     assert by_name["Fait"] is False

@@ -257,6 +257,15 @@ def _page_link(node: Node, ctx: MarkdownContext) -> str:
     return f"[{ctx.escape(label)}]({page_href(page_id, _text_attr(node, 'anchor'))})"
 
 
+def _database_view(node: Node, ctx: MarkdownContext) -> str:
+    """A database shown in a page (#17): a link to the database page."""
+    database_id = _text_attr(node, "databaseId")
+    if not database_id:
+        return ""
+    title = ctx.page_title(database_id) or "Base de données"
+    return f"[{ctx.escape(title)}]({page_href(database_id, None)})"
+
+
 def _page_link_text(node: Node, _ctx: MarkdownContext) -> str:
     return _text_attr(node, "label") or _text_attr(node, "title") or ""
 
@@ -491,6 +500,7 @@ core_module = BlockModule(
         BlockConverter("tabs", _tabs, _tabs_text),
         BlockConverter("tab", lambda node, ctx: ctx.blocks(node.get("content"))),
         BlockConverter("tableOfContents", _toc, lambda _n, _c: ""),
+        BlockConverter("databaseView", _database_view, lambda _n, _c: ""),
         BlockConverter("importedBlock", _imported, lambda node, _: _imported_source(node)),
         _media("image", image=True),
         _media("video"),

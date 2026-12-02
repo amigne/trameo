@@ -1005,6 +1005,53 @@
         }
       }
     },
+    "/api/v1/pages/{page_id}/csv": {
+      "get": {
+        "tags": [
+          "pages"
+        ],
+        "summary": "Export Csv",
+        "operationId": "exportDatabaseCsv",
+        "parameters": [
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Page Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "text/csv": {}
+            }
+          },
+          "404": {
+            "description": "élément inconnu, ou qui n'est pas une base de données"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/pages/{page_id}/archive": {
       "get": {
         "tags": [

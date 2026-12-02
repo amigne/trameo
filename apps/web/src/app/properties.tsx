@@ -12,7 +12,12 @@ import {
   Menu,
   MenuContent,
   MenuItem,
+  MenuRadioGroup,
+  MenuRadioItem,
   MenuSeparator,
+  MenuSub,
+  MenuSubContent,
+  MenuSubTrigger,
   MenuTrigger,
   Popover,
   PopoverContent,
@@ -26,9 +31,12 @@ import {
   deleteOption,
   deleteProperty,
   isKnownPropertyType,
+  isNumberFormat,
   type KnownPropertyType,
   MAX_PROPERTY_NAME,
   MAX_TEXT_VALUE,
+  NUMBER_FORMATS,
+  type NumberFormat,
   type OptionRecord,
   PROPERTY_TYPES,
   type PropertyDisplay,
@@ -36,6 +44,7 @@ import {
   type PropertySnapshot,
   type PropertyValue,
   renameProperty,
+  setNumberFormat,
   setOptionColor,
   setPropertyDisplay,
   setPropertyValue,
@@ -61,6 +70,7 @@ import {
 import { type ComponentType, useEffect, useId, useMemo, useState } from "react";
 import type * as Y from "yjs";
 import { APP_LOCALE, useDateSettings } from "./dates.ts";
+import { formatNumber, NUMBER_FORMAT_LABEL } from "./numbers.ts";
 import { ColorPicker, tagStyle } from "./tags.tsx";
 
 export const PROPERTY_TYPE_LABEL: Record<KnownPropertyType, string> = {
@@ -302,6 +312,30 @@ export function PropertyName({
             {property.display === display && <span aria-hidden>✓</span>}
           </MenuItem>
         ))}
+        {property.type === "number" && (
+          <>
+            <MenuSeparator />
+            <MenuSub>
+              <MenuSubTrigger icon={Hash}>
+                Format : {NUMBER_FORMAT_LABEL[property.numberFormat]}
+              </MenuSubTrigger>
+              <MenuSubContent aria-label="Format du nombre">
+                <MenuRadioGroup
+                  value={property.numberFormat}
+                  onValueChange={(format) => {
+                    if (isNumberFormat(format)) setNumberFormat(doc, property.id, format);
+                  }}
+                >
+                  {NUMBER_FORMATS.map((format) => (
+                    <MenuRadioItem key={format} value={format}>
+                      {NUMBER_FORMAT_LABEL[format]}
+                    </MenuRadioItem>
+                  ))}
+                </MenuRadioGroup>
+              </MenuSubContent>
+            </MenuSub>
+          </>
+        )}
         <MenuSeparator />
         <MenuItem icon={Trash2} danger onSelect={() => setConfirm(true)}>
           Supprimer la propriété…
@@ -350,6 +384,7 @@ export function ValueEditor({
       return (
         <NumberValue
           name={property.name}
+          format={property.numberFormat}
           value={typeof value === "number" ? value : undefined}
           editable={editable}
           onChange={onChange}
@@ -468,7 +503,6 @@ function TextValue({
 }
 
 // TODO(#13): number format from the account locale and personal overrides.
-const numberFormat = new Intl.NumberFormat(APP_LOCALE, { maximumFractionDigits: 10 });
 // Same, without grouping: what the field shows while editing.
 const numberInput = new Intl.NumberFormat(APP_LOCALE, {
   maximumFractionDigits: 10,
@@ -486,23 +520,24 @@ function parseNumber(text: string): number | null {
 function NumberValue({
   name,
   value,
+  format,
   editable,
   onChange,
 }: {
   name: string;
   value: number | undefined;
+  format: NumberFormat;
   editable: boolean;
   onChange: (value: PropertyValue | undefined) => void;
 }) {
   const shown = value === undefined ? "" : numberInput.format(value);
   const [draft, setDraft] = useState(shown);
+  // Formatted ("450,00 €") until edited, where the plain number is typed.
+  const [focused, setFocused] = useState(false);
   useEffect(() => setDraft(shown), [shown]);
+  const formatted = value === undefined ? "" : formatNumber(value, format);
   if (!editable) {
-    return (
-      <span className="flex h-7 items-center px-1.5">
-        {value === undefined ? "" : numberFormat.format(value)}
-      </span>
-    );
+    return <span className="flex h-7 items-center px-1.5">{formatted}</span>;
   }
   const commit = () => {
     const n = parseNumber(draft);
@@ -516,11 +551,15 @@ function NumberValue({
     <input
       aria-label={name}
       inputMode="decimal"
-      value={draft}
+      value={focused ? draft : formatted}
       placeholder="Vide"
       className={cn(fieldClass, "placeholder:text-fg-faint")}
       onChange={(event) => setDraft(event.target.value)}
-      onBlur={commit}
+      onFocus={() => setFocused(true)}
+      onBlur={() => {
+        setFocused(false);
+        commit();
+      }}
       onKeyDown={(event) => {
         if (event.key === "Enter") event.currentTarget.blur();
         if (event.key === "Escape") {
@@ -989,4 +1028,53 @@ export function AddProperty({
       </PopoverContent>
     </Popover>
   );
+}
+
+/** A value shown read-only, compact (cards of list, board, gallery and calendar views). */
+export function ValueDisplay({
+  property,
+  value,
+}: {
+  property: PropertyRecord;
+  value: PropertyValue | undefined;
+}) {
+  const settings = useDateSettings();
+  if (value === undefined || value === "") return null;
+  switch (property.type) {
+    case "checkbox":
+      return value === true ? (
+        <span className="inline-flex items-center gap-1 text-fg-muted">
+          <CheckSquare className="size-3.5" />
+          {property.name}
+        </span>
+      ) : null;
+    case "number":
+      return typeof value === "number" ? (
+        <span>{formatNumber(value, property.numberFormat)}</span>
+      ) : null;
+    case "date": {
+      const range = value as DateRange;
+      return typeof range === "object" && typeof range.start === "string" ? (
+        <span className="text-fg-muted">{formatDateRange(range.start, range.end, settings)}</span>
+      ) : null;
+    }
+    case "select":
+    case "multiSelect": {
+      const ids = typeof value === "string" ? [value] : Array.isArray(value) ? value : [];
+      const options = ids
+        .map((id) => property.options.find((o) => o.id === id))
+        .filter((o): o is OptionRecord => o !== undefined);
+      return options.length > 0 ? (
+        <span className="inline-flex flex-wrap gap-1">
+          {options.map((o) => (
+            <OptionChip key={o.id} option={o} />
+          ))}
+        </span>
+      ) : null;
+    }
+    default:
+      return typeof value === "string" ? (
+        <span className="line-clamp-2 break-words">{value}</span>
+      ) : null;
+  }
 }

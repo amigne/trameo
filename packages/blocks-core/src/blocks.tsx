@@ -28,6 +28,7 @@ import { TextAlignment } from "./align.tsx";
 import { Callout, calloutBlock } from "./callout.tsx";
 import { codeBlock } from "./code.tsx";
 import { columnBlocks } from "./columns.tsx";
+import { databaseView } from "./database.tsx";
 import { date } from "./date.tsx";
 import { ExitWrapperOnEnter } from "./exit.ts";
 import { footnote } from "./footnote.tsx";
@@ -259,6 +260,7 @@ export const coreBlocks: readonly BlockDefinition[] = [
   ...columnBlocks,
   ...tabBlocks,
   tableOfContents,
+  databaseView,
   ...mediaBlocks,
   importedBlock,
 ];

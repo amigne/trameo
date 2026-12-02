@@ -1,7 +1,9 @@
 """Sauvegarde qui se prouve (ADR 0012)."""
 
 import json
+import re
 import shutil
+import subprocess
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -25,11 +27,24 @@ from trameo.backup.layout import MANIFEST, VERIFICATION, write_json
 from trameo.core.config import get_settings
 
 PG_DOCKER = Path(__file__).parent / "bin" / "pg-docker"
+# Version of the PostgreSQL server of the tests (testcontainers).
+PG_MAJOR = 19
 
 
 def _tool(name: str) -> str:
-    """Le client PostgreSQL local s'il est installé, sinon celui de l'image officielle."""
-    return name if shutil.which(name) else f"{PG_DOCKER} {name}"
+    """Le client PostgreSQL local s'il est installé et assez récent pour le serveur des
+    tests (PostgreSQL 19), sinon celui de l'image officielle. Les machines de CI ont un
+    client plus ancien, que pg_dump refuse face à un serveur plus récent."""
+    found = shutil.which(name)
+    if found:
+        version = subprocess.run(  # noqa: S603  (the local PostgreSQL client)
+            [found, "--version"], capture_output=True, text=True, check=False
+        ).stdout
+        # "pg_dump (PostgreSQL) 16.4 (Ubuntu …)"
+        major = re.search(r"\)\s*(\d+)", version)
+        if major and int(major.group(1)) >= PG_MAJOR:
+            return name
+    return f"{PG_DOCKER} {name}"
 
 
 class _Hook:
