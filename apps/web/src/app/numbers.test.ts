@@ -10,7 +10,8 @@ describe("number formats", () => {
     expect(plain(formatNumber(3500.5, "thousands", "fr-FR"))).toBe("3 500,5");
     expect(plain(formatNumber(0.125, "percent", "fr-FR"))).toBe("12,5 %");
     expect(plain(formatNumber(450, "EUR", "fr-FR"))).toBe("450,00 €");
-    expect(plain(formatNumber(3500, "CHF", "fr-CH"))).toBe("3 500.00 CHF");
+    // The Swiss group separator changed across ICU versions (space or apostrophe).
+    expect(plain(formatNumber(3500, "CHF", "fr-CH"))).toMatch(/^3[ ']500[.,]00 CHF$/);
     expect(formatNumber(1234.5, "USD", "en-US")).toBe("$1,234.50");
   });
 });
