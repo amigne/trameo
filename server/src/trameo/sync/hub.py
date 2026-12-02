@@ -39,8 +39,10 @@ MAX_PENDING = 256
 Action = Literal["read", "write"]
 Decision = Literal["allow", "deny", "pending"]
 Authorize = Callable[[object, str, Action], Awaitable[Decision]]
-# Appelé (sans attente) après chaque mise à jour appliquée, pour les projections.
-OnChange = Callable[[str, Doc[Any]], None]
+# Appelé (sans attente) après chaque mise à jour appliquée, pour les projections. The third
+# argument is the principal of the writer, or the one given for a server update (None: the
+# server itself).
+OnChange = Callable[[str, Doc[Any], object | None], None]
 
 
 class Peer(Protocol):
@@ -182,22 +184,29 @@ class SyncHub:
         if self._pending:
             await self.retry_pending()
 
-    async def apply_server_update(self, doc_id: str, payload: bytes) -> None:
+    async def apply_server_update(
+        self, doc_id: str, payload: bytes, principal: object | None = None
+    ) -> None:
         """Mise à jour écrite par le serveur (import) : appliquée, enregistrée, diffusée à
         toutes les connexions abonnées, et transmise aux projections comme les autres.
 
         Le document est chargé s'il ne l'est pas, puis libéré si personne n'y est abonné.
+        `principal` is the account the server writes for (an import), passed to `on_change`.
         """
         room = await self._room(doc_id)
         try:
-            await self._apply(None, room, payload)
+            await self._apply(None, room, payload, principal)
         finally:
             if not room.peers and self._rooms.get(doc_id) is room:
                 del self._rooms[doc_id]
         if self._pending:
             await self.retry_pending()
 
-    async def _apply(self, peer: Peer | None, room: Room, payload: bytes) -> None:
+    async def _apply(
+        self, peer: Peer | None, room: Room, payload: bytes, principal: object | None = None
+    ) -> None:
+        if peer is not None:
+            principal = peer.principal
         frame = SyncFrame(room.doc_id, SyncStep.UPDATE, payload)
         async with room.lock:
             try:
@@ -212,7 +221,7 @@ class SyncHub:
                     other.send(message)
             if self._on_change is not None:
                 try:
-                    self._on_change(room.doc_id, room.doc)
+                    self._on_change(room.doc_id, room.doc, principal)
                 except Exception:
                     logger.exception("synchro : échec du rappel de changement pour %s", room.doc_id)
             if room.updates_since_snapshot >= SNAPSHOT_EVERY:

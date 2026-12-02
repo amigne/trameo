@@ -58,3 +58,18 @@ class PageTag(Base):
     tag_id: Mapped[UUID] = mapped_column(
         Uuid, ForeignKey("tags.id", ondelete="CASCADE"), primary_key=True, index=True
     )
+
+
+class PageOwner(Base):
+    """The workspace that first held each page id, kept after the page is deleted for good.
+
+    A page never changes workspace. Its content stays in the sync store after it leaves the
+    tree (emptied trash), so its id must never be claimed by another workspace: whoever
+    could add the id to their own tree would read that content. `workspace_id` is null for
+    content found without a known workspace, which no workspace may claim.
+    """
+
+    __tablename__ = "page_owners"
+
+    page_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    workspace_id: Mapped[UUID | None] = mapped_column(Uuid, index=True)

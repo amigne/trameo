@@ -36,7 +36,7 @@ def _serve(*, reload: bool, migrate: bool) -> None:
         port=settings.port,
         reload=reload,
         proxy_headers=True,
-        forwarded_allow_ips="*",
+        forwarded_allow_ips=settings.trusted_forwarders,
         log_config=None,
     )
 

@@ -238,14 +238,75 @@ async def test_fichier_copie_dans_un_autre_espace_reste_lisible(
     page = await attach_page(migrated, bob.workspace_id)
     doc = _page_doc({"type": "image", "attrs": {"fileId": image, "name": "image.png"}})
     assert page_file_ids(doc) == {uuid.UUID(image)}
+    await _project_refs(services, page, doc, uuid.UUID(alice.user_id))
+    assert await services.files.page_refs(uuid.UUID(page)) == {uuid.UUID(image)}
+    assert (await client.get(f"/api/v1/files/{image}", headers=bob.headers)).status_code == 200
+
+
+async def _project_refs(services: Services, page: str, doc: Doc[Any], writer: uuid.UUID) -> None:
     services.references.delay = 0
     try:
-        services.references.notify(uuid.UUID(page), doc)
+        services.references.notify(uuid.UUID(page), doc, writer)
         await services.references.flush()
     finally:
         services.references.delay = 2.0
+
+
+@pytest.mark.db
+async def test_citing_a_foreign_file_id_does_not_grant_access(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    migrated: str,
+    alice: Account,
+    make_account: MakeAccount,
+) -> None:
+    """Knowing the id of a file is not enough: Bob cites Alice's file in his own page."""
+    services = _services(app)
+    image = (await _upload(client, alice)).json()["id"]
+    bob = await make_account()
+    page = await attach_page(migrated, bob.workspace_id)
+    doc = _page_doc({"type": "image", "attrs": {"fileId": image, "name": "image.png"}})
+    await services.store.append(page, doc.get_update())
+    await _project_refs(services, page, doc, uuid.UUID(bob.user_id))
     assert await services.files.page_refs(uuid.UUID(page)) == {uuid.UUID(image)}
+    assert await services.files.granted_refs(uuid.UUID(page)) == set()
+    assert (await client.get(f"/api/v1/files/{image}", headers=bob.headers)).status_code == 404
+    # A later change by Bob alone grants nothing more.
+    await _project_refs(services, page, doc, uuid.UUID(bob.user_id))
+    assert (await client.get(f"/api/v1/files/{image}", headers=bob.headers)).status_code == 404
+
+    # The zip export of his page leaves the file out.
+    response = await client.get(f"/api/v1/pages/{page}/archive", headers=bob.headers)
+    assert response.status_code == 200, response.text
+    archive = zipfile.ZipFile(io.BytesIO(response.content))
+    assert archive.namelist() == ["test.md"]
+
+    # Once Alice (who can read it) writes the page too, the citation is granted.
+    await _project_refs(services, page, doc, uuid.UUID(alice.user_id))
     assert (await client.get(f"/api/v1/files/{image}", headers=bob.headers)).status_code == 200
+
+
+@pytest.mark.db
+async def test_a_batch_with_one_unauthorized_writer_grants_nothing(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    migrated: str,
+    alice: Account,
+    make_account: MakeAccount,
+) -> None:
+    services = _services(app)
+    image = (await _upload(client, alice)).json()["id"]
+    bob = await make_account()
+    page = uuid.UUID(await attach_page(migrated, bob.workspace_id))
+    doc = _page_doc({"type": "image", "attrs": {"fileId": image, "name": "image.png"}})
+    services.references.delay = 0.05
+    try:
+        services.references.notify(page, doc, uuid.UUID(alice.user_id))
+        services.references.notify(page, doc, uuid.UUID(bob.user_id))
+        await services.references.flush()
+    finally:
+        services.references.delay = 2.0
+    assert await services.files.granted_refs(page) == set()
 
 
 @pytest.mark.db

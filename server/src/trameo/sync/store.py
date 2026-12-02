@@ -65,6 +65,12 @@ class DocStore:
                 )
             )
 
+    async def stored_doc_ids(self) -> list[str]:
+        """Ids of every document with stored content."""
+        async with self._engine.connect() as conn:
+            rows = await conn.execute(select(DocUpdate.doc_id).union(select(DocSnapshot.doc_id)))
+            return [row[0] for row in rows]
+
     async def count_updates(self, doc_id: str) -> int:
         async with self._engine.connect() as conn:
             result = await conn.execute(

@@ -8,7 +8,7 @@ from fastapi import FastAPI
 
 from tests.conftest import PASSWORD, Account, MakeAccount
 from trameo.api.security import COOKIE, RateLimiter, same_origin
-from trameo.api.v1.auth import login_limiter
+from trameo.api.v1.auth import account_limiter, login_limiter
 from trameo.identity.credentials import normalize_setup_code
 
 pytestmark = pytest.mark.db
@@ -74,7 +74,7 @@ async def test_configuration_fermee_apres_le_premier_compte(
 
 
 async def test_connexion_et_deconnexion(client: httpx.AsyncClient, alice: Account) -> None:
-    login_limiter.reset(f"email:{alice.email}")
+    account_limiter.reset(f"email:{alice.email}")
     wrong = await client.post(
         "/api/v1/auth/login", json={"email": alice.email, "password": "mauvais mot"}
     )
@@ -102,16 +102,56 @@ async def test_connexion_et_deconnexion(client: httpx.AsyncClient, alice: Accoun
 
 async def test_trop_de_tentatives(client: httpx.AsyncClient, alice: Account) -> None:
     key = f"email:{alice.email}"
-    login_limiter.reset(key)
+    account_limiter.reset(key)
     try:
-        for _ in range(login_limiter.limit):
-            login_limiter.hit(key)
+        for _ in range(account_limiter.limit):
+            account_limiter.hit(key)
         blocked = await client.post(
             "/api/v1/auth/login", json={"email": alice.email, "password": PASSWORD}
         )
         assert blocked.status_code == 429
     finally:
-        login_limiter.reset(key)
+        account_limiter.reset(key)
+
+
+async def test_one_address_cannot_lock_an_account(app: FastAPI, alice: Account) -> None:
+    """Failures from one address stop that address, not the account's owner elsewhere."""
+    account_limiter.reset(f"email:{alice.email}")
+    attacker = httpx.ASGITransport(app=app, client=("203.0.113.7", 4000))
+    owner = httpx.ASGITransport(app=app, client=("198.51.100.20", 4000))
+    login = {"email": alice.email, "password": "mauvais mot"}
+    try:
+        async with httpx.AsyncClient(transport=attacker, base_url="http://test") as c:
+            for _ in range(login_limiter.limit):
+                assert (await c.post("/api/v1/auth/login", json=login)).status_code == 401
+            assert (await c.post("/api/v1/auth/login", json=login)).status_code == 429
+        async with httpx.AsyncClient(transport=owner, base_url="http://test") as c:
+            ok = await c.post(
+                "/api/v1/auth/login", json={"email": alice.email, "password": PASSWORD}
+            )
+            assert ok.status_code == 200
+    finally:
+        login_limiter.reset("ip:203.0.113.7")
+        account_limiter.reset(f"email:{alice.email}")
+
+
+@pytest.mark.parametrize(
+    ("host", "key"),
+    [
+        ("203.0.113.7", "203.0.113.7"),
+        ("2001:db8:1:2:aaaa::1", "2001:db8:1:2::/64"),
+        ("2001:db8:1:2:bbbb::9", "2001:db8:1:2::/64"),
+        ("::ffff:203.0.113.7", "203.0.113.7"),
+        ("unix-socket", "unix-socket"),
+    ],
+)
+def test_client_ip_key(host: str, key: str) -> None:
+    from starlette.requests import Request
+
+    from trameo.api.security import client_ip
+
+    request = Request({"type": "http", "client": (host, 1), "headers": []})
+    assert client_ip(request) == key
 
 
 async def test_requete_d_une_autre_origine_refusee(
@@ -128,7 +168,7 @@ async def test_requete_d_une_autre_origine_refusee(
 async def test_changer_de_mot_de_passe_ferme_les_autres_sessions(
     client: httpx.AsyncClient, alice: Account
 ) -> None:
-    login_limiter.reset(f"email:{alice.email}")
+    account_limiter.reset(f"email:{alice.email}")
     other = (
         await client.post("/api/v1/auth/login", json={"email": alice.email, "password": PASSWORD})
     ).cookies[COOKIE]

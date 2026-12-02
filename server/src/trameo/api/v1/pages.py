@@ -24,7 +24,7 @@ from pydantic import BaseModel
 from starlette.background import BackgroundTask
 
 from trameo.access import Role
-from trameo.api.bootstrap import Services
+from trameo.api.bootstrap import Services, can_read_file
 from trameo.api.security import CurrentUser, ServicesDep
 from trameo.api.v1.workspaces import require
 from trameo.blocks import Node, escape_markdown, export_path, file_names, fragment_to_json
@@ -245,6 +245,11 @@ async def export_archive(page_id: UUID, services: ServicesDep, user: CurrentUser
     for file_id, aliases in names.items():
         info = found.get(file_id)
         if info is None:
+            continue
+        # A page can cite any id: a file of another workspace goes in only if readable.
+        if info.workspace_id != page.workspace_id and not await can_read_file(
+            services, user.user, info
+        ):
             continue
         source = services.files.storage.path(info.sha256)
         for alias in aliases:

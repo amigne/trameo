@@ -1,6 +1,6 @@
 """Métadonnées des pages, arborescence, dossiers, tags, corbeille."""
 
-from trameo.documents.service import DocumentService, TagInfo, TreeProjector
+from trameo.documents.service import DocumentService, PageClaim, TagInfo, TreeProjector
 from trameo.documents.tree import (
     CONTENT,
     NewItem,
@@ -20,6 +20,7 @@ __all__ = [
     "CONTENT",
     "DocumentService",
     "NewItem",
+    "PageClaim",
     "PageNode",
     "TagIndex",
     "TagInfo",

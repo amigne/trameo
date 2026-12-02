@@ -8,7 +8,7 @@ d'accueil, accepter une invitation…) vivent donc ici aussi.
 import logging
 import time
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from pycrdt import Doc, XmlFragment
@@ -54,6 +54,9 @@ class DocumentAuthorizer:
       (la projection suit avec un léger retard).
     - Une page qu'aucun arbre accessible ne contient encore reste « en attente » : le
       client l'a peut-être créée hors ligne et l'arbre qui la contient arrive.
+    - A page id is owned forever by the first workspace that held it (`PageOwner`): once
+      the page is deleted for good, only that workspace's members may still open it, and
+      an id reserved for nobody is refused.
     - Tout autre document est refusé.
     """
 
@@ -81,17 +84,26 @@ class DocumentAuthorizer:
             for key in [k for k in self._roles if k[0] == user_id]:
                 del self._roles[key]
 
-    async def _page_workspace(self, user: UserInfo, page_id: UUID) -> UUID | None:
+    def _remember(self, page_id: UUID, workspace_id: UUID) -> UUID:
+        if len(self._pages) >= MAX_CACHED_PAGES:
+            self._pages.clear()
+        # Une page ne change jamais d'espace : la correspondance se garde.
+        self._pages[page_id] = workspace_id
+        return workspace_id
+
+    async def _page_workspace(self, user: UserInfo, page_id: UUID) -> UUID | Literal[False] | None:
+        """The workspace of a page, None while unknown (pending), False if nobody owns it."""
         known = self._pages.get(page_id)
         if known is not None:
             return known
         page = await self.documents.get_page(page_id)
         if page is not None:
-            if len(self._pages) >= MAX_CACHED_PAGES:
-                self._pages.clear()
-            # Une page ne change jamais d'espace : la correspondance se garde.
-            self._pages[page_id] = page.workspace_id
-            return page.workspace_id
+            return self._remember(page_id, page.workspace_id)
+        claim = await self.documents.page_owner(page_id)
+        if claim is not None:
+            if claim.workspace_id is None:
+                return False
+            return self._remember(page_id, claim.workspace_id)
         memberships = await self.access.memberships_of(user.id)
         if self.hub is not None:
             for membership in memberships:
@@ -118,9 +130,12 @@ class DocumentAuthorizer:
                 return "deny"
             if str(page_id) != doc_id:
                 return "deny"
-            workspace_id = await self._page_workspace(user, page_id)
-            if workspace_id is None:
+            found = await self._page_workspace(user, page_id)
+            if found is False:
+                return "deny"
+            if found is None:
                 return "pending"
+            workspace_id = found
         role = await self.role(user.id, workspace_id)
         return "allow" if allows(role, action) else "deny"
 
@@ -172,28 +187,32 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
         page = await documents.get_page(page_id)
         return None if page is None else page.workspace_id
 
-    references = ReferenceProjector(files, page_file_ids, workspace_of)
+    async def may_read(user_id: UUID, attachment: AttachmentInfo) -> bool:
+        return await readable_file(access, files, user_id, attachment)
+
+    references = ReferenceProjector(files, page_file_ids, workspace_of, may_read)
     # Cover files (#15) are read from the root document, one reference key per workspace.
     cover_keys: dict[UUID, UUID] = {}
 
     async def cover_workspace(key: UUID) -> UUID | None:
         return cover_keys.get(key)
 
-    covers = ReferenceProjector(files, cover_file_ids, cover_workspace)
+    covers = ReferenceProjector(files, cover_file_ids, cover_workspace, may_read)
 
-    def on_change(doc_id: str, doc: Doc[Any]) -> None:
+    def on_change(doc_id: str, doc: Doc[Any], principal: object | None) -> None:
+        writer = writer_of(principal)
         workspace_id = parse_root_doc_id(doc_id)
         if workspace_id is not None:
             projector.notify(workspace_id, doc)
             key = cover_ref_key(workspace_id)
             cover_keys[key] = workspace_id
-            covers.notify(key, doc)
+            covers.notify(key, doc, writer)
             return
         try:
             page_id = UUID(doc_id)
         except ValueError:
             return
-        references.notify(page_id, doc)
+        references.notify(page_id, doc, writer)
 
     hub = SyncHub(store, authorizer, on_change)
     authorizer.hub = hub
@@ -242,16 +261,36 @@ async def create_workspace(
     return workspace
 
 
-async def can_read_file(services: Services, user: UserInfo, attachment: AttachmentInfo) -> bool:
-    """Lisible si l'on peut lire son espace, ou un espace dont une page le contient (ADR 0008)."""
+# Writer of a server update made for nobody in particular: may read no file.
+NOBODY = UUID(int=0)
+
+
+def writer_of(principal: object | None) -> UUID | None:
+    """The account behind a change, for file citations: None is the server itself."""
+    if principal is None:
+        return None
+    if isinstance(principal, SessionUser):
+        return principal.user.id
+    if isinstance(principal, UUID):
+        return principal
+    return NOBODY
+
+
+async def readable_file(
+    access: AccessService, files: FileService, user_id: UUID, attachment: AttachmentInfo
+) -> bool:
+    """Lisible si l'on peut lire son espace, ou un espace dont une page le cite avec une
+    citation accordée (ADR 0008)."""
     readable = {
-        m.workspace_id
-        for m in await services.access.memberships_of(user.id)
-        if allows(m.role, "read")
+        m.workspace_id for m in await access.memberships_of(user_id) if allows(m.role, "read")
     }
     if attachment.workspace_id in readable:
         return True
-    return not readable.isdisjoint(await services.files.referencing_workspaces(attachment.id))
+    return not readable.isdisjoint(await files.referencing_workspaces(attachment.id))
+
+
+async def can_read_file(services: Services, user: UserInfo, attachment: AttachmentInfo) -> bool:
+    return await readable_file(services.access, services.files, user.id, attachment)
 
 
 def personal_name(user: UserInfo) -> str:
@@ -276,12 +315,26 @@ async def adopt_or_create_personal(services: Services, admin: UserInfo) -> None:
 
 async def prepare_instance(services: Services) -> None:
     """Au démarrage : reprojette les arbres, et si l'instance n'a aucun compte, émet un code
-    de configuration à recopier depuis le journal pour créer le premier."""
+    de configuration à recopier depuis le journal pour créer le premier.
+
+    Page content that no tree holds any more and no workspace owns gets reserved for
+    nobody, so that no workspace can claim its id later."""
     for workspace in await services.workspaces.list_all():
         loaded = await services.store.load(workspace.root_doc_id)
         await services.documents.replace_tree(
             workspace.id, read_tree(loaded.doc), read_tags(loaded.doc)
         )
+    orphans = []
+    for doc_id in await services.store.stored_doc_ids():
+        try:
+            page_id = UUID(doc_id)
+        except ValueError:
+            continue
+        if str(page_id) == doc_id:
+            orphans.append(page_id)
+    reserved = await services.documents.claim_orphans(orphans)
+    if reserved:
+        logger.info("%d page id(s) without a workspace reserved", reserved)
     code = await services.identity.issue_setup_code()
     if code is not None:
         announce_setup_code(code)
@@ -305,4 +358,6 @@ __all__ = [
     "page_file_ids",
     "personal_name",
     "prepare_instance",
+    "readable_file",
+    "writer_of",
 ]

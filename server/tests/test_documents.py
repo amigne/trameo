@@ -155,3 +155,20 @@ async def eventually_async(predicate: Any, fetch: Any, attempts: int = 100) -> N
             return
         await asyncio.sleep(0.05)
     raise AssertionError(f"condition jamais atteinte : {last}")
+
+
+@pytest.mark.db
+async def test_content_without_workspace_is_reserved_at_startup(
+    app: FastAPI, alice: Account
+) -> None:
+    from trameo.documents import PageClaim
+
+    services: Services = app.state.services
+    orphan = uuid.uuid4()
+    await services.store.append(str(orphan), Doc().get_update())
+    assert await services.documents.page_owner(orphan) is None
+    await prepare_instance(services)
+    assert await services.documents.page_owner(orphan) == PageClaim(None)
+    # No workspace can take it any more.
+    await services.documents.replace_tree(uuid.UUID(alice.workspace_id), [node(orphan)])
+    assert await services.documents.get_page(orphan) is None

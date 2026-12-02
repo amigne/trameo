@@ -249,3 +249,41 @@ async def test_retrait_d_un_membre_ferme_sa_synchro(
         # À la reconnexion, la page est refusée.
         async with YClient(server_url, page, headers=member.headers, wait=False) as again:
             await eventually(lambda: again.denied == ["read"])
+
+
+async def test_purged_page_id_cannot_be_claimed_by_another_workspace(
+    server_url: str, alice: Account, make_account: MakeAccount
+) -> None:
+    """A page deleted for good keeps its content: its id stays Alice's workspace's."""
+    page_id = str(uuid.uuid4())
+    async with YClient(server_url, alice.root_doc_id, headers=alice.headers) as root:
+        pages = root.doc.get("pages", type=Map)
+        pages[page_id] = Map(
+            {"parent": None, "order": "z1", "title": Text("Secret"), "trashedAt": None}
+        )
+        async with YClient(server_url, page_id, headers=alice.headers) as page:
+            page.text.insert(0, "Contenu confidentiel")
+            await asyncio.sleep(0.3)
+        del pages[page_id]  # emptied trash
+        await asyncio.sleep(0.6)
+
+    bob = await make_account()
+    async with YClient(server_url, bob.root_doc_id, headers=bob.headers) as root:
+        root.doc.get("pages", type=Map)[page_id] = Map(
+            {"parent": None, "order": "a0", "title": Text("Volée"), "trashedAt": None}
+        )
+        await asyncio.sleep(0.6)
+        async with YClient(server_url, page_id, headers=bob.headers, wait=False) as stolen:
+            await eventually(lambda: stolen.denied == ["read"])
+            assert str(stolen.text) == ""
+
+    base = server_url.replace("ws://", "http://").removesuffix("/sync")
+    import httpx
+
+    async with httpx.AsyncClient(base_url=base, headers=bob.headers) as http:
+        listed = await http.get(f"/api/v1/workspaces/{bob.workspace_id}/pages")
+        assert page_id not in {p["id"] for p in listed.json()}
+        assert (await http.get(f"/api/v1/pages/{page_id}/markdown")).status_code == 404
+    # Alice's workspace still owns it.
+    async with YClient(server_url, page_id, headers=alice.headers) as again:
+        await eventually(lambda: str(again.text) == "Contenu confidentiel")

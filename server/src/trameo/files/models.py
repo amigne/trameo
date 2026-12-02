@@ -9,7 +9,18 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, Index, String, Text, Uuid, func
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Index,
+    String,
+    Text,
+    Uuid,
+    false,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from trameo.db.models import Base
@@ -52,5 +63,9 @@ class AttachmentRef(Base):
     page_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
     # Espace de la page au moment de la projection (null si la page n'y était pas encore).
     workspace_id: Mapped[UUID | None] = mapped_column(Uuid)
+    # The citation lets readers of this page's workspace read the file (ADR 0008). It is
+    # granted only when everyone who wrote it could read the file at that moment: knowing
+    # a file id is not enough to read it from another workspace.
+    granted: Mapped[bool] = mapped_column(Boolean, server_default=false())
 
     __table_args__ = (Index("ix_attachment_refs_page_id", "page_id"),)

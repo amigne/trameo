@@ -13,10 +13,13 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
-from trameo.documents.models import Page, PageTag, Tag
+from trameo.documents.models import Page, PageOwner, PageTag, Tag
 from trameo.documents.tree import PageNode, TagIndex, effective_parents, read_tags, read_tree
 
 logger = logging.getLogger(__name__)
+
+# Ids per statement when claiming page ids (PostgreSQL limits bound parameters).
+_CLAIM_BATCH = 5000
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,6 +30,13 @@ class TagInfo:
     pages: int
 
 
+@dataclass(frozen=True, slots=True)
+class PageClaim:
+    """The owner of a page id: a workspace, or None when nobody may use the id."""
+
+    workspace_id: UUID | None
+
+
 class DocumentService:
     def __init__(self, engine: AsyncEngine) -> None:
         self._engine = engine
@@ -34,7 +44,57 @@ class DocumentService:
     async def replace_tree(
         self, workspace_id: UUID, nodes: list[PageNode], tags: TagIndex | None = None
     ) -> None:
-        """Remplace la projection de l'arbre (et des tags, s'ils sont fournis) d'un espace."""
+        """Remplace la projection de l'arbre (et des tags, s'ils sont fournis) d'un espace.
+
+        Items whose id belongs to another workspace (`PageOwner`) are left out.
+        """
+        async with self._engine.begin() as conn:
+            nodes = await self._own_nodes(conn, workspace_id, nodes)
+            await self._replace_tree(conn, workspace_id, nodes, tags)
+
+    @staticmethod
+    async def _own_nodes(
+        conn: AsyncConnection, workspace_id: UUID, nodes: list[PageNode]
+    ) -> list[PageNode]:
+        """Claims the ids of the tree for this workspace; returns the nodes it owns."""
+        if not nodes:
+            return nodes
+        ids = [node.id for node in nodes]
+        for start in range(0, len(ids), _CLAIM_BATCH):
+            batch = ids[start : start + _CLAIM_BATCH]
+            await conn.execute(
+                insert(PageOwner)
+                .values([{"page_id": i, "workspace_id": workspace_id} for i in batch])
+                .on_conflict_do_nothing()
+            )
+        foreign: set[UUID] = set()
+        for start in range(0, len(ids), _CLAIM_BATCH):
+            batch = ids[start : start + _CLAIM_BATCH]
+            foreign.update(
+                (
+                    await conn.execute(
+                        select(PageOwner.page_id).where(
+                            PageOwner.page_id.in_(batch),
+                            PageOwner.workspace_id.is_distinct_from(workspace_id),
+                        )
+                    )
+                ).scalars()
+            )
+        if foreign:
+            logger.warning(
+                "workspace %s: %d page id(s) owned by another workspace left out",
+                workspace_id,
+                len(foreign),
+            )
+        return [node for node in nodes if node.id not in foreign]
+
+    async def _replace_tree(
+        self,
+        conn: AsyncConnection,
+        workspace_id: UUID,
+        nodes: list[PageNode],
+        tags: TagIndex | None,
+    ) -> None:
         parents = effective_parents(nodes)
         rows = [
             {
@@ -54,34 +114,33 @@ class DocumentService:
             }
             for node in nodes
         ]
-        async with self._engine.begin() as conn:
-            gone = delete(Page).where(Page.workspace_id == workspace_id)
-            if rows:
-                gone = gone.where(Page.id.not_in([row["id"] for row in rows]))
-            await conn.execute(gone)
-            if rows:
-                stmt = insert(Page).values(rows)
-                # Une page ne change jamais d'espace : on ne met à jour que dans le même espace.
-                await conn.execute(
-                    stmt.on_conflict_do_update(
-                        index_elements=[Page.id],
-                        set_={
-                            key: stmt.excluded[key]
-                            for key in (
-                                "kind",
-                                "parent_id",
-                                "position",
-                                "title",
-                                "icon",
-                                "trashed_at",
-                                "projected_at",
-                            )
-                        },
-                        where=Page.workspace_id == stmt.excluded.workspace_id,
-                    )
+        gone = delete(Page).where(Page.workspace_id == workspace_id)
+        if rows:
+            gone = gone.where(Page.id.not_in([row["id"] for row in rows]))
+        await conn.execute(gone)
+        if rows:
+            stmt = insert(Page).values(rows)
+            # Une page ne change jamais d'espace : on ne met à jour que dans le même espace.
+            await conn.execute(
+                stmt.on_conflict_do_update(
+                    index_elements=[Page.id],
+                    set_={
+                        key: stmt.excluded[key]
+                        for key in (
+                            "kind",
+                            "parent_id",
+                            "position",
+                            "title",
+                            "icon",
+                            "trashed_at",
+                            "projected_at",
+                        )
+                    },
+                    where=Page.workspace_id == stmt.excluded.workspace_id,
                 )
-            if tags is not None:
-                await self._replace_tags(conn, workspace_id, nodes, tags)
+            )
+        if tags is not None:
+            await self._replace_tags(conn, workspace_id, nodes, tags)
 
     async def _replace_tags(
         self, conn: AsyncConnection, workspace_id: UUID, nodes: list[PageNode], tags: TagIndex
@@ -122,6 +181,32 @@ class DocumentService:
         async with self._engine.connect() as conn:
             row = (await conn.execute(select(Page).where(Page.id == page_id))).first()
             return None if row is None else Page(**row._mapping)
+
+    async def page_owner(self, page_id: UUID) -> PageClaim | None:
+        """Who owns a page id, even after the page left the tree; None if nobody yet."""
+        async with self._engine.connect() as conn:
+            row = (
+                await conn.execute(
+                    select(PageOwner.workspace_id).where(PageOwner.page_id == page_id)
+                )
+            ).first()
+            return None if row is None else PageClaim(row.workspace_id)
+
+    async def claim_orphans(self, page_ids: list[UUID]) -> int:
+        """Reserves for nobody the page ids not owned yet (content without a known
+        workspace): no workspace can then claim them. Returns how many were reserved."""
+        claimed = 0
+        async with self._engine.begin() as conn:
+            for start in range(0, len(page_ids), _CLAIM_BATCH):
+                batch = page_ids[start : start + _CLAIM_BATCH]
+                result = await conn.execute(
+                    insert(PageOwner)
+                    .values([{"page_id": i, "workspace_id": None} for i in batch])
+                    .on_conflict_do_nothing()
+                    .returning(PageOwner.page_id)
+                )
+                claimed += len(result.all())
+        return claimed
 
     async def list_tags(self, workspace_id: UUID) -> list[TagInfo]:
         """Tags d'un espace, avec le nombre de pages hors corbeille qui les portent."""

@@ -8,6 +8,7 @@ name: trameo
 x-server-env: &server-env
   TRAMEO_ENV: ${TRAMEO_ENV:-prod}
   TRAMEO_LOG_LEVEL: ${TRAMEO_LOG_LEVEL:-INFO}
+  TRAMEO_FORWARDED_ALLOW_IPS: ${TRAMEO_FORWARDED_ALLOW_IPS:-}
   TRAMEO_FILES_DIR: /data/files
   TRAMEO_MAX_UPLOAD_MB: ${TRAMEO_MAX_UPLOAD_MB:-100}
   TRAMEO_FILES_GRACE_DAYS: ${TRAMEO_FILES_GRACE_DAYS:-30}
@@ -86,6 +87,8 @@ services:
     restart: unless-stopped
     environment:
       TRAMEO_SITE_ADDRESS: ${TRAMEO_SITE_ADDRESS:-:80}
+      # Proxy in front of Caddy (Traefik…): its address or network, see .env.example.
+      TRAMEO_TRUSTED_PROXIES: ${TRAMEO_TRUSTED_PROXIES:-}
     ports:
       - "${TRAMEO_HTTP_PORT:-80}:80"
       - "${TRAMEO_HTTPS_PORT:-443}:443"

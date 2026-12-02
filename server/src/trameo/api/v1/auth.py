@@ -29,8 +29,11 @@ from trameo.identity import (
 
 router = APIRouter(tags=["auth"])
 
-# 10 échecs par quart d'heure, par adresse IP comme par compte visé.
+# 10 échecs par quart d'heure et par adresse IP.
 login_limiter = RateLimiter(limit=10, window=15 * 60)
+# Per targeted account, a higher limit: it slows guessing spread over many addresses, but
+# one address (stopped at 10) cannot lock someone out of their account.
+account_limiter = RateLimiter(limit=50, window=15 * 60)
 
 
 class PreferencesOut(BaseModel):
@@ -137,19 +140,21 @@ async def setup(
 async def login(
     body: LoginIn, request: Request, response: Response, services: ServicesDep
 ) -> UserOut:
-    keys = (f"ip:{client_ip(request)}", f"email:{body.email.strip().lower()}")
-    if login_limiter.blocked(*keys):
+    ip = f"ip:{client_ip(request)}"
+    account = f"email:{body.email.strip().lower()}"
+    if login_limiter.blocked(ip) or account_limiter.blocked(account):
         raise HTTPException(
             status.HTTP_429_TOO_MANY_REQUESTS,
             detail="trop de tentatives, réessayez dans quelques minutes",
         )
     user = await services.identity.authenticate(body.email, body.password)
     if user is None:
-        login_limiter.hit(*keys)
+        login_limiter.hit(ip)
+        account_limiter.hit(account)
         raise HTTPException(
             status.HTTP_401_UNAUTHORIZED, detail="adresse ou mot de passe incorrect"
         )
-    login_limiter.reset(keys[1])
+    account_limiter.reset(account)
     token = await services.identity.open_session(user.id, request.headers.get("user-agent"))
     set_session_cookie(request, response, token)
     return UserOut.of(user)

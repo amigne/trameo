@@ -7,6 +7,7 @@
   `Origin` étranger est refusé. Avec `SameSite=Lax`, cela ferme la porte au CSRF.
 """
 
+import ipaddress
 import time
 from collections import deque
 from typing import Annotated, Final
@@ -154,4 +155,15 @@ class RateLimiter:
 
 
 def client_ip(request: Request) -> str:
-    return request.client.host if request.client else "inconnu"
+    """The client address as a rate-limit key. An IPv6 address counts as its /64: one
+    host usually holds a whole /64, and could otherwise change address at each try."""
+    host = request.client.host if request.client else ""
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return host or "inconnu"
+    if isinstance(address, ipaddress.IPv6Address):
+        if address.ipv4_mapped is not None:
+            return str(address.ipv4_mapped)
+        return str(ipaddress.ip_network(f"{address}/64", strict=False))
+    return str(address)

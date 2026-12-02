@@ -18,6 +18,7 @@ from uuid import UUID, uuid4
 import httpx
 from pycrdt import Doc, XmlFragment
 
+from trameo.api.bootstrap import NOBODY
 from trameo.blocks import write_fragment
 from trameo.documents import CONTENT, NewItem, add_items, read_tree
 from trameo.documents.properties import write_database
@@ -255,7 +256,9 @@ class Importer:
                 _set_image_sizes(item.content, sizes)
             doc: Doc[Any] = Doc()
             write_fragment(doc.get(CONTENT, type=XmlFragment), item.content or _EMPTY)
-            await services.hub.apply_server_update(str(item.id), doc.get_update())
+            await services.hub.apply_server_update(
+                str(item.id), doc.get_update(), job.user_id or NOBODY
+            )
             written[item.id] = doc
             done += 1
             if done % 20 == 0:
@@ -269,7 +272,9 @@ class Importer:
                 [(row.id, row.properties) for row in rows[database.id]],
                 database.views,
             )
-            await services.hub.apply_server_update(str(database.id), db_doc.get_update())
+            await services.hub.apply_server_update(
+                str(database.id), db_doc.get_update(), job.user_id or NOBODY
+            )
             done += 1
 
         await services.imports.update(job.id, phase="arbre", done=done)
@@ -304,11 +309,14 @@ class Importer:
                 )
             )
         update = add_items(loaded.doc, items, under)
-        await services.hub.apply_server_update(workspace.root_doc_id, update)
+        await services.hub.apply_server_update(workspace.root_doc_id, update, job.user_id or NOBODY)
         await services.projector.flush()
         # Les références de fichiers relevées avant l'arbre n'avaient pas d'espace.
+        # Citations are checked against the account that started the import: an archive
+        # cannot give access to a file of another workspace.
+        writer = job.user_id or NOBODY
         for page_id, doc in written.items():
-            services.references.notify(page_id, doc)
+            services.references.notify(page_id, doc, writer)
         await services.imports.update(job.id, done=total)
         tags = sorted({t for i in plan.items for t in i.tags})
         return {

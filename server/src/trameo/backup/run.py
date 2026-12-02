@@ -43,6 +43,7 @@ TABLES = (
     "acl_entries",
     "invitations",
     "pages",
+    "page_owners",
     "tags",
     "page_tags",
     "doc_updates",

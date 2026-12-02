@@ -7,6 +7,8 @@ from typing import Literal
 from pydantic import Field, PostgresDsn
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+PRIVATE_NETWORKS = "127.0.0.0/8,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7"
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -55,6 +57,14 @@ class Settings(BaseSettings):
 
     host: str = "0.0.0.0"  # noqa: S104 - écoute dans le conteneur, seul Caddy est exposé
     port: int = 8000
+    # Peers whose X-Forwarded-For / X-Forwarded-Proto Uvicorn believes: comma-separated
+    # addresses or CIDR ranges, or "*". Empty: loopback and private networks, where Caddy
+    # runs next to the API. Caddy decides which proxies in front of it are trusted.
+    forwarded_allow_ips: str = ""
+
+    @property
+    def trusted_forwarders(self) -> str:
+        return self.forwarded_allow_ips.strip() or PRIVATE_NETWORKS
 
     @property
     def max_upload_bytes(self) -> int:

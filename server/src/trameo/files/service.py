@@ -198,21 +198,28 @@ class FileService:
             return {row.id: _info(row) for row in rows}
 
     async def referencing_workspaces(self, attachment_id: UUID) -> set[UUID]:
-        """Espaces dont une page contient ce fichier joint."""
+        """Workspaces with a page that cites this file through a granted citation."""
         async with self._engine.connect() as conn:
             rows = await conn.execute(
                 select(AttachmentRef.workspace_id)
                 .where(
                     AttachmentRef.attachment_id == attachment_id,
                     AttachmentRef.workspace_id.is_not(None),
+                    AttachmentRef.granted.is_(True),
                 )
                 .distinct()
             )
             return {row[0] for row in rows if row[0] is not None}
 
     async def replace_refs(
-        self, page_id: UUID, workspace_id: UUID | None, attachment_ids: Collection[UUID]
+        self,
+        page_id: UUID,
+        workspace_id: UUID | None,
+        attachment_ids: Collection[UUID],
+        granted: Collection[UUID] = (),
     ) -> None:
+        """Records the files a page cites; those in `granted` give read access (ADR 0008)."""
+        allowed = set(granted)
         async with self._engine.begin() as conn:
             await conn.execute(delete(AttachmentRef).where(AttachmentRef.page_id == page_id))
             if attachment_ids:
@@ -220,7 +227,12 @@ class FileService:
                     insert(AttachmentRef)
                     .values(
                         [
-                            {"attachment_id": a, "page_id": page_id, "workspace_id": workspace_id}
+                            {
+                                "attachment_id": a,
+                                "page_id": page_id,
+                                "workspace_id": workspace_id,
+                                "granted": a in allowed,
+                            }
                             for a in attachment_ids
                         ]
                     )
@@ -231,6 +243,16 @@ class FileService:
         async with self._engine.connect() as conn:
             rows = await conn.execute(
                 select(AttachmentRef.attachment_id).where(AttachmentRef.page_id == page_id)
+            )
+            return {row[0] for row in rows}
+
+    async def granted_refs(self, page_id: UUID) -> set[UUID]:
+        """Files this page cites with a granted citation."""
+        async with self._engine.connect() as conn:
+            rows = await conn.execute(
+                select(AttachmentRef.attachment_id).where(
+                    AttachmentRef.page_id == page_id, AttachmentRef.granted.is_(True)
+                )
             )
             return {row[0] for row in rows}
 
@@ -351,33 +373,69 @@ class ReferenceProjector:
 
     Les rafales (frappe au clavier) sont regroupées : une lecture du document par page et
     par fenêtre de `delay` secondes, et une écriture seulement si la liste a changé.
+
+    A citation of a file from another workspace is granted only if every writer of the
+    batch may read that file (`may_read`); `None` as a writer is the server itself.
+    Ungranted citations are checked again at the next change of the page.
     """
 
     service: FileService
     extract: Callable[[Any], set[UUID]]
     workspace_of: Callable[[UUID], Awaitable[UUID | None]]
+    may_read: Callable[[UUID, AttachmentInfo], Awaitable[bool]]
     delay: float = 2.0
     _pending: dict[UUID, Any] = field(default_factory=dict)
+    _writers: dict[UUID, set[UUID | None]] = field(default_factory=dict)
     _tasks: dict[UUID, asyncio.Task[None]] = field(default_factory=dict)
     _known: dict[UUID, frozenset[UUID]] = field(default_factory=dict)
 
-    def notify(self, page_id: UUID, doc: Any) -> None:
+    def notify(self, page_id: UUID, doc: Any, writer: UUID | None) -> None:
         self._pending[page_id] = doc
+        self._writers.setdefault(page_id, set()).add(writer)
         if page_id not in self._tasks:
             self._tasks[page_id] = asyncio.create_task(self._run(page_id))
+
+    async def _granted(
+        self,
+        page_id: UUID,
+        workspace_id: UUID | None,
+        ids: frozenset[UUID],
+        writers: set[UUID | None],
+    ) -> set[UUID]:
+        """The citations that give read access: files of the page's own workspace, those
+        already granted, and those every writer could read."""
+        before = await self.service.granted_refs(page_id)
+        found = await self.service.get_many(ids)
+        granted: set[UUID] = set()
+        for attachment_id in ids:
+            info = found.get(attachment_id)
+            if info is None:
+                continue  # not uploaded yet: decided at a later change
+            if info.workspace_id == workspace_id or attachment_id in before:
+                granted.add(attachment_id)
+                continue
+            for writer in writers:
+                if writer is not None and not await self.may_read(writer, info):
+                    break
+            else:
+                granted.add(attachment_id)
+        return granted
 
     async def _run(self, page_id: UUID) -> None:
         try:
             await asyncio.sleep(self.delay)
             doc = self._pending.pop(page_id, None)
+            writers = self._writers.pop(page_id, set())
             if doc is None:
                 return
             ids = frozenset(self.extract(doc))
             if self._known.get(page_id) == ids:
                 return
             workspace_id = await self.workspace_of(page_id)
-            await self.service.replace_refs(page_id, workspace_id, ids)
-            if workspace_id is not None:
+            granted = await self._granted(page_id, workspace_id, ids, writers)
+            await self.service.replace_refs(page_id, workspace_id, ids, granted)
+            # Settled: every citation is granted, nothing to check again until it changes.
+            if workspace_id is not None and ids <= granted:
                 if len(self._known) > 50_000:
                     self._known.clear()
                 self._known[page_id] = ids

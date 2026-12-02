@@ -32,7 +32,7 @@ Contraintes :
 
 ### Lecture : droits et sécurité
 
-- `GET /api/v1/files/{id}` : autorisé si l'on peut lire l'espace du fichier, **ou** un espace dont une page contient ce fichier. Un bloc copié d'un espace à l'autre reste donc lisible, sans copie du contenu. Connaître l'identifiant suppose d'avoir vu une page qui le contient.
+- `GET /api/v1/files/{id}` : autorisé si l'on peut lire l'espace du fichier, **ou** un espace dont une page contient ce fichier avec une citation accordée (voir l'amendement ci-dessous). Un bloc copié d'un espace à l'autre reste donc lisible, sans copie du contenu.
 - Réponses : `X-Content-Type-Options: nosniff` et `Content-Security-Policy: sandbox` (un SVG ou un HTML ne peut exécuter aucun script). Seuls les images, l'audio, la vidéo et le PDF s'affichent en ligne ; tout le reste est envoyé en téléchargement (`Content-Disposition: attachment`). Les requêtes partielles (`Range`) sont acceptées pour la lecture des vidéos.
 - **PDF** : le lecteur PDF des navigateurs ne s'ouvre pas dans un contexte isolé. Le PDF est donc servi sans `sandbox`, mais avec `frame-ancestors 'self'` pour ne s'afficher que dans Trameo. Les lecteurs PDF de Chrome et de Firefox n'exécutent pas les scripts d'un PDF avec les droits du site.
 - Le contenu d'un identifiant ne change jamais : réponse en cache privé d'un an, `ETag` = empreinte.
@@ -81,3 +81,12 @@ Cinq blocs du module de base, avec un attribut commun `fileId` :
 - **Envoi en `multipart/form-data`** : un corps brut se lit en flux sans dépendance de plus, et le nom passe en paramètre.
 - **Domaine séparé pour les fichiers** (comme les grands services) : plus sûr encore, mais impose un deuxième nom de domaine et un deuxième certificat à chaque installation. `sandbox` et `nosniff` suffisent pour une instance auto-hébergée.
 - **Comptage de références au fil de l'eau** : fragile face aux annulations, aux copier-coller et aux appareils hors ligne. Le marquage périodique se recalcule toujours à partir de l'état réel.
+
+## Amendment (2026-12-02): granted citations
+
+The rule above trusted any citation: knowing a file id was enough to read the file, by writing it in a page of one's own workspace (or in a zip export). A former member of a workspace kept access to every file they had seen.
+
+- A citation (`attachment_refs`) of a file from another workspace now gives read access only once **granted**: every account that wrote the page during the projection window could read the file at that moment. A citation not granted is checked again at the next change of the page; a granted one stays granted (the copy keeps working, as before).
+- The server writes for nobody but itself; an import writes for the account that started it, so an archive cannot cite a foreign file either.
+- The zip export of a page leaves out a file of another workspace that the reader cannot read.
+- Citations recorded before this change start ungranted.
