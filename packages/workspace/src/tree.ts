@@ -5,6 +5,7 @@ import * as Y from "yjs";
 import { COVER, type PageCover, readCover } from "./covers.ts";
 import { rawValues } from "./properties.ts";
 import {
+  DEFAULT_TEMPLATE,
   type ItemKind,
   isPageWidth,
   MAX_DESCRIPTION,
@@ -14,6 +15,7 @@ import {
   type PageWidth,
   pagesOf,
   TAG_PREFIX,
+  TEMPLATE,
 } from "./schema.ts";
 
 interface RawPage {
@@ -30,6 +32,8 @@ interface RawPage {
   width: PageWidth;
   trashedAt: number | null;
   createdAt: number;
+  isTemplate: boolean;
+  defaultTemplate: string | null;
 }
 
 function readRaw(doc: Y.Doc): RawPage[] {
@@ -67,6 +71,12 @@ function readRaw(doc: Y.Doc): RawPage[] {
       width: isPageWidth(width) ? width : "narrow",
       trashedAt: typeof trashedAt === "number" ? trashedAt : null,
       createdAt: typeof createdAt === "number" ? createdAt : 0,
+      isTemplate: entry.get(TEMPLATE) === true,
+      defaultTemplate:
+        typeof entry.get(DEFAULT_TEMPLATE) === "string" &&
+        PAGE_ID_PATTERN.test(entry.get(DEFAULT_TEMPLATE) as string)
+          ? (entry.get(DEFAULT_TEMPLATE) as string)
+          : null,
     });
   });
   return raw;
@@ -119,6 +129,8 @@ export class TreeSnapshot {
   readonly #children = new Map<string | null, PageRecord[]>();
   readonly #inTrash = new Set<string>();
   readonly trash: readonly PageRecord[];
+  /** Templates outside the trash, by title: never in the tree itself. */
+  readonly templates: readonly PageRecord[];
 
   constructor(records: PageRecord[]) {
     this.pages = new Map(records.map((r) => [r.id, r]));
@@ -126,7 +138,12 @@ export class TreeSnapshot {
       if (this.#trashedOrUnderTrash(record)) this.#inTrash.add(record.id);
     }
     const trash: PageRecord[] = [];
+    const templates: PageRecord[] = [];
     for (const record of records) {
+      if (record.isTemplate && !this.#inTrash.has(record.id)) {
+        templates.push(record);
+        continue;
+      }
       if (this.#inTrash.has(record.id)) {
         // La corbeille ne montre que le haut de chaque branche supprimée.
         if (record.trashedAt !== null && !this.#parentInTrash(record)) trash.push(record);
@@ -138,6 +155,9 @@ export class TreeSnapshot {
     }
     for (const siblings of this.#children.values()) siblings.sort(compareSiblings);
     this.trash = trash.sort((a, b) => (b.trashedAt ?? 0) - (a.trashedAt ?? 0));
+    this.templates = templates.sort(
+      (a, b) => collator.compare(a.title, b.title) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+    );
   }
 
   #trashedOrUnderTrash(record: PageRecord): boolean {
@@ -200,7 +220,7 @@ export class TreeSnapshot {
   tagged(tagIds: ReadonlySet<string>): PageRecord[] {
     const found: PageRecord[] = [];
     for (const page of this.pages.values()) {
-      if (this.#inTrash.has(page.id)) continue;
+      if (this.#inTrash.has(page.id) || page.isTemplate) continue;
       if (page.tags.some((tag) => tagIds.has(tag))) found.push(page);
     }
     return found.sort(

@@ -80,6 +80,7 @@ export {
   setRequired,
 } from "./properties.ts";
 export {
+  DEFAULT_TEMPLATE,
   type ItemKind,
   isKnownKind,
   isPageWidth,
@@ -99,6 +100,7 @@ export {
   TAGS,
   type TagColor,
   type TagRecord,
+  TEMPLATE,
   tagsOf,
 } from "./schema.ts";
 export {
@@ -115,6 +117,14 @@ export {
   tagKey,
   toggleTag,
 } from "./tags.ts";
+export {
+  copyTemplateAttributes,
+  createFromTemplate,
+  createTemplate,
+  isContentEmpty,
+  setDefaultTemplate,
+  templateFromPage,
+} from "./templates.ts";
 export {
   clearSource,
   copyDefinition,

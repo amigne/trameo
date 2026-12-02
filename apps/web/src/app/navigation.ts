@@ -5,6 +5,7 @@ export type Route =
   | { kind: "page"; id: string }
   | { kind: "trash" }
   | { kind: "properties" }
+  | { kind: "templates" }
   | { kind: "tag"; id: string }
   | { kind: "invitation"; token: string };
 
@@ -21,6 +22,7 @@ function parse(pathname: string): Route {
   if (invitation?.[1]) return { kind: "invitation", token: invitation[1] };
   if (pathname === "/corbeille") return { kind: "trash" };
   if (pathname === "/proprietes") return { kind: "properties" };
+  if (pathname === "/modeles") return { kind: "templates" };
   return { kind: "home" };
 }
 

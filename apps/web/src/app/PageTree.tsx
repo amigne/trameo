@@ -15,6 +15,7 @@ import {
   createPage,
   type MoveTarget,
   type PageRecord,
+  readTree,
   replaceText,
   setIcon,
   type TagSnapshot,
@@ -50,6 +51,7 @@ import { ItemIcon } from "./ItemList.tsx";
 import { movePageWithValues } from "./moves.tsx";
 import { navigateToPage } from "./navigation.ts";
 import { TagPicker } from "./tags.tsx";
+import { createFromTemplateAndOpen } from "./templates.tsx";
 import { expandAll, requestTitleFocus, setExpanded, useExpanded } from "./ui-state.ts";
 import { pageLabel } from "./workspace.tsx";
 
@@ -84,6 +86,13 @@ function visibleRows(tree: TreeSnapshot, expanded: ReadonlySet<string>): Visible
 }
 
 export function createAndOpen(doc: Y.Doc, parent: string | null): void {
+  // A folder with a default template starts its new pages from it (ADR 0017).
+  const tree = readTree(doc);
+  const template = parent === null ? null : (tree.get(parent)?.defaultTemplate ?? null);
+  if (template !== null && tree.templates.some((t) => t.id === template)) {
+    void createFromTemplateAndOpen(doc, template, parent);
+    return;
+  }
   const id = createPage(doc, { parent });
   if (parent !== null) setExpanded(parent, true);
   requestTitleFocus(id);

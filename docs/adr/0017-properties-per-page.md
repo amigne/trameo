@@ -1,6 +1,6 @@
 # ADR 0017 — Properties carried by each page
 
-- **Status**: accepted (slice 1: carried properties, panel, import and export; slice 2: workspace properties page: done; slices 3 and 4: to come)
+- **Status**: accepted (slices 1 to 3: carried properties, workspace properties page, templates: done; slice 4: to come)
 - **Date**: 2026-12-02
 - Amends the display rules of [ADR 0014](0014-page-properties.md); relies on templates ([amigne/trameo#19](https://github.com/amigne/trameo/issues/19)) and keeps the database rules of [ADR 0016](0016-databases.md).
 
@@ -45,8 +45,10 @@ After a few imports and a few uses, every page offers dozens of properties that 
 
 - A template (#19) is a page: the properties it carries, with their values or `null`, are copied to a page created from it.
 - **Applying** a template to an existing page merges like Obsidian: missing properties are added with the template's value or `null`; properties already on the page keep their value.
-- A **folder** can have a default template (`template: <pageId>` on the folder entry): a page created in that folder starts from it. A database keeps its columns as the template of its rows, plus the row templates of #19.
+- A **folder** can have a default template (`defaultTemplate: <pageId>` on the folder entry): a page created in that folder starts from it. A database keeps its columns as the template of its rows, plus the row templates of #19.
 - Copies, not links: changing a template later does not change the pages made from it.
+
+**Storage and interface (slice 3).** A template is a page entry with `template: true`: edited like any page, kept out of the tree (sidebar, folder views, tags, link search), listed on the "Modèles" page (`/modeles`). Its content is copied block by block into the new page, which must still be empty: applying a template to a page with content only merges the attributes. The page menu offers "Appliquer un modèle…" and "Enregistrer comme modèle"; a template shows a banner with "Nouvelle page depuis ce modèle"; the folder menu sets the template of its new pages. The server sees templates as pages (rights, exports). Not done yet: database row templates, inserting a template with the slash menu, variables and the import of Notion templates (#19).
 
 ### Managing the vocabulary
 

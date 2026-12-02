@@ -32,6 +32,7 @@ import {
   FilePlus,
   FolderInput,
   FolderPlus,
+  LayoutTemplate,
   MoreHorizontal,
   Printer,
   Trash2,
@@ -57,6 +58,7 @@ import { useDocument } from "./sync.ts";
 import { TitleInput } from "./TitleInput.tsx";
 import { TrashBanner } from "./TrashBanner.tsx";
 import { TagBar } from "./tags.tsx";
+import { ApplyTemplateDialog, createFromTemplateAndOpen, saveAsTemplate } from "./templates.tsx";
 import { consumeTitleFocus } from "./ui-state.ts";
 import { pageLabel, useProperties, useWorkspace } from "./workspace.tsx";
 
@@ -135,6 +137,7 @@ function PageContent({
   const editorRef = useRef<Editor | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [moving, setMoving] = useState(false);
+  const [applying, setApplying] = useState(false);
   useAnchorScroll(editor);
   // Entrée dans le titre avant que l'éditeur soit prêt : le focus lui sera donné à son arrivée.
   const pendingFocus = useRef(false);
@@ -184,10 +187,11 @@ function PageContent({
 
   const inTrash = tree.isInTrash(pageId);
   const text = titleText(root, pageId);
-  const crumbs = [...tree.ancestors(pageId), record].map((p) => ({
-    id: p.id,
-    label: pageLabel(p.title),
-  }));
+  const isTemplate = record.isTemplate;
+  const crumbs = [
+    ...(isTemplate ? [{ id: "templates", label: "Modèles", href: "/modeles" }] : []),
+    ...[...tree.ancestors(pageId), record].map((p) => ({ id: p.id, label: pageLabel(p.title) })),
+  ];
 
   return (
     <>
@@ -203,12 +207,12 @@ function PageContent({
               </Button>
             </MenuTrigger>
             <MenuContent align="end">
-              {canWrite && (
+              {canWrite && !isTemplate && (
                 <MenuItem icon={FilePlus} onSelect={() => createAndOpen(root, pageId)}>
                   Ajouter une sous-page
                 </MenuItem>
               )}
-              {canWrite && (
+              {canWrite && !isTemplate && (
                 <MenuItem icon={FolderPlus} onSelect={() => createFolderAndOpen(root, pageId)}>
                   Ajouter un sous-dossier
                 </MenuItem>
@@ -252,9 +256,29 @@ function PageContent({
               {!inTrash && canWrite && (
                 <>
                   <MenuSeparator />
-                  <MenuItem icon={FolderInput} onSelect={() => setMoving(true)}>
-                    Déplacer vers…
-                  </MenuItem>
+                  {isTemplate ? (
+                    <MenuItem
+                      icon={FilePlus}
+                      onSelect={() => void createFromTemplateAndOpen(root, pageId, null)}
+                    >
+                      Nouvelle page depuis ce modèle
+                    </MenuItem>
+                  ) : (
+                    <>
+                      <MenuItem icon={LayoutTemplate} onSelect={() => setApplying(true)}>
+                        Appliquer un modèle…
+                      </MenuItem>
+                      <MenuItem
+                        icon={LayoutTemplate}
+                        onSelect={() => void saveAsTemplate(root, pageId)}
+                      >
+                        Enregistrer comme modèle
+                      </MenuItem>
+                      <MenuItem icon={FolderInput} onSelect={() => setMoving(true)}>
+                        Déplacer vers…
+                      </MenuItem>
+                    </>
+                  )}
                   <MenuItem icon={Trash2} danger onSelect={() => trashPage(root, pageId)}>
                     Mettre à la corbeille
                   </MenuItem>
@@ -265,6 +289,22 @@ function PageContent({
         }
       />
       <MoveToDialog root={root} pageId={pageId} open={moving} onOpenChange={setMoving} />
+      <ApplyTemplateDialog root={root} pageId={pageId} open={applying} onOpenChange={setApplying} />
+      {isTemplate && !inTrash && (
+        <div
+          role="note"
+          className="flex flex-wrap items-center justify-center gap-2 border-y border-border bg-bg-subtle px-4 py-1.5 text-[12px] text-fg-muted print:hidden"
+        >
+          Modèle : les pages créées depuis lui en reçoivent une copie.
+          <button
+            type="button"
+            className="rounded-md px-1.5 py-0.5 font-medium text-accent hover:bg-bg-hover"
+            onClick={() => void createFromTemplateAndOpen(root, pageId, null)}
+          >
+            Nouvelle page depuis ce modèle
+          </button>
+        </div>
+      )}
       {!canWrite && (
         <div className="border-y border-border bg-bg-subtle px-4 py-1.5 text-center text-[12px] text-fg-muted print:hidden">
           Lecture seule : votre rôle dans cet espace ne permet pas de modifier les pages.

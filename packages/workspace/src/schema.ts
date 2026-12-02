@@ -47,6 +47,10 @@ export const PAGES = "pages";
 export const TAGS = "tags";
 export const META = "meta";
 export const TAG_PREFIX = "tag:";
+/** Page entry key: `true` on a template (ADR 0017). */
+export const TEMPLATE = "template";
+/** Folder entry key: id of the template of new pages in the folder (ADR 0017). */
+export const DEFAULT_TEMPLATE = "defaultTemplate";
 
 /** Identifiants : UUID en minuscules (même règle que le serveur). */
 export const PAGE_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -116,6 +120,10 @@ export interface PageRecord {
   readonly tags: readonly string[];
   /** Raw property values by property id (`prop:` keys); see `PropertySnapshot.values`. */
   readonly props: Readonly<Record<string, unknown>>;
+  /** A template (ADR 0017, #19): a page kept out of the tree, copied into new pages. */
+  readonly isTemplate: boolean;
+  /** Folder: template of the pages created in it, or null. */
+  readonly defaultTemplate: string | null;
 }
 
 export interface TagRecord {

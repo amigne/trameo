@@ -16,6 +16,8 @@ export function CenteredMessage({ children }: { children: ReactNode }) {
 export interface Crumb {
   id: string;
   label: string;
+  /** Address of a crumb that is not a page ("Modèles"). */
+  href?: string;
 }
 
 export function Header({
@@ -63,7 +65,7 @@ export function Header({
               ) : (
                 <button
                   type="button"
-                  onClick={() => navigateToPage(crumb.id)}
+                  onClick={() => (crumb.href ? navigate(crumb.href) : navigateToPage(crumb.id))}
                   className="truncate rounded px-1 hover:bg-bg-hover hover:text-fg"
                 >
                   {crumb.label}

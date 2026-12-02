@@ -1,7 +1,35 @@
 /** Vue d'un dossier (son contenu), et d'un élément d'un type inconnu de cette version. */
-import { Button, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@trameo/ui";
-import { purgePage, restorePage, setIcon, titleText, trashPage } from "@trameo/workspace";
-import { FilePlus, Folder, FolderPlus, MoreHorizontal, Puzzle, Trash2 } from "lucide-react";
+import {
+  Button,
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuSeparator,
+  MenuSub,
+  MenuSubContent,
+  MenuSubTrigger,
+  MenuTrigger,
+} from "@trameo/ui";
+import {
+  type PageRecord,
+  purgePage,
+  restorePage,
+  setDefaultTemplate,
+  setIcon,
+  titleText,
+  trashPage,
+} from "@trameo/workspace";
+import {
+  FilePlus,
+  Folder,
+  FolderPlus,
+  LayoutTemplate,
+  MoreHorizontal,
+  Puzzle,
+  Trash2,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { Header } from "./Header.tsx";
 import { ItemList } from "./ItemList.tsx";
@@ -12,6 +40,10 @@ import { TitleInput } from "./TitleInput.tsx";
 import { TrashBanner } from "./TrashBanner.tsx";
 import { consumeTitleFocus } from "./ui-state.ts";
 import { pageLabel, useWorkspace } from "./workspace.tsx";
+
+function pageLabelOr(template: PageRecord | undefined): string {
+  return template ? pageLabel(template.title) : "aucun";
+}
 
 function useCrumbs(id: string) {
   const { tree } = useWorkspace();
@@ -72,6 +104,28 @@ export function FolderView({
                 <MenuItem icon={FolderPlus} onSelect={() => createFolderAndOpen(root, folderId)}>
                   Nouveau sous-dossier
                 </MenuItem>
+                <MenuSeparator />
+                <MenuSub>
+                  <MenuSubTrigger icon={LayoutTemplate}>
+                    Modèle des nouvelles pages :{" "}
+                    {pageLabelOr(tree.templates.find((t) => t.id === record?.defaultTemplate))}
+                  </MenuSubTrigger>
+                  <MenuSubContent aria-label="Modèle des nouvelles pages">
+                    <MenuRadioGroup
+                      value={record?.defaultTemplate ?? ""}
+                      onValueChange={(value) =>
+                        root && setDefaultTemplate(root, folderId, value === "" ? null : value)
+                      }
+                    >
+                      <MenuRadioItem value="">Aucun</MenuRadioItem>
+                      {tree.templates.map((template) => (
+                        <MenuRadioItem key={template.id} value={template.id}>
+                          {pageLabel(template.title)}
+                        </MenuRadioItem>
+                      ))}
+                    </MenuRadioGroup>
+                  </MenuSubContent>
+                </MenuSub>
                 <MenuSeparator />
                 <MenuItem icon={Trash2} danger onSelect={() => trashPage(root, folderId)}>
                   Mettre à la corbeille

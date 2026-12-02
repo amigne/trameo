@@ -76,7 +76,9 @@ export function usePageHost(): PageHost | null {
         const q = fold(query);
         const scored: Array<[number, string, string]> = [];
         for (const record of current.current.pages.values()) {
-          if (record.kind !== "page" || current.current.isInTrash(record.id)) continue;
+          if (record.kind !== "page" || record.isTemplate || current.current.isInTrash(record.id)) {
+            continue;
+          }
           const title = fold(pageLabel(record.title));
           const rank = q === "" ? 1 : title.startsWith(q) ? 0 : title.includes(q) ? 1 : -1;
           if (rank >= 0) scored.push([rank, title, record.id]);

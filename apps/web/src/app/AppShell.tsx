@@ -12,6 +12,7 @@ import { SessionProvider, useSession } from "./session.tsx";
 import { useConnectionStatus } from "./sync.ts";
 import { TagView } from "./TagView.tsx";
 import { TrashView } from "./TrashView.tsx";
+import { TemplatesView } from "./templates.tsx";
 import { applyTheme, nextTheme, readTheme, type Theme } from "./theme.ts";
 import { Toaster } from "./toasts.tsx";
 import { useWorkspace, WorkspaceProvider } from "./workspace.tsx";
@@ -97,12 +98,14 @@ function Layout() {
           currentTagId={route.kind === "tag" ? route.id : null}
           trashOpen={route.kind === "trash"}
           propertiesOpen={route.kind === "properties"}
+          templatesOpen={route.kind === "templates"}
         />
       )}
       <div className="flex min-w-0 flex-1 flex-col print:block">
         {route.kind === "page" && <PageView key={route.id} pageId={route.id} onExpand={expand} />}
         {route.kind === "trash" && <TrashView onExpand={expand} />}
         {route.kind === "properties" && <PropertiesView onExpand={expand} />}
+        {route.kind === "templates" && <TemplatesView onExpand={expand} />}
         {route.kind === "tag" && <TagView key={route.id} tagId={route.id} onExpand={expand} />}
         {route.kind === "home" && <HomeView onExpand={expand} />}
       </div>
