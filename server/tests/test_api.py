@@ -47,7 +47,21 @@ async def test_migrations_idempotentes_et_extensions(migrated: str) -> None:
         ).scalar_one()
         server = (await conn.execute(text("SHOW server_version"))).scalar_one()
     await engine.dispose()
-    assert version == "0008"
+    assert version == "0001"
     assert {"unaccent", "pg_trgm"} <= extensions
     assert jobs_table
     assert server.startswith("19")
+
+
+async def test_base_a_l_ancienne_revision_finale_reconnue(migrated: str) -> None:
+    from trameo.db.migrate import upgrade_head
+
+    # A database (or a restored backup) at the head of the squashed revisions.
+    engine = create_async_engine(migrated)
+    async with engine.begin() as conn:
+        await conn.execute(text("UPDATE alembic_version SET version_num = '0008'"))
+    upgrade_head(migrated)
+    async with engine.connect() as conn:
+        version = (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one()
+    await engine.dispose()
+    assert version == "0001"
