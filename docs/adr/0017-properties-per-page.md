@@ -1,6 +1,6 @@
 # ADR 0017 — Properties carried by each page
 
-- **Status**: proposed
+- **Status**: accepted (slice 1: carried properties, panel, import and export: done; slices 2 to 4: to come)
 - **Date**: 2026-12-02
 - Amends the display rules of [ADR 0014](0014-page-properties.md); relies on templates ([amigne/trameo#19](https://github.com/amigne/trameo/issues/19)) and keeps the database rules of [ADR 0016](0016-databases.md).
 
@@ -14,13 +14,13 @@ ADR 0014 made property **definitions** workspace-wide and stored one key per **f
 
 After a few imports and a few uses, every page offers dozens of properties that have nothing to do with it. The author asked for the Obsidian model instead.
 
-**How Obsidian does it** (help pages *Properties*, *Properties view*, *Templates*, *Bases*):
+**How Obsidian does it** (help pages _Properties_, _Properties view_, _Templates_, _Bases_):
 
 - Each note stores its own properties in its front matter: a note has exactly the properties written in it, empty ones included, and no other.
 - The **type** of a property name is shared by the whole vault: once a name has a type, every note uses it with that type.
 - Inserting a **template** adds the template's properties to the note, merged with those it already has.
-- The *All properties* view lists every name with its type and number of uses, and renames a name everywhere.
-- *Bases* select notes by filters; the values stay in the notes.
+- The _All properties_ view lists every name with its type and number of uses, and renames a name everywhere.
+- _Bases_ select notes by filters; the values stay in the notes.
 
 ## Decision
 

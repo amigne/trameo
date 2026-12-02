@@ -2,14 +2,19 @@ import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
 import {
   addOption,
+  addPropertyToPage,
+  clearPropertyValue,
   createPage,
   createProperty,
   deleteOption,
   deleteProperty,
   moveProperty,
   normalizeValue,
+  pagesOf,
+  rawValues,
   readProperties,
   readTree,
+  removePropertyFromPage,
   renameProperty,
   setPropertyDisplay,
   setPropertyValue,
@@ -93,6 +98,43 @@ describe("workspace properties", () => {
     expect(values(doc, page)[tags]).toEqual([b]);
     deleteOption(doc, tags, b);
     expect(values(doc, page)[tags]).toBeUndefined();
+    // The page still carries the property, empty (ADR 0017).
+    const entry = pagesOf(doc).get(page) as Y.Map<unknown>;
+    expect(
+      readProperties(doc)
+        .carried(rawValues(entry))
+        .map((p) => p.id),
+    ).toContain(tags);
+  });
+
+  it("lets each page carry its own properties, empty ones included (ADR 0017)", () => {
+    const doc = new Y.Doc();
+    const a = createPage(doc, { title: "A" });
+    const b = createPage(doc, { title: "B" });
+    const status = createProperty(doc, "Statut", "text");
+    const due = createProperty(doc, "Échéance", "date");
+    const carried = (page: string) =>
+      readProperties(doc)
+        .carried(rawValues(pagesOf(doc).get(page) as Y.Map<unknown>))
+        .map((p) => p.name);
+
+    addPropertyToPage(doc, a, due);
+    setPropertyValue(doc, a, status, "Ouvert");
+    expect(carried(a)).toEqual(["Statut", "Échéance"]);
+    expect(carried(b)).toEqual([]);
+
+    clearPropertyValue(doc, a, status);
+    expect(carried(a)).toEqual(["Statut", "Échéance"]);
+    expect(readProperties(doc).values(rawValues(pagesOf(doc).get(a) as Y.Map<unknown>)).size).toBe(
+      0,
+    );
+
+    // Adding again keeps a value; removing drops the property.
+    setPropertyValue(doc, a, status, "Fermé");
+    addPropertyToPage(doc, a, status);
+    expect(values(doc, a)[status]).toBe("Fermé");
+    removePropertyFromPage(doc, a, status);
+    expect(carried(a)).toEqual(["Échéance"]);
   });
 
   it("keeps both values filled offline on two devices", () => {

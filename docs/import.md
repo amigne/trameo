@@ -34,24 +34,24 @@ Dans Trameo : menu de l'espace (en haut de la barre latérale) › **Importer de
 
 Le dossier `.obsidian/` (réglages, modules) et la corbeille `.trash/` sont ignorés.
 
-| Dans Obsidian                                     | Dans Trameo                                                                                            |
-| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| Dossiers                                          | dossiers                                                                                               |
-| `[[Note]]`, `[[Note\|alias]]`, `[[dossier/Note]]` | liens de page                                                                                          |
-| `[[Note#Titre]]`                                  | lien vers ce titre de la page                                                                          |
-| `[[Note#^bloc]]`                                  | lien vers la page (les références de bloc ne sont pas encore prises en charge)                         |
-| `![[image.png]]`, `![[document.pdf]]`             | image, PDF, vidéo, son ou fichier joint                                                                |
-| `![[Autre note]]` (note intégrée)                 | lien vers la note                                                                                      |
-| `> [!warning]- Titre`                             | encadré (ton, titre, repliable)                                                                        |
-| `==surligné==`                                    | surlignage                                                                                             |
-| `#tag` dans le texte, `tags:` de l'en-tête        | tags de la page                                                                                        |
-| `- [/]`, `- [-]`, `- [>]`…                        | tâche en cours, annulée, ou statut conservé                                                            |
-| `📅 2026-12-01`                                   | échéance de la tâche                                                                                   |
-| `$x^2$`, `$$…$$`                                  | formules                                                                                               |
-| `[^1]`                                            | notes de bas de page                                                                                   |
-| En-tête YAML (`aliases`, `status`…)               | propriétés de la page (nombre, date, case à cocher, lien, liste…) ; valeurs imbriquées en bloc importé |
-| `banner` / `cover` (Banners, Pixel Banner)        | couverture de la page (image du coffre ou adresse `https`), avec sa position (`banner_y`, `banner-y`)  |
-| Fichiers `.canvas`                                | page avec le canevas gardé en JSON                                                                     |
+| Dans Obsidian                                     | Dans Trameo                                                                                                                                                              |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Dossiers                                          | dossiers                                                                                                                                                                 |
+| `[[Note]]`, `[[Note\|alias]]`, `[[dossier/Note]]` | liens de page                                                                                                                                                            |
+| `[[Note#Titre]]`                                  | lien vers ce titre de la page                                                                                                                                            |
+| `[[Note#^bloc]]`                                  | lien vers la page (les références de bloc ne sont pas encore prises en charge)                                                                                           |
+| `![[image.png]]`, `![[document.pdf]]`             | image, PDF, vidéo, son ou fichier joint                                                                                                                                  |
+| `![[Autre note]]` (note intégrée)                 | lien vers la note                                                                                                                                                        |
+| `> [!warning]- Titre`                             | encadré (ton, titre, repliable)                                                                                                                                          |
+| `==surligné==`                                    | surlignage                                                                                                                                                               |
+| `#tag` dans le texte, `tags:` de l'en-tête        | tags de la page                                                                                                                                                          |
+| `- [/]`, `- [-]`, `- [>]`…                        | tâche en cours, annulée, ou statut conservé                                                                                                                              |
+| `📅 2026-12-01`                                   | échéance de la tâche                                                                                                                                                     |
+| `$x^2$`, `$$…$$`                                  | formules                                                                                                                                                                 |
+| `[^1]`                                            | notes de bas de page                                                                                                                                                     |
+| En-tête YAML (`aliases`, `status`…)               | propriétés de la page (nombre, date, case à cocher, lien, liste…) ; une valeur vide garde la propriété sur la page, vide (ADR 0017) ; valeurs imbriquées en bloc importé |
+| `banner` / `cover` (Banners, Pixel Banner)        | couverture de la page (image du coffre ou adresse `https`), avec sa position (`banner_y`, `banner-y`)                                                                    |
+| Fichiers `.canvas`                                | page avec le canevas gardé en JSON                                                                                                                                       |
 
 Un retour à la ligne simple reste un retour à la ligne, comme dans Obsidian.
 

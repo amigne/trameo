@@ -36,7 +36,7 @@ import {
   Printer,
   Trash2,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { registry } from "../modules.ts";
 import { api, useInstance } from "./api.ts";
 import { DatabaseView, useDatabaseHost, useRowValues } from "./DatabaseView.tsx";
@@ -105,6 +105,14 @@ function PageContent({
   const workspace = useWorkspace();
   const { doc: root, tree, tags, properties, canWrite } = workspace;
   const record = tree.get(pageId);
+  // Uses of each property, to offer the most used first (ADR 0017).
+  const usage = useMemo(() => {
+    const out = new Map<string, number>();
+    for (const page of tree.pages.values()) {
+      for (const id of Object.keys(page.props)) out.set(id, (out.get(id) ?? 0) + 1);
+    }
+    return out;
+  }, [tree]);
   const elsewhere = usePageElsewhere(pageId, !record && workspace.settled);
   // On n'ouvre (et ne crée) le document de la page que si l'arbre la connaît.
   const page = useDocument(record?.kind === "page" ? pageId : null);
@@ -336,6 +344,7 @@ function PageContent({
               raw={record.props}
               properties={properties}
               editable={canWrite && !inTrash}
+              usage={usage}
             />
           )}
           {page.denied === "read" ? (

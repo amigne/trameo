@@ -2,9 +2,9 @@
  * Page properties panel (ADR 0014), under the page title: workspace properties with
  * their value for this page, an editor per type, and "Add a property".
  *
- * Which rows show: `always` properties, `filled` ones that have a value, and the ones
- * just added here (until another page opens, or until hidden from their menu). Other
- * `hidden` ones only with "show all".
+ * Which rows show: on an ordinary page, the properties it carries, empty ones included
+ * (ADR 0017); on a database row, the columns by their display setting (`always`, `filled`
+ * with a value, `hidden` only with "show all").
  */
 import { formatDateRange, parseDateValue } from "@trameo/editor";
 import {
@@ -25,7 +25,9 @@ import {
 } from "@trameo/ui";
 import {
   addOption,
+  addPropertyToPage,
   cleanPropertyName,
+  clearPropertyValue,
   createProperty,
   type DateRange,
   deleteOption,
@@ -43,6 +45,7 @@ import {
   type PropertyRecord,
   type PropertySnapshot,
   type PropertyValue,
+  removePropertyFromPage,
   renameProperty,
   setNumberFormat,
   setOptionColor,
@@ -122,6 +125,7 @@ export function PropertiesPanel({
   properties,
   editable,
   prepare,
+  usage,
 }: {
   doc: Y.Doc;
   pageId: string;
@@ -129,33 +133,42 @@ export function PropertiesPanel({
   raw: Readonly<Record<string, unknown>>;
   properties: PropertySnapshot;
   editable: boolean;
-  /** Called before a write (a database row creates its value entry). */
+  /**
+   * A database row: it has every column, shown by their display setting, and creates its
+   * value entry before a write. Without it, the page shows the properties it carries.
+   */
   prepare?: () => void;
+  /** Number of pages carrying each property: the most used are offered first. */
+  usage?: ReadonlyMap<string, number>;
 }) {
   const values = useMemo(() => properties.values(raw), [properties, raw]);
-  // Properties added from this panel stay visible while empty, until another page opens.
-  const [added, setAdded] = useState<ReadonlySet<string>>(new Set());
+  const row = prepare !== undefined;
+  // Row pages only: the columns hidden by their display, shown on demand.
   const [showAll, setShowAll] = useState(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset when another page opens.
-  useEffect(() => {
-    setAdded(new Set());
-    setShowAll(false);
-  }, [pageId]);
+  useEffect(() => setShowAll(false), [pageId]);
 
-  const shown = properties.properties.filter(
-    (p) =>
-      showAll ||
-      // Added from this panel: shown even when hidden by default, until hidden here.
-      added.has(p.id) ||
-      (p.display !== "hidden" &&
-        ((p.display === "always" && (editable || values.has(p.id))) || values.has(p.id))),
-  );
-  const hiddenCount = properties.properties.length - shown.length;
+  const shown = row
+    ? properties.properties.filter(
+        (p) =>
+          showAll ||
+          (p.display !== "hidden" &&
+            ((p.display === "always" && (editable || values.has(p.id))) || values.has(p.id))),
+      )
+    : properties.carried(raw);
+  const hiddenCount = row ? properties.properties.length - shown.length : 0;
   if (shown.length === 0 && !editable) return null;
 
   const set = (property: PropertyRecord, value: PropertyValue | undefined) => {
-    prepare?.();
-    setPropertyValue(doc, pageId, property.id, value);
+    if (row) {
+      prepare();
+      setPropertyValue(doc, pageId, property.id, value);
+    } else if (value === undefined) {
+      // Emptied: the page keeps the property (ADR 0017).
+      clearPropertyValue(doc, pageId, property.id);
+    } else {
+      setPropertyValue(doc, pageId, property.id, value);
+    }
   };
 
   return (
@@ -170,7 +183,8 @@ export function PropertiesPanel({
             doc={doc}
             property={property}
             editable={editable}
-            onHide={() => setAdded((prev) => new Set([...prev].filter((id) => id !== property.id)))}
+            onHide={() => {}}
+            onRemove={row ? undefined : () => removePropertyFromPage(doc, pageId, property.id)}
           />
           <div className="min-h-7 min-w-0">
             <ValueEditor
@@ -188,8 +202,15 @@ export function PropertiesPanel({
           <AddProperty
             properties={properties}
             shown={new Set(shown.map((p) => p.id))}
-            onAdd={(id) => setAdded((prev) => new Set([...prev, id]))}
+            onAdd={(id) => {
+              if (row) {
+                setShowAll(true);
+              } else {
+                addPropertyToPage(doc, pageId, id);
+              }
+            }}
             doc={doc}
+            usage={usage}
           />
         )}
         {hiddenCount > 0 && !showAll && (
@@ -223,6 +244,7 @@ export function PropertyName({
   editable,
   onHide,
   column = false,
+  onRemove,
 }: {
   doc: Y.Doc;
   property: PropertyRecord;
@@ -231,6 +253,8 @@ export function PropertyName({
   onHide: () => void;
   /** A database column: it can be made required. */
   column?: boolean;
+  /** An ordinary page: the property can be removed from it, and has no display setting. */
+  onRemove?: (() => void) | undefined;
 }) {
   const [renaming, setRenaming] = useState(false);
   const [confirm, setConfirm] = useState(false);
@@ -318,20 +342,26 @@ export function PropertyName({
             {property.required && <span aria-hidden>✓</span>}
           </MenuItem>
         )}
-        {(["always", "filled", "hidden"] as const).map((display) => (
-          <MenuItem
-            key={display}
-            icon={display === "hidden" ? EyeOff : Eye}
-            onSelect={() => {
-              setPropertyDisplay(doc, property.id, display);
-              if (display === "hidden") onHide();
-            }}
-            aria-checked={property.display === display}
-          >
-            <span className="flex-1">{DISPLAY_LABEL[display]}</span>
-            {property.display === display && <span aria-hidden>✓</span>}
+        {onRemove && (
+          <MenuItem icon={X} onSelect={onRemove}>
+            Retirer de cette page
           </MenuItem>
-        ))}
+        )}
+        {!onRemove &&
+          (["always", "filled", "hidden"] as const).map((display) => (
+            <MenuItem
+              key={display}
+              icon={display === "hidden" ? EyeOff : Eye}
+              onSelect={() => {
+                setPropertyDisplay(doc, property.id, display);
+                if (display === "hidden") onHide();
+              }}
+              aria-checked={property.display === display}
+            >
+              <span className="flex-1">{DISPLAY_LABEL[display]}</span>
+              {property.display === display && <span aria-hidden>✓</span>}
+            </MenuItem>
+          ))}
         {property.type === "number" && (
           <>
             <MenuSeparator />
@@ -925,6 +955,7 @@ export function AddProperty({
   label = "Ajouter une propriété",
   create: createIn = createProperty,
   workspace,
+  usage,
 }: {
   doc: Y.Doc;
   properties: PropertySnapshot;
@@ -935,15 +966,17 @@ export function AddProperty({
   create?: (doc: Y.Doc, name: string, type: KnownPropertyType) => string;
   /** Workspace properties offered as columns (same id: their values follow moves, #4). */
   workspace?: { properties: readonly PropertyRecord[]; onPick: (id: string) => void };
+  /** Uses of each property: the most used come first. */
+  usage?: ReadonlyMap<string, number> | undefined;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [type, setType] = useState<KnownPropertyType>("text");
   const [error, setError] = useState<string | null>(null);
   const wanted = fold(query.trim());
-  const existing = properties.properties.filter(
-    (p) => !shown.has(p.id) && fold(p.name).includes(wanted),
-  );
+  const existing = properties.properties
+    .filter((p) => !shown.has(p.id) && fold(p.name).includes(wanted))
+    .sort((a, b) => (usage ? (usage.get(b.id) ?? 0) - (usage.get(a.id) ?? 0) : 0));
   const fromWorkspace = (workspace?.properties ?? []).filter((p) => fold(p.name).includes(wanted));
   const name = cleanPropertyName(query);
   const create = () => {

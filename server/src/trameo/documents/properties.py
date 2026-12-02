@@ -187,6 +187,20 @@ def normalize_value(prop: PropertyDef, raw: object) -> Any:
     return None
 
 
+def page_properties(doc: Doc[Any], page_id: UUID) -> list[tuple[PropertyDef, Any]]:
+    """Properties a page carries (ADR 0017), in property order: the value, or None when
+    the property is empty (`null`) or its value does not fit the type."""
+    entry = doc.get("pages", type=Map).get(str(page_id))
+    if not isinstance(entry, Map):
+        return []
+    keys = set(entry.keys())
+    return [
+        (prop, normalize_value(prop, _plain(entry.get(PROP_PREFIX + prop.id))))
+        for prop in read_properties(doc)
+        if PROP_PREFIX + prop.id in keys
+    ]
+
+
 def page_values(doc: Doc[Any], page_id: UUID) -> list[tuple[PropertyDef, Any]]:
     """Filled properties of a page, in property order."""
     entry = doc.get("pages", type=Map).get(str(page_id))
@@ -284,6 +298,15 @@ class PropertyWriter:
         self._count += 1
         return property_id
 
+    def by_name(self, name: str, kind: str) -> str | None:
+        """The property with this name whatever its type (an empty value fits any), else
+        a new one of type `kind`."""
+        cleaned = clean_property_name(name)
+        existing = self._names.get(cleaned.lower())
+        if existing is not None:
+            return self._defs.get((cleaned.lower(), existing))
+        return self.property(name, kind)
+
     def option(self, property_id: str, name: str, color: str | None) -> str | None:
         cleaned = clean_property_name(name)
         known = self._options[property_id]
@@ -312,6 +335,12 @@ class PropertyWriter:
         """`prop:` keys and values for a page entry."""
         out: dict[str, Any] = {}
         for item in planned:
+            if item.value is None:
+                # Carried empty (ADR 0017): the page has the property, with no value yet.
+                empty_id = self.by_name(item.name, item.type)
+                if empty_id is not None:
+                    out.setdefault(PROP_PREFIX + empty_id, None)
+                continue
             property_id = self.property(item.name, item.type)
             if property_id is None:
                 continue

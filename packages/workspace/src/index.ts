@@ -36,7 +36,9 @@ export {
 } from "./ops.ts";
 export {
   addOption,
+  addPropertyToPage,
   cleanPropertyName,
+  clearPropertyValue,
   createProperty,
   type DateRange,
   deleteOption,
@@ -65,6 +67,7 @@ export {
   propertiesOf,
   rawValues,
   readProperties,
+  removePropertyFromPage,
   renameOption,
   renameProperty,
   setNumberFormat,

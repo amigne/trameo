@@ -32,7 +32,12 @@ from trameo.core.planned import DEFAULT_COVER_POSITION
 from trameo.documents import CONTENT, read_tags, read_tree
 from trameo.documents.covers import page_cover
 from trameo.documents.models import Page
-from trameo.documents.properties import page_values, read_properties, readable_value
+from trameo.documents.properties import (
+    page_properties,
+    page_values,
+    read_properties,
+    readable_value,
+)
 from trameo.workspaces import root_doc_id
 
 router = APIRouter(prefix="/pages", tags=["pages"])
@@ -108,13 +113,28 @@ def front_matter(doc: Doc[Any], page_id: UUID) -> str:
         )
         if cover.position != DEFAULT_COVER_POSITION:
             data["cover_position"] = cover.position
-    for prop, value in page_values(doc, page_id):
-        readable = readable_value(prop, value)
-        if readable not in (None, "", []) and prop.name not in data:
-            data[prop.name] = readable
+    for prop, value in page_properties(doc, page_id):
+        if prop.name in data:
+            continue
+        readable = None if value is None else readable_value(prop, value)
+        # A property carried empty is written `name:` (ADR 0017): Obsidian reads it back.
+        data[prop.name] = None if readable in (None, "", []) else readable
     if not data:
         return ""
-    return "---\n" + yaml.safe_dump(data, allow_unicode=True, sort_keys=False) + "---\n\n"
+    return (
+        "---\n"
+        + yaml.dump(data, Dumper=_FrontDumper, allow_unicode=True, sort_keys=False)
+        + "---\n\n"
+    )
+
+
+class _FrontDumper(yaml.SafeDumper):
+    """Writes None as an empty value (`name:`), the Obsidian form of an empty property."""
+
+
+_FrontDumper.add_representer(
+    type(None), lambda dumper, _: dumper.represent_scalar("tag:yaml.org,2002:null", "")
+)
 
 
 def _title(page: Page) -> str:

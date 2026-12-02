@@ -365,8 +365,7 @@ class _FileTree:
             rest = {
                 k: v
                 for k, v in front.items()
-                if str(k).lower() not in FRONT_USED | FRONT_NOISE | used
-                and v not in (None, "", [], {})
+                if str(k).lower() not in FRONT_USED | FRONT_NOISE | used and v != {}
             }
             for key in list(rest):
                 planned = front_matter_property(str(key), rest[key])
@@ -659,7 +658,12 @@ _EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 
 def front_matter_property(key: str, value: Any) -> PlannedValue | None:
     """A YAML front matter entry → a page property (ADR 0014), or None when it has no
-    equivalent (nested values stay in an imported YAML block)."""
+    equivalent (nested values stay in an imported YAML block). An empty value keeps the
+    property on the page, empty (ADR 0017), like Obsidian."""
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return PlannedValue(key, "text", None)
+    if isinstance(value, list) and not value:
+        return PlannedValue(key, "multiSelect", None)
     if isinstance(value, bool):
         return PlannedValue(key, "checkbox", value)
     if isinstance(value, int | float):

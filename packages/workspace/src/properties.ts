@@ -13,7 +13,8 @@
  *       name     string
  *       color    string     `TAG_COLORS`
  *       order    string
- *   pages[id]["prop:<propertyId>"] = value   one key per filled property
+ *   pages[id]["prop:<propertyId>"] = value   one key per property the page carries (ADR 0017):
+ *                                            a value, or null while it is still empty
  *
  * Values are plain JSON, replaced as a whole (last writer wins per page and property):
  *   text, url, email  string
@@ -232,6 +233,14 @@ export class PropertySnapshot {
     return this.properties.find((p) => p.name.toLowerCase() === key);
   }
 
+  /**
+   * Properties a page carries (ADR 0017): every `prop:` key of a known property, filled,
+   * empty (`null`) or with a value that does not fit its type. In vocabulary order.
+   */
+  carried(raw: Readonly<Record<string, unknown>>): PropertyRecord[] {
+    return this.properties.filter((p) => Object.hasOwn(raw, p.id));
+  }
+
   /** Valid values of a page entry, by property id. */
   values(raw: Readonly<Record<string, unknown>>): Map<string, PropertyValue> {
     const out = new Map<string, PropertyValue>();
@@ -434,17 +443,20 @@ export function deleteOption(doc: Y.Doc, propertyId: string, optionId: string): 
     pagesOf(doc).forEach((entry) => {
       if (!(entry instanceof Y.Map)) return;
       const value = entry.get(key);
-      if (value === optionId) entry.delete(key);
+      // The pages keep the property, empty if it was their only choice (ADR 0017).
+      if (value === optionId) entry.set(key, null);
       else if (Array.isArray(value) && value.includes(optionId)) {
         const rest = value.filter((v) => v !== optionId);
-        if (rest.length > 0) entry.set(key, rest);
-        else entry.delete(key);
+        entry.set(key, rest.length > 0 ? rest : null);
       }
     });
   });
 }
 
-/** Sets (or clears, with `undefined`) a property value on a page. */
+/**
+ * Sets a property value on a page. `undefined` removes the key: the page no longer carries
+ * the property (database rows always carry their columns, so for them it only clears).
+ */
 export function setPropertyValue(
   doc: Y.Doc,
   pageId: string,
@@ -465,6 +477,36 @@ export function setPropertyValue(
       page.set(key, Array.isArray(normalized) ? [...normalized] : normalized);
     }
   });
+}
+
+function pageEntry(doc: Y.Doc, pageId: string): PageEntry {
+  const page = pagesOf(doc).get(pageId);
+  if (!(page instanceof Y.Map)) throw new Error(`unknown page: ${pageId}`);
+  return page;
+}
+
+/** Adds a property to a page, empty (`null`); a page that carries it already keeps its value. */
+export function addPropertyToPage(doc: Y.Doc, pageId: string, propertyId: string): void {
+  const page = pageEntry(doc, pageId);
+  if (!readProperties(doc).get(propertyId)) throw new Error(`unknown property: ${propertyId}`);
+  const key = PROP_PREFIX + propertyId;
+  if (page.has(key)) return;
+  doc.transact(() => page.set(key, null));
+}
+
+/** Empties a value: the page still carries the property (ADR 0017). */
+export function clearPropertyValue(doc: Y.Doc, pageId: string, propertyId: string): void {
+  const page = pageEntry(doc, pageId);
+  const key = PROP_PREFIX + propertyId;
+  if (page.get(key) === null) return;
+  doc.transact(() => page.set(key, null));
+}
+
+/** Removes a property from a page, value included. */
+export function removePropertyFromPage(doc: Y.Doc, pageId: string, propertyId: string): void {
+  const page = pageEntry(doc, pageId);
+  const key = PROP_PREFIX + propertyId;
+  if (page.has(key)) doc.transact(() => page.delete(key));
 }
 
 /** Makes a database column required, or optional again (the key is removed). */
