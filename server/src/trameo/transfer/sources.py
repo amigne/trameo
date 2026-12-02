@@ -53,7 +53,7 @@ SOURCES: dict[str, Source] = {
     "obsidian": Source("obsidian", "Obsidian", (".zip",)),
     "notion": Source("notion", "Notion", (".zip",)),
     "joplin": Source("joplin", "Joplin", (".jex", ".zip", ".tar")),
-    "affine": Source("affine", "AFFiNE", (".zip",)),
+    "affine": Source("affine", "AFFiNE", (".affine", ".zip")),
 }
 
 NOTE_SUFFIXES = (".md", ".markdown", ".mdown", ".txt")
@@ -623,15 +623,22 @@ def _affine_snapshots(archive: Archive, plan: Plan, max_file: int | None) -> Non
         entry = assets.get(source_id)
         return files.add(entry, name=name, media_type=mime) if entry is not None else None
 
+    databases: list[PlannedItem] = []
     for _, item, data in docs:
-        context = affine.Context(page=page, file=file)
+
+        def database(found: affine.Database, parent: PlannedItem = item) -> UUID:
+            planned = affine.database_items(parent.id, found)
+            databases.extend(planned)
+            return planned[0].id
+
+        context = affine.Context(page=page, file=file, database=database)
         item.content = {"type": "doc", "content": affine.Snapshot(context).document(data["blocks"])}
         for warning in context.warnings:
             plan.warn(f"{item.title} : {warning}")
         plan.imported_blocks += context.imported_blocks
     items = [item for _, item, _ in docs]
     items.sort(key=lambda i: _natural(i.title))
-    plan.items.extend(items)
+    plan.items.extend([*items, *databases])
 
 
 def build_plan(source: str, archive: Archive, max_file: int | None) -> tuple[Plan, str | None]:

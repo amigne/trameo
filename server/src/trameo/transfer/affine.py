@@ -13,19 +13,26 @@ tableau, les tableaux blancs un bloc importé (JSON) suivi de leurs textes.
 import json
 import posixpath
 import re
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from typing import Any
+from uuid import UUID
 
+from trameo.core.planned import PlannedColumn, PlannedValue, PlannedView
 from trameo.transfer.markdown_in import (
     FileTarget,
     Node,
+    Options,
     PageTarget,
+    convert,
     imported,
     media_block,
     paragraph,
     text_node,
 )
+from trameo.transfer.model import PlannedItem
 
 ORIGIN = "AFFiNE"
 SNAPSHOT_SUFFIX = ".snapshot.json"
@@ -79,11 +86,32 @@ def _plain(value: Any) -> str:
 
 
 @dataclass(slots=True)
+class DatabaseRow:
+    """A row of an AFFiNE database, to become a page of a Trameo database (ADR 0016)."""
+
+    title: str
+    created_ms: float | None
+    values: list[PlannedValue]
+    content: list[Node]
+
+
+@dataclass(slots=True)
+class Database:
+    title: str
+    columns: list[PlannedColumn]
+    views: list[PlannedView]
+    rows: list[DatabaseRow]
+
+
+@dataclass(slots=True)
 class Context:
     """Ce que le convertisseur sait de l'archive : documents et fichiers."""
 
     page: Callable[[str], PageTarget | None]
     file: Callable[[str, str | None, str | None], FileTarget | None]
+    # Plans a Trameo database under the page being converted and returns its id; None
+    # keeps AFFiNE databases as tables.
+    database: Callable[[Database], UUID] | None = None
     warnings: list[str] = field(default_factory=list)
     imported_blocks: int = 0
     _warned: set[str] = field(default_factory=set)
@@ -161,7 +189,7 @@ class Snapshot:
                 "type": "pageLink",
                 "attrs": {"pageId": str(target.page_id), "title": target.title},
             }
-        self.c.warn(f"lien vers un document AFFiNE absent de l'export ({page_id}) : texte conservé")
+        self.c.warn(f"lien vers un document AFFiNE non importé ({page_id}) : texte conservé")
         label = title if isinstance(title, str) and title else f"document AFFiNE {page_id}"
         return text_node(f"[{label}]", [])
 
@@ -241,6 +269,8 @@ class Snapshot:
                 return [
                     paragraph([text_node(title or url, [{"type": "link", "attrs": {"href": url}}])])
                 ]
+        if flavour == "affine:embed-ai-chat":
+            return self.ai_chat(props)
         if flavour == "affine:surface-ref":
             ref = props.get("refFlavour") or "élément"
             return [self.c.imported("json", _json(props), f"Vue du tableau blanc ({ref})")]
@@ -353,10 +383,15 @@ class Snapshot:
         return {"type": "callout", "attrs": attrs, "content": content or [paragraph()]}
 
     def database(self, props: dict[str, Any], rows: list[dict[str, Any]]) -> list[Node]:
-        """Base de données : un tableau (titre de la ligne, puis une colonne par propriété),
-        et sa définition (vues, colonnes) gardée en JSON."""
+        """An AFFiNE database: a Trameo database (ADR 0016) shown in the page when the
+        planner can create one, else a table followed by its definition in JSON."""
         columns = [c for c in props.get("columns") or [] if isinstance(c, dict)]
         cells = props.get("cells") or {}
+        title = _plain(props.get("title")).strip()
+        if self.c.database is not None:
+            database = self._planned_database(title, columns, cells, props, rows)
+            database_id = self.c.database(database)
+            return [{"type": "databaseView", "attrs": {"databaseId": str(database_id)}}]
         header = [_cell([text_node("Titre", [])], header=True)]
         header += [_cell([text_node(str(c.get("name", "")), [])], header=True) for c in columns]
         table_rows = [{"type": "tableRow", "content": header}]
@@ -368,7 +403,7 @@ class Snapshot:
                 value = (values.get(column.get("id")) or {}).get("value")
                 content.append(_cell(self._database_value(column, value)))
             table_rows.append({"type": "tableRow", "content": content})
-        title = _plain(props.get("title")) or "Base de données"
+        title = title or "Base de données"
         self.c.warn(
             "base de données AFFiNE importée en tableau (vues non reprises)", once="database"
         )
@@ -379,14 +414,160 @@ class Snapshot:
             self.c.imported("json", _json(definition), f"Définition de la base « {title} »"),
         ]
 
+    def _planned_database(
+        self,
+        title: str,
+        columns: list[dict[str, Any]],
+        cells: dict[str, Any],
+        props: dict[str, Any],
+        rows: list[dict[str, Any]],
+    ) -> Database:
+        planned: dict[str, PlannedColumn] = {}
+        used: set[str] = set()
+        for column in columns:
+            kind = str(column.get("type", ""))
+            name = str(column.get("name") or "").strip() or "Sans nom"
+            if kind == "title":
+                continue
+            target = _COLUMN_TYPES.get(kind)
+            if target is None:
+                self.c.warn(
+                    f"colonne AFFiNE « {name} » ({kind}) non reprise : pas d'équivalent",
+                    once=f"column:{kind}:{name}",
+                )
+                continue
+            unique, n = name, 2
+            while unique.casefold() in used:
+                unique, n = f"{name} ({n})", n + 1
+            used.add(unique.casefold())
+            planned[str(column.get("id"))] = PlannedColumn(
+                unique,
+                target,
+                tuple(_options(column).values()) if target in ("select", "multiSelect") else (),
+                number_format="percent" if kind == "progress" else "plain",
+            )
+        names = {cid: c.name for cid, c in planned.items()} | {"title": "title"}
+        out_rows = []
+        for row in rows:
+            row_props = row.get("props") or {}
+            values: list[PlannedValue] = []
+            row_cells = cells.get(str(row.get("id"))) or {}
+            for column in columns:
+                found = planned.get(str(column.get("id")))
+                if found is None:
+                    continue
+                cell = row_cells.get(column.get("id")) or {}
+                value = self._column_value(column, found, cell.get("value"), row_props)
+                if value is not None:
+                    values.append(value)
+            text = row_props.get("text")
+            content = self.blocks(row.get("children") or [])
+            if any(
+                isinstance((op.get("attributes") or {}).get("reference"), dict)
+                for op in _delta(text)
+            ):
+                # A row naming a document: its link opens the row page.
+                content.insert(0, paragraph(self.inline(text)))
+            created = row_props.get("meta:createdAt")
+            out_rows.append(
+                DatabaseRow(
+                    title=self._row_title(text) or "Sans titre",
+                    created_ms=float(created) if isinstance(created, int | float) else None,
+                    values=values,
+                    content=content or [paragraph()],
+                )
+            )
+        views = [v for v in (self._view(v, names) for v in props.get("views") or []) if v]
+        return Database(title or "Base de données", list(planned.values()), views, out_rows)
+
+    def _row_title(self, text: Any) -> str:
+        parts = []
+        for op in _delta(text):
+            reference = (op.get("attributes") or {}).get("reference")
+            if isinstance(reference, dict) and reference.get("pageId"):
+                target = self.c.page(str(reference["pageId"]))
+                parts.append(target.title if target is not None else "")
+            elif isinstance(op.get("insert"), str):
+                parts.append(op["insert"])
+        return " ".join("".join(parts).split())[:500]
+
+    def _column_value(
+        self, column: dict[str, Any], planned: PlannedColumn, value: Any, row: dict[str, Any]
+    ) -> PlannedValue | None:
+        kind = column.get("type")
+        name, target = planned.name, planned.type
+        if kind == "created-time":
+            value = row.get("meta:createdAt")
+        if value is None or value == "" or value == []:
+            return None
+        if target == "text":
+            text = _plain(value) if isinstance(value, dict) else str(value)
+            return PlannedValue(name, "text", text.strip()) if text.strip() else None
+        if target == "number":
+            if not isinstance(value, int | float) or isinstance(value, bool):
+                return None
+            return PlannedValue(name, "number", value / 100 if kind == "progress" else value)
+        if target == "checkbox":
+            return PlannedValue(name, "checkbox", value is True)
+        if target == "date":
+            day = affine_day(value)
+            return PlannedValue(name, "date", {"start": day}) if day else None
+        if target == "url":
+            return PlannedValue(name, "url", value) if isinstance(value, str) else None
+        options = _options(column)
+        chosen = value if isinstance(value, list) else [value]
+        picked = [options[v][0] for v in chosen if isinstance(v, str) and v in options]
+        colors = {n: c for n, c in options.values() if c}
+        if not picked:
+            return None
+        if target == "select":
+            return PlannedValue(name, "select", picked[0], colors)
+        return PlannedValue(name, "multiSelect", picked, colors)
+
+    def _view(self, view: Any, names: dict[str, str]) -> PlannedView | None:
+        if not isinstance(view, dict):
+            return None
+        mode = view.get("mode")
+        kind = {"table": "table", "kanban": "board", "calendar": "calendar"}.get(str(mode))
+        if kind is None:
+            self.c.warn(f"vue AFFiNE « {mode} » reprise en tableau", once=f"view:{mode}")
+            kind = "table"
+        conditions = (
+            (view.get("filter") or {}).get("conditions")
+            if isinstance(view.get("filter"), dict)
+            else None
+        )
+        if conditions:
+            self.c.warn("filtres des vues AFFiNE non repris", once="view-filters")
+        hidden: list[str] = []
+        widths: list[tuple[str, int]] = []
+        for column in view.get("columns") or []:
+            if not isinstance(column, dict) or column.get("id") not in names:
+                continue
+            name = names[column["id"]]
+            if column.get("hide") is True:
+                hidden.append(name)
+            width = column.get("width")
+            if isinstance(width, int | float) and not isinstance(width, bool) and width > 0:
+                widths.append((name, int(width)))
+        group = (view.get("groupBy") or {}) if isinstance(view.get("groupBy"), dict) else {}
+        date = (view.get("date") or {}) if isinstance(view.get("date"), dict) else {}
+        return PlannedView(
+            name=str(view.get("name") or "").strip() or "Vue",
+            type=kind,
+            hidden=tuple(hidden),
+            group=names.get(str(group.get("columnId"))) if kind == "board" else None,
+            date=names.get(str(date.get("startColumnId"))) if kind == "calendar" else None,
+            widths=tuple(widths),
+        )
+
     def _database_value(self, column: dict[str, Any], value: Any) -> list[Node]:
         kind = column.get("type")
         if value is None:
             return []
-        if kind == "date" and isinstance(value, int | float):
-            from datetime import UTC, datetime
-
-            return [text_node(datetime.fromtimestamp(value / 1000, UTC).date().isoformat(), [])]
+        if kind == "date":
+            day = affine_day(value)
+            return [text_node(day, [])] if day else []
         if kind in ("select", "multi-select"):
             options = {
                 o.get("id"): o.get("value") for o in (column.get("data") or {}).get("options", [])
@@ -399,19 +580,70 @@ class Snapshot:
             return self.inline(value)
         return [text_node(str(value), [])]
 
+    def ai_chat(self, props: dict[str, Any]) -> list[Node]:
+        """An AFFiNE AI chat: the conversation, each message under its author."""
+        try:
+            messages = json.loads(props.get("messages") or "[]")
+        except TypeError, ValueError:
+            messages = None
+        if not isinstance(messages, list):
+            return [self.c.imported("json", _json(props), "Discussion IA AFFiNE")]
+        content: list[Node] = []
+        for message in messages:
+            if not isinstance(message, dict) or not isinstance(message.get("content"), str):
+                continue
+            role = message.get("role")
+            who = "Assistant" if role == "assistant" else str(message.get("userName") or "Vous")
+            when = message.get("createdAt")
+            label = f"{who} — {when[:16].replace('T', ' ')}" if isinstance(when, str) else who
+            content.append(paragraph([text_node(label, [{"type": "bold"}])]))
+            outcome = convert(message["content"], _NoLinks(), Options(origin=ORIGIN))
+            content.extend(outcome.doc.get("content") or [])
+            self.c.imported_blocks += outcome.imported_blocks
+        if not content:
+            return []
+        title = paragraph([text_node("Discussion IA", [{"type": "bold"}])])
+        return [
+            {
+                "type": "callout",
+                "attrs": {"tone": "info", "icon": "🤖"},
+                "content": [title, *content],
+            }
+        ]
+
     def surface(self, block: dict[str, Any]) -> list[Node]:
         """Tableau blanc (mode Edgeless) : gardé en JSON, suivi de ses textes."""
         elements = (block.get("props") or {}).get("elements") or {}
-        if not elements:
-            return []
-        texts = [
+        # Backups keep BlockSuite's wrapper: {"type": "$blocksuite:internal:native$", "value"}.
+        if isinstance(elements, dict) and elements.get("type") == "$blocksuite:internal:native$":
+            elements = elements.get("value") or {}
+        if not isinstance(elements, dict):
+            elements = {}
+        # Blocks placed on the canvas: free text, frames, images, embeds.
+        placed: list[Node] = []
+        frames: list[str] = []
+        for child in block.get("children") or []:
+            flavour = child.get("flavour")
+            if flavour == "affine:frame":
+                title = _plain((child.get("props") or {}).get("title"))
+                if title:
+                    frames.append(title)
+            elif flavour == "affine:edgeless-text":
+                placed.extend(self.blocks(child.get("children") or []))
+            else:
+                placed.extend(self.blocks([child]))
+        if not elements and not frames:
+            return placed
+        texts = frames + [
             _plain(e.get("text"))
             for e in elements.values()
             if isinstance(e, dict) and _plain(e.get("text"))
         ]
-        nodes = [
-            self.c.imported("json", _json(elements), f"Tableau blanc ({len(elements)} éléments)")
-        ]
+        nodes = list(placed)
+        if elements:
+            label = f"Tableau blanc ({len(elements)} éléments)"
+            nodes.append(self.c.imported("json", _json(elements), label))
+            self.c.warn("tableau blanc AFFiNE gardé en JSON, avec ses textes", once="surface")
         if texts:
             nodes.append(
                 {
@@ -422,8 +654,82 @@ class Snapshot:
                     ],
                 }
             )
-        self.c.warn("tableau blanc AFFiNE gardé en JSON, avec ses textes", once="surface")
         return nodes
+
+
+# AFFiNE database column types → Trameo property types (ADR 0014); others are skipped.
+_COLUMN_TYPES = {
+    "rich-text": "text",
+    "text": "text",
+    "number": "number",
+    "progress": "number",
+    "checkbox": "checkbox",
+    "date": "date",
+    "created-time": "date",
+    "link": "url",
+    "select": "select",
+    "multi-select": "multiSelect",
+}
+_OPTION_COLOR = re.compile(
+    r"(white|grey|gray|red|orange|yellow|green|teal|blue|purple|magenta|pink)"
+)
+_OPTION_COLORS = {"white": "gray", "grey": "gray", "teal": "green", "magenta": "pink"}
+
+
+def _options(column: dict[str, Any]) -> dict[str, tuple[str, str | None]]:
+    """Options of a select column: id → (name, Trameo color), in order."""
+    out: dict[str, tuple[str, str | None]] = {}
+    data = column.get("data") if isinstance(column.get("data"), dict) else {}
+    for option in (data or {}).get("options") or []:
+        if not isinstance(option, dict) or not isinstance(option.get("id"), str):
+            continue
+        name = str(option.get("value") or "").strip()
+        if not name:
+            continue
+        match = _OPTION_COLOR.search(str(option.get("color") or ""))
+        color = _OPTION_COLORS.get(match.group(1), match.group(1)) if match else None
+        out[option["id"]] = (name, color)
+    return out
+
+
+def database_items(parent_id: UUID, database: Database) -> list[PlannedItem]:
+    """The plan of a database shown in a page: the database item, under the page, then
+    its rows as its pages (ADR 0016)."""
+    item = PlannedItem(uuid.uuid4(), "database", database.title[:500], parent_id=parent_id)
+    item.columns = database.columns
+    item.views = database.views
+    items = [item]
+    for row in database.rows:
+        page = PlannedItem(uuid.uuid4(), "page", row.title, parent_id=item.id)
+        page.created_ms = row.created_ms
+        page.properties = row.values
+        page.content = {"type": "doc", "content": row.content}
+        items.append(page)
+    return items
+
+
+def affine_day(value: Any) -> str | None:
+    """A date of an AFFiNE database: local midnight in ms. Rounded to the nearest UTC
+    midnight, it gives the day the author chose in any time zone (UTC-12 to UTC+14)."""
+    if not isinstance(value, int | float) or isinstance(value, bool):
+        return None
+    try:
+        moment = datetime.fromtimestamp(value / 1000, UTC) + timedelta(hours=12)
+    except OverflowError, OSError, ValueError:
+        return None
+    return moment.date().isoformat()
+
+
+class _NoLinks:
+    """Resolver of an AI chat message: no page or file of the import is linked."""
+
+    def page(self, target: str) -> PageTarget | None:
+        del target
+        return None
+
+    def file(self, target: str) -> FileTarget | None:
+        del target
+        return None
 
 
 def _cell(content: list[Node], header: bool = False) -> Node:

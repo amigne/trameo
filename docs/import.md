@@ -91,28 +91,50 @@ L'export **MD - Markdown + Front Matter** (un dossier) fonctionne aussi : compre
 
 ### AFFiNE
 
-AFFiNE n'exporte pas un espace entier dans un format lisible par d'autres outils : on exporte les documents un par un. Deux formats sont possibles ; préférez l'**instantané**.
+Deux possibilités : la **sauvegarde complète** d'un espace (recommandée), ou l'export document par document.
 
-**Instantané (recommandé)**
+**Sauvegarde complète d'un espace (recommandée)**
+
+1. Dans l'**application de bureau** d'AFFiNE, ouvrez l'espace (local, ou synchronisé avec un serveur AFFiNE). Réglages de l'espace › **Stockage et exportation** › **Sauvegarde complète** (« Full Backup »). Pour un espace synchronisé, AFFiNE propose d'abord de tout télécharger : acceptez, puis lancez la sauvegarde. Vous obtenez un fichier `<nom de l'espace>_<identifiant>.affine`.
+2. Dans Trameo, choisissez **AFFiNE**, puis ce fichier `.affine`.
+
+Tout l'espace arrive dans le dossier d'import, nommé d'après l'espace (« Import AFFiNE — IT — 2 déc. 2026 ») :
+
+- les **dossiers** de la barre latérale d'AFFiNE deviennent des dossiers, dans le même ordre, avec leurs documents ;
+- un document rangé dans aucun dossier, mais cité par un document rangé (lien ou document intégré), devient sa **sous-page**, comme AFFiNE l'affiche sous ce document dans la barre latérale. S'il est cité par plusieurs documents, il va sous le premier, dans l'ordre de la barre latérale, et les autres citations restent des liens ;
+- les autres documents arrivent à la racine du dossier d'import ;
+- les **tags** gardent leur nom ; la **date de création** est conservée ;
+- tous les **fichiers joints** (images, PDF…) sont repris ;
+- les **propriétés personnalisées** des documents (texte, nombre, case à cocher, date) deviennent des propriétés de page ; la date d'une page de **journal** devient la propriété « Journal » ;
+- la **pleine largeur** est gardée, et les **modèles** d'AFFiNE deviennent des modèles de page ;
+- les documents de la **corbeille** d'AFFiNE ne sont pas importés (le rapport les compte) ;
+- les collections et les raccourcis de tags de la barre latérale ne sont pas repris.
+
+Le contenu des documents est converti comme pour l'instantané (tableau ci-dessous). Sur un tableau blanc, les textes libres, les images et les blocs posés sur le canevas suivent aussi, avant le bloc importé qui garde le dessin.
+
+**Instantané d'un document**
 
 1. Ouvrez le document, menu `⋯` en haut à droite › **Exporter** › **Instantané** (« Snapshot »). AFFiNE télécharge un `.zip`.
 2. Importez ce `.zip` tel quel, en choisissant **AFFiNE**. Pour plusieurs documents, réunissez leurs `.snapshot.json` et le contenu de leurs dossiers `assets/` dans un même `.zip` : les liens entre ces documents deviennent alors des liens de page.
 
-| Dans AFFiNE                                          | Dans Trameo                                                                |
-| ---------------------------------------------------- | -------------------------------------------------------------------------- |
-| Titres, texte, gras, italique, souligné, barré, code | identiques                                                                 |
-| Couleur du texte, surlignage                         | couleur du texte, surlignage                                               |
-| Listes à puces, numérotées, imbriquées, tâches       | identiques                                                                 |
-| Code (langage), citation, séparateur, formules       | identiques                                                                 |
-| Encadré (émoji, couleur)                             | encadré avec son émoji, ton selon la couleur                               |
-| Images (dimensions, légende), pièces jointes (PDF…)  | fichiers joints                                                            |
-| Tableau                                              | tableau                                                                    |
-| Lien vers un document, document intégré              | lien de page s'il fait partie de l'import, sinon texte et avertissement    |
-| Base de données                                      | tableau (une ligne par entrée), définition des vues gardée en bloc importé |
-| Tableau blanc (mode Edgeless), carte mentale         | bloc importé (JSON) en fin de page, suivi de la liste de ses textes        |
-| Alignement (centré, à droite, justifié)              | identique                                                                  |
+| Dans AFFiNE                                          | Dans Trameo                                                             |
+| ---------------------------------------------------- | ----------------------------------------------------------------------- |
+| Titres, texte, gras, italique, souligné, barré, code | identiques                                                              |
+| Couleur du texte, surlignage                         | couleur du texte, surlignage                                            |
+| Listes à puces, numérotées, imbriquées, tâches       | identiques                                                              |
+| Code (langage), citation, séparateur, formules       | identiques                                                              |
+| Encadré (émoji, couleur)                             | encadré avec son émoji, ton selon la couleur                            |
+| Images (dimensions, légende), pièces jointes (PDF…)  | fichiers joints                                                         |
+| Tableau                                              | tableau                                                                 |
+| Lien vers un document, document intégré              | lien de page s'il fait partie de l'import, sinon texte et avertissement |
+| Base de données                                      | base de données (voir ci-dessous), affichée dans la page                |
+| Tableau blanc (mode Edgeless), carte mentale         | bloc importé (JSON) en fin de page, suivi de la liste de ses textes     |
+| Alignement (centré, à droite, justifié)              | identique                                                               |
+| Discussion avec l'IA d'AFFiNE                        | encadré « Discussion IA », chaque message sous son auteur               |
 
-L'instantané ne donne pas le nom des tags, ni le rangement des documents dans les dossiers de la barre latérale : ils sont à recréer dans Trameo. Un import complet depuis la base d'un serveur AFFiNE auto-hébergé est prévu ([amigne/trameo#3](https://github.com/amigne/trameo/issues/3)).
+Une **base de données** d'AFFiNE devient une base de Trameo, sous la page qui l'affiche, et la page la montre au même endroit. Chaque ligne devient une page de la base, avec son contenu ; une ligne qui nomme un document commence par le lien vers ce document. Colonnes : texte, nombre, case à cocher, date, lien (URL), sélection et sélection multiple (avec leurs couleurs), progression (nombre en pourcentage), date de création. Les colonnes « membre », « image » ou « pièce jointe » n'ont pas d'équivalent : le rapport les signale. Les vues tableau, kanban (groupé par la même colonne) et calendrier sont reprises, avec les colonnes masquées et leur largeur ; leurs filtres ne le sont pas.
+
+L'instantané ne donne pas le nom des tags, ni le rangement des documents dans les dossiers de la barre latérale : préférez la sauvegarde complète pour un espace entier.
 
 **Markdown**
 
@@ -150,7 +172,7 @@ curl -c trameo.cookies -H "Content-Type: application/json" \
 curl -b trameo.cookies https://notes.example.org/api/v1/workspaces
 ```
 
-**Envoyer l'archive** (corps brut). `source` vaut `obsidian`, `notion`, `joplin`, `affine` ou `markdown` ; `parent_id`, facultatif, place le dossier d'import sous un élément existant :
+**Envoyer l'archive** (corps brut). `source` vaut `obsidian`, `notion`, `joplin`, `affine` ou `markdown` (avec `affine`, le corps peut aussi être une sauvegarde `.affine`) ; `parent_id`, facultatif, place le dossier d'import sous un élément existant :
 
 ```bash
 curl -b trameo.cookies -X POST \

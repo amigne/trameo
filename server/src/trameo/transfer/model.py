@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 from uuid import UUID
 
-from trameo.core.planned import Cover, PlannedColumn, PlannedValue
+from trameo.core.planned import Cover, PlannedColumn, PlannedValue, PlannedView
 
 Kind = Literal["page", "folder", "database"]
 
@@ -28,6 +28,10 @@ class PlannedItem:
     cover: Cover | None = None
     # Short text under the title (Notion database description).
     description: str = ""
+    # Display width of a page: "wide" or "full"; None keeps the default (narrow).
+    width: str | None = None
+    # A page template (ADR 0017).
+    template: bool = False
     created_ms: float | None = None
     tags: list[str] = field(default_factory=list)
     # Page properties (ADR 0014), matched by name and type against the workspace.
@@ -37,6 +41,8 @@ class PlannedItem:
     # Columns of a database (#17), in order. Its rows are the items whose parent it is;
     # their `properties` go into the database document instead of their root entry.
     columns: list[PlannedColumn] = field(default_factory=list)
+    # Views of a database (ADR 0016), in order; none gives the default table.
+    views: list[PlannedView] = field(default_factory=list)
 
 
 @dataclass(frozen=True, slots=True)

@@ -579,3 +579,29 @@ def test_plan_affine_instantane(tmp_path: Path) -> None:
     centered = next(n for n in content["content"] if (n.get("attrs") or {}).get("textAlign"))
     assert centered["attrs"]["textAlign"] == "center"
     assert any("Absent" in w for w in plan.warnings)
+
+
+def test_plan_affine_snapshot_database(tmp_path: Path) -> None:
+    """A database in a snapshot becomes a Trameo database under its page (ADR 0018)."""
+    column = {"id": "c1", "name": "Fait", "type": "checkbox", "data": {}}
+    database = _block(
+        "affine:database",
+        [_block("affine:paragraph", type="text", text=_text("Ligne"))],
+        title=_text("Suivi"),
+        columns=[column],
+        cells={},
+        views=[{"id": "v", "name": "Table", "mode": "table", "columns": []}],
+    )
+    database["props"]["cells"] = {database["children"][0]["id"]: {"c1": {"value": True}}}
+    doc = {
+        "type": "page",
+        "meta": {"id": "D", "title": "Page", "createDate": 1, "tags": []},
+        "blocks": _block("affine:page", [_block("affine:note", [database])], title=_text("Page")),
+    }
+    with archive_of(tmp_path, zip_bytes({"Page-D.snapshot.json": json.dumps(doc)})) as archive:
+        plan, _ = build_plan("affine", archive, None)
+    page, base, row = plan.items
+    assert (base.kind, base.title, base.parent_id) == ("database", "Suivi", page.id)
+    assert (row.title, row.parent_id) == ("Ligne", base.id)
+    assert [(v.name, v.value) for v in row.properties] == [("Fait", True)]
+    assert (page.content or {})["content"][0]["type"] == "databaseView"

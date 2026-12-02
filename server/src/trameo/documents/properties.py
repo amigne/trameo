@@ -24,7 +24,12 @@ from uuid import UUID
 
 from pycrdt import Doc, Map
 
-from trameo.core.planned import PlannedColumn, PlannedValue, date_value  # noqa: F401  (re-exported)
+from trameo.core.planned import (  # noqa: F401  (re-exported)
+    PlannedColumn,
+    PlannedValue,
+    PlannedView,
+    date_value,
+)
 
 PROPERTIES = "properties"
 # Number display (#17), mirror of `NUMBER_FORMATS` in `properties.ts`; "plain" not written.
@@ -361,15 +366,19 @@ def write_database(
     doc: Doc[Any],
     columns: list[PlannedColumn],
     rows: list[tuple[UUID, list[PlannedValue]]],
+    views: list[PlannedView] | None = None,
 ) -> None:
-    """Fills a new database document (ADR 0016): its columns, in order, then the values
-    of each row. Every column is shown on the row pages (`display: always`)."""
+    """Fills a new database document (ADR 0016): its columns, in order, the values of
+    each row, then its views. Every column is shown on the row pages (`display: always`).
+    """
     with doc.transaction(origin="import"):
         writer = PropertyWriter(doc)
+        ids: dict[str, str] = {"title": "title"}
         for column in columns:
             property_id = writer.property(column.name, column.type)
             if property_id is None:
                 continue
+            ids.setdefault(column.name, property_id)
             if column.type == "number" and column.number_format in NUMBER_FORMATS[1:]:
                 doc.get(PROPERTIES, type=Map)[property_id]["numberFormat"] = column.number_format
             if column.type not in SELECT_TYPES:
@@ -382,3 +391,34 @@ def write_database(
         for entry in doc.get(PROPERTIES, type=Map).values():
             if isinstance(entry, Map):
                 entry["display"] = "always"
+        _write_views(doc, views or [], ids)
+
+
+VIEW_TYPES = ("table", "list", "board", "gallery", "calendar")
+
+
+def _write_views(doc: Doc[Any], views: list[PlannedView], ids: dict[str, str]) -> None:
+    """Views of an imported database (`packages/workspace/src/views.ts`). Columns are
+    matched by name; a column that was not created is left out of the view."""
+    from trameo.documents.tree import order_after
+
+    target = doc.get("views", type=Map)
+    order: str | None = None
+    for view in views[:50]:
+        if view.type not in VIEW_TYPES:
+            continue
+        order = order_after(order)
+        entry: dict[str, Any] = {
+            "name": view.name.strip()[:80],
+            "type": view.type,
+            "order": order,
+            "sorts": [],
+            "filters": [],
+            "hidden": [ids[n] for n in view.hidden if n in ids],
+            "widths": Map({ids[n]: float(w) for n, w in view.widths if n in ids}),
+        }
+        if view.group in ids:
+            entry["group"] = ids[view.group]
+        if view.date in ids:
+            entry["date"] = ids[view.date]
+        target[str(uuid.uuid4())] = Map(entry)

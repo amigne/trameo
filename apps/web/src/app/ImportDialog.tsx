@@ -53,8 +53,8 @@ const SOURCES: readonly [SourceInfo, ...SourceInfo[]] = [
   {
     id: "affine",
     label: "AFFiNE",
-    accept: ".zip",
-    how: "Pour chaque document : ⋯ › Exporter › Instantané. Le .zip s'importe tel quel.",
+    accept: ".affine,.zip",
+    how: "Application de bureau : réglages de l'espace › Stockage et exportation › Sauvegarde complète. Le .affine s'importe tel quel (dossiers, tags, fichiers).",
   },
   {
     id: "markdown",

@@ -39,6 +39,19 @@ class PlannedColumn:
 
 
 @dataclass(frozen=True, slots=True)
+class PlannedView:
+    """A view of an imported database (ADR 0016). Columns are named as in the plan's
+    `PlannedColumn`s; "title" is the row title."""
+
+    name: str
+    type: str  # table | list | board | gallery | calendar
+    hidden: tuple[str, ...] = ()
+    group: str | None = None
+    date: str | None = None
+    widths: tuple[tuple[str, int], ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
 class Cover:
     """Page cover (#15): a workspace file or an external https image."""
 

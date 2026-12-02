@@ -168,7 +168,7 @@ server/src/trameo/
   search/        indexation et requêtes
   links/         extraction et requêtes des liens
   files/         fichiers joints : envoi, stockage par empreinte, références, ménage (vignettes plus tard)
-  transfer/      import d'archives (Obsidian, Notion, Joplin, AFFiNE, Markdown) et connexion à Notion (notion.py) vers un plan de pages ; écrit par api/importer.py
+  transfer/      import d'archives (Obsidian, Notion, Joplin, AFFiNE, Markdown), de sauvegardes AFFiNE (affine_backup.py) et connexion à Notion (notion.py) vers un plan de pages ; écrit par api/importer.py
   mirror/        écriture du miroir sur disque
   backup/        sauvegarde, restauration testée automatiquement, alertes
   plugins/       registre des extensions côté serveur (exporteurs, projections)
@@ -385,7 +385,7 @@ Le fichier `docker-compose.yml` à la racine décrit tout ce qu'il faut pour fai
 ### 7.2 Configuration et maintenance
 
 - **Installation** : `cp .env.example .env`, puis `docker compose up -d`. La configuration passe par des variables d'environnement (`TRAMEO_*`), et les secrets par des fichiers Docker. Au premier démarrage, le code de configuration du compte administrateur s'affiche dans `docker compose logs api`.
-- **Migrations** : Alembic, lancé automatiquement au démarrage de `api`, avec un verrou consultatif Postgres pour qu'une seule instance migre à la fois.
+- **Migrations** : Alembic, lancé automatiquement au démarrage de `api`, avec un verrou consultatif Postgres pour qu'une seule instance migre à la fois. Avant la première version publiée, les révisions 0001 à 0008 ont été réunies en une seule, `0001_initial` (2026-12-02) ; une base ou une sauvegarde encore en 0008, de schéma identique, est simplement marquée 0001.
 - **Fichiers joints** : volume `files` (`TRAMEO_FILES_DIR`). `TRAMEO_MAX_UPLOAD_MB` fixe la taille maximale d'un envoi (100 Mo), `TRAMEO_FILES_GRACE_DAYS` le délai avant de supprimer un fichier qu'aucune page ne contient plus (30 jours, ménage horaire du worker).
 - **Sauvegarde qui se prouve** ([ADR 0012](adr/0012-sauvegarde.md), [guide](sauvegarde.md)) : `pg_dump` dans une image cohérente et copie des nouveaux fichiers joints (partagés entre sauvegardes), planifiés par le worker. Chaque sauvegarde est aussitôt restaurée dans une base jetable, puis contrôlée : schéma, comptages table par table, documents Yjs relus, fichiers présents et empreintes. En cas d'échec ou de retard, une alerte part par webhook ou courriel ; `trameo backup restore` remet l'instance en état.
 - **Observabilité** : journaux JSON structurés, `/healthz` et `/readyz`, métriques Prometheus en option.

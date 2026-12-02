@@ -362,6 +362,10 @@ class NewItem:
     properties: tuple[PlannedValue, ...] = ()
     cover: Cover | None = None
     description: str = ""
+    # Display width: "wide" or "full"; None keeps the default (narrow).
+    width: str | None = None
+    # A page template (ADR 0017), kept out of the tree by the clients.
+    template: bool = False
 
 
 def add_items(doc: Doc[Any], items: list[NewItem], under: UUID | None) -> bytes:
@@ -412,5 +416,9 @@ def add_items(doc: Doc[Any], items: list[NewItem], under: UUID | None) -> bytes:
                 entry[COVER] = item.cover.as_json()
             if item.description.strip():
                 entry["description"] = item.description[:MAX_DESCRIPTION]
+            if item.width in ("wide", "full"):
+                entry["width"] = item.width
+            if item.template:
+                entry["template"] = True
             pages[str(item.id)] = Map(entry)
     return doc.get_update(before)

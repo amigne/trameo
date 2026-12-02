@@ -1,0 +1,560 @@
+"""AFFiNE workspace backups (`.affine` files) to an import plan (ADR 0010, ADR 0018).
+
+The desktop app's "Full Backup" (workspace settings › Storage) saves the workspace's
+local store: a SQLite database (nbstore) holding
+
+- `meta`: the workspace id;
+- `snapshots` (and pending `updates`): one Yjs document per row. The document named
+  after the workspace holds the list of documents, their titles, creation dates and
+  tags; `db$folders` holds the sidebar folders; every other document is a page, whose
+  blocks live flat in the `blocks` map (`sys:flavour`, `sys:children`, `prop:*`);
+- `blobs`: every attached file, by content hash.
+
+Each page is turned into the JSON shape of an AFFiNE snapshot, so the snapshot converter
+(`affine.py`) does the block conversion for both formats.
+
+The file is untrusted: it is opened read-only and immutable, with untrusted schemas off,
+only known tables are read, and every Yjs document is decoded on its own so that a
+broken one only costs a warning.
+"""
+
+import math
+import mimetypes
+import re
+import sqlite3
+import threading
+import uuid
+from collections.abc import Iterator
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+from urllib.parse import quote
+from uuid import UUID
+
+from pycrdt import Array, Doc, Map, Text
+
+from trameo.core.planned import PlannedValue, date_value
+from trameo.transfer import affine
+from trameo.transfer.archive import ArchiveError
+from trameo.transfer.markdown_in import FileTarget, PageTarget, paragraph
+from trameo.transfer.model import Plan, PlannedFile, PlannedItem
+
+SQLITE_MAGIC = b"SQLite format 3\x00"
+REQUIRED_TABLES = {"meta", "snapshots", "blobs"}
+MAX_DOCS = 50_000
+# Deepest block nesting followed in a page; deeper blocks are dropped with a warning.
+MAX_DEPTH = 200
+UNTITLED = "Sans titre"
+
+
+def is_backup(path: Path) -> bool:
+    """True when the uploaded file is a SQLite database (an `.affine` backup)."""
+    with path.open("rb") as file:
+        return file.read(len(SQLITE_MAGIC)) == SQLITE_MAGIC
+
+
+def _natural(text: str) -> list[Any]:
+    return [int(p) if p.isdigit() else p.casefold() for p in re.split(r"(\d+)", text)]
+
+
+# Yjs to plain JSON ------------------------------------------------------------------------
+
+
+def to_json(value: Any) -> Any:
+    """A Yjs value as the JSON an AFFiNE snapshot would hold."""
+    if isinstance(value, Text):
+        delta = []
+        for insert, attributes in value.diff():
+            op: dict[str, Any] = {"insert": insert}
+            if attributes:
+                op["attributes"] = dict(attributes)
+            delta.append(op)
+        return {"$blocksuite:internal:text$": True, "delta": delta}
+    if isinstance(value, Map):
+        return {str(k): to_json(v) for k, v in value.items()}
+    if isinstance(value, Array):
+        return [to_json(v) for v in value]
+    if isinstance(value, float) and value.is_integer() and abs(value) < 2**53:
+        # Yjs stores every number as a float; list numbers and sizes are integers.
+        return int(value)
+    return value
+
+
+def block_props(block: Map[Any]) -> dict[str, Any]:
+    """`prop:*` keys of a block. Flat keys (`prop:cells.r:c.text`, used by tables) are
+    nested back the way BlockSuite does."""
+    props: dict[str, Any] = {}
+    for key, value in block.items():
+        if not isinstance(key, str) or not key.startswith("prop:"):
+            continue
+        path = key[len("prop:") :].split(".")
+        target = props
+        for part in path[:-1]:
+            nested = target.setdefault(part, {})
+            if not isinstance(nested, dict):
+                break
+            target = nested
+        else:
+            target[path[-1]] = to_json(value)
+    return props
+
+
+def block_tree(blocks: Map[Any], warn: Any) -> dict[str, Any] | None:
+    """The page's root block (`affine:page`) and its descendants, as snapshot JSON."""
+    raw = {str(k): v for k, v in blocks.items() if isinstance(v, Map)}
+    root_id = next((k for k, v in raw.items() if v.get("sys:flavour") == "affine:page"), None)
+    if root_id is None:
+        return None
+    seen: set[str] = set()
+
+    def build(block_id: str, depth: int) -> dict[str, Any] | None:
+        block = raw.get(block_id)
+        if block is None or block_id in seen:
+            return None
+        if depth > MAX_DEPTH:
+            warn("blocs trop imbriqués : ignorés")
+            return None
+        seen.add(block_id)
+        children_ids = block.get("sys:children")
+        children = []
+        if isinstance(children_ids, Array):
+            for child_id in children_ids:
+                child = build(str(child_id), depth + 1)
+                if child is not None:
+                    children.append(child)
+        return {
+            "type": "block",
+            "id": block_id,
+            "flavour": str(block.get("sys:flavour") or ""),
+            "props": block_props(block),
+            "children": children,
+        }
+
+    return build(root_id, 0)
+
+
+def linked_docs(value: Any) -> Iterator[str]:
+    """Ids of the documents a block tree links to (`reference.pageId` in text, `pageId`
+    of linked and synced document blocks), in reading order."""
+    if isinstance(value, dict):
+        page_id = value.get("pageId")
+        if isinstance(page_id, str) and page_id:
+            yield page_id
+        for key, child in value.items():
+            if key != "pageId":
+                yield from linked_docs(child)
+    elif isinstance(value, list):
+        for child in value:
+            yield from linked_docs(child)
+
+
+# The backup -------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class _Blob:
+    key: str
+    mime: str
+    size: int
+
+
+class Backup:
+    """An open `.affine` file. Files are read lazily, after planning, from whichever
+    thread writes them: the connection is shared behind a lock."""
+
+    def __init__(self, path: Path) -> None:
+        uri = f"file:{quote(str(path.resolve()))}?mode=ro&immutable=1"
+        try:
+            self._db = sqlite3.connect(uri, uri=True, check_same_thread=False)
+        except sqlite3.Error as exc:
+            raise ArchiveError("sauvegarde AFFiNE illisible") from exc
+        self._lock = threading.Lock()
+        try:
+            self._db.execute("PRAGMA trusted_schema = OFF")
+            self._db.execute("PRAGMA query_only = ON")
+            tables = {
+                row[0]
+                for row in self._db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+            }
+            if not tables >= REQUIRED_TABLES:
+                raise ArchiveError(
+                    "ce fichier n'est pas une sauvegarde d'espace AFFiNE "
+                    "(Réglages de l'espace › Stockage › Sauvegarde complète)"
+                )
+            self._has_updates = "updates" in tables
+            row = self._db.execute("SELECT space_id FROM meta LIMIT 1").fetchone()
+            if row is None or not isinstance(row[0], str):
+                raise ArchiveError("sauvegarde AFFiNE sans identifiant d'espace")
+            self.space_id: str = row[0]
+        except sqlite3.Error as exc:
+            self._db.close()
+            raise ArchiveError("sauvegarde AFFiNE illisible") from exc
+        except BaseException:
+            self._db.close()
+            raise
+
+    def close(self) -> None:
+        with self._lock:
+            self._db.close()
+
+    def _rows(self, sql: str, *args: Any) -> list[tuple[Any, ...]]:
+        with self._lock:
+            return self._db.execute(sql, args).fetchall()
+
+    def doc_ids(self) -> set[str]:
+        return {r[0] for r in self._rows("SELECT doc_id FROM snapshots") if isinstance(r[0], str)}
+
+    def doc(self, doc_id: str) -> Doc[Any] | None:
+        """The Yjs document, snapshot then pending updates; None if absent or broken."""
+        snapshot = self._rows("SELECT data FROM snapshots WHERE doc_id = ?", doc_id)
+        updates = (
+            self._rows("SELECT data FROM updates WHERE doc_id = ? ORDER BY created_at", doc_id)
+            if self._has_updates
+            else []
+        )
+        parts = [r[0] for r in [*snapshot, *updates] if isinstance(r[0], bytes)]
+        if not parts:
+            return None
+        doc: Doc[Any] = Doc()
+        try:
+            for part in parts:
+                doc.apply_update(part)
+        except Exception:
+            return None
+        return doc
+
+    def blob(self, key: str) -> _Blob | None:
+        rows = self._rows("SELECT mime, size FROM blobs WHERE key = ? AND deleted_at IS NULL", key)
+        if not rows:
+            return None
+        mime, size = rows[0]
+        return _Blob(key, mime if isinstance(mime, str) and mime else "", int(size or 0))
+
+    def read_blob(self, key: str) -> bytes:
+        rows = self._rows("SELECT data FROM blobs WHERE key = ?", key)
+        if not rows or not isinstance(rows[0][0], bytes):
+            raise ArchiveError(f"fichier absent de la sauvegarde AFFiNE : {key}")
+        return rows[0][0]
+
+    def plan(self, max_file: int | None) -> tuple[Plan, str | None]:
+        return _Planner(self, max_file).build()
+
+
+# Custom document properties: types whose values Trameo keeps (all stored as strings).
+CUSTOM_TYPES = ("text", "number", "checkbox", "date")
+
+
+def custom_value(name: str, kind: str, raw: Any) -> PlannedValue | None:
+    """A custom AFFiNE document property → a page property (ADR 0014). AFFiNE keeps the
+    value as a string: "true"/"false", a number, a `YYYY-MM-DD` day or text. An empty
+    text property stays on the page, empty (ADR 0017)."""
+    text = raw.strip() if isinstance(raw, str) else None
+    if kind == "text":
+        return PlannedValue(name, "text", text or None)
+    if text is None or not text:
+        return PlannedValue(name, kind, None) if kind in CUSTOM_TYPES else None
+    if kind == "number":
+        try:
+            number = float(text)
+        except ValueError:
+            return None
+        if not math.isfinite(number):
+            return None
+        return PlannedValue(name, "number", int(number) if number.is_integer() else number)
+    if kind == "checkbox":
+        return PlannedValue(name, "checkbox", text == "true")
+    if kind == "date":
+        return PlannedValue(name, "date", {"start": text}) if date_value(text) else None
+    return None
+
+
+# Planning ---------------------------------------------------------------------------------
+
+
+@dataclass(slots=True)
+class _FolderNode:
+    id: str
+    kind: str
+    data: str
+    parent: str | None
+    index: str
+
+
+def _map(doc: Doc[Any], name: str) -> Map[Any] | None:
+    try:
+        found: Map[Any] = doc.get(name, type=Map)
+        return found
+    except Exception:
+        return None
+
+
+def _str(value: Any) -> str | None:
+    return value if isinstance(value, str) else None
+
+
+class _Planner:
+    def __init__(self, backup: Backup, max_file: int | None) -> None:
+        self.backup = backup
+        self.max_file = max_file
+        self.plan = Plan("affine")
+        self.files: dict[str, FileTarget | None] = {}
+        self.pages: dict[str, PlannedItem] = {}
+        # Documents each page links to or embeds, in reading order.
+        self.links: dict[str, list[str]] = {}
+        # Databases shown in pages, with their rows (ADR 0016): after the tree.
+        self.databases: list[PlannedItem] = []
+
+    def build(self) -> tuple[Plan, str | None]:
+        root = self.backup.doc(self.backup.space_id)
+        meta = _map(root, "meta") if root is not None else None
+        if meta is None:
+            raise ArchiveError("sauvegarde AFFiNE sans liste de documents")
+        workspace = to_json(meta)
+        name = _str(workspace.get("name"))
+        tags = self._tag_names(workspace)
+        stored = self.backup.doc_ids()
+        entries = [p for p in workspace.get("pages") or [] if isinstance(p, dict)]
+        if len(entries) > MAX_DOCS:
+            raise ArchiveError(f"plus de {MAX_DOCS} documents dans la sauvegarde")
+        trashed = 0
+        for entry in entries:
+            doc_id = _str(entry.get("id"))
+            if not doc_id or doc_id in self.pages:
+                continue
+            if entry.get("trash") is True:
+                trashed += 1
+                continue
+            if doc_id not in stored:
+                self.plan.warn(f"document absent de la sauvegarde : {entry.get('title') or doc_id}")
+                continue
+            item = PlannedItem(uuid.uuid4(), "page", (_str(entry.get("title")) or "").strip())
+            created = entry.get("createDate")
+            if isinstance(created, int | float) and not isinstance(created, bool):
+                item.created_ms = float(created)
+            names = [tags[t] for t in entry.get("tags") or [] if isinstance(t, str) and t in tags]
+            item.tags = list(dict.fromkeys(names))
+            self.pages[doc_id] = item
+        if trashed:
+            self.plan.warn(f"{trashed} document(s) de la corbeille d'AFFiNE non importé(s)")
+        self._doc_properties()
+        for doc_id, item in self.pages.items():
+            self._content(doc_id, item)
+        self._arrange()
+        self.plan.items.extend(self.databases)
+        return self.plan, name.strip() if name and name.strip() else None
+
+    def _doc_properties(self) -> None:
+        """Page width, template flag, journal date and custom properties, kept by AFFiNE
+        in `db$docProperties` (one map per document; custom values under
+        `custom:<property id>`, defined in `db$docCustomPropertyInfo`)."""
+        definitions = self._custom_definitions()
+        doc = self.backup.doc("db$docProperties")
+        if doc is None:
+            return
+        skipped: set[str] = set()
+        stored = set(doc.keys())
+        for doc_id, item in self.pages.items():
+            entry = _map(doc, doc_id) if doc_id in stored else None
+            if entry is None:
+                continue
+            values = to_json(entry)
+            if values.get("pageWidth") == "fullWidth":
+                item.width = "full"
+            if values.get("isTemplate") is True:
+                item.template = True
+            journal = _str(values.get("journal"))
+            if journal and date_value(journal):
+                item.properties.append(PlannedValue("Journal", "date", {"start": journal}))
+            for key, raw in values.items():
+                if not key.startswith("custom:"):
+                    continue
+                definition = definitions.get(key[len("custom:") :])
+                if definition is None:
+                    continue
+                name, kind = definition
+                value = custom_value(name, kind, raw)
+                if value is not None:
+                    item.properties.append(value)
+                elif kind not in CUSTOM_TYPES and raw not in (None, ""):
+                    skipped.add(f"{name} ({kind})")
+        for label in sorted(skipped):
+            self.plan.warn(f"propriété AFFiNE {label} non reprise : pas d'équivalent")
+
+    def _custom_definitions(self) -> dict[str, tuple[str, str]]:
+        doc = self.backup.doc("db$docCustomPropertyInfo")
+        if doc is None:
+            return {}
+        out: dict[str, tuple[str, str]] = {}
+        for key in list(doc.keys()):
+            entry = _map(doc, key)
+            if entry is None:
+                continue
+            raw = to_json(entry)
+            if raw.get("$$DELETED") or raw.get("isDeleted") is True:
+                continue
+            name = (_str(raw.get("name")) or "").strip()
+            kind = _str(raw.get("type")) or ""
+            if name:
+                out[str(raw.get("id") or key)] = (name, kind)
+        return out
+
+    def _tag_names(self, workspace: dict[str, Any]) -> dict[str, str]:
+        options = ((workspace.get("properties") or {}).get("tags") or {}).get("options") or []
+        names: dict[str, str] = {}
+        for option in options:
+            if isinstance(option, dict) and isinstance(option.get("id"), str):
+                value = _str(option.get("value"))
+                if value and value.strip():
+                    names[option["id"]] = value.strip()
+        return names
+
+    # Content --------------------------------------------------------------------------
+
+    def _page_target(self, doc_id: str) -> PageTarget | None:
+        item = self.pages.get(doc_id)
+        return PageTarget(item.id, item.title or UNTITLED) if item is not None else None
+
+    def _file(self, key: str, name: str | None, mime: str | None) -> FileTarget | None:
+        if key in self.files:
+            return self.files[key]
+        blob = self.backup.blob(key) if key else None
+        target: FileTarget | None = None
+        if blob is None:
+            self.files[key] = None
+            return None
+        if self.max_file is not None and blob.size > self.max_file:
+            self.plan.warn(f"fichier trop volumineux, ignoré : {name or key}")
+        else:
+            media_type = mime or blob.mime or "application/octet-stream"
+            if not name:
+                extension = mimetypes.guess_extension(media_type) or ""
+                name = f"{key.rstrip('=')[:24] or 'fichier'}{extension}"
+            target = FileTarget(uuid.uuid4(), name, media_type, blob.size)
+            backup = self.backup
+            self.plan.files.append(
+                PlannedFile(target.id, name, media_type, blob.size, lambda: backup.read_blob(key))
+            )
+        self.files[key] = target
+        return target
+
+    def _content(self, doc_id: str, item: PlannedItem) -> None:
+        label = item.title or UNTITLED
+        doc = self.backup.doc(doc_id)
+        blocks = _map(doc, "blocks") if doc is not None else None
+        warnings: list[str] = []
+        tree = block_tree(blocks, warnings.append) if blocks is not None else None
+        if tree is None:
+            self.plan.warn(f"{label} : document illisible, page vide")
+            item.title = item.title or UNTITLED
+            item.content = {"type": "doc", "content": [paragraph()]}
+            return
+        if not item.title:
+            item.title = affine._plain(tree["props"].get("title")).strip() or UNTITLED
+        item.title = item.title[:500]
+        self.links[doc_id] = list(dict.fromkeys(linked_docs(tree)))
+
+        def database(found: affine.Database) -> UUID:
+            planned = affine.database_items(item.id, found)
+            self.databases.extend(planned)
+            return planned[0].id
+
+        context = affine.Context(page=self._page_target, file=self._file, database=database)
+        item.content = {"type": "doc", "content": affine.Snapshot(context).document(tree)}
+        for warning in dict.fromkeys([*warnings, *context.warnings]):
+            self.plan.warn(f"{item.title} : {warning}")
+        self.plan.imported_blocks += context.imported_blocks
+
+    # Folders --------------------------------------------------------------------------
+
+    def _folder_nodes(self) -> list[_FolderNode]:
+        doc = self.backup.doc("db$folders")
+        if doc is None:
+            return []
+        nodes = []
+        for key in list(doc.keys()):
+            entry = _map(doc, key)
+            if entry is None:
+                continue
+            raw = to_json(entry)
+            if raw.get("$$DELETED") or not isinstance(raw.get("type"), str):
+                continue
+            nodes.append(
+                _FolderNode(
+                    id=str(raw.get("id") or key),
+                    kind=raw["type"],
+                    data=_str(raw.get("data")) or "",
+                    parent=_str(raw.get("parentId")),
+                    index=_str(raw.get("index")) or "",
+                )
+            )
+        return nodes
+
+    def _arrange(self) -> None:
+        """Sidebar folders become folders, their documents go inside, in AFFiNE's order;
+        documents in no folder follow, by title."""
+        every = self._folder_nodes()
+        nodes = [n for n in every if n.kind in ("folder", "doc")]
+        if len(nodes) < len(every):
+            self.plan.warn(
+                "raccourcis de la barre latérale d'AFFiNE non repris (collections, tags)"
+            )
+        folders = {n.id: n for n in nodes if n.kind == "folder"}
+        children: dict[str | None, list[_FolderNode]] = {}
+        for node in nodes:
+            parent = node.parent if node.parent in folders else None
+            children.setdefault(parent, []).append(node)
+        for group in children.values():
+            group.sort(key=lambda n: n.index)
+
+        placed: set[str] = set()
+        ordered: list[PlannedItem] = []
+
+        def walk(parent: str | None, parent_item: UUID | None, depth: int) -> None:
+            for node in children.get(parent, []):
+                if node.kind == "folder":
+                    # A folder is visited once; a parent cycle leaves it unreachable.
+                    if node.id in visited or depth > MAX_DEPTH:
+                        continue
+                    visited.add(node.id)
+                    folder = PlannedItem(
+                        uuid.uuid4(), "folder", (node.data.strip() or UNTITLED)[:500]
+                    )
+                    folder.parent_id = parent_item
+                    ordered.append(folder)
+                    walk(node.id, folder.id, depth + 1)
+                    continue
+                item = self.pages.get(node.data)
+                if item is None:
+                    continue
+                if node.data in placed:
+                    self.plan.warn(
+                        f"{item.title} : rangé dans plusieurs dossiers d'AFFiNE, "
+                        "gardé dans le premier"
+                    )
+                    continue
+                placed.add(node.data)
+                item.parent_id = parent_item
+                ordered.append(item)
+                adopt(node.data, 0)
+
+        def adopt(doc_id: str, depth: int) -> None:
+            """AFFiNE shows the documents a page links to under it in the sidebar. A
+            document in no folder becomes a sub-page of the first one shown that way."""
+            if depth > MAX_DEPTH:
+                return
+            parent = self.pages[doc_id]
+            for target in self.links.get(doc_id, []):
+                child = self.pages.get(target)
+                if child is None or target in placed or target in in_folders:
+                    continue
+                placed.add(target)
+                child.parent_id = parent.id
+                ordered.append(child)
+                adopt(target, depth + 1)
+
+        visited: set[str] = set()
+        in_folders = {n.data for n in nodes if n.kind == "doc"}
+        walk(None, None, 0)
+        loose = [i for d, i in self.pages.items() if d not in placed]
+        loose.sort(key=lambda i: _natural(i.title))
+        self.plan.items.extend([*ordered, *loose])

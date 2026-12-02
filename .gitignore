@@ -33,3 +33,6 @@ htmlcov/
 !.vscode/extensions.json
 .DS_Store
 *.log
+
+# Real AFFiNE backups used for testing: never commit them.
+*.affine

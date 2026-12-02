@@ -31,6 +31,7 @@ from trameo.transfer import (
     PlannedItem,
     build_plan,
 )
+from trameo.transfer.affine_backup import Backup, is_backup
 from trameo.transfer.images import image_size
 from trameo.transfer.notion import NotionClient, NotionReader
 
@@ -88,17 +89,24 @@ class _ArchiveTask:
     def __init__(self, path: Path) -> None:
         self.path = path
         self.archive: Archive | None = None
+        self.backup: Backup | None = None
 
     async def plan(
         self, job: ImportInfo, max_file: int | None, progress: Progress
     ) -> tuple[Plan, str | None]:
         del progress
+        # An AFFiNE workspace backup (`.affine`) is a SQLite database, not an archive.
+        if job.source == "affine" and await asyncio.to_thread(is_backup, self.path):
+            self.backup = await asyncio.to_thread(Backup, self.path)
+            return await asyncio.to_thread(self.backup.plan, max_file)
         self.archive = await asyncio.to_thread(Archive, self.path)
         return await asyncio.to_thread(build_plan, job.source, self.archive, max_file)
 
     async def close(self) -> None:
         if self.archive is not None:
             self.archive.close()
+        if self.backup is not None:
+            await asyncio.to_thread(self.backup.close)
         await asyncio.to_thread(self.path.unlink, missing_ok=True)
 
 
@@ -259,6 +267,7 @@ class Importer:
                 db_doc,
                 database.columns,
                 [(row.id, row.properties) for row in rows[database.id]],
+                database.views,
             )
             await services.hub.apply_server_update(str(database.id), db_doc.get_update())
             done += 1
@@ -287,6 +296,8 @@ class Importer:
                     icon=item.icon,
                     cover=item.cover,
                     description=item.description,
+                    width=item.width,
+                    template=item.template,
                     created_ms=item.created_ms,
                     tags=tuple(item.tags),
                     properties=() if item.parent_id in database_ids else tuple(item.properties),
