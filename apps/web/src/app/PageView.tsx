@@ -40,6 +40,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { registry } from "../modules.ts";
 import { api, useInstance } from "./api.ts";
+import { CollectionSub } from "./collections.tsx";
 import { DatabaseView, useDatabaseHost, useRowValues } from "./DatabaseView.tsx";
 import { useDateHost } from "./dates.ts";
 import { FolderView, UnsupportedView } from "./FolderView.tsx";
@@ -277,6 +278,7 @@ function PageContent({
                       <MenuItem icon={FolderInput} onSelect={() => setMoving(true)}>
                         Déplacer vers…
                       </MenuItem>
+                      {record?.kind === "page" && <CollectionSub pageId={pageId} />}
                     </>
                   )}
                   <MenuItem icon={Trash2} danger onSelect={() => trashPage(root, pageId)}>

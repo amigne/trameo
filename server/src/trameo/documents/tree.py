@@ -22,6 +22,8 @@ lire l'arbre (projection) et créer l'état initial d'un espace.
       color      str           nom de couleur (`TAG_COLORS`)
       createdAt  float         date de création, en ms
     properties: Map<property_id, Map>   workspace properties (ADR 0014)
+    collections: Map<collection_id, Map>   collections (ADR 0020): name, order, rules,
+                                           match, sort, pages (manual list)
     meta: Map
       schema     float         version du schéma
 """
@@ -30,14 +32,15 @@ import re
 import time
 import unicodedata
 import uuid
-from dataclasses import dataclass, field
+from collections.abc import Callable
+from dataclasses import dataclass, field, replace
 from typing import Any
 from uuid import UUID
 
 from pycrdt import Doc, Map, Text, XmlFragment
 
 from trameo.blocks import write_fragment
-from trameo.core.planned import Cover, PlannedValue
+from trameo.core.planned import Cover, PlannedCollection, PlannedValue
 from trameo.documents.covers import COVER
 from trameo.documents.properties import PropertyWriter
 
@@ -373,6 +376,7 @@ def add_items(
     items: list[NewItem],
     under: UUID | None,
     tag_colors: dict[str, str] | None = None,
+    collections: list[PlannedCollection] | None = None,
 ) -> bytes:
     """Ajoute des éléments à l'arbre d'un espace, dans l'ordre de la liste, et renvoie la
     mise à jour correspondante (à diffuser par le hub).
@@ -393,6 +397,25 @@ def add_items(
     known = {tag_key(t.name): t.id for t in read_tags(doc).tags}
     with doc.transaction(origin="import"):
         properties = PropertyWriter(doc)
+
+        def tag_named(name: str) -> UUID | None:
+            cleaned = clean_tag_name(name)
+            if not cleaned:
+                return None
+            tag_id = known.get(tag_key(cleaned))
+            if tag_id is None:
+                tag_id = uuid.uuid4()
+                known[tag_key(cleaned)] = tag_id
+                color = colors.get(tag_key(cleaned))
+                tags[str(tag_id)] = Map(
+                    {
+                        "name": cleaned,
+                        "color": color if color in TAG_COLORS else "gray",
+                        "createdAt": float(now),
+                    }
+                )
+            return tag_id
+
         for item in items:
             parent = item.parent_id if item.parent_id is not None else under
             order = order_after(last.get(parent))
@@ -407,22 +430,9 @@ def add_items(
                 "createdAt": float(item.created_ms if item.created_ms is not None else now),
             }
             for name in item.tags:
-                cleaned = clean_tag_name(name)
-                if not cleaned:
-                    continue
-                tag_id = known.get(tag_key(cleaned))
-                if tag_id is None:
-                    tag_id = uuid.uuid4()
-                    known[tag_key(cleaned)] = tag_id
-                    color = colors.get(tag_key(cleaned))
-                    tags[str(tag_id)] = Map(
-                        {
-                            "name": cleaned,
-                            "color": color if color in TAG_COLORS else "gray",
-                            "createdAt": float(now),
-                        }
-                    )
-                entry[f"{TAG_PREFIX}{tag_id}"] = True
+                tag_id = tag_named(name)
+                if tag_id is not None:
+                    entry[f"{TAG_PREFIX}{tag_id}"] = True
             entry.update(properties.values(list(item.properties)))
             if item.cover is not None:
                 entry[COVER] = item.cover.as_json()
@@ -433,4 +443,56 @@ def add_items(
             if item.template:
                 entry["template"] = True
             pages[str(item.id)] = Map(entry)
+        _write_collections(doc, collections or [], properties, tag_named)
     return doc.get_update(before)
+
+
+COLLECTIONS = "collections"
+_BUILT_IN_COLUMNS = ("title", "createdAt")
+
+
+def _write_collections(
+    doc: Doc[Any],
+    collections: list[PlannedCollection],
+    properties: PropertyWriter,
+    tag_named: Callable[[str], UUID | None],
+) -> None:
+    """Collections of an import (ADR 0020, `packages/workspace/src/collections.ts`), after
+    the existing ones. Tags and properties are matched by name, created when missing."""
+    target = doc.get(COLLECTIONS, type=Map)
+    last: str | None = None
+    for entry in target.values():
+        order = entry.get("order") if isinstance(entry, Map) else None
+        if isinstance(order, str) and (last is None or order > last):
+            last = order
+    for collection in collections:
+        rules: list[dict[str, Any]] = []
+        for rule in collection.rules[:20]:
+            out: dict[str, Any] = {"op": rule.op}
+            if rule.column in _BUILT_IN_COLUMNS:
+                out["property"] = rule.column
+            elif rule.column == "tags":
+                out["property"] = "tags"
+                if rule.value is not None:
+                    tag_id = tag_named(str(rule.value))
+                    if tag_id is None:
+                        continue
+                    rule = replace(rule, value=str(tag_id))
+            else:
+                property_id = properties.property(rule.column, rule.property_type or "text")
+                if property_id is None:
+                    continue
+                out["property"] = property_id
+            if rule.value is not None:
+                out["value"] = rule.value
+            rules.append(out)
+        last = order_after(last)
+        fields: dict[str, Any] = {
+            "name": collection.name.strip()[:80] or "Sans nom",
+            "order": last,
+            "rules": rules,
+            "pages": Map({str(page): True for page in collection.pages}),
+        }
+        if collection.match == "any":
+            fields["match"] = "any"
+        target[str(uuid.uuid4())] = Map(fields)

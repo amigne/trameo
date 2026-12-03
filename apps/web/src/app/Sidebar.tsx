@@ -15,6 +15,7 @@ import {
   FolderPlus,
   House,
   Import,
+  Layers,
   LayoutTemplate,
   ListTree,
   LogOut,
@@ -32,8 +33,10 @@ import {
   Users,
 } from "lucide-react";
 import { type ComponentType, type ReactNode, useState } from "react";
+import type * as Y from "yjs";
 import { AccountDialog, AdminDialog } from "./AccountDialogs.tsx";
 import { BackupWarning } from "./Backups.tsx";
+import { collectionPath, createCollectionAndOpen, useCollections } from "./collections.tsx";
 import { ImportDialog } from "./ImportDialog.tsx";
 import { navigate, tagPath } from "./navigation.ts";
 import {
@@ -57,6 +60,7 @@ interface SidebarProps {
   trashOpen: boolean;
   propertiesOpen: boolean;
   templatesOpen: boolean;
+  currentCollectionId?: string | null;
 }
 
 const themeIcon: Record<Theme, ComponentType<{ className?: string }>> = {
@@ -80,6 +84,7 @@ export function Sidebar({
   trashOpen,
   propertiesOpen,
   templatesOpen,
+  currentCollectionId,
 }: SidebarProps) {
   const { doc, tree, tags, loaded, canWrite } = useWorkspace();
   const ThemeIcon = themeIcon[theme];
@@ -164,6 +169,11 @@ export function Sidebar({
               ) : (
                 !tree.first() && <p className="px-2 py-1 text-[13px] text-fg-faint">Aucune page.</p>
               )}
+              <CollectionsSection
+                doc={doc}
+                canWrite={canWrite}
+                currentId={currentCollectionId ?? null}
+              />
               <TagsSection tags={tags} tree={tree} currentTagId={currentTagId} />
             </>
           ) : (
@@ -208,6 +218,50 @@ export function Sidebar({
         <AccountMenu />
       </div>
     </nav>
+  );
+}
+
+/** Collections of the workspace (ADR 0020), and "Nouvelle collection". */
+function CollectionsSection({
+  doc,
+  canWrite,
+  currentId,
+}: {
+  doc: Y.Doc;
+  canWrite: boolean;
+  currentId: string | null;
+}) {
+  const collections = useCollections(doc);
+  if (collections.length === 0 && !canWrite) return null;
+  return (
+    <section aria-labelledby="sidebar-collections" className="pt-4">
+      <h2
+        id="sidebar-collections"
+        className="flex h-6 items-center px-2 text-[11px] font-medium tracking-wide text-fg-faint uppercase"
+      >
+        Collections
+      </h2>
+      <ul className="flex flex-col gap-px">
+        {collections.map((c) => (
+          <li key={c.id}>
+            <NavItem
+              icon={Layers}
+              active={c.id === currentId}
+              onClick={() => navigate(collectionPath(c.id))}
+            >
+              {c.name}
+            </NavItem>
+          </li>
+        ))}
+        {canWrite && (
+          <li>
+            <NavItem icon={Plus} muted onClick={() => createCollectionAndOpen(doc)}>
+              Nouvelle collection
+            </NavItem>
+          </li>
+        )}
+      </ul>
+    </section>
   );
 }
 

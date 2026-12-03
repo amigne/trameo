@@ -7,10 +7,12 @@ export type Route =
   | { kind: "properties" }
   | { kind: "templates" }
   | { kind: "tag"; id: string }
+  | { kind: "collection"; id: string }
   | { kind: "invitation"; token: string };
 
 const PAGE_PATH = /^\/p\/([0-9a-f-]{36})\/?$/;
 const TAG_PATH = /^\/tag\/([0-9a-f-]{36})\/?$/;
+const COLLECTION_PATH = /^\/collections\/([0-9a-f-]{36})\/?$/;
 const INVITATION_PATH = /^\/invitation\/([A-Za-z0-9_-]{20,128})\/?$/;
 
 function parse(pathname: string): Route {
@@ -18,6 +20,8 @@ function parse(pathname: string): Route {
   if (page?.[1]) return { kind: "page", id: page[1] };
   const tag = TAG_PATH.exec(pathname);
   if (tag?.[1]) return { kind: "tag", id: tag[1] };
+  const collection = COLLECTION_PATH.exec(pathname);
+  if (collection?.[1]) return { kind: "collection", id: collection[1] };
   const invitation = INVITATION_PATH.exec(pathname);
   if (invitation?.[1]) return { kind: "invitation", token: invitation[1] };
   if (pathname === "/corbeille") return { kind: "trash" };

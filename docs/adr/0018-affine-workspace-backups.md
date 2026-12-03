@@ -70,4 +70,5 @@ Only 1 to 5 carry a whole workspace with full fidelity. 1 is the only one that a
 - The import needs AFFiNE's desktop app. A server-only setup can still use the per-document exports, or later the HTTP API (option 3).
 - nbstore's schema is not documented. The importer reads only three tables and refuses a file without them with a clear message; a schema change in AFFiNE shows up as that message, not as corrupted pages.
 - Real backups contain personal data: tests build their `.affine` files in code, and `*.affine` is ignored by Git.
-- Still open: values of member columns (no names in the backup), sidebar collections ([#25](https://github.com/amigne/trameo/issues/25)).
+- Collections become Trameo collections (ADR 0020), rules translated where Trameo can say them.
+- Still open: values of member columns (no names in the backup), shortcuts to collections or tags placed in sidebar folders.

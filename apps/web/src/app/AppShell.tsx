@@ -1,6 +1,7 @@
 import { Button } from "@trameo/ui";
 import { useCallback, useEffect, useState } from "react";
 import { InvitationScreen, LoginScreen, SetupScreen } from "./AuthScreens.tsx";
+import { CollectionView } from "./collections.tsx";
 import { GenerationDialog } from "./generation.tsx";
 import { CenteredMessage, Header } from "./Header.tsx";
 import { MoveDialog } from "./moves.tsx";
@@ -103,6 +104,7 @@ function Layout() {
           trashOpen={route.kind === "trash"}
           propertiesOpen={route.kind === "properties"}
           templatesOpen={route.kind === "templates"}
+          currentCollectionId={route.kind === "collection" ? route.id : null}
         />
       )}
       <div className="flex min-w-0 flex-1 flex-col print:block">
@@ -111,6 +113,9 @@ function Layout() {
         {route.kind === "properties" && <PropertiesView onExpand={expand} />}
         {route.kind === "templates" && <TemplatesView onExpand={expand} />}
         {route.kind === "tag" && <TagView key={route.id} tagId={route.id} onExpand={expand} />}
+        {route.kind === "collection" && (
+          <CollectionView key={route.id} collectionId={route.id} onExpand={expand} />
+        )}
         {route.kind === "home" && <HomeView onExpand={expand} />}
       </div>
     </div>

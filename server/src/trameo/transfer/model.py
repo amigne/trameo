@@ -9,7 +9,14 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 from uuid import UUID
 
-from trameo.core.planned import Cover, PlannedColumn, PlannedValue, PlannedView
+from trameo.core.planned import (
+    Cover,
+    PlannedCollection,
+    PlannedColumn,
+    PlannedRule,  # noqa: F401  (re-exported)
+    PlannedValue,
+    PlannedView,
+)
 
 Kind = Literal["page", "folder", "database"]
 
@@ -65,6 +72,8 @@ class Plan:
     imported_blocks: int = 0
     # Tag name → Trameo color, for tags the import creates (existing tags keep theirs).
     tag_colors: dict[str, str] = field(default_factory=dict)
+    # Collections (ADR 0020), written in the root document after the pages.
+    collections: list[PlannedCollection] = field(default_factory=list)
 
     def warn(self, message: str) -> None:
         # Un rapport lisible : au-delà, on résume.

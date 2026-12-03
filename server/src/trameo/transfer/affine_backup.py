@@ -24,7 +24,7 @@ import re
 import sqlite3
 import threading
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -33,7 +33,7 @@ from uuid import UUID
 
 from pycrdt import Array, Doc, Map, Text
 
-from trameo.core.planned import PlannedValue, date_value
+from trameo.core.planned import PlannedCollection, PlannedRule, PlannedValue, date_value
 from trameo.transfer import affine
 from trameo.transfer.archive import ArchiveError
 from trameo.transfer.markdown_in import FileTarget, PageTarget, paragraph
@@ -268,6 +268,95 @@ def custom_value(name: str, kind: str, raw: Any) -> PlannedValue | None:
     return None
 
 
+# Collections ------------------------------------------------------------------------------
+
+_DATE_OPS = {"after": "after", "before": "before", "is-empty": "empty", "is-not-empty": "notEmpty"}
+_NUMBER_OPS = {"=": "is", "≠": "isNot", ">": "gt", "<": "lt", "≥": "gte", "≤": "lte"}
+_TEXT_OPS = {"is": "is", "is-not": "isNot"}
+_EMPTY_OPS = {"is-empty": "empty", "is-not-empty": "notEmpty"}
+
+
+def collection_rules(
+    filters: list[dict[str, Any]],
+    tags: dict[str, str],
+    customs: dict[str, tuple[str, str]],
+    warn: Callable[[str], None],
+) -> tuple[list[PlannedRule], str]:
+    """AFFiNE collection filters (`{type, key, method, value}`, all must match) → Trameo
+    rules and how they combine. What has no equivalent is left out with a warning: the
+    collection then shows more pages, never fewer."""
+    rules: list[PlannedRule] = []
+    match = "all"
+    for f in filters:
+        key, method = str(f.get("key") or ""), str(f.get("method") or "")
+        value = f.get("value") if isinstance(f.get("value"), str) else None
+        if key == "tags":
+            names = [tags[t] for t in (value or "").split(",") if t in tags]
+            if method in _EMPTY_OPS:
+                rules.append(PlannedRule("tags", _EMPTY_OPS[method]))
+            elif not names:
+                continue  # AFFiNE matches nothing without tags; leaving it out shows more
+            elif method == "include-all" or (method == "include-any-of" and len(names) == 1):
+                rules.extend(PlannedRule("tags", "contains", n) for n in names)
+            elif method == "not-include-any-of" or (
+                method == "not-include-all" and len(names) == 1
+            ):
+                rules.extend(PlannedRule("tags", "notContains", n) for n in names)
+            elif method == "include-any-of" and len(filters) == 1:
+                rules.extend(PlannedRule("tags", "contains", n) for n in names)
+                match = "any"
+            else:
+                warn(f"règle sur les tags « {method} » non reprise")
+            continue
+        if key == "createdAt":
+            dates = [d for d in (value or "").split(",") if date_value(d)]
+            if method in _DATE_OPS and (method in _EMPTY_OPS or dates):
+                op = _DATE_OPS[method]
+                rules.append(PlannedRule("createdAt", op, dates[0] if dates else None))
+            elif method == "between" and len(dates) >= 2:
+                rules.append(PlannedRule("createdAt", "after", dates[0]))
+                rules.append(PlannedRule("createdAt", "before", dates[1]))
+            else:
+                warn(f"règle sur la date de création « {method} » non reprise")
+            continue
+        if key == "title" and method == "match":
+            if value:
+                rules.append(PlannedRule("title", "contains", value))
+            continue
+        definition = customs.get(key) if f.get("type") == "property" else None
+        rule = _custom_rule(definition, method, value) if definition else None
+        if rule is None:
+            label = definition[0] if definition else key
+            warn(f"règle « {label} {method} » non reprise")
+        else:
+            rules.append(rule)
+    return rules, match
+
+
+def _custom_rule(definition: tuple[str, str], method: str, value: str | None) -> PlannedRule | None:
+    name, kind = definition
+    if kind not in CUSTOM_TYPES:
+        return None
+    if method in _EMPTY_OPS and kind != "checkbox":
+        return PlannedRule(name, _EMPTY_OPS[method], None, kind)
+    if kind == "text" and method in _TEXT_OPS and value is not None:
+        return PlannedRule(name, _TEXT_OPS[method], value, kind)
+    if kind == "number" and method in _NUMBER_OPS and value is not None:
+        try:
+            number = float(value)
+        except ValueError:
+            return None
+        return (
+            PlannedRule(name, _NUMBER_OPS[method], number, kind) if math.isfinite(number) else None
+        )
+    if kind == "checkbox" and method in ("is", "is-not") and value in ("true", "false"):
+        checked = (value == "true") == (method == "is")
+        return PlannedRule(name, "checked" if checked else "unchecked", None, kind)
+    if kind == "date" and method in ("after", "before") and value and date_value(value):
+        return PlannedRule(name, method, value, kind)
+    return None
+
+
 # Planning ---------------------------------------------------------------------------------
 
 
@@ -339,6 +428,7 @@ class _Planner:
         self._doc_properties()
         for doc_id, item in self.pages.items():
             self._content(doc_id, item)
+        self._collections(root, tags)
         self._arrange()
         self.plan.items.extend(self.databases)
         return self.plan, name.strip() if name and name.strip() else None
@@ -379,6 +469,37 @@ class _Planner:
                     skipped.add(f"{name} ({kind})")
         for label in sorted(skipped):
             self.plan.warn(f"propriété AFFiNE {label} non reprise : pas d'équivalent")
+
+    def _collections(self, root: Any, tags: dict[str, str]) -> None:
+        """Collections of the sidebar (ADR 0020), in `setting.collections` of the root
+        document: their rules, translated when Trameo can say them, and allow list."""
+        setting = _map(root, "setting")
+        raw = to_json(setting).get("collections") if setting is not None else None
+        definitions = self._custom_definitions()
+        for entry in raw if isinstance(raw, list) else []:
+            if not isinstance(entry, dict):
+                continue
+            name = (_str(entry.get("name")) or "").strip() or "Collection"
+            warnings: list[str] = []
+            filters = (
+                (entry.get("rules") or {}).get("filters")
+                if isinstance(entry.get("rules"), dict)
+                else []
+            )
+            rules, match = collection_rules(
+                [f for f in filters or [] if isinstance(f, dict)],
+                tags,
+                definitions,
+                warnings.append,
+            )
+            pages = [
+                self.pages[d].id
+                for d in entry.get("allowList") or []
+                if isinstance(d, str) and d in self.pages
+            ]
+            self.plan.collections.append(PlannedCollection(name, rules, match, pages))
+            for warning in dict.fromkeys(warnings):
+                self.plan.warn(f"collection « {name} » : {warning}")
 
     def _custom_definitions(self) -> dict[str, tuple[str, str]]:
         doc = self.backup.doc("db$docCustomPropertyInfo")
@@ -499,7 +620,8 @@ class _Planner:
         nodes = [n for n in every if n.kind in ("folder", "doc")]
         if len(nodes) < len(every):
             self.plan.warn(
-                "raccourcis de la barre latérale d'AFFiNE non repris (collections, tags)"
+                "raccourcis vers des collections ou des tags rangés dans les dossiers"
+                " d'AFFiNE non repris"
             )
         folders = {n.id: n for n in nodes if n.kind == "folder"}
         children: dict[str | None, list[_FolderNode]] = {}

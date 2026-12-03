@@ -90,10 +90,20 @@ export function useViews(db: Y.Doc | null): ViewRecord[] {
   return useSyncExternalStore(store.subscribe, store.get);
 }
 
-/** Columns a view can filter or sort on: the title, then the properties. */
-function columnChoices(columns: PropertySnapshot): { id: string; name: string; type: string }[] {
+export interface ColumnChoice {
+  readonly id: string;
+  readonly name: string;
+  readonly type: string;
+}
+
+/** Columns a view can filter or sort on: the title, then `extra`, then the properties. */
+export function columnChoices(
+  columns: PropertySnapshot,
+  extra: readonly ColumnChoice[] = [],
+): ColumnChoice[] {
   return [
     { id: TITLE_COLUMN, name: "Nom", type: "text" },
+    ...extra,
     ...columns.properties.map((p) => ({ id: p.id, name: p.name, type: p.type })),
   ];
 }
@@ -109,6 +119,7 @@ const OPS_BY_TYPE: Record<string, readonly FilterOp[]> = {
   checkbox: ["checked", "unchecked"],
   person: ["contains", "notContains", "empty", "notEmpty"],
   files: ["empty", "notEmpty"],
+  tags: ["contains", "notContains", "empty", "notEmpty"],
 };
 
 const OP_LABEL: Record<FilterOp, string> = {
@@ -133,21 +144,31 @@ const NO_VALUE: readonly FilterOp[] = ["empty", "notEmpty", "checked", "unchecke
 const selectClass =
   "h-7 min-w-0 rounded-md border border-border bg-bg px-1.5 text-[13px] outline-none focus:border-accent";
 
-function FilterRow({
+/**
+ * One filter: column, condition, value. `extra` adds built-in columns (collections, ADR
+ * 0020): type "tags" takes a tag among `tags`, type "date" a day.
+ */
+export function FilterRow({
   filter,
   columns,
   onChange,
   onRemove,
+  extra = [],
+  tags = [],
 }: {
   filter: ViewFilter;
   columns: PropertySnapshot;
   onChange: (filter: ViewFilter) => void;
   onRemove: () => void;
+  extra?: readonly ColumnChoice[];
+  tags?: readonly { id: string; name: string }[];
 }) {
-  const choices = columnChoices(columns);
+  const choices = columnChoices(columns, extra);
   const members = useMembers();
   const property: PropertyRecord | undefined = columns.get(filter.property);
-  const type = filter.property === TITLE_COLUMN ? "text" : (property?.type ?? "text");
+  const builtIn = extra.find((c) => c.id === filter.property);
+  const type =
+    filter.property === TITLE_COLUMN ? "text" : (builtIn?.type ?? property?.type ?? "text");
   const ops = OPS_BY_TYPE[type] ?? OPS_BY_TYPE.text ?? [];
   const value = filter.value ?? "";
   return (
@@ -195,6 +216,20 @@ function FilterRow({
             {property?.options.map((o) => (
               <option key={o.id} value={o.id}>
                 {o.name}
+              </option>
+            ))}
+          </select>
+        ) : type === "tags" ? (
+          <select
+            aria-label="Valeur"
+            className={selectClass}
+            value={String(value)}
+            onChange={(event) => onChange({ ...filter, value: event.target.value })}
+          >
+            <option value="">—</option>
+            {tags.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
               </option>
             ))}
           </select>

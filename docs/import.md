@@ -108,7 +108,8 @@ Tout l'espace arrive dans le dossier d'import, nommé d'après l'espace (« Impo
 - les **propriétés personnalisées** des documents (texte, nombre, case à cocher, date) deviennent des propriétés de page ; la date d'une page de **journal** devient la propriété « Journal » ;
 - la **pleine largeur** est gardée, et les **modèles** d'AFFiNE deviennent des modèles de page ;
 - les documents de la **corbeille** d'AFFiNE ne sont pas importés (le rapport les compte) ;
-- les collections et les raccourcis de tags de la barre latérale ne sont pas repris.
+- les **collections** deviennent des collections de Trameo, avec leur liste de pages ajoutées à la main. Leurs règles sur les tags, la date de création, le titre et les propriétés personnalisées (texte, nombre, case à cocher, date) sont reprises ; les autres (favoris, journal, date de modification, « 7 derniers jours »…) sont signalées dans le rapport, et la collection montre alors plus de pages, jamais moins ;
+- les raccourcis vers des collections ou des tags rangés dans les dossiers de la barre latérale ne sont pas repris.
 
 Le contenu des documents est converti comme pour l'instantané (tableau ci-dessous). Sur un tableau blanc, les textes libres, les images et les blocs posés sur le canevas suivent aussi, avant le bloc importé qui garde le dessin.
 

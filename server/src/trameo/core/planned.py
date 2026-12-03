@@ -114,3 +114,25 @@ def date_value(value: object) -> str | None:
     if isinstance(value, str) and _DATE_VALUE.fullmatch(value):
         return value
     return None
+
+
+@dataclass(frozen=True, slots=True)
+class PlannedRule:
+    """A rule of an imported collection (ADR 0020): a view filter on `column`, which is
+    "title", "tags" (value: a tag name), "createdAt" (a day) or a page property named
+    `column`, of type `property_type`."""
+
+    column: str
+    op: str
+    value: str | float | None = None
+    property_type: str | None = None
+
+
+@dataclass(slots=True)
+class PlannedCollection:
+    """A collection (ADR 0020): its rules and its manual list (ids of planned pages)."""
+
+    name: str
+    rules: list[PlannedRule] = field(default_factory=list)
+    match: str = "all"
+    pages: list[UUID] = field(default_factory=list)

@@ -100,7 +100,7 @@ function readSorts(raw: unknown): ViewSort[] {
     .map((s) => ({ property: s.property, direction: s.direction }));
 }
 
-function readFilters(raw: unknown): ViewFilter[] {
+export function readFilters(raw: unknown): ViewFilter[] {
   if (!Array.isArray(raw)) return [];
   const out: ViewFilter[] = [];
   for (const f of raw.slice(0, 20)) {
@@ -399,7 +399,7 @@ export function matchesFilter(
   }
 }
 
-function compare(
+export function compareValues(
   a: PropertyValue | undefined,
   b: PropertyValue | undefined,
   property: PropertyRecord | undefined,
@@ -464,11 +464,11 @@ export function applyView(
       const a = cell(x.row, x.values, sort.property);
       const b = cell(y.row, y.values, sort.property);
       if (a === undefined || b === undefined) {
-        const c = compare(a, b, property, personName);
+        const c = compareValues(a, b, property, personName);
         if (c !== 0) return c; // empty last in both directions
         continue;
       }
-      const c = compare(a, b, property, personName);
+      const c = compareValues(a, b, property, personName);
       if (c !== 0) return sort.direction === "asc" ? c : -c;
     }
     return x.index - y.index;
