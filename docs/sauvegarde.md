@@ -152,6 +152,15 @@ La restauration **remplace toute la base** de l'instance par celle de la sauvega
 
 Avant de restaurer, la commande vérifie l'empreinte du dump et la présence de tous les fichiers joints attendus. Si l'un manque, elle s'arrête sans rien toucher.
 
+### Ce que voient les appareils après une restauration
+
+Chaque restauration donne à l'instance une nouvelle **génération** ([ADR 0019](adr/0019-restore-generation.md)). Les appareils gardent une copie locale de leurs pages ; à leur prochaine connexion, ils voient que cette copie appartient à une génération précédente et **ne la renvoient pas** au serveur :
+
+- s'ils n'ont rien que la sauvegarde ignore, ils effacent leur copie locale et rechargent l'état restauré, sans rien demander ;
+- sinon, une fenêtre « L'instance a été restaurée » liste les pages modifiées depuis la sauvegarde (et les fichiers qui n'avaient pas été envoyés). « Télécharger (Markdown) » enregistre la version locale de ces pages dans un fichier ; « Continuer » efface la copie locale et recharge l'état restauré.
+
+Rien n'est fusionné automatiquement : l'état restauré l'emporte. Un onglet resté ouvert, une ancienne version de l'application ou un appareil hors ligne pendant la restauration ne peut pas réintroduire l'ancien état : le serveur refuse sa connexion tant qu'il n'a pas été rechargé. Les comptes restent connectés, sauf ceux dont la session a été ouverte après la sauvegarde.
+
 ### Sur une nouvelle machine
 
 1. Installer Trameo comme d'habitude (`.env` avec le **même** `POSTGRES_PASSWORD` ou un nouveau, peu importe), sans le démarrer.

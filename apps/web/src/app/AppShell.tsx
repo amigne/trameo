@@ -1,6 +1,7 @@
 import { Button } from "@trameo/ui";
 import { useCallback, useEffect, useState } from "react";
 import { InvitationScreen, LoginScreen, SetupScreen } from "./AuthScreens.tsx";
+import { GenerationDialog } from "./generation.tsx";
 import { CenteredMessage, Header } from "./Header.tsx";
 import { MoveDialog } from "./moves.tsx";
 import { navigateToPage, useRoute } from "./navigation.ts";
@@ -22,6 +23,7 @@ export function AppShell() {
   return (
     <SessionProvider>
       <Gate />
+      <GenerationDialog />
     </SessionProvider>
   );
 }

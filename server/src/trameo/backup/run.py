@@ -484,6 +484,16 @@ async def restore_backup(config: BackupConfig, name: str) -> dict[str, int]:
         ["--exit-on-error", "--single-transaction", "--no-owner", f"--dbname={dbname}", str(dump)],
         env,
     )
+    async with await AsyncConnection.connect(config.dsn, autocommit=True) as conn:
+        # A new timeline (ADR 0019): devices holding later copies start over from the server.
+        # A backup older than the column gets one from the migration at the next start.
+        if await _scalar(
+            conn,
+            "SELECT count(*) FROM information_schema.columns"
+            " WHERE table_schema = 'public' AND table_name = 'instance'"
+            " AND column_name = 'generation'",
+        ):
+            await conn.execute("UPDATE instance SET generation = uuidv7()")
     restored = await asyncio.to_thread(_restore_blobs, config, layout, manifest)
     return {"files_restored": restored, "files": len(manifest.get("blobs") or [])}
 

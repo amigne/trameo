@@ -2005,6 +2005,11 @@
             "format": "uuid",
             "title": "Instance Id"
           },
+          "generation": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Generation"
+          },
           "max_upload_bytes": {
             "type": "integer",
             "title": "Max Upload Bytes"
@@ -2019,6 +2024,7 @@
           "name",
           "version",
           "instance_id",
+          "generation",
           "max_upload_bytes",
           "max_import_bytes"
         ],

@@ -24,13 +24,15 @@ import {
   startFrame,
 } from "./frames.ts";
 
-export type ConnectionStatus = "connecting" | "online" | "offline" | "unauthorized";
+export type ConnectionStatus = "connecting" | "online" | "offline" | "unauthorized" | "outdated";
 
 /** Refus du serveur : document inaccessible, ou accessible en lecture seulement. */
 export type Denial = "read" | "write";
 
 /** Codes de fermeture de `/sync` (voir `server/src/trameo/api/sync.py`). */
 export const CLOSE_UNAUTHORIZED = 4401;
+/** Another restore generation (ADR 0019): the close reason holds the current one. */
+export const CLOSE_GENERATION = 4410;
 
 export interface LocalPersistence {
   /** Résolue quand le contenu local est chargé dans le document. */
@@ -48,6 +50,12 @@ export interface SyncClientOptions {
   /** Délais de reconnexion, en millisecondes. */
   minReconnectDelay?: number;
   maxReconnectDelay?: number;
+  /**
+   * Restore generation of the local copies (ADR 0019), sent when connecting. The server
+   * refuses another one: `onGeneration` then gets the current one and the client stops.
+   */
+  generation?: string | null;
+  onGeneration?: (current: string) => void;
 }
 
 export interface OpenDocument {
@@ -81,8 +89,11 @@ interface Entry {
 }
 
 export class SyncClient {
-  readonly #options: Required<Omit<SyncClientOptions, "persistence">> &
-    Pick<SyncClientOptions, "persistence">;
+  readonly #options: Required<
+    Omit<SyncClientOptions, "persistence" | "generation" | "onGeneration">
+  > &
+    Pick<SyncClientOptions, "persistence" | "onGeneration">;
+  #generation: string | null;
   readonly #entries = new Map<string, Entry>();
   readonly #statusListeners = new Set<(status: ConnectionStatus) => void>();
   #ws: WebSocket | null = null;
@@ -98,6 +109,12 @@ export class SyncClient {
       maxReconnectDelay: 10_000,
       ...options,
     };
+    this.#generation = options.generation ?? null;
+  }
+
+  /** Generation sent at the next connection (ADR 0019). */
+  setGeneration(generation: string): void {
+    this.#generation = generation;
   }
 
   get status(): ConnectionStatus {
@@ -115,7 +132,7 @@ export class SyncClient {
     if (this.#reconnectTimer) clearTimeout(this.#reconnectTimer);
     this.#reconnectTimer = null;
     this.#setStatus("connecting");
-    const ws = new this.#options.WebSocket(this.#options.url);
+    const ws = new this.#options.WebSocket(withGeneration(this.#options.url, this.#generation));
     ws.binaryType = "arraybuffer";
     this.#ws = ws;
     ws.onopen = () => {
@@ -126,7 +143,7 @@ export class SyncClient {
     ws.onmessage = (event: MessageEvent) => {
       if (event.data instanceof ArrayBuffer) this.#onMessage(new Uint8Array(event.data));
     };
-    ws.onclose = (event: CloseEvent) => this.#onClose(ws, event.code);
+    ws.onclose = (event: CloseEvent) => this.#onClose(ws, event.code, event.reason);
     ws.onerror = () => ws.close();
   }
 
@@ -291,10 +308,16 @@ export class SyncClient {
     if (ws?.readyState === 1) ws.send(encoding.toUint8Array(encoder));
   }
 
-  #onClose(ws: WebSocket, code: number): void {
+  #onClose(ws: WebSocket, code: number, reason = ""): void {
     if (this.#ws !== ws) return;
     this.#ws = null;
     this.#markAllUnsynced();
+    if (code === CLOSE_GENERATION) {
+      // Local copies of another timeline: never push them; the application starts over.
+      this.#setStatus("outdated");
+      this.#options.onGeneration?.(reason);
+      return;
+    }
     if (code === CLOSE_UNAUTHORIZED) {
       // Session absente ou expirée : inutile de réessayer sans nouvelle connexion.
       this.#setStatus("unauthorized");
@@ -336,4 +359,10 @@ export class SyncClient {
     this.#status = status;
     for (const listener of this.#statusListeners) listener(status);
   }
+}
+
+/** `/sync` address with the restore generation (ADR 0019). */
+export function withGeneration(url: string, generation: string | null | undefined): string {
+  if (!generation) return url;
+  return `${url}${url.includes("?") ? "&" : "?"}generation=${encodeURIComponent(generation)}`;
 }

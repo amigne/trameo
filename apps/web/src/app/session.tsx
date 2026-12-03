@@ -8,6 +8,7 @@ import { clearLocalDocuments } from "@trameo/sync/indexeddb";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo } from "react";
 import { api } from "./api.ts";
 import { startFiles, stopFiles } from "./files.ts";
+import { forgetGenerationCheck, startWithGeneration } from "./generation.tsx";
 import { startSync, stopSync } from "./sync.ts";
 
 export type User = Schemas["UserOut"];
@@ -35,6 +36,7 @@ function remember(user: User | null): void {
 /** Efface tout ce que Trameo garde sur l'appareil : documents, compte, préférences d'espace. */
 export async function forgetDevice(): Promise<void> {
   stopSync();
+  forgetGenerationCheck();
   stopFiles();
   try {
     for (const key of Object.keys(localStorage)) {
@@ -107,9 +109,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const userId = state.kind === "user" ? state.user.id : null;
   if (userId) {
+    // Created at once (local copies and files are shown); they connect and send only once
+    // the restore generation is checked (ADR 0019).
     startSync(userId);
-    startFiles(userId).resume();
+    startFiles(userId);
   }
+  useEffect(() => {
+    if (userId) void startWithGeneration(userId);
+  }, [userId]);
 
   const refresh = useCallback(async () => {
     await queryClient.invalidateQueries();

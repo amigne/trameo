@@ -16,6 +16,7 @@ MIGRATION_LOCK_ID = 7_301_000_001
 # restored backup) at one of those heads is taken over: at 0002 it has exactly the schema
 # of `0001_initial`; at 0008 or the first squashed 0001 it lacks what 0002 added, which is
 # applied here as 0002 did. Older intermediate revisions cannot be upgraded any more.
+# Later revisions never reuse these ids (the next one is `0002_generation`).
 INITIAL = "0001_initial"
 SQUASHED_HEADS = {"0002": INITIAL}
 BEFORE_OWNERSHIP = {"0008", "0001"}

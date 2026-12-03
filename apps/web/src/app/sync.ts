@@ -2,38 +2,60 @@ import { type ConnectionStatus, type Denial, type OpenDocument, SyncClient } fro
 import { indexeddbPersistence } from "@trameo/sync/indexeddb";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
-function syncUrl(): string {
+export function syncUrl(): string {
   const scheme = location.protocol === "https:" ? "wss:" : "ws:";
   return `${scheme}//${location.host}/sync`;
 }
 
-/** Une seule connexion pour toute l'application, ouverte une fois le compte connu. */
+/**
+ * Une seule connexion pour toute l'application. Le client est créé dès que le compte est
+ * connu (les copies locales s'affichent), mais ne se connecte qu'avec la génération de
+ * restauration vérifiée (ADR 0019, `generation.tsx`).
+ */
 let client: SyncClient | null = null;
 let account: string | null = null;
+let verified = false;
+let onGeneration: ((current: string) => void) | null = null;
 
 export function startSync(accountId: string): SyncClient {
   if (client && account === accountId) {
-    if (client.status === "unauthorized") client.connect();
+    if (client.status === "unauthorized" && verified) client.connect();
     return client;
   }
   client?.destroy();
   account = accountId;
-  client = new SyncClient({ url: syncUrl(), persistence: indexeddbPersistence(accountId) });
-  client.connect();
+  verified = false;
+  client = new SyncClient({
+    url: syncUrl(),
+    persistence: indexeddbPersistence(accountId),
+    onGeneration: (current) => onGeneration?.(current),
+  });
   return client;
+}
+
+/** Connects once the generation of the local copies is checked (ADR 0019). */
+export function connectSync(generation: string | null, whenOutdated: (current: string) => void) {
+  if (!client) return;
+  verified = true;
+  onGeneration = whenOutdated;
+  if (generation) client.setGeneration(generation);
+  client.connect();
 }
 
 export function stopSync(): void {
   client?.destroy();
   client = null;
   account = null;
+  verified = false;
 }
 
 const noop = () => {};
 
 // Le navigateur sait avant nous quand le réseau revient : on se reconnecte tout de suite.
 window.addEventListener("online", () => {
-  if (client && client.status !== "unauthorized") client.connect();
+  if (client && verified && client.status !== "unauthorized" && client.status !== "outdated") {
+    client.connect();
+  }
 });
 
 /** Statut de la connexion ; « offline » quand la synchro est arrêtée (déconnexion). */

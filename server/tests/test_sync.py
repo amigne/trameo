@@ -162,6 +162,20 @@ async def test_connexion_sans_session_refusee(server_url: str) -> None:
         assert await closed_code(ws) == 4401
 
 
+async def test_autre_generation_refusee_avant_toute_trame(server_url: str, alice: Account) -> None:
+    # ADR 0019: a device of an earlier timeline (or an old client) pushes nothing.
+    base, current = server_url.split("?generation=")
+    for url in (base, f"{base}?generation=00000000-0000-0000-0000-000000000000"):
+        async with connect(url, additional_headers=alice.headers) as ws:
+            with pytest.raises(ConnectionClosed) as info:
+                await ws.recv()
+            assert info.value.rcvd is not None
+            assert (info.value.rcvd.code, info.value.rcvd.reason) == (4410, current)
+    async with connect(server_url, additional_headers=alice.headers) as ws:
+        await ws.send(bytes([0xFF]))
+        assert await closed_code(ws) == 1002
+
+
 async def test_origine_etrangere_refusee(server_url: str, alice: Account) -> None:
     headers = {**alice.headers, "Origin": "https://pirate.exemple"}
     with pytest.raises(Exception, match="403"):
@@ -232,7 +246,7 @@ async def test_retrait_d_un_membre_ferme_sa_synchro(
     import httpx
 
     # On passe par le même processus que la synchro : c'est lui qui ferme les connexions.
-    base = server_url.replace("ws://", "http://").removesuffix("/sync")
+    base = server_url.replace("ws://", "http://").split("/sync")[0]
     async with httpx.AsyncClient(base_url=base, headers=admin.headers) as http:
         shared = await http.post("/api/v1/workspaces", json={"name": "Équipe"})
         workspace_id = shared.json()["id"]
@@ -277,7 +291,7 @@ async def test_purged_page_id_cannot_be_claimed_by_another_workspace(
             await eventually(lambda: stolen.denied == ["read"])
             assert str(stolen.text) == ""
 
-    base = server_url.replace("ws://", "http://").removesuffix("/sync")
+    base = server_url.replace("ws://", "http://").split("/sync")[0]
     import httpx
 
     async with httpx.AsyncClient(base_url=base, headers=bob.headers) as http:

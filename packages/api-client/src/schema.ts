@@ -752,6 +752,11 @@ export interface components {
              * Format: uuid
              */
             instance_id: string;
+            /**
+             * Generation
+             * Format: uuid
+             */
+            generation: string;
             /** Max Upload Bytes */
             max_upload_bytes: number;
             /** Max Import Bytes */

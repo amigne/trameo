@@ -17,6 +17,7 @@ import {
   AuthWebSocket,
   authHeaders,
   httpBase,
+  loadGeneration,
   personalWorkspace,
   syncUrl as url,
 } from "@trameo/sync/testing";
@@ -60,6 +61,7 @@ afterAll(() => client?.destroy());
 describe.skipIf(!client)("export Markdown par le serveur", () => {
   it("convertit le contenu écrit par y-prosemirror comme le client", async () => {
     if (!client) return;
+    await loadGeneration();
     const workspace = await personalWorkspace();
     client.connect();
     const root = client.open(workspace.root_doc_id);

@@ -108,6 +108,8 @@ export class FileQueue {
   readonly #status = new Map<string, FileStatus>();
   readonly #listeners = new Map<string, Set<() => void>>();
   #running = false;
+  /** Nothing is sent before `resume()`: the restore generation is checked first (ADR 0019). */
+  #held = true;
   readonly #signal: { stopped: boolean; wake?: () => void } = { stopped: false };
   #online = typeof navigator === "undefined" ? true : navigator.onLine;
   readonly #onOnline = () => this.#setOnline(true);
@@ -221,6 +223,7 @@ export class FileQueue {
 
   /** Envoie les fichiers en attente, un par un, tant que le réseau le permet. */
   #kick(): void {
+    if (this.#held) return;
     if (this.#running || this.#signal.stopped) return;
     this.#running = true;
     void this.#drain().finally(() => {
@@ -260,6 +263,7 @@ export class FileQueue {
 
   /** Relance les envois s'ils sont arrêtés (après une reconnexion, par exemple). */
   resume(): void {
+    this.#held = false;
     this.#kick();
   }
 
@@ -283,6 +287,26 @@ export function startFiles(accountId: string): FileQueue {
   account = accountId;
   queue = new FileQueue(accountId);
   return queue;
+}
+
+/** Names of the files an account still has to send (ADR 0019: listed before a reset). */
+export async function pendingFileNames(accountId: string): Promise<string[]> {
+  const name = `trameo:${accountId}:fichiers`;
+  try {
+    const known = await indexedDB.databases?.();
+    if (known && !known.some((db) => db.name === name)) return [];
+    const db = await openDb(name);
+    try {
+      const items = await request(
+        db.transaction(STORE, "readonly").objectStore(STORE).getAll() as IDBRequest<Pending[]>,
+      );
+      return items.map((item) => item.name);
+    } finally {
+      db.close();
+    }
+  } catch {
+    return [];
+  }
 }
 
 export function stopFiles(): void {

@@ -53,6 +53,17 @@ async def client(app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
         yield c
 
 
+def _generation(database_url: str) -> str:
+    """Restore generation of the test instance (ADR 0019), required by `/sync`."""
+    import psycopg
+
+    dsn = database_url.replace("postgresql+asyncpg://", "postgresql://", 1)
+    with psycopg.connect(dsn) as conn:
+        row = conn.execute("SELECT generation FROM instance").fetchone()
+    assert row is not None
+    return str(row[0])
+
+
 @pytest.fixture(scope="session")
 def server_url(migrated: str) -> Iterator[str]:
     """Un vrai serveur Uvicorn dans un fil d'exécution, pour les tests WebSocket."""
@@ -82,7 +93,7 @@ def server_url(migrated: str) -> Iterator[str]:
         if time.monotonic() > deadline:
             raise RuntimeError("le serveur de test n'a pas démarré")
         time.sleep(0.05)
-    yield f"ws://127.0.0.1:{port}/sync"
+    yield f"ws://127.0.0.1:{port}/sync?generation={_generation(migrated)}"
     server.should_exit = True
     thread.join(timeout=10)
 

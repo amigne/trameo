@@ -162,6 +162,9 @@ async def test_sauvegarde_prouvee_puis_restauree(
     target_dsn = make_conninfo(dsn, dbname=target)
     files = tmp_path / "fichiers-restaures"
     restorer = _service(root, target_dsn, files, hook)
+    async with await AsyncConnection.connect(dsn) as conn:
+        cur = await conn.execute("SELECT id, generation FROM instance")
+        before = await cur.fetchone()
     result = await restorer.restore(third.name)
     assert result["files_restored"] == result["files"] >= 1
     async with await AsyncConnection.connect(target_dsn) as conn:
@@ -169,6 +172,13 @@ async def test_sauvegarde_prouvee_puis_restauree(
         row = await cur.fetchone()
         assert row is not None
         assert row[0] == third.counts["pages"]
+        cur = await conn.execute("SELECT id, generation FROM instance")
+        after = await cur.fetchone()
+    # Same instance, new timeline (ADR 0019).
+    assert before is not None
+    assert after is not None
+    assert after[0] == before[0]
+    assert after[1] != before[1]
     assert (files / "sha256" / sha[:2] / sha[2:4] / sha).read_bytes() == PNG
     # Une seconde restauration remplace tout, sans doublon.
     await restorer.restore(third.name)

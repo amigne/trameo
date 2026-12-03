@@ -398,7 +398,7 @@ async def test_un_client_connecte_voit_arriver_l_import(
 ) -> None:
     from tests.yclient import YClient
 
-    http = server_url.replace("ws://", "http://").removesuffix("/sync")
+    http = server_url.replace("ws://", "http://").split("/sync")[0]
     async with (
         YClient(server_url, alice.root_doc_id, headers=alice.headers) as device,
         httpx.AsyncClient(base_url=http) as live,

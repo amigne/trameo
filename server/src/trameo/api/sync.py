@@ -6,6 +6,7 @@ import logging
 from typing import Final
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from sqlalchemy import text
 
 from trameo.api.security import COOKIE
 from trameo.identity import IdentityService
@@ -21,6 +22,9 @@ CLOSE_UNAUTHORIZED: Final = 4401
 CLOSE_TOO_SLOW: Final = 4008
 # Droits ou session changés : le client se reconnecte et se réautorise.
 CLOSE_RIGHTS_CHANGED: Final = 4409
+# Another restore generation (ADR 0019): the reason holds the current one; the client
+# discards its local copies instead of pushing them.
+CLOSE_GENERATION: Final = 4410
 
 # Trames en attente d'envoi au-delà desquelles on juge le client trop lent.
 MAX_PENDING_FRAMES: Final = 1024
@@ -60,6 +64,12 @@ class WebSocketPeer:
             await self._ws.send_bytes(data)
 
 
+async def _generation(websocket: WebSocket) -> str:
+    async with websocket.app.state.engine.connect() as conn:
+        value = (await conn.execute(text("SELECT generation FROM instance"))).scalar_one()
+    return str(value)
+
+
 @router.websocket("/sync")
 async def sync_endpoint(websocket: WebSocket) -> None:
     hub: SyncHub = websocket.app.state.sync_hub
@@ -69,6 +79,11 @@ async def sync_endpoint(websocket: WebSocket) -> None:
     if principal is None:
         # Accepter puis fermer : le navigateur voit le code, et sait qu'il faut se connecter.
         await websocket.close(CLOSE_UNAUTHORIZED)
+        return
+    current = await _generation(websocket)
+    if websocket.query_params.get("generation") != current:
+        # Before any frame: nothing from an earlier timeline is applied.
+        await websocket.close(CLOSE_GENERATION, reason=current)
         return
     peer = WebSocketPeer(websocket, principal=principal)
     hub.connect(peer)

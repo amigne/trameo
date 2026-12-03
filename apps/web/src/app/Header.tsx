@@ -99,7 +99,7 @@ function SyncStatus({ synced }: { synced: boolean }) {
       ? synced
         ? "synced"
         : "syncing"
-      : connection === "unauthorized"
+      : connection === "unauthorized" || connection === "outdated"
         ? "offline"
         : connection;
   return (

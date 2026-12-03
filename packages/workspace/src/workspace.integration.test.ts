@@ -7,7 +7,7 @@
  * Sans TRAMEO_SYNC_URL, ces tests sont ignorés. Les pages créées sont supprimées à la fin.
  */
 import { SyncClient } from "@trameo/sync";
-import { AuthWebSocket, getJson, syncUrl as url } from "@trameo/sync/testing";
+import { AuthWebSocket, getJson, loadGeneration, syncUrl as url } from "@trameo/sync/testing";
 import { afterEach, describe, expect, it } from "vitest";
 import { createPage, movePage, purgePage, readTree, replaceText, titleText } from "./index.ts";
 
@@ -42,6 +42,7 @@ describe.skipIf(!url)("arborescence avec le serveur", () => {
     if (!workspace) throw new Error("aucun espace");
     expect(workspace.root_doc_id).toBe(`space-${workspace.id}`);
 
+    await loadGeneration();
     const client = new SyncClient({ url: url ?? "", WebSocket: AuthWebSocket });
     clients.push(client);
     client.connect();

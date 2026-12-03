@@ -47,7 +47,7 @@ async def test_migrations_idempotentes_et_extensions(migrated: str) -> None:
         ).scalar_one()
         server = (await conn.execute(text("SHOW server_version"))).scalar_one()
     await engine.dispose()
-    assert version == "0001_initial"
+    assert version == "0002_generation"
     assert {"unaccent", "pg_trgm"} <= extensions
     assert jobs_table
     assert server.startswith("19")
@@ -62,10 +62,16 @@ async def test_base_aux_anciennes_revisions_reprise(migrated: str, old: str) -> 
     engine = create_async_engine(migrated)
     async with engine.begin() as conn:
         await conn.execute(text("UPDATE alembic_version SET version_num = :old"), {"old": old})
+        # None of the squashed heads had the restore generation (revision 0002_generation).
+        generation = (await conn.execute(text("SELECT generation FROM instance"))).scalar_one()
+        await conn.execute(text("ALTER TABLE instance DROP COLUMN generation"))
         if old != "0002":
             await conn.execute(text("DROP TABLE page_owners"))
             await conn.execute(text("ALTER TABLE attachment_refs DROP COLUMN granted"))
     upgrade_head(migrated)
+    async with engine.begin() as conn:
+        # The other tests (and the shared test server) keep the generation they know.
+        await conn.execute(text("UPDATE instance SET generation = :g"), {"g": generation})
     async with engine.connect() as conn:
         version = (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one()
         owners = (
@@ -80,4 +86,4 @@ async def test_base_aux_anciennes_revisions_reprise(migrated: str, old: str) -> 
             )
         ).scalar_one()
     await engine.dispose()
-    assert (version, owners, granted) == ("0001_initial", True, 1)
+    assert (version, owners, granted) == ("0002_generation", True, 1)

@@ -7,7 +7,7 @@
  * (voir `.github/workflows/ci.yml`).
  */
 import * as Y from "yjs";
-import type { OpenDocument, SyncClient } from "./client.ts";
+import { type OpenDocument, type SyncClient, withGeneration } from "./client.ts";
 
 export const syncUrl = process.env.TRAMEO_SYNC_URL;
 export const httpBase = syncUrl?.replace(/^ws/, "http").replace(/\/sync$/, "") ?? "";
@@ -17,11 +17,24 @@ export function authHeaders(): Record<string, string> {
   return session ? { cookie: `trameo_session=${session}` } : {};
 }
 
-/** WebSocket de Node avec le cookie de session (le navigateur l'ajoute de lui-même). */
+let generation: string | null = null;
+
+/** Reads the restore generation of the test instance (ADR 0019), required by `/sync`. */
+export async function loadGeneration(): Promise<void> {
+  generation = (await getJson<{ generation: string }>("/api/v1/instance")).generation;
+}
+
+/**
+ * WebSocket de Node avec le cookie de session (le navigateur l'ajoute de lui-même) et la
+ * génération de l'instance (après `loadGeneration`).
+ */
 export const AuthWebSocket = class extends WebSocket {
   constructor(url: string | URL) {
+    const address = String(url);
     // Node (undici) accepte des en-têtes ; les types du DOM ne le savent pas.
-    super(url, { headers: authHeaders() } as unknown as string[]);
+    super(address.includes("generation=") ? address : withGeneration(address, generation), {
+      headers: authHeaders(),
+    } as unknown as string[]);
   }
 } as typeof WebSocket;
 

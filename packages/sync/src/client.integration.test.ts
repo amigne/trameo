@@ -11,6 +11,7 @@ import {
   AuthWebSocket,
   declarePage,
   forgetPage,
+  loadGeneration,
   type OpenTestDocument,
   personalWorkspace,
   syncUrl as url,
@@ -50,6 +51,7 @@ async function until(predicate: () => boolean, ms = 5000): Promise<void> {
 
 beforeAll(async () => {
   if (!url) return;
+  await loadGeneration();
   const workspace = await personalWorkspace();
   tree = new SyncClient({ url, WebSocket: AuthWebSocket });
   tree.connect();
