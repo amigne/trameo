@@ -56,10 +56,11 @@ Tous ces blocs font partie du module de base, avec leur conversion en Markdown d
   - `checked` reste la référence pour « fait ».
   - Markdown : `- [/]`, `- [-]`, `📅 2026-12-01` (format du module Tasks d'Obsidian), `@Nom`.
 - **Code** (`codeBlock`, version 2) :
-  - coloration par lowlight (highlight.js), langages chargés à la demande ;
-  - `lineNumbers` : numéros de ligne, affichés hors du texte, donc jamais copiés ;
-  - `title` : titre du bloc, comme dans Confluence ;
-  - bouton « Copier ».
+  - coloration par lowlight (highlight.js), langages chargés à la demande ; Bash a une grammaire enrichie (commandes, options, opérateurs et redirections, chemins, affectations, adresses, [#21](https://github.com/amigne/trameo/issues/21)) ;
+  - police JetBrains Mono, fournie par l'application, pour tout le code (bloc et en ligne) ;
+  - `lineNumbers` : numéros de ligne, affichés hors du texte (donc jamais copiés), sur une colonne plus foncée ; activés pour les blocs créés dans l'éditeur, l'attribut gardant `false` par défaut pour les blocs importés ou plus anciens ; avec les numéros, les lignes défilent au lieu de passer à la ligne ;
+  - `title` : titre du bloc, comme dans Confluence, dans un onglet au-dessus du bloc à gauche ; l'onglet reste affiché quand le titre existe (le bloc lui fait alors de la place) ;
+  - réglages (langage, numéros, « Copier ») dans un onglet au-dessus du bloc à droite, affiché tant que la souris est sur le bloc ou un onglet, ou que le curseur y est.
   - Markdown : ` ```python title="exemple.py" `.
 
 ### Contrat des modules

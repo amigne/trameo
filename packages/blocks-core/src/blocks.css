@@ -458,6 +458,7 @@ body.trameo-resizing {
   border: 1px solid var(--tr-border);
   border-radius: 8px;
   background: var(--tr-bg-subtle);
+  --code-gutter-bg: color-mix(in oklab, var(--tr-bg-subtle), black 6%);
   --hl-keyword: #a626a4;
   --hl-string: #50a14f;
   --hl-number: #b76b01;
@@ -467,10 +468,15 @@ body.trameo-resizing {
   --hl-attr: #986801;
   --hl-meta: #0184bc;
   --hl-deletion: #e45649;
+  --hl-command: #4078f2;
+  --hl-option: #c18401;
+  --hl-operator: #0184bc;
+  --hl-path: #0a7d6c;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .trameo-code {
+    --code-gutter-bg: color-mix(in oklab, var(--tr-bg-subtle), black 28%);
     --hl-keyword: #c678dd;
     --hl-string: #98c379;
     --hl-number: #d19a66;
@@ -480,10 +486,19 @@ body.trameo-resizing {
     --hl-attr: #d19a66;
     --hl-meta: #56b6c2;
     --hl-deletion: #e06c75;
+    --hl-command: #61afef;
+    --hl-option: #e5c07b;
+    --hl-operator: #56b6c2;
+    --hl-path: #7ec8b4;
   }
 }
 
 :root[data-theme="dark"] .trameo-code {
+  --code-gutter-bg: color-mix(in oklab, var(--tr-bg-subtle), black 28%);
+  --hl-command: #61afef;
+  --hl-option: #e5c07b;
+  --hl-operator: #56b6c2;
+  --hl-path: #7ec8b4;
   --hl-keyword: #c678dd;
   --hl-string: #98c379;
   --hl-number: #d19a66;
@@ -495,20 +510,58 @@ body.trameo-resizing {
   --hl-deletion: #e06c75;
 }
 
-.trameo-code-header {
+/* Tabs above the block (#21): the title tab on the left stays once a title is set (the
+   block then makes room for it); otherwise both tabs show only while the pointer is on the
+   block or on a tab, over the text above if need be. */
+.trameo-code[data-has-title] {
+  margin-top: calc(0.6em + 28px);
+}
+
+.trameo-code-tab {
+  position: absolute;
+  bottom: 100%;
+  z-index: 5;
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 30px;
-  padding: 4px 6px 0 12px;
+  gap: 2px;
+  height: 28px;
+  padding: 0 4px;
+  margin-bottom: -1px;
+  border: 1px solid var(--tr-border);
+  border-bottom: none;
+  border-radius: 7px 7px 0 0;
+  background: var(--tr-bg-subtle);
   font-size: 12px;
   color: var(--tr-text-muted);
   user-select: none;
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity 120ms,
+    visibility 120ms;
+}
+
+.trameo-code-tab-title {
+  left: 12px;
+  max-width: calc(100% - 220px);
+  padding: 0 8px;
+}
+
+.trameo-code-tab-tools {
+  right: 12px;
+}
+
+.trameo-code:hover > .trameo-code-tab,
+.trameo-code:focus-within > .trameo-code-tab,
+.trameo-code[data-menu-open] > .trameo-code-tab,
+.trameo-code[data-has-title] > .trameo-code-tab-title {
+  visibility: visible;
+  opacity: 1;
 }
 
 .trameo-code-title {
-  flex: 1;
   min-width: 0;
+  max-width: 100%;
   border: none;
   background: none;
   padding: 2px 0;
@@ -516,31 +569,13 @@ body.trameo-resizing {
   font-weight: 500;
   color: var(--tr-text);
   outline: none;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
 }
 
 .trameo-code-title::placeholder {
   color: var(--tr-text-faint);
-  opacity: 0;
-  transition: opacity 120ms;
-}
-
-.trameo-code-title:focus::placeholder,
-.trameo-code:hover .trameo-code-title::placeholder {
-  opacity: 1;
-}
-
-.trameo-code-tools {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  margin-left: auto;
-  opacity: 0;
-  transition: opacity 120ms;
-}
-
-.trameo-code:hover .trameo-code-tools,
-.trameo-code:focus-within .trameo-code-tools {
-  opacity: 1;
 }
 
 .trameo-code-tool {
@@ -627,14 +662,21 @@ body.trameo-resizing {
   overflow-x: auto;
 }
 
+/* Line numbers on a darker column, kept in view when the code scrolls sideways. */
 .trameo-code-gutter {
+  position: sticky;
+  left: 0;
+  z-index: 1;
   flex: none;
   display: flex;
   flex-direction: column;
-  padding: 0.75em 0 0.9em 12px;
+  padding: 0.75em 10px 0.9em 12px;
+  border-right: 1px solid var(--tr-border);
+  border-radius: 7px 0 0 7px;
+  background: var(--code-gutter-bg);
   font-family: var(--font-mono);
   font-size: 0.85em;
-  line-height: 1.65;
+  line-height: 1.6;
   text-align: right;
   color: var(--tr-text-faint);
   user-select: none;
@@ -654,6 +696,23 @@ body.trameo-resizing {
 
 .trameo-code[data-line-numbers] pre {
   white-space: pre;
+}
+
+/* Same font size and line height for the code and its line numbers, so that they stay in
+   front of each other. With numbers, lines never wrap (a wrapped line would shift them):
+   the editor sets `white-space` on the code element itself. */
+.trameo-prose .trameo-code pre {
+  line-height: 1.6;
+}
+
+.trameo-prose .trameo-code pre code {
+  font-size: inherit;
+  line-height: inherit;
+}
+
+.trameo-code[data-line-numbers] pre code {
+  /* biome-ignore lint/complexity/noImportantStyles: overrides the inline style of the editor. */
+  white-space: pre !important;
 }
 
 .trameo-code .hljs-keyword,
@@ -702,6 +761,24 @@ body.trameo-resizing {
 }
 .trameo-code .hljs-deletion {
   color: var(--hl-deletion);
+}
+/* Shell (#21): commands, options, operators and redirections, paths, assignments. */
+.trameo-code .hljs-command {
+  color: var(--hl-command);
+  font-weight: 600;
+}
+.trameo-code .hljs-option {
+  color: var(--hl-option);
+}
+.trameo-code .hljs-operator {
+  color: var(--hl-operator);
+  font-weight: 600;
+}
+.trameo-code .hljs-path {
+  color: var(--hl-path);
+}
+.trameo-code .hljs-assignment {
+  color: var(--hl-attr);
 }
 .trameo-code .hljs-emphasis {
   font-style: italic;
@@ -1091,32 +1168,6 @@ body.trameo-resizing {
   background: var(--tr-accent-subtle);
 }
 
-/* Sans titre, l'en-tête flotte au-dessus du code au lieu d'occuper une ligne. */
-.trameo-code:not([data-has-title]) .trameo-code-header {
-  position: absolute;
-  top: 4px;
-  right: 6px;
-  left: 40%;
-  z-index: 1;
-  padding: 0;
-  min-height: 26px;
-  pointer-events: none;
-}
-
-.trameo-code:not([data-has-title]) .trameo-code-header > * {
-  pointer-events: auto;
-}
-
-.trameo-code:not([data-has-title]) .trameo-code-title {
-  text-align: right;
-  opacity: 0;
-}
-
-.trameo-code:not([data-has-title]):hover .trameo-code-title,
-.trameo-code:not([data-has-title]) .trameo-code-title:focus {
-  opacity: 1;
-}
-
 /* Barres « + » au bord d'un tableau (ajouter une colonne, une ligne). */
 .trameo-table-edge {
   position: absolute;
@@ -1477,7 +1528,7 @@ body.trameo-resizing {
   .trameo-tabs-bar,
   .trameo-date-popover,
   .trameo-details > button,
-  .trameo-code-tools,
+  .trameo-code-tab-tools,
   .trameo-code-gutter,
   .trameo-table-edge,
   .trameo-prose .column-resize-handle,
@@ -1490,7 +1541,7 @@ body.trameo-resizing {
     display: none !important;
   }
 
-  .trameo-code:not([data-has-title]) .trameo-code-header {
+  .trameo-code:not([data-has-title]) .trameo-code-tab-title {
     display: none;
   }
 

@@ -1,4 +1,7 @@
 @import "@fontsource-variable/inter";
+/* Code (#21): bundled, so it is the same on every device and offline. Italic for comments. */
+@import "@fontsource-variable/jetbrains-mono";
+@import "@fontsource-variable/jetbrains-mono/wght-italic.css";
 @import "@trameo/ui/styles.css";
 @import "@trameo/editor/styles.css";
 @import "@trameo/blocks-core/styles.css";

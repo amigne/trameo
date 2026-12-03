@@ -1,11 +1,12 @@
 /**
- * Bloc de code (ADR 0009, amigne/trameo#1) : coloration syntaxique, choix du langage,
- * numéros de ligne, titre et bouton « Copier ».
+ * Bloc de code (ADR 0009, amigne/trameo#1, #21) : coloration syntaxique, choix du langage,
+ * numéros de ligne, titre et bouton « Copier », dans des onglets au-dessus du bloc.
  *
  * La coloration passe par lowlight (highlight.js). Chaque grammaire est téléchargée la
  * première fois qu'un bloc l'utilise, puis les blocs sont recolorés.
  */
-import CodeBlock from "@tiptap/extension-code-block";
+import { textblockTypeInputRule } from "@tiptap/core";
+import CodeBlock, { backtickInputRegex, tildeInputRegex } from "@tiptap/extension-code-block";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
@@ -38,7 +39,8 @@ export const LANGUAGES: readonly Language[] = [
     id: "bash",
     label: "Bash",
     aliases: ["sh", "shell", "zsh"],
-    load: () => import("highlight.js/lib/languages/bash"),
+    // Richer than the grammar of highlight.js (#21).
+    load: () => import("./bash.ts").then((module) => ({ default: module.richBash })),
   },
   { id: "c", label: "C", aliases: ["h"], load: () => import("highlight.js/lib/languages/c") },
   {
@@ -339,12 +341,16 @@ function LanguagePicker({
   value,
   disabled,
   onChange,
+  onOpenChange,
 }: {
   value: unknown;
   disabled: boolean;
   onChange: (id: string) => void;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const [open, setOpen] = useState(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only the open state matters.
+  useEffect(() => onOpenChange?.(open), [open]);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const root = useRef<HTMLDivElement>(null);
@@ -450,9 +456,12 @@ function LanguagePicker({
 
 function CodeBlockView({ node, updateAttributes, editor }: NodeViewProps) {
   const [copied, setCopied] = useState(false);
+  // The language menu keeps the tabs shown while it is open (the mouse may leave the block).
+  const [menuOpen, setMenuOpen] = useState(false);
   const editable = editor.isEditable;
   const lineNumbers = node.attrs.lineNumbers === true;
-  const title = typeof node.attrs.title === "string" ? node.attrs.title : null;
+  const title =
+    typeof node.attrs.title === "string" && node.attrs.title !== "" ? node.attrs.title : null;
   const lines = node.textContent.split("\n").length;
   const language = languageOf(node.attrs.language);
 
@@ -467,50 +476,62 @@ function CodeBlockView({ node, updateAttributes, editor }: NodeViewProps) {
       className="trameo-code"
       data-line-numbers={lineNumbers || undefined}
       data-has-title={title !== null || undefined}
+      data-menu-open={menuOpen || undefined}
     >
-      <div className="trameo-code-header" contentEditable={false}>
-        {editable ? (
-          <input
-            className="trameo-code-title"
-            value={title ?? ""}
-            placeholder="Titre (facultatif)"
-            aria-label="Titre du bloc de code"
-            onChange={(event) =>
-              updateAttributes({ title: event.target.value === "" ? null : event.target.value })
-            }
-          />
-        ) : (
-          <span className="trameo-code-title">{title}</span>
-        )}
-        <div className="trameo-code-tools">
-          <LanguagePicker
-            value={node.attrs.language}
-            disabled={!editable}
-            onChange={(id) => updateAttributes({ language: id === "plaintext" ? null : id })}
-          />
-          {editable && (
-            <button
-              type="button"
-              className="trameo-code-tool"
-              aria-pressed={lineNumbers}
-              aria-label="Numéros de ligne"
-              title="Numéros de ligne"
-              onClick={() => updateAttributes({ lineNumbers: !lineNumbers })}
-            >
-              <ListOrdered size={14} strokeWidth={2} />
-            </button>
+      {/* Tabs above the block (#21): the title on the left, always shown once set; the
+          settings on the right, shown while the pointer is on the block or a tab. */}
+      {(editable || title !== null) && (
+        <div className="trameo-code-tab trameo-code-tab-title" contentEditable={false}>
+          {editable ? (
+            <input
+              className="trameo-code-title"
+              value={title ?? ""}
+              size={Math.max(18, (title ?? "").length + 1)}
+              placeholder="Titre (facultatif)"
+              aria-label="Titre du bloc de code"
+              onChange={(event) =>
+                updateAttributes({ title: event.target.value === "" ? null : event.target.value })
+              }
+            />
+          ) : (
+            <span className="trameo-code-title">{title}</span>
           )}
+        </div>
+      )}
+      <div
+        className="trameo-code-tab trameo-code-tab-tools"
+        contentEditable={false}
+        role="toolbar"
+        aria-label="Réglages du bloc de code"
+      >
+        <LanguagePicker
+          value={node.attrs.language}
+          disabled={!editable}
+          onOpenChange={setMenuOpen}
+          onChange={(id) => updateAttributes({ language: id === "plaintext" ? null : id })}
+        />
+        {editable && (
           <button
             type="button"
             className="trameo-code-tool"
-            aria-label={copied ? "Code copié" : "Copier le code"}
-            title="Copier le code"
-            onClick={async () => setCopied(await copyText(node.textContent))}
+            aria-pressed={lineNumbers}
+            aria-label="Numéros de ligne"
+            title={lineNumbers ? "Masquer les numéros de ligne" : "Afficher les numéros de ligne"}
+            onClick={() => updateAttributes({ lineNumbers: !lineNumbers })}
           >
-            {copied ? <Check size={14} strokeWidth={2} /> : <Copy size={14} strokeWidth={2} />}
-            <span aria-live="polite">{copied ? "Copié" : ""}</span>
+            <ListOrdered size={14} strokeWidth={2} />
           </button>
-        </div>
+        )}
+        <button
+          type="button"
+          className="trameo-code-tool"
+          aria-label={copied ? "Code copié" : "Copier le code"}
+          title="Copier le code"
+          onClick={async () => setCopied(await copyText(node.textContent))}
+        >
+          {copied ? <Check size={14} strokeWidth={2} /> : <Copy size={14} strokeWidth={2} />}
+          <span aria-live="polite">{copied ? "Copié" : ""}</span>
+        </button>
       </div>
       <div className="trameo-code-body">
         {lineNumbers && (
@@ -532,6 +553,9 @@ function CodeBlockView({ node, updateAttributes, editor }: NodeViewProps) {
   );
 }
 
+/** Attributes of a code block created in the editor. */
+const NEW_BLOCK = { lineNumbers: true } as const;
+
 export const TrameoCodeBlock = CodeBlock.extend({
   addAttributes() {
     return {
@@ -549,6 +573,29 @@ export const TrameoCodeBlock = CodeBlock.extend({
           typeof attributes.title === "string" ? { "data-title": attributes.title } : {},
       },
     };
+  },
+  // New blocks show line numbers (#21). The attribute keeps `false` as default: blocks
+  // written without it (imports, older blocks) keep their look.
+  addCommands() {
+    return {
+      setCodeBlock:
+        (attributes) =>
+        ({ commands }) =>
+          commands.setNode(this.name, { ...NEW_BLOCK, ...attributes }),
+      toggleCodeBlock:
+        (attributes) =>
+        ({ commands }) =>
+          commands.toggleNode(this.name, "paragraph", { ...NEW_BLOCK, ...attributes }),
+    };
+  },
+  addInputRules() {
+    return [backtickInputRegex, tildeInputRegex].map((find) =>
+      textblockTypeInputRule({
+        find,
+        type: this.type,
+        getAttributes: (match) => ({ ...NEW_BLOCK, language: match[1] }),
+      }),
+    );
   },
   addNodeView() {
     return ReactNodeViewRenderer(CodeBlockView);
