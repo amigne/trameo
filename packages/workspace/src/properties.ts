@@ -9,6 +9,7 @@
  *     order      string     fractional order key among properties
  *     createdAt  number     ms
  *     required   boolean    database columns only: a row must have a value (true or absent)
+ *     single     boolean    person only: at most one person (true or absent; #23)
  *     options    Y.Map<optionId, Y.Map>   choices of `select` / `multiSelect`
  *       name     string
  *       color    string     `TAG_COLORS`
@@ -24,6 +25,8 @@
  *                     `2026-09-03T12:30Z`)
  *   select            option id
  *   multiSelect       option ids (array)
+ *   person            account ids (array, #23); an account that left the workspace keeps
+ *                     its id and shows as such
  *
  * One key per property and page, like tags: two devices filling two properties offline
  * both keep their value.
@@ -53,6 +56,7 @@ export const PROPERTY_TYPES = [
   "multiSelect",
   "url",
   "email",
+  "person",
 ] as const;
 export type KnownPropertyType = (typeof PROPERTY_TYPES)[number];
 /** A known type, or one written by a newer version (kept, shown read-only). */
@@ -122,6 +126,8 @@ export interface PropertyRecord {
   readonly numberFormat: NumberFormat;
   /** A database column every row must fill (#4): enforced by the interface, flagged when missing. */
   readonly required: boolean;
+  /** A person property limited to one person (#23): enforced by the interface. */
+  readonly single: boolean;
 }
 
 export interface DateRange {
@@ -208,6 +214,15 @@ export function normalizeValue(
       );
       return ids.length > 0 ? ids.slice(0, MAX_MULTI) : undefined;
     }
+    case "person": {
+      if (!Array.isArray(raw)) return undefined;
+      const ids = [
+        ...new Set(
+          raw.filter((v): v is string => typeof v === "string" && PAGE_ID_PATTERN.test(v)),
+        ),
+      ];
+      return ids.length > 0 ? ids.slice(0, MAX_MULTI) : undefined;
+    }
     default:
       return undefined;
   }
@@ -276,6 +291,7 @@ export function readProperties(doc: Y.Doc): PropertySnapshot {
         ? (entry.get("numberFormat") as NumberFormat)
         : "plain",
       required: entry.get("required") === true,
+      single: entry.get("single") === true,
     });
   });
   return new PropertySnapshot(out);
@@ -515,6 +531,15 @@ export function setRequired(doc: Y.Doc, id: string, required: boolean): void {
     const entry = definition(doc, id);
     if (required) entry.set("required", true);
     else entry.delete("required");
+  });
+}
+
+/** Limits a person property to one person, or allows several again (the key is removed). */
+export function setSingle(doc: Y.Doc, id: string, single: boolean): void {
+  doc.transact(() => {
+    const entry = definition(doc, id);
+    if (single) entry.set("single", true);
+    else entry.delete("single");
   });
 }
 

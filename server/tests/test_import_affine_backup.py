@@ -14,6 +14,7 @@ from pycrdt import Array, Doc, Map, Text
 
 from tests.conftest import Account
 from tests.test_import import PNG, _wait, registry
+from trameo.core.planned import PlannedPerson
 from trameo.documents import read_tags, read_tree
 from trameo.transfer import ArchiveError
 from trameo.transfer.affine_backup import Backup, is_backup
@@ -311,7 +312,7 @@ KANBAN_FILTER: dict[str, Any] = {
         _filter("c0", "contains", "NO"),
         _filter("c6", "isEmpty"),
         _filter("c5", "startsWith", "à"),
-        _filter("c4", "isNotEmpty"),
+        _filter("c9", "isNotEmpty"),
         _filter("c1", "isOneOf", []),
         _filter("c1", "isOneOf", ["o1", "o2"]),
         {
@@ -402,7 +403,7 @@ def rich_sample(tmp_path: Path) -> Path:
                             "sortBy": [
                                 {"ref": {"type": "ref", "name": "c2"}, "desc": True},
                                 {"ref": {"type": "ref", "name": "c0"}, "desc": False},
-                                {"ref": {"type": "ref", "name": "c4"}, "desc": False},
+                                {"ref": {"type": "ref", "name": "c9"}, "desc": False},
                             ],
                             "manuallySort": [],
                         }
@@ -489,10 +490,10 @@ def test_databases_properties_and_chats(tmp_path: Path) -> None:
         "attrs": {"databaseId": str(database.id)},
     }
     columns = {c.name: c for c in database.columns}
-    assert list(columns) == ["Status", "Date", "Avancement", "Note", "Créé"]
+    assert list(columns) == ["Status", "Date", "Avancement", "Owner", "Note", "Créé"]
+    assert columns["Owner"].type == "person"
     assert columns["Status"].options == (("Todo", "gray"), ("Done", "green"))
     assert columns["Avancement"].number_format == "percent"
-    assert any("Owner" in w and "member" in w for w in plan.warnings)
     kanban, calendar = database.views
     assert (kanban.type, kanban.group, kanban.hidden) == ("board", "Status", ("Avancement",))
     assert (calendar.type, calendar.date) == ("calendar", "Date")
@@ -506,6 +507,7 @@ def test_databases_properties_and_chats(tmp_path: Path) -> None:
         "Status": "Done",
         "Date": {"start": "2026-12-25"},
         "Avancement": 0.4,
+        "Owner": [PlannedPerson(source_id="AFFiNE user-1")],
         "Note": "à voir",
     }
     noel = next(i for i in plan.items if i.title == "NOEL" and i.parent_id is None)
@@ -568,6 +570,11 @@ async def test_import_of_a_database(
     job = await _wait(client, alice, response.json()["id"])
     assert job["status"] == "done", job
     assert job["report"]["databases"] == 1
+    # AFFiNE gives only its own user ids: the column is kept, its values reported.
+    assert (
+        "propriété « Owner » : personnes absentes de l'espace, non reprises : AFFiNE user-1"
+        in job["report"]["warnings"]
+    )
 
     services = client._transport.app.state.services  # type: ignore[attr-defined]
     root = (await services.store.load(alice.root_doc_id)).doc

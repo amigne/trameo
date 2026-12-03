@@ -52,6 +52,7 @@ import {
   setPropertyDisplay,
   setPropertyValue,
   setRequired,
+  setSingle,
 } from "@trameo/workspace";
 import {
   Asterisk,
@@ -70,12 +71,14 @@ import {
   Plus,
   Text,
   Trash2,
+  UserRound,
   X,
 } from "lucide-react";
 import { type ComponentType, useEffect, useId, useMemo, useState } from "react";
 import type * as Y from "yjs";
 import { APP_LOCALE, useDateSettings } from "./dates.ts";
 import { formatNumber, NUMBER_FORMAT_LABEL } from "./numbers.ts";
+import { useMembers } from "./people.ts";
 import { RetypeSub } from "./retype.tsx";
 import { ColorPicker, tagStyle } from "./tags.tsx";
 
@@ -88,6 +91,7 @@ export const PROPERTY_TYPE_LABEL: Record<KnownPropertyType, string> = {
   multiSelect: "Sélection multiple",
   url: "Lien (URL)",
   email: "Courriel",
+  person: "Personne",
 };
 
 const TYPE_ICON: Record<KnownPropertyType, ComponentType<{ className?: string }>> = {
@@ -99,6 +103,7 @@ const TYPE_ICON: Record<KnownPropertyType, ComponentType<{ className?: string }>
   multiSelect: List,
   url: Link,
   email: AtSign,
+  person: UserRound,
 };
 
 const DISPLAY_LABEL: Record<PropertyDisplay, string> = {
@@ -343,6 +348,16 @@ export function PropertyName({
             {property.required && <span aria-hidden>✓</span>}
           </MenuItem>
         )}
+        {property.type === "person" && (
+          <MenuItem
+            icon={UserRound}
+            onSelect={() => setSingle(doc, property.id, !property.single)}
+            aria-checked={property.single}
+          >
+            <span className="flex-1">Une seule personne</span>
+            {property.single && <span aria-hidden>✓</span>}
+          </MenuItem>
+        )}
         {onRemove && (
           <MenuItem icon={X} onSelect={onRemove}>
             Retirer de cette page
@@ -478,7 +493,149 @@ export function ValueEditor({
           onChange={onChange}
         />
       );
+    case "person":
+      return (
+        <PersonValue
+          property={property}
+          selected={Array.isArray(value) ? (value as string[]) : []}
+          editable={editable}
+          onChange={onChange}
+        />
+      );
   }
+}
+
+function initial(name: string): string {
+  return [...name.trim()][0]?.toUpperCase() ?? "?";
+}
+
+/** A person: initial in a circle, then the name (#23). */
+export function PersonChip({
+  name,
+  onRemove,
+}: {
+  name: string;
+  onRemove?: (() => void) | undefined;
+}) {
+  return (
+    <span className="inline-flex h-6 max-w-48 items-center gap-1 rounded-full bg-bg-subtle pr-2 pl-0.5 text-[12px]">
+      <span
+        aria-hidden
+        className="grid size-5 shrink-0 place-items-center rounded-full bg-accent/15 text-[11px] font-semibold text-accent"
+      >
+        {initial(name)}
+      </span>
+      <span className="truncate">{name}</span>
+      {onRemove && (
+        <button
+          type="button"
+          aria-label={`Retirer ${name}`}
+          className="-mr-1 rounded-sm opacity-60 hover:opacity-100"
+          onClick={(event) => {
+            event.stopPropagation();
+            onRemove();
+          }}
+        >
+          <X className="size-3" />
+        </button>
+      )}
+    </span>
+  );
+}
+
+function PersonValue({
+  property,
+  selected,
+  editable,
+  onChange,
+}: {
+  property: PropertyRecord;
+  selected: readonly string[];
+  editable: boolean;
+  onChange: (value: PropertyValue | undefined) => void;
+}) {
+  const members = useMembers();
+  const [query, setQuery] = useState("");
+  const chips = (remove: boolean) =>
+    selected.map((id) => (
+      <PersonChip
+        key={id}
+        name={members.name(id)}
+        onRemove={
+          remove
+            ? () => {
+                const rest = selected.filter((s) => s !== id);
+                onChange(rest.length ? rest : undefined);
+              }
+            : undefined
+        }
+      />
+    ));
+  if (!editable)
+    return <div className="flex min-h-7 flex-wrap items-center gap-1 px-1.5">{chips(false)}</div>;
+  const wanted = fold(query.trim());
+  const found = members.people.filter((p) => fold(p.name).includes(wanted));
+  const toggle = (id: string) => {
+    if (selected.includes(id)) {
+      const rest = selected.filter((s) => s !== id);
+      onChange(rest.length ? rest : undefined);
+    } else {
+      onChange(property.single ? [id] : [...selected, id]);
+    }
+  };
+  return (
+    <Popover onOpenChange={(open) => !open && setQuery("")}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          aria-label={`${property.name} : ${selected.map((id) => members.name(id)).join(", ") || "vide"}`}
+          className="flex min-h-7 w-full flex-wrap items-center gap-1 rounded-md px-1.5 py-0.5 text-left hover:bg-bg-hover"
+        >
+          {selected.length ? chips(false) : <span className="text-fg-faint">Vide</span>}
+        </button>
+      </PopoverTrigger>
+      <PopoverContent className="w-72">
+        <div className="flex flex-col gap-1">
+          {selected.length > 0 && <div className="flex flex-wrap gap-1 pb-1">{chips(true)}</div>}
+          <input
+            aria-label="Rechercher une personne"
+            placeholder="Rechercher une personne…"
+            value={query}
+            className="h-7 rounded-md border border-border bg-bg px-2 outline-none focus:border-accent"
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter" || !found[0]) return;
+              event.preventDefault();
+              toggle(found[0].id);
+            }}
+          />
+          <ul aria-label="Membres de l'espace" className="flex max-h-64 flex-col overflow-y-auto">
+            {found.map((person) => (
+              <li key={person.id}>
+                <button
+                  type="button"
+                  role="menuitemcheckbox"
+                  aria-checked={selected.includes(person.id)}
+                  className="flex h-8 w-full items-center gap-2 rounded-md px-1.5 text-left hover:bg-bg-hover"
+                  onClick={() => toggle(person.id)}
+                >
+                  <PersonChip name={person.name} />
+                  {selected.includes(person.id) && (
+                    <span aria-hidden className="ml-auto text-accent">
+                      ✓
+                    </span>
+                  )}
+                </button>
+              </li>
+            ))}
+            {members.loaded && found.length === 0 && (
+              <li className="px-1.5 py-1 text-fg-faint">Aucun membre trouvé</li>
+            )}
+          </ul>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
 }
 
 function TextValue({
@@ -1122,6 +1279,7 @@ export function ValueDisplay({
   value: PropertyValue | undefined;
 }) {
   const settings = useDateSettings();
+  const members = useMembers();
   if (value === undefined || value === "") return null;
   switch (property.type) {
     case "checkbox":
@@ -1155,6 +1313,14 @@ export function ValueDisplay({
         </span>
       ) : null;
     }
+    case "person":
+      return Array.isArray(value) && value.length > 0 ? (
+        <span className="inline-flex flex-wrap gap-1">
+          {value.map((id: string) => (
+            <PersonChip key={id} name={members.name(id)} />
+          ))}
+        </span>
+      ) : null;
     default:
       return typeof value === "string" ? (
         <span className="line-clamp-2 break-words">{value}</span>

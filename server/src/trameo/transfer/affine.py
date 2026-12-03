@@ -20,7 +20,13 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from trameo.core.planned import PlannedColumn, PlannedFilter, PlannedValue, PlannedView
+from trameo.core.planned import (
+    PlannedColumn,
+    PlannedFilter,
+    PlannedPerson,
+    PlannedValue,
+    PlannedView,
+)
 from trameo.transfer.markdown_in import (
     FileTarget,
     Node,
@@ -522,6 +528,10 @@ class Snapshot:
             return PlannedValue(name, "date", {"start": day}) if day else None
         if target == "url":
             return PlannedValue(name, "url", value) if isinstance(value, str) else None
+        if target == "person":
+            ids = [v for v in value if isinstance(v, str)] if isinstance(value, list) else []
+            people = [PlannedPerson(source_id=f"AFFiNE {v}") for v in ids]
+            return PlannedValue(name, "person", people) if people else None
         options = _options(column)
         chosen = value if isinstance(value, list) else [value]
         picked = [options[v][0] for v in chosen if isinstance(v, str) and v in options]
@@ -685,6 +695,8 @@ _COLUMN_TYPES = {
     "link": "url",
     "select": "select",
     "multi-select": "multiSelect",
+    # AFFiNE user ids: matched to members only if a source gives names one day (#23).
+    "member": "person",
 }
 _OPTION_COLOR = re.compile(
     r"(white|grey|gray|red|orange|yellow|green|teal|blue|purple|magenta|pink)"

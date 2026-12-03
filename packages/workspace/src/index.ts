@@ -78,8 +78,9 @@ export {
   setPropertyDisplay,
   setPropertyValue,
   setRequired,
+  setSingle,
 } from "./properties.ts";
-export { planRetype, type RetypePlan, retype, valueText } from "./retype.ts";
+export { type Person, planRetype, type RetypePlan, retype, valueText } from "./retype.ts";
 export {
   DEFAULT_TEMPLATE,
   type ItemKind,

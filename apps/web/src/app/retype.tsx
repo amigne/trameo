@@ -14,6 +14,7 @@ import {
 import {
   isKnownPropertyType,
   type KnownPropertyType,
+  type Person,
   PROPERTY_TYPES,
   type PropertyRecord,
   planRetype,
@@ -23,6 +24,7 @@ import {
 import { Shapes } from "lucide-react";
 import { useSyncExternalStore } from "react";
 import type * as Y from "yjs";
+import { useMembers } from "./people.ts";
 import { PROPERTY_TYPE_LABEL } from "./properties.tsx";
 import { notify } from "./toasts.tsx";
 
@@ -31,6 +33,7 @@ interface Question {
   property: PropertyRecord;
   to: KnownPropertyType;
   plan: RetypePlan;
+  people: readonly Person[];
 }
 
 let question: Question | null = null;
@@ -44,8 +47,13 @@ function pages(n: number): string {
   return n === 1 ? "1 page" : `${n} pages`;
 }
 
-function apply(doc: Y.Doc, property: PropertyRecord, to: KnownPropertyType) {
-  const done = retype(doc, property.id, to);
+function apply(
+  doc: Y.Doc,
+  property: PropertyRecord,
+  to: KnownPropertyType,
+  people: readonly Person[],
+) {
+  const done = retype(doc, property.id, to, people);
   const label = PROPERTY_TYPE_LABEL[to].toLowerCase();
   notify(
     `« ${property.name} » est maintenant de type ${label}` +
@@ -55,16 +63,25 @@ function apply(doc: Y.Doc, property: PropertyRecord, to: KnownPropertyType) {
   );
 }
 
-/** Changes the type at once when no value is lost, else asks first. */
-export function askRetype(doc: Y.Doc, property: PropertyRecord, to: KnownPropertyType) {
+/**
+ * Changes the type at once when no value is lost, else asks first. Person values convert
+ * through the names of `people`, the members of the workspace (#23).
+ */
+export function askRetype(
+  doc: Y.Doc,
+  property: PropertyRecord,
+  to: KnownPropertyType,
+  people: readonly Person[],
+) {
   if (property.type === to) return;
-  const plan = planRetype(doc, property.id, to);
-  if (plan.lost === 0 && plan.partial === 0) apply(doc, property, to);
-  else setQuestion({ doc, property, to, plan });
+  const plan = planRetype(doc, property.id, to, people);
+  if (plan.lost === 0 && plan.partial === 0) apply(doc, property, to, people);
+  else setQuestion({ doc, property, to, plan, people });
 }
 
 /** "Type : …" sub-menu, for the menus of a property or a column. */
 export function RetypeSub({ doc, property }: { doc: Y.Doc; property: PropertyRecord }) {
+  const members = useMembers();
   const current = isKnownPropertyType(property.type)
     ? PROPERTY_TYPE_LABEL[property.type]
     : property.type;
@@ -75,7 +92,7 @@ export function RetypeSub({ doc, property }: { doc: Y.Doc; property: PropertyRec
         <MenuRadioGroup
           value={property.type}
           onValueChange={(to) => {
-            if (isKnownPropertyType(to)) askRetype(doc, property, to);
+            if (isKnownPropertyType(to)) askRetype(doc, property, to, members.people);
           }}
         >
           {PROPERTY_TYPES.map((type) => (
@@ -110,7 +127,7 @@ export function RetypeDialog() {
         <ul className="list-disc pl-5 text-fg-muted">
           {q.plan.converted > 0 && <li>{pages(q.plan.converted)} : valeur convertie.</li>}
           {q.plan.partial > 0 && (
-            <li>{pages(q.plan.partial)} : une seule des valeurs est gardée.</li>
+            <li>{pages(q.plan.partial)} : une partie seulement de la valeur est gardée.</li>
           )}
           {q.plan.lost > 0 && (
             <li className="text-danger">
@@ -123,7 +140,7 @@ export function RetypeDialog() {
           <Button
             variant="primary"
             onClick={() => {
-              apply(q.doc, q.property, q.to);
+              apply(q.doc, q.property, q.to, q.people);
               setQuestion(null);
             }}
           >

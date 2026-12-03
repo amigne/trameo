@@ -25,7 +25,8 @@ import type * as Y from "yjs";
 import { dayKey, daysOf, moveToDay } from "./calendar.ts";
 import { APP_LOCALE } from "./locale.ts";
 import { navigateToPage } from "./navigation.ts";
-import { ValueDisplay } from "./properties.tsx";
+import { useMembers } from "./people.ts";
+import { PersonChip, ValueDisplay } from "./properties.tsx";
 import { tagStyle } from "./tags.tsx";
 import { pageLabel } from "./workspace.tsx";
 
@@ -244,23 +245,48 @@ function ColumnPicker({
 
 export function BoardView(props: ViewProps) {
   const { rows, visible, values, root, db, databaseId, view, editable } = props;
-  const { candidates, chosen: group } = optionColumn(props, "group", ["select"]);
+  const { candidates, chosen: group } = optionColumn(props, "group", ["select", "person"]);
+  const members = useMembers();
   const [over, setOver] = useState<string | null>(null);
   if (!group) {
     return (
       <p className="px-2 py-3 text-fg-faint">
-        Le kanban regroupe les lignes par une colonne « Sélection » : ajoutez-en une à la base.
+        Le kanban regroupe les lignes par une colonne « Sélection » ou « Personne » : ajoutez-en une
+        à la base.
       </p>
     );
   }
-  const lanes: { id: string; name: string; option: PropertyRecord["options"][number] | null }[] = [
-    ...group.options.map((o) => ({ id: o.id, name: o.name, option: o })),
-    { id: "", name: `Sans ${group.name.toLowerCase()}`, option: null },
-  ];
+  const byPerson = group.type === "person";
+  // A row with several people goes in the lane of the first one (#23).
   const laneOf = (row: PageRecord) => {
     const value = values(row.id).get(group.id);
+    if (byPerson) return Array.isArray(value) ? ((value[0] as string | undefined) ?? "") : "";
     return typeof value === "string" ? value : "";
   };
+  type Lane = {
+    id: string;
+    name: string;
+    option: PropertyRecord["options"][number] | null;
+    person: boolean;
+  };
+  const people = byPerson
+    ? [
+        ...members.people.map((p) => p.id),
+        ...rows.map(laneOf).filter((id) => id && !members.people.some((p) => p.id === id)),
+      ]
+    : [];
+  const lanes: Lane[] = [
+    ...(byPerson
+      ? [...new Set(people)].map((id) => ({
+          id,
+          name: members.name(id),
+          option: null,
+          person: true,
+        }))
+      : group.options.map((o) => ({ id: o.id, name: o.name, option: o, person: false }))),
+    { id: "", name: `Sans ${group.name.toLowerCase()}`, option: null, person: false },
+  ];
+  const laneValue = (id: string) => (id ? (byPerson ? [id] : id) : undefined);
   return (
     <div>
       <ColumnPicker
@@ -290,7 +316,7 @@ export function BoardView(props: ViewProps) {
                 const id = rowIdOf(event);
                 if (!id || !editable) return;
                 event.preventDefault();
-                setValue(db, id, group.id, lane.id || undefined);
+                setValue(db, id, group.id, laneValue(lane.id));
               }}
               className={cn(
                 "flex w-64 shrink-0 flex-col gap-2 rounded-lg bg-bg-subtle p-2",
@@ -298,7 +324,9 @@ export function BoardView(props: ViewProps) {
               )}
             >
               <h3 className="flex items-center gap-2 px-1 text-[13px]">
-                {lane.option ? (
+                {lane.person ? (
+                  <PersonChip name={lane.name} />
+                ) : lane.option ? (
                   <span
                     className="rounded-md px-2 py-0.5 text-[12px] font-medium"
                     style={tagStyle(lane.option.color)}
@@ -319,7 +347,12 @@ export function BoardView(props: ViewProps) {
               {editable && (
                 <NewButton
                   onClick={() =>
-                    addAndOpen(root, db, databaseId, lane.id ? { [group.id]: lane.id } : {})
+                    addAndOpen(
+                      root,
+                      db,
+                      databaseId,
+                      lane.id ? { [group.id]: laneValue(lane.id) as PropertyValue } : {},
+                    )
                   }
                 >
                   Nouvelle carte

@@ -27,6 +27,21 @@ class PlannedValue:
 
 
 @dataclass(frozen=True, slots=True)
+class PlannedPerson:
+    """A person named by a source (#23), matched to a member of the workspace by the
+    import: by e-mail, else by name. `source_id` names it in the report when it has
+    neither (AFFiNE gives only its own user ids)."""
+
+    name: str | None = None
+    email: str | None = None
+    source_id: str | None = None
+
+    @property
+    def label(self) -> str:
+        return self.name or self.email or self.source_id or "?"
+
+
+@dataclass(frozen=True, slots=True)
 class PlannedColumn:
     """A column of an imported database (#17), created even when no row fills it.
     Options are (name, color) pairs, in their order."""

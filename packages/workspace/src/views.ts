@@ -368,7 +368,8 @@ export function matchesFilter(
         return true;
     }
   }
-  if (type === "select" || type === "multiSelect") {
+  if (type === "select" || type === "multiSelect" || type === "person") {
+    // Option ids, or account ids for a person (#23).
     const ids = typeof value === "string" ? [value] : Array.isArray(value) ? value : [];
     const has = ids.includes(String(wanted));
     switch (filter.op) {
@@ -402,6 +403,7 @@ function compare(
   a: PropertyValue | undefined,
   b: PropertyValue | undefined,
   property: PropertyRecord | undefined,
+  personName: (id: string) => string,
 ): number {
   // Empty values last, whatever the direction (applied by the caller).
   if (a === undefined && b === undefined) return 0;
@@ -423,6 +425,12 @@ function compare(
       optionNames(property, a).join().localeCompare(optionNames(property, b).join())
     );
   }
+  if (type === "person") {
+    // By names, as shown.
+    const names = (v: PropertyValue) =>
+      (Array.isArray(v) ? v : []).map((id: string) => personName(id)).join(", ");
+    return names(a).localeCompare(names(b), "fr", { numeric: true, sensitivity: "base" });
+  }
   return String(a).localeCompare(String(b), "fr", { numeric: true, sensitivity: "base" });
 }
 
@@ -434,6 +442,8 @@ export function applyView(
   view: ViewRecord,
   /** Rows shown whatever the filters (rows just added in this view). */
   keep: ReadonlySet<string> = new Set(),
+  /** Name of a member, to sort person columns (#23). */
+  personName: (id: string) => string = (id) => id,
 ): PageRecord[] {
   const withValues = rows.map((row, index) => ({ row, index, values: values(row.id) }));
   const shown = withValues.filter(
@@ -449,11 +459,11 @@ export function applyView(
       const a = cell(x.row, x.values, sort.property);
       const b = cell(y.row, y.values, sort.property);
       if (a === undefined || b === undefined) {
-        const c = compare(a, b, property);
+        const c = compare(a, b, property, personName);
         if (c !== 0) return c; // empty last in both directions
         continue;
       }
-      const c = compare(a, b, property);
+      const c = compare(a, b, property, personName);
       if (c !== 0) return sort.direction === "asc" ? c : -c;
     }
     return x.index - y.index;

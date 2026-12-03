@@ -3,6 +3,7 @@
  * can be (a number written as text, an option name, a date…); a value that cannot is
  * emptied, and the page keeps the property (`null`). `planRetype` counts both before the
  * user confirms; `retype` applies. Works on the root document and on a database document.
+ * Person values (#23) convert through names: `people` gives the members of the workspace.
  */
 import * as Y from "yjs";
 import {
@@ -36,12 +37,30 @@ const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const ISO_DATE = /^(\d{4}-\d{2}-\d{2})(T\d{2}:\d{2}Z)?$/;
 const FR_DATE = /^(\d{1,2})[./](\d{1,2})[./](\d{4})$/;
 
+/** A member of the workspace, for person values. */
+export interface Person {
+  readonly id: string;
+  readonly name: string;
+}
+
+function fold(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase()
+    .trim();
+}
+
 function isSelect(type: string): boolean {
   return type === "select" || type === "multiSelect";
 }
 
-/** A value as text: option names, `start/end` for a period, "Oui"/"Non". */
-export function valueText(property: PropertyRecord, value: PropertyValue): string {
+/** A value as text: option names, `start/end` for a period, "Oui"/"Non", people's names. */
+export function valueText(
+  property: PropertyRecord,
+  value: PropertyValue,
+  people: readonly Person[] = [],
+): string {
   const name = (id: string) => property.options.find((o) => o.id === id)?.name ?? "";
   switch (property.type) {
     case "checkbox":
@@ -54,6 +73,11 @@ export function valueText(property: PropertyRecord, value: PropertyValue): strin
       return name(value as string);
     case "multiSelect":
       return (value as readonly string[]).map(name).filter(Boolean).join(", ");
+    case "person":
+      return (value as readonly string[])
+        .map((id) => people.find((p) => p.id === id)?.name ?? "")
+        .filter(Boolean)
+        .join(", ");
     default:
       return String(value);
   }
@@ -75,7 +99,12 @@ type Converted =
   | { kind: "lost" };
 
 /** Conversion of one valid value to the new type (option names resolved on write). */
-function convert(from: PropertyRecord, value: PropertyValue, to: KnownPropertyType): Converted {
+function convert(
+  from: PropertyRecord,
+  value: PropertyValue,
+  to: KnownPropertyType,
+  people: readonly Person[],
+): Converted {
   if (from.type === "select" && to === "multiSelect") return { kind: "value", value: [value] };
   if (from.type === "multiSelect" && to === "select") {
     const ids = value as readonly string[];
@@ -83,10 +112,13 @@ function convert(from: PropertyRecord, value: PropertyValue, to: KnownPropertyTy
   }
   if (from.type === "number" && to === "checkbox") return { kind: "value", value: value !== 0 };
   if (from.type === "checkbox" && to === "number") return { kind: "value", value: value ? 1 : 0 };
-  const text = valueText(from, value).trim();
+  const text = valueText(from, value, people).trim();
   switch (to) {
     case "text":
-      return { kind: "value", value: text.slice(0, MAX_TEXT_VALUE) };
+      // Nothing left to write (an account that left, a deleted choice): emptied.
+      return text === ""
+        ? { kind: "lost" }
+        : { kind: "value", value: text.slice(0, MAX_TEXT_VALUE) };
     case "url":
       return URL.test(text) ? { kind: "value", value: text } : { kind: "lost" };
     case "email":
@@ -120,6 +152,22 @@ function convert(from: PropertyRecord, value: PropertyValue, to: KnownPropertyTy
         .filter(Boolean);
       return names.length > 0 ? { kind: "names", names } : { kind: "lost" };
     }
+    case "person": {
+      // Names matched to members (accents and case ignored); others are dropped.
+      const names = text
+        .split(",")
+        .map((n) => fold(n))
+        .filter(Boolean);
+      const ids = [
+        ...new Set(
+          names
+            .map((n) => people.find((p) => fold(p.name) === n)?.id)
+            .filter((id): id is string => id !== undefined),
+        ),
+      ];
+      if (ids.length === 0) return { kind: "lost" };
+      return { kind: "value", value: ids, partial: ids.length < new Set(names).size };
+    }
   }
 }
 
@@ -133,7 +181,12 @@ function entries(doc: Y.Doc, id: string): [Y.Map<unknown>, unknown][] {
 }
 
 /** What a type change would do to the values. */
-export function planRetype(doc: Y.Doc, id: string, to: KnownPropertyType): RetypePlan {
+export function planRetype(
+  doc: Y.Doc,
+  id: string,
+  to: KnownPropertyType,
+  people: readonly Person[] = [],
+): RetypePlan {
   const from = readProperties(doc).get(id);
   if (!from) throw new Error(`unknown property: ${id}`);
   let converted = 0;
@@ -146,7 +199,7 @@ export function planRetype(doc: Y.Doc, id: string, to: KnownPropertyType): Retyp
       empty += 1;
       continue;
     }
-    const result = convert(from, value, to);
+    const result = convert(from, value, to, people);
     if (result.kind === "lost") lost += 1;
     else {
       converted += 1;
@@ -157,21 +210,27 @@ export function planRetype(doc: Y.Doc, id: string, to: KnownPropertyType): Retyp
 }
 
 /** Changes the type of a property and converts its values (see `planRetype`). */
-export function retype(doc: Y.Doc, id: string, to: KnownPropertyType): RetypePlan {
+export function retype(
+  doc: Y.Doc,
+  id: string,
+  to: KnownPropertyType,
+  people: readonly Person[] = [],
+): RetypePlan {
   const from = readProperties(doc).get(id);
   if (!from) throw new Error(`unknown property: ${id}`);
   if (from.type === to) return { converted: 0, empty: 0, lost: 0, partial: 0 };
-  const plan = planRetype(doc, id, to);
+  const plan = planRetype(doc, id, to, people);
   const key = PROP_PREFIX + id;
   const values = entries(doc, id).map(([entry, raw]) => {
     const value = normalizeValue(from, raw);
-    return [entry, value === undefined ? null : convert(from, value, to)] as const;
+    return [entry, value === undefined ? null : convert(from, value, to, people)] as const;
   });
   doc.transact(() => {
     const definition = propertiesOf(doc).get(id);
     if (!definition) return;
     definition.set("type", to);
     if (to !== "number") definition.delete("numberFormat");
+    if (to !== "person") definition.delete("single");
     if (!isSelect(to)) definition.delete("options");
     else if (!(definition.get("options") instanceof Y.Map)) definition.set("options", new Y.Map());
     for (const [entry, result] of values) {

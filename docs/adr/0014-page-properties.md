@@ -27,13 +27,14 @@ There is never a second source on display. Until databases exist, every page use
 ```
 properties: Y.Map<propertyId, Y.Map>     workspace property definitions
   name       string
-  type       string    text | number | checkbox | date | select | multiSelect | url | email
+  type       string    text | number | checkbox | date | select | multiSelect | url | email | person
   display    string    always | filled (default, not written) | hidden
   order      string    fractional order key
   createdAt  number
   options    Y.Map<optionId, Y.Map{ name, color, order }>     select types only
   numberFormat string  thousands | percent | currency code (number only, ADR 0016)
   required     boolean true on a required database column (ADR 0016, slice 6)
+  single       boolean true on a person property limited to one person (#23)
 pages[id]["prop:<propertyId>"] = value     one key per filled property
 ```
 
@@ -45,7 +46,9 @@ pages[id]["prop:<propertyId>"] = value     one key per filled property
 | `date`                 | `{ start, end? }`, values of the date node (ADR 0013) |
 | `select`               | option id                                             |
 | `multiSelect`          | option ids (≤ 50)                                     |
+| `person`               | account ids (≤ 50), see below (#23)                   |
 
+- **Person (#23)**: the value lists account ids, whatever the source; names come from the members of the workspace when shown, so a renamed member shows the new name. An account that is no longer a member keeps its id and shows as "Ancien membre". Views filter with `contains` / `notContains` (an account id) and `empty` / `notEmpty`, sort by the names shown, and a board can group by a person column (a row with several people goes in the lane of the first). Exports (CSV, front matter) write names, never e-mails. A type change to or from person goes through names (matched to members, accents and case ignored). Imports match people to members by e-mail, then by a name only one member has; the others are named in the report (Notion `people` and `last_edited_by`; AFFiNE `member`, which only has AFFiNE user ids).
 - **One key per property and page**, like tags (ADR 0007): two devices filling two properties offline keep both values. A value is replaced as a whole (last writer wins for the same property), which is enough for single values; multi-selects edited concurrently keep one side.
 - **Definitions are workspace-wide**: the same property (id, name, type, options) is offered on every page, and will be the column a database "takes over" (same id, ADR 0007).
 - **Options have ids**: renaming or recoloring an option changes every page at once; deleting it removes it from every page.

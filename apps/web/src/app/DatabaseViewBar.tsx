@@ -50,6 +50,7 @@ import {
 } from "lucide-react";
 import { type ComponentType, useMemo, useState, useSyncExternalStore } from "react";
 import type * as Y from "yjs";
+import { useMembers } from "./people.ts";
 
 export const VIEW_ICON: Record<ViewType, ComponentType<{ className?: string }>> = {
   table: Table2,
@@ -106,6 +107,7 @@ const OPS_BY_TYPE: Record<string, readonly FilterOp[]> = {
   select: ["is", "isNot", "empty", "notEmpty"],
   multiSelect: ["contains", "notContains", "empty", "notEmpty"],
   checkbox: ["checked", "unchecked"],
+  person: ["contains", "notContains", "empty", "notEmpty"],
 };
 
 const OP_LABEL: Record<FilterOp, string> = {
@@ -142,6 +144,7 @@ function FilterRow({
   onRemove: () => void;
 }) {
   const choices = columnChoices(columns);
+  const members = useMembers();
   const property: PropertyRecord | undefined = columns.get(filter.property);
   const type = filter.property === TITLE_COLUMN ? "text" : (property?.type ?? "text");
   const ops = OPS_BY_TYPE[type] ?? OPS_BY_TYPE.text ?? [];
@@ -191,6 +194,23 @@ function FilterRow({
             {property?.options.map((o) => (
               <option key={o.id} value={o.id}>
                 {o.name}
+              </option>
+            ))}
+          </select>
+        ) : type === "person" ? (
+          <select
+            aria-label="Valeur"
+            className={selectClass}
+            value={String(value)}
+            onChange={(event) => onChange({ ...filter, value: event.target.value })}
+          >
+            <option value="">—</option>
+            {value !== "" && !members.people.some((p) => p.id === value) && (
+              <option value={String(value)}>{members.name(String(value))}</option>
+            )}
+            {members.people.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
               </option>
             ))}
           </select>

@@ -18,7 +18,7 @@ import re
 import time
 import unicodedata
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
@@ -59,7 +59,17 @@ NUMBER_FORMATS = (
     "PLN",
 )
 PROP_PREFIX = "prop:"
-PROPERTY_TYPES = ("text", "number", "checkbox", "date", "select", "multiSelect", "url", "email")
+PROPERTY_TYPES = (
+    "text",
+    "number",
+    "checkbox",
+    "date",
+    "select",
+    "multiSelect",
+    "url",
+    "email",
+    "person",
+)
 SELECT_TYPES = ("select", "multiSelect")
 # Type names shown to people (same as the web app); TODO(#13): translate.
 TYPE_LABELS = {
@@ -71,7 +81,10 @@ TYPE_LABELS = {
     "multiSelect": "sélection multiple",
     "url": "lien",
     "email": "courriel",
+    "person": "personne",
 }
+# Name shown for an account that is no longer a member of the workspace (#23).
+FORMER_MEMBER = "Ancien membre"
 TAG_COLORS = ("gray", "red", "orange", "yellow", "green", "blue", "purple", "pink")
 MAX_PROPERTIES = 200
 MAX_PROPERTY_NAME = 80
@@ -191,6 +204,11 @@ def normalize_value(prop: PropertyDef, raw: object) -> Any:
             return None
         ids = list(dict.fromkeys(v for v in raw if isinstance(v, str) and v in known))
         return ids[:MAX_MULTI] or None
+    if kind == "person":
+        if not isinstance(raw, list):
+            return None
+        people = list(dict.fromkeys(v for v in raw if isinstance(v, str) and _valid_id(v)))
+        return people[:MAX_MULTI] or None
     return None
 
 
@@ -228,8 +246,11 @@ def _plain(value: object) -> object:
     return value
 
 
-def readable_value(prop: PropertyDef, value: Any) -> Any:
-    """Value for an export (YAML front matter): option names instead of ids."""
+def readable_value(prop: PropertyDef, value: Any, people: Mapping[str, str] | None = None) -> Any:
+    """Value for an export (YAML front matter, CSV): option names instead of ids, people's
+    names (`people`: account id → name; never an e-mail) instead of account ids."""
+    if prop.type == "person":
+        return [(people or {}).get(v) or FORMER_MEMBER for v in value]
     if prop.type == "select":
         return prop.option_name(value)
     if prop.type == "multiSelect":
@@ -359,6 +380,12 @@ class PropertyWriter:
                 value = list(dict.fromkeys(i for i in ids if i)) or None
             elif item.type in ("text", "url", "email"):
                 value = str(value)[:MAX_TEXT_VALUE] if str(value).strip() else None
+            elif item.type == "person":
+                # Account ids, resolved by the import before writing (#23).
+                ids = (
+                    [str(v) for v in value if _valid_id(str(v))] if isinstance(value, list) else []
+                )
+                value = list(dict.fromkeys(ids))[:MAX_MULTI] or None
             if value is not None:
                 out[PROP_PREFIX + property_id] = value
         return out

@@ -89,10 +89,19 @@ async def _page_markdown(
     if body:
         heading += "\n"
     root = await services.store.load(root_doc_id(page.workspace_id))
-    return page, content, front_matter(root.doc, page.id) + heading + body
+    people = await member_names(services, page.workspace_id)
+    return page, content, front_matter(root.doc, page.id, people) + heading + body
 
 
-def front_matter(doc: Doc[Any], page_id: UUID) -> str:
+async def member_names(services: Services, workspace_id: UUID) -> dict[str, str]:
+    """Account id → name of the members of a workspace, for person values (#23). A member
+    without a name shows as "Membre": exports never give an e-mail."""
+    members = await services.access.members(workspace_id)
+    users = await services.identity.users_by_ids([m.user_id for m in members])
+    return {str(uid): (user.name or "").strip() or "Membre" for uid, user in users.items()}
+
+
+def front_matter(doc: Doc[Any], page_id: UUID, people: dict[str, str] | None = None) -> str:
     """YAML front matter with the page tags and properties (ADR 0014), or "" if none.
     Read back by the Markdown import."""
     data: dict[str, Any] = {}
@@ -116,7 +125,7 @@ def front_matter(doc: Doc[Any], page_id: UUID) -> str:
     for prop, value in page_properties(doc, page_id):
         if prop.name in data:
             continue
-        readable = None if value is None else readable_value(prop, value)
+        readable = None if value is None else readable_value(prop, value, people)
         # A property carried empty is written `name:` (ADR 0017): Obsidian reads it back.
         data[prop.name] = None if readable in (None, "", []) else readable
     if not data:
@@ -165,7 +174,9 @@ async def export_markdown(
     )
 
 
-def database_csv(root: Doc[Any], db: Doc[Any], database_id: UUID) -> str:
+def database_csv(
+    root: Doc[Any], db: Doc[Any], database_id: UUID, people: dict[str, str] | None = None
+) -> str:
     """A database as CSV (#17): "Nom", then its columns in order; one line per row in
     the order of the database, trash excluded. Option names, dates as ISO `start/end`."""
     nodes = read_tree(root)
@@ -183,7 +194,9 @@ def database_csv(root: Doc[Any], db: Doc[Any], database_id: UUID) -> str:
     writer = csv.writer(out)
     writer.writerow(["Nom", *(c.name for c in columns)])
     for row in rows:
-        values = {prop.id: readable_value(prop, value) for prop, value in page_values(db, row.id)}
+        values = {
+            prop.id: readable_value(prop, value, people) for prop, value in page_values(db, row.id)
+        }
         cells: list[str] = [row.title.strip()]
         for column in columns:
             value = values.get(column.id)
@@ -214,7 +227,8 @@ async def export_csv(page_id: UUID, services: ServicesDep, user: CurrentUser) ->
     root = await services.store.load(root_doc_id(page.workspace_id))
     db = await services.store.load(str(page_id))
     # BOM: spreadsheets then read the accents correctly.
-    text = "\ufeff" + database_csv(root.doc, db.doc, page_id)
+    people = await member_names(services, page.workspace_id)
+    text = "\ufeff" + database_csv(root.doc, db.doc, page_id, people)
     return PlainTextResponse(
         text,
         media_type="text/csv; charset=utf-8",

@@ -63,4 +63,36 @@ describe("type change", () => {
     retype(doc, p, "checkbox");
     expect(raw(doc, a)[p]).toBeNull();
   });
+
+  it("converts people through their names (#23)", () => {
+    const doc = new Y.Doc();
+    const [a, b, c] = [createPage(doc), createPage(doc), createPage(doc)];
+    const ada = "00000000-0000-4000-8000-00000000000a";
+    const bob = "00000000-0000-4000-8000-00000000000b";
+    const people = [
+      { id: ada, name: "Ada Lovelace" },
+      { id: bob, name: "Bob" },
+    ];
+    const p = createProperty(doc, "Responsable", "text");
+    setPropertyValue(doc, a, p, "ada lovelace, BOB");
+    setPropertyValue(doc, b, p, "Bob, Inconnu");
+    setPropertyValue(doc, c, p, "Personne");
+
+    expect(planRetype(doc, p, "person", people)).toEqual({
+      converted: 2,
+      empty: 0,
+      lost: 1,
+      partial: 1,
+    });
+    retype(doc, p, "person", people);
+    expect(raw(doc, a)[p]).toEqual([ada, bob]);
+    expect(raw(doc, b)[p]).toEqual([bob]);
+    expect(raw(doc, c)[p]).toBeNull();
+
+    // Back to text: the names, an account that left gives nothing.
+    setPropertyValue(doc, c, p, ["00000000-0000-4000-8000-0000000000ff"]);
+    retype(doc, p, "text", people);
+    expect(raw(doc, a)[p]).toBe("Ada Lovelace, Bob");
+    expect(raw(doc, c)[p]).toBeNull();
+  });
 });

@@ -35,6 +35,7 @@ from trameo.transfer import (
 from trameo.transfer.affine_backup import Backup, is_backup
 from trameo.transfer.images import image_size
 from trameo.transfer.notion import NotionClient, NotionReader
+from trameo.transfer.people import Member, resolve_people
 
 if TYPE_CHECKING:
     from trameo.api.bootstrap import Services
@@ -223,6 +224,7 @@ class Importer:
         workspace = await services.workspaces.get(job.workspace_id)
         if workspace is None:
             raise ArchiveError("l'espace n'existe plus")
+        resolve_people(plan, await _members(services, job.workspace_id))
 
         done = 0
         uploaded = 0
@@ -332,6 +334,12 @@ class Importer:
 
 
 _EMPTY: dict[str, Any] = {"type": "doc", "content": [{"type": "paragraph"}]}
+
+
+async def _members(services: Services, workspace_id: UUID) -> list[Member]:
+    members = await services.access.members(workspace_id)
+    users = await services.identity.users_by_ids([m.user_id for m in members])
+    return [Member(uid, user.name or "", user.email or "") for uid, user in users.items()]
 
 
 def _set_image_sizes(node: dict[str, Any], sizes: dict[str, tuple[int, int]]) -> None:

@@ -18,11 +18,8 @@ function fold(text: string): string {
     .trim();
 }
 
-/** L'hôte reste le même objet pour un espace donné : un nouvel hôte recréerait l'éditeur. */
-export function usePeopleHost(): PeopleHost | null {
-  const { info } = useWorkspace();
-  const workspaceId = info?.id ?? null;
-  const members = useQuery({
+function useMemberQuery(workspaceId: string | null) {
+  return useQuery({
     // Clé propre : la fenêtre des membres relit sa liste à chaque ouverture, sans dépendre
     // de ce cache. Ici, la liste est relue à l'ouverture d'une page (`staleTime: 0`).
     queryKey: ["people", workspaceId],
@@ -36,6 +33,42 @@ export function usePeopleHost(): PeopleHost | null {
       return data;
     },
   });
+}
+
+/** Name shown for an account that is no longer a member (#23). */
+export const FORMER_MEMBER = "Ancien membre";
+
+export interface Members {
+  /** Members of the workspace, by name; empty while loading. */
+  readonly people: readonly PersonRef[];
+  readonly loaded: boolean;
+  /** Name of an account: a member's, or `FORMER_MEMBER` (once the list is loaded). */
+  name(id: string): string;
+}
+
+/** Members of the current workspace, for person properties (#23). */
+export function useMembers(): Members {
+  const { info } = useWorkspace();
+  const members = useMemberQuery(info?.id ?? null);
+  return useMemo(() => {
+    const people = (members.data ?? [])
+      .map((m) => ({ id: m.user_id, name: m.name || m.email }))
+      .sort((a, b) => a.name.localeCompare(b.name, "fr", { sensitivity: "base" }));
+    const byId = new Map(people.map((p) => [p.id, p.name]));
+    const loaded = members.data !== undefined;
+    return {
+      people,
+      loaded,
+      name: (id: string) => byId.get(id) ?? (loaded ? FORMER_MEMBER : "…"),
+    };
+  }, [members.data]);
+}
+
+/** L'hôte reste le même objet pour un espace donné : un nouvel hôte recréerait l'éditeur. */
+export function usePeopleHost(): PeopleHost | null {
+  const { info } = useWorkspace();
+  const workspaceId = info?.id ?? null;
+  const members = useMemberQuery(workspaceId);
   const current = useRef<readonly PersonRef[] | null>(null);
   current.current = members.data
     ? members.data.map((m) => ({ id: m.user_id, name: m.name || m.email }))

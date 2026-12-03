@@ -60,6 +60,7 @@ import { Header } from "./Header.tsx";
 import { navigateToPage } from "./navigation.ts";
 import { AddCoverButton, CoverBanner } from "./PageCover.tsx";
 import { IconHeader } from "./PageIcon.tsx";
+import { useMembers } from "./people.ts";
 import { AddProperty, PropertyName, ValueEditor } from "./properties.tsx";
 import { useDocument } from "./sync.ts";
 import { TitleInput } from "./TitleInput.tsx";
@@ -81,6 +82,7 @@ function OtherView({
   rows: readonly PageRecord[];
   values: RowValues;
 }) {
+  const members = useMembers();
   const read = useMemo(() => {
     const cache = new Map<string, ReturnType<PropertySnapshot["values"]>>();
     return (id: string) => {
@@ -93,8 +95,8 @@ function OtherView({
     };
   }, [columns, values]);
   const shownRows = useMemo(
-    () => applyView(rows, read, columns, view),
-    [rows, read, columns, view],
+    () => applyView(rows, read, columns, view, undefined, members.name),
+    [rows, read, columns, view, members],
   );
   const hidden = new Set(view.hidden);
   const props: ViewProps = {
@@ -347,6 +349,7 @@ function DatabaseTable({
   view: ViewRecord;
   editable: boolean;
 }) {
+  const members = useMembers();
   const [focusRow, setFocusRow] = useState<string | null>(null);
   // Rows added here stay shown even when the filters of the view would hide them.
   const [added, setAdded] = useState<ReadonlySet<string>>(new Set());
@@ -366,8 +369,15 @@ function DatabaseTable({
   const visible = allColumns.properties.filter((p) => !hidden.has(p.id));
   const rows = useMemo(
     () =>
-      applyView(allRows, (id) => allColumns.values(values.get(id) ?? {}), allColumns, view, added),
-    [allRows, allColumns, values, view, added],
+      applyView(
+        allRows,
+        (id) => allColumns.values(values.get(id) ?? {}),
+        allColumns,
+        view,
+        added,
+        members.name,
+      ),
+    [allRows, allColumns, values, view, added, members],
   );
   // Width being dragged (shown at once, saved on release).
   const [dragging, setDragging] = useState<{ column: string; width: number } | null>(null);

@@ -42,7 +42,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import httpx
 
-from trameo.core.planned import Cover, PlannedColumn, PlannedValue, is_cover_url
+from trameo.core.planned import Cover, PlannedColumn, PlannedPerson, PlannedValue, is_cover_url
 from trameo.transfer.archive import MAX_ENTRIES, MAX_TOTAL, ArchiveError
 from trameo.transfer.markdown_in import FileTarget, Node, imported, media_block, paragraph
 from trameo.transfer.markdown_in import text_node as _text
@@ -1515,10 +1515,10 @@ def planned_column(name: str, prop: Any) -> PlannedColumn | None:
         "date": "date",
         "last_edited_time": "date",
         "phone_number": "text",
-        "people": "text",
+        "people": "person",
         "files": "text",
         "relation": "text",
-        "last_edited_by": "text",
+        "last_edited_by": "person",
         "unique_id": "text",
     }
     plain = simple.get(str(kind))
@@ -1530,7 +1530,8 @@ def planned_property(
 ) -> PlannedValue | None:
     """A Notion page property → a Trameo property value (ADR 0014), or None if empty.
 
-    Types without an equivalent keep their value as text (people, files, relations…)."""
+    Types without an equivalent keep their value as text (files, relations…); people are
+    matched to workspace members by the import (#23)."""
     kind = prop.get("type")
     value = prop.get(kind) if isinstance(kind, str) else None
     if kind in ("created_time", "created_by", "button"):
@@ -1557,6 +1558,10 @@ def planned_property(
     if kind in ("date", "last_edited_time"):
         node = date_node(value if kind == "date" else {"start": value})
         return PlannedValue(name, "date", node["attrs"]) if node else None
+    if kind in ("people", "last_edited_by"):
+        people = [notion_person(p) for p in (value if isinstance(value, list) else [value])]
+        found = [p for p in people if p is not None]
+        return PlannedValue(name, "person", found) if found else None
     if kind == "relation":
         titles = [relation_title(_id((ref or {}).get("id")) or "") for ref in value or []]
         text = ", ".join(t for t in titles if t)
@@ -1583,6 +1588,23 @@ def planned_property(
     elif isinstance(simple, int | float):
         return PlannedValue(name, "number", simple)
     return PlannedValue(name, "text", str(simple)) if str(simple).strip() else None
+
+
+def notion_person(user: Any) -> PlannedPerson | None:
+    """A Notion user (#23): its name and e-mail when the connection may read them; a bot
+    has no e-mail and is matched by name only."""
+    if not isinstance(user, dict):
+        return None
+    name = user.get("name")
+    email = (
+        (user.get("person") or {}).get("email") if isinstance(user.get("person"), dict) else None
+    )
+    person = PlannedPerson(
+        name=str(name) if isinstance(name, str) and name.strip() else None,
+        email=str(email) if isinstance(email, str) and email.strip() else None,
+        source_id=str(user["id"]) if isinstance(user.get("id"), str) else None,
+    )
+    return person if person.name or person.email or person.source_id else None
 
 
 def _today() -> str:

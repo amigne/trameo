@@ -90,6 +90,51 @@ describe("database views", () => {
     expect(shown()).toHaveLength(4);
   });
 
+  it("filters person columns by account and sorts them by name (#23)", () => {
+    const root = new Y.Doc();
+    const db = new Y.Doc();
+    const base = createDatabase(root, { title: "Tâches" });
+    const who = createColumn(db, "Responsable", "person");
+    const [zoe, ada] = [
+      "00000000-0000-4000-8000-00000000000a",
+      "00000000-0000-4000-8000-00000000000b",
+    ];
+    const names = new Map([
+      [zoe, "Zoé"],
+      [ada, "Ada"],
+    ]);
+    const [a, b] = ["Écrire", "Relire", "Publier"].map((title) =>
+      createRow(root, db, base, { title }),
+    ) as [string, string];
+    setPropertyValue(db, a, who, [zoe]);
+    setPropertyValue(db, b, who, [ada, zoe]);
+    const shown = () => {
+      const view = readViews(db)[0];
+      const columns = readProperties(db);
+      const values = (id: string) =>
+        columns.values(rawValues((pagesOf(db).get(id) as Y.Map<unknown>) ?? new Y.Map()));
+      const rows = readTree(root).children(base);
+      return applyView(
+        rows,
+        values,
+        columns,
+        view as never,
+        new Set(),
+        (id) => names.get(id) ?? id,
+      ).map((r) => r.title);
+    };
+    setViewFilters(db, DEFAULT_VIEW, [{ property: who, op: "contains", value: ada }]);
+    expect(shown()).toEqual(["Relire"]);
+    setViewFilters(db, DEFAULT_VIEW, [{ property: who, op: "notContains", value: ada }]);
+    expect(shown()).toEqual(["Écrire", "Publier"]);
+    setViewFilters(db, DEFAULT_VIEW, [{ property: who, op: "empty" }]);
+    expect(shown()).toEqual(["Publier"]);
+    setViewFilters(db, DEFAULT_VIEW, []);
+    setViewSorts(db, DEFAULT_VIEW, [{ property: who, direction: "asc" }]);
+    // "Ada, Zoé" before "Zoé"; empty last.
+    expect(shown()).toEqual(["Relire", "Écrire", "Publier"]);
+  });
+
   it("creates, renames, duplicates and deletes views", () => {
     const { db, pages } = setup();
     setViewHidden(db, DEFAULT_VIEW, [pages]);

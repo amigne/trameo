@@ -20,6 +20,7 @@ import {
   renameProperty,
   setPropertyDisplay,
   setPropertyValue,
+  setSingle,
 } from "./index.ts";
 
 function exchange(a: Y.Doc, b: Y.Doc): void {
@@ -195,3 +196,27 @@ describe("workspace properties", () => {
     expect(() => mergeProperty(doc, status, createProperty(doc, "N", "number"))).toThrow();
   });
 });
+
+describe("person properties (#23)", () => {
+  it("keeps account ids only, once each", () => {
+    const person = { type: "person", options: [] } as const;
+    const ada = "00000000-0000-4000-8000-00000000000a";
+    expect(normalizeValue(person, [ada, "Ada", ada, 3])).toEqual([ada]);
+    expect(normalizeValue(person, [])).toBeUndefined();
+    expect(normalizeValue(person, ada)).toBeUndefined();
+  });
+
+  it("can be limited to one person", () => {
+    const doc = new Y.Doc();
+    const p = createProperty(doc, "Responsable", "person");
+    expect(readProperties(doc).get(p)?.single).toBe(false);
+    setSingle(doc, p, true);
+    expect(readProperties(doc).get(p)?.single).toBe(true);
+    setSingle(doc, p, false);
+    expect(propertiesOfDoc(doc, p).has("single")).toBe(false);
+  });
+});
+
+function propertiesOfDoc(doc: Y.Doc, id: string): Y.Map<unknown> {
+  return doc.getMap<Y.Map<unknown>>("properties").get(id) as Y.Map<unknown>;
+}
