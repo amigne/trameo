@@ -4,6 +4,10 @@ A source names a person by e-mail and name (Notion), or only by its own user id
 (AFFiNE). Each is matched to a member by e-mail first, then by name when exactly one
 member has it (accents and case ignored). A person not found is left out of the value and
 named in the report, once per property.
+
+A source known only by its own ids (AFFiNE backups): when the whole import names a single
+such account, it is the account running the import (a personal workspace), and the report
+says so. With several, they stay unmatched (mapping them by hand: #26).
 """
 
 import unicodedata
@@ -43,10 +47,30 @@ class PeopleMatcher:
         return None
 
 
-def resolve_people(plan: Plan, members: list[Member]) -> None:
-    """Replaces the planned people of every person value by account ids, in place."""
+def _anonymous(person: PlannedPerson) -> bool:
+    return not person.name and not person.email and person.source_id is not None
+
+
+def resolve_people(plan: Plan, members: list[Member], importer: UUID | None = None) -> None:
+    """Replaces the planned people of every person value by account ids, in place.
+    `importer`: the account running the import, given a lone anonymous account."""
     matcher = PeopleMatcher(members)
     missing: dict[str, dict[str, None]] = {}
+    anonymous = {
+        person.source_id
+        for item in plan.items
+        for value in item.properties
+        if value.type == "person" and isinstance(value.value, list)
+        for person in value.value
+        if isinstance(person, PlannedPerson) and _anonymous(person)
+    }
+    sole: UUID | None = None
+    if len(anonymous) == 1 and importer is not None and any(m.user_id == importer for m in members):
+        sole = importer
+        plan.warn(
+            f"personnes : le seul compte de la source ({next(iter(anonymous))}) est attribué"
+            " au compte qui importe"
+        )
 
     def resolve(value: PlannedValue) -> None:
         if value.type != "person" or not isinstance(value.value, list):
@@ -55,7 +79,7 @@ def resolve_people(plan: Plan, members: list[Member]) -> None:
         for person in value.value:
             if not isinstance(person, PlannedPerson):
                 continue
-            found = matcher.match(person)
+            found = sole if sole is not None and _anonymous(person) else matcher.match(person)
             if found is None:
                 missing.setdefault(value.name, {})[person.label] = None
             elif str(found) not in ids:

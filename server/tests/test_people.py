@@ -57,6 +57,33 @@ def test_people_matched_by_email_then_by_unique_name() -> None:
     ]
 
 
+def _affine(*ids: str) -> Plan:
+    plan = Plan("affine")
+    for index, source in enumerate(ids):
+        item = PlannedItem(uuid4(), "page", f"Ligne {index}")
+        item.properties = [
+            PlannedValue("Owner", "person", [PlannedPerson(source_id=f"AFFiNE {source}")])
+        ]
+        plan.items.append(item)
+    return plan
+
+
+def test_lone_affine_account_is_the_importer() -> None:
+    plan = _affine("u1", "u1")
+    resolve_people(plan, MEMBERS, importer=BOB)
+    assert [i.properties[0].value for i in plan.items] == [[str(BOB)], [str(BOB)]]
+    assert plan.warnings == [
+        "personnes : le seul compte de la source (AFFiNE u1) est attribué au compte qui importe"
+    ]
+    # Several accounts: not guessed (#26); nor without an importer who is a member.
+    plan = _affine("u1", "u2")
+    resolve_people(plan, MEMBERS, importer=BOB)
+    assert [i.properties[0].value for i in plan.items] == [None, None]
+    plan = _affine("u1")
+    resolve_people(plan, MEMBERS, importer=uuid4())
+    assert plan.items[0].properties[0].value is None
+
+
 def test_notion_people() -> None:
     assert planned_column("Assigné", {"type": "people", "people": {}}) == PlannedColumn(
         "Assigné", "person"

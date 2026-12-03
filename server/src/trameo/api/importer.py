@@ -224,7 +224,7 @@ class Importer:
         workspace = await services.workspaces.get(job.workspace_id)
         if workspace is None:
             raise ArchiveError("l'espace n'existe plus")
-        resolve_people(plan, await _members(services, job.workspace_id))
+        resolve_people(plan, await _members(services, job.workspace_id), job.user_id)
 
         done = 0
         uploaded = 0

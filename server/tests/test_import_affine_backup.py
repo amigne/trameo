@@ -570,10 +570,10 @@ async def test_import_of_a_database(
     job = await _wait(client, alice, response.json()["id"])
     assert job["status"] == "done", job
     assert job["report"]["databases"] == 1
-    # AFFiNE gives only its own user ids: the column is kept, its values reported.
+    # AFFiNE gives only its own user ids: a lone account is the one importing.
     assert (
-        "propriété « Owner » : personnes absentes de l'espace, non reprises : AFFiNE user-1"
-        in job["report"]["warnings"]
+        "personnes : le seul compte de la source (AFFiNE user-1) est attribué au compte qui"
+        " importe" in job["report"]["warnings"]
     )
 
     services = client._transport.app.state.services  # type: ignore[attr-defined]
@@ -613,3 +613,4 @@ async def test_import_of_a_database(
         n for n in read_tree(root) if n.title == "NOEL" and n.parent_id == tree["Suivi"].id
     )
     assert rows[str(noel_row.id)][f"prop:{properties['Date']}"] == {"start": "2026-12-25"}
+    assert rows[str(noel_row.id)][f"prop:{properties['Owner']}"] == [str(alice.user_id)]
