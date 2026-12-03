@@ -32,6 +32,7 @@ import {
   type DateRange,
   deleteOption,
   deleteProperty,
+  type FileValue,
   isKnownPropertyType,
   isNumberFormat,
   type KnownPropertyType,
@@ -67,6 +68,7 @@ import {
   Hash,
   Link,
   List,
+  Paperclip,
   Pencil,
   Plus,
   Text,
@@ -77,6 +79,7 @@ import {
 import { type ComponentType, useEffect, useId, useMemo, useState } from "react";
 import type * as Y from "yjs";
 import { APP_LOCALE, useDateSettings } from "./dates.ts";
+import { FilesDisplay, FilesValue } from "./file-values.tsx";
 import { formatNumber, NUMBER_FORMAT_LABEL } from "./numbers.ts";
 import { useMembers } from "./people.ts";
 import { RetypeSub } from "./retype.tsx";
@@ -92,6 +95,7 @@ export const PROPERTY_TYPE_LABEL: Record<KnownPropertyType, string> = {
   url: "Lien (URL)",
   email: "Courriel",
   person: "Personne",
+  files: "Fichiers",
 };
 
 const TYPE_ICON: Record<KnownPropertyType, ComponentType<{ className?: string }>> = {
@@ -104,6 +108,7 @@ const TYPE_ICON: Record<KnownPropertyType, ComponentType<{ className?: string }>
   url: Link,
   email: AtSign,
   person: UserRound,
+  files: Paperclip,
 };
 
 const DISPLAY_LABEL: Record<PropertyDisplay, string> = {
@@ -489,6 +494,15 @@ export function ValueEditor({
           selected={
             typeof value === "string" ? [value] : Array.isArray(value) ? (value as string[]) : []
           }
+          editable={editable}
+          onChange={onChange}
+        />
+      );
+    case "files":
+      return (
+        <FilesValue
+          property={property}
+          items={Array.isArray(value) ? (value as readonly FileValue[]) : []}
           editable={editable}
           onChange={onChange}
         />
@@ -1313,6 +1327,10 @@ export function ValueDisplay({
         </span>
       ) : null;
     }
+    case "files":
+      return Array.isArray(value) && value.length > 0 ? (
+        <FilesDisplay items={value as readonly FileValue[]} />
+      ) : null;
     case "person":
       return Array.isArray(value) && value.length > 0 ? (
         <span className="inline-flex flex-wrap gap-1">

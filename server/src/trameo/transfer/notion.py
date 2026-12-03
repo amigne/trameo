@@ -779,6 +779,7 @@ class NotionReader:
         return out
 
     async def _content(self, entry: _Entry) -> None:
+        await self._property_files(entry)
         converter = _Converter(self, entry)
         if entry.kind == "database":
             converter.database()
@@ -787,6 +788,28 @@ class NotionReader:
             entry.item.content = converter.page(blocks)
         await self._cover(entry)
         self.plan.imported_blocks += converter.imported_blocks
+
+    async def _property_files(self, entry: _Entry) -> None:
+        """Files properties (#24): Notion-hosted files are downloaded now (their address
+        is valid for an hour) and noted in the item as `trameo_file`; external links stay
+        as they are."""
+        for prop in (entry.data.get("properties") or {}).values():
+            if not isinstance(prop, dict) or prop.get("type") != "files":
+                continue
+            for item in prop.get("files") or []:
+                if not isinstance(item, dict) or item.get("type") != "file":
+                    continue
+                url = (item.get("file") or {}).get("url")
+                if not isinstance(url, str):
+                    continue
+                name = item.get("name") if isinstance(item.get("name"), str) else None
+                target = await self._download(url, name)
+                if target is not None:
+                    item["trameo_file"] = {
+                        "fileId": str(target.id),
+                        "name": target.name,
+                        "type": target.media_type,
+                    }
 
     async def _files_of(self, block: _Block) -> None:
         """Télécharge tout de suite un fichier hébergé par Notion (adresse valable 1 h)."""
@@ -1516,7 +1539,7 @@ def planned_column(name: str, prop: Any) -> PlannedColumn | None:
         "last_edited_time": "date",
         "phone_number": "text",
         "people": "person",
-        "files": "text",
+        "files": "files",
         "relation": "text",
         "last_edited_by": "person",
         "unique_id": "text",
@@ -1558,6 +1581,19 @@ def planned_property(
     if kind in ("date", "last_edited_time"):
         node = date_node(value if kind == "date" else {"start": value})
         return PlannedValue(name, "date", node["attrs"]) if node else None
+    if kind == "files":
+        items = []
+        for item in value or []:
+            if not isinstance(item, dict):
+                continue
+            label = str(item.get("name") or "").strip()
+            if isinstance(item.get("trameo_file"), dict):
+                items.append(item["trameo_file"])
+            elif item.get("type") == "external":
+                url = (item.get("external") or {}).get("url")
+                if isinstance(url, str) and url:
+                    items.append({"url": url, "name": label or url})
+        return PlannedValue(name, "files", items) if items else None
     if kind in ("people", "last_edited_by"):
         people = [notion_person(p) for p in (value if isinstance(value, list) else [value])]
         found = [p for p in people if p is not None]

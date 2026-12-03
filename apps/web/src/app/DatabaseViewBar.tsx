@@ -108,6 +108,7 @@ const OPS_BY_TYPE: Record<string, readonly FilterOp[]> = {
   multiSelect: ["contains", "notContains", "empty", "notEmpty"],
   checkbox: ["checked", "unchecked"],
   person: ["contains", "notContains", "empty", "notEmpty"],
+  files: ["empty", "notEmpty"],
 };
 
 const OP_LABEL: Record<FilterOp, string> = {

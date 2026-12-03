@@ -95,11 +95,14 @@ export function RetypeSub({ doc, property }: { doc: Y.Doc; property: PropertyRec
             if (isKnownPropertyType(to)) askRetype(doc, property, to, members.people);
           }}
         >
-          {PROPERTY_TYPES.map((type) => (
-            <MenuRadioItem key={type} value={type}>
-              {PROPERTY_TYPE_LABEL[type]}
-            </MenuRadioItem>
-          ))}
+          {/* Nothing converts to files (#24): only a files property shows the type. */}
+          {PROPERTY_TYPES.filter((type) => type !== "files" || property.type === "files").map(
+            (type) => (
+              <MenuRadioItem key={type} value={type}>
+                {PROPERTY_TYPE_LABEL[type]}
+              </MenuRadioItem>
+            ),
+          )}
         </MenuRadioGroup>
       </MenuSubContent>
     </MenuSub>

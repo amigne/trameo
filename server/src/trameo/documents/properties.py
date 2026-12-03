@@ -69,6 +69,7 @@ PROPERTY_TYPES = (
     "url",
     "email",
     "person",
+    "files",
 )
 SELECT_TYPES = ("select", "multiSelect")
 # Type names shown to people (same as the web app); TODO(#13): translate.
@@ -82,6 +83,7 @@ TYPE_LABELS = {
     "url": "lien",
     "email": "courriel",
     "person": "personne",
+    "files": "fichiers",
 }
 # Name shown for an account that is no longer a member of the workspace (#23).
 FORMER_MEMBER = "Ancien membre"
@@ -93,6 +95,40 @@ MAX_TEXT_VALUE = 2000
 MAX_MULTI = 50
 
 _DATE_VALUE = re.compile(r"\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}Z)?")
+MAX_FILE_NAME = 255
+_MEDIA_TYPE = re.compile(r"[A-Za-z]+/[\w.+-]+")
+_LINK = re.compile(r"https?://\S+")
+
+
+def file_item(raw: object) -> dict[str, str] | None:
+    """A valid item of a files value (#24), mirror of `normalizeFileValue`: a workspace
+    file `{fileId, name, type?}` or an external link `{url, name}`."""
+    if not isinstance(raw, dict):
+        return None
+    name = raw.get("name")
+    cleaned = name.strip()[:MAX_FILE_NAME] if isinstance(name, str) else ""
+    file_id, url, kind = raw.get("fileId"), raw.get("url"), raw.get("type")
+    if isinstance(file_id, str) and _valid_id(file_id):
+        item = {"fileId": file_id, "name": cleaned or "fichier"}
+        if isinstance(kind, str) and len(kind) <= 100 and _MEDIA_TYPE.fullmatch(kind):
+            item["type"] = kind
+        return item
+    if isinstance(url, str) and len(url) <= 2000 and _LINK.fullmatch(url):
+        return {"url": url, "name": cleaned or url}
+    return None
+
+
+def file_items(raw: object) -> list[dict[str, str]]:
+    """Valid items of a files value, without repeats, in order."""
+    out: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for value in raw if isinstance(raw, list) else []:
+        item = file_item(value)
+        key = item and (item.get("fileId") or item.get("url"))
+        if item and key and key not in seen:
+            seen.add(key)
+            out.append(item)
+    return out[:MAX_MULTI]
 
 
 @dataclass(frozen=True, slots=True)
@@ -204,12 +240,31 @@ def normalize_value(prop: PropertyDef, raw: object) -> Any:
             return None
         ids = list(dict.fromkeys(v for v in raw if isinstance(v, str) and v in known))
         return ids[:MAX_MULTI] or None
+    if kind == "files":
+        return file_items(raw) or None
     if kind == "person":
         if not isinstance(raw, list):
             return None
         people = list(dict.fromkeys(v for v in raw if isinstance(v, str) and _valid_id(v)))
         return people[:MAX_MULTI] or None
     return None
+
+
+def property_file_ids(doc: Doc[Any]) -> set[UUID]:
+    """Workspace files named by the files properties of a document's pages (#24): the
+    root document, or a database document for its rows. Trash included."""
+    ids = [p.id for p in read_properties(doc) if p.type == "files"]
+    found: set[UUID] = set()
+    if not ids:
+        return found
+    for entry in doc.get("pages", type=Map).values():
+        if not isinstance(entry, Map):
+            continue
+        for property_id in ids:
+            for item in file_items(entry.get(PROP_PREFIX + property_id)):
+                if "fileId" in item:
+                    found.add(UUID(item["fileId"]))
+    return found
 
 
 def page_properties(doc: Doc[Any], page_id: UUID) -> list[tuple[PropertyDef, Any]]:
@@ -251,6 +306,8 @@ def readable_value(prop: PropertyDef, value: Any, people: Mapping[str, str] | No
     names (`people`: account id → name; never an e-mail) instead of account ids."""
     if prop.type == "person":
         return [(people or {}).get(v) or FORMER_MEMBER for v in value]
+    if prop.type == "files":
+        return [item["name"] for item in value]
     if prop.type == "select":
         return prop.option_name(value)
     if prop.type == "multiSelect":
@@ -380,6 +437,8 @@ class PropertyWriter:
                 value = list(dict.fromkeys(i for i in ids if i)) or None
             elif item.type in ("text", "url", "email"):
                 value = str(value)[:MAX_TEXT_VALUE] if str(value).strip() else None
+            elif item.type == "files":
+                value = file_items(value) or None
             elif item.type == "person":
                 # Account ids, resolved by the import before writing (#23).
                 ids = (

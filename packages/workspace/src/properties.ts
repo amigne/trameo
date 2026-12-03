@@ -27,6 +27,8 @@
  *   multiSelect       option ids (array)
  *   person            account ids (array, #23); an account that left the workspace keeps
  *                     its id and shows as such
+ *   files             [{ fileId, name, type? }] workspace files (ADR 0008), or
+ *                     [{ url, name }] external links, in order (#24)
  *
  * One key per property and page, like tags: two devices filling two properties offline
  * both keep their value.
@@ -57,6 +59,7 @@ export const PROPERTY_TYPES = [
   "url",
   "email",
   "person",
+  "files",
 ] as const;
 export type KnownPropertyType = (typeof PROPERTY_TYPES)[number];
 /** A known type, or one written by a newer version (kept, shown read-only). */
@@ -135,7 +138,48 @@ export interface DateRange {
   readonly end?: string;
 }
 
-export type PropertyValue = string | number | boolean | DateRange | readonly string[];
+/** An item of a files value (#24): a workspace file, or an external link. */
+export interface FileValue {
+  readonly fileId?: string;
+  readonly url?: string;
+  readonly name: string;
+  /** Media type of a workspace file, to show images without asking the server. */
+  readonly type?: string;
+}
+
+export type PropertyValue =
+  | string
+  | number
+  | boolean
+  | DateRange
+  | readonly string[]
+  | readonly FileValue[];
+
+export const MAX_FILE_NAME = 255;
+const MEDIA_TYPE = /^[a-z]+\/[\w.+-]+$/i;
+const LINK = /^https?:\/\/\S+$/;
+
+/** A valid files item, or null. */
+export function normalizeFileValue(raw: unknown): FileValue | null {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
+  const { fileId, url, name, type } = raw as Record<string, unknown>;
+  const cleaned = typeof name === "string" ? name.trim().slice(0, MAX_FILE_NAME) : "";
+  if (typeof fileId === "string" && PAGE_ID_PATTERN.test(fileId)) {
+    const item: FileValue = { fileId, name: cleaned || "fichier" };
+    return typeof type === "string" && MEDIA_TYPE.test(type) && type.length <= 100
+      ? { ...item, type }
+      : item;
+  }
+  if (typeof url === "string" && url.length <= 2000 && LINK.test(url)) {
+    return { url, name: cleaned || url };
+  }
+  return null;
+}
+
+/** True for a files item that is a workspace image (shown as a thumbnail). */
+export function isImageFile(item: FileValue): boolean {
+  return item.fileId !== undefined && (item.type ?? "").startsWith("image/");
+}
 
 export function isKnownPropertyType(type: string): type is KnownPropertyType {
   return (PROPERTY_TYPES as readonly string[]).includes(type);
@@ -213,6 +257,19 @@ export function normalizeValue(
         known.has(id),
       );
       return ids.length > 0 ? ids.slice(0, MAX_MULTI) : undefined;
+    }
+    case "files": {
+      if (!Array.isArray(raw)) return undefined;
+      const seen = new Set<string>();
+      const items: FileValue[] = [];
+      for (const value of raw) {
+        const item = normalizeFileValue(value);
+        const key = item?.fileId ?? item?.url;
+        if (!item || !key || seen.has(key)) continue;
+        seen.add(key);
+        items.push(item);
+      }
+      return items.length > 0 ? items.slice(0, MAX_MULTI) : undefined;
     }
     case "person": {
       if (!Array.isArray(raw)) return undefined;
@@ -490,7 +547,12 @@ export function setPropertyValue(
       if (page.has(key)) page.delete(key);
     } else {
       // Plain JSON copy: Yjs stores it as one atomic value.
-      page.set(key, Array.isArray(normalized) ? [...normalized] : normalized);
+      page.set(
+        key,
+        Array.isArray(normalized)
+          ? normalized.map((v: unknown) => (typeof v === "object" ? { ...(v as object) } : v))
+          : normalized,
+      );
     }
   });
 }

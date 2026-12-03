@@ -11,6 +11,8 @@ import {
   createRow,
   type DateRange,
   ensureRow,
+  type FileValue,
+  isImageFile,
   type PageRecord,
   type PropertyRecord,
   type PropertySnapshot,
@@ -377,7 +379,20 @@ export function GalleryView({
   databaseId,
   editable,
   files,
+  columns,
 }: ViewProps) {
+  // Without a page cover, a card shows the first image of a files column (#24).
+  const fileColumns = columns.properties.filter((p) => p.type === "files");
+  const imageOf = (rowId: string) => {
+    for (const column of fileColumns) {
+      const value = values(rowId).get(column.id);
+      const image = Array.isArray(value)
+        ? (value as readonly FileValue[]).find(isImageFile)
+        : undefined;
+      if (image?.fileId) return image.fileId;
+    }
+    return null;
+  };
   return (
     <div>
       <section
@@ -385,9 +400,12 @@ export function GalleryView({
         className="grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-3"
       >
         {rows.map((row) => {
+          const image = row.cover ? null : imageOf(row.id);
           const src = row.cover
             ? (row.cover.url ?? (row.cover.fileId && files ? files.url(row.cover.fileId) : null))
-            : null;
+            : image && files
+              ? files.url(image)
+              : null;
           return (
             <Card key={row.id} row={row} draggable={false} className="overflow-hidden p-0">
               <div className="h-32 w-full bg-bg-subtle">

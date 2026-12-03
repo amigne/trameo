@@ -220,3 +220,23 @@ describe("person properties (#23)", () => {
 function propertiesOfDoc(doc: Y.Doc, id: string): Y.Map<unknown> {
   return doc.getMap<Y.Map<unknown>>("properties").get(id) as Y.Map<unknown>;
 }
+
+describe("files properties (#24)", () => {
+  it("keeps workspace files and links, once each, in order", () => {
+    const files = { type: "files", options: [] } as const;
+    const photo = "00000000-0000-4000-8000-0000000000a1";
+    expect(
+      normalizeValue(files, [
+        { fileId: photo, name: " photo.png ", type: "image/png" },
+        { fileId: photo, name: "again" },
+        { url: "https://example.org/a.pdf", name: "A" },
+        { url: "javascript:alert(1)", name: "x" },
+        { name: "rien" },
+      ]),
+    ).toEqual([
+      { fileId: photo, name: "photo.png", type: "image/png" },
+      { url: "https://example.org/a.pdf", name: "A" },
+    ]);
+    expect(normalizeValue(files, [])).toBeUndefined();
+  });
+});

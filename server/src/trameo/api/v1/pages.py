@@ -125,6 +125,12 @@ def front_matter(doc: Doc[Any], page_id: UUID, people: dict[str, str] | None = N
     for prop, value in page_properties(doc, page_id):
         if prop.name in data:
             continue
+        if prop.type == "files" and value is not None:
+            # Paths in the archive (written by `export_archive`), or the external address.
+            data[prop.name] = [
+                export_path(i["fileId"], i["name"]) if "fileId" in i else i["url"] for i in value
+            ]
+            continue
         readable = None if value is None else readable_value(prop, value, people)
         # A property carried empty is written `name:` (ADR 0017): Obsidian reads it back.
         data[prop.name] = None if readable in (None, "", []) else readable
@@ -254,6 +260,11 @@ async def export_archive(page_id: UUID, services: ServicesDep, user: CurrentUser
     cover = page_cover(root.doc, page.id)
     if cover is not None and cover.file_id is not None:
         names.setdefault(cover.file_id, set()).add(cover.name or "couverture")
+    for prop, value in page_properties(root.doc, page.id):
+        if prop.type == "files" and value is not None:
+            for item in value:
+                if "fileId" in item:
+                    names.setdefault(UUID(item["fileId"]), set()).add(item["name"])
     found = await services.files.get_many(names.keys())
     entries: dict[str, Path] = {}
     for file_id, aliases in names.items():

@@ -52,8 +52,11 @@ def page_cover(doc: Doc[Any], page_id: UUID) -> Cover | None:
 
 
 def cover_file_ids(doc: Doc[Any]) -> set[UUID]:
-    """Files used as covers by the pages of a root document (trash included)."""
-    found: set[UUID] = set()
+    """Files a root document names: covers, and values of files properties (#24), trash
+    included. Referenced together under the key of the workspace (`cover_ref_key`)."""
+    from trameo.documents.properties import property_file_ids
+
+    found: set[UUID] = property_file_ids(doc)
     for entry in doc.get("pages", type=Map).values():
         if isinstance(entry, Map):
             cover = read_cover(entry.get(COVER))

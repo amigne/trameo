@@ -27,6 +27,7 @@ from trameo.documents import (
     read_tree,
 )
 from trameo.documents.covers import cover_file_ids, cover_ref_key
+from trameo.documents.properties import property_file_ids
 from trameo.files import AttachmentInfo, FileService, LocalStorage, ReferenceProjector
 from trameo.identity import IdentityService, SessionUser, UserInfo
 from trameo.sync import Decision, DocStore, SyncHub
@@ -171,8 +172,10 @@ class Services:
 
 
 def page_file_ids(doc: Doc[Any]) -> set[UUID]:
-    """Fichiers joints cités par le contenu d'une page."""
-    return collect_file_ids(fragment_to_json(doc.get(CONTENT, type=XmlFragment)))
+    """Fichiers joints cités par le contenu d'une page, ou par les valeurs des propriétés
+    fichiers des lignes d'une base de données (#24)."""
+    found = collect_file_ids(fragment_to_json(doc.get(CONTENT, type=XmlFragment)))
+    return found | property_file_ids(doc)
 
 
 def build_services(engine: AsyncEngine, settings: Settings) -> Services:

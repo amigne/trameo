@@ -8,6 +8,7 @@
 import * as Y from "yjs";
 import {
   addOption,
+  type FileValue,
   type KnownPropertyType,
   MAX_TEXT_VALUE,
   normalizeValue,
@@ -78,6 +79,8 @@ export function valueText(
         .map((id) => people.find((p) => p.id === id)?.name ?? "")
         .filter(Boolean)
         .join(", ");
+    case "files":
+      return (value as readonly FileValue[]).map((f) => f.name).join(", ");
     default:
       return String(value);
   }
@@ -152,6 +155,9 @@ function convert(
         .filter(Boolean);
       return names.length > 0 ? { kind: "names", names } : { kind: "lost" };
     }
+    case "files":
+      // Nothing becomes a file (#24): only a files property keeps files.
+      return { kind: "lost" };
     case "person": {
       // Names matched to members (accents and case ignored); others are dropped.
       const names = text

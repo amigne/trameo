@@ -528,6 +528,8 @@ class Snapshot:
             return PlannedValue(name, "date", {"start": day}) if day else None
         if target == "url":
             return PlannedValue(name, "url", value) if isinstance(value, str) else None
+        if target == "files":
+            return self._files_value(name, kind, value)
         if target == "person":
             ids = [v for v in value if isinstance(v, str)] if isinstance(value, list) else []
             people = [PlannedPerson(source_id=f"AFFiNE {v}") for v in ids]
@@ -541,6 +543,33 @@ class Snapshot:
         if target == "select":
             return PlannedValue(name, "select", picked[0], colors)
         return PlannedValue(name, "multiSelect", picked, colors)
+
+    def _files_value(self, name: str, kind: Any, value: Any) -> PlannedValue | None:
+        """An image cell holds a blob key; an attachment cell, a map of
+        `{id, name, mime, order}` keyed by blob key. The blobs come with the import."""
+        entries: list[tuple[str, str | None, str | None]] = []
+        if kind == "image" and isinstance(value, str) and value:
+            entries.append((value, None, None))
+        elif isinstance(value, dict):
+            found = [v for v in value.values() if isinstance(v, dict) and v.get("id")]
+            found.sort(key=lambda v: str(v.get("order") or ""))
+            for v in found:
+                label, mime = v.get("name"), v.get("mime")
+                entries.append(
+                    (
+                        str(v["id"]),
+                        str(label) if isinstance(label, str) and label else None,
+                        str(mime) if isinstance(mime, str) and mime else None,
+                    )
+                )
+        items = []
+        for key, label, mime in entries:
+            target = self.c.file(key, label, mime)
+            if target is None:
+                self.c.warn(f"fichier introuvable dans la colonne « {name} »", once=f"files:{name}")
+                continue
+            items.append({"fileId": str(target.id), "name": target.name, "type": target.media_type})
+        return PlannedValue(name, "files", items) if items else None
 
     def _view(self, view: Any, names: dict[str, str], refs: dict[str, _Ref]) -> PlannedView | None:
         if not isinstance(view, dict):
@@ -697,6 +726,9 @@ _COLUMN_TYPES = {
     "multi-select": "multiSelect",
     # AFFiNE user ids: matched to members only if a source gives names one day (#23).
     "member": "person",
+    # Blobs of the workspace (#24): one image, or attachments.
+    "image": "files",
+    "attachment": "files",
 }
 _OPTION_COLOR = re.compile(
     r"(white|grey|gray|red|orange|yellow|green|teal|blue|purple|magenta|pink)"

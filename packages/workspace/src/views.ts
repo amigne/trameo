@@ -425,6 +425,11 @@ function compare(
       optionNames(property, a).join().localeCompare(optionNames(property, b).join())
     );
   }
+  if (type === "files") {
+    const names = (v: PropertyValue) =>
+      (Array.isArray(v) ? (v as readonly { name: string }[]) : []).map((f) => f.name).join(", ");
+    return names(a).localeCompare(names(b), "fr", { numeric: true, sensitivity: "base" });
+  }
   if (type === "person") {
     // By names, as shown.
     const names = (v: PropertyValue) =>

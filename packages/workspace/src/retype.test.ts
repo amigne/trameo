@@ -95,4 +95,18 @@ describe("type change", () => {
     expect(raw(doc, a)[p]).toBe("Ada Lovelace, Bob");
     expect(raw(doc, c)[p]).toBeNull();
   });
+
+  it("turns files into their names, and nothing into files (#24)", () => {
+    const doc = new Y.Doc();
+    const [a, b] = [createPage(doc), createPage(doc)];
+    const p = createProperty(doc, "Pièces", "files");
+    setPropertyValue(doc, a, p, [
+      { fileId: "00000000-0000-4000-8000-0000000000a1", name: "plan.pdf" },
+      { url: "https://example.org/x", name: "Lien" },
+    ]);
+    retype(doc, p, "text");
+    expect(raw(doc, a)[p]).toBe("plan.pdf, Lien");
+    setPropertyValue(doc, b, p, "texte");
+    expect(planRetype(doc, p, "files")).toEqual({ converted: 0, empty: 0, lost: 2, partial: 0 });
+  });
 });
