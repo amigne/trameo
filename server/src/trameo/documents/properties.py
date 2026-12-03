@@ -18,6 +18,7 @@ import re
 import time
 import unicodedata
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
@@ -26,6 +27,7 @@ from pycrdt import Doc, Map
 
 from trameo.core.planned import (  # noqa: F401  (re-exported)
     PlannedColumn,
+    PlannedFilter,
     PlannedValue,
     PlannedView,
     date_value,
@@ -391,15 +393,63 @@ def write_database(
         for entry in doc.get(PROPERTIES, type=Map).values():
             if isinstance(entry, Map):
                 entry["display"] = "always"
-        _write_views(doc, views or [], ids)
+        types = {column.name: column.type for column in columns}
+        _write_views(doc, views or [], ids, lambda f: _filter(writer, ids, types, f))
 
 
 VIEW_TYPES = ("table", "list", "board", "gallery", "calendar")
+# Mirror of `FILTER_OPS` in `packages/workspace/src/views.ts`.
+FILTER_OPS = (
+    "contains",
+    "notContains",
+    "is",
+    "isNot",
+    "empty",
+    "notEmpty",
+    "gt",
+    "lt",
+    "gte",
+    "lte",
+    "before",
+    "after",
+    "checked",
+    "unchecked",
+)
+_NO_VALUE = ("empty", "notEmpty", "checked", "unchecked")
 
 
-def _write_views(doc: Doc[Any], views: list[PlannedView], ids: dict[str, str]) -> None:
+def _filter(
+    writer: PropertyWriter, ids: dict[str, str], types: dict[str, str], planned: PlannedFilter
+) -> dict[str, Any] | None:
+    """A planned filter as stored in a view, or None when its column or option is missing."""
+    property_id = ids.get(planned.column)
+    if property_id is None or planned.op not in FILTER_OPS:
+        return None
+    out: dict[str, Any] = {"property": property_id, "op": planned.op}
+    if planned.op in _NO_VALUE:
+        return out
+    value = planned.value
+    if value is None or value == "":
+        return None
+    if types.get(planned.column) in SELECT_TYPES:
+        value = writer.option(property_id, str(value), None)
+        if value is None:
+            return None
+    elif isinstance(value, float) and value.is_integer():
+        value = int(value)
+    out["value"] = value
+    return out
+
+
+def _write_views(
+    doc: Doc[Any],
+    views: list[PlannedView],
+    ids: dict[str, str],
+    to_filter: Callable[[PlannedFilter], dict[str, Any] | None] | None = None,
+) -> None:
     """Views of an imported database (`packages/workspace/src/views.ts`). Columns are
-    matched by name; a column that was not created is left out of the view."""
+    matched by name; a column that was not created is left out of the view, and so are
+    the sorts and filters that use it."""
     from trameo.documents.tree import order_after
 
     target = doc.get("views", type=Map)
@@ -412,8 +462,12 @@ def _write_views(doc: Doc[Any], views: list[PlannedView], ids: dict[str, str]) -
             "name": view.name.strip()[:80],
             "type": view.type,
             "order": order,
-            "sorts": [],
-            "filters": [],
+            "sorts": [
+                {"property": ids[column], "direction": direction}
+                for column, direction in view.sorts
+                if column in ids and direction in ("asc", "desc")
+            ],
+            "filters": [f for f in (to_filter(p) for p in view.filters if to_filter) if f],
             "hidden": [ids[n] for n in view.hidden if n in ids],
             "widths": Map({ids[n]: float(w) for n, w in view.widths if n in ids}),
         }

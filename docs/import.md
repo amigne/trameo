@@ -103,7 +103,7 @@ Tout l'espace arrive dans le dossier d'import, nommé d'après l'espace (« Impo
 - les **dossiers** de la barre latérale d'AFFiNE deviennent des dossiers, dans le même ordre, avec leurs documents ;
 - un document rangé dans aucun dossier, mais cité par un document rangé (lien ou document intégré), devient sa **sous-page**, comme AFFiNE l'affiche sous ce document dans la barre latérale. S'il est cité par plusieurs documents, il va sous le premier, dans l'ordre de la barre latérale, et les autres citations restent des liens ;
 - les autres documents arrivent à la racine du dossier d'import ;
-- les **tags** gardent leur nom ; la **date de création** est conservée ;
+- les **tags** gardent leur nom et leur couleur (un tag qui existe déjà dans l'espace garde la sienne) ; la **date de création** est conservée ;
 - tous les **fichiers joints** (images, PDF…) sont repris ;
 - les **propriétés personnalisées** des documents (texte, nombre, case à cocher, date) deviennent des propriétés de page ; la date d'une page de **journal** devient la propriété « Journal » ;
 - la **pleine largeur** est gardée, et les **modèles** d'AFFiNE deviennent des modèles de page ;
@@ -132,7 +132,7 @@ Le contenu des documents est converti comme pour l'instantané (tableau ci-desso
 | Alignement (centré, à droite, justifié)              | identique                                                               |
 | Discussion avec l'IA d'AFFiNE                        | encadré « Discussion IA », chaque message sous son auteur               |
 
-Une **base de données** d'AFFiNE devient une base de Trameo, sous la page qui l'affiche, et la page la montre au même endroit. Chaque ligne devient une page de la base, avec son contenu ; une ligne qui nomme un document commence par le lien vers ce document. Colonnes : texte, nombre, case à cocher, date, lien (URL), sélection et sélection multiple (avec leurs couleurs), progression (nombre en pourcentage), date de création. Les colonnes « membre », « image » ou « pièce jointe » n'ont pas d'équivalent : le rapport les signale. Les vues tableau, kanban (groupé par la même colonne) et calendrier sont reprises, avec les colonnes masquées et leur largeur ; leurs filtres ne le sont pas.
+Une **base de données** d'AFFiNE devient une base de Trameo, sous la page qui l'affiche, et la page la montre au même endroit. Chaque ligne devient une page de la base, avec son contenu ; une ligne qui nomme un document commence par le lien vers ce document. Colonnes : texte, nombre, case à cocher, date, lien (URL), sélection et sélection multiple (avec leurs couleurs), progression (nombre en pourcentage), date de création. Les colonnes « membre », « image » ou « pièce jointe » n'ont pas encore d'équivalent ([amigne/trameo#23](https://github.com/amigne/trameo/issues/23), [amigne/trameo#24](https://github.com/amigne/trameo/issues/24)) : le rapport les signale. Les vues tableau, kanban (groupé par la même colonne) et calendrier sont reprises, avec les colonnes masquées, leur largeur, les tris et les filtres. Dans Trameo, tous les filtres d'une vue doivent être vrais : un filtre « ou » de plusieurs conditions, « commence par », « finit par » ou « est l'une des valeurs » avec plusieurs valeurs ne sont pas repris, et le rapport le dit ; la vue montre alors plus de lignes que dans AFFiNE, jamais moins.
 
 L'instantané ne donne pas le nom des tags, ni le rangement des documents dans les dossiers de la barre latérale : préférez la sauvegarde complète pour un espace entier.
 

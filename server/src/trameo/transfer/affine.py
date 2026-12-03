@@ -20,7 +20,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from trameo.core.planned import PlannedColumn, PlannedValue, PlannedView
+from trameo.core.planned import PlannedColumn, PlannedFilter, PlannedValue, PlannedView
 from trameo.transfer.markdown_in import (
     FileTarget,
     Node,
@@ -447,6 +447,14 @@ class Snapshot:
                 number_format="percent" if kind == "progress" else "plain",
             )
         names = {cid: c.name for cid, c in planned.items()} | {"title": "title"}
+        refs = {
+            str(c.get("id")): _Ref(planned[str(c.get("id"))], c)
+            for c in columns
+            if str(c.get("id")) in planned
+        }
+        for column in columns:
+            if column.get("type") == "title":
+                refs[str(column.get("id"))] = _Ref(PlannedColumn("title", "text"), column)
         out_rows = []
         for row in rows:
             row_props = row.get("props") or {}
@@ -477,7 +485,7 @@ class Snapshot:
                     content=content or [paragraph()],
                 )
             )
-        views = [v for v in (self._view(v, names) for v in props.get("views") or []) if v]
+        views = [v for v in (self._view(v, names, refs) for v in props.get("views") or []) if v]
         return Database(title or "Base de données", list(planned.values()), views, out_rows)
 
     def _row_title(self, text: Any) -> str:
@@ -524,7 +532,7 @@ class Snapshot:
             return PlannedValue(name, "select", picked[0], colors)
         return PlannedValue(name, "multiSelect", picked, colors)
 
-    def _view(self, view: Any, names: dict[str, str]) -> PlannedView | None:
+    def _view(self, view: Any, names: dict[str, str], refs: dict[str, _Ref]) -> PlannedView | None:
         if not isinstance(view, dict):
             return None
         mode = view.get("mode")
@@ -532,13 +540,19 @@ class Snapshot:
         if kind is None:
             self.c.warn(f"vue AFFiNE « {mode} » reprise en tableau", once=f"view:{mode}")
             kind = "table"
-        conditions = (
-            (view.get("filter") or {}).get("conditions")
-            if isinstance(view.get("filter"), dict)
-            else None
-        )
-        if conditions:
-            self.c.warn("filtres des vues AFFiNE non repris", once="view-filters")
+        label = str(view.get("name") or "").strip() or "Vue"
+        filters = _Filters(refs, lambda message: self.c.warn(f"vue « {label} » : {message}"))
+        if isinstance(view.get("filter"), dict):
+            filters.group(view["filter"])
+        sort: dict[str, Any] = view["sort"] if isinstance(view.get("sort"), dict) else {}
+        sorts: list[tuple[str, str]] = []
+        for by in sort.get("sortBy") or []:
+            ref = (by.get("ref") or {}) if isinstance(by, dict) else {}
+            found = refs.get(str(ref.get("name")))
+            if found is not None:
+                sorts.append((found.column.name, "desc" if by.get("desc") is True else "asc"))
+        if sort.get("manuallySort") and not sorts:
+            self.c.warn(f"vue « {label} » : ordre manuel des lignes non repris")
         hidden: list[str] = []
         widths: list[tuple[str, int]] = []
         for column in view.get("columns") or []:
@@ -553,12 +567,14 @@ class Snapshot:
         group = (view.get("groupBy") or {}) if isinstance(view.get("groupBy"), dict) else {}
         date = (view.get("date") or {}) if isinstance(view.get("date"), dict) else {}
         return PlannedView(
-            name=str(view.get("name") or "").strip() or "Vue",
+            name=label,
             type=kind,
             hidden=tuple(hidden),
             group=names.get(str(group.get("columnId"))) if kind == "board" else None,
             date=names.get(str(date.get("startColumnId"))) if kind == "calendar" else None,
             widths=tuple(widths),
+            sorts=tuple(sorts),
+            filters=tuple(filters.out),
         )
 
     def _database_value(self, column: dict[str, Any], value: Any) -> list[Node]:
@@ -686,10 +702,137 @@ def _options(column: dict[str, Any]) -> dict[str, tuple[str, str | None]]:
         name = str(option.get("value") or "").strip()
         if not name:
             continue
-        match = _OPTION_COLOR.search(str(option.get("color") or ""))
-        color = _OPTION_COLORS.get(match.group(1), match.group(1)) if match else None
-        out[option["id"]] = (name, color)
+        out[option["id"]] = (name, affine_color(option.get("color")))
     return out
+
+
+def affine_color(value: Any) -> str | None:
+    """An AFFiNE tag or option color (`var(--affine-tag-blue)`,
+    `var(--affine-v2-chip-label-teal)`, `var(--affine-palette-line-red)`…) → Trameo color."""
+    match = _OPTION_COLOR.search(str(value or "").lower())
+    return _OPTION_COLORS.get(match.group(1), match.group(1)) if match else None
+
+
+@dataclass(frozen=True, slots=True)
+class _Ref:
+    """A database column a view can name: its planned column and its AFFiNE definition."""
+
+    column: PlannedColumn
+    source: dict[str, Any]
+
+
+# AFFiNE filter functions (data-view `core/filter/filter-fn`) with a single Trameo
+# operator. Select functions are handled apart: their argument is a list of options.
+_FILTER_OPS = {
+    "contains": "contains",
+    "doesNoContains": "notContains",
+    "is": "is",
+    "isNot": "isNot",
+    "equal": "is",
+    "notEqual": "isNot",
+    "greatThan": "gt",
+    "lessThan": "lt",
+    "greatThanOrEqual": "gte",
+    "lessThanOrEqual": "lte",
+    "before": "before",
+    "after": "after",
+    "isChecked": "checked",
+    "isUnchecked": "unchecked",
+    "isEmpty": "empty",
+    "isNotEmpty": "notEmpty",
+}
+# Option list functions: (Trameo operator, True when each option gives its own filter,
+# all of which must match; False when only a single option can be kept).
+_OPTION_FILTERS = {
+    "isOneOf": ("is", False),
+    "isNotOneOf": ("isNot", True),
+    "containsOneOf": ("contains", False),
+    "doesNotContainOneOf": ("notContains", True),
+    "containsAll": ("contains", True),
+    "doesNotContainAll": ("notContains", False),
+}
+_FILTER_LABELS = {
+    "startsWith": "commence par",
+    "endsWith": "finit par",
+    "isOneOf": "est l'une des valeurs",
+    "containsOneOf": "contient l'une des valeurs",
+    "doesNotContainAll": "ne contient pas toutes les valeurs",
+}
+
+
+class _Filters:
+    """The filter of an AFFiNE view as Trameo filters, which must all match. What cannot
+    be said that way is left out with a warning, so the view shows more rows, never
+    fewer: an unknown condition of an "and" group, or an "or" group of several
+    conditions."""
+
+    def __init__(self, refs: dict[str, _Ref], warn: Callable[[str], None]) -> None:
+        self.refs = refs
+        self.warn = warn
+        self.out: list[PlannedFilter] = []
+
+    def group(self, group: dict[str, Any]) -> None:
+        conditions = [c for c in group.get("conditions") or [] if isinstance(c, dict)]
+        if group.get("op") == "or" and len(conditions) > 1:
+            self.warn("filtre « ou » non repris (Trameo combine les filtres par « et »)")
+            return
+        for condition in conditions:
+            if condition.get("type") == "group":
+                self.group(condition)
+            else:
+                self.single(condition)
+
+    def single(self, condition: dict[str, Any]) -> None:
+        left: dict[str, Any] = condition["left"] if isinstance(condition.get("left"), dict) else {}
+        ref = self.refs.get(str(left.get("name")))
+        function = str(condition.get("function") or "")
+        if ref is None:
+            self.warn("filtre sur une colonne non reprise, ignoré")
+            return
+        args = [
+            a.get("value")
+            for a in condition.get("args") or []
+            if isinstance(a, dict) and a.get("type") == "literal"
+        ]
+        name = ref.column.name
+        if function in _OPTION_FILTERS:
+            op, each = _OPTION_FILTERS[function]
+            options = _options(ref.source)
+            chosen = args[0] if args and isinstance(args[0], list) else []
+            names = [options[v][0] for v in chosen if isinstance(v, str) and v in options]
+            if not names:
+                return  # AFFiNE ignores a filter without options
+            if len(names) > 1 and not each:
+                label = _FILTER_LABELS.get(function, function)
+                self.warn(f"filtre « {name} {label} » non repris (plusieurs valeurs)")
+                return
+            self.out.extend(PlannedFilter(name, op, n) for n in names)
+            return
+        single = _FILTER_OPS.get(function)
+        if single is None:
+            label = _FILTER_LABELS.get(function, function or "?")
+            self.warn(f"filtre « {name} {label} » non repris")
+            return
+        op = single
+        if op in ("empty", "notEmpty", "checked", "unchecked"):
+            self.out.append(PlannedFilter(name, op))
+            return
+        value = self.value(ref, args[0] if args else None)
+        if value is not None:
+            self.out.append(PlannedFilter(name, op, value))
+
+    @staticmethod
+    def value(ref: _Ref, raw: Any) -> str | float | None:
+        kind = ref.column.type
+        if kind == "date":
+            return affine_day(raw)
+        if kind == "number":
+            if not isinstance(raw, int | float) or isinstance(raw, bool):
+                return None
+            return raw / 100 if ref.source.get("type") == "progress" else float(raw)
+        if isinstance(raw, str) and raw.strip():
+            return raw
+        return None
 
 
 def database_items(parent_id: UUID, database: Database) -> list[PlannedItem]:

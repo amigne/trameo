@@ -64,7 +64,9 @@ def root_doc(name: str, pages: list[dict[str, Any]], tags: dict[str, str]) -> by
     meta = doc.get("meta", type=Map)
     meta["name"] = name
     meta["pages"] = Array([Map({**p, "tags": Array(p.get("tags", []))}) for p in pages])
-    options = [Map({"id": i, "value": v, "color": "blue"}) for i, v in tags.items()]
+    options = [
+        Map({"id": i, "value": v, "color": "var(--affine-tag-teal)"}) for i, v in tags.items()
+    ]
     meta["properties"] = Map({"tags": Map({"options": Array(options)})})
     return doc.get_update()
 
@@ -283,10 +285,54 @@ async def test_import_of_a_backup(
     folder = next(n for t, n in tree.items() if t.startswith("Import AFFiNE — Espace — "))
     assert tree["SERVICES"].parent_id == folder.id
     assert tree["Installation"].parent_id == tree["Serveur"].id
-    assert [t.name for t in read_tags(root).tags] == ["infra"]
+    assert [(t.name, t.color) for t in read_tags(root).tags] == [("infra", "green")]
 
 
 # --- Databases, document properties, AI chats (ADR 0018) ----------------------------------
+
+
+def _filter(column: str, function: str, *args: Any) -> dict[str, Any]:
+    return {
+        "type": "filter",
+        "left": {"type": "ref", "name": column},
+        "function": function,
+        "args": [{"type": "literal", "value": a} for a in args],
+    }
+
+
+# Each kind of AFFiNE condition, with what Trameo keeps of it (`test_view_filters`).
+KANBAN_FILTER: dict[str, Any] = {
+    "type": "group",
+    "op": "and",
+    "conditions": [
+        _filter("c1", "isNotOneOf", ["o1"]),
+        _filter("c3", "greatThan", 10),
+        _filter("c2", "after", 1798153200000),
+        _filter("c0", "contains", "NO"),
+        _filter("c6", "isEmpty"),
+        _filter("c5", "startsWith", "à"),
+        _filter("c4", "isNotEmpty"),
+        _filter("c1", "isOneOf", []),
+        _filter("c1", "isOneOf", ["o1", "o2"]),
+        {
+            "type": "group",
+            "op": "or",
+            "conditions": [_filter("c5", "is", "a"), _filter("c5", "is", "b")],
+        },
+        {"type": "group", "op": "or", "conditions": [_filter("c5", "isNot", "x")]},
+    ],
+}
+
+
+def json_value(value: Any) -> Any:
+    """A JSON value as BlockSuite stores it in Yjs: objects as maps, lists as arrays."""
+    if isinstance(value, dict):
+        return Map({k: json_value(v) for k, v in value.items()})
+    if isinstance(value, list):
+        return Array([json_value(v) for v in value])
+    if isinstance(value, int) and not isinstance(value, bool):
+        return float(value)
+    return value
 
 
 def rich_sample(tmp_path: Path) -> Path:
@@ -316,6 +362,7 @@ def rich_sample(tmp_path: Path) -> Path:
     )
     columns = Array(
         [
+            Map({"id": "c0", "name": "Title", "type": "title", "data": Map()}),
             Map(
                 {"id": "c1", "name": "Status", "type": "select", "data": Map({"options": options})}
             ),
@@ -349,7 +396,17 @@ def rich_sample(tmp_path: Path) -> Path:
                     "mode": "kanban",
                     "groupBy": Map({"columnId": "c1", "type": "groupBy"}),
                     "columns": Array([Map({"id": "c3", "hide": True})]),
-                    "filter": Map({"type": "group", "op": "and", "conditions": Array()}),
+                    "filter": json_value(KANBAN_FILTER),
+                    "sort": json_value(
+                        {
+                            "sortBy": [
+                                {"ref": {"type": "ref", "name": "c2"}, "desc": True},
+                                {"ref": {"type": "ref", "name": "c0"}, "desc": False},
+                                {"ref": {"type": "ref", "name": "c4"}, "desc": False},
+                            ],
+                            "manuallySort": [],
+                        }
+                    ),
                 }
             ),
             Map(
@@ -439,6 +496,8 @@ def test_databases_properties_and_chats(tmp_path: Path) -> None:
     kanban, calendar = database.views
     assert (kanban.type, kanban.group, kanban.hidden) == ("board", "Status", ("Avancement",))
     assert (calendar.type, calendar.date) == ("calendar", "Date")
+    assert kanban.sorts == (("Date", "desc"), ("title", "asc"))
+    assert (calendar.sorts, calendar.filters) == ((), ())
 
     rows = [i for i in plan.items if i.parent_id == database.id]
     assert [r.title for r in rows] == ["NOEL", "Courses"]
@@ -471,6 +530,33 @@ def test_databases_properties_and_chats(tmp_path: Path) -> None:
     assert "> **Fait** :\n>\n> - un" in rendered
 
 
+def test_view_filters(tmp_path: Path) -> None:
+    """What can be said with Trameo's filters (all must match) is kept; the rest is left
+    out with a warning, so the view shows more rows than in AFFiNE, never fewer."""
+    backup = Backup(rich_sample(tmp_path))
+    try:
+        plan, _ = backup.plan(None)
+    finally:
+        backup.close()
+    database = next(i for i in plan.items if i.kind == "database")
+    assert [(f.column, f.op, f.value) for f in database.views[0].filters] == [
+        ("Status", "isNot", "Todo"),
+        ("Avancement", "gt", 0.1),
+        ("Date", "after", "2026-12-25"),
+        ("title", "contains", "NO"),
+        ("Créé", "empty", None),
+        ("Note", "isNot", "x"),
+    ]
+    prefix = "Plan : vue « Kanban View » : "
+    warnings = [w.removeprefix(prefix) for w in plan.warnings if w.startswith(prefix)]
+    assert warnings == [
+        "filtre « Note commence par » non repris",
+        "filtre sur une colonne non reprise, ignoré",
+        "filtre « Status est l'une des valeurs » non repris (plusieurs valeurs)",
+        "filtre « ou » non repris (Trameo combine les filtres par « et »)",
+    ]
+
+
 @pytest.mark.db
 async def test_import_of_a_database(
     client: httpx.AsyncClient, alice: Account, tmp_path: Path
@@ -501,6 +587,20 @@ async def test_import_of_a_database(
     assert views[0]["group"] == properties["Status"]
     assert views[0]["hidden"] == [properties["Avancement"]]
     assert views[1]["date"] == properties["Date"]
+    status = database.get("properties", type=Map)[properties["Status"]]
+    todo = next(key for key, o in status["options"].items() if o["name"] == "Todo")
+    assert views[0]["sorts"] == [
+        {"property": properties["Date"], "direction": "desc"},
+        {"property": "title", "direction": "asc"},
+    ]
+    assert views[0]["filters"] == [
+        {"property": properties["Status"], "op": "isNot", "value": todo},
+        {"property": properties["Avancement"], "op": "gt", "value": 0.1},
+        {"property": properties["Date"], "op": "after", "value": "2026-12-25"},
+        {"property": "title", "op": "contains", "value": "NO"},
+        {"property": properties["Créé"], "op": "empty"},
+        {"property": properties["Note"], "op": "isNot", "value": "x"},
+    ]
     rows = database.get("pages", type=Map)
     noel_row = next(
         n for n in read_tree(root) if n.title == "NOEL" and n.parent_id == tree["Suivi"].id

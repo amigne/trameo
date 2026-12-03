@@ -63,6 +63,8 @@ class Plan:
     files: list[PlannedFile] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     imported_blocks: int = 0
+    # Tag name → Trameo color, for tags the import creates (existing tags keep theirs).
+    tag_colors: dict[str, str] = field(default_factory=dict)
 
     def warn(self, message: str) -> None:
         # Un rapport lisible : au-delà, on résume.

@@ -308,7 +308,7 @@ class Importer:
                     properties=() if item.parent_id in database_ids else tuple(item.properties),
                 )
             )
-        update = add_items(loaded.doc, items, under)
+        update = add_items(loaded.doc, items, under, plan.tag_colors)
         await services.hub.apply_server_update(workspace.root_doc_id, update, job.user_id or NOBODY)
         await services.projector.flush()
         # Les références de fichiers relevées avant l'arbre n'avaient pas d'espace.

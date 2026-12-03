@@ -406,6 +406,9 @@ class _Planner:
                 value = _str(option.get("value"))
                 if value and value.strip():
                     names[option["id"]] = value.strip()
+                    color = affine.affine_color(option.get("color"))
+                    if color is not None:
+                        self.plan.tag_colors.setdefault(value.strip(), color)
         return names
 
     # Content --------------------------------------------------------------------------

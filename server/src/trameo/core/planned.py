@@ -39,6 +39,17 @@ class PlannedColumn:
 
 
 @dataclass(frozen=True, slots=True)
+class PlannedFilter:
+    """A filter of an imported view (`packages/workspace/src/views.ts`). `column` is named
+    as in the plan's `PlannedColumn`s ("title" for the row title); a select value is an
+    option name, matched to the option id when the view is written."""
+
+    column: str
+    op: str
+    value: str | float | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class PlannedView:
     """A view of an imported database (ADR 0016). Columns are named as in the plan's
     `PlannedColumn`s; "title" is the row title."""
@@ -49,6 +60,10 @@ class PlannedView:
     group: str | None = None
     date: str | None = None
     widths: tuple[tuple[str, int], ...] = ()
+    # (column, "asc" | "desc"), applied in order.
+    sorts: tuple[tuple[str, str], ...] = ()
+    # All must match.
+    filters: tuple[PlannedFilter, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

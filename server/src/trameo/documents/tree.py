@@ -368,13 +368,20 @@ class NewItem:
     template: bool = False
 
 
-def add_items(doc: Doc[Any], items: list[NewItem], under: UUID | None) -> bytes:
+def add_items(
+    doc: Doc[Any],
+    items: list[NewItem],
+    under: UUID | None,
+    tag_colors: dict[str, str] | None = None,
+) -> bytes:
     """Ajoute des éléments à l'arbre d'un espace, dans l'ordre de la liste, et renvoie la
     mise à jour correspondante (à diffuser par le hub).
 
     Les éléments sans parent vont sous `under` (None : à la racine), après les éléments
-    existants. Les tags sont repris par nom, et créés s'ils n'existent pas.
+    existants. Les tags sont repris par nom, et créés s'ils n'existent pas, avec leur
+    couleur dans `tag_colors` (gris sinon) ; un tag existant garde la sienne.
     """
+    colors = {tag_key(name): color for name, color in (tag_colors or {}).items()}
     before = doc.get_state()
     pages = doc.get(PAGES, type=Map)
     tags = doc.get(TAGS, type=Map)
@@ -407,8 +414,13 @@ def add_items(doc: Doc[Any], items: list[NewItem], under: UUID | None) -> bytes:
                 if tag_id is None:
                     tag_id = uuid.uuid4()
                     known[tag_key(cleaned)] = tag_id
+                    color = colors.get(tag_key(cleaned))
                     tags[str(tag_id)] = Map(
-                        {"name": cleaned, "color": "gray", "createdAt": float(now)}
+                        {
+                            "name": cleaned,
+                            "color": color if color in TAG_COLORS else "gray",
+                            "createdAt": float(now),
+                        }
                     )
                 entry[f"{TAG_PREFIX}{tag_id}"] = True
             entry.update(properties.values(list(item.properties)))
