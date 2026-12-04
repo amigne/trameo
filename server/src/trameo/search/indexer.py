@@ -18,10 +18,7 @@ from uuid import UUID
 
 from pycrdt import Doc
 
-from trameo.blocks import BlockRegistry
-from trameo.search.service import SearchService
-from trameo.search.text import body_text, root_props, row_props
-from trameo.workspaces import root_doc_id
+from trameo.search.service import IndexedProps, SearchService
 
 logger = logging.getLogger(__name__)
 
@@ -29,10 +26,25 @@ People = Callable[[UUID], Awaitable[Mapping[str, str]]]
 LoadDoc = Callable[[str], Awaitable[Doc[Any]]]
 
 
+@dataclass(frozen=True, slots=True)
+class DocumentTexts:
+    """Readers of the documents (`trameo.documents.search_text`), given by the application:
+    the document formats belong to the documents module."""
+
+    # Plain text of a page's content.
+    body: Callable[[Doc[Any]], str]
+    # Properties and tags of every item of a root document (members: account id → name).
+    root_props: Callable[[Doc[Any], Mapping[str, str]], Mapping[UUID, IndexedProps]]
+    # Values of the rows of a database document; empty for an ordinary page.
+    row_props: Callable[[Doc[Any], Mapping[str, str]], Mapping[UUID, str]]
+    # Id of the root document of a workspace.
+    root_doc_id: Callable[[UUID], str]
+
+
 @dataclass(eq=False)
 class SearchIndexer:
     service: SearchService
-    registry: BlockRegistry
+    texts: DocumentTexts
     # Account id → name of the members of a workspace, for person values.
     people: People
     # Workspace of a page, from the tree projection.
@@ -76,19 +88,19 @@ class SearchIndexer:
 
     async def _index_page(self, page_id: UUID, doc: Doc[Any]) -> None:
         # Synchronous reads: no update can come in between.
-        body = body_text(doc, self.registry)
-        rows_raw = bool(row_props(doc, {}))
+        body = self.texts.body(doc)
+        rows_raw = bool(self.texts.row_props(doc, {}))
         await self.service.write_body(page_id, body)
         if rows_raw:
             workspace_id = await self.workspace_of(page_id)
             if workspace_id is None:
                 return
             people = await self.people(workspace_id)
-            await self.service.write_rows(row_props(doc, people))
+            await self.service.write_rows(self.texts.row_props(doc, people))
 
     async def _index_root(self, workspace_id: UUID, doc: Doc[Any]) -> None:
         people = await self.people(workspace_id)
-        await self.service.write_props(root_props(doc, people))
+        await self.service.write_props(self.texts.root_props(doc, people))
 
     async def catch_up(self, workspace_id: UUID | None = None) -> int:
         """Indexes the pages never indexed (of one workspace, or all). Their properties and
@@ -112,7 +124,7 @@ class SearchIndexer:
                     logger.exception("search: indexing database %s failed", database_id)
             for ws in {i.workspace_id for i in missing}:
                 try:
-                    await self._index_root(ws, await self.load(root_doc_id(ws)))
+                    await self._index_root(ws, await self.load(self.texts.root_doc_id(ws)))
                 except Exception:
                     logger.exception("search: indexing workspace %s failed", ws)
             return len(missing)

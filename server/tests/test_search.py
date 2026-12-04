@@ -11,9 +11,9 @@ from tests.conftest import Account
 from trameo.blocks import BlockRegistry, installed_modules, write_fragment
 from trameo.core.planned import PlannedColumn, PlannedValue
 from trameo.documents.properties import write_database
+from trameo.documents.search_text import body_text, root_props, row_props
 from trameo.documents.tree import CONTENT, NewItem, add_items
 from trameo.search.service import MARK_END, MARK_START, prefix_tsquery, query_words
-from trameo.search.text import body_text, root_props, row_props
 
 REGISTRY = BlockRegistry(installed_modules())
 

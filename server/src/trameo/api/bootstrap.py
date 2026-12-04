@@ -28,9 +28,10 @@ from trameo.documents import (
 )
 from trameo.documents.covers import cover_file_ids, cover_ref_key
 from trameo.documents.properties import property_file_ids
+from trameo.documents.search_text import body_text, root_props, row_props
 from trameo.files import AttachmentInfo, FileService, LocalStorage, ReferenceProjector
 from trameo.identity import IdentityService, SessionUser, UserInfo
-from trameo.search import SearchIndexer, SearchService
+from trameo.search import DocumentTexts, SearchIndexer, SearchService
 from trameo.sync import Decision, DocStore, SyncHub
 from trameo.sync.hub import Action
 from trameo.transfer import ImportJobs
@@ -218,9 +219,14 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
         loaded = hub.loaded_doc(doc_id)
         return loaded if loaded is not None else (await store.load(doc_id)).doc
 
-    indexer = SearchIndexer(
-        search, BlockRegistry(installed_modules()), people, workspace_of, load_doc
+    registry = BlockRegistry(installed_modules())
+    texts = DocumentTexts(
+        body=lambda doc: body_text(doc, registry),
+        root_props=root_props,
+        row_props=row_props,
+        root_doc_id=root_doc_id,
     )
+    indexer = SearchIndexer(search, texts, people, workspace_of, load_doc)
 
     def on_change(doc_id: str, doc: Doc[Any], principal: object | None) -> None:
         writer = writer_of(principal)

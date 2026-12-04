@@ -8,12 +8,21 @@ first, then properties, then content.
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from typing import Protocol
 from uuid import UUID
 
 from sqlalchemy import bindparam, text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from trameo.search.text import PageProps
+
+class IndexedProps(Protocol):
+    """Properties text of a page (`trameo.documents.search_text.PageProps`)."""
+
+    @property
+    def props(self) -> str: ...
+    @property
+    def template(self) -> bool: ...
+
 
 # Markers around the matched words of a snippet; the client turns them into highlights.
 MARK_START = "\u0002"
@@ -140,7 +149,7 @@ class SearchService:
         async with self._engine.begin() as conn:
             await conn.execute(_UPSERT_BODY, {"page_id": page_id, "body": body})
 
-    async def write_props(self, values: Mapping[UUID, PageProps]) -> None:
+    async def write_props(self, values: Mapping[UUID, IndexedProps]) -> None:
         rows = [
             {"page_id": page_id, "props": p.props, "template": p.template}
             for page_id, p in values.items()

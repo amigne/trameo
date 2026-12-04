@@ -1,4 +1,5 @@
-"""Text of the pages to index (ADR 0021), read from their Yjs documents.
+"""Text of the pages to index (ADR 0021), read from their Yjs documents. It lives with
+the documents, which own their format; the search module gets these readers injected.
 
 - the **body** of a page: the plain text of its content;
 - its **properties**: the values it carries in the root document (ADR 0017) and its tags;
