@@ -43,6 +43,8 @@ class PlannedItem:
     # Last change in the source (ADR 0022), kept as the item's "edited" time.
     edited_ms: float | None = None
     tags: list[str] = field(default_factory=list)
+    # Other names of the page (#4), from `aliases` in the front matter.
+    aliases: list[str] = field(default_factory=list)
     # Page properties (ADR 0014), matched by name and type against the workspace.
     properties: list[PlannedValue] = field(default_factory=list)
     # Contenu au format JSON ProseMirror (pages seulement).

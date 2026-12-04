@@ -46,6 +46,8 @@ export interface MarkdownContext {
   footnote(text: string): string;
   /** Titre actuel d'une page de l'espace, s'il est connu (null sinon). */
   pageTitle(id: string): string | null;
+  /** Other names of a page (#4), or null when not known. */
+  pageAliases(id: string): readonly string[] | null;
   /** Document entier en cours de conversion (null hors d'une conversion de document). */
   readonly root: BlockNode | null;
 }
@@ -54,6 +56,8 @@ export interface MarkdownContext {
 export interface MarkdownOptions {
   /** Titre actuel d'une page ; sans lui, les liens gardent le titre enregistré. */
   pageTitle?(id: string): string | null | undefined;
+  /** Other names of a page (#4); without it, a link chosen by an alias keeps showing it. */
+  pageAliases?(id: string): readonly string[] | null | undefined;
 }
 
 export type IconComponent = ComponentType<{ size?: number; strokeWidth?: number }>;

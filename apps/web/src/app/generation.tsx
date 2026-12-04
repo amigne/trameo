@@ -146,6 +146,13 @@ export function lostChangesMarkdown(
   files: readonly string[],
   all: readonly TreeSnapshot[],
 ): string {
+  const aliases = (id: string) => {
+    for (const tree of all) {
+      const record = tree.get(id);
+      if (record) return record.aliases;
+    }
+    return null;
+  };
   const title = (id: string) => {
     for (const tree of all) {
       const record = tree.get(id);
@@ -167,7 +174,10 @@ export function lostChangesMarkdown(
       parts.push("_Arborescence modifiée (titres, tags, propriétés) : non exportée._");
     } else {
       const json = yXmlFragmentToProsemirrorJSON(doc.doc.getXmlFragment("content")) as BlockNode;
-      parts.push(registry.toMarkdown(json, { pageTitle: title }).trim() || "_Page vide._");
+      parts.push(
+        registry.toMarkdown(json, { pageTitle: title, pageAliases: aliases }).trim() ||
+          "_Page vide._",
+      );
     }
   }
   if (files.length > 0) {

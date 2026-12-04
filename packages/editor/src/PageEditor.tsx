@@ -6,6 +6,7 @@ import { BubbleToolbar, LinkBubble } from "./BubbleToolbar.tsx";
 import { ContextToolbars } from "./ContextToolbars.tsx";
 import type { DatabaseHost } from "./databases.ts";
 import type { DateHost } from "./dates.ts";
+import { EDITABLE_META } from "./editable.ts";
 import { CONTENT_FIELD, editorExtensions } from "./extensions.ts";
 import type { FileHost } from "./files.ts";
 import type { PageHost } from "./pages.ts";
@@ -125,7 +126,14 @@ export function PageEditor({
   );
 
   useEffect(() => {
-    if (editor && !editor.isDestroyed) editor.setEditable(editable && !broken, false);
+    if (!editor || editor.isDestroyed) return;
+    const next = editable && !broken;
+    if (editor.isEditable === next) return;
+    editor.setEditable(next, false);
+    // Node views follow it through `useEditable` (a locked page, #4).
+    editor.view.dispatch(
+      editor.state.tr.setMeta(EDITABLE_META, next).setMeta("addToHistory", false),
+    );
   }, [editor, editable, broken]);
 
   useEffect(() => {

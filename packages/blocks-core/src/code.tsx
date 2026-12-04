@@ -17,6 +17,7 @@ import {
   ReactNodeViewRenderer,
 } from "@tiptap/react";
 import type { BlockDefinition } from "@trameo/editor";
+import { useEditable } from "@trameo/editor";
 import type { LanguageFn } from "highlight.js";
 import { createLowlight } from "lowlight";
 import { Check, ChevronDown, Code2, Copy, ListOrdered } from "lucide-react";
@@ -458,7 +459,7 @@ function CodeBlockView({ node, updateAttributes, editor }: NodeViewProps) {
   const [copied, setCopied] = useState(false);
   // The language menu keeps the tabs shown while it is open (the mouse may leave the block).
   const [menuOpen, setMenuOpen] = useState(false);
-  const editable = editor.isEditable;
+  const editable = useEditable(editor);
   const lineNumbers = node.attrs.lineNumbers === true;
   const title =
     typeof node.attrs.title === "string" && node.attrs.title !== "" ? node.attrs.title : null;

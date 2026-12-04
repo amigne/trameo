@@ -217,3 +217,20 @@ describe("corbeille", () => {
     expect([...readTree(doc).pages.keys()]).toEqual([ok]);
   });
 });
+
+describe("built-in page attributes (#4)", () => {
+  it("locks, unlocks and keeps cleaned aliases", async () => {
+    const { createPage, setAliases, setLocked } = await import("./index.ts");
+    const doc = new Y.Doc();
+    const id = createPage(doc, { title: "Réunions" });
+    expect(readTree(doc).get(id)?.locked).toBe(false);
+    setLocked(doc, id, true);
+    expect(readTree(doc).get(id)?.locked).toBe(true);
+    setLocked(doc, id, false);
+    expect(readTree(doc).get(id)?.locked).toBe(false);
+    setAliases(doc, id, ["  Comptes   rendus ", "", "comptes rendus", "CR"]);
+    expect(readTree(doc).get(id)?.aliases).toEqual(["Comptes rendus", "CR"]);
+    setAliases(doc, id, []);
+    expect(readTree(doc).get(id)?.aliases).toEqual([]);
+  });
+});

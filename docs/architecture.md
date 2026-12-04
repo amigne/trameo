@@ -87,6 +87,9 @@ pages: Y.Map<itemId, Y.Map>
   title      Y.Text          titre, fusionné caractère par caractère
   icon       string | null   émoji, ou icône native « icon:<nom>[:<couleur>] » (ADR 0011)
   cover      object          couverture { fileId, name, position } | { url, position } (ADR 0015)
+  description string         texte court sous le titre (ADR 0024)
+  locked     true            lecture seule jusqu'au déverrouillage (absent = déverrouillée, ADR 0024)
+  aliases    [string]        autres noms de la page : recherche et liens `[[` (ADR 0024)
   trashedAt  number | null   date de mise à la corbeille (ms)
   createdAt  number          date de création (ms)
   createdBy  string          compte qui l'a créé (ADR 0022)

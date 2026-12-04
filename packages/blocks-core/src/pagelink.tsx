@@ -18,6 +18,7 @@ import Suggestion, {
 import {
   type BlockDefinition,
   IconGlyph,
+  linkText,
   type MarkdownContext,
   type PageHeading,
   type PageRef,
@@ -50,12 +51,16 @@ function anchorLabel(anchor: string): string {
 function PageLinkView({ node, editor, selected }: NodeViewProps) {
   const pageId = textOf(node.attrs.pageId);
   const anchor = textOf(node.attrs.anchor);
-  const label = textOf(node.attrs.label);
   const stored = textOf(node.attrs.title);
   const page = usePage(editor, pageId);
   const host = pageHostOf(editor);
   const missing = host !== null && page === null;
-  const title = label ?? page?.title ?? stored ?? "Page";
+  const title = linkText(
+    { label: textOf(node.attrs.label), alias: textOf(node.attrs.alias), title: stored },
+    { title: page?.title ?? null, aliases: page ? (page.aliases ?? []) : null },
+  );
+  // A link shown under another name (an alias, #4) still tells which page it opens.
+  const realTitle = page?.title ?? stored;
 
   const open = () => {
     if (pageId && host && !missing) host.open(pageId, anchor);
@@ -76,7 +81,9 @@ function PageLinkView({ node, editor, selected }: NodeViewProps) {
             ? "Cette page n'existe plus, ou vous n'y avez pas accès"
             : page?.trashed
               ? "Page à la corbeille"
-              : undefined
+              : realTitle && title !== realTitle
+                ? `Page « ${realTitle} »`
+                : undefined
         }
         onClick={(event) => {
           if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
@@ -104,7 +111,7 @@ declare module "@tiptap/core" {
       /** Remplace `range` par un lien vers la page (et l'ancre) choisie. */
       insertPageLink: (
         range: Range,
-        attrs: { pageId: string; title: string; anchor?: string | null },
+        attrs: { pageId: string; title: string; anchor?: string | null; alias?: string | null },
       ) => ReturnType;
     };
   }
@@ -172,7 +179,9 @@ const PageMenu = forwardRef<MenuHandle, MenuProps>(function PageMenu(
         const key = item.kind === "heading" ? `${item.page.id}#${item.heading.anchor}` : "";
         return (
           <div
-            key={item.kind === "page" ? item.page.id : `${key}-${index}`}
+            key={
+              item.kind === "page" ? `${item.page.id}:${item.page.alias ?? ""}` : `${key}-${index}`
+            }
             role="option"
             tabIndex={-1}
             data-index={index}
@@ -198,8 +207,13 @@ const PageMenu = forwardRef<MenuHandle, MenuProps>(function PageMenu(
                 <>
                   <span className="trameo-slash-title">{item.heading.text}</span>
                   <span className="trameo-slash-description">
-                    Titre {item.heading.level} · {item.page.title}
+                    Titre {item.heading.level} · {item.page.alias ?? item.page.title}
                   </span>
+                </>
+              ) : item.kind === "page" && item.page.alias ? (
+                <>
+                  <span className="trameo-slash-title">{item.page.alias}</span>
+                  <span className="trameo-slash-description">Alias de « {item.page.title} »</span>
                 </>
               ) : item.kind === "page" ? (
                 <>
@@ -238,7 +252,10 @@ async function suggestions(editor: Editor, query: string): Promise<Item[]> {
   const name = query.slice(0, hash);
   const wanted = fold(query.slice(hash + 1));
   const candidates = host.search(name, 12);
-  const page = candidates.find((p) => fold(p.title) === fold(name)) ?? candidates[0];
+  const page =
+    candidates.find((p) => fold(p.alias ?? p.title) === fold(name)) ??
+    candidates.find((p) => !p.alias) ??
+    candidates[0];
   if (!page) return [{ kind: "empty", message: `Aucune page ne correspond à « ${name} »` }];
   if (!host.headings) return [{ kind: "page", page }];
   let headings: readonly PageHeading[] = [];
@@ -270,6 +287,8 @@ export const PageLink = Node.create({
       pageId: text("page-id"),
       anchor: text("anchor"),
       label: text("label"),
+      // The alias the link was chosen by (#4): shown while the page keeps it.
+      alias: text("alias"),
       title: text("title"),
     };
   },
@@ -283,7 +302,7 @@ export const PageLink = Node.create({
       },
       HTMLAttributes,
     ),
-    textOf(node.attrs.label) ?? textOf(node.attrs.title) ?? "Page",
+    textOf(node.attrs.label) ?? textOf(node.attrs.alias) ?? textOf(node.attrs.title) ?? "Page",
   ],
   addNodeView: () => ReactNodeViewRenderer(PageLinkView, { as: "span" }),
   addCommands() {
@@ -295,7 +314,12 @@ export const PageLink = Node.create({
             .insertContentAt(range, [
               {
                 type: this.name,
-                attrs: { pageId: attrs.pageId, title: attrs.title, anchor: attrs.anchor ?? null },
+                attrs: {
+                  pageId: attrs.pageId,
+                  title: attrs.title,
+                  anchor: attrs.anchor ?? null,
+                  alias: attrs.alias ?? null,
+                },
               },
               { type: "text", text: " " },
             ])
@@ -333,6 +357,8 @@ export const PageLink = Node.create({
                 pageId: props.page.id,
                 title: props.page.title,
                 anchor: props.kind === "heading" ? props.heading.anchor : null,
+                // Chosen by one of its aliases (#4): the link shows that name while it lasts.
+                alias: props.page.alias ?? null,
               },
             )
             .run();
@@ -371,11 +397,13 @@ export function pageLinkMarkdown(
   ctx: MarkdownContext,
 ): string {
   const pageId = textOf(attrs?.pageId);
-  const label =
-    textOf(attrs?.label) ??
-    (pageId ? ctx.pageTitle(pageId) : null) ??
-    textOf(attrs?.title) ??
-    "Page";
+  const label = linkText(
+    { label: textOf(attrs?.label), alias: textOf(attrs?.alias), title: textOf(attrs?.title) },
+    {
+      title: pageId ? ctx.pageTitle(pageId) : null,
+      aliases: pageId ? ctx.pageAliases(pageId) : null,
+    },
+  );
   if (!pageId) return ctx.escape(label);
   return `[${ctx.escape(label)}](${pageHref(pageId, textOf(attrs?.anchor))})`;
 }
@@ -385,7 +413,8 @@ export const pageLink: BlockDefinition = {
   version: 1,
   extensions: [PageLink],
   toMarkdown: (node, ctx) => pageLinkMarkdown(node.attrs, ctx),
-  plainText: (node) => textOf(node.attrs?.label) ?? textOf(node.attrs?.title) ?? "",
+  plainText: (node) =>
+    textOf(node.attrs?.label) ?? textOf(node.attrs?.alias) ?? textOf(node.attrs?.title) ?? "",
   slash: [
     {
       id: "page-link",

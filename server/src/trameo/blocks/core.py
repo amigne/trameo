@@ -246,8 +246,15 @@ def page_href(page_id: str, anchor: str | None) -> str:
 
 def _page_link(node: Node, ctx: MarkdownContext) -> str:
     page_id = _text_attr(node, "pageId")
+    label = _text_attr(node, "label")
+    alias = _text_attr(node, "alias")
+    if not label and alias:
+        # Chosen by an alias (#4): shown while the page keeps it, like the client's `linkText`.
+        aliases = ctx.page_aliases(page_id) if page_id else None
+        if aliases is None or alias.lower() in {a.lower() for a in aliases}:
+            label = alias
     label = (
-        _text_attr(node, "label")
+        label
         or (ctx.page_title(page_id) if page_id else None)
         or _text_attr(node, "title")
         or "Page"
@@ -267,7 +274,7 @@ def _database_view(node: Node, ctx: MarkdownContext) -> str:
 
 
 def _page_link_text(node: Node, _ctx: MarkdownContext) -> str:
-    return _text_attr(node, "label") or _text_attr(node, "title") or ""
+    return _text_attr(node, "label") or _text_attr(node, "alias") or _text_attr(node, "title") or ""
 
 
 _RAW_FORMATS = {"markdown", "html"}

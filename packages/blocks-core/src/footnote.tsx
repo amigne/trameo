@@ -8,6 +8,7 @@ import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
 import type { BlockDefinition } from "@trameo/editor";
+import { useEditable } from "@trameo/editor";
 import { Footprints } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -45,7 +46,7 @@ function FootnoteView({ node, updateAttributes, editor, decorations }: NodeViewP
   const note = noteOf(node.attrs.note);
   const number =
     (decorations.find((d) => typeof d.spec?.number === "number")?.spec?.number as number) ?? 0;
-  const editable = editor.isEditable;
+  const editable = useEditable(editor);
   const [open, setOpen] = useState(editable && note === "");
   const [draft, setDraft] = useState(note);
   const root = useRef<HTMLSpanElement>(null);

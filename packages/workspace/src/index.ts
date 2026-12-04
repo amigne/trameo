@@ -49,8 +49,10 @@ export {
   purgePage,
   replaceText,
   restorePage,
+  setAliases,
   setDescription,
   setIcon,
+  setLocked,
   setPageWidth,
   titleText,
   trashPage,
@@ -184,7 +186,15 @@ export {
   valuesIn,
   writeDestination,
 } from "./transfer.ts";
-export { compareSiblings, effectiveParents, readTree, TreeSnapshot } from "./tree.ts";
+export {
+  cleanAliases,
+  compareSiblings,
+  effectiveParents,
+  MAX_ALIAS,
+  MAX_ALIASES,
+  readTree,
+  TreeSnapshot,
+} from "./tree.ts";
 export {
   applyView,
   createView,

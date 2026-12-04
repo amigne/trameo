@@ -21,7 +21,10 @@ import {
   type PageWidth,
   purgePage,
   restorePage,
+  setAliases,
+  setDescription,
   setIcon,
+  setLocked,
   setPageWidth,
   titleText,
   trashPage,
@@ -33,15 +36,20 @@ import {
   FolderInput,
   FolderPlus,
   LayoutTemplate,
+  Lock,
+  LockOpen,
   MoreHorizontal,
   Printer,
+  Tags,
   Trash2,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { registry } from "../modules.ts";
+import { AliasesBar } from "./AliasesBar.tsx";
 import { api, useInstance } from "./api.ts";
 import { CollectionSub } from "./collections.tsx";
 import { DatabaseView, useDatabaseHost, useRowValues } from "./DatabaseView.tsx";
+import { DescriptionInput } from "./DescriptionInput.tsx";
 import { useDateHost } from "./dates.ts";
 import { FolderView, UnsupportedView } from "./FolderView.tsx";
 import { useFileHost } from "./files.ts";
@@ -139,6 +147,9 @@ function PageContent({
   const [editor, setEditor] = useState<Editor | null>(null);
   const [moving, setMoving] = useState(false);
   const [applying, setApplying] = useState(false);
+  const [addingAlias, setAddingAlias] = useState(false);
+  // Revealed once the menu has closed, or it would take the focus back from the field.
+  const revealAlias = useRef(false);
   useAnchorScroll(editor);
   // Entrée dans le titre avant que l'éditeur soit prêt : le focus lui sera donné à son arrivée.
   const pendingFocus = useRef(false);
@@ -189,6 +200,8 @@ function PageContent({
   const inTrash = tree.isInTrash(pageId);
   const text = titleText(root, pageId);
   const isTemplate = record.isTemplate;
+  // A locked page keeps its content from accidental edits (#4); it can still be moved.
+  const editable = canWrite && !inTrash && !record.locked;
   const crumbs = [
     ...(isTemplate ? [{ id: "templates", label: "Modèles", href: "/modeles" }] : []),
     ...[...tree.ancestors(pageId), record].map((p) => ({ id: p.id, label: pageLabel(p.title) })),
@@ -207,7 +220,15 @@ function PageContent({
                 <MoreHorizontal className="size-4" />
               </Button>
             </MenuTrigger>
-            <MenuContent align="end">
+            <MenuContent
+              align="end"
+              onCloseAutoFocus={(event) => {
+                if (!revealAlias.current) return;
+                revealAlias.current = false;
+                event.preventDefault();
+                setAddingAlias(true);
+              }}
+            >
               {canWrite && !isTemplate && (
                 <MenuItem icon={FilePlus} onSelect={() => createAndOpen(root, pageId)}>
                   Ajouter une sous-page
@@ -234,6 +255,27 @@ function PageContent({
                       </MenuRadioItem>
                     ))}
                   </MenuRadioGroup>
+                  <MenuSeparator />
+                </>
+              )}
+              {canWrite && !inTrash && (
+                <>
+                  <MenuItem
+                    icon={record.locked ? LockOpen : Lock}
+                    onSelect={() => setLocked(root, pageId, !record.locked)}
+                  >
+                    {record.locked ? "Déverrouiller la page" : "Verrouiller la page"}
+                  </MenuItem>
+                  {editable && (
+                    <MenuItem
+                      icon={Tags}
+                      onSelect={() => {
+                        revealAlias.current = true;
+                      }}
+                    >
+                      Ajouter un alias
+                    </MenuItem>
+                  )}
                   <MenuSeparator />
                 </>
               )}
@@ -266,9 +308,11 @@ function PageContent({
                     </MenuItem>
                   ) : (
                     <>
-                      <MenuItem icon={LayoutTemplate} onSelect={() => setApplying(true)}>
-                        Appliquer un modèle…
-                      </MenuItem>
+                      {!record.locked && (
+                        <MenuItem icon={LayoutTemplate} onSelect={() => setApplying(true)}>
+                          Appliquer un modèle…
+                        </MenuItem>
+                      )}
                       <MenuItem
                         icon={LayoutTemplate}
                         onSelect={() => void saveAsTemplate(root, pageId)}
@@ -321,6 +365,24 @@ function PageContent({
           }}
         />
       )}
+      {record.locked && !inTrash && (
+        <div
+          role="note"
+          className="flex flex-wrap items-center justify-center gap-2 border-y border-border bg-bg-subtle px-4 py-1.5 text-[12px] text-fg-muted print:hidden"
+        >
+          <Lock className="size-3.5" aria-hidden />
+          Page verrouillée : son contenu ne se modifie pas par erreur.
+          {canWrite && (
+            <button
+              type="button"
+              className="rounded-md px-1.5 py-0.5 font-medium text-accent hover:bg-bg-hover"
+              onClick={() => setLocked(root, pageId, false)}
+            >
+              Déverrouiller
+            </button>
+          )}
+        </div>
+      )}
       <main className="flex-1 overflow-y-auto print:overflow-visible">
         {record.cover && (
           <CoverBanner
@@ -328,7 +390,7 @@ function PageContent({
             pageId={pageId}
             cover={record.cover}
             files={files}
-            editable={canWrite && !inTrash}
+            editable={editable}
           />
         )}
         <div
@@ -341,12 +403,12 @@ function PageContent({
         >
           <IconHeader
             icon={record.icon}
-            editable={canWrite && !inTrash}
+            editable={editable}
             onChange={(icon) => setIcon(root, pageId, icon)}
             label={label}
             overlap={record.cover !== null}
             actions={
-              !record.cover && canWrite && !inTrash ? (
+              !record.cover && editable ? (
                 <AddCoverButton doc={root} pageId={pageId} files={files} />
               ) : undefined
             }
@@ -355,17 +417,30 @@ function PageContent({
           {text && (
             <TitleInput
               text={text}
-              autoFocus={focusTitle && canWrite}
-              readOnly={!canWrite}
+              autoFocus={focusTitle && editable}
+              readOnly={!editable}
               onSubmit={enterContent}
             />
           )}
+          <DescriptionInput
+            value={record.description}
+            editable={editable}
+            label="Description de la page"
+            onChange={(description) => setDescription(root, pageId, description)}
+          />
+          <AliasesBar
+            aliases={record.aliases}
+            editable={editable}
+            adding={addingAlias}
+            onAddingChange={setAddingAlias}
+            onChange={(aliases) => setAliases(root, pageId, aliases)}
+          />
           <TagBar
             doc={root}
             pageId={pageId}
             pageTags={record.tags}
             tags={tags}
-            editable={canWrite && !inTrash}
+            editable={editable}
           />
           {rowOf ? (
             // A database row: its properties are the columns of the database (#4).
@@ -376,7 +451,7 @@ function PageContent({
                 raw={rowValues.get(pageId) ?? NO_VALUES}
                 page={record}
                 properties={columns}
-                editable={canWrite && !inTrash && row.denied === null}
+                editable={editable && row.denied === null}
                 prepare={() => row.document && ensureRow(row.document.doc, pageId)}
               />
             ) : null
@@ -387,7 +462,7 @@ function PageContent({
               raw={record.props}
               page={record}
               properties={properties}
-              editable={canWrite && !inTrash}
+              editable={editable}
               usage={usage}
             />
           )}
@@ -397,8 +472,8 @@ function PageContent({
             <PageEditor
               doc={page.document.doc}
               registry={registry}
-              editable={!inTrash && canWrite && page.denied === null}
-              autofocus={!focusTitle && !inTrash && canWrite}
+              editable={editable && page.denied === null}
+              autofocus={!focusTitle && editable}
               onEditor={onEditor}
               files={files}
               pages={pages}

@@ -5,7 +5,7 @@
  */
 import { mergeAttributes, Node } from "@tiptap/core";
 import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
-import { type BlockDefinition, databaseHostOf, IconGlyph } from "@trameo/editor";
+import { type BlockDefinition, databaseHostOf, IconGlyph, useEditable } from "@trameo/editor";
 import { Table2 } from "lucide-react";
 import { useState } from "react";
 import { pageHref } from "./pagelink.tsx";
@@ -62,7 +62,7 @@ function DatabaseViewNode({ editor, node, updateAttributes, selected }: NodeView
   const host = databaseHostOf(editor);
   const databaseId = textOf(node.attrs.databaseId);
   const viewId = textOf(node.attrs.viewId);
-  const editable = editor.isEditable;
+  const editable = useEditable(editor);
   let body: React.ReactNode;
   if (!host) {
     body = <p className="trameo-database-missing">Base de données (non affichée ici).</p>;

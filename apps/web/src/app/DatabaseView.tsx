@@ -56,6 +56,7 @@ import {
   ListView,
   type ViewProps,
 } from "./DatabaseViews.tsx";
+import { DescriptionInput } from "./DescriptionInput.tsx";
 import { useFileHost } from "./files.ts";
 import { Header } from "./Header.tsx";
 import { MoveToDialog } from "./moves.tsx";
@@ -174,65 +175,6 @@ export function useRowValues(db: Y.Doc | null): RowValues {
     };
   }, [db]);
   return useSyncExternalStore(store.subscribe, store.get);
-}
-
-/** Description under the title: saved when leaving the field (Enter or a click away). */
-function DescriptionInput({
-  value,
-  editable,
-  onChange,
-}: {
-  value: string;
-  editable: boolean;
-  onChange: (text: string) => void;
-}) {
-  const [draft, setDraft] = useState(value);
-  const focused = useRef(false);
-  const ref = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => {
-    if (!focused.current) setDraft(value);
-  }, [value]);
-  // Grows with its text.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: measured again for each text.
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${el.scrollHeight}px`;
-  }, [draft]);
-  if (!editable) {
-    return value ? (
-      <p className="mb-2 whitespace-pre-wrap text-[14px] text-fg-muted">{value}</p>
-    ) : null;
-  }
-  return (
-    <textarea
-      ref={ref}
-      rows={1}
-      value={draft}
-      aria-label="Description de la base"
-      placeholder="Ajouter une description…"
-      onFocus={() => {
-        focused.current = true;
-      }}
-      onChange={(event) => setDraft(event.target.value)}
-      onBlur={() => {
-        focused.current = false;
-        if (draft !== value) onChange(draft);
-      }}
-      onKeyDown={(event) => {
-        if (event.key === "Enter" && !event.shiftKey) {
-          event.preventDefault();
-          event.currentTarget.blur();
-        }
-        if (event.key === "Escape") {
-          setDraft(value);
-          event.currentTarget.blur();
-        }
-      }}
-      className="-mx-1 mb-2 block w-full resize-none overflow-hidden rounded-md border border-transparent bg-transparent px-1 py-0.5 text-[14px] text-fg-muted outline-none placeholder:text-fg-faint placeholder:opacity-0 hover:placeholder:opacity-100 focus:border-accent focus:placeholder:opacity-100"
-    />
-  );
 }
 
 /** Title of a row, edited in its cell (each keystroke is a minimal change of the Y.Text). */

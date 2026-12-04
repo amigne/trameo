@@ -194,7 +194,8 @@ def test_plan_obsidian(tmp_path: Path) -> None:
     data = zip_bytes(
         {
             "Coffre/.obsidian/app.json": "{}",
-            "Coffre/Accueil.md": "---\ntags: [projet]\naliases: [Home]\ncreated: 2025-02-03\n"
+            "Coffre/Accueil.md": "---\ntags: [projet]\naliases: [Home, ' home ', Maison]\n"
+            "description: Page d'entrée\ncreated: 2025-02-03\n"
             "note: 4.5\nlu: true\nsource: https://exemple.org\necheance: 2026-09-03\n"
             "auteur: Ada\nmeta: {a: 1}\n---\n"
             "Voir [[Idées]] et ![[photo.png]] #urgent",
@@ -211,11 +212,13 @@ def test_plan_obsidian(tmp_path: Path) -> None:
         accueil = by_title["Accueil"]
         assert accueil.tags == ["projet", "urgent"]
         assert accueil.created_ms == 1738540800000
+        # Other names and description of the page (#4), not properties.
+        assert accueil.aliases == ["Home", "Maison"]
+        assert accueil.description == "Page d'entrée"
         assert by_title["Idées"].parent_id == by_title["Notes"].id
         assert accueil.content is not None
         # Front matter → page properties (ADR 0014); nested values stay as YAML.
         assert [(v.name, v.type, v.value) for v in accueil.properties] == [
-            ("aliases", "multiSelect", ["Home"]),
             ("note", "number", 4.5),
             ("lu", "checkbox", True),
             ("source", "url", "https://exemple.org"),

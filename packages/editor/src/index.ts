@@ -43,6 +43,7 @@ export {
   todayValue,
   useDateSettings,
 } from "./dates.ts";
+export { EDITABLE_META, useEditable } from "./editable.ts";
 export { CONTENT_FIELD, editorExtensions } from "./extensions.ts";
 export {
   collectFileIds,
@@ -85,6 +86,7 @@ export { PageEditor, type PageEditorProps } from "./PageEditor.tsx";
 export {
   anchorOf,
   headingsOf,
+  linkText,
   type PageHeading,
   type PageHost,
   type PageRef,

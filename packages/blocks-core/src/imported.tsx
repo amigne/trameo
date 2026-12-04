@@ -6,6 +6,7 @@
 import { mergeAttributes, Node } from "@tiptap/core";
 import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
 import type { BlockDefinition } from "@trameo/editor";
+import { useEditable } from "@trameo/editor";
 import { Check, ChevronRight, Code2, Copy, FileInput } from "lucide-react";
 import { useEffect, useState } from "react";
 import { copyText } from "./clipboard.ts";
@@ -41,7 +42,7 @@ function ImportedView({ node, editor, getPos, deleteNode }: NodeViewProps) {
   const lines = source.split("\n").length;
   const [open, setOpen] = useState(lines <= 12);
   const [copied, setCopied] = useState(false);
-  const editable = editor.isEditable;
+  const editable = useEditable(editor);
 
   useEffect(() => {
     if (!copied) return;

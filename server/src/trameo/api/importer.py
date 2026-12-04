@@ -308,6 +308,7 @@ class Importer:
                     created_ms=item.created_ms,
                     edited_ms=item.edited_ms,
                     tags=tuple(item.tags),
+                    aliases=tuple(item.aliases),
                     properties=() if item.parent_id in database_ids else tuple(item.properties),
                 )
             )

@@ -40,13 +40,62 @@ export function localMatches(tree: TreeSnapshot, query: string, limit = 20): Pag
   for (const record of tree.pages.values()) {
     if (record.isTemplate || tree.isInTrash(record.id)) continue;
     const title = fold(pageLabel(record.title));
-    if (!wanted.every((w) => title.includes(w))) continue;
     const phrase = wanted.join(" ");
-    const rank = title === phrase ? 0 : title.startsWith(phrase) ? 1 : 2;
-    scored.push([rank, title, record]);
+    // The title, then the other names of the page (#4), ranked just after it.
+    let best: number | null = null;
+    for (const [i, name] of [title, ...record.aliases.map(fold)].entries()) {
+      if (!wanted.every((w) => name.includes(w))) continue;
+      const rank = (name === phrase ? 0 : name.startsWith(phrase) ? 2 : 4) + (i > 0 ? 1 : 0);
+      if (best === null || rank < best) best = rank;
+    }
+    if (best !== null) scored.push([best, title, record]);
   }
   scored.sort((a, b) => a[0] - b[0] || a[1].length - b[1].length || a[1].localeCompare(b[1], "fr"));
   return scored.slice(0, limit).map(([, , record]) => record);
+}
+
+/** A page offered by the `[[` search: by its title, or by one of its aliases (#4). */
+export interface LinkMatch {
+  readonly record: PageRecord;
+  readonly alias: string | null;
+}
+
+/**
+ * Pages for the `[[` search, best first. A page found by an alias comes under that alias
+ * and, unless its title matches as well, again under its title right after: the link can
+ * show either name.
+ */
+export function linkMatches(tree: TreeSnapshot, query: string, limit = 12): LinkMatch[] {
+  const q = fold(query);
+  const rankOf = (name: string) =>
+    q === "" ? 1 : name.startsWith(q) ? 0 : name.includes(q) ? 1 : -1;
+  const groups: Array<{ rank: number; name: string; matches: LinkMatch[] }> = [];
+  for (const record of tree.pages.values()) {
+    if (record.kind !== "page" || record.isTemplate || tree.isInTrash(record.id)) continue;
+    const title = fold(pageLabel(record.title));
+    const titleRank = rankOf(title);
+    const aliases =
+      q === ""
+        ? []
+        : record.aliases
+            .map((alias) => ({ alias, name: fold(alias), rank: rankOf(fold(alias)) }))
+            .filter((a) => a.rank >= 0)
+            .sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name, "fr"));
+    const titleEntry = { record, alias: null };
+    const aliasEntries = aliases.map(({ alias }) => ({ record, alias }));
+    const [firstAlias] = aliases;
+    if (titleRank >= 0 && (!firstAlias || titleRank <= firstAlias.rank)) {
+      groups.push({ rank: titleRank, name: title, matches: [titleEntry, ...aliasEntries] });
+    } else if (firstAlias) {
+      groups.push({
+        rank: firstAlias.rank,
+        name: firstAlias.name,
+        matches: [...aliasEntries, titleEntry],
+      });
+    }
+  }
+  groups.sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name, "fr"));
+  return groups.flatMap((g) => g.matches).slice(0, limit);
 }
 
 /** Parents of an item, from the top. */

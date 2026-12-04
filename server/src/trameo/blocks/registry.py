@@ -34,6 +34,7 @@ class MarkdownContext(Protocol):
     def escape(self, text: str) -> str: ...
     def footnote(self, text: str) -> str: ...
     def page_title(self, page_id: str) -> str | None: ...
+    def page_aliases(self, page_id: str) -> list[str] | None: ...
     @property
     def root(self) -> Node | None: ...
 
@@ -99,12 +100,17 @@ class BlockRegistry:
         self.marks: Mapping[str, MarkConverter] = marks
         self._serializer = MarkdownSerializer(blocks, marks)
 
-    def to_markdown(self, doc: Node, page_title: Callable[[str], str | None] | None = None) -> str:
+    def to_markdown(
+        self,
+        doc: Node,
+        page_title: Callable[[str], str | None] | None = None,
+        page_aliases: Callable[[str], list[str] | None] | None = None,
+    ) -> str:
         """Page entière en Markdown (même résultat que `registry.toMarkdown` côté client).
 
         `page_title` donne le titre actuel d'une page, pour les liens entre pages.
         """
-        return self._serializer.document(doc, page_title)
+        return self._serializer.document(doc, page_title, page_aliases)
 
     def plain_text(self, doc: Node) -> str:
         return self._serializer.document_text(doc)

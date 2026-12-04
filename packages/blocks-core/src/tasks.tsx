@@ -17,6 +17,7 @@ import {
   type MarkdownContext,
   parseDateValue,
   useDateSettings,
+  useEditable,
 } from "@trameo/editor";
 import { CalendarDays, MoreHorizontal, User } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -171,7 +172,7 @@ function TaskItemView({ node, updateAttributes, editor }: NodeViewProps) {
   const status = statusOf(node.attrs.status);
   const due = dueOf(node.attrs.due);
   const assignee = nameOf(node.attrs.assignee);
-  const editable = editor.isEditable;
+  const editable = useEditable(editor);
   const [menu, setMenu] = useState(false);
   const choice = choiceOf(checked, status);
   const text = node.textContent || "tâche vide";

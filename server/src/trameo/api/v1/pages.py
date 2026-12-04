@@ -28,6 +28,7 @@ from trameo.api.bootstrap import Services, can_read_file
 from trameo.api.security import CurrentUser, ServicesDep
 from trameo.api.v1.workspaces import require
 from trameo.blocks import Node, escape_markdown, export_path, file_names, fragment_to_json
+from trameo.core.aliases import clean_aliases
 from trameo.core.planned import DEFAULT_COVER_POSITION
 from trameo.documents import CONTENT, read_tags, read_tree
 from trameo.documents.covers import page_cover
@@ -85,11 +86,13 @@ async def _page_markdown(
     # espace ne sont pas révélés : le lien garde le titre enregistré à son insertion.
     pages = await services.documents.list_pages(page.workspace_id)
     titles = {str(other.id): _title(other) for other in pages}
-    body = services.blocks.to_markdown(content, titles.get)
+    root = await services.store.load(root_doc_id(page.workspace_id))
+    body = services.blocks.to_markdown(
+        content, titles.get, lambda other: _aliases(root.doc, other) if other in titles else None
+    )
     heading = f"# {escape_markdown(_title(page))}\n"
     if body:
         heading += "\n"
-    root = await services.store.load(root_doc_id(page.workspace_id))
     people = await member_names(services, page.workspace_id)
     return page, content, front_matter(root.doc, page.id, people) + heading + body
 
@@ -113,6 +116,15 @@ def front_matter(doc: Doc[Any], page_id: UUID, people: dict[str, str] | None = N
         found = [names[t] for t in tags.resolve(node.tag_ids) if t in names]
         if found:
             data["tags"] = found
+    entry = root_entry(doc, page_id)
+    if entry is not None:
+        # Read back by the import, and by Obsidian (#4).
+        aliases = clean_aliases(entry.get("aliases"))
+        if aliases:
+            data["aliases"] = aliases
+        description = entry.get("description")
+        if isinstance(description, str) and description.strip():
+            data["description"] = description
     cover = page_cover(doc, page_id)
     if cover is not None:
         # The file path of the archive, or the external address.
@@ -151,6 +163,15 @@ class _FrontDumper(yaml.SafeDumper):
 _FrontDumper.add_representer(
     type(None), lambda dumper, _: dumper.represent_scalar("tag:yaml.org,2002:null", "")
 )
+
+
+def _aliases(doc: Doc[Any], page_id: str) -> list[str]:
+    """Other names of a page (#4), for the links chosen by one of them."""
+    try:
+        entry = root_entry(doc, UUID(page_id))
+    except ValueError:
+        return []
+    return clean_aliases(entry.get("aliases")) if entry is not None else []
 
 
 def _title(page: Page) -> str:

@@ -13,6 +13,29 @@ export interface PageRef {
   readonly icon?: string | null;
   /** Vrai pour une page à la corbeille. */
   readonly trashed?: boolean;
+  /** In a search result: the other name of the page that matched (#4), shown by the link. */
+  readonly alias?: string | null;
+  /** Other names of the page (#4): a link chosen by one of them shows it while it lasts. */
+  readonly aliases?: readonly string[];
+}
+
+/**
+ * Text of a link to a page (#4): its own label, else the alias it was chosen by while the
+ * page still has it (case ignored), else the page's current title. `aliases` null: not known
+ * here, the alias is kept.
+ */
+export function linkText(
+  attrs: { label: string | null; alias: string | null; title: string | null },
+  current: { title: string | null; aliases: readonly string[] | null },
+): string {
+  if (attrs.label) return attrs.label;
+  if (attrs.alias) {
+    const wanted = attrs.alias.toLocaleLowerCase("fr");
+    const kept =
+      current.aliases === null || current.aliases.some((a) => a.toLocaleLowerCase("fr") === wanted);
+    if (kept) return attrs.alias;
+  }
+  return current.title ?? attrs.title ?? "Page";
 }
 
 export interface PageHeading {
@@ -22,7 +45,10 @@ export interface PageHeading {
 }
 
 export interface PageHost {
-  /** Pages dont le titre correspond, les plus pertinentes d'abord. */
+  /**
+   * Pages whose title or an alias matches, best first. A page found by an alias comes once
+   * with `alias` set, and once by its title, so the link can show either name.
+   */
   search(query: string, limit?: number): readonly PageRef[];
   /** Page de l'espace, ou null si elle n'existe pas (ou plus). */
   get(id: string): PageRef | null;
@@ -65,7 +91,9 @@ export function usePage(editor: Editor, pageId: string | null): PageRef | null {
     (listener) => host?.subscribe(listener) ?? noop,
     () => {
       const page = host && pageId ? host.get(pageId) : null;
-      return page ? JSON.stringify([page.title, page.icon ?? null, page.trashed ?? false]) : "";
+      return page
+        ? JSON.stringify([page.title, page.icon ?? null, page.trashed ?? false, page.aliases ?? []])
+        : "";
     },
   );
   if (!host || !pageId || key === "") return none();

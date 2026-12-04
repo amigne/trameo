@@ -16,6 +16,7 @@ from uuid import UUID
 from pycrdt import Doc, Map, XmlFragment
 
 from trameo.blocks import BlockRegistry, fragment_to_json
+from trameo.core.aliases import clean_aliases
 from trameo.documents.properties import COMPUTED_TYPES, page_values, readable_value
 from trameo.documents.tree import CONTENT, PAGES, read_tags, read_tree
 
@@ -65,8 +66,17 @@ def root_props(doc: Doc[Any], people: Mapping[str, str]) -> dict[UUID, PageProps
     found: dict[UUID, PageProps] = {}
     for node in read_tree(doc):
         tag_names = [names[t] for t in tags.resolve(node.tag_ids) if t in names]
-        text = " ".join(w for w in [values_text(doc, node.id, people), *tag_names] if w)
         entry = entries.get(str(node.id))
+        # Other names and the description of the page (#4) are found like its properties.
+        aliases = clean_aliases(entry.get("aliases")) if isinstance(entry, Map) else []
+        description = entry.get("description") if isinstance(entry, Map) else None
+        words = [
+            *aliases,
+            description if isinstance(description, str) else "",
+            values_text(doc, node.id, people),
+            *tag_names,
+        ]
+        text = " ".join(w for w in words if w)
         template = isinstance(entry, Map) and entry.get("template") is True
         found[node.id] = PageProps(text[:MAX_PROPS], template)
     return found

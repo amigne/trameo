@@ -12,6 +12,8 @@ lire l'arbre (projection) et créer l'état initial d'un espace.
       icon       str | None    émoji, ou « icon:<nom>[:<couleur>] » (ADR 0011)
       cover      dict          cover image (#15, `covers.py`)
       description str          short text under the title (databases, #17)
+      locked     True          read-only until unlocked (#4); absent = unlocked
+      aliases    list[str]     other names of the page (#4): search and `[[` links
       width      str           largeur d'affichage : `wide` ou `full` ; absente = `narrow`
       trashedAt  float | None  date de mise à la corbeille, en ms depuis l'époque Unix
       createdAt  float         date de création, en ms
@@ -40,6 +42,7 @@ from uuid import UUID
 from pycrdt import Doc, Map, Text, XmlFragment
 
 from trameo.blocks import write_fragment
+from trameo.core.aliases import clean_aliases
 from trameo.core.planned import Cover, PlannedCollection, PlannedValue
 from trameo.documents.covers import COVER
 from trameo.documents.properties import PropertyWriter
@@ -370,6 +373,8 @@ class NewItem:
     width: str | None = None
     # A page template (ADR 0017), kept out of the tree by the clients.
     template: bool = False
+    # Other names of the page (#4).
+    aliases: tuple[str, ...] = ()
 
 
 def add_items(
@@ -445,6 +450,9 @@ def add_items(
                 entry[COVER] = item.cover.as_json()
             if item.description.strip():
                 entry["description"] = item.description[:MAX_DESCRIPTION]
+            aliases = clean_aliases(list(item.aliases))
+            if aliases:
+                entry["aliases"] = aliases
             if item.width in ("wide", "full"):
                 entry["width"] = item.width
             if item.template:

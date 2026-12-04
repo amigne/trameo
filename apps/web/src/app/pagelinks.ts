@@ -13,6 +13,7 @@ import type { TreeSnapshot } from "@trameo/workspace";
 import { useEffect, useMemo, useRef } from "react";
 import * as Y from "yjs";
 import { navigateToPage, useHash } from "./navigation.ts";
+import { linkMatches } from "./search-results.ts";
 import { readDocument } from "./sync.ts";
 import { pageLabel, useWorkspace } from "./workspace.tsx";
 
@@ -73,20 +74,9 @@ export function usePageHost(): PageHost | null {
     if (!doc) return null;
     return {
       search(query, limit = 12) {
-        const q = fold(query);
-        const scored: Array<[number, string, string]> = [];
-        for (const record of current.current.pages.values()) {
-          if (record.kind !== "page" || record.isTemplate || current.current.isInTrash(record.id)) {
-            continue;
-          }
-          const title = fold(pageLabel(record.title));
-          const rank = q === "" ? 1 : title.startsWith(q) ? 0 : title.includes(q) ? 1 : -1;
-          if (rank >= 0) scored.push([rank, title, record.id]);
-        }
-        scored.sort((a, b) => a[0] - b[0] || a[1].localeCompare(b[1], "fr"));
-        return scored.slice(0, limit).flatMap(([, , id]) => {
-          const page = this.get(id);
-          return page ? [page] : [];
+        return linkMatches(current.current, query, limit).flatMap(({ record, alias }) => {
+          const page = this.get(record.id);
+          return page ? [{ ...page, alias }] : [];
         });
       },
       get(id) {
@@ -97,6 +87,7 @@ export function usePageHost(): PageHost | null {
           title: pageLabel(record.title),
           icon: record.icon,
           trashed: current.current.isInTrash(id),
+          aliases: record.aliases,
         };
       },
       subscribe(listener) {

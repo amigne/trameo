@@ -23,6 +23,7 @@ import {
   parseTypedDate,
   todayValue,
   useDateSettings,
+  useEditable,
 } from "@trameo/editor";
 import { CalendarDays } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
@@ -74,7 +75,7 @@ function DateView({ node, updateAttributes, editor, deleteNode, selected }: Node
   const start = textOf(node.attrs.start);
   const end = textOf(node.attrs.end);
   const settings: DateSettings = useDateSettings(editor);
-  const editable = editor.isEditable;
+  const editable = useEditable(editor);
   const [open, setOpen] = useState(() => {
     if (!openNext.has(editor)) return false;
     openNext.delete(editor);

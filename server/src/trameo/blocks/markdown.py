@@ -68,13 +68,20 @@ class MarkdownSerializer:
         self._rank = {name: i for i, name in enumerate(marks)}
         self._footnotes: list[str] = []
         self._page_title: Callable[[str], str | None] | None = None
+        self._page_aliases: Callable[[str], list[str] | None] | None = None
         # Document en cours de conversion (le sommaire en lit les titres).
         self.root: Node | None = None
 
-    def document(self, doc: Node, page_title: Callable[[str], str | None] | None = None) -> str:
+    def document(
+        self,
+        doc: Node,
+        page_title: Callable[[str], str | None] | None = None,
+        page_aliases: Callable[[str], list[str] | None] | None = None,
+    ) -> str:
         """Document complet, suivi des définitions des notes de bas de page."""
         self._footnotes = []
         self._page_title = page_title
+        self._page_aliases = page_aliases
         self.root = doc
         try:
             body = self.blocks(doc.get("content"))
@@ -87,6 +94,7 @@ class MarkdownSerializer:
         finally:
             self._footnotes = []
             self._page_title = None
+            self._page_aliases = None
             self.root = None
 
     def footnote(self, text: str) -> str:
@@ -95,6 +103,9 @@ class MarkdownSerializer:
 
     def page_title(self, page_id: str) -> str | None:
         return None if self._page_title is None else self._page_title(page_id)
+
+    def page_aliases(self, page_id: str) -> list[str] | None:
+        return None if self._page_aliases is None else self._page_aliases(page_id)
 
     def document_text(self, doc: Node) -> str:
         return self.text(doc).strip()

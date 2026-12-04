@@ -215,3 +215,19 @@ def test_le_code_ne_garde_pas_d_autre_marque() -> None:
     write_fragment(fragment, {"type": "doc", "content": [{"type": "paragraph", "content": runs}]})
     paragraph = fragment_to_json(fragment)["content"][0]["content"]
     assert [n.get("marks") for n in paragraph] == [[code], [link], [color]]
+
+
+def test_link_chosen_by_an_alias_shows_it_while_the_page_keeps_it() -> None:
+    page = "0b6c1f0e-3c4d-4e5f-8a9b-0c1d2e3f4a5b"
+    link = {"pageId": page, "title": "Test1", "alias": "Alias1"}
+    doc = {
+        "type": "doc",
+        "content": [{"type": "paragraph", "content": [{"type": "pageLink", "attrs": link}]}],
+    }
+    titles = {page: "Test1"}
+    kept = registry.to_markdown(doc, titles.get, lambda _: ["alias1", "Autre"])
+    assert kept == f"[Alias1](/p/{page})\n"
+    # The alias was removed from the page (#4): the link shows its current title.
+    assert registry.to_markdown(doc, titles.get, lambda _: []) == f"[Test1](/p/{page})\n"
+    # Aliases not known: the alias is kept.
+    assert registry.to_markdown(doc, titles.get) == f"[Alias1](/p/{page})\n"

@@ -1,7 +1,14 @@
-import { createPage, createTemplate, readTree, trashPage } from "@trameo/workspace";
+import { createPage, createTemplate, readTree, setAliases, trashPage } from "@trameo/workspace";
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
-import { fold, localMatches, mergeResults, pathOf, splitMarks } from "./search-results.ts";
+import {
+  fold,
+  linkMatches,
+  localMatches,
+  mergeResults,
+  pathOf,
+  splitMarks,
+} from "./search-results.ts";
 
 function setup() {
   const doc = new Y.Doc();
@@ -26,6 +33,34 @@ describe("search results", () => {
     expect(localMatches(tree, "BUDGET").map((r) => r.id)).toEqual([exact, budget, other]);
     expect(localMatches(tree, "previ budg").map((r) => r.id)).toEqual([budget]);
     expect(localMatches(tree, " ! ")).toEqual([]);
+  });
+
+  it("finds a page by its aliases, after the titles", () => {
+    const doc = new Y.Doc();
+    const plan = createPage(doc, { title: "Plan de financement" });
+    const titled = createPage(doc, { title: "Budget" });
+    setAliases(doc, plan, ["Budget 2027", "Prévisions"]);
+    const tree = readTree(doc);
+    expect(localMatches(tree, "previsions").map((r) => r.id)).toEqual([plan]);
+    expect(localMatches(tree, "budget").map((r) => r.id)).toEqual([titled, plan]);
+  });
+
+  it("offers a page by its alias, then by its title, for [[ links", () => {
+    const doc = new Y.Doc();
+    const plan = createPage(doc, { title: "Plan de financement" });
+    const roadmap = createPage(doc, { title: "Roadmap" });
+    setAliases(doc, plan, ["Feuille de route", "Budget", "Planning"]);
+    const tree = readTree(doc);
+    const names = (q: string) =>
+      linkMatches(tree, q).map((m) => `${m.record.id === plan ? "plan" : "roadmap"}:${m.alias}`);
+    // Only the alias matches: the alias first, the page under its title right after.
+    expect(names("feuille")).toEqual(["plan:Feuille de route", "plan:null"]);
+    // The title matches: it comes first, its matching aliases after it.
+    expect(names("plan")).toEqual(["plan:null", "plan:Planning"]);
+    expect(names("ro")).toEqual(["roadmap:null", "plan:Feuille de route", "plan:null"]);
+    // No query: titles only.
+    expect(linkMatches(tree, "").every((m) => m.alias === null)).toBe(true);
+    expect(roadmap).toBeTruthy();
   });
 
   it("gives the path of parents", () => {

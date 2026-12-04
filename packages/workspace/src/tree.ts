@@ -35,8 +35,33 @@ interface RawPage {
   createdBy: string | null;
   editedAt: number | null;
   editedBy: string | null;
+  locked: boolean;
+  aliases: string[];
   isTemplate: boolean;
   defaultTemplate: string | null;
+}
+
+export const MAX_ALIASES = 20;
+export const MAX_ALIAS = 200;
+
+/** Cleaned aliases: trimmed, spaces folded, empty and repeated ones dropped. */
+export function cleanAliases(values: readonly unknown[]): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const value of values) {
+    if (typeof value !== "string") continue;
+    const alias = value.normalize("NFC").replace(/\s+/g, " ").trim().slice(0, MAX_ALIAS);
+    const key = alias.toLocaleLowerCase("fr");
+    if (alias === "" || seen.has(key)) continue;
+    seen.add(key);
+    out.push(alias);
+    if (out.length >= MAX_ALIASES) break;
+  }
+  return out;
+}
+
+function readAliases(raw: unknown): string[] {
+  return Array.isArray(raw) ? cleanAliases(raw) : [];
 }
 
 function readRaw(doc: Y.Doc): RawPage[] {
@@ -81,6 +106,8 @@ function readRaw(doc: Y.Doc): RawPage[] {
         typeof createdBy === "string" && PAGE_ID_PATTERN.test(createdBy) ? createdBy : null,
       editedAt: typeof editedAt === "number" && Number.isFinite(editedAt) ? editedAt : null,
       editedBy: typeof editedBy === "string" && PAGE_ID_PATTERN.test(editedBy) ? editedBy : null,
+      locked: entry.get("locked") === true,
+      aliases: readAliases(entry.get("aliases")),
       isTemplate: entry.get(TEMPLATE) === true,
       defaultTemplate:
         typeof entry.get(DEFAULT_TEMPLATE) === "string" &&

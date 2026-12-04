@@ -15,7 +15,7 @@ import {
   pagesOf,
   SCHEMA_VERSION,
 } from "./schema.ts";
-import { readTree, type TreeSnapshot } from "./tree.ts";
+import { cleanAliases, readTree, type TreeSnapshot } from "./tree.ts";
 
 /** Clé d'ordre pour une insertion à la position `index` parmi `siblings` (déjà triées). */
 export function orderAt(siblings: readonly PageRecord[], index: number): string {
@@ -118,6 +118,25 @@ export function movePage(doc: Y.Doc, id: string, target: MoveTarget): boolean {
     page.set("order", order);
   });
   return true;
+}
+
+/** Locks a page (read-only for everyone) or unlocks it (#4). */
+export function setLocked(doc: Y.Doc, id: string, locked: boolean): void {
+  doc.transact(() => {
+    const page = entry(doc, id);
+    if (locked) page.set("locked", true);
+    else if (page.has("locked")) page.delete("locked");
+  });
+}
+
+/** Replaces the aliases of a page (#4): other titles, cleaned; none removes the key. */
+export function setAliases(doc: Y.Doc, id: string, aliases: readonly string[]): void {
+  const cleaned = cleanAliases(aliases);
+  doc.transact(() => {
+    const page = entry(doc, id);
+    if (cleaned.length > 0) page.set("aliases", cleaned);
+    else if (page.has("aliases")) page.delete("aliases");
+  });
 }
 
 /**

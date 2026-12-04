@@ -28,6 +28,7 @@ from uuid import UUID
 
 import yaml
 
+from trameo.core.aliases import clean_aliases
 from trameo.core.planned import (
     DEFAULT_COVER_POSITION,
     Cover,
@@ -59,7 +60,18 @@ SOURCES: dict[str, Source] = {
 NOTE_SUFFIXES = (".md", ".markdown", ".mdown", ".txt")
 IGNORED_DIRS = {".obsidian", ".trash", ".git", ".github", "node_modules", ".space", ".makemd"}
 # Clés d'en-tête reprises ailleurs (titre, tags, date) ou sans intérêt hors de l'outil.
-FRONT_USED = {"title", "tags", "tag", "created", "date", "created_at", "creation date"}
+FRONT_USED = {
+    "title",
+    "tags",
+    "tag",
+    "aliases",
+    "alias",
+    "description",
+    "created",
+    "date",
+    "created_at",
+    "creation date",
+}
 FRONT_NOISE = {"updated", "modified", "latitude", "longitude", "altitude", "id", "parent_id"}
 MAX_TABLE_ROWS = 2000
 _NOTION_ID = re.compile(r"\s+([0-9a-f]{32})(?=$|\.|_all\.csv$)")
@@ -356,6 +368,10 @@ class _FileTree:
             note.item.tags.extend(
                 t for t in _tags(front.get("tags", front.get("tag"))) if t not in note.item.tags
             )
+            note.item.aliases = clean_aliases(front.get("aliases", front.get("alias")))
+            description = front.get("description")
+            if isinstance(description, str) and description.strip():
+                note.item.description = description.strip()
             for key in ("created", "date", "created_at", "creation date"):
                 created = _timestamp(front.get(key))
                 if created is not None:

@@ -5,7 +5,7 @@ import {
   NodeViewWrapper,
   ReactNodeViewRenderer,
 } from "@tiptap/react";
-import { type BlockDefinition, IconGlyph } from "@trameo/editor";
+import { type BlockDefinition, IconGlyph, useEditable } from "@trameo/editor";
 import {
   Bug,
   ChevronRight,
@@ -180,7 +180,7 @@ function CalloutView({ node, updateAttributes, editor }: NodeViewProps) {
   // Replier un encadré est local à cet affichage : rien n'est écrit dans la page.
   const [collapsed, setCollapsed] = useState(fold === "closed");
   const [menu, setMenu] = useState(false);
-  const editable = editor.isEditable;
+  const editable = useEditable(editor);
   const showTitle = title !== null || fold !== null;
   const isCollapsed = fold !== null && collapsed;
 

@@ -55,7 +55,7 @@ def test_text_of_content_properties_tags_and_rows() -> None:
                     PlannedValue("Fait", "checkbox", True),
                 ),
             ),
-            NewItem(template, "page", "Modèle", template=True),
+            NewItem(template, "page", "Modèle", template=True, aliases=("Gabarit",)),
             NewItem(base, "database", "Livres"),
             NewItem(row, "page", "Dune", parent_id=base),
         ],
@@ -65,6 +65,8 @@ def test_text_of_content_properties_tags_and_rows() -> None:
     assert props[page].props == "Lisbonne Voyage"
     assert not props[page].template
     assert props[template].template
+    # Other names of a page (#4) are searched with its properties.
+    assert props[template].props == "Gabarit"
 
     db: Doc[Any] = Doc()
     write_database(

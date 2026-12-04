@@ -113,6 +113,10 @@ export class MarkdownSerializer implements MarkdownContext {
     return this.#options.pageTitle?.(id) ?? null;
   }
 
+  pageAliases(id: string): readonly string[] | null {
+    return this.#options.pageAliases?.(id) ?? null;
+  }
+
   documentText(doc: BlockNode): string {
     return this.text(doc).trim();
   }

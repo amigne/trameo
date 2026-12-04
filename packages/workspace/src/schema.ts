@@ -21,6 +21,8 @@
  *     editedAt   number          last change of the item, its content or its row values (ms;
  *                                absent: never changed since its creation), `stamp.ts`
  *     editedBy   string          account of that change
+ *     locked     true            read-only for everyone until unlocked (#4; absent: unlocked)
+ *     aliases    JSON            other titles (#4): `[string]`, used by search and `[[`
  *     tag:<id>   true            la page porte ce tag (une clé par tag)
  *     prop:<id>  any             property value (ADR 0014, `properties.ts`)
  *   tags: Y.Map<tagId, Y.Map>       tags de l'espace
@@ -126,6 +128,10 @@ export interface PageRecord {
   readonly editedAt: number | null;
   /** Account of the last change, or null. */
   readonly editedBy: string | null;
+  /** Read-only for everyone until unlocked (#4). */
+  readonly locked: boolean;
+  /** Other titles (#4), found by search and `[[`. */
+  readonly aliases: readonly string[];
   /** Tags tels qu'écrits (identifiants bruts, triés) ; voir `TagSnapshot.resolve`. */
   readonly tags: readonly string[];
   /** Raw property values by property id (`prop:` keys); see `PropertySnapshot.values`. */

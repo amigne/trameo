@@ -5,6 +5,7 @@
 import { InputRule, mergeAttributes, Node, nodeInputRule } from "@tiptap/core";
 import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
 import type { BlockDefinition } from "@trameo/editor";
+import { useEditable } from "@trameo/editor";
 import { Radical, Sigma } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -112,7 +113,7 @@ function MathEditor({
 function MathView({ node, updateAttributes, editor, selected, getPos }: NodeViewProps) {
   const display = node.type.name === "mathBlock";
   const latex = latexOf(node.attrs.latex);
-  const editable = editor.isEditable;
+  const editable = useEditable(editor);
   // Une formule tout juste insérée s'ouvre en édition.
   const [editing, setEditing] = useState(editable && latex === "");
 

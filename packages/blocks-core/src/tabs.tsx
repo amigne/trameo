@@ -23,6 +23,7 @@ import {
   IconGlyph,
   type MarkdownContext,
   type ToolbarItem,
+  useEditable,
 } from "@trameo/editor";
 import { ArrowLeftToLine, ArrowRightToLine, FolderPlus, Plus, Rows3, Trash2 } from "lucide-react";
 import { type KeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
@@ -116,7 +117,7 @@ function TabsView({ node, editor, getPos }: NodeViewProps) {
   const id = useId();
   const count = node.childCount;
   const current = Math.min(active, count - 1);
-  const editable = editor.isEditable;
+  const editable = useEditable(editor);
 
   // Montre le volet ouvert, cache les autres : à chaque rendu, et quand les volets arrivent
   // dans la page (le contenu est placé après le premier rendu) ou changent de place.

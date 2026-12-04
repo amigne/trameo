@@ -47,3 +47,16 @@ def test_carried_empty_and_round_trip() -> None:
     assert [p.name for p, _ in page_values(doc, page)] == ["Montant"]
     assert front_matter(doc, page) == "---\nMontant: 3\nStatut:\n---\n\n"
     assert front_matter(doc, other) == "---\nStatut: Ouvert\n---\n\n"
+
+
+def test_aliases_and_description_in_front_matter() -> None:
+    doc: Doc[Any] = Doc()
+    page = uuid4()
+    add_items(
+        doc,
+        [NewItem(page, "page", "P", description="Résumé", aliases=("Autre", " autre ", "Alt"))],
+        None,
+    )
+    assert front_matter(doc, page) == (
+        "---\naliases:\n- Autre\n- Alt\ndescription: Résumé\n---\n\n"
+    )

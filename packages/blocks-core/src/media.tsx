@@ -24,6 +24,7 @@ import {
   formatSize,
   type IconComponent,
   type MarkdownContext,
+  useEditable,
   useFile,
 } from "@trameo/editor";
 import {
@@ -344,7 +345,7 @@ const MIN_WIDTH = 80;
 function ImageView({ node, editor, updateAttributes, selected }: NodeViewProps) {
   const fileId = fileIdOf(node.attrs);
   const source = useSource(editor, fileId);
-  const editable = editor.isEditable;
+  const editable = useEditable(editor);
   const name = str(node.attrs.name);
   const alt = str(node.attrs.alt);
   const align = alignOf(node.attrs.align);
@@ -566,6 +567,7 @@ const PDF_HEIGHT = 640;
 
 function PdfView({ node, editor, updateAttributes, selected }: NodeViewProps) {
   const fileId = fileIdOf(node.attrs);
+  const editable = useEditable(editor);
   const source = useSource(editor, fileId);
   const available = useAvailable(source.src, source.onError, source.failed);
   const name = str(node.attrs.name);
@@ -627,7 +629,7 @@ function PdfView({ node, editor, updateAttributes, selected }: NodeViewProps) {
       ) : (
         <div className="trameo-pdf-frame" style={{ height }} aria-busy="true" />
       )}
-      {editor.isEditable && fileId && available === "yes" && (
+      {editable && fileId && available === "yes" && (
         <span className="trameo-pdf-handle" aria-hidden onPointerDown={onHandle} />
       )}
     </NodeViewWrapper>
