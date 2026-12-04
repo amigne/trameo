@@ -61,6 +61,8 @@ interface SidebarProps {
   propertiesOpen: boolean;
   templatesOpen: boolean;
   currentCollectionId?: string | null;
+  /** Opens the search palette (Ctrl K). */
+  onSearch?: (() => void) | undefined;
 }
 
 const themeIcon: Record<Theme, ComponentType<{ className?: string }>> = {
@@ -85,6 +87,7 @@ export function Sidebar({
   propertiesOpen,
   templatesOpen,
   currentCollectionId,
+  onSearch,
 }: SidebarProps) {
   const { doc, tree, tags, loaded, canWrite } = useWorkspace();
   const ThemeIcon = themeIcon[theme];
@@ -108,7 +111,7 @@ export function Sidebar({
       </div>
 
       <div className="flex flex-col gap-px px-2 pt-2">
-        <NavItem icon={Search} trailing={<Kbd>Ctrl K</Kbd>} muted>
+        <NavItem icon={Search} trailing={<Kbd>Ctrl K</Kbd>} onClick={onSearch}>
           Rechercher
         </NavItem>
         <NavItem icon={House} onClick={() => navigate("/")}>
@@ -474,7 +477,7 @@ function NavItem({
   trailing?: ReactNode;
   active?: boolean;
   muted?: boolean;
-  onClick?: () => void;
+  onClick?: (() => void) | undefined;
 }) {
   return (
     <button

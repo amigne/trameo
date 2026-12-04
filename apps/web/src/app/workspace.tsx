@@ -258,9 +258,7 @@ export function useWorkspace(): WorkspaceState {
   return value;
 }
 
-export function pageLabel(title: string): string {
-  return title.trim() || "Sans titre";
-}
+export { pageLabel } from "./labels.ts";
 
 export const kindLabel: Record<string, string> = {
   page: "Page",

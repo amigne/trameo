@@ -1,0 +1,198 @@
+/**
+ * Search palette (Ctrl K, ADR 0021): titles of the open workspace at once, then the
+ * full-text hits of the server (content, properties, tags, database rows) as they come.
+ * Offline, only the titles are searched.
+ */
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { Kbd, Palette } from "@trameo/ui";
+import { Search } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { api } from "./api.ts";
+import { ItemIcon } from "./ItemList.tsx";
+import { navigateToPage } from "./navigation.ts";
+import { mergeResults, type SearchResult } from "./search-results.ts";
+import { useWorkspace } from "./workspace.tsx";
+
+const DEBOUNCE_MS = 180;
+const NO_MARKS = { start: "\u0002", end: "\u0003" };
+
+function useDebounced<T>(value: T, delay: number): T {
+  const [current, setCurrent] = useState(value);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setCurrent(value), delay);
+    return () => window.clearTimeout(timer);
+  }, [value, delay]);
+  return current;
+}
+
+export function SearchPalette({
+  open,
+  onOpenChange,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  return (
+    <Palette open={open} onOpenChange={onOpenChange} label="Rechercher">
+      {open && <SearchBody onClose={() => onOpenChange(false)} />}
+    </Palette>
+  );
+}
+
+function SearchBody({ onClose }: { onClose: () => void }) {
+  const { info, tree } = useWorkspace();
+  const [query, setQuery] = useState("");
+  const [active, setActive] = useState(0);
+  const list = useRef<HTMLDivElement>(null);
+  const wanted = useDebounced(query.trim(), DEBOUNCE_MS);
+  const workspaceId = info?.id ?? null;
+
+  const server = useQuery({
+    queryKey: ["search", workspaceId, wanted],
+    enabled: workspaceId !== null && wanted !== "",
+    placeholderData: keepPreviousData,
+    staleTime: 5_000,
+    retry: false,
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/v1/search", {
+        params: { query: { q: wanted, workspace_id: workspaceId, limit: 20 } },
+      });
+      if (error || !data) throw new Error("recherche indisponible");
+      return data;
+    },
+  });
+
+  const results = useMemo<SearchResult[]>(() => {
+    if (query.trim() === "") return [];
+    const data = wanted !== "" ? server.data : undefined;
+    return mergeResults(
+      tree,
+      query,
+      data?.hits ?? null,
+      data ? { start: data.mark_start, end: data.mark_end } : NO_MARKS,
+    );
+  }, [tree, query, wanted, server.data]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: back to the first result for each new query.
+  useEffect(() => setActive(0), [query]);
+  useEffect(() => {
+    list.current
+      ?.querySelector<HTMLElement>(`[data-index="${active}"]`)
+      ?.scrollIntoView({ block: "nearest" });
+  }, [active]);
+
+  const open = (result: SearchResult | undefined) => {
+    if (!result) return;
+    onClose();
+    navigateToPage(result.id);
+  };
+
+  const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      setActive((i) => Math.min(i + 1, Math.max(results.length - 1, 0)));
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      setActive((i) => Math.max(i - 1, 0));
+    } else if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      open(results[active]);
+    }
+  };
+
+  const offline = server.isError;
+  const searching = server.isFetching && wanted !== "";
+  return (
+    <>
+      <div className="flex items-center gap-2 border-b border-border px-4">
+        <Search aria-hidden className="size-4 shrink-0 text-fg-faint" />
+        <input
+          // biome-ignore lint/a11y/noAutofocus: the palette exists to type a search.
+          autoFocus
+          role="combobox"
+          aria-expanded={results.length > 0}
+          aria-controls="trameo-search-results"
+          aria-activedescendant={results[active] ? `trameo-search-${active}` : undefined}
+          aria-label="Rechercher dans l'espace"
+          placeholder="Rechercher des pages, leur contenu, leurs propriétés…"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          onKeyDown={onKeyDown}
+          className="h-12 min-w-0 flex-1 bg-transparent text-[15px] text-fg outline-none placeholder:text-fg-faint"
+        />
+        {searching && <span className="text-[12px] text-fg-faint">Recherche…</span>}
+      </div>
+      <div
+        ref={list}
+        id="trameo-search-results"
+        role="listbox"
+        aria-label="Résultats"
+        className="min-h-0 flex-1 overflow-y-auto p-1.5"
+      >
+        {results.map((result, index) => (
+          <div
+            key={result.id}
+            tabIndex={-1}
+            id={`trameo-search-${index}`}
+            data-index={index}
+            role="option"
+            aria-selected={index === active}
+            className={
+              index === active
+                ? "flex cursor-pointer gap-2.5 rounded-md bg-bg-active px-2.5 py-2"
+                : "flex cursor-pointer gap-2.5 rounded-md px-2.5 py-2 hover:bg-bg-hover"
+            }
+            onMouseMove={() => setActive(index)}
+            onClick={() => open(result)}
+            onKeyDown={() => {}}
+          >
+            <ItemIcon item={result} className="mt-0.5 text-fg-faint" />
+            <div className="min-w-0 flex-1">
+              <div className="flex min-w-0 items-baseline gap-2">
+                <span className="truncate font-medium text-fg">{result.title}</span>
+                {result.path && (
+                  <span className="truncate text-[12px] text-fg-faint">{result.path}</span>
+                )}
+              </div>
+              {result.snippet.length > 0 && (
+                <p className="mt-0.5 line-clamp-2 text-[12px] text-fg-muted">
+                  {result.snippet.map((piece, i) =>
+                    piece.mark ? (
+                      // biome-ignore lint/suspicious/noArrayIndexKey: pieces never move.
+                      <mark key={i} className="rounded-sm bg-accent-subtle px-0.5 text-fg">
+                        {piece.text}
+                      </mark>
+                    ) : (
+                      // biome-ignore lint/suspicious/noArrayIndexKey: pieces never move.
+                      <span key={i}>{piece.text}</span>
+                    ),
+                  )}
+                </p>
+              )}
+            </div>
+          </div>
+        ))}
+        {query.trim() !== "" && results.length === 0 && !searching && (
+          <p className="px-2.5 py-6 text-center text-fg-faint">Aucun résultat.</p>
+        )}
+        {query.trim() === "" && (
+          <p className="px-2.5 py-6 text-center text-fg-faint">
+            Titres, contenu des pages, propriétés, tags et lignes des bases.
+          </p>
+        )}
+      </div>
+      <div className="flex items-center gap-3 border-t border-border px-4 py-2 text-[12px] text-fg-faint">
+        <span>
+          <Kbd>↑</Kbd> <Kbd>↓</Kbd> naviguer
+        </span>
+        <span>
+          <Kbd>Entrée</Kbd> ouvrir
+        </span>
+        <span>
+          <Kbd>Échap</Kbd> fermer
+        </span>
+        {offline && <span className="ml-auto">Hors ligne : titres seulement</span>}
+      </div>
+    </>
+  );
+}

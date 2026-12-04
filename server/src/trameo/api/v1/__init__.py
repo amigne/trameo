@@ -2,7 +2,17 @@
 
 from fastapi import APIRouter
 
-from trameo.api.v1 import auth, backups, files, imports, invitations, meta, pages, workspaces
+from trameo.api.v1 import (
+    auth,
+    backups,
+    files,
+    imports,
+    invitations,
+    meta,
+    pages,
+    search,
+    workspaces,
+)
 
 router = APIRouter()
 router.include_router(meta.router)
@@ -13,3 +23,4 @@ router.include_router(pages.router)
 router.include_router(files.router)
 router.include_router(imports.router)
 router.include_router(backups.router)
+router.include_router(search.router)

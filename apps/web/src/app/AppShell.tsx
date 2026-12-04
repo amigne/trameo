@@ -10,6 +10,7 @@ import { createAndOpen } from "./PageTree.tsx";
 import { PageView } from "./PageView.tsx";
 import { PropertiesView } from "./PropertiesView.tsx";
 import { RetypeDialog } from "./retype.tsx";
+import { SearchPalette } from "./SearchPalette.tsx";
 import { Sidebar } from "./Sidebar.tsx";
 import { SessionProvider, useSession } from "./session.tsx";
 import { useConnectionStatus } from "./sync.ts";
@@ -68,6 +69,7 @@ function SessionWatcher() {
 
 function Layout() {
   const [collapsed, setCollapsed] = useState(false);
+  const [searching, setSearching] = useState(false);
   const [theme, setTheme] = useState<Theme>(readTheme);
   const route = useRoute();
 
@@ -85,6 +87,11 @@ function Layout() {
       if ((event.ctrlKey || event.metaKey) && event.key === "\\") {
         event.preventDefault();
         toggleSidebar();
+      }
+      // Search palette (ADR 0021), also from inside the editor.
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setSearching((open) => !open);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -105,6 +112,7 @@ function Layout() {
           propertiesOpen={route.kind === "properties"}
           templatesOpen={route.kind === "templates"}
           currentCollectionId={route.kind === "collection" ? route.id : null}
+          onSearch={() => setSearching(true)}
         />
       )}
       <div className="flex min-w-0 flex-1 flex-col print:block">
@@ -118,6 +126,7 @@ function Layout() {
         )}
         {route.kind === "home" && <HomeView onExpand={expand} />}
       </div>
+      <SearchPalette open={searching} onOpenChange={setSearching} />
     </div>
   );
 }

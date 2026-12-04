@@ -143,7 +143,7 @@ Quand une page change, le serveur publie l'événement `doc.changed`. Le worker,
 | Arborescence       | `pages` (module `documents`) : type, parent effectif, titre, corbeille     | Droits (remonter jusqu'à l'espace), recherche, tâches serveur   |
 | Tags               | `tags`, `page_tags` (module `documents`)                                   | Liste des tags, filtres, recherche, export                      |
 | Fichiers cités     | `attachment_refs` (module `files`) : `fileId` relevés dans chaque page     | Droit de lecture d'un fichier copié, ménage, export zip         |
-| Texte brut + titre | `page_search` (`tsvector`, configuration `french` + `unaccent`, `pg_trgm`) | Recherche plein texte (phase 1, socle)                          |
+| Texte brut + titre | `page_search` (`tsvector`, configuration `trameo_fr` = `french` + `unaccent`, `pg_trgm`) | Recherche plein texte ([ADR 0021](adr/0021-search.md))          |
 | Liens entre pages  | `page_links(source, target, block_id)`                                     | Liens bidirectionnels, liens entrants (phase 2), ménage assisté |
 | Markdown / CSV     | Volume `mirror/`                                                           | Miroir en fichiers ouverts                                      |
 | Vecteurs (phase 3) | `page_embeddings` (pgvector)                                               | Assistant IA, recherche sémantique                              |

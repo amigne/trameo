@@ -16,4 +16,5 @@ export {
   MenuSubTrigger,
   MenuTrigger,
 } from "./components/Menu.tsx";
+export { Palette } from "./components/Palette.tsx";
 export { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "./components/Popover.tsx";

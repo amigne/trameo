@@ -30,6 +30,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             app.state.engine = engine
             app.state.services = services
             app.state.sync_hub = services.hub
+            # Pages never indexed yet (first start with search, restored backup).
+            services.indexer.start_catch_up()
             try:
                 yield
             finally:
@@ -37,6 +39,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 await services.projector.flush()
                 await services.references.flush()
                 await services.covers.flush()
+                await services.indexer.flush()
 
     app = FastAPI(
         title="Trameo",

@@ -1,0 +1,83 @@
+"""Text of the pages to index (ADR 0021), read from their Yjs documents.
+
+- the **body** of a page: the plain text of its content;
+- its **properties**: the values it carries in the root document (ADR 0017) and its tags;
+- the **row values** of a database row: the values in the document of its database.
+
+Pure functions, no database: the indexer feeds them documents.
+"""
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Any
+from uuid import UUID
+
+from pycrdt import Doc, Map, XmlFragment
+
+from trameo.blocks import BlockRegistry, fragment_to_json
+from trameo.documents.properties import page_values, readable_value
+from trameo.documents.tree import CONTENT, PAGES, read_tags, read_tree
+
+# tsvector values are limited to 1 MB: a very long page is indexed from its start.
+MAX_BODY = 200_000
+MAX_PROPS = 20_000
+
+
+@dataclass(frozen=True, slots=True)
+class PageProps:
+    props: str
+    template: bool
+
+
+def body_text(doc: Doc[Any], registry: BlockRegistry) -> str:
+    """Plain text of the content of a page."""
+    content = fragment_to_json(doc.get(CONTENT, type=XmlFragment))
+    return registry.plain_text(content)[:MAX_BODY]
+
+
+def _value_text(value: Any) -> str:
+    if value is None or isinstance(value, bool):
+        return ""
+    if isinstance(value, list | tuple):
+        return " ".join(_value_text(v) for v in value)
+    if isinstance(value, Mapping):
+        return " ".join(_value_text(v) for v in value.values())
+    return str(value)
+
+
+def values_text(doc: Doc[Any], page_id: UUID, people: Mapping[str, str]) -> str:
+    """Filled property values a document holds for a page, as words (option and people
+    names instead of ids; a checkbox gives no word)."""
+    words = [
+        _value_text(readable_value(prop, value, people))
+        for prop, value in page_values(doc, page_id)
+        if prop.type != "checkbox"
+    ]
+    return " ".join(w for w in words if w)[:MAX_PROPS]
+
+
+def root_props(doc: Doc[Any], people: Mapping[str, str]) -> dict[UUID, PageProps]:
+    """Properties and tags of every item of a workspace root document."""
+    tags = read_tags(doc)
+    names = {tag.id: tag.name for tag in tags.tags}
+    entries = doc.get(PAGES, type=Map)
+    found: dict[UUID, PageProps] = {}
+    for node in read_tree(doc):
+        tag_names = [names[t] for t in tags.resolve(node.tag_ids) if t in names]
+        text = " ".join(w for w in [values_text(doc, node.id, people), *tag_names] if w)
+        entry = entries.get(str(node.id))
+        template = isinstance(entry, Map) and entry.get("template") is True
+        found[node.id] = PageProps(text[:MAX_PROPS], template)
+    return found
+
+
+def row_props(doc: Doc[Any], people: Mapping[str, str]) -> dict[UUID, str]:
+    """Values of the rows of a database document; empty for an ordinary page."""
+    found: dict[UUID, str] = {}
+    for key in doc.get(PAGES, type=Map):
+        try:
+            row_id = UUID(key)
+        except ValueError:
+            continue
+        found[row_id] = values_text(doc, row_id, people)
+    return found

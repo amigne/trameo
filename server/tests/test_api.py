@@ -47,7 +47,7 @@ async def test_migrations_idempotentes_et_extensions(migrated: str) -> None:
         ).scalar_one()
         server = (await conn.execute(text("SHOW server_version"))).scalar_one()
     await engine.dispose()
-    assert version == "0002_generation"
+    assert version == "0003_search"
     assert {"unaccent", "pg_trgm"} <= extensions
     assert jobs_table
     assert server.startswith("19")
@@ -65,6 +65,14 @@ async def test_base_aux_anciennes_revisions_reprise(migrated: str, old: str) -> 
         # None of the squashed heads had the restore generation (revision 0002_generation).
         generation = (await conn.execute(text("SELECT generation FROM instance"))).scalar_one()
         await conn.execute(text("ALTER TABLE instance DROP COLUMN generation"))
+        # Nor the search index (revision 0003_search).
+        for statement in (
+            "DROP INDEX ix_pages_title_trgm",
+            "DROP TABLE page_search",
+            "DROP FUNCTION trameo_fold(text)",
+            "DROP TEXT SEARCH CONFIGURATION trameo_fr",
+        ):
+            await conn.execute(text(statement))
         if old != "0002":
             await conn.execute(text("DROP TABLE page_owners"))
             await conn.execute(text("ALTER TABLE attachment_refs DROP COLUMN granted"))
@@ -85,5 +93,8 @@ async def test_base_aux_anciennes_revisions_reprise(migrated: str, old: str) -> 
                 )
             )
         ).scalar_one()
+        search = (
+            await conn.execute(text("SELECT to_regclass('page_search') IS NOT NULL"))
+        ).scalar_one()
     await engine.dispose()
-    assert (version, owners, granted) == ("0002_generation", True, 1)
+    assert (version, owners, granted, search) == ("0003_search", True, 1, True)

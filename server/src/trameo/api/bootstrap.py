@@ -30,6 +30,7 @@ from trameo.documents.covers import cover_file_ids, cover_ref_key
 from trameo.documents.properties import property_file_ids
 from trameo.files import AttachmentInfo, FileService, LocalStorage, ReferenceProjector
 from trameo.identity import IdentityService, SessionUser, UserInfo
+from trameo.search import SearchIndexer, SearchService
 from trameo.sync import Decision, DocStore, SyncHub
 from trameo.sync.hub import Action
 from trameo.transfer import ImportJobs
@@ -159,6 +160,9 @@ class Services:
     covers: ReferenceProjector
     settings: Settings
     imports: ImportJobs
+    # Full-text search (ADR 0021).
+    search: SearchService
+    indexer: SearchIndexer
     # Exécution des imports (ADR 0010), créée une fois les services réunis.
     importer: Any = None
 
@@ -202,11 +206,28 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
 
     covers = ReferenceProjector(files, cover_file_ids, cover_workspace, may_read)
 
+    identity = IdentityService(engine)
+    search = SearchService(engine)
+
+    async def people(workspace_id: UUID) -> dict[str, str]:
+        members = await access.members(workspace_id)
+        users = await identity.users_by_ids([m.user_id for m in members])
+        return {str(uid): (user.name or "").strip() or "Membre" for uid, user in users.items()}
+
+    async def load_doc(doc_id: str) -> Doc[Any]:
+        loaded = hub.loaded_doc(doc_id)
+        return loaded if loaded is not None else (await store.load(doc_id)).doc
+
+    indexer = SearchIndexer(
+        search, BlockRegistry(installed_modules()), people, workspace_of, load_doc
+    )
+
     def on_change(doc_id: str, doc: Doc[Any], principal: object | None) -> None:
         writer = writer_of(principal)
         workspace_id = parse_root_doc_id(doc_id)
         if workspace_id is not None:
             projector.notify(workspace_id, doc)
+            indexer.notify_root(workspace_id, doc)
             key = cover_ref_key(workspace_id)
             cover_keys[key] = workspace_id
             covers.notify(key, doc, writer)
@@ -216,19 +237,21 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
         except ValueError:
             return
         references.notify(page_id, doc, writer)
+        indexer.notify_page(page_id, doc)
 
     hub = SyncHub(store, authorizer, on_change)
     authorizer.hub = hub
 
     async def on_projected(workspace_id: UUID) -> None:
-        del workspace_id
         await hub.retry_pending()
+        # New pages (created offline, imported, restored) get their content indexed.
+        indexer.start_catch_up(workspace_id)
 
     projector.on_projected = on_projected
     return Services(
         engine=engine,
         store=store,
-        identity=IdentityService(engine),
+        identity=identity,
         access=access,
         workspaces=WorkspaceService(engine),
         documents=documents,
@@ -241,6 +264,8 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
         covers=covers,
         settings=settings,
         imports=ImportJobs(engine),
+        search=search,
+        indexer=indexer,
     )
 
 
