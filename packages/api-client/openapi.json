@@ -1095,6 +1095,211 @@
         }
       }
     },
+    "/api/v1/databases/{database_id}": {
+      "get": {
+        "tags": [
+          "databases"
+        ],
+        "summary": "Get Database",
+        "description": "Columns and rows of a database, in their order; trashed rows left out.",
+        "operationId": "getDatabase",
+        "parameters": [
+          {
+            "name": "database_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Database Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatabaseOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "élément inconnu, ou qui n'est pas une base de données"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/databases/{database_id}/rows": {
+      "post": {
+        "tags": [
+          "databases"
+        ],
+        "summary": "Add Database Row",
+        "description": "A new row at the end of the database.",
+        "operationId": "addDatabaseRow",
+        "parameters": [
+          {
+            "name": "database_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Database Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RowIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RowOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "base de données inconnue"
+          },
+          "422": {
+            "description": "colonne inconnue, valeur invalide ou obligatoire manquante"
+          }
+        }
+      }
+    },
+    "/api/v1/databases/{database_id}/rows/{row_id}": {
+      "patch": {
+        "tags": [
+          "databases"
+        ],
+        "summary": "Update Database Row",
+        "description": "Changes the title and the given values; other cells are kept.",
+        "operationId": "updateDatabaseRow",
+        "parameters": [
+          {
+            "name": "database_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Database Id"
+            }
+          },
+          {
+            "name": "row_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Row Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RowPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RowOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "base de données ou ligne inconnue"
+          },
+          "422": {
+            "description": "colonne inconnue, valeur invalide ou obligatoire vidée"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "databases"
+        ],
+        "summary": "Trash Database Row",
+        "description": "Puts a row in the trash, where it can be restored.",
+        "operationId": "trashDatabaseRow",
+        "parameters": [
+          {
+            "name": "database_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Database Id"
+            }
+          },
+          {
+            "name": "row_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Row Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "base de données ou ligne inconnue"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/workspaces/{workspace_id}/files/{file_id}": {
       "put": {
         "tags": [
@@ -1926,6 +2131,98 @@
         ],
         "title": "BackupStateOut"
       },
+      "ColumnOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "computed": {
+            "type": "boolean",
+            "title": "Computed"
+          },
+          "required": {
+            "type": "boolean",
+            "title": "Required"
+          },
+          "single": {
+            "type": "boolean",
+            "title": "Single"
+          },
+          "number_format": {
+            "type": "string",
+            "title": "Number Format"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/OptionOut"
+            },
+            "type": "array",
+            "title": "Options"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "type",
+          "computed",
+          "required",
+          "single",
+          "number_format",
+          "options"
+        ],
+        "title": "ColumnOut"
+      },
+      "DatabaseOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Workspace Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/ColumnOut"
+            },
+            "type": "array",
+            "title": "Columns"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/RowOut"
+            },
+            "type": "array",
+            "title": "Rows"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "workspace_id",
+          "title",
+          "columns",
+          "rows"
+        ],
+        "title": "DatabaseOut"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -2463,6 +2760,29 @@
         ],
         "title": "NotionImportIn"
       },
+      "OptionOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "color": {
+            "type": "string",
+            "title": "Color"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "color"
+        ],
+        "title": "OptionOut"
+      },
       "PageInfoOut": {
         "properties": {
           "id": {
@@ -2724,6 +3044,142 @@
           "role"
         ],
         "title": "RoleIn"
+      },
+      "RowIn": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Title",
+            "default": ""
+          },
+          "values": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Values",
+            "description": "Column id or name → value, in the format of `RowOut.values`; a select takes an option id or name (a new name adds the option); files take links {url, name}; null empties the cell. Computed columns cannot be written."
+          }
+        },
+        "type": "object",
+        "title": "RowIn"
+      },
+      "RowOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By"
+          },
+          "edited_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edited At"
+          },
+          "edited_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edited By"
+          },
+          "values": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Values",
+            "description": "Column id → value: text, number, boolean, {start, end?} (`AAAA-MM-JJ` or `AAAA-MM-JJTHH:MMZ`), option id (select), option ids (multiSelect), account ids (person and authors), [{fileId|url, name}] (files). Empty cells are absent."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "icon",
+          "created_at",
+          "created_by",
+          "edited_at",
+          "edited_by",
+          "values"
+        ],
+        "title": "RowOut"
+      },
+      "RowPatch": {
+        "properties": {
+          "title": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "values": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Values"
+          }
+        },
+        "type": "object",
+        "title": "RowPatch"
       },
       "SearchHitOut": {
         "properties": {

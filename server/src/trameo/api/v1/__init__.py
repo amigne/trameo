@@ -5,6 +5,7 @@ from fastapi import APIRouter
 from trameo.api.v1 import (
     auth,
     backups,
+    databases,
     files,
     imports,
     invitations,
@@ -20,6 +21,7 @@ router.include_router(auth.router)
 router.include_router(invitations.router)
 router.include_router(workspaces.router)
 router.include_router(pages.router)
+router.include_router(databases.router)
 router.include_router(files.router)
 router.include_router(imports.router)
 router.include_router(backups.router)

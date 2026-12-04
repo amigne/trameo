@@ -158,6 +158,11 @@ class PropertyDef:
     display: str
     order: str
     options: tuple[OptionDef, ...] = ()
+    # A database column every row must fill (#4), a person property limited to one person
+    # (#23), the display of a number: see `properties.ts`.
+    required: bool = False
+    single: bool = False
+    number_format: str = "plain"
 
     def option_name(self, option_id: object) -> str | None:
         return next((o.name for o in self.options if o.id == option_id), None)
@@ -218,6 +223,13 @@ def read_properties(doc: Doc[Any]) -> list[PropertyDef]:
                 display if display in ("always", "hidden") else "filled",
                 order if isinstance(order, str) else "",
                 _options(entry.get("options")),
+                required=entry.get("required") is True and kind not in COMPUTED_TYPES,
+                single=entry.get("single") is True,
+                number_format=(
+                    str(entry.get("numberFormat"))
+                    if entry.get("numberFormat") in NUMBER_FORMATS
+                    else "plain"
+                ),
             )
         )
     return sorted(out, key=lambda p: (p.order, p.id))

@@ -1,0 +1,257 @@
+"""Databases (#17, ADR 0023): read the columns and rows of a database, add, change or
+trash a row. Writes go through the sync hub, like a device's: open clients see them at
+once, and they are stamped with the account (ADR 0022)."""
+
+from datetime import UTC, datetime
+from typing import Any
+from uuid import UUID
+
+from fastapi import APIRouter, HTTPException, Response, status
+from pydantic import BaseModel, Field
+
+from trameo.api.bootstrap import Services
+from trameo.api.security import CurrentUser, ServicesDep
+from trameo.api.v1.pages import readable_page
+from trameo.api.v1.workspaces import require
+from trameo.documents.models import Page
+from trameo.documents.properties import COMPUTED_TYPES, PropertyDef, read_properties
+from trameo.documents.rows import (
+    Row,
+    RowError,
+    RowUpdates,
+    add_row,
+    database_rows,
+    read_row,
+    trash_row,
+    update_row,
+)
+from trameo.workspaces import root_doc_id
+
+router = APIRouter(prefix="/databases", tags=["databases"])
+
+NOT_A_DATABASE = "base de données introuvable"
+NOT_A_ROW = "ligne introuvable dans cette base"
+
+
+class OptionOut(BaseModel):
+    id: str
+    name: str
+    color: str
+
+
+class ColumnOut(BaseModel):
+    id: str
+    name: str
+    type: str
+    # Read from the row (created / edited, ADR 0022): never written.
+    computed: bool
+    required: bool
+    # Person column limited to one person.
+    single: bool
+    number_format: str
+    options: list[OptionOut]
+
+    @classmethod
+    def of(cls, prop: PropertyDef) -> ColumnOut:
+        return cls(
+            id=prop.id,
+            name=prop.name,
+            type=prop.type,
+            computed=prop.type in COMPUTED_TYPES,
+            required=prop.required,
+            single=prop.single,
+            number_format=prop.number_format,
+            options=[OptionOut(id=o.id, name=o.name, color=o.color) for o in prop.options],
+        )
+
+
+def _time(ms: float | None) -> datetime | None:
+    return datetime.fromtimestamp(ms / 1000, tz=UTC) if ms is not None else None
+
+
+class RowOut(BaseModel):
+    id: UUID
+    title: str
+    icon: str | None
+    created_at: datetime | None
+    created_by: str | None
+    edited_at: datetime | None
+    edited_by: str | None
+    values: dict[str, Any] = Field(
+        description=(
+            "Column id → value: text, number, boolean, {start, end?} (`AAAA-MM-JJ` or "
+            "`AAAA-MM-JJTHH:MMZ`), option id (select), option ids (multiSelect), account ids "
+            "(person and authors), [{fileId|url, name}] (files). Empty cells are absent."
+        )
+    )
+
+    @classmethod
+    def of(cls, row: Row) -> RowOut:
+        return cls(
+            id=row.id,
+            title=row.title,
+            icon=row.icon,
+            created_at=_time(row.created_at_ms),
+            created_by=row.created_by,
+            edited_at=_time(row.edited_at_ms),
+            edited_by=row.edited_by,
+            values=row.values,
+        )
+
+
+class DatabaseOut(BaseModel):
+    id: UUID
+    workspace_id: UUID
+    title: str
+    columns: list[ColumnOut]
+    rows: list[RowOut]
+
+
+class RowIn(BaseModel):
+    title: str = Field(default="", max_length=500)
+    values: dict[str, Any] = Field(
+        default_factory=dict,
+        description=(
+            "Column id or name → value, in the format of `RowOut.values`; a select takes an "
+            "option id or name (a new name adds the option); files take links {url, name}; "
+            "null empties the cell. Computed columns cannot be written."
+        ),
+    )
+
+
+class RowPatch(BaseModel):
+    title: str | None = Field(default=None, max_length=500)
+    values: dict[str, Any] | None = None
+
+
+async def _database(services: Services, user: CurrentUser, database_id: UUID, action: str) -> Page:
+    try:
+        page, _ = await readable_page(services, user, database_id)
+    except HTTPException as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=NOT_A_DATABASE) from exc
+    if page.kind != "database":
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=NOT_A_DATABASE)
+    if action == "write":
+        await require(services, user, page.workspace_id, "write")
+    return page
+
+
+async def _members(services: Services, workspace_id: UUID) -> set[str]:
+    return {str(m.user_id) for m in await services.access.members(workspace_id)}
+
+
+async def _apply(services: Services, page: Page, updates: RowUpdates, user: CurrentUser) -> None:
+    # Values first: a client never sees a new row without its values.
+    if updates.db is not None:
+        await services.hub.apply_server_update(str(page.id), updates.db, user)
+    if updates.root is not None:
+        await services.hub.apply_server_update(root_doc_id(page.workspace_id), updates.root, user)
+
+
+async def _row(services: Services, page: Page, row_id: UUID) -> RowOut:
+    root = await services.store.load(root_doc_id(page.workspace_id))
+    db = await services.store.load(str(page.id))
+    node = next((n for n in database_rows(root.doc, page.id) if n.id == row_id), None)
+    if node is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=NOT_A_ROW)
+    return RowOut.of(read_row(root.doc, db.doc, node))
+
+
+@router.get(
+    "/{database_id}",
+    operation_id="getDatabase",
+    responses={404: {"description": "élément inconnu, ou qui n'est pas une base de données"}},
+)
+async def get_database(database_id: UUID, services: ServicesDep, user: CurrentUser) -> DatabaseOut:
+    """Columns and rows of a database, in their order; trashed rows left out."""
+    page = await _database(services, user, database_id, "read")
+    root = await services.store.load(root_doc_id(page.workspace_id))
+    db = await services.store.load(str(database_id))
+    return DatabaseOut(
+        id=page.id,
+        workspace_id=page.workspace_id,
+        title=page.title,
+        columns=[ColumnOut.of(p) for p in read_properties(db.doc)],
+        rows=[
+            RowOut.of(read_row(root.doc, db.doc, node))
+            for node in database_rows(root.doc, database_id)
+        ],
+    )
+
+
+@router.post(
+    "/{database_id}/rows",
+    operation_id="addDatabaseRow",
+    status_code=201,
+    responses={
+        404: {"description": "base de données inconnue"},
+        422: {"description": "colonne inconnue, valeur invalide ou obligatoire manquante"},
+    },
+)
+async def add_database_row(
+    database_id: UUID, body: RowIn, services: ServicesDep, user: CurrentUser
+) -> RowOut:
+    """A new row at the end of the database."""
+    page = await _database(services, user, database_id, "write")
+    root = await services.store.load(root_doc_id(page.workspace_id))
+    db = await services.store.load(str(database_id))
+    members = await _members(services, page.workspace_id)
+    try:
+        updates = add_row(
+            root.doc, db.doc, database_id, body.title, body.values, user.user.id, members
+        )
+    except RowError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
+    await _apply(services, page, updates, user)
+    await services.projector.flush()
+    return await _row(services, page, updates.row_id)
+
+
+@router.patch(
+    "/{database_id}/rows/{row_id}",
+    operation_id="updateDatabaseRow",
+    responses={
+        404: {"description": "base de données ou ligne inconnue"},
+        422: {"description": "colonne inconnue, valeur invalide ou obligatoire vidée"},
+    },
+)
+async def update_database_row(
+    database_id: UUID, row_id: UUID, body: RowPatch, services: ServicesDep, user: CurrentUser
+) -> RowOut:
+    """Changes the title and the given values; other cells are kept."""
+    page = await _database(services, user, database_id, "write")
+    root = await services.store.load(root_doc_id(page.workspace_id))
+    db = await services.store.load(str(database_id))
+    if all(n.id != row_id for n in database_rows(root.doc, database_id)):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=NOT_A_ROW)
+    members = await _members(services, page.workspace_id)
+    try:
+        updates = update_row(
+            root.doc, db.doc, row_id, body.title, body.values, user.user.id, members
+        )
+    except RowError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
+    await _apply(services, page, updates, user)
+    await services.projector.flush()
+    return await _row(services, page, row_id)
+
+
+@router.delete(
+    "/{database_id}/rows/{row_id}",
+    operation_id="trashDatabaseRow",
+    status_code=204,
+    responses={404: {"description": "base de données ou ligne inconnue"}},
+)
+async def trash_database_row(
+    database_id: UUID, row_id: UUID, services: ServicesDep, user: CurrentUser
+) -> Response:
+    """Puts a row in the trash, where it can be restored."""
+    page = await _database(services, user, database_id, "write")
+    root = await services.store.load(root_doc_id(page.workspace_id))
+    if all(n.id != row_id for n in database_rows(root.doc, database_id)):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=NOT_A_ROW)
+    update = trash_row(root.doc, row_id)
+    if update is not None:
+        await services.hub.apply_server_update(root_doc_id(page.workspace_id), update, user)
+        await services.projector.flush()
+    return Response(status_code=204)

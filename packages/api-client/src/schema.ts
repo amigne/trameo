@@ -438,6 +438,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/databases/{database_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Database
+         * @description Columns and rows of a database, in their order; trashed rows left out.
+         */
+        get: operations["getDatabase"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/databases/{database_id}/rows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Database Row
+         * @description A new row at the end of the database.
+         */
+        post: operations["addDatabaseRow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/databases/{database_id}/rows/{row_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Trash Database Row
+         * @description Puts a row in the trash, where it can be restored.
+         */
+        delete: operations["trashDatabaseRow"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Database Row
+         * @description Changes the title and the given values; other cells are kept.
+         */
+        patch: operations["updateDatabaseRow"];
+        trace?: never;
+    };
     "/api/v1/workspaces/{workspace_id}/files/{file_id}": {
         parameters: {
             query?: never;
@@ -706,6 +770,44 @@ export interface components {
             /** Backups */
             backups: components["schemas"]["BackupOut"][];
         };
+        /** ColumnOut */
+        ColumnOut: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Type */
+            type: string;
+            /** Computed */
+            computed: boolean;
+            /** Required */
+            required: boolean;
+            /** Single */
+            single: boolean;
+            /** Number Format */
+            number_format: string;
+            /** Options */
+            options: components["schemas"]["OptionOut"][];
+        };
+        /** DatabaseOut */
+        DatabaseOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Workspace Id
+             * Format: uuid
+             */
+            workspace_id: string;
+            /** Title */
+            title: string;
+            /** Columns */
+            columns: components["schemas"]["ColumnOut"][];
+            /** Rows */
+            rows: components["schemas"]["RowOut"][];
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -908,6 +1010,15 @@ export interface components {
             /** Parent Id */
             parent_id?: string | null;
         };
+        /** OptionOut */
+        OptionOut: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Color */
+            color: string;
+        };
         /** PageInfoOut */
         PageInfoOut: {
             /**
@@ -999,6 +1110,57 @@ export interface components {
              * @enum {string}
              */
             role: "owner" | "editor" | "commenter" | "viewer";
+        };
+        /** RowIn */
+        RowIn: {
+            /**
+             * Title
+             * @default
+             */
+            title: string;
+            /**
+             * Values
+             * @description Column id or name → value, in the format of `RowOut.values`; a select takes an option id or name (a new name adds the option); files take links {url, name}; null empties the cell. Computed columns cannot be written.
+             */
+            values?: {
+                [key: string]: unknown;
+            };
+        };
+        /** RowOut */
+        RowOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /** Icon */
+            icon: string | null;
+            /** Created At */
+            created_at: string | null;
+            /** Created By */
+            created_by: string | null;
+            /** Edited At */
+            edited_at: string | null;
+            /** Edited By */
+            edited_by: string | null;
+            /**
+             * Values
+             * @description Column id → value: text, number, boolean, {start, end?} (`AAAA-MM-JJ` or `AAAA-MM-JJTHH:MMZ`), option id (select), option ids (multiSelect), account ids (person and authors), [{fileId|url, name}] (files). Empty cells are absent.
+             */
+            values: {
+                [key: string]: unknown;
+            };
+        };
+        /** RowPatch */
+        RowPatch: {
+            /** Title */
+            title?: string | null;
+            /** Values */
+            values?: {
+                [key: string]: unknown;
+            } | null;
         };
         /** SearchHitOut */
         SearchHitOut: {
@@ -1976,6 +2138,162 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    getDatabase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                database_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatabaseOut"];
+                };
+            };
+            /** @description élément inconnu, ou qui n'est pas une base de données */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    addDatabaseRow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                database_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RowIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RowOut"];
+                };
+            };
+            /** @description base de données inconnue */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description colonne inconnue, valeur invalide ou obligatoire manquante */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    trashDatabaseRow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                database_id: string;
+                row_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description base de données ou ligne inconnue */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    updateDatabaseRow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                database_id: string;
+                row_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RowPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RowOut"];
+                };
+            };
+            /** @description base de données ou ligne inconnue */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description colonne inconnue, valeur invalide ou obligatoire vidée */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
