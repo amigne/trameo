@@ -59,6 +59,7 @@ export {
   formatSize,
   useFile,
 } from "./files.ts";
+export { insertBelow, isListItem, LIST_ITEM_TYPES, NESTED_HANDLE } from "./handle.ts";
 export {
   ICON_COLORS,
   type IconColor,
@@ -70,6 +71,15 @@ export {
   parseIcon,
 } from "./icons.tsx";
 export { closeLinkMenu, LinkClick, linkMenuOpen, openHref } from "./links.ts";
+export {
+  type ListLine,
+  type ListPlace,
+  levelRange,
+  listLines,
+  listPlace,
+  listRootAt,
+  moveListItem,
+} from "./list-drop.ts";
 export { escapeLineStart, escapeMarkdown, indentLines, stableJson } from "./markdown.ts";
 export { PageEditor, type PageEditorProps } from "./PageEditor.tsx";
 export {

@@ -803,6 +803,21 @@
   cursor: grabbing;
 }
 
+/* Place of a dragged list item (#31); replaces ProseMirror's drop cursor meanwhile. */
+.trameo-list-drop {
+  position: absolute;
+  z-index: 6;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--tr-accent);
+  pointer-events: none;
+}
+
+body.trameo-list-dragging .prosemirror-dropcursor-block,
+body.trameo-list-dragging .prosemirror-dropcursor-inline {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .trameo-handle {
     transition: none;
@@ -821,6 +836,7 @@
   }
 
   .trameo-handle,
+  .trameo-list-drop,
   .trameo-bubble,
   .trameo-slash,
   .trameo-editor-warning,

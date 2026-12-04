@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { COLOR_NAMES, COLORS } from "./colors.tsx";
 import { TableEdges } from "./table-edges.ts";
+import { TableMove } from "./table-move.ts";
 
 function colorAttr(value: unknown): string | null {
   return typeof value === "string" && /^[a-z][a-z0-9-]{0,31}$/.test(value) ? value : null;
@@ -207,6 +208,7 @@ export const table: BlockDefinition = {
       HTMLAttributes: { class: "trameo-table" },
     }),
     TableEdges,
+    TableMove,
   ],
   toMarkdown: tableMarkdown,
   contextToolbar: { label: "Tableau", items: tableTools },

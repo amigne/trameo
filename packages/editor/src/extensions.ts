@@ -7,6 +7,7 @@ import { type DatabaseHost, DatabaseSupport } from "./databases.ts";
 import { type DateHost, DateSupport } from "./dates.ts";
 import { type FileHost, FileSupport } from "./files.ts";
 import { LinkClick } from "./links.ts";
+import { ListItemDrop } from "./list-drop.ts";
 import { type PageHost, PageSupport } from "./pages.ts";
 import { type PeopleHost, PeopleSupport } from "./people.ts";
 import { preservingExtensions, type UnknownContent } from "./preserve.ts";
@@ -52,6 +53,7 @@ export function editorExtensions({
     // L'historique d'annulation est celui de Yjs, fourni par Collaboration.
     Collaboration.configure({ document: doc, field: CONTENT_FIELD }),
     Dropcursor.configure({ color: "var(--tr-accent)", width: 2 }),
+    ListItemDrop,
     Gapcursor,
     TrailingNode,
     FileSupport.configure({ host: files }),

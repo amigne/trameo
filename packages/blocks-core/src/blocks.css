@@ -1190,6 +1190,46 @@ body.trameo-resizing {
   color: var(--tr-accent);
 }
 
+/* Grips to reorder table rows and columns (#31). */
+.trameo-table-grip {
+  position: absolute;
+  z-index: 6;
+  padding: 0;
+  border: 1px solid var(--tr-border-strong);
+  border-radius: 4px;
+  background: var(--tr-bg);
+  cursor: grab;
+  touch-action: none;
+}
+
+.trameo-table-grip::before {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  background-image: radial-gradient(circle, var(--tr-text-faint) 1px, transparent 1.2px);
+  background-size: 4px 4px;
+  background-position: center;
+}
+
+.trameo-table-grip:hover,
+.trameo-table-dragging .trameo-table-grip {
+  border-color: var(--tr-accent);
+  background: var(--tr-accent-subtle);
+}
+
+.trameo-table-dragging,
+.trameo-table-dragging .trameo-table-grip {
+  cursor: grabbing;
+}
+
+.trameo-table-drop {
+  position: absolute;
+  z-index: 6;
+  border-radius: 1px;
+  background: var(--tr-accent);
+  pointer-events: none;
+}
+
 /* --- Impression (export PDF par le navigateur) ----------------------------- */
 
 /* --- Colonnes --------------------------------------------------------------- */
@@ -1531,6 +1571,8 @@ body.trameo-resizing {
   .trameo-code-tab-tools,
   .trameo-code-gutter,
   .trameo-table-edge,
+  .trameo-table-grip,
+  .trameo-table-drop,
   .trameo-prose .column-resize-handle,
   .trameo-footnote-popover,
   .trameo-media-toolbar,
