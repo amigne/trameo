@@ -5,6 +5,7 @@
 import {
   Button,
   Dialog,
+  MenuItem,
   MenuRadioGroup,
   MenuRadioItem,
   MenuSub,
@@ -12,6 +13,7 @@ import {
   MenuSubTrigger,
 } from "@trameo/ui";
 import {
+  isComputedType,
   isKnownPropertyType,
   type KnownPropertyType,
   type Person,
@@ -85,6 +87,14 @@ export function RetypeSub({ doc, property }: { doc: Y.Doc; property: PropertyRec
   const current = isKnownPropertyType(property.type)
     ? PROPERTY_TYPE_LABEL[property.type]
     : property.type;
+  // Computed (ADR 0022): no value to convert, the type stays.
+  if (isComputedType(property.type)) {
+    return (
+      <MenuItem icon={Shapes} disabled>
+        Type : {current}
+      </MenuItem>
+    );
+  }
   return (
     <MenuSub>
       <MenuSubTrigger icon={Shapes}>Type : {current}</MenuSubTrigger>
@@ -96,13 +106,13 @@ export function RetypeSub({ doc, property }: { doc: Y.Doc; property: PropertyRec
           }}
         >
           {/* Nothing converts to files (#24): only a files property shows the type. */}
-          {PROPERTY_TYPES.filter((type) => type !== "files" || property.type === "files").map(
-            (type) => (
-              <MenuRadioItem key={type} value={type}>
-                {PROPERTY_TYPE_LABEL[type]}
-              </MenuRadioItem>
-            ),
-          )}
+          {PROPERTY_TYPES.filter(
+            (type) => (type !== "files" || property.type === "files") && !isComputedType(type),
+          ).map((type) => (
+            <MenuRadioItem key={type} value={type}>
+              {PROPERTY_TYPE_LABEL[type]}
+            </MenuRadioItem>
+          ))}
         </MenuRadioGroup>
       </MenuSubContent>
     </MenuSub>

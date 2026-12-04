@@ -32,6 +32,9 @@ interface RawPage {
   width: PageWidth;
   trashedAt: number | null;
   createdAt: number;
+  createdBy: string | null;
+  editedAt: number | null;
+  editedBy: string | null;
   isTemplate: boolean;
   defaultTemplate: string | null;
 }
@@ -47,6 +50,9 @@ function readRaw(doc: Y.Doc): RawPage[] {
     const width = entry.get("width");
     const trashedAt = entry.get("trashedAt");
     const createdAt = entry.get("createdAt");
+    const createdBy = entry.get("createdBy");
+    const editedAt = entry.get("editedAt");
+    const editedBy = entry.get("editedBy");
     const kind = entry.get("kind");
     const tags: string[] = [];
     for (const [key, value] of entry.entries()) {
@@ -71,6 +77,10 @@ function readRaw(doc: Y.Doc): RawPage[] {
       width: isPageWidth(width) ? width : "narrow",
       trashedAt: typeof trashedAt === "number" ? trashedAt : null,
       createdAt: typeof createdAt === "number" ? createdAt : 0,
+      createdBy:
+        typeof createdBy === "string" && PAGE_ID_PATTERN.test(createdBy) ? createdBy : null,
+      editedAt: typeof editedAt === "number" && Number.isFinite(editedAt) ? editedAt : null,
+      editedBy: typeof editedBy === "string" && PAGE_ID_PATTERN.test(editedBy) ? editedBy : null,
       isTemplate: entry.get(TEMPLATE) === true,
       defaultTemplate:
         typeof entry.get(DEFAULT_TEMPLATE) === "string" &&

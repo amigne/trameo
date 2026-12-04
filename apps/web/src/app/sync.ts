@@ -1,6 +1,8 @@
 import { type ConnectionStatus, type Denial, type OpenDocument, SyncClient } from "@trameo/sync";
 import { indexeddbPersistence } from "@trameo/sync/indexeddb";
+import { stampTransaction } from "@trameo/workspace";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import type * as Y from "yjs";
 
 export function syncUrl(): string {
   const scheme = location.protocol === "https:" ? "wss:" : "ws:";
@@ -16,6 +18,13 @@ let client: SyncClient | null = null;
 let account: string | null = null;
 let verified = false;
 let onGeneration: ((current: string) => void) | null = null;
+/** Root document of the open workspace, where edits are recorded (ADR 0022). */
+let stampRoot: Y.Doc | null = null;
+
+/** Records local edits of the open workspace's documents on its root document. */
+export function setStampRoot(root: Y.Doc | null): void {
+  stampRoot = root;
+}
 
 export function startSync(accountId: string): SyncClient {
   if (client && account === accountId) {
@@ -29,6 +38,15 @@ export function startSync(accountId: string): SyncClient {
     url: syncUrl(),
     persistence: indexeddbPersistence(accountId),
     onGeneration: (current) => onGeneration?.(current),
+    onLocalTransaction: (docId, doc, transaction) => {
+      if (!stampRoot) return;
+      try {
+        stampTransaction(stampRoot, accountId, docId, doc, transaction);
+      } catch (error) {
+        // Never in the way of an edit.
+        console.warn("edit stamp", error);
+      }
+    },
   });
   return client;
 }

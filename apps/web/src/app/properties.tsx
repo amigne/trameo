@@ -33,6 +33,7 @@ import {
   deleteOption,
   deleteProperty,
   type FileValue,
+  isComputedType,
   isKnownPropertyType,
   isNumberFormat,
   type KnownPropertyType,
@@ -41,6 +42,7 @@ import {
   NUMBER_FORMATS,
   type NumberFormat,
   type OptionRecord,
+  type PageStamps,
   PROPERTY_TYPES,
   type PropertyDisplay,
   type PropertyRecord,
@@ -54,11 +56,14 @@ import {
   setPropertyValue,
   setRequired,
   setSingle,
+  valueType,
 } from "@trameo/workspace";
 import {
   Asterisk,
   AtSign,
   Calendar,
+  CalendarClock,
+  CalendarPlus,
   CheckSquare,
   ChevronDown,
   CircleDot,
@@ -74,6 +79,8 @@ import {
   Text,
   Trash2,
   UserRound,
+  UserRoundPen,
+  UserRoundPlus,
   X,
 } from "lucide-react";
 import { type ComponentType, useEffect, useId, useMemo, useState } from "react";
@@ -96,6 +103,10 @@ export const PROPERTY_TYPE_LABEL: Record<KnownPropertyType, string> = {
   email: "Courriel",
   person: "Personne",
   files: "Fichiers",
+  createdTime: "Date de création",
+  editedTime: "Date de modification",
+  createdBy: "Créé par",
+  editedBy: "Modifié par",
 };
 
 const TYPE_ICON: Record<KnownPropertyType, ComponentType<{ className?: string }>> = {
@@ -109,6 +120,10 @@ const TYPE_ICON: Record<KnownPropertyType, ComponentType<{ className?: string }>
   email: AtSign,
   person: UserRound,
   files: Paperclip,
+  createdTime: CalendarPlus,
+  editedTime: CalendarClock,
+  createdBy: UserRoundPlus,
+  editedBy: UserRoundPen,
 };
 
 const DISPLAY_LABEL: Record<PropertyDisplay, string> = {
@@ -133,6 +148,7 @@ export function PropertiesPanel({
   doc,
   pageId,
   raw,
+  page,
   properties,
   editable,
   prepare,
@@ -142,6 +158,8 @@ export function PropertiesPanel({
   pageId: string;
   /** Raw `prop:` values of the page (`PageRecord.props`). */
   raw: Readonly<Record<string, unknown>>;
+  /** The page itself: values of the computed properties (ADR 0022). */
+  page?: PageStamps | undefined;
   properties: PropertySnapshot;
   editable: boolean;
   /**
@@ -152,7 +170,7 @@ export function PropertiesPanel({
   /** Number of pages carrying each property: the most used are offered first. */
   usage?: ReadonlyMap<string, number>;
 }) {
-  const values = useMemo(() => properties.values(raw), [properties, raw]);
+  const values = useMemo(() => properties.values(raw, page), [properties, raw, page]);
   const row = prepare !== undefined;
   // Row pages only: the columns hidden by their display, shown on demand.
   const [showAll, setShowAll] = useState(false);
@@ -343,7 +361,7 @@ export function PropertyName({
           Renommer
         </MenuItem>
         <MenuSeparator />
-        {column && (
+        {column && !isComputedType(property.type) && (
           <MenuItem
             icon={Asterisk}
             onSelect={() => setRequired(doc, property.id, !property.required)}
@@ -434,6 +452,18 @@ export function ValueEditor({
   onChange: (value: PropertyValue | undefined) => void;
 }) {
   const type = property.type;
+  if (isComputedType(type)) {
+    // Read from the page (ADR 0022), never edited.
+    return (
+      <span className="flex min-h-7 items-center px-1.5" title="Renseignée automatiquement">
+        {value === undefined ? (
+          <span className="text-fg-faint">—</span>
+        ) : (
+          <ValueDisplay property={property} value={value} />
+        )}
+      </span>
+    );
+  }
   if (!isKnownPropertyType(type)) {
     return (
       <span className="flex h-7 items-center px-1.5 text-fg-faint">Type non pris en charge</span>
@@ -1295,7 +1325,7 @@ export function ValueDisplay({
   const settings = useDateSettings();
   const members = useMembers();
   if (value === undefined || value === "") return null;
-  switch (property.type) {
+  switch (valueType(property.type)) {
     case "checkbox":
       return value === true ? (
         <span className="inline-flex items-center gap-1 text-fg-muted">

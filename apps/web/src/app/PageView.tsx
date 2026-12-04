@@ -374,6 +374,7 @@ function PageContent({
                 doc={row.document.doc}
                 pageId={pageId}
                 raw={rowValues.get(pageId) ?? NO_VALUES}
+                page={record}
                 properties={columns}
                 editable={canWrite && !inTrash && row.denied === null}
                 prepare={() => row.document && ensureRow(row.document.doc, pageId)}
@@ -384,6 +385,7 @@ function PageContent({
               doc={root}
               pageId={pageId}
               raw={record.props}
+              page={record}
               properties={properties}
               editable={canWrite && !inTrash}
               usage={usage}

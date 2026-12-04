@@ -306,11 +306,14 @@ class Importer:
                     width=item.width,
                     template=item.template,
                     created_ms=item.created_ms,
+                    edited_ms=item.edited_ms,
                     tags=tuple(item.tags),
                     properties=() if item.parent_id in database_ids else tuple(item.properties),
                 )
             )
-        update = add_items(loaded.doc, items, under, plan.tag_colors, plan.collections)
+        update = add_items(
+            loaded.doc, items, under, plan.tag_colors, plan.collections, created_by=job.user_id
+        )
         await services.hub.apply_server_update(workspace.root_doc_id, update, job.user_id or NOBODY)
         await services.projector.flush()
         # Les références de fichiers relevées avant l'arbre n'avaient pas d'espace.

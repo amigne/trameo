@@ -30,6 +30,10 @@
  *   files             [{ fileId, name, type? }] workspace files (ADR 0008), or
  *                     [{ url, name }] external links, in order (#24)
  *
+ * Computed types (#17, ADR 0022) store no value: `createdTime`, `editedTime` (a date with
+ * time) and `createdBy`, `editedBy` (a person) are read from the page entry (`createdAt`,
+ * `editedAt`, `createdBy`, `editedBy`). They are read-only and never retyped.
+ *
  * One key per property and page, like tags: two devices filling two properties offline
  * both keep their value.
  */
@@ -60,10 +64,67 @@ export const PROPERTY_TYPES = [
   "email",
   "person",
   "files",
+  "createdTime",
+  "editedTime",
+  "createdBy",
+  "editedBy",
 ] as const;
 export type KnownPropertyType = (typeof PROPERTY_TYPES)[number];
 /** A known type, or one written by a newer version (kept, shown read-only). */
 export type PropertyType = KnownPropertyType | (string & {});
+
+/** Types whose value is read from the page entry, not written (ADR 0022). */
+export const COMPUTED_TYPES = ["createdTime", "editedTime", "createdBy", "editedBy"] as const;
+export type ComputedType = (typeof COMPUTED_TYPES)[number];
+
+export function isComputedType(type: string): type is ComputedType {
+  return (COMPUTED_TYPES as readonly string[]).includes(type);
+}
+
+/** Type a value is compared and filtered as: a date for the times, a person for the authors. */
+export function valueType(type: string): string {
+  if (type === "createdTime" || type === "editedTime") return "date";
+  if (type === "createdBy" || type === "editedBy") return "person";
+  return type;
+}
+
+/** What computed values are read from (`PageRecord`). */
+export interface PageStamps {
+  readonly createdAt: number;
+  readonly createdBy: string | null;
+  readonly editedAt: number | null;
+  readonly editedBy: string | null;
+}
+
+const pad2 = (n: number) => String(n).padStart(2, "0");
+
+/** A time as a date value with minutes, in UTC (`2026-12-04T15:30Z`). */
+export function timeValue(ms: number): DateRange {
+  const d = new Date(ms);
+  return {
+    start: `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}T${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}Z`,
+  };
+}
+
+/** Value of a computed property for a page; undefined for another type or when unknown. */
+export function computedValue(type: string, page: PageStamps): PropertyValue | undefined {
+  switch (type) {
+    case "createdTime":
+      return page.createdAt > 0 ? timeValue(page.createdAt) : undefined;
+    case "editedTime": {
+      const at = page.editedAt ?? page.createdAt;
+      return at > 0 ? timeValue(at) : undefined;
+    }
+    case "createdBy":
+      return page.createdBy ? [page.createdBy] : undefined;
+    case "editedBy": {
+      const by = page.editedBy ?? page.createdBy;
+      return by ? [by] : undefined;
+    }
+    default:
+      return undefined;
+  }
+}
 
 /**
  * Display of a number property (#17): plain (default, not written), with thousands
@@ -313,11 +374,16 @@ export class PropertySnapshot {
     return this.properties.filter((p) => Object.hasOwn(raw, p.id));
   }
 
-  /** Valid values of a page entry, by property id. */
-  values(raw: Readonly<Record<string, unknown>>): Map<string, PropertyValue> {
+  /**
+   * Valid values of a page entry, by property id. With `page`, computed properties
+   * (ADR 0022) get their value from it; without, they have none.
+   */
+  values(raw: Readonly<Record<string, unknown>>, page?: PageStamps): Map<string, PropertyValue> {
     const out = new Map<string, PropertyValue>();
     for (const property of this.properties) {
-      const value = normalizeValue(property, raw[property.id]);
+      const value = isComputedType(property.type)
+        ? page && computedValue(property.type, page)
+        : normalizeValue(property, raw[property.id]);
       if (value !== undefined) out.set(property.id, value);
     }
     return out;
@@ -347,7 +413,8 @@ export function readProperties(doc: Y.Doc): PropertySnapshot {
       numberFormat: isNumberFormat(entry.get("numberFormat"))
         ? (entry.get("numberFormat") as NumberFormat)
         : "plain",
-      required: entry.get("required") === true,
+      // A computed value cannot be asked for.
+      required: entry.get("required") === true && !isComputedType(type),
       single: entry.get("single") === true,
     });
   });

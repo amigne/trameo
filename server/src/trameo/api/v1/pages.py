@@ -37,6 +37,7 @@ from trameo.documents.properties import (
     page_values,
     read_properties,
     readable_value,
+    root_entry,
 )
 from trameo.workspaces import root_doc_id
 
@@ -201,7 +202,8 @@ def database_csv(
     writer.writerow(["Nom", *(c.name for c in columns)])
     for row in rows:
         values = {
-            prop.id: readable_value(prop, value, people) for prop, value in page_values(db, row.id)
+            prop.id: readable_value(prop, value, people)
+            for prop, value in page_values(db, row.id, root_entry(root, row.id))
         }
         cells: list[str] = [row.title.strip()]
         for column in columns:

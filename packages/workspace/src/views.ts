@@ -19,7 +19,14 @@
 import { generateKeyBetween } from "fractional-indexing";
 import { uuidv4 } from "lib0/random";
 import * as Y from "yjs";
-import type { PropertyRecord, PropertySnapshot, PropertyValue } from "./properties.ts";
+import {
+  computedValue,
+  isComputedType,
+  type PropertyRecord,
+  type PropertySnapshot,
+  type PropertyValue,
+  valueType,
+} from "./properties.ts";
 import type { PageRecord } from "./schema.ts";
 
 export const VIEWS = "views";
@@ -295,20 +302,35 @@ function fold(text: string): string {
   return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 }
 
-/** The value a filter or a sort reads: the title, or a property value. */
+/** The value a filter or a sort reads: the title, a computed value or a property value. */
 function cell(
   row: PageRecord,
   values: ReadonlyMap<string, PropertyValue>,
   property: string,
+  columns: PropertySnapshot,
 ): PropertyValue | undefined {
   if (property === TITLE_COLUMN) return row.title.trim() || undefined;
+  const type = columns.get(property)?.type;
+  if (type !== undefined && isComputedType(type)) return computedValue(type, row);
   return values.get(property);
 }
 
-function dayOf(value: PropertyValue | undefined): string | null {
+const pad = (n: number) => String(n).padStart(2, "0");
+
+function startOf(value: PropertyValue | undefined): string | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
   const start = (value as { start?: unknown }).start;
-  return typeof start === "string" ? start.slice(0, 10) : null;
+  return typeof start === "string" ? start : null;
+}
+
+/** Day of a date value; a date with a time gives its local day, as shown. */
+function dayOf(value: PropertyValue | undefined): string | null {
+  const start = startOf(value);
+  if (start === null) return null;
+  if (!start.includes("T")) return start.slice(0, 10);
+  const d = new Date(start.replace("Z", ":00Z"));
+  if (Number.isNaN(d.getTime())) return start.slice(0, 10);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
 function optionNames(property: PropertyRecord | undefined, value: PropertyValue | undefined) {
@@ -328,7 +350,7 @@ export function matchesFilter(
   if (filter.op === "unchecked") return value !== true;
   const wanted = filter.value;
   if (wanted === undefined || wanted === "") return true; // incomplete filter: ignored
-  const type = property?.type ?? "text";
+  const type = valueType(property?.type ?? "text");
   if (type === "number") {
     const n = typeof value === "number" ? value : null;
     const w = typeof wanted === "number" ? wanted : Number(String(wanted).replace(",", "."));
@@ -409,10 +431,16 @@ export function compareValues(
   if (a === undefined && b === undefined) return 0;
   if (a === undefined) return 1;
   if (b === undefined) return -1;
-  const type = property?.type ?? "text";
+  const type = valueType(property?.type ?? "text");
   if (type === "number" && typeof a === "number" && typeof b === "number") return a - b;
   if (type === "checkbox") return Number(b === true) - Number(a === true);
-  if (type === "date") return (dayOf(a) ?? "").localeCompare(dayOf(b) ?? "");
+  // Day first, then the time (a day without time comes first).
+  if (type === "date") {
+    return (
+      (dayOf(a) ?? "").localeCompare(dayOf(b) ?? "") ||
+      (startOf(a) ?? "").localeCompare(startOf(b) ?? "")
+    );
+  }
   if (type === "select" || type === "multiSelect") {
     // Option order, as in Notion.
     const order = (v: PropertyValue) => {
@@ -455,14 +483,14 @@ export function applyView(
     ({ row, values: v }) =>
       keep.has(row.id) ||
       view.filters.every((filter) =>
-        matchesFilter(filter, cell(row, v, filter.property), columns.get(filter.property)),
+        matchesFilter(filter, cell(row, v, filter.property, columns), columns.get(filter.property)),
       ),
   );
   shown.sort((x, y) => {
     for (const sort of view.sorts) {
       const property = columns.get(sort.property);
-      const a = cell(x.row, x.values, sort.property);
-      const b = cell(y.row, y.values, sort.property);
+      const a = cell(x.row, x.values, sort.property, columns);
+      const b = cell(y.row, y.values, sort.property, columns);
       if (a === undefined || b === undefined) {
         const c = compareValues(a, b, property, personName);
         if (c !== 0) return c; // empty last in both directions

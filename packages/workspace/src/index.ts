@@ -57,13 +57,17 @@ export {
 export {
   addOption,
   addPropertyToPage,
+  COMPUTED_TYPES,
+  type ComputedType,
   cleanPropertyName,
   clearPropertyValue,
+  computedValue,
   createProperty,
   type DateRange,
   deleteOption,
   deleteProperty,
   type FileValue,
+  isComputedType,
   isImageFile,
   isKnownPropertyType,
   isNumberFormat,
@@ -81,6 +85,7 @@ export {
   normalizeFileValue,
   normalizeValue,
   type OptionRecord,
+  type PageStamps,
   PROP_PREFIX,
   PROPERTIES,
   PROPERTY_DISPLAYS,
@@ -104,6 +109,8 @@ export {
   setPropertyValue,
   setRequired,
   setSingle,
+  timeValue,
+  valueType,
 } from "./properties.ts";
 export { type Person, planRetype, type RetypePlan, retype, valueText } from "./retype.ts";
 export {
@@ -130,6 +137,13 @@ export {
   TEMPLATE,
   tagsOf,
 } from "./schema.ts";
+export {
+  changedEntries,
+  STAMP_INTERVAL_MS,
+  STAMP_ORIGIN,
+  stampItems,
+  stampTransaction,
+} from "./stamp.ts";
 export {
   addTag,
   cleanTagName,

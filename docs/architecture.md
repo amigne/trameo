@@ -89,6 +89,9 @@ pages: Y.Map<itemId, Y.Map>
   cover      object          couverture { fileId, name, position } | { url, position } (ADR 0015)
   trashedAt  number | null   date de mise à la corbeille (ms)
   createdAt  number          date de création (ms)
+  createdBy  string          compte qui l'a créé (ADR 0022)
+  editedAt   number          dernière modification (ms ; absente = jamais depuis la création)
+  editedBy   string          compte de cette modification
   tag:<id>   true            la page porte ce tag (une clé par tag)
 tags: Y.Map<tagId, Y.Map>
   name       string          nom affiché
@@ -138,15 +141,15 @@ doc_snapshots(id, doc_id, upto_update_id, state bytea, created_at) -- état comp
 
 Quand une page change, le serveur publie l'événement `doc.changed`. Le worker, qui l'écoute, recalcule les tables suivantes :
 
-| Projection         | Table ou sortie                                                            | Sert à                                                          |
-| ------------------ | -------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| Arborescence       | `pages` (module `documents`) : type, parent effectif, titre, corbeille     | Droits (remonter jusqu'à l'espace), recherche, tâches serveur   |
-| Tags               | `tags`, `page_tags` (module `documents`)                                   | Liste des tags, filtres, recherche, export                      |
-| Fichiers cités     | `attachment_refs` (module `files`) : `fileId` relevés dans chaque page     | Droit de lecture d'un fichier copié, ménage, export zip         |
+| Projection         | Table ou sortie                                                                          | Sert à                                                          |
+| ------------------ | ---------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Arborescence       | `pages` (module `documents`) : type, parent effectif, titre, corbeille                   | Droits (remonter jusqu'à l'espace), recherche, tâches serveur   |
+| Tags               | `tags`, `page_tags` (module `documents`)                                                 | Liste des tags, filtres, recherche, export                      |
+| Fichiers cités     | `attachment_refs` (module `files`) : `fileId` relevés dans chaque page                   | Droit de lecture d'un fichier copié, ménage, export zip         |
 | Texte brut + titre | `page_search` (`tsvector`, configuration `trameo_fr` = `french` + `unaccent`, `pg_trgm`) | Recherche plein texte ([ADR 0021](adr/0021-search.md))          |
-| Liens entre pages  | `page_links(source, target, block_id)`                                     | Liens bidirectionnels, liens entrants (phase 2), ménage assisté |
-| Markdown / CSV     | Volume `mirror/`                                                           | Miroir en fichiers ouverts                                      |
-| Vecteurs (phase 3) | `page_embeddings` (pgvector)                                               | Assistant IA, recherche sémantique                              |
+| Liens entre pages  | `page_links(source, target, block_id)`                                                   | Liens bidirectionnels, liens entrants (phase 2), ménage assisté |
+| Markdown / CSV     | Volume `mirror/`                                                                         | Miroir en fichiers ouverts                                      |
+| Vecteurs (phase 3) | `page_embeddings` (pgvector)                                                             | Assistant IA, recherche sémantique                              |
 
 Les projections de l'arborescence, des tags et des fichiers cités sont déjà en place. Les fichiers cités sont relevés 2 secondes après la dernière modification d'une page (`ReferenceProjector`). Pour l'instant, elle est recalculée par le processus `api` lui-même, 300 ms après la dernière modification du document racine (`TreeProjector`), puis à chaque démarrage. Elle passera au worker avec la table _outbox_.
 

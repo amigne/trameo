@@ -15,7 +15,7 @@ from uuid import UUID
 from pycrdt import Doc, Map, XmlFragment
 
 from trameo.blocks import BlockRegistry, fragment_to_json
-from trameo.documents.properties import page_values, readable_value
+from trameo.documents.properties import COMPUTED_TYPES, page_values, readable_value
 from trameo.documents.tree import CONTENT, PAGES, read_tags, read_tree
 
 # tsvector values are limited to 1 MB: a very long page is indexed from its start.
@@ -51,7 +51,7 @@ def values_text(doc: Doc[Any], page_id: UUID, people: Mapping[str, str]) -> str:
     words = [
         _value_text(readable_value(prop, value, people))
         for prop, value in page_values(doc, page_id)
-        if prop.type != "checkbox"
+        if prop.type != "checkbox" and prop.type not in COMPUTED_TYPES
     ]
     return " ".join(w for w in words if w)[:MAX_PROPS]
 

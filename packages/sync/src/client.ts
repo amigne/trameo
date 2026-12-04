@@ -56,6 +56,11 @@ export interface SyncClientOptions {
    */
   generation?: string | null;
   onGeneration?: (current: string) => void;
+  /**
+   * Called after each local transaction of an open document (an edit on this device; updates
+   * from the server or the local copy are not local), e.g. to record who changed what.
+   */
+  onLocalTransaction?: (docId: string, doc: Y.Doc, transaction: Y.Transaction) => void;
 }
 
 export interface OpenDocument {
@@ -90,9 +95,9 @@ interface Entry {
 
 export class SyncClient {
   readonly #options: Required<
-    Omit<SyncClientOptions, "persistence" | "generation" | "onGeneration">
+    Omit<SyncClientOptions, "persistence" | "generation" | "onGeneration" | "onLocalTransaction">
   > &
-    Pick<SyncClientOptions, "persistence" | "onGeneration">;
+    Pick<SyncClientOptions, "persistence" | "onGeneration" | "onLocalTransaction">;
   #generation: string | null;
   readonly #entries = new Map<string, Entry>();
   readonly #statusListeners = new Set<(status: ConnectionStatus) => void>();
@@ -237,7 +242,11 @@ export class SyncClient {
       );
       this.#send(encoder);
     };
+    const onTransaction = (transaction: Y.Transaction) => {
+      if (transaction.local) this.#options.onLocalTransaction?.(id, doc, transaction);
+    };
     doc.on("update", onUpdate);
+    doc.on("afterTransaction", onTransaction);
     awareness.on("update", onAwareness);
 
     return {
@@ -253,6 +262,7 @@ export class SyncClient {
       refs: 0,
       cleanup: () => {
         doc.off("update", onUpdate);
+        doc.off("afterTransaction", onTransaction);
         awareness.off("update", onAwareness);
         awarenessProtocol.removeAwarenessStates(awareness, [doc.clientID], "release");
         awareness.destroy();

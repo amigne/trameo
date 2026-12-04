@@ -85,15 +85,16 @@ function OtherView({
   const members = useMembers();
   const read = useMemo(() => {
     const cache = new Map<string, ReturnType<PropertySnapshot["values"]>>();
+    const byId = new Map(rows.map((row) => [row.id, row]));
     return (id: string) => {
       let found = cache.get(id);
       if (!found) {
-        found = columns.values(values.get(id) ?? {});
+        found = columns.values(values.get(id) ?? {}, byId.get(id));
         cache.set(id, found);
       }
       return found;
     };
-  }, [columns, values]);
+  }, [columns, values, rows]);
   const shownRows = useMemo(
     () => applyView(rows, read, columns, view, undefined, members.name),
     [rows, read, columns, view, members],
@@ -367,18 +368,17 @@ function DatabaseTable({
   const offered = workspaceProperties.properties.filter((p) => !shown.has(p.id));
   const hidden = new Set(view.hidden);
   const visible = allColumns.properties.filter((p) => !hidden.has(p.id));
-  const rows = useMemo(
-    () =>
-      applyView(
-        allRows,
-        (id) => allColumns.values(values.get(id) ?? {}),
-        allColumns,
-        view,
-        added,
-        members.name,
-      ),
-    [allRows, allColumns, values, view, added, members],
-  );
+  const rows = useMemo(() => {
+    const byId = new Map(allRows.map((row) => [row.id, row]));
+    return applyView(
+      allRows,
+      (id) => allColumns.values(values.get(id) ?? {}, byId.get(id)),
+      allColumns,
+      view,
+      added,
+      members.name,
+    );
+  }, [allRows, allColumns, values, view, added, members]);
   // Width being dragged (shown at once, saved on release).
   const [dragging, setDragging] = useState<{ column: string; width: number } | null>(null);
   const widthOf = (column: string) =>
@@ -455,7 +455,7 @@ function DatabaseTable({
         </thead>
         <tbody>
           {rows.map((row) => {
-            const rowValues = allColumns.values(values.get(row.id) ?? {});
+            const rowValues = allColumns.values(values.get(row.id) ?? {}, row);
             return (
               <tr
                 key={row.id}

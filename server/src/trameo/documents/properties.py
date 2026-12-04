@@ -20,6 +20,7 @@ import unicodedata
 import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
@@ -70,7 +71,13 @@ PROPERTY_TYPES = (
     "email",
     "person",
     "files",
+    "createdTime",
+    "editedTime",
+    "createdBy",
+    "editedBy",
 )
+# Values read from the page entry, never written (ADR 0022, `computedValue` in TS).
+COMPUTED_TYPES = ("createdTime", "editedTime", "createdBy", "editedBy")
 SELECT_TYPES = ("select", "multiSelect")
 # Type names shown to people (same as the web app); TODO(#13): translate.
 TYPE_LABELS = {
@@ -84,6 +91,10 @@ TYPE_LABELS = {
     "email": "courriel",
     "person": "personne",
     "files": "fichiers",
+    "createdTime": "date de création",
+    "editedTime": "date de modification",
+    "createdBy": "créé par",
+    "editedBy": "modifié par",
 }
 # Name shown for an account that is no longer a member of the workspace (#23).
 FORMER_MEMBER = "Ancien membre"
@@ -267,28 +278,74 @@ def property_file_ids(doc: Doc[Any]) -> set[UUID]:
     return found
 
 
-def page_properties(doc: Doc[Any], page_id: UUID) -> list[tuple[PropertyDef, Any]]:
+def _time_value(ms: object) -> dict[str, str] | None:
+    if isinstance(ms, bool) or not isinstance(ms, int | float) or not math.isfinite(ms) or ms <= 0:
+        return None
+    moment = datetime.fromtimestamp(ms / 1000, tz=UTC)
+    return {"start": moment.strftime("%Y-%m-%dT%H:%MZ")}
+
+
+def _account(value: object) -> list[str] | None:
+    return [value] if isinstance(value, str) and _valid_id(value) else None
+
+
+def computed_value(kind: str, stamps: Map[Any] | None) -> Any:
+    """Value of a computed property (ADR 0022) read from a root entry, or None."""
+    if stamps is None:
+        return None
+    created_at, created_by = stamps.get("createdAt"), stamps.get("createdBy")
+    edited_at, edited_by = stamps.get("editedAt"), stamps.get("editedBy")
+    if kind == "createdTime":
+        return _time_value(created_at)
+    if kind == "editedTime":
+        return _time_value(edited_at if edited_at is not None else created_at)
+    if kind == "createdBy":
+        return _account(created_by)
+    if kind == "editedBy":
+        return _account(edited_by if edited_by is not None else created_by)
+    return None
+
+
+def root_entry(root: Doc[Any], page_id: UUID) -> Map[Any] | None:
+    """Entry of an item in a workspace root document, which holds its stamps."""
+    entry = root.get("pages", type=Map).get(str(page_id))
+    return entry if isinstance(entry, Map) else None
+
+
+def _value(prop: PropertyDef, entry: Map[Any], stamps: Map[Any] | None) -> Any:
+    if prop.type in COMPUTED_TYPES:
+        return computed_value(prop.type, stamps)
+    return normalize_value(prop, _plain(entry.get(PROP_PREFIX + prop.id)))
+
+
+def page_properties(
+    doc: Doc[Any], page_id: UUID, stamps: Map[Any] | None = None
+) -> list[tuple[PropertyDef, Any]]:
     """Properties a page carries (ADR 0017), in property order: the value, or None when
-    the property is empty (`null`) or its value does not fit the type."""
+    the property is empty (`null`) or its value does not fit the type. Computed values
+    come from `stamps`, the root entry of the page (by default, its entry in `doc`)."""
     entry = doc.get("pages", type=Map).get(str(page_id))
     if not isinstance(entry, Map):
         return []
     keys = set(entry.keys())
     return [
-        (prop, normalize_value(prop, _plain(entry.get(PROP_PREFIX + prop.id))))
+        (prop, _value(prop, entry, stamps if stamps is not None else entry))
         for prop in read_properties(doc)
         if PROP_PREFIX + prop.id in keys
     ]
 
 
-def page_values(doc: Doc[Any], page_id: UUID) -> list[tuple[PropertyDef, Any]]:
-    """Filled properties of a page, in property order."""
+def page_values(
+    doc: Doc[Any], page_id: UUID, stamps: Map[Any] | None = None
+) -> list[tuple[PropertyDef, Any]]:
+    """Filled properties of a page, in property order (computed values: see
+    `page_properties`)."""
     entry = doc.get("pages", type=Map).get(str(page_id))
     if not isinstance(entry, Map):
         return []
     out = []
     for prop in read_properties(doc):
-        value = normalize_value(prop, _plain(entry.get(PROP_PREFIX + prop.id)))
+        value = _value(prop, entry, stamps if stamps is not None else entry)
         if value is not None:
             out.append((prop, value))
     return out
@@ -304,7 +361,7 @@ def _plain(value: object) -> object:
 def readable_value(prop: PropertyDef, value: Any, people: Mapping[str, str] | None = None) -> Any:
     """Value for an export (YAML front matter, CSV): option names instead of ids, people's
     names (`people`: account id → name; never an e-mail) instead of account ids."""
-    if prop.type == "person":
+    if prop.type in ("person", "createdBy", "editedBy"):
         return [(people or {}).get(v) or FORMER_MEMBER for v in value]
     if prop.type == "files":
         return [item["name"] for item in value]
@@ -312,7 +369,7 @@ def readable_value(prop: PropertyDef, value: Any, people: Mapping[str, str] | No
         return prop.option_name(value)
     if prop.type == "multiSelect":
         return [name for name in (prop.option_name(v) for v in value) if name]
-    if prop.type == "date":
+    if prop.type in ("date", "createdTime", "editedTime"):
         start = _date_text(value["start"])
         return f"{start}/{_date_text(value['end'])}" if "end" in value else start
     return value

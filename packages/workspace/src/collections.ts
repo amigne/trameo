@@ -237,7 +237,7 @@ function matches(
     return matchesFilter(resolved, ids.length ? ids : undefined, TAGS_PROPERTY);
   }
   const property = properties.get(rule.property);
-  return matchesFilter(rule, properties.values(page.props).get(rule.property), property);
+  return matchesFilter(rule, properties.values(page.props, page).get(rule.property), property);
 }
 
 function sortValue(
@@ -247,7 +247,7 @@ function sortValue(
 ): PropertyValue | undefined {
   if (property === TITLE_COLUMN) return page.title.trim() || undefined;
   if (property === CREATED_COLUMN) return page.createdAt;
-  return properties.values(page.props).get(property);
+  return properties.values(page.props, page).get(property);
 }
 
 /**

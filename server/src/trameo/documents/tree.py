@@ -361,6 +361,7 @@ class NewItem:
     parent_id: UUID | None = None
     icon: str | None = None
     created_ms: float | None = None
+    edited_ms: float | None = None
     tags: tuple[str, ...] = ()
     properties: tuple[PlannedValue, ...] = ()
     cover: Cover | None = None
@@ -377,6 +378,7 @@ def add_items(
     under: UUID | None,
     tag_colors: dict[str, str] | None = None,
     collections: list[PlannedCollection] | None = None,
+    created_by: UUID | None = None,
 ) -> bytes:
     """Ajoute des éléments à l'arbre d'un espace, dans l'ordre de la liste, et renvoie la
     mise à jour correspondante (à diffuser par le hub).
@@ -429,6 +431,11 @@ def add_items(
                 "trashedAt": None,
                 "createdAt": float(item.created_ms if item.created_ms is not None else now),
             }
+            # The account that added the items (ADR 0022): an import, by whoever started it.
+            if created_by is not None:
+                entry["createdBy"] = str(created_by)
+            if item.edited_ms is not None:
+                entry["editedAt"] = float(item.edited_ms)
             for name in item.tags:
                 tag_id = tag_named(name)
                 if tag_id is not None:

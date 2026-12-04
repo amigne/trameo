@@ -31,6 +31,7 @@ import {
   type ViewRecord,
   type ViewSort,
   type ViewType,
+  valueType,
   viewsOf,
 } from "@trameo/workspace";
 import {
@@ -104,7 +105,8 @@ export function columnChoices(
   return [
     { id: TITLE_COLUMN, name: "Nom", type: "text" },
     ...extra,
-    ...columns.properties.map((p) => ({ id: p.id, name: p.name, type: p.type })),
+    // Computed columns filter as a date or a person (ADR 0022).
+    ...columns.properties.map((p) => ({ id: p.id, name: p.name, type: valueType(p.type) })),
   ];
 }
 
@@ -168,7 +170,9 @@ export function FilterRow({
   const property: PropertyRecord | undefined = columns.get(filter.property);
   const builtIn = extra.find((c) => c.id === filter.property);
   const type =
-    filter.property === TITLE_COLUMN ? "text" : (builtIn?.type ?? property?.type ?? "text");
+    filter.property === TITLE_COLUMN
+      ? "text"
+      : (builtIn?.type ?? (property ? valueType(property.type) : "text"));
   const ops = OPS_BY_TYPE[type] ?? OPS_BY_TYPE.text ?? [];
   const value = filter.value ?? "";
   return (

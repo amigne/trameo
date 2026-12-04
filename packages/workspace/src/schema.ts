@@ -17,6 +17,10 @@
  *                                absente (ou inconnue) = `narrow`, la largeur par défaut
  *     trashedAt  number | null   date de mise à la corbeille (ms)
  *     createdAt  number          date de création (ms)
+ *     createdBy  string          account that created the item (absent: unknown)
+ *     editedAt   number          last change of the item, its content or its row values (ms;
+ *                                absent: never changed since its creation), `stamp.ts`
+ *     editedBy   string          account of that change
  *     tag:<id>   true            la page porte ce tag (une clé par tag)
  *     prop:<id>  any             property value (ADR 0014, `properties.ts`)
  *   tags: Y.Map<tagId, Y.Map>       tags de l'espace
@@ -116,6 +120,12 @@ export interface PageRecord {
   readonly width: PageWidth;
   readonly trashedAt: number | null;
   readonly createdAt: number;
+  /** Account that created the item, or null (unknown: older items, imports without one). */
+  readonly createdBy: string | null;
+  /** Last change of the item, its content or its row values (ms), or null (none since its creation). */
+  readonly editedAt: number | null;
+  /** Account of the last change, or null. */
+  readonly editedBy: string | null;
   /** Tags tels qu'écrits (identifiants bruts, triés) ; voir `TagSnapshot.resolve`. */
   readonly tags: readonly string[];
   /** Raw property values by property id (`prop:` keys); see `PropertySnapshot.values`. */

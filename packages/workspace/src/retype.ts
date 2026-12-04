@@ -9,6 +9,7 @@ import * as Y from "yjs";
 import {
   addOption,
   type FileValue,
+  isComputedType,
   type KnownPropertyType,
   MAX_TEXT_VALUE,
   normalizeValue,
@@ -174,6 +175,9 @@ function convert(
       if (ids.length === 0) return { kind: "lost" };
       return { kind: "value", value: ids, partial: ids.length < new Set(names).size };
     }
+    default:
+      // Computed types store no value (refused before).
+      return { kind: "lost" };
   }
 }
 
@@ -195,6 +199,9 @@ export function planRetype(
 ): RetypePlan {
   const from = readProperties(doc).get(id);
   if (!from) throw new Error(`unknown property: ${id}`);
+  if (isComputedType(from.type) || isComputedType(to)) {
+    throw new Error(`a computed property is never retyped: ${id}`);
+  }
   let converted = 0;
   let empty = 0;
   let lost = 0;
@@ -224,6 +231,9 @@ export function retype(
 ): RetypePlan {
   const from = readProperties(doc).get(id);
   if (!from) throw new Error(`unknown property: ${id}`);
+  if (isComputedType(from.type) || isComputedType(to)) {
+    throw new Error(`a computed property is never retyped: ${id}`);
+  }
   if (from.type === to) return { converted: 0, empty: 0, lost: 0, partial: 0 };
   const plan = planRetype(doc, id, to, people);
   const key = PROP_PREFIX + id;

@@ -719,6 +719,7 @@ class NotionReader:
             title[:500],
             icon=self.icon(page.get("icon")),
             created_ms=_timestamp(page.get("created_time")),
+            edited_ms=_timestamp(page.get("last_edited_time")),
         )
         self.entries[notion_id] = _Entry(notion_id, kind, item, page, parent_id)
 
@@ -737,6 +738,7 @@ class NotionReader:
             title[:500],
             icon=self.icon(database.get("icon")),
             created_ms=_timestamp(database.get("created_time")),
+            edited_ms=_timestamp(database.get("last_edited_time")),
         )
         self.entries[database_id] = _Entry(database_id, "database", item, database, parent_id)
         sources: list[dict[str, Any]] = []
@@ -1515,7 +1517,7 @@ def planned_column(name: str, prop: Any) -> PlannedColumn | None:
         return None
     kind = prop.get("type")
     config = prop.get(kind) if isinstance(kind, str) else None
-    if kind in ("title", "created_time", "created_by", "button", "formula", "rollup"):
+    if kind in ("title", "created_by", "button", "formula", "rollup"):
         return None
     if kind == "multi_select" and _fold(name) in _TAG_PROPERTIES:
         return None
@@ -1536,7 +1538,9 @@ def planned_column(name: str, prop: Any) -> PlannedColumn | None:
         "url": "url",
         "email": "email",
         "date": "date",
-        "last_edited_time": "date",
+        # Read from the rows (ADR 0022): their Notion times are kept as theirs.
+        "created_time": "createdTime",
+        "last_edited_time": "editedTime",
         "phone_number": "text",
         "people": "person",
         "files": "files",
@@ -1557,8 +1561,8 @@ def planned_property(
     matched to workspace members by the import (#23)."""
     kind = prop.get("type")
     value = prop.get(kind) if isinstance(kind, str) else None
-    if kind in ("created_time", "created_by", "button"):
-        return None  # the page creation date is kept as the built-in "created" date
+    if kind in ("created_time", "last_edited_time", "created_by", "button"):
+        return None  # the page times are kept as its own (computed columns, ADR 0022)
     if kind == "rich_text":
         text = _plain(value).strip()
         return PlannedValue(name, "text", text) if text else None
@@ -1578,8 +1582,8 @@ def planned_property(
         options = [o for o in value or [] if isinstance(o, dict) and o.get("name")]
         names = [str(o["name"]) for o in options]
         return PlannedValue(name, "multiSelect", names, _option_colors(options)) if names else None
-    if kind in ("date", "last_edited_time"):
-        node = date_node(value if kind == "date" else {"start": value})
+    if kind == "date":
+        node = date_node(value)
         return PlannedValue(name, "date", node["attrs"]) if node else None
     if kind == "files":
         items = []

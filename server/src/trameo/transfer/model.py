@@ -40,6 +40,8 @@ class PlannedItem:
     # A page template (ADR 0017).
     template: bool = False
     created_ms: float | None = None
+    # Last change in the source (ADR 0022), kept as the item's "edited" time.
+    edited_ms: float | None = None
     tags: list[str] = field(default_factory=list)
     # Page properties (ADR 0014), matched by name and type against the workspace.
     properties: list[PlannedValue] = field(default_factory=list)

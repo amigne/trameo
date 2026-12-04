@@ -25,7 +25,7 @@ import {
 import type * as Y from "yjs";
 import { api } from "./api.ts";
 import { useUser } from "./session.tsx";
-import { useConnectionStatus, useDocument } from "./sync.ts";
+import { setStampRoot, useConnectionStatus, useDocument } from "./sync.ts";
 
 export type WorkspaceInfo = Schemas["WorkspaceOut"];
 export type Role = WorkspaceInfo["role"];
@@ -198,6 +198,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const root = useDocument(info?.root_doc_id ?? null);
   const doc = root.document?.doc ?? null;
   const tree = useTree(doc);
+  // Edits made on this device are recorded on this workspace (ADR 0022).
+  useEffect(() => {
+    setStampRoot(doc);
+    return () => setStampRoot(null);
+  }, [doc]);
   const tags = useTags(doc);
   const properties = useProperties(doc);
   const connection = useConnectionStatus();
