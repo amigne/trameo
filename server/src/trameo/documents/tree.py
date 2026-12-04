@@ -17,6 +17,9 @@ lire l'arbre (projection) et créer l'état initial d'un espace.
       listView   dict          a folder's columns, sort and filters (#4, `listview.ts`)
       journal    str           `YYYY-MM-DD`: the page is that day's journal (#4)
       journalHome True         the folder where new journal pages go
+      template   True          a template (ADR 0017); under a database, a row template
+      templateParent str       the template it inherits from (ADR 0026)
+      defaultTemplate str      folder or database: template of its new pages or rows
       width      str           largeur d'affichage : `wide` ou `full` ; absente = `narrow`
       trashedAt  float | None  date de mise à la corbeille, en ms depuis l'époque Unix
       createdAt  float         date de création, en ms
@@ -78,6 +81,8 @@ class PageNode:
     kind: str = "page"
     # Identifiants bruts, tels qu'écrits (voir `TagIndex.resolve`).
     tag_ids: tuple[UUID, ...] = ()
+    # A template (ADR 0017), or a row template under a database (#19).
+    template: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -179,6 +184,7 @@ def read_tree(doc: Doc[Any]) -> list[PageNode]:
                 trashed_at_ms=float(trashed) if isinstance(trashed, int | float) else None,
                 kind=kind[:MAX_KIND] if isinstance(kind, str) and kind else "page",
                 tag_ids=_tag_ids(entry),
+                template=entry.get("template") is True,
             )
         )
     return nodes

@@ -111,3 +111,4 @@ export {
   watchUnknown,
 } from "./preserve.ts";
 export { BlockRegistry } from "./registry.ts";
+export { type TemplateHost, type TemplateRef, templateSlashItems } from "./templates.ts";

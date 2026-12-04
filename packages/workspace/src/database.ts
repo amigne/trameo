@@ -12,8 +12,9 @@
 import * as Y from "yjs";
 import { type CreatePageOptions, createPage } from "./ops.ts";
 import type { KnownPropertyType } from "./properties.ts";
-import { createProperty, readProperties, setPropertyDisplay } from "./properties.ts";
-import { pagesOf } from "./schema.ts";
+import { createProperty, PROP_PREFIX, readProperties, setPropertyDisplay } from "./properties.ts";
+import { pagesOf, TEMPLATE } from "./schema.ts";
+import { copyTemplateAttributes } from "./templates.ts";
 import type { TreeSnapshot } from "./tree.ts";
 
 export const DATABASE_KIND = "database";
@@ -50,6 +51,42 @@ export function createRow(
 ): string {
   const id = createPage(root, { ...options, parent: databaseId });
   ensureRow(db, id);
+  return id;
+}
+
+/**
+ * A new row template of a database (#19): a template under the database, so its page shows
+ * the columns; its values are kept in the database document like a row's.
+ */
+export function createRowTemplate(root: Y.Doc, db: Y.Doc, databaseId: string, title = ""): string {
+  const id = createRow(root, db, databaseId, { title });
+  root.transact(() => (pagesOf(root).get(id) as Y.Map<unknown>).set(TEMPLATE, true));
+  return id;
+}
+
+/**
+ * A new row from a row template: its attributes (icon, cover, tags…) and its values are
+ * copied; the content is copied by the application.
+ */
+export function createRowFromTemplate(
+  root: Y.Doc,
+  db: Y.Doc,
+  databaseId: string,
+  templateId: string,
+): string {
+  const id = createRow(root, db, databaseId);
+  copyTemplateAttributes(root, templateId, id);
+  const rows = pagesOf(db);
+  const from = rows.get(templateId);
+  const to = rows.get(id);
+  if (from instanceof Y.Map && to instanceof Y.Map) {
+    db.transact(() => {
+      for (const [key, value] of from.entries()) {
+        if (!key.startsWith(PROP_PREFIX)) continue;
+        to.set(key, value !== null && typeof value === "object" ? structuredClone(value) : value);
+      }
+    });
+  }
   return id;
 }
 

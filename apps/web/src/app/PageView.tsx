@@ -43,7 +43,7 @@ import {
   Tags,
   Trash2,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { registry } from "../modules.ts";
 import { AliasesBar } from "./AliasesBar.tsx";
 import { api, useInstance } from "./api.ts";
@@ -56,7 +56,7 @@ import { useFileHost } from "./files.ts";
 import { CenteredMessage, Header } from "./Header.tsx";
 import { JournalBar } from "./journal.tsx";
 import { MoveToDialog } from "./moves.tsx";
-import { navigate } from "./navigation.ts";
+import { navigate, navigateToPage } from "./navigation.ts";
 import { AddCoverButton, CoverBanner } from "./PageCover.tsx";
 import { IconHeader } from "./PageIcon.tsx";
 import { createAndOpen, createFolderAndOpen } from "./PageTree.tsx";
@@ -68,7 +68,15 @@ import { useDocument } from "./sync.ts";
 import { TitleInput } from "./TitleInput.tsx";
 import { TrashBanner } from "./TrashBanner.tsx";
 import { TagBar } from "./tags.tsx";
-import { ApplyTemplateDialog, createFromTemplateAndOpen, saveAsTemplate } from "./templates.tsx";
+import {
+  ApplyTemplateDialog,
+  createFromTemplateAndOpen,
+  newRow,
+  saveAsTemplate,
+  TemplateParentBar,
+  TemplateStarter,
+  useTemplateHost,
+} from "./templates.tsx";
 import { consumeTitleFocus } from "./ui-state.ts";
 import { pageLabel, useProperties, useWorkspace } from "./workspace.tsx";
 
@@ -143,6 +151,7 @@ function PageContent({
   const pages = usePageHost();
   const people = usePeopleHost();
   const dates = useDateHost();
+  const templateHost = useTemplateHost(pageId);
   const databases = useDatabaseHost(pageId, canWrite && !(record && tree.isInTrash(pageId)));
   const editorRef = useRef<Editor | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
@@ -152,6 +161,7 @@ function PageContent({
   // Revealed once the menu has closed, or it would take the focus back from the field.
   const revealAlias = useRef(false);
   useAnchorScroll(editor);
+  const contentEmpty = useEditorEmpty(editor);
   // Entrée dans le titre avant que l'éditeur soit prêt : le focus lui sera donné à son arrivée.
   const pendingFocus = useRef(false);
   const onEditor = useCallback((next: Editor | null) => {
@@ -201,6 +211,15 @@ function PageContent({
   const inTrash = tree.isInTrash(pageId);
   const text = titleText(root, pageId);
   const isTemplate = record.isTemplate;
+  // A row template of a database (#19): its new rows, not new pages, come from it.
+  const rowDatabase = isTemplate ? rowOf : null;
+  const startFromTemplate = () => {
+    if (rowDatabase && row.document) {
+      navigateToPage(newRow(root, row.document.doc, rowDatabase, pageId));
+    } else {
+      void createFromTemplateAndOpen(root, pageId, null);
+    }
+  };
   // A locked page keeps its content from accidental edits (#4); it can still be moved.
   const editable = canWrite && !inTrash && !record.locked;
   const crumbs = [
@@ -301,10 +320,7 @@ function PageContent({
                 <>
                   <MenuSeparator />
                   {isTemplate ? (
-                    <MenuItem
-                      icon={FilePlus}
-                      onSelect={() => void createFromTemplateAndOpen(root, pageId, null)}
-                    >
+                    <MenuItem icon={FilePlus} onSelect={startFromTemplate}>
                       Nouvelle page depuis ce modèle
                     </MenuItem>
                   ) : (
@@ -342,13 +358,15 @@ function PageContent({
           role="note"
           className="flex flex-wrap items-center justify-center gap-2 border-y border-border bg-bg-subtle px-4 py-1.5 text-[12px] text-fg-muted print:hidden"
         >
-          Modèle : les pages créées depuis lui en reçoivent une copie.
+          {rowDatabase
+            ? `Modèle de ligne de « ${pageLabel(tree.get(rowDatabase)?.title ?? "")} » : les lignes créées depuis lui en reçoivent une copie.`
+            : "Modèle : les pages créées depuis lui en reçoivent une copie."}
           <button
             type="button"
             className="rounded-md px-1.5 py-0.5 font-medium text-accent hover:bg-bg-hover"
-            onClick={() => void createFromTemplateAndOpen(root, pageId, null)}
+            onClick={startFromTemplate}
           >
-            Nouvelle page depuis ce modèle
+            {rowDatabase ? "Nouvelle ligne depuis ce modèle" : "Nouvelle page depuis ce modèle"}
           </button>
         </div>
       )}
@@ -438,6 +456,9 @@ function PageContent({
               editable={editable}
             />
           )}
+          {isTemplate && !rowDatabase && (
+            <TemplateParentBar root={root} templateId={pageId} editable={editable} />
+          )}
           <AliasesBar
             aliases={record.aliases}
             editable={editable}
@@ -490,14 +511,37 @@ function PageContent({
               people={people}
               dates={dates}
               databases={databases}
+              templates={templateHost}
             />
           ) : (
             <p className="text-fg-faint">Chargement…</p>
+          )}
+          {editable && !isTemplate && contentEmpty && page.denied === null && (
+            <TemplateStarter root={root} pageId={pageId} onMore={() => setApplying(true)} />
           )}
           <PrintNotes editor={editor} />
         </div>
       </main>
     </>
+  );
+}
+
+/** Whether the editor has no content yet (a new page), kept current. */
+function useEditorEmpty(editor: Editor | null): boolean {
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      if (!editor) return () => {};
+      editor.on("update", listener);
+      editor.on("transaction", listener);
+      return () => {
+        editor.off("update", listener);
+        editor.off("transaction", listener);
+      };
+    },
+    [editor],
+  );
+  return useSyncExternalStore(subscribe, () =>
+    editor && !editor.isDestroyed ? editor.isEmpty : false,
   );
 }
 

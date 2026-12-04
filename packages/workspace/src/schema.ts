@@ -26,6 +26,7 @@
  *     listView   JSON            a folder's columns, sort and filters (#4, `listview.ts`)
  *     journal    string          `YYYY-MM-DD`: the page is that day's journal (#4, `journal.ts`)
  *     journalHome true           the folder where new journal pages go
+ *     templateParent string      a template's parent template (#32, `templates.ts`)
  *     tag:<id>   true            la page porte ce tag (une clé par tag)
  *     prop:<id>  any             property value (ADR 0014, `properties.ts`)
  *   tags: Y.Map<tagId, Y.Map>       tags de l'espace
@@ -62,6 +63,8 @@ export const TAG_PREFIX = "tag:";
 export const TEMPLATE = "template";
 /** Folder entry key: id of the template of new pages in the folder (ADR 0017). */
 export const DEFAULT_TEMPLATE = "defaultTemplate";
+/** The parent of a template (#32): inherited properties and `{{PARENT}}` content. */
+export const TEMPLATE_PARENT = "templateParent";
 
 /** Identifiants : UUID en minuscules (même règle que le serveur). */
 export const PAGE_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -151,6 +154,8 @@ export interface PageRecord {
   readonly journalHome: boolean;
   /** Folder: template of the pages created in it, or null. */
   readonly defaultTemplate: string | null;
+  /** The parent of a template (#32). */
+  readonly templateParent: string | null;
 }
 
 export interface TagRecord {

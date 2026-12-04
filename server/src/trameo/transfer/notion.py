@@ -622,6 +622,8 @@ class NotionReader:
         self.data_sources: dict[str, list[dict[str, Any]]] = {}
         self.downloaded = 0
         self.files: dict[str, FileTarget] = {}
+        # Notion « template » blocks, made Trameo templates (#19).
+        self.templates: list[PlannedItem] = []
         self._warned: set[str] = set()
 
     def warn(self, message: str, *, once: str | None = None) -> None:
@@ -654,6 +656,7 @@ class NotionReader:
             if self.progress is not None:
                 await self.progress(done, total)
         self._arrange()
+        self.plan.items.extend(self.templates)
         return self.plan, name
 
     # Découverte ------------------------------------------------------------------------
@@ -1158,8 +1161,21 @@ class _Converter:
         if kind == "tab":
             return [self.tabs(block)] if block.children else []
         if kind == "template":
-            label = [_text("Modèle : ", [{"type": "italic"}]), *self.inline(body.get("rich_text"))]
-            return [self.details([], label, block.children)]
+            # A template button: its content becomes a Trameo template (#19), linked here.
+            title = _plain(body.get("rich_text")).strip() or "Modèle Notion"
+            template = PlannedItem(
+                uuid.uuid4(),
+                "page",
+                title[:500],
+                template=True,
+                content={"type": "doc", "content": self.blocks(block.children) or [paragraph()]},
+            )
+            self.r.templates.append(template)
+            link = {
+                "type": "pageLink",
+                "attrs": {"pageId": str(template.id), "title": template.title},
+            }
+            return [paragraph([_text("Modèle : ", [{"type": "italic"}]), link])]
         if kind == "table_of_contents":
             return [{"type": "tableOfContents"}]
         if kind == "breadcrumb":

@@ -40,6 +40,7 @@ from trameo.documents.properties import (
     readable_value,
     root_entry,
 )
+from trameo.documents.rows import database_rows
 from trameo.workspaces import root_doc_id
 
 router = APIRouter(prefix="/pages", tags=["pages"])
@@ -210,16 +211,7 @@ def database_csv(
 ) -> str:
     """A database as CSV (#17): "Nom", then its columns in order; one line per row in
     the order of the database, trash excluded. Option names, dates as ISO `start/end`."""
-    nodes = read_tree(root)
-    trashed = {n.id for n in nodes if n.trashed_at_ms is not None}
-    rows = sorted(
-        (
-            n
-            for n in nodes
-            if n.parent_id == database_id and n.kind == "page" and n.id not in trashed
-        ),
-        key=lambda n: (n.order, str(n.id)),
-    )
+    rows = database_rows(root, database_id)
     columns = read_properties(db)
     out = io.StringIO()
     writer = csv.writer(out)

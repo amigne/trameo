@@ -139,6 +139,7 @@ class FakeNotion:
         db_block = block("child_database", {"title": "Tâches"})
         db_block["id"] = self.database
         toggle = text_block("toggle", rt("Détails"), children=True)
+        template_button = text_block("template", rt("Compte rendu"), children=True)
         tabs = block("tab", {}, children=True)
         pane_a = text_block(
             "paragraph", rt("Plan"), children=True, icon={"type": "emoji", "emoji": "🗺️"}
@@ -229,6 +230,7 @@ class FakeNotion:
                 text_block("to_do", rt("Fait"), checked=True),
                 text_block("to_do", rt("À faire"), checked=False),
                 toggle,
+                template_button,
                 tabs,
                 toggle_heading,
                 callout,
@@ -266,6 +268,7 @@ class FakeNotion:
             ],
             bullet["id"]: [text_block("paragraph", rt("Imbriqué"))],
             toggle["id"]: [text_block("paragraph", rt("Caché"))],
+            template_button["id"]: [text_block("paragraph", rt("Ordre du jour"))],
             tabs["id"]: [pane_a, pane_b],
             pane_a["id"]: [text_block("paragraph", rt("Contenu A"))],
             pane_b["id"]: [text_block("paragraph", rt("Contenu B"))],
@@ -478,6 +481,12 @@ async def test_lecture_d_un_espace_notion(tmp_path: Path) -> None:
     assert base.icon == "icon:check:green"
     assert [i.title for i in plan.items if i.parent_id == base.id] == ["Écrire", "Publier"]
     assert items["Autre"].parent_id is None
+    # A Notion template button becomes a Trameo template (#19), linked from the page.
+    template = items["Compte rendu"]
+    assert template.template
+    assert template.content is not None
+    assert template.content["content"][0]["content"][0]["text"] == "Ordre du jour"
+    assert f'"pageId": "{template.id}"' in json.dumps(home.content)
     assert home.created_ms is not None
 
     doc = home.content
@@ -654,7 +663,7 @@ async def test_import_notion_par_l_api(
     assert response.json()["archive_name"] == "Mon Notion"
     job = await _wait(client, alice, response.json()["id"])
     assert job["status"] == "done", job
-    assert job["report"]["pages"] == 5
+    assert job["report"]["pages"] == 6  # the template of the « Compte rendu » button too
     assert job["report"]["databases"] == 1
     assert job["report"]["files"] == 3  # image and two covers
     assert TOKEN not in json.dumps(job)

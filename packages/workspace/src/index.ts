@@ -34,6 +34,8 @@ export {
   createColumn,
   createDatabase,
   createRow,
+  createRowFromTemplate,
+  createRowTemplate,
   DATABASE_KIND,
   databaseOf,
   databaseRows,
@@ -163,6 +165,7 @@ export {
   type TagColor,
   type TagRecord,
   TEMPLATE,
+  TEMPLATE_PARENT,
   tagsOf,
 } from "./schema.ts";
 export {
@@ -187,11 +190,22 @@ export {
   toggleTag,
 } from "./tags.ts";
 export {
+  expandTemplate,
+  fillText,
+  fillVariables,
+  isParentMacro,
+  renderTemplate,
+  type TemplateVariables,
+} from "./template-content.ts";
+export {
   copyTemplateAttributes,
+  copyTemplateChain,
   createFromTemplate,
   createTemplate,
   isContentEmpty,
   setDefaultTemplate,
+  setTemplateParent,
+  templateChain,
   templateFromPage,
 } from "./templates.ts";
 export {

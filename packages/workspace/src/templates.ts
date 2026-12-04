@@ -7,12 +7,25 @@
  * has stays.
  *
  * A folder can name the template of the pages created in it (`defaultTemplate`).
+ *
+ * A template can name a parent template (`templateParent`, #32): it inherits the parent's
+ * properties and attributes (its own win), and its `{{PARENT}}` paragraph takes the
+ * parent's content (`template-content.ts`). Resolved when a page is made from it.
  */
 import * as Y from "yjs";
 import { COVER } from "./covers.ts";
 import { type CreatePageOptions, createPage } from "./ops.ts";
 import { PROP_PREFIX } from "./properties.ts";
-import { DEFAULT_TEMPLATE, type PageEntry, pagesOf, TAG_PREFIX, TEMPLATE } from "./schema.ts";
+import {
+  DEFAULT_TEMPLATE,
+  type PageEntry,
+  pagesOf,
+  TAG_PREFIX,
+  TEMPLATE,
+  TEMPLATE_PARENT,
+} from "./schema.ts";
+import type { TreeSnapshot } from "./tree.ts";
+import { readTree } from "./tree.ts";
 
 function entryOf(doc: Y.Doc, id: string): PageEntry {
   const entry = pagesOf(doc).get(id);
@@ -57,6 +70,58 @@ export function copyTemplateAttributes(
   });
 }
 
+/**
+ * The template and its ancestors, from the top one down to it. Stops at a trashed or
+ * missing parent, or at a cycle.
+ */
+export function templateChain(tree: TreeSnapshot, templateId: string): string[] {
+  const chain: string[] = [];
+  const seen = new Set<string>();
+  for (let id: string | null = templateId; id !== null && !seen.has(id); ) {
+    const record = tree.get(id);
+    if (!record?.isTemplate || tree.isInTrash(id)) break;
+    seen.add(id);
+    chain.unshift(id);
+    id = record.templateParent;
+  }
+  return chain;
+}
+
+/** Sets (or removes, with null) the parent of a template; refuses a cycle. */
+export function setTemplateParent(
+  doc: Y.Doc,
+  tree: TreeSnapshot,
+  templateId: string,
+  parentId: string | null,
+): boolean {
+  if (parentId !== null && templateChain(tree, parentId).includes(templateId)) return false;
+  const entry = entryOf(doc, templateId);
+  doc.transact(() => {
+    if (parentId === null) entry.delete(TEMPLATE_PARENT);
+    else entry.set(TEMPLATE_PARENT, parentId);
+  });
+  return true;
+}
+
+/**
+ * Copies the attributes of a template and of its ancestors onto a page. A new page takes
+ * them from the top down (a child's own values win); applied to a page (`merge`), from the
+ * template up, filling what is still missing.
+ */
+export function copyTemplateChain(
+  doc: Y.Doc,
+  tree: TreeSnapshot,
+  templateId: string,
+  toId: string,
+  merge = false,
+): void {
+  const chain = templateChain(tree, templateId);
+  const order = merge ? [...chain].reverse() : chain;
+  doc.transact(() => {
+    for (const id of order) copyTemplateAttributes(doc, id, toId, merge);
+  });
+}
+
 /** A new, empty template. */
 export function createTemplate(doc: Y.Doc, title = ""): string {
   const id = createPage(doc, { title });
@@ -81,7 +146,7 @@ export function createFromTemplate(
   options: Omit<CreatePageOptions, "kind"> = {},
 ): string {
   const id = createPage(doc, options);
-  copyTemplateAttributes(doc, templateId, id);
+  copyTemplateChain(doc, readTree(doc), templateId, id);
   return id;
 }
 

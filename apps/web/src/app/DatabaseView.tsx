@@ -14,7 +14,6 @@ import {
   copyDefinition,
   createColumn,
   createDatabase,
-  createRow,
   databaseRows,
   ensureRow,
   MIN_WIDTH,
@@ -68,6 +67,7 @@ import { AddProperty, PropertyName, ValueEditor } from "./properties.tsx";
 import { useDocument } from "./sync.ts";
 import { TitleInput } from "./TitleInput.tsx";
 import { TrashBanner } from "./TrashBanner.tsx";
+import { newRow, RowTemplatesMenu } from "./templates.tsx";
 import { consumeTitleFocus } from "./ui-state.ts";
 import { pageLabel, useProperties, useWorkspace } from "./workspace.tsx";
 
@@ -305,8 +305,8 @@ function DatabaseTable({
   // Rows selected to move or trash together (#17).
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [moving, setMoving] = useState(false);
-  const addRow = () => {
-    const id = createRow(root, db, databaseId);
+  const addRow = (templateId?: string | null) => {
+    const id = newRow(root, db, databaseId, templateId);
     setAdded((prev) => new Set([...prev, id]));
     setFocusRow(id);
   };
@@ -513,7 +513,7 @@ function DatabaseTable({
                       row={row}
                       editable={editable}
                       autoFocus={focusRow === row.id}
-                      onEnter={addRow}
+                      onEnter={() => addRow()}
                     />
                     <button
                       type="button"
@@ -576,14 +576,25 @@ function DatabaseTable({
         </p>
       )}
       {editable && (
-        <button
-          type="button"
-          onClick={addRow}
-          className="mt-1 flex h-8 items-center gap-1.5 rounded-md px-2 text-[13px] text-fg-faint hover:bg-bg-hover hover:text-fg"
-        >
-          <Plus className="size-3.5" />
-          Nouvelle ligne
-        </button>
+        <div className="mt-1 flex items-center">
+          <button
+            type="button"
+            onClick={() => addRow()}
+            className="flex h-8 items-center gap-1.5 rounded-md px-2 text-[13px] text-fg-faint hover:bg-bg-hover hover:text-fg"
+          >
+            <Plus className="size-3.5" />
+            Nouvelle ligne
+          </button>
+          <RowTemplatesMenu
+            root={root}
+            db={db}
+            databaseId={databaseId}
+            onRow={(id) => {
+              setAdded((prev) => new Set([...prev, id]));
+              setFocusRow(id);
+            }}
+          />
+        </div>
       )}
     </div>
   );
@@ -792,7 +803,7 @@ export function DatabaseView({
               {editable && (
                 <MenuItem
                   icon={Plus}
-                  onSelect={() => db && navigateToPage(createRow(root, db, databaseId))}
+                  onSelect={() => db && navigateToPage(newRow(root, db, databaseId))}
                 >
                   Nouvelle ligne en page
                 </MenuItem>

@@ -12,6 +12,7 @@ import Suggestion, {
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { SlashItem } from "./contract.ts";
 import { isCaption } from "./extensions.ts";
+import { type TemplateHost, templateSlashItems } from "./templates.ts";
 
 export const slashPluginKey = new PluginKey("trameoSlash");
 
@@ -133,12 +134,14 @@ const SlashMenu = forwardRef<MenuHandle, MenuProps>(function SlashMenu(
 
 export interface SlashOptions {
   items: readonly SlashItem[];
+  /** Templates of the workspace, inserted from the menu (#19). */
+  templates: TemplateHost | null;
 }
 
 export const SlashCommand = Extension.create<SlashOptions>({
   name: "trameoSlash",
   addOptions() {
-    return { items: [] };
+    return { items: [], templates: null };
   },
   addProseMirrorPlugins() {
     return [
@@ -155,7 +158,9 @@ export const SlashCommand = Extension.create<SlashOptions>({
         },
         items: ({ query, editor }) =>
           filterSlashItems(
-            this.options.items.filter((item) => item.isAvailable?.(editor) ?? true),
+            [...this.options.items, ...templateSlashItems(this.options.templates)].filter(
+              (item) => item.isAvailable?.(editor) ?? true,
+            ),
             query,
           ).slice(0, 30),
         command: ({ editor, range, props }) => props.run(editor, range),

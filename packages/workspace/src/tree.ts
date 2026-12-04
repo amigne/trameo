@@ -18,6 +18,7 @@ import {
   pagesOf,
   TAG_PREFIX,
   TEMPLATE,
+  TEMPLATE_PARENT,
 } from "./schema.ts";
 
 interface RawPage {
@@ -44,6 +45,7 @@ interface RawPage {
   journal: string | null;
   journalHome: boolean;
   defaultTemplate: string | null;
+  templateParent: string | null;
 }
 
 export const MAX_ALIASES = 20;
@@ -122,6 +124,11 @@ function readRaw(doc: Y.Doc): RawPage[] {
         PAGE_ID_PATTERN.test(entry.get(DEFAULT_TEMPLATE) as string)
           ? (entry.get(DEFAULT_TEMPLATE) as string)
           : null,
+      templateParent:
+        typeof entry.get(TEMPLATE_PARENT) === "string" &&
+        PAGE_ID_PATTERN.test(entry.get(TEMPLATE_PARENT) as string)
+          ? (entry.get(TEMPLATE_PARENT) as string)
+          : null,
     });
   });
   return raw;
@@ -174,8 +181,10 @@ export class TreeSnapshot {
   readonly #children = new Map<string | null, PageRecord[]>();
   readonly #inTrash = new Set<string>();
   readonly trash: readonly PageRecord[];
-  /** Templates outside the trash, by title: never in the tree itself. */
+  /** Templates outside the trash, by title: never in the tree itself. Row templates of a
+   * database are left out (`rowTemplates`). */
   readonly templates: readonly PageRecord[];
+  readonly #rowTemplates = new Map<string, PageRecord[]>();
 
   constructor(records: PageRecord[]) {
     this.pages = new Map(records.map((r) => [r.id, r]));
@@ -186,7 +195,12 @@ export class TreeSnapshot {
     const templates: PageRecord[] = [];
     for (const record of records) {
       if (record.isTemplate && !this.#inTrash.has(record.id)) {
-        templates.push(record);
+        const parent = record.parent === null ? undefined : this.pages.get(record.parent);
+        if (parent?.kind === "database") {
+          this.#rowTemplates.set(parent.id, [...(this.#rowTemplates.get(parent.id) ?? []), record]);
+        } else {
+          templates.push(record);
+        }
         continue;
       }
       if (this.#inTrash.has(record.id)) {
@@ -215,6 +229,13 @@ export class TreeSnapshot {
 
   #parentInTrash(record: PageRecord): boolean {
     return record.parent !== null && this.#inTrash.has(record.parent);
+  }
+
+  /** Row templates of a database (#19), by title. */
+  rowTemplates(databaseId: string): readonly PageRecord[] {
+    return [...(this.#rowTemplates.get(databaseId) ?? [])].sort(
+      (a, b) => collator.compare(a.title, b.title) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+    );
   }
 
   /** Pages visibles sous `parent` (null = racine), dans l'ordre. */

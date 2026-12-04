@@ -14,6 +14,7 @@ import type { PeopleHost } from "./people.ts";
 import { scanUnknown, type UnknownContent, watchUnknown } from "./preserve.ts";
 import type { BlockRegistry } from "./registry.ts";
 import { SlashCommand } from "./slash.tsx";
+import type { TemplateHost } from "./templates.ts";
 
 export interface PageEditorProps {
   /** Document Yjs de la page ; le contenu de l'éditeur vit dans son fragment `content`. */
@@ -33,6 +34,8 @@ export interface PageEditorProps {
   dates?: DateHost | null;
   /** Databases shown inside the page (#17). */
   databases?: DatabaseHost | null;
+  /** Templates inserted from the slash menu (#19). */
+  templates?: TemplateHost | null;
   /** Reçoit l'éditeur une fois créé (pour lui donner le focus, par exemple), puis null. */
   onEditor?: (editor: Editor | null) => void;
 }
@@ -77,6 +80,7 @@ export function PageEditor({
   people = null,
   dates = null,
   databases = null,
+  templates = null,
   onEditor,
 }: PageEditorProps) {
   const unknown = useUnknownContent(doc, registry);
@@ -94,9 +98,9 @@ export function PageEditor({
         people,
         dates,
         databases,
-        extra: [SlashCommand.configure({ items: registry.slashItems })],
+        extra: [SlashCommand.configure({ items: registry.slashItems, templates })],
       }),
-    [registry, doc, signature, placeholder, files, pages, people, dates, databases],
+    [registry, doc, signature, placeholder, files, pages, people, dates, databases, templates],
   );
   // Contenu que même le schéma complété ne sait pas afficher : on passe en lecture seule
   // plutôt que de risquer de l'écraser.

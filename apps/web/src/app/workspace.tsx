@@ -26,6 +26,7 @@ import type * as Y from "yjs";
 import { api } from "./api.ts";
 import { useUser } from "./session.tsx";
 import { setStampRoot, useConnectionStatus, useDocument } from "./sync.ts";
+import { setTemplateAuthor } from "./template-author.ts";
 
 export type WorkspaceInfo = Schemas["WorkspaceOut"];
 export type Role = WorkspaceInfo["role"];
@@ -203,6 +204,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setStampRoot(doc);
     return () => setStampRoot(null);
   }, [doc]);
+  // `{{author}}` in templates (#19).
+  useEffect(() => setTemplateAuthor(user.name || user.email), [user]);
   const tags = useTags(doc);
   const properties = useProperties(doc);
   const connection = useConnectionStatus();

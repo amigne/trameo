@@ -58,7 +58,8 @@ class Row:
 
 
 def database_rows(root: Doc[Any], database_id: UUID) -> list[PageNode]:
-    """Rows of a database in their order, trash excluded (same as the client)."""
+    """Rows of a database in their order, trash and row templates excluded (same as the
+    client)."""
     nodes = read_tree(root)
     parents = effective_parents(nodes)
     trashed = {n.id for n in nodes if n.trashed_at_ms is not None}
@@ -66,7 +67,10 @@ def database_rows(root: Doc[Any], database_id: UUID) -> list[PageNode]:
         (
             n
             for n in nodes
-            if parents.get(n.id) == database_id and n.kind == "page" and n.id not in trashed
+            if parents.get(n.id) == database_id
+            and n.kind == "page"
+            and not n.template
+            and n.id not in trashed
         ),
         key=lambda n: (n.order, str(n.id)),
     )

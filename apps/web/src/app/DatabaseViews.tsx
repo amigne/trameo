@@ -8,7 +8,6 @@ import type { FileHost } from "@trameo/editor";
 import { IconGlyph } from "@trameo/editor";
 import { cn } from "@trameo/ui";
 import {
-  createRow,
   type DateRange,
   ensureRow,
   type FileValue,
@@ -30,6 +29,7 @@ import { navigateToPage } from "./navigation.ts";
 import { useMembers } from "./people.ts";
 import { PersonChip, ValueDisplay } from "./properties.tsx";
 import { tagStyle } from "./tags.tsx";
+import { newRow } from "./templates.tsx";
 import { pageLabel } from "./workspace.tsx";
 
 export interface ViewProps {
@@ -62,7 +62,7 @@ function addAndOpen(
   databaseId: string,
   values: Readonly<Record<string, PropertyValue>> = {},
 ) {
-  const id = createRow(root, db, databaseId);
+  const id = newRow(root, db, databaseId);
   for (const [property, value] of Object.entries(values)) setValue(db, id, property, value);
   navigateToPage(id);
 }
