@@ -32,6 +32,8 @@ import {
 export const COLLECTIONS = "collections";
 export const TAGS_COLUMN = "tags";
 export const CREATED_COLUMN = "createdAt";
+/** Kind of an item (page, folder, database), a column of folder views (#4). */
+export const KIND_COLUMN = "kind";
 export const MAX_COLLECTIONS = 200;
 export const MAX_COLLECTION_NAME = 80;
 export const MAX_RULES = 20;
@@ -218,7 +220,7 @@ export function isActiveRule(
   return properties.get(rule.property) !== undefined;
 }
 
-function matches(
+export function matchesRule(
   rule: ViewFilter,
   page: PageRecord,
   properties: PropertySnapshot,
@@ -247,7 +249,31 @@ function sortValue(
 ): PropertyValue | undefined {
   if (property === TITLE_COLUMN) return page.title.trim() || undefined;
   if (property === CREATED_COLUMN) return page.createdAt;
+  if (property === KIND_COLUMN) return page.kind;
   return properties.values(page.props, page).get(property);
+}
+
+/** Pages sorted by `sort` (empty values last), tree order otherwise. */
+export function sortPages(
+  pages: readonly PageRecord[],
+  sort: ViewSort | null,
+  properties: PropertySnapshot,
+  personName: (id: string) => string = (id) => id,
+): PageRecord[] {
+  if (!sort) return [...pages];
+  const property =
+    sort.property === CREATED_COLUMN
+      ? ({ type: "number", options: [] } as unknown as PropertyRecord)
+      : properties.get(sort.property);
+  const indexed = pages.map((page, index) => ({ page, index }));
+  indexed.sort((x, y) => {
+    const a = sortValue(x.page, sort.property, properties);
+    const b = sortValue(y.page, sort.property, properties);
+    const c = compareValues(a, b, property, personName);
+    if (c !== 0) return a === undefined || b === undefined || sort.direction === "asc" ? c : -c;
+    return x.index - y.index;
+  });
+  return indexed.map((i) => i.page);
 }
 
 /**
@@ -275,22 +301,8 @@ export function collectionPages(
     if (page.kind !== "page" || page.isTemplate || tree.isInTrash(page.id)) return false;
     if (collection.pages.has(page.id)) return true;
     if (rules.length === 0) return false;
-    const test = (rule: ViewFilter) => matches(rule, page, properties, tags);
+    const test = (rule: ViewFilter) => matchesRule(rule, page, properties, tags);
     return collection.match === "any" ? rules.some(test) : rules.every(test);
   });
-  const sort = collection.sort;
-  if (!sort) return shown;
-  const property =
-    sort.property === CREATED_COLUMN
-      ? ({ type: "number", options: [] } as unknown as PropertyRecord)
-      : properties.get(sort.property);
-  const indexed = shown.map((page, index) => ({ page, index }));
-  indexed.sort((x, y) => {
-    const a = sortValue(x.page, sort.property, properties);
-    const b = sortValue(y.page, sort.property, properties);
-    const c = compareValues(a, b, property, personName);
-    if (c !== 0) return a === undefined || b === undefined || sort.direction === "asc" ? c : -c;
-    return x.index - y.index;
-  });
-  return indexed.map((i) => i.page);
+  return sortPages(shown, collection.sort, properties, personName);
 }

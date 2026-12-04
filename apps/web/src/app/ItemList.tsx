@@ -6,9 +6,21 @@
  */
 import { IconGlyph } from "@trameo/editor";
 import { cn } from "@trameo/ui";
-import type { PageRecord, TagSnapshot, TreeSnapshot } from "@trameo/workspace";
-import { FileText, Folder, FolderOpen, Puzzle, Table2 } from "lucide-react";
+import {
+  CREATED_COLUMN,
+  DEFAULT_LIST_COLUMNS,
+  KIND_COLUMN,
+  type PageRecord,
+  type PropertySnapshot,
+  TAGS_COLUMN,
+  type TagSnapshot,
+  TITLE_COLUMN,
+  type TreeSnapshot,
+  type ViewSort,
+} from "@trameo/workspace";
+import { ArrowDown, ArrowUp, FileText, Folder, FolderOpen, Puzzle, Table2 } from "lucide-react";
 import { navigateToPage } from "./navigation.ts";
+import { ValueDisplay } from "./properties.tsx";
 import { TagChip } from "./tags.tsx";
 import { itemKindLabel, pageLabel } from "./workspace.tsx";
 
@@ -49,12 +61,79 @@ export function ItemIcon({
   return <Icon aria-hidden className={cn("size-4 shrink-0", className)} />;
 }
 
+/** Header of a column, which sorts the list when it can (asc, desc, tree order). */
+function ColumnHeader({
+  id,
+  name,
+  sort,
+  onSort,
+  className,
+}: {
+  id: string;
+  name: string;
+  sort: ViewSort | null;
+  onSort: ((sort: ViewSort | null) => void) | undefined;
+  className?: string | undefined;
+}) {
+  const direction = sort?.property === id ? sort.direction : null;
+  return (
+    <th
+      scope="col"
+      aria-sort={
+        direction === "asc" ? "ascending" : direction === "desc" ? "descending" : undefined
+      }
+      className={cn("py-1.5 pr-3 font-medium", className)}
+    >
+      {onSort ? (
+        <button
+          type="button"
+          className="inline-flex items-center gap-1 rounded hover:text-fg"
+          title="Trier"
+          onClick={() =>
+            onSort(
+              direction === null
+                ? { property: id, direction: "asc" }
+                : direction === "asc"
+                  ? { property: id, direction: "desc" }
+                  : null,
+            )
+          }
+        >
+          {name}
+          {direction === "asc" ? (
+            <ArrowUp className="size-3" aria-hidden />
+          ) : direction === "desc" ? (
+            <ArrowDown className="size-3" aria-hidden />
+          ) : null}
+        </button>
+      ) : (
+        name
+      )}
+    </th>
+  );
+}
+
+const BUILT_IN_NAMES: Record<string, string> = {
+  [KIND_COLUMN]: "Type",
+  [TAGS_COLUMN]: "Tags",
+  [CREATED_COLUMN]: "Créé le",
+};
+
+/** Name of a column of a list view: a built-in one or a workspace property. */
+export function listColumnName(id: string, properties: PropertySnapshot | null): string {
+  return BUILT_IN_NAMES[id] ?? properties?.get(id)?.name ?? id;
+}
+
 export function ItemList({
   items,
   tree,
   tags,
   showLocation = false,
   label,
+  columns = DEFAULT_LIST_COLUMNS,
+  properties = null,
+  sort = null,
+  onSort,
 }: {
   items: readonly PageRecord[];
   tree: TreeSnapshot;
@@ -62,24 +141,29 @@ export function ItemList({
   /** Affiche le chemin de chaque élément (pages d'un tag, venues de partout). */
   showLocation?: boolean;
   label: string;
+  /** Columns after the title: built-in ones or workspace properties (#4). */
+  columns?: readonly string[];
+  properties?: PropertySnapshot | null;
+  sort?: ViewSort | null;
+  /** Given: the headers sort the list. */
+  onSort?: ((sort: ViewSort | null) => void) | undefined;
 }) {
   return (
     <div className="overflow-x-auto">
       <table aria-label={label} className="w-full min-w-[520px] border-collapse text-[13px]">
         <thead>
           <tr className="border-b border-border text-left text-[12px] text-fg-faint">
-            <th scope="col" className="py-1.5 pr-3 font-medium">
-              Titre
-            </th>
-            <th scope="col" className="w-24 py-1.5 pr-3 font-medium">
-              Type
-            </th>
-            <th scope="col" className="py-1.5 pr-3 font-medium">
-              Tags
-            </th>
-            <th scope="col" className="w-28 py-1.5 font-medium">
-              Créé le
-            </th>
+            <ColumnHeader id={TITLE_COLUMN} name="Titre" sort={sort} onSort={onSort} />
+            {columns.map((id) => (
+              <ColumnHeader
+                key={id}
+                id={id}
+                name={listColumnName(id, properties)}
+                sort={sort}
+                onSort={onSort}
+                className={id === KIND_COLUMN ? "w-24" : id === CREATED_COLUMN ? "w-28" : undefined}
+              />
+            ))}
           </tr>
         </thead>
         <tbody>
@@ -90,7 +174,7 @@ export function ItemList({
                   .map((p) => pageLabel(p.title))
                   .join(" › ")
               : "";
-            const itemTags = tags.resolve(item.tags);
+            const values = properties ? properties.values(item.props, item) : null;
             return (
               <tr
                 key={item.id}
@@ -117,17 +201,41 @@ export function ItemList({
                     </span>
                   </button>
                 </td>
-                <td className="py-1.5 pr-3 text-fg-muted">{itemKindLabel(item.kind)}</td>
-                <td className="py-1.5 pr-3">
-                  <span className="flex flex-wrap gap-1">
-                    {itemTags.map((tag) => (
-                      <TagChip key={tag.id} tag={tag} />
-                    ))}
-                  </span>
-                </td>
-                <td className="py-1.5 text-fg-muted tabular-nums">
-                  {item.createdAt ? dateFormat.format(new Date(item.createdAt)) : "—"}
-                </td>
+                {columns.map((id) => {
+                  if (id === KIND_COLUMN) {
+                    return (
+                      <td key={id} className="py-1.5 pr-3 text-fg-muted">
+                        {itemKindLabel(item.kind)}
+                      </td>
+                    );
+                  }
+                  if (id === TAGS_COLUMN) {
+                    return (
+                      <td key={id} className="py-1.5 pr-3">
+                        <span className="flex flex-wrap gap-1">
+                          {tags.resolve(item.tags).map((tag) => (
+                            <TagChip key={tag.id} tag={tag} />
+                          ))}
+                        </span>
+                      </td>
+                    );
+                  }
+                  if (id === CREATED_COLUMN) {
+                    return (
+                      <td key={id} className="py-1.5 pr-3 text-fg-muted tabular-nums">
+                        {item.createdAt ? dateFormat.format(new Date(item.createdAt)) : "—"}
+                      </td>
+                    );
+                  }
+                  const property = properties?.get(id);
+                  return (
+                    <td key={id} className="py-1.5 pr-3 text-fg-muted">
+                      {property && values ? (
+                        <ValueDisplay property={property} value={values.get(id)} />
+                      ) : null}
+                    </td>
+                  );
+                })}
               </tr>
             );
           })}

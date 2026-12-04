@@ -14,6 +14,9 @@ lire l'arbre (projection) et créer l'état initial d'un espace.
       description str          short text under the title (databases, #17)
       locked     True          read-only until unlocked (#4); absent = unlocked
       aliases    list[str]     other names of the page (#4): search and `[[` links
+      listView   dict          a folder's columns, sort and filters (#4, `listview.ts`)
+      journal    str           `YYYY-MM-DD`: the page is that day's journal (#4)
+      journalHome True         the folder where new journal pages go
       width      str           largeur d'affichage : `wide` ou `full` ; absente = `narrow`
       trashedAt  float | None  date de mise à la corbeille, en ms depuis l'époque Unix
       createdAt  float         date de création, en ms
@@ -42,7 +45,7 @@ from uuid import UUID
 from pycrdt import Doc, Map, Text, XmlFragment
 
 from trameo.blocks import write_fragment
-from trameo.core.aliases import clean_aliases
+from trameo.core.attributes import clean_aliases, is_day
 from trameo.core.planned import Cover, PlannedCollection, PlannedValue
 from trameo.documents.covers import COVER
 from trameo.documents.properties import PropertyWriter
@@ -375,6 +378,8 @@ class NewItem:
     template: bool = False
     # Other names of the page (#4).
     aliases: tuple[str, ...] = ()
+    # The day this page is the journal of (#4), `YYYY-MM-DD`.
+    journal: str | None = None
 
 
 def add_items(
@@ -453,6 +458,8 @@ def add_items(
             aliases = clean_aliases(list(item.aliases))
             if aliases:
                 entry["aliases"] = aliases
+            if item.journal is not None and is_day(item.journal):
+                entry["journal"] = item.journal
             if item.width in ("wide", "full"):
                 entry["width"] = item.width
             if item.template:

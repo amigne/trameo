@@ -23,6 +23,9 @@
  *     editedBy   string          account of that change
  *     locked     true            read-only for everyone until unlocked (#4; absent: unlocked)
  *     aliases    JSON            other titles (#4): `[string]`, used by search and `[[`
+ *     listView   JSON            a folder's columns, sort and filters (#4, `listview.ts`)
+ *     journal    string          `YYYY-MM-DD`: the page is that day's journal (#4, `journal.ts`)
+ *     journalHome true           the folder where new journal pages go
  *     tag:<id>   true            la page porte ce tag (une clé par tag)
  *     prop:<id>  any             property value (ADR 0014, `properties.ts`)
  *   tags: Y.Map<tagId, Y.Map>       tags de l'espace
@@ -45,8 +48,10 @@
  * Un `kind` inconnu (écrit par une version plus récente) est conservé tel quel : l'élément
  * s'affiche comme non pris en charge, et seuls ses champs communs sont modifiés.
  */
+
 import type * as Y from "yjs";
 import type { PageCover } from "./covers.ts";
+import type { ListView } from "./listview.ts";
 
 export const SCHEMA_VERSION = 2;
 export const PAGES = "pages";
@@ -138,6 +143,12 @@ export interface PageRecord {
   readonly props: Readonly<Record<string, unknown>>;
   /** A template (ADR 0017, #19): a page kept out of the tree, copied into new pages. */
   readonly isTemplate: boolean;
+  /** How a folder lists its items (#4). */
+  readonly listView: ListView;
+  /** The day this page is the journal of (#4), `YYYY-MM-DD`. */
+  readonly journal: string | null;
+  /** The folder where new journal pages go. */
+  readonly journalHome: boolean;
   /** Folder: template of the pages created in it, or null. */
   readonly defaultTemplate: string | null;
 }

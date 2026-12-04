@@ -283,7 +283,7 @@ export function FilterRow({
   );
 }
 
-function SettingButton({
+export function SettingButton({
   icon: Icon,
   label,
   count,

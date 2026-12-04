@@ -28,7 +28,7 @@ from trameo.api.bootstrap import Services, can_read_file
 from trameo.api.security import CurrentUser, ServicesDep
 from trameo.api.v1.workspaces import require
 from trameo.blocks import Node, escape_markdown, export_path, file_names, fragment_to_json
-from trameo.core.aliases import clean_aliases
+from trameo.core.attributes import clean_aliases, is_day
 from trameo.core.planned import DEFAULT_COVER_POSITION
 from trameo.documents import CONTENT, read_tags, read_tree
 from trameo.documents.covers import page_cover
@@ -125,6 +125,9 @@ def front_matter(doc: Doc[Any], page_id: UUID, people: dict[str, str] | None = N
         description = entry.get("description")
         if isinstance(description, str) and description.strip():
             data["description"] = description
+        journal = entry.get("journal")
+        if is_day(journal):
+            data["journal"] = journal
     cover = page_cover(doc, page_id)
     if cover is not None:
         # The file path of the archive, or the external address.

@@ -3,6 +3,8 @@
  */
 import * as Y from "yjs";
 import { COVER, type PageCover, readCover } from "./covers.ts";
+import { isDay } from "./day.ts";
+import { LIST_VIEW, type ListView, readListView } from "./listview.ts";
 import { rawValues } from "./properties.ts";
 import {
   DEFAULT_TEMPLATE,
@@ -38,6 +40,9 @@ interface RawPage {
   locked: boolean;
   aliases: string[];
   isTemplate: boolean;
+  listView: ListView;
+  journal: string | null;
+  journalHome: boolean;
   defaultTemplate: string | null;
 }
 
@@ -109,6 +114,9 @@ function readRaw(doc: Y.Doc): RawPage[] {
       locked: entry.get("locked") === true,
       aliases: readAliases(entry.get("aliases")),
       isTemplate: entry.get(TEMPLATE) === true,
+      listView: readListView(entry.get(LIST_VIEW)),
+      journal: isDay(entry.get("journal")) ? (entry.get("journal") as string) : null,
+      journalHome: entry.get("journalHome") === true,
       defaultTemplate:
         typeof entry.get(DEFAULT_TEMPLATE) === "string" &&
         PAGE_ID_PATTERN.test(entry.get(DEFAULT_TEMPLATE) as string)

@@ -54,9 +54,18 @@ def test_aliases_and_description_in_front_matter() -> None:
     page = uuid4()
     add_items(
         doc,
-        [NewItem(page, "page", "P", description="Résumé", aliases=("Autre", " autre ", "Alt"))],
+        [
+            NewItem(
+                page,
+                "page",
+                "P",
+                description="Résumé",
+                aliases=("Autre", " autre ", "Alt"),
+                journal="2026-12-04",
+            )
+        ],
         None,
     )
     assert front_matter(doc, page) == (
-        "---\naliases:\n- Autre\n- Alt\ndescription: Résumé\n---\n\n"
+        "---\naliases:\n- Autre\n- Alt\ndescription: Résumé\njournal: '2026-12-04'\n---\n\n"
     )

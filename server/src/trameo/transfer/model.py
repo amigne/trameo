@@ -45,6 +45,8 @@ class PlannedItem:
     tags: list[str] = field(default_factory=list)
     # Other names of the page (#4), from `aliases` in the front matter.
     aliases: list[str] = field(default_factory=list)
+    # The day this page is the journal of (#4), from `journal` in the front matter.
+    journal: str | None = None
     # Page properties (ADR 0014), matched by name and type against the workspace.
     properties: list[PlannedValue] = field(default_factory=list)
     # Contenu au format JSON ProseMirror (pages seulement).

@@ -28,7 +28,7 @@ from uuid import UUID
 
 import yaml
 
-from trameo.core.aliases import clean_aliases
+from trameo.core.attributes import clean_aliases, is_day
 from trameo.core.planned import (
     DEFAULT_COVER_POSITION,
     Cover,
@@ -67,6 +67,7 @@ FRONT_USED = {
     "aliases",
     "alias",
     "description",
+    "journal",
     "created",
     "date",
     "created_at",
@@ -372,6 +373,11 @@ class _FileTree:
             description = front.get("description")
             if isinstance(description, str) and description.strip():
                 note.item.description = description.strip()
+            # YAML reads an unquoted day as a date.
+            journal = front.get("journal")
+            journal = journal.isoformat() if isinstance(journal, date) else journal
+            if is_day(journal):
+                note.item.journal = journal
             for key in ("created", "date", "created_at", "creation date"):
                 created = _timestamp(front.get(key))
                 if created is not None:

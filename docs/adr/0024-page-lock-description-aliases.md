@@ -37,5 +37,5 @@ Aliases are cleaned the same way on both sides (`cleanAliases` / `clean_aliases`
 ## Consequences
 
 - No migration: absent keys mean unlocked, no description, no alias.
-- `clean_aliases` lives in `trameo.core.aliases`, shared by the documents and the imports without breaking module independence.
+- `clean_aliases` lives in `trameo.core.attributes`, shared by the documents and the imports without breaking module independence.
 - Locking databases and folders is left for later; their views have their own headers.

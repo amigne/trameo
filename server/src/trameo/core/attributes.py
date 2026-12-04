@@ -1,6 +1,9 @@
-"""Other names of a page (#4), shared by the documents and the imports."""
+"""Built-in page attributes (#4) shared by the documents and the imports: other names
+of a page, and days of journal pages."""
 
+import re
 import unicodedata
+from datetime import date
 
 MAX_ALIASES = 20
 MAX_ALIAS = 200
@@ -27,3 +30,17 @@ def clean_aliases(values: object) -> list[str]:
         if len(out) >= MAX_ALIASES:
             break
     return out
+
+
+_DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def is_day(value: object) -> bool:
+    """A calendar day `YYYY-MM-DD` that exists, like `isDay` (`packages/workspace`)."""
+    if not isinstance(value, str) or not _DAY.match(value):
+        return False
+    try:
+        date.fromisoformat(value)
+    except ValueError:
+        return False
+    return True

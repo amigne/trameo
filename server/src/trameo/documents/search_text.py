@@ -16,7 +16,7 @@ from uuid import UUID
 from pycrdt import Doc, Map, XmlFragment
 
 from trameo.blocks import BlockRegistry, fragment_to_json
-from trameo.core.aliases import clean_aliases
+from trameo.core.attributes import clean_aliases
 from trameo.documents.properties import COMPUTED_TYPES, page_values, readable_value
 from trameo.documents.tree import CONTENT, PAGES, read_tags, read_tree
 

@@ -195,7 +195,7 @@ def test_plan_obsidian(tmp_path: Path) -> None:
         {
             "Coffre/.obsidian/app.json": "{}",
             "Coffre/Accueil.md": "---\ntags: [projet]\naliases: [Home, ' home ', Maison]\n"
-            "description: Page d'entrée\ncreated: 2025-02-03\n"
+            "description: Page d'entrée\njournal: 2025-02-03\ncreated: 2025-02-03\n"
             "note: 4.5\nlu: true\nsource: https://exemple.org\necheance: 2026-09-03\n"
             "auteur: Ada\nmeta: {a: 1}\n---\n"
             "Voir [[Idées]] et ![[photo.png]] #urgent",
@@ -215,6 +215,7 @@ def test_plan_obsidian(tmp_path: Path) -> None:
         # Other names and description of the page (#4), not properties.
         assert accueil.aliases == ["Home", "Maison"]
         assert accueil.description == "Page d'entrée"
+        assert accueil.journal == "2025-02-03"
         assert by_title["Idées"].parent_id == by_title["Notes"].id
         assert accueil.content is not None
         # Front matter → page properties (ADR 0014); nested values stay as YAML.

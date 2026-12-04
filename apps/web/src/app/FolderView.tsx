@@ -13,11 +13,14 @@ import {
   MenuTrigger,
 } from "@trameo/ui";
 import {
+  listColumns,
+  listItems,
   type PageRecord,
   purgePage,
   restorePage,
   setDefaultTemplate,
   setIcon,
+  setListView,
   titleText,
   trashPage,
 } from "@trameo/workspace";
@@ -31,11 +34,13 @@ import {
   Trash2,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { FolderListBar } from "./FolderListBar.tsx";
 import { Header } from "./Header.tsx";
 import { ItemList } from "./ItemList.tsx";
 import { navigate } from "./navigation.ts";
 import { IconHeader } from "./PageIcon.tsx";
 import { createAndOpen, createFolderAndOpen } from "./PageTree.tsx";
+import { useMembers } from "./people.ts";
 import { TitleInput } from "./TitleInput.tsx";
 import { TrashBanner } from "./TrashBanner.tsx";
 import { consumeTitleFocus } from "./ui-state.ts";
@@ -67,7 +72,8 @@ export function FolderView({
   folderId: string;
   onExpand?: (() => void) | undefined;
 }) {
-  const { doc: root, tree, tags, canWrite, synced } = useWorkspace();
+  const { doc: root, tree, tags, properties, canWrite, synced } = useWorkspace();
+  const members = useMembers();
   const record = tree.get(folderId);
   const crumbs = useCrumbs(folderId);
   const [focusTitle] = useState(() => consumeTitleFocus(folderId));
@@ -81,7 +87,10 @@ export function FolderView({
   const inTrash = tree.isInTrash(folderId);
   const editable = canWrite && !inTrash;
   const text = titleText(root, folderId);
-  const items = tree.children(folderId);
+  const children = tree.children(folderId);
+  const view = record.listView;
+  const items = listItems(children, view, properties, tags, members.name);
+  const columns = listColumns(view, properties);
 
   return (
     <>
@@ -170,10 +179,21 @@ export function FolderView({
           <div className="mb-4 flex flex-wrap items-center gap-2">
             <p className="text-[13px] text-fg-muted">
               Dossier ·{" "}
-              {items.length === 0
+              {children.length === 0
                 ? "vide"
-                : `${items.length} élément${items.length > 1 ? "s" : ""}`}
+                : `${children.length} élément${children.length > 1 ? "s" : ""}`}
+              {items.length !== children.length &&
+                ` · ${items.length} affiché${items.length > 1 ? "s" : ""}`}
             </p>
+            {editable && children.length > 0 && (
+              <FolderListBar
+                doc={root}
+                folderId={folderId}
+                view={view}
+                properties={properties}
+                tags={tags}
+              />
+            )}
             {editable && (
               <div className="ml-auto flex gap-2">
                 <Button size="sm" onClick={() => createAndOpen(root, folderId)}>
@@ -187,10 +207,25 @@ export function FolderView({
               </div>
             )}
           </div>
-          {items.length === 0 ? (
+          {children.length === 0 ? (
             <p className="border-t border-border pt-4 text-fg-faint">Ce dossier est vide.</p>
+          ) : items.length === 0 ? (
+            <p className="border-t border-border pt-4 text-fg-faint">
+              Aucun élément ne remplit les filtres.
+            </p>
           ) : (
-            <ItemList items={items} tree={tree} tags={tags} label={`Contenu du dossier ${label}`} />
+            <ItemList
+              items={items}
+              tree={tree}
+              tags={tags}
+              label={`Contenu du dossier ${label}`}
+              columns={columns}
+              properties={properties}
+              sort={view.sort}
+              onSort={
+                editable ? (sort) => setListView(root, folderId, { ...view, sort }) : undefined
+              }
+            />
           )}
         </div>
       </main>

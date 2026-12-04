@@ -54,6 +54,7 @@ import { useDateHost } from "./dates.ts";
 import { FolderView, UnsupportedView } from "./FolderView.tsx";
 import { useFileHost } from "./files.ts";
 import { CenteredMessage, Header } from "./Header.tsx";
+import { JournalBar } from "./journal.tsx";
 import { MoveToDialog } from "./moves.tsx";
 import { navigate } from "./navigation.ts";
 import { AddCoverButton, CoverBanner } from "./PageCover.tsx";
@@ -428,6 +429,15 @@ function PageContent({
             label="Description de la page"
             onChange={(description) => setDescription(root, pageId, description)}
           />
+          {record.journal && (
+            <JournalBar
+              doc={root}
+              tree={tree}
+              pageId={pageId}
+              day={record.journal}
+              editable={editable}
+            />
+          )}
           <AliasesBar
             aliases={record.aliases}
             editable={editable}

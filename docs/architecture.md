@@ -90,6 +90,9 @@ pages: Y.Map<itemId, Y.Map>
   description string         texte court sous le titre (ADR 0024)
   locked     true            lecture seule jusqu'au déverrouillage (absent = déverrouillée, ADR 0024)
   aliases    [string]        autres noms de la page : recherche et liens `[[` (ADR 0024)
+  listView   object          colonnes, tri et filtres d'un dossier (ADR 0025)
+  journal    string          AAAA-MM-JJ : la page est le journal de ce jour (ADR 0025)
+  journalHome true           le dossier qui reçoit les nouvelles pages du journal
   trashedAt  number | null   date de mise à la corbeille (ms)
   createdAt  number          date de création (ms)
   createdBy  string          compte qui l'a créé (ADR 0022)

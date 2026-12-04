@@ -10,6 +10,7 @@ import {
 } from "@trameo/ui";
 import type { TagSnapshot, TreeSnapshot } from "@trameo/workspace";
 import {
+  CalendarDays,
   Check,
   ChevronsUpDown,
   FolderPlus,
@@ -38,6 +39,7 @@ import { AccountDialog, AdminDialog } from "./AccountDialogs.tsx";
 import { BackupWarning } from "./Backups.tsx";
 import { collectionPath, createCollectionAndOpen, useCollections } from "./collections.tsx";
 import { ImportDialog } from "./ImportDialog.tsx";
+import { openJournalDay } from "./journal.tsx";
 import { navigate, tagPath } from "./navigation.ts";
 import {
   createAndOpen,
@@ -117,6 +119,11 @@ export function Sidebar({
         <NavItem icon={House} onClick={() => navigate("/")}>
           Accueil
         </NavItem>
+        {doc && canWrite && (
+          <NavItem icon={CalendarDays} onClick={() => openJournalDay(doc)}>
+            Journal du jour
+          </NavItem>
+        )}
       </div>
 
       <section className="flex min-h-0 flex-1 flex-col px-2 pt-5">

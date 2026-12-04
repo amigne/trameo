@@ -9,13 +9,16 @@ export {
   createCollection,
   deleteCollection,
   isActiveRule,
+  KIND_COLUMN,
   MAX_COLLECTION_NAME,
+  matchesRule,
   readCollections,
   removeFromCollection,
   renameCollection,
   setCollectionMatch,
   setCollectionRules,
   setCollectionSort,
+  sortPages,
   TAGS_COLUMN,
 } from "./collections.ts";
 export {
@@ -37,6 +40,28 @@ export {
   ensureRow,
   readColumns,
 } from "./database.ts";
+export {
+  adjacentJournalDay,
+  isDay,
+  JOURNAL,
+  JOURNAL_HOME,
+  journalDays,
+  journalPage,
+  localDay,
+  openJournal,
+  setJournal,
+} from "./journal.ts";
+export {
+  DEFAULT_LIST_COLUMNS,
+  DEFAULT_LIST_VIEW,
+  LIST_VIEW,
+  type ListView,
+  listColumns,
+  listItems,
+  MAX_LIST_COLUMNS,
+  readListView,
+  setListView,
+} from "./listview.ts";
 export {
   type CreatePageOptions,
   createFolder,
