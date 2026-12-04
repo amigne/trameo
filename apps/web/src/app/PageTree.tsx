@@ -17,6 +17,7 @@ import {
   type PageRecord,
   readTree,
   replaceText,
+  selectionRoots,
   setIcon,
   type TagSnapshot,
   type TreeSnapshot,
@@ -34,10 +35,12 @@ import {
   Table2,
   Tag,
   Trash2,
+  X,
 } from "lucide-react";
 import {
   type DragEvent,
   type KeyboardEvent,
+  type MouseEvent,
   type ReactNode,
   useCallback,
   useEffect,
@@ -48,7 +51,7 @@ import {
 import type * as Y from "yjs";
 import { IconPicker } from "./IconPicker.tsx";
 import { ItemIcon } from "./ItemList.tsx";
-import { movePageWithValues } from "./moves.tsx";
+import { MoveToDialog, movePagesWithValues } from "./moves.tsx";
 import { navigateToPage } from "./navigation.ts";
 import { TagPicker } from "./tags.tsx";
 import { createFromTemplateAndOpen } from "./templates.tsx";
@@ -130,9 +133,18 @@ export function PageTree({
   const expanded = useExpanded();
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
-  const [dragId, setDragId] = useState<string | null>(null);
+  // Pages being dragged: the selection when the dragged row is in it, else that row.
+  const [dragIds, setDragIds] = useState<readonly string[] | null>(null);
   const [drop, setDrop] = useState<DropTarget | null>(null);
   const treeRef = useRef<HTMLDivElement>(null);
+  // Several items selected with Ctrl/⌘ or Shift (#17): moved or trashed together.
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const anchor = useRef<string | null>(null);
+  const [movingSelection, setMovingSelection] = useState(false);
+  const selected = useMemo(
+    () => new Set([...picked].filter((id) => tree.get(id) && !tree.isInTrash(id))),
+    [picked, tree],
+  );
 
   // La page ouverte est toujours visible : on déplie ses parentes.
   useEffect(() => {
@@ -150,8 +162,46 @@ export function PageTree({
     treeRef.current?.querySelector<HTMLElement>(`[data-page-id="${id}"]`)?.focus();
   }, []);
 
+  const clearSelection = () => {
+    setPicked(new Set());
+    anchor.current = null;
+  };
+
+  /** A click on a row: Ctrl/⌘ adds or removes it, Shift selects a range, else it opens. */
+  const onRowClick = (page: PageRecord, event: MouseEvent) => {
+    if (!readOnly && (event.metaKey || event.ctrlKey)) {
+      const next = new Set(selected);
+      // The open page joins the selection when it starts.
+      if (next.size === 0 && currentPageId && currentPageId !== page.id) next.add(currentPageId);
+      if (next.has(page.id)) next.delete(page.id);
+      else next.add(page.id);
+      setPicked(next);
+      anchor.current = page.id;
+      return;
+    }
+    if (!readOnly && event.shiftKey) {
+      const from = anchor.current ?? currentPageId ?? page.id;
+      const a = rows.findIndex((r) => r.page.id === from);
+      const b = rows.findIndex((r) => r.page.id === page.id);
+      if (a >= 0 && b >= 0) {
+        const [lo, hi] = a < b ? [a, b] : [b, a];
+        setPicked(new Set(rows.slice(lo, hi + 1).map((r) => r.page.id)));
+        window.getSelection()?.removeAllRanges();
+        return;
+      }
+    }
+    clearSelection();
+    anchor.current = page.id;
+    navigateToPage(page.id);
+  };
+
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (renamingId) return;
+    if (event.key === "Escape" && selected.size > 0) {
+      clearSelection();
+      event.preventDefault();
+      return;
+    }
     const id = (event.target as HTMLElement).closest<HTMLElement>("[data-page-id]")?.dataset.pageId;
     const index = rows.findIndex((r) => r.page.id === id);
     const row = rows[index];
@@ -193,7 +243,8 @@ export function PageTree({
 
   // --- Glisser-déposer ------------------------------------------------------
 
-  const canDropOn = (target: string) => dragId !== null && !tree.isWithin(target, dragId);
+  const canDropOn = (target: string) =>
+    dragIds !== null && !dragIds.some((id) => tree.isWithin(target, id));
 
   const onDragOver = (event: DragEvent, page: PageRecord) => {
     if (!event.dataTransfer.types.includes(DRAG_TYPE) || !canDropOn(page.id)) return;
@@ -206,24 +257,29 @@ export function PageTree({
   };
 
   const applyDrop = (target: DropTarget) => {
-    if (!dragId) return;
-    // Values move with the page when it enters or leaves a database (#4).
-    const move = (to: MoveTarget) => movePageWithValues(doc, dragId, to);
+    if (!dragIds) return;
+    const moving = new Set(dragIds);
+    const others = (parent: string | null) =>
+      tree.children(parent).filter((p) => !moving.has(p.id));
+    // Values move with the pages when they enter or leave a database (#4).
+    const move = (to: MoveTarget) =>
+      movePagesWithValues(doc, dragIds, to).then((n) => {
+        if (n > 0 && dragIds.length > 1) clearSelection();
+        return n > 0;
+      });
     if (target.id === null) {
-      const roots = tree.children(null).filter((p) => p.id !== dragId);
-      void move({ parent: null, index: roots.length });
+      void move({ parent: null, index: others(null).length });
       return;
     }
     const page = tree.get(target.id);
-    if (!page) return;
+    if (!page || moving.has(page.id)) return;
     if (target.position === "inside") {
-      const children = tree.children(page.id).filter((p) => p.id !== dragId);
-      void move({ parent: page.id, index: children.length }).then((moved) => {
+      void move({ parent: page.id, index: others(page.id).length }).then((moved) => {
         if (moved && page.kind !== "database") setExpanded(page.id, true);
       });
       return;
     }
-    const siblings = tree.children(page.parent).filter((p) => p.id !== dragId);
+    const siblings = others(page.parent);
     const at = siblings.findIndex((p) => p.id === page.id);
     void move({
       parent: page.parent,
@@ -232,7 +288,7 @@ export function PageTree({
   };
 
   const endDrag = () => {
-    setDragId(null);
+    setDragIds(null);
     setDrop(null);
   };
 
@@ -247,7 +303,7 @@ export function PageTree({
           role="treeitem"
           aria-level={depth + 1}
           aria-expanded={children.length > 0 ? open : undefined}
-          aria-selected={page.id === currentPageId}
+          aria-selected={selected.size > 1 ? selected.has(page.id) : page.id === currentPageId}
           aria-label={pageLabel(page.title)}
           data-page-id={page.id}
           tabIndex={page.id === tabStop ? 0 : -1}
@@ -263,11 +319,12 @@ export function PageTree({
             open={open}
             active={page.id === currentPageId}
             renaming={renamingId === page.id}
-            dragging={dragId === page.id}
+            dragging={dragIds?.includes(page.id) ?? false}
+            selected={selected.has(page.id)}
             drop={drop?.id === page.id ? drop.position : null}
             readOnly={readOnly}
             onToggle={() => setExpanded(page.id, !open)}
-            onOpen={() => navigateToPage(page.id)}
+            onClick={(event) => onRowClick(page, event)}
             onAddChild={() => createAndOpen(doc, page.id)}
             onAddFolder={() => createFolderAndOpen(doc, page.id)}
             onAddDatabase={() => createDatabaseAndOpen(doc, page.id)}
@@ -286,10 +343,18 @@ export function PageTree({
             }}
             onTrash={() => trashPage(doc, page.id)}
             onDragStart={(event) => {
-              event.dataTransfer.setData(DRAG_TYPE, page.id);
-              event.dataTransfer.setData("text/plain", pageLabel(page.title));
+              const ids =
+                selected.has(page.id) && selected.size > 1
+                  ? selectionRoots(tree, selected)
+                  : [page.id];
+              if (!selected.has(page.id)) clearSelection();
+              event.dataTransfer.setData(DRAG_TYPE, ids.join(","));
+              event.dataTransfer.setData(
+                "text/plain",
+                ids.length > 1 ? `${ids.length} éléments` : pageLabel(page.title),
+              );
               event.dataTransfer.effectAllowed = "move";
-              setDragId(page.id);
+              setDragIds(ids);
             }}
             onDragOver={(event) => onDragOver(event, page)}
             onDrop={(event) => {
@@ -309,11 +374,54 @@ export function PageTree({
       );
     });
 
+  const selection = selectionRoots(tree, selected);
   return (
     <>
+      {selected.size > 1 && !readOnly && (
+        <div
+          role="toolbar"
+          aria-label="Sélection"
+          className="mb-1 flex items-center gap-1 rounded-md bg-accent-subtle px-2 py-1 text-[12px] text-fg"
+        >
+          <span className="mr-auto">{selected.size} sélectionnés</span>
+          <button
+            type="button"
+            className="rounded px-1.5 py-0.5 hover:bg-bg-hover"
+            onClick={() => setMovingSelection(true)}
+          >
+            Déplacer…
+          </button>
+          <button
+            type="button"
+            className="rounded px-1.5 py-0.5 text-danger hover:bg-bg-hover"
+            onClick={() => {
+              for (const id of selection) trashPage(doc, id);
+              clearSelection();
+            }}
+          >
+            Corbeille
+          </button>
+          <button
+            type="button"
+            aria-label="Annuler la sélection"
+            className="grid size-5 place-items-center rounded hover:bg-bg-hover"
+            onClick={clearSelection}
+          >
+            <X className="size-3.5" />
+          </button>
+        </div>
+      )}
+      <MoveToDialog
+        root={doc}
+        pageIds={selection}
+        open={movingSelection}
+        onOpenChange={setMovingSelection}
+        onMoved={(n) => n > 0 && clearSelection()}
+      />
       <div
         ref={treeRef}
         role="tree"
+        aria-multiselectable={!readOnly || undefined}
         aria-label="Pages"
         className="flex flex-col gap-px"
         onKeyDown={onKeyDown}
@@ -323,7 +431,7 @@ export function PageTree({
       {/* Zone de dépôt sous l'arbre : ramène une page à la racine, en dernier. */}
       <div
         aria-hidden
-        className={cn("h-4 rounded-md", drop?.id === null && dragId && "border-t-2 border-accent")}
+        className={cn("h-4 rounded-md", drop?.id === null && dragIds && "border-t-2 border-accent")}
         onDragOver={(event) => {
           if (!event.dataTransfer.types.includes(DRAG_TYPE)) return;
           event.preventDefault();
@@ -347,10 +455,11 @@ function TreeRow({
   active,
   renaming,
   dragging,
+  selected,
   drop,
   readOnly,
   onToggle,
-  onOpen,
+  onClick,
   onAddChild,
   onAddFolder,
   onAddDatabase,
@@ -371,10 +480,12 @@ function TreeRow({
   active: boolean;
   renaming: boolean;
   dragging: boolean;
+  /** Part of a selection of several items. */
+  selected: boolean;
   drop: DropPosition | null;
   readOnly: boolean;
   onToggle: () => void;
-  onOpen: () => void;
+  onClick: (event: MouseEvent) => void;
   onAddChild: () => void;
   onAddFolder: () => void;
   onAddDatabase: () => void;
@@ -408,14 +519,16 @@ function TreeRow({
           onDragOver={onDragOver}
           onDrop={onDrop}
           onDragEnd={onDragEnd}
-          onClick={renaming ? undefined : onOpen}
+          onClick={renaming ? undefined : onClick}
           onDoubleClick={renaming || readOnly ? undefined : onRename}
           style={{ paddingLeft: 4 + depth * INDENT }}
           className={cn(
             "group relative flex h-7 cursor-pointer items-center gap-1 rounded-md pr-1 text-[13px] transition-colors duration-150",
-            active
-              ? "bg-bg-active font-medium text-fg"
-              : "text-fg-muted hover:bg-bg-hover hover:text-fg",
+            selected
+              ? "bg-accent-subtle text-fg"
+              : active
+                ? "bg-bg-active font-medium text-fg"
+                : "text-fg-muted hover:bg-bg-hover hover:text-fg",
             dragging && "opacity-40",
             drop === "inside" && "bg-accent-subtle ring-1 ring-accent",
           )}

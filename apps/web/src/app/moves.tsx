@@ -2,25 +2,31 @@
  * Moves that change where a page's custom values live (#4, #17 slice 6): into a database,
  * out of one, or from one database to another. The values follow by property id; a match by
  * name, a value that would be lost or a required column with no value is asked in a window
- * before the page moves.
+ * before the page moves. Several pages move together with one question (#17).
  */
 import { Button, Dialog } from "@trameo/ui";
 import {
+  type BatchPlan,
   clearSource,
   DATABASE_KIND,
   databaseOf,
+  decisionsFor,
   isSilent,
   type MoveDecisions,
   type MovePlan,
   type MoveTarget,
+  mergePlans,
   missingAfter,
   movePage,
+  movePages,
   type PageRecord,
+  type PropertyRecord,
   type PropertySnapshot,
   type PropertyValue,
   planMove,
   readProperties,
   readTree,
+  selectionRoots,
   type TreeSnapshot,
   valuesIn,
   writeDestination,
@@ -34,10 +40,13 @@ import { notify } from "./toasts.tsx";
 import { pageLabel } from "./workspace.tsx";
 
 interface Question {
+  /** « Title » of the page, or "3 éléments". */
   page: string;
+  /** Number of pages moving (1 for a single page). */
+  count: number;
   /** Name of the destination: a database title, or null for a page outside databases. */
   destination: string | null;
-  plan: MovePlan;
+  plan: BatchPlan;
   properties: PropertySnapshot;
   doc: Y.Doc;
   answer: (decisions: MoveDecisions | null) => void;
@@ -74,45 +83,97 @@ export async function movePageWithValues(
   pageId: string,
   target: MoveTarget,
 ): Promise<boolean> {
+  return (await movePagesWithValues(root, [pageId], target)) > 0;
+}
+
+/**
+ * Moves pages to one place, one after the other, carrying their custom values when their
+ * source changes, with one question for all. `target.index` counts the siblings without
+ * the moved pages. A page whose parent moves too goes with it. Resolves to the number of
+ * pages moved (0 when cancelled).
+ */
+export async function movePagesWithValues(
+  root: Y.Doc,
+  pageIds: readonly string[],
+  target: MoveTarget,
+): Promise<number> {
   const tree = readTree(root);
-  const from = databaseOf(tree, pageId);
   const parent = target.parent === null ? null : tree.get(target.parent);
   const to = parent?.kind === DATABASE_KIND ? parent.id : null;
+  let ids = selectionRoots(tree, pageIds).filter(
+    (id) => target.parent === null || !tree.isWithin(target.parent, id),
+  );
   // Only pages become rows: a folder or a database dropped on a database stays outside.
-  if (to !== null && tree.get(pageId)?.kind !== "page") {
-    notify("Seules des pages peuvent devenir des lignes d'une base.");
-    return false;
+  if (to !== null) {
+    const pages = ids.filter((id) => tree.get(id)?.kind === "page");
+    if (pages.length < ids.length) {
+      notify(
+        pages.length === 0
+          ? "Seules des pages peuvent devenir des lignes d'une base."
+          : "Seules les pages deviennent des lignes : les dossiers et les bases restent en place.",
+      );
+    }
+    ids = pages;
   }
-  if (from === to) return movePage(root, pageId, target);
+  if (ids.length === 0) return 0;
+  const sources = new Map(ids.map((id) => [id, databaseOf(tree, id)]));
+  if (ids.every((id) => sources.get(id) === to)) {
+    return movePages(root, ids, target).length;
+  }
 
-  const held = await Promise.all([from, to].map((id) => (id ? holdDocument(id) : null)));
+  const wanted = [...new Set([...sources.values(), to].filter((id): id is string => id !== null))];
+  const held = new Map<string, Awaited<ReturnType<typeof holdDocument>>>();
   try {
-    const source = held[0]?.doc ?? root;
-    const destination = held[1]?.doc ?? root;
+    for (const id of wanted) held.set(id, await holdDocument(id));
+    const docOf = (id: string | null) => (id === null ? root : (held.get(id)?.doc ?? root));
+    const destination = docOf(to);
     const properties = readProperties(destination);
-    const plan = planMove(readProperties(source), valuesIn(source, pageId), properties);
+    const plans = new Map<string, MovePlan>();
+    for (const id of ids) {
+      const from = sources.get(id) ?? null;
+      if (from === to) continue;
+      const source = docOf(from);
+      plans.set(id, planMove(readProperties(source), valuesIn(source, id), properties));
+    }
+    const batch = mergePlans([...plans.values()]);
     let decisions: MoveDecisions = {};
-    if (!isSilent(plan)) {
+    if (!isSilent(batch)) {
       const answer = await ask({
-        page: pageLabel(tree.get(pageId)?.title ?? ""),
+        page:
+          ids.length === 1
+            ? `« ${pageLabel(tree.get(ids[0] ?? "")?.title ?? "")} »`
+            : `${ids.length} éléments`,
+        count: plans.size,
         destination: to ? pageLabel(tree.get(to)?.title ?? "") : null,
-        plan,
+        plan: batch,
         properties,
         doc: destination,
       });
-      if (answer === null) return false;
+      if (answer === null) return 0;
       decisions = answer;
     }
-    // Destination first, then the parent, then the source (#4, point 6).
-    writeDestination(source, destination, pageId, plan, decisions, to ? "always" : "filled");
-    if (!movePage(root, pageId, target)) return false;
-    clearSource(source, pageId);
-    return true;
+    return movePages(root, ids, target, (id, place) => {
+      const plan = plans.get(id);
+      if (!plan) return movePage(root, id, place);
+      const source = docOf(sources.get(id) ?? null);
+      // Destination first, then the parent, then the source (#4, point 6).
+      writeDestination(
+        source,
+        destination,
+        id,
+        plan,
+        decisionsFor(plan, properties, decisions),
+        to ? "always" : "filled",
+      );
+      if (!movePage(root, id, place)) return false;
+      clearSource(source, id);
+      return true;
+    }).length;
   } catch (error) {
     notify(`Déplacement impossible : ${error instanceof Error ? error.message : error}`, "error");
-    return false;
+    return 0;
   } finally {
-    for (const document of held) document?.release();
+    for (const document of held.values()) document?.release();
   }
 }
 
@@ -147,15 +208,24 @@ function MoveQuestions({ question: q }: { question: Question }) {
     return next;
   };
   const kind = q.destination ? "colonne" : "propriété de l'espace";
+  // Several pages: how many each line concerns instead of the value of one.
+  const shown = (id: string, property: PropertyRecord, value: PropertyValue) => {
+    const n = q.plan.counts.get(id) ?? 1;
+    return q.count > 1 ? (
+      <span>{n === 1 ? "1 page" : `${n} pages`}</span>
+    ) : (
+      <ValueDisplay property={property} value={value} />
+    );
+  };
   return (
     <Dialog
       open
       onOpenChange={(open) => !open && q.answer(null)}
-      title={`Déplacer « ${q.page} »`}
+      title={`Déplacer ${q.page}`}
       description={
         q.destination
-          ? `Vers la base « ${q.destination} » : les valeurs de la page la suivent.`
-          : "Hors de la base : les valeurs de la page la suivent."
+          ? `Vers la base « ${q.destination} » : les valeurs ${q.count > 1 ? "des pages les" : "de la page la"} suivent.`
+          : `Hors de la base : les valeurs ${q.count > 1 ? "des pages les" : "de la page la"} suivent.`
       }
     >
       <div className="flex flex-col gap-4">
@@ -175,7 +245,7 @@ function MoveQuestions({ question: q }: { question: Question }) {
                   « {m.from.name} » vers la {kind} « {m.to.name} »
                 </span>
                 <span className="ml-auto truncate text-fg-muted">
-                  <ValueDisplay property={m.from} value={m.value} />
+                  {shown(m.from.id, m.from, m.value)}
                 </span>
               </label>
             ))}
@@ -189,7 +259,7 @@ function MoveQuestions({ question: q }: { question: Question }) {
                 <legend className="flex w-full items-center gap-2">
                   « {l.property.name} »
                   <span className="ml-auto truncate text-fg-muted">
-                    <ValueDisplay property={l.property} value={l.value} />
+                    {shown(l.property.id, l.property, l.value)}
                   </span>
                 </legend>
                 <label className="flex items-center gap-2 pl-2">
@@ -221,7 +291,17 @@ function MoveQuestions({ question: q }: { question: Question }) {
               const filled = !missing.some((m) => m.id === column.id);
               return (
                 <div key={column.id} className="grid grid-cols-[9rem_1fr] items-center gap-2">
-                  <span className={filled ? "text-fg-muted" : "text-danger"}>{column.name} *</span>
+                  <span className={filled ? "text-fg-muted" : "text-danger"}>
+                    {column.name} *
+                    {q.count > 1 && (
+                      <span className="block text-[11px] text-fg-faint">
+                        {(() => {
+                          const n = q.plan.missingCounts.get(column.id) ?? 1;
+                          return n === 1 ? "pour 1 page" : `pour ${n} pages`;
+                        })()}
+                      </span>
+                    )}
+                  </span>
                   <ValueEditor
                     doc={q.doc}
                     property={readProperties(q.doc).get(column.id) ?? column}
@@ -275,45 +355,58 @@ interface Destination {
   path: string;
 }
 
-/** "Move to…" from the page menu: the way out of a database, whose rows the sidebar hides. */
+/**
+ * "Move to…" from the page menu, or for a selection (sidebar, database rows): the way out
+ * of a database, whose rows the sidebar hides.
+ */
 export function MoveToDialog({
   root,
-  pageId,
+  pageIds,
   open,
   onOpenChange,
+  onMoved,
 }: {
   root: Y.Doc;
-  pageId: string;
+  pageIds: readonly string[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onMoved?: (count: number) => void;
 }) {
   const [query, setQuery] = useState("");
   if (!open) return null;
   const tree = readTree(root);
-  const page = tree.get(pageId);
+  const pages = pageIds.map((id) => tree.get(id)).filter((p): p is PageRecord => !!p);
+  const [page] = pages;
   if (!page) return null;
   const all: Destination[] = [];
   walk(tree, null, [], all);
   const wanted = fold(query.trim());
+  const onlyPages = pages.some((p) => p.kind === "page");
   const found = all
     .filter(
       ({ item }) =>
-        item.id !== page.parent &&
-        !tree.isWithin(item.id, pageId) &&
-        (item.kind !== DATABASE_KIND || page.kind === "page"),
+        !pages.every((p) => p.parent === item.id) &&
+        !pages.some((p) => tree.isWithin(item.id, p.id)) &&
+        (item.kind !== DATABASE_KIND || onlyPages),
     )
     .filter(({ item, path }) => fold(`${path} ${pageLabel(item.title)}`).includes(wanted))
     .slice(0, 50);
   const go = (parent: string | null) => {
     onOpenChange(false);
     setQuery("");
-    void movePageWithValues(root, pageId, { parent, index: tree.children(parent).length });
+    const moving = new Set(pageIds);
+    const index = tree.children(parent).filter((p) => !moving.has(p.id)).length;
+    void movePagesWithValues(root, pageIds, { parent, index }).then((n) => onMoved?.(n));
   };
   return (
     <Dialog
       open
       onOpenChange={onOpenChange}
-      title={`Déplacer « ${pageLabel(page.title)} »`}
+      title={
+        pages.length === 1
+          ? `Déplacer « ${pageLabel(page.title)} »`
+          : `Déplacer ${pages.length} éléments`
+      }
       description="Choisissez la page, le dossier ou la base de destination."
     >
       <div className="flex flex-col gap-2">
@@ -327,7 +420,7 @@ export function MoveToDialog({
         />
         {/* biome-ignore lint/a11y/noRedundantRoles: Safari drops the list role of unstyled lists */}
         <ul role="list" aria-label="Destinations" className="flex flex-col">
-          {page.parent !== null && wanted === "" && (
+          {pages.some((p) => p.parent !== null) && wanted === "" && (
             <li>
               <button
                 type="button"

@@ -120,6 +120,37 @@ export function movePage(doc: Y.Doc, id: string, target: MoveTarget): boolean {
   return true;
 }
 
+/**
+ * Places several pages one after the other at `target`, whose index counts the visible
+ * siblings without any of the moved pages. `move` does each move (by default `movePage`;
+ * the app carries the values along) and returns false to skip a page. Returns the moved ids.
+ */
+export function movePages(
+  doc: Y.Doc,
+  ids: readonly string[],
+  target: MoveTarget,
+  move: (id: string, to: MoveTarget) => boolean = (id, to) => movePage(doc, id, to),
+): string[] {
+  const moving = new Set(ids);
+  const others = readTree(doc)
+    .children(target.parent)
+    .filter((page) => !moving.has(page.id));
+  // The page the batch follows (null: first among the siblings).
+  let previous: string | null =
+    target.index > 0 ? (others[target.index - 1]?.id ?? others.at(-1)?.id ?? null) : null;
+  const moved: string[] = [];
+  for (const id of ids) {
+    const siblings = readTree(doc)
+      .children(target.parent)
+      .filter((page) => page.id !== id);
+    const at = previous === null ? 0 : siblings.findIndex((page) => page.id === previous) + 1;
+    if (!move(id, { parent: target.parent, index: at })) continue;
+    moved.push(id);
+    previous = id;
+  }
+  return moved;
+}
+
 export function trashPage(doc: Y.Doc, id: string, now = Date.now()): void {
   doc.transact(() => entry(doc, id).set("trashedAt", now));
 }

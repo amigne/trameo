@@ -290,7 +290,7 @@ function PageContent({
           </Menu>
         }
       />
-      <MoveToDialog root={root} pageId={pageId} open={moving} onOpenChange={setMoving} />
+      <MoveToDialog root={root} pageIds={[pageId]} open={moving} onOpenChange={setMoving} />
       <ApplyTemplateDialog root={root} pageId={pageId} open={applying} onOpenChange={setApplying} />
       {isTemplate && !inTrash && (
         <div

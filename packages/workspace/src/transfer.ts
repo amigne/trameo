@@ -27,6 +27,7 @@ import {
   readProperties,
 } from "./properties.ts";
 import { type PageEntry, pagesOf } from "./schema.ts";
+import type { TreeSnapshot } from "./tree.ts";
 
 export interface Transfer {
   readonly from: PropertyRecord;
@@ -273,4 +274,88 @@ export function clearSource(source: Y.Doc, pageId: string): void {
   source.transact(() => {
     for (const key of keys) entry.delete(key);
   });
+}
+
+// --- Several pages at once (#17) -------------------------------------------------------
+
+/** A move plan for several pages: one question for all, with how many pages each line concerns. */
+export interface BatchPlan extends MovePlan {
+  /** Pages concerned by each match or loss, by source property id. */
+  readonly counts: ReadonlyMap<string, number>;
+  /** Pages lacking each required column, by destination property id. */
+  readonly missingCounts: ReadonlyMap<string, number>;
+}
+
+/**
+ * Plans of several pages merged by property: one match or loss line per source property
+ * (with the value of the first page), one line per required column missing for any page.
+ */
+export function mergePlans(plans: readonly MovePlan[]): BatchPlan {
+  const transfers = new Map<string, Transfer>();
+  const matches = new Map<string, Transfer>();
+  const losses = new Map<string, Loss>();
+  const missing = new Map<string, PropertyRecord>();
+  const counts = new Map<string, number>();
+  const missingCounts = new Map<string, number>();
+  const count = (map: Map<string, number>, id: string) => map.set(id, (map.get(id) ?? 0) + 1);
+  for (const plan of plans) {
+    for (const t of plan.transfers) if (!transfers.has(t.from.id)) transfers.set(t.from.id, t);
+    for (const m of plan.matches) {
+      if (!matches.has(m.from.id)) matches.set(m.from.id, m);
+      count(counts, m.from.id);
+    }
+    for (const l of plan.losses) {
+      if (!losses.has(l.property.id)) losses.set(l.property.id, l);
+      count(counts, l.property.id);
+    }
+    for (const p of plan.missing) {
+      if (!missing.has(p.id)) missing.set(p.id, p);
+      count(missingCounts, p.id);
+    }
+  }
+  return {
+    transfers: [...transfers.values()],
+    matches: [...matches.values()],
+    losses: [...losses.values()],
+    missing: [...missing.values()],
+    counts,
+    missingCounts,
+  };
+}
+
+/**
+ * The decisions taken for a batch, applied to one page: the same refusals and creations,
+ * and the values asked only for the required columns this page still lacks (a page that
+ * brings its own value keeps it).
+ */
+export function decisionsFor(
+  plan: MovePlan,
+  destination: PropertySnapshot,
+  decisions: MoveDecisions,
+): MoveDecisions {
+  const lacking = new Set(
+    missingAfter(plan, destination, { ...decisions, values: new Map() }).map((p) => p.id),
+  );
+  const values = new Map([...(decisions.values ?? [])].filter(([id]) => lacking.has(id)));
+  return { ...decisions, values };
+}
+
+/**
+ * The pages of a selection that move: those whose parent is not selected too (a page moves
+ * with its parent), in tree order (depth first), unknown ids dropped.
+ */
+export function selectionRoots(tree: TreeSnapshot, ids: Iterable<string>): string[] {
+  const selected = new Set([...ids].filter((id) => tree.get(id)));
+  const roots = [...selected].filter(
+    (id) => !tree.ancestors(id).some((ancestor) => selected.has(ancestor.id)),
+  );
+  const order = new Map<string, number>();
+  const walk = (parent: string | null) => {
+    for (const child of tree.children(parent)) {
+      order.set(child.id, order.size);
+      walk(child.id);
+    }
+  };
+  walk(null);
+  return roots.sort((a, b) => (order.get(a) ?? Infinity) - (order.get(b) ?? Infinity));
 }

@@ -81,7 +81,11 @@ views: Y.Map<viewId, Y.Map>
 - A workspace property can be taken as a column ("Ajouter une colonne" lists them): its definition is copied with the same id, options included, so its values follow moves silently. A column kept on the way out becomes a workspace property the same way.
 - Columns can be **required** (`required: true` in the definition). The interface asks the value before a page enters; a missing value (offline device, import, API) is flagged in the table, never assumed impossible.
 - Only pages become rows: a folder or a database dropped on a database is refused. "Déplacer vers…" in the page menu is the way out, since the sidebar does not list rows.
-- Not done yet: moves of several pages at once (one window for all), and an API move strategy; restoring from the trash keeps the parent, so the source does not change.
+- **Several pages at once** (#17):
+  - **Selecting.** In the sidebar, Ctrl/⌘-click adds or removes an item (the open page joins the selection) and Shift-click selects a range; Escape clears. In a table, rows have checkboxes, with "select all" in the header. A bar offers "Déplacer…" and "Corbeille".
+  - **Moving.** Dragging a selected item moves the whole selection. A page whose parent is selected goes with it. Pages land one after the other, in tree order (`movePages`).
+  - **One question for all.** The plans of the pages are merged by property (`mergePlans`), and each line says how many pages it concerns. The answers apply to every page: a value asked for a required column only fills the pages that lack it (`decisionsFor`). Folders and databases in a selection moved into a database stay where they are.
+- Not done yet: an API move strategy. Restoring from the trash keeps the parent, so the source does not change.
 
 ### CSV export (slice 7, first part)
 

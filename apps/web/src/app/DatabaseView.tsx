@@ -43,6 +43,7 @@ import {
   Plus,
   Table2,
   Trash2,
+  X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import * as Y from "yjs";
@@ -57,6 +58,7 @@ import {
 } from "./DatabaseViews.tsx";
 import { useFileHost } from "./files.ts";
 import { Header } from "./Header.tsx";
+import { MoveToDialog } from "./moves.tsx";
 import { navigateToPage } from "./navigation.ts";
 import { AddCoverButton, CoverBanner } from "./PageCover.tsx";
 import { IconHeader } from "./PageIcon.tsx";
@@ -358,6 +360,9 @@ function DatabaseTable({
   const filterKey = `${view.id}:${JSON.stringify(view.filters)}`;
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset when the filters change.
   useEffect(() => setAdded(new Set()), [filterKey]);
+  // Rows selected to move or trash together (#17).
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const [moving, setMoving] = useState(false);
   const addRow = () => {
     const id = createRow(root, db, databaseId);
     setAdded((prev) => new Set([...prev, id]));
@@ -402,13 +407,90 @@ function DatabaseTable({
       />
     ) : null;
 
+  const selection = rows.filter((row) => picked.has(row.id)).map((row) => row.id);
+  const pick = (id: string, on: boolean) =>
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  const allPicked = rows.length > 0 && selection.length === rows.length;
+
   return (
     <div className="overflow-x-auto pb-2">
-      <table className="w-max min-w-full border-collapse text-[13px]" aria-label="Lignes">
+      {editable && selection.length > 0 && (
+        <div
+          role="toolbar"
+          aria-label="Lignes sélectionnées"
+          className="sticky left-0 mb-1 flex w-fit items-center gap-1 rounded-md bg-accent-subtle px-2 py-1 text-[12px] text-fg"
+        >
+          <span className="mr-2">
+            {selection.length === 1
+              ? "1 ligne sélectionnée"
+              : `${selection.length} lignes sélectionnées`}
+          </span>
+          <button
+            type="button"
+            className="rounded px-1.5 py-0.5 hover:bg-bg-hover"
+            onClick={() => setMoving(true)}
+          >
+            Déplacer…
+          </button>
+          <button
+            type="button"
+            className="rounded px-1.5 py-0.5 text-danger hover:bg-bg-hover"
+            onClick={() => {
+              root.transact(() => {
+                for (const id of selection) trashPage(root, id);
+              });
+              setPicked(new Set());
+            }}
+          >
+            Corbeille
+          </button>
+          <button
+            type="button"
+            aria-label="Annuler la sélection"
+            className="grid size-5 place-items-center rounded hover:bg-bg-hover"
+            onClick={() => setPicked(new Set())}
+          >
+            <X className="size-3.5" />
+          </button>
+        </div>
+      )}
+      <MoveToDialog
+        root={root}
+        pageIds={selection}
+        open={moving}
+        onOpenChange={setMoving}
+        onMoved={(n) => n > 0 && setPicked(new Set())}
+      />
+      <table
+        className="group/table w-max min-w-full border-collapse text-[13px]"
+        aria-label="Lignes"
+      >
         <thead>
           <tr className="border-b border-border text-left text-fg-muted">
             <th scope="col" style={sized(TITLE_COLUMN)} className="relative px-1 py-1 font-normal">
               <span className="flex h-7 items-center gap-1.5 px-1.5">
+                {editable && rows.length > 0 && (
+                  <input
+                    type="checkbox"
+                    aria-label="Sélectionner toutes les lignes"
+                    checked={allPicked}
+                    ref={(input) => {
+                      if (input) input.indeterminate = selection.length > 0 && !allPicked;
+                    }}
+                    onChange={(event) =>
+                      setPicked(event.target.checked ? new Set(rows.map((r) => r.id)) : new Set())
+                    }
+                    className={cn(
+                      "size-3.5 shrink-0 opacity-0 transition-opacity group-hover/table:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100",
+                      selection.length > 0 && "opacity-100",
+                    )}
+                  />
+                )}
                 <FileText className="size-3.5 text-fg-faint" />
                 Nom
               </span>
@@ -460,10 +542,25 @@ function DatabaseTable({
               <tr
                 key={row.id}
                 data-row={pageLabel(row.title)}
-                className="group/row border-b border-border hover:bg-bg-subtle"
+                className={cn(
+                  "group/row border-b border-border hover:bg-bg-subtle",
+                  picked.has(row.id) && "bg-accent-subtle hover:bg-accent-subtle",
+                )}
               >
                 <td className="px-1 py-0.5">
                   <div className="flex items-center gap-1">
+                    {editable && (
+                      <input
+                        type="checkbox"
+                        aria-label={`Sélectionner ${pageLabel(row.title)}`}
+                        checked={picked.has(row.id)}
+                        onChange={(event) => pick(row.id, event.target.checked)}
+                        className={cn(
+                          "ml-1.5 size-3.5 shrink-0 opacity-0 transition-opacity group-hover/row:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100",
+                          (selection.length > 0 || picked.has(row.id)) && "opacity-100",
+                        )}
+                      />
+                    )}
                     {row.icon && (
                       <span className="shrink-0 pl-1 text-[15px] leading-none">
                         <IconGlyph icon={row.icon} size={15} />
