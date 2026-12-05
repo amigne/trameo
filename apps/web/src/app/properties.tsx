@@ -795,7 +795,6 @@ function TextValue({
   );
 }
 
-// TODO(#13): number format from the account locale and personal overrides.
 // Same, without grouping: what the field shows while editing.
 /** Typed number, with the reader's separators: null when empty, NaN when unreadable. */
 function parseTyped(text: string): number | null {
