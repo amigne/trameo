@@ -1,0 +1,54 @@
+# Templates
+
+A template is a page from which other pages start. A page made from a template receives a copy of its content, properties, tags, icon and cover; changing the template afterwards does not change the pages already made.
+
+## Creating a template
+
+- Click **Templates** at the bottom of the sidebar, then **New template**.
+- Or, from an existing page, choose **Save as template** in **Page actions**: a template is made from the page, which stays as it is.
+
+A template is edited like any page. A banner at its top says “Template: pages made from it receive a copy.”
+
+## Making a page from a template
+
+- On the template, click **New page from this template** (in the banner or in **Page actions**).
+- On an empty page, under the content, **Start from a template:** offers the first templates; **All templates…** shows them all.
+- In a folder whose **Template of new pages** is set, every new page starts from it ([Folders](organize/folders.md#template-of-new-pages)).
+
+## Applying a template to a page
+
+In **Page actions** of a page, choose **Apply a template…**, then the template. The properties of the template that the page lacks are added; those of the page keep their value. If the page already has content, choose what happens to it:
+
+- **Add the template content at the end**;
+- **Replace the page content**;
+- **Keep the page content (properties only)**.
+
+## Inserting a template in a page
+
+In the “/” menu, the templates of the workspace are offered after the blocks: choosing one inserts its content where the cursor is.
+
+## Variables
+
+These variables are replaced when a page is made from the template, in its content and in its title:
+
+| Variable     | Replaced by               |
+| ------------ | ------------------------- |
+| `{{date}}`   | The day                   |
+| `{{time}}`   | The time                  |
+| `{{title}}`  | The title of the new page |
+| `{{author}}` | Your name                 |
+
+A template titled “Meeting of {{date}}” makes pages titled with the day. Variables keep their English names whatever the language of the interface.
+
+## A template built on another one
+
+On a template, **Inherits from the template** chooses a parent template. The template then takes the properties of its parent. To take its content too, write `{{PARENT}}` alone on a line: it is replaced by the content of the parent when a page is made.
+
+## Templates of database rows
+
+A database can have its own templates for new rows; see the section on databases.
+
+## Limitations
+
+- A page made from a template does not follow later changes of the template.
+- Templates do not appear in the tree of pages: they are listed under **Templates**.
