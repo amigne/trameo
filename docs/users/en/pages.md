@@ -50,6 +50,14 @@ In **Page actions**, **Page width** sets how wide the content is shown: **Narrow
 
 **Lock the page** (in **Page actions**) protects its content against accidental changes: the page shows the message “Locked page: its content cannot be changed by mistake.” Click **Unlock** in that message, or **Unlock the page** in **Page actions**, to edit it again. A locked page can still be moved or renamed in the tree.
 
+## Copying the link of a page
+
+To send a page to another member of the workspace, choose **Copy link** in **Page actions**, or in the menu of the page in the tree. The message “Link copied” confirms it: paste the link in a message or another application. Folders and databases have **Copy link** too, in their actions menu.
+
+The link keeps working when the page is renamed or moved. Opening it shows the page to members of its workspace only.
+
+![The menu of a page in the tree, on Copy link](images/copy-link.png)
+
 ## The tree of pages
 
 ### Opening and folding
@@ -73,7 +81,10 @@ Hover a page and click its “⋯” button:
 - **Rename** (or double-click the page, or press <kbd>F2</kbd>), then <kbd>Enter</kbd> to confirm or <kbd>Esc</kbd> to cancel;
 - **Add an icon…** or **Change the icon…**;
 - **Tags…**;
+- **Copy link**;
 - **Move to the trash**.
+
+If your role only allows reading, the menu only offers **Copy link**.
 
 ### Moving pages
 

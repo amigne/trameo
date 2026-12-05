@@ -38,6 +38,7 @@ import {
 import {
   FileSpreadsheet,
   FileText,
+  Link,
   Maximize2,
   MoreHorizontal,
   Plus,
@@ -48,6 +49,7 @@ import {
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import * as Y from "yjs";
 import { useInstance } from "./api.ts";
+import { copyPageLink } from "./copy-link.ts";
 import { DatabaseViewBar, useViews } from "./DatabaseViewBar.tsx";
 import {
   BoardView,
@@ -808,6 +810,9 @@ export function DatabaseView({
                   {t("New row as page")}
                 </MenuItem>
               )}
+              <MenuItem icon={Link} onSelect={() => void copyPageLink(databaseId)}>
+                {t("Copy link")}
+              </MenuItem>
               <MenuItem
                 icon={FileSpreadsheet}
                 onSelect={() => window.location.assign(`/api/v1/pages/${databaseId}/csv`)}

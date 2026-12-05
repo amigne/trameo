@@ -28,6 +28,7 @@ import {
   ChevronRight,
   FilePlus,
   FolderPlus,
+  Link,
   MoreHorizontal,
   Pencil,
   Plus,
@@ -49,6 +50,7 @@ import {
   useState,
 } from "react";
 import type * as Y from "yjs";
+import { copyPageLink } from "./copy-link.ts";
 import { IconPicker } from "./IconPicker.tsx";
 import { ItemIcon } from "./ItemList.tsx";
 import { t } from "./i18n.ts";
@@ -563,7 +565,7 @@ function TreeRow({
               {pageLabel(page.title)}
             </span>
           )}
-          {!renaming && !readOnly && (
+          {!renaming && (
             <span
               className={cn(
                 "ml-auto flex shrink-0 items-center opacity-0 transition-opacity group-hover:opacity-100",
@@ -591,75 +593,89 @@ function TreeRow({
                     event.preventDefault();
                   }}
                 >
-                  <MenuItem icon={FilePlus} onSelect={onAddChild}>
-                    {database
-                      ? t("New row")
-                      : folder
-                        ? t("New page in this folder")
-                        : t("Add a subpage")}
-                  </MenuItem>
-                  {!database && (
+                  {!readOnly && (
                     <>
-                      <MenuItem icon={FolderPlus} onSelect={onAddFolder}>
-                        {folder ? t("New subfolder") : t("Add a subfolder")}
+                      <MenuItem icon={FilePlus} onSelect={onAddChild}>
+                        {database
+                          ? t("New row")
+                          : folder
+                            ? t("New page in this folder")
+                            : t("Add a subpage")}
                       </MenuItem>
-                      <MenuItem icon={Table2} onSelect={onAddDatabase}>
-                        {t("Add a database")}
+                      {!database && (
+                        <>
+                          <MenuItem icon={FolderPlus} onSelect={onAddFolder}>
+                            {folder ? t("New subfolder") : t("Add a subfolder")}
+                          </MenuItem>
+                          <MenuItem icon={Table2} onSelect={onAddDatabase}>
+                            {t("Add a database")}
+                          </MenuItem>
+                        </>
+                      )}
+                      <MenuItem icon={Pencil} onSelect={onRename}>
+                        {t("Rename")}
+                      </MenuItem>
+                      <MenuItem
+                        icon={SmilePlus}
+                        onSelect={() => {
+                          nextPanel.current = "icon";
+                        }}
+                      >
+                        {page.icon ? t("Change the icon…") : t("Add an icon…")}
+                      </MenuItem>
+                      {tagPicker && (
+                        <MenuItem
+                          icon={Tag}
+                          onSelect={() => {
+                            nextPanel.current = "tags";
+                          }}
+                        >
+                          {t("Tags…")}
+                        </MenuItem>
+                      )}
+                      <MenuSeparator />
+                    </>
+                  )}
+                  <MenuItem icon={Link} onSelect={() => void copyPageLink(page.id)}>
+                    {t("Copy link")}
+                  </MenuItem>
+                  {!readOnly && (
+                    <>
+                      <MenuSeparator />
+                      <MenuItem icon={Trash2} danger onSelect={onTrash}>
+                        {t("Move to the trash")}
                       </MenuItem>
                     </>
                   )}
-                  <MenuItem icon={Pencil} onSelect={onRename}>
-                    {t("Rename")}
-                  </MenuItem>
-                  <MenuItem
-                    icon={SmilePlus}
-                    onSelect={() => {
-                      nextPanel.current = "icon";
-                    }}
-                  >
-                    {page.icon ? t("Change the icon…") : t("Add an icon…")}
-                  </MenuItem>
-                  {tagPicker && (
-                    <MenuItem
-                      icon={Tag}
-                      onSelect={() => {
-                        nextPanel.current = "tags";
-                      }}
-                    >
-                      {t("Tags…")}
-                    </MenuItem>
-                  )}
-                  <MenuSeparator />
-                  <MenuItem icon={Trash2} danger onSelect={onTrash}>
-                    {t("Move to the trash")}
-                  </MenuItem>
                 </MenuContent>
               </Menu>
-              <button
-                type="button"
-                tabIndex={-1}
-                aria-label={
-                  database
-                    ? t("New row in {{name}}", { name: label })
-                    : folder
-                      ? t("New page in {{name}}", { name: label })
-                      : t("Add a subpage to {{name}}", { name: label })
-                }
-                title={
-                  database
-                    ? t("New row")
-                    : folder
-                      ? t("New page in this folder")
-                      : t("Add a subpage")
-                }
-                onClick={(event) => {
-                  event.stopPropagation();
-                  onAddChild();
-                }}
-                className="grid size-5 place-items-center rounded text-fg-faint hover:bg-bg-active hover:text-fg"
-              >
-                <Plus className="size-3.5" />
-              </button>
+              {!readOnly && (
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  aria-label={
+                    database
+                      ? t("New row in {{name}}", { name: label })
+                      : folder
+                        ? t("New page in {{name}}", { name: label })
+                        : t("Add a subpage to {{name}}", { name: label })
+                  }
+                  title={
+                    database
+                      ? t("New row")
+                      : folder
+                        ? t("New page in this folder")
+                        : t("Add a subpage")
+                  }
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onAddChild();
+                  }}
+                  className="grid size-5 place-items-center rounded text-fg-faint hover:bg-bg-active hover:text-fg"
+                >
+                  <Plus className="size-3.5" />
+                </button>
+              )}
             </span>
           )}
         </div>

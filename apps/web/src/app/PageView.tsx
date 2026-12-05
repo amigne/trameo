@@ -36,6 +36,7 @@ import {
   FolderInput,
   FolderPlus,
   LayoutTemplate,
+  Link,
   Lock,
   LockOpen,
   MoreHorizontal,
@@ -48,6 +49,7 @@ import { registry } from "../modules.ts";
 import { AliasesBar } from "./AliasesBar.tsx";
 import { api, useInstance } from "./api.ts";
 import { CollectionSub } from "./collections.tsx";
+import { copyPageLink } from "./copy-link.ts";
 import { DatabaseView, useDatabaseHost, useRowValues } from "./DatabaseView.tsx";
 import { DescriptionInput } from "./DescriptionInput.tsx";
 import { useDateHost } from "./dates.ts";
@@ -308,6 +310,10 @@ function PageContent({
                   <MenuSeparator />
                 </>
               )}
+              <MenuItem icon={Link} onSelect={() => void copyPageLink(pageId)}>
+                {t("Copy link")}
+              </MenuItem>
+              <MenuSeparator />
               <MenuItem
                 icon={FileDown}
                 onSelect={() =>
