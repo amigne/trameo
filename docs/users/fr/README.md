@@ -10,8 +10,6 @@ L'interface et ce guide existent en anglais et en français. Pour changer la lan
 
 ## Sommaire
 
-Le guide est en cours de rédaction ([#46](https://github.com/amigne/trameo/issues/46)) : les sections sans lien restent à venir.
-
 - [Prise en main](getting-started.md) : connexion, tour de l'interface, votre compte, langue, région et thème.
 - [Pages](pages.md) : création, icônes et couvertures, l'arbre, les déplacements, la corbeille.
 - [L'éditeur](editor.md) : le menu « / », la mise en forme, les liens, les raccourcis Markdown.
@@ -25,7 +23,7 @@ Le guide est en cours de rédaction ([#46](https://github.com/amigne/trameo/issu
 - [Hors ligne et synchronisation](offline-and-sync.md).
 - [Administration](administration.md) : invitations, comptes et sauvegardes, pour l'administrateur du serveur.
 - [Raccourcis clavier](shortcuts.md).
-- Tutoriel : un tour progressif de Trameo, leçon par leçon.
+- [Tutoriel](tutorial/README.md) : un tour progressif de Trameo, leçon par leçon.
 
 ## Pour qui gère le serveur
 

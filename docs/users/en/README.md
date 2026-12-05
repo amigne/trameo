@@ -10,8 +10,6 @@ The interface and this guide exist in English and in French. To change the langu
 
 ## Contents
 
-The guide is being written ([#46](https://github.com/amigne/trameo/issues/46)): sections without a link are still to come.
-
 - [Getting started](getting-started.md): signing in, a tour of the interface, your account, language, region and theme.
 - [Pages](pages.md): creating, icons and covers, the tree, moving, the trash.
 - [The editor](editor.md): the “/” menu, formatting, links, Markdown shortcuts.
@@ -25,7 +23,7 @@ The guide is being written ([#46](https://github.com/amigne/trameo/issues/46)): 
 - [Offline work and synchronization](offline-and-sync.md).
 - [Administration](administration.md): invitations, accounts and backups, for the administrator of the server.
 - [Keyboard shortcuts](shortcuts.md).
-- Tutorial: a progressive tour of Trameo, lesson by lesson.
+- [Tutorial](tutorial/README.md): a progressive tour of Trameo, lesson by lesson.
 
 ## For whoever runs the server
 
