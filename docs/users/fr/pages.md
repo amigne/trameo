@@ -50,6 +50,14 @@ Dans **Actions sur la page**, **Largeur de la page** règle la largeur du conten
 
 **Verrouiller la page** (dans **Actions sur la page**) protège son contenu des modifications accidentelles : la page affiche le message « Page verrouillée : son contenu ne se modifie pas par erreur. » Cliquez sur **Déverrouiller** dans ce message, ou sur **Déverrouiller la page** dans **Actions sur la page**, pour la modifier de nouveau. Une page verrouillée peut toujours être déplacée ou renommée dans l'arbre.
 
+## Copier le lien d'une page
+
+Pour envoyer une page à un autre membre de l'espace, choisissez **Copier le lien** dans **Actions sur la page**, ou dans le menu de la page dans l'arbre. Le message « Lien copié » le confirme : collez le lien dans un message ou une autre application. Les dossiers et les bases de données ont aussi **Copier le lien**, dans leur menu d'actions.
+
+Le lien reste valable si la page est renommée ou déplacée. En l'ouvrant, seuls les membres de son espace voient la page.
+
+![Le menu d'une page dans l'arbre, sur Copier le lien](images/copy-link.png)
+
 ## L'arbre des pages
 
 ### Ouvrir et replier
@@ -73,7 +81,10 @@ Survolez une page et cliquez sur son bouton « ⋯ » :
 - **Renommer** (ou double-cliquez sur la page, ou appuyez sur <kbd>F2</kbd>), puis <kbd>Entrée</kbd> pour valider ou <kbd>Échap</kbd> pour annuler ;
 - **Ajouter une icône…** ou **Changer l'icône…** ;
 - **Tags…** ;
+- **Copier le lien** ;
 - **Mettre à la corbeille**.
+
+Si votre rôle ne permet que la lecture, le menu ne propose que **Copier le lien**.
 
 ### Déplacer des pages
 

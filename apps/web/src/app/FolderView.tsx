@@ -29,11 +29,13 @@ import {
   Folder,
   FolderPlus,
   LayoutTemplate,
+  Link,
   MoreHorizontal,
   Puzzle,
   Trash2,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { copyPageLink } from "./copy-link.ts";
 import { FolderListBar } from "./FolderListBar.tsx";
 import { Header } from "./Header.tsx";
 import { ItemList } from "./ItemList.tsx";
@@ -93,6 +95,8 @@ export function FolderView({
   const items = listItems(children, view, properties, tags, members.name);
   const columns = listColumns(view, properties);
 
+  const writable = canWrite && !inTrash;
+
   return (
     <>
       <Header
@@ -100,52 +104,62 @@ export function FolderView({
         crumbs={crumbs}
         synced={synced}
         actions={
-          canWrite && !inTrash ? (
-            <Menu>
-              <MenuTrigger asChild>
-                <Button variant="ghost" size="icon" aria-label={t("Folder actions")}>
-                  <MoreHorizontal className="size-4" />
-                </Button>
-              </MenuTrigger>
-              <MenuContent align="end">
-                <MenuItem icon={FilePlus} onSelect={() => createAndOpen(root, folderId)}>
-                  {t("New page in this folder")}
-                </MenuItem>
-                <MenuItem icon={FolderPlus} onSelect={() => createFolderAndOpen(root, folderId)}>
-                  {t("New subfolder")}
-                </MenuItem>
-                <MenuSeparator />
-                <MenuSub>
-                  <MenuSubTrigger icon={LayoutTemplate}>
-                    {t("Template of new pages: {{template}}", {
-                      template: pageLabelOr(
-                        tree.templates.find((t) => t.id === record?.defaultTemplate),
-                      ),
-                    })}
-                  </MenuSubTrigger>
-                  <MenuSubContent aria-label={t("Template of new pages")}>
-                    <MenuRadioGroup
-                      value={record?.defaultTemplate ?? ""}
-                      onValueChange={(value) =>
-                        root && setDefaultTemplate(root, folderId, value === "" ? null : value)
-                      }
-                    >
-                      <MenuRadioItem value="">{t("None")}</MenuRadioItem>
-                      {tree.templates.map((template) => (
-                        <MenuRadioItem key={template.id} value={template.id}>
-                          {pageLabel(template.title)}
-                        </MenuRadioItem>
-                      ))}
-                    </MenuRadioGroup>
-                  </MenuSubContent>
-                </MenuSub>
-                <MenuSeparator />
-                <MenuItem icon={Trash2} danger onSelect={() => trashPage(root, folderId)}>
-                  {t("Move to the trash")}
-                </MenuItem>
-              </MenuContent>
-            </Menu>
-          ) : undefined
+          <Menu>
+            <MenuTrigger asChild>
+              <Button variant="ghost" size="icon" aria-label={t("Folder actions")}>
+                <MoreHorizontal className="size-4" />
+              </Button>
+            </MenuTrigger>
+            <MenuContent align="end">
+              {writable && (
+                <>
+                  <MenuItem icon={FilePlus} onSelect={() => createAndOpen(root, folderId)}>
+                    {t("New page in this folder")}
+                  </MenuItem>
+                  <MenuItem icon={FolderPlus} onSelect={() => createFolderAndOpen(root, folderId)}>
+                    {t("New subfolder")}
+                  </MenuItem>
+                  <MenuSeparator />
+                  <MenuSub>
+                    <MenuSubTrigger icon={LayoutTemplate}>
+                      {t("Template of new pages: {{template}}", {
+                        template: pageLabelOr(
+                          tree.templates.find((t) => t.id === record?.defaultTemplate),
+                        ),
+                      })}
+                    </MenuSubTrigger>
+                    <MenuSubContent aria-label={t("Template of new pages")}>
+                      <MenuRadioGroup
+                        value={record?.defaultTemplate ?? ""}
+                        onValueChange={(value) =>
+                          root && setDefaultTemplate(root, folderId, value === "" ? null : value)
+                        }
+                      >
+                        <MenuRadioItem value="">{t("None")}</MenuRadioItem>
+                        {tree.templates.map((template) => (
+                          <MenuRadioItem key={template.id} value={template.id}>
+                            {pageLabel(template.title)}
+                          </MenuRadioItem>
+                        ))}
+                      </MenuRadioGroup>
+                    </MenuSubContent>
+                  </MenuSub>
+                  <MenuSeparator />
+                </>
+              )}
+              <MenuItem icon={Link} onSelect={() => void copyPageLink(folderId)}>
+                {t("Copy link")}
+              </MenuItem>
+              {writable && (
+                <>
+                  <MenuSeparator />
+                  <MenuItem icon={Trash2} danger onSelect={() => trashPage(root, folderId)}>
+                    {t("Move to the trash")}
+                  </MenuItem>
+                </>
+              )}
+            </MenuContent>
+          </Menu>
         }
       />
       {!canWrite && <ReadOnlyNotice />}

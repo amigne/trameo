@@ -94,6 +94,11 @@ export function useRoute(): Route {
   }, currentRoute);
 }
 
+/** Permanent address of a page: by id, so renaming or moving it does not break it. */
+export function pageUrl(id: string): string {
+  return `${location.origin}${pagePath(id)}`;
+}
+
 export function invitationUrl(token: string): string {
   return `${location.origin}/invitation/${token}`;
 }

@@ -234,6 +234,20 @@ async function shoot(page, lang, t, data) {
   await save("search");
   await page.keyboard.press("Escape");
 
+  // The menu of a page in the tree, on "Copy link".
+  const tripRow = page.getByRole("treeitem", { name: tripTitle }).first();
+  await tripRow.getByText(tripTitle, { exact: true }).first().hover();
+  await tripRow
+    .getByRole("button", { name: t("Actions on {{name}}", { name: tripTitle }) })
+    .first()
+    .click();
+  const copyLink = page.getByRole("menuitem", { name: t("Copy link") });
+  await copyLink.hover();
+  await settle(page);
+  await page.screenshot({ path: join(out, "copy-link.png") });
+  console.log(`  ${lang}/images/copy-link.png`);
+  await page.keyboard.press("Escape");
+
   // Deleting a shared workspace: the confirmation, name typed (then cancelled).
   const workspaceName = data.workspace.name;
   await page
