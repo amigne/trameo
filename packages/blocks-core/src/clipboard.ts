@@ -17,8 +17,9 @@ export async function copyText(text: string): Promise<boolean> {
   area.style.position = "fixed";
   area.style.opacity = "0";
   const active = document.activeElement;
-  // Inside a modal window, its focus trap would keep the field from being selected.
-  (active?.closest("[role='dialog'], dialog") ?? document.body).append(area);
+  // Inside a modal window or an open menu, its focus trap would keep the field from being
+  // selected.
+  (active?.closest("[role='dialog'], dialog, [role='menu']") ?? document.body).append(area);
   area.select();
   let done = false;
   try {
