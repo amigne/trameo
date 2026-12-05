@@ -45,6 +45,7 @@ import {
   type NumberFormat,
   type OptionRecord,
   type PageStamps,
+  PROPERTY_DISPLAYS,
   PROPERTY_TYPES,
   type PropertyDisplay,
   type PropertyRecord,
@@ -169,6 +170,23 @@ const DISPLAY_LABEL: Record<PropertyDisplay, string> = {
   },
 };
 
+function isPropertyDisplay(value: string): value is PropertyDisplay {
+  return (PROPERTY_DISPLAYS as readonly string[]).includes(value);
+}
+
+/** The current display setting, shown on the "In row pages" sub-menu trigger. */
+const IN_ROW_PAGES: Record<PropertyDisplay, string> = {
+  get always() {
+    return t("always");
+  },
+  get filled() {
+    return t("when filled");
+  },
+  get hidden() {
+    return t("hidden");
+  },
+};
+
 function fold(text: string): string {
   return text
     .normalize("NFD")
@@ -249,7 +267,6 @@ export function PropertiesPanel({
             doc={doc}
             property={property}
             editable={editable}
-            onHide={() => {}}
             onRemove={row ? undefined : () => removePropertyFromPage(doc, pageId, property.id)}
           />
           <div className="min-h-7 min-w-0">
@@ -310,17 +327,20 @@ export function PropertyName({
   doc,
   property,
   editable,
-  onHide,
   column = false,
+  onHideColumn,
   onRemove,
 }: {
   doc: Y.Doc;
   property: PropertyRecord;
   editable: boolean;
-  /** The property was hidden from its menu: it leaves this page's panel. */
-  onHide: () => void;
-  /** A database column: it can be made required. */
+  /**
+   * A database column header: the property can be made required, and its display in
+   * row pages moves under its own sub-menu, the menu acting on the table itself.
+   */
   column?: boolean;
+  /** A table column: it can be hidden in the current view (#41). */
+  onHideColumn?: (() => void) | undefined;
   /** An ordinary page: the property can be removed from it, and has no display setting. */
   onRemove?: (() => void) | undefined;
 }) {
@@ -425,20 +445,45 @@ export function PropertyName({
             {t("Remove from this page")}
           </MenuItem>
         )}
+        {onHideColumn && (
+          <MenuItem icon={EyeOff} onSelect={onHideColumn}>
+            {t("Hide in this view")}
+          </MenuItem>
+        )}
         {!onRemove &&
-          (["always", "filled", "hidden"] as const).map((display) => (
-            <MenuItem
-              key={display}
-              icon={display === "hidden" ? EyeOff : Eye}
-              onSelect={() => {
-                setPropertyDisplay(doc, property.id, display);
-                if (display === "hidden") onHide();
-              }}
-              aria-checked={property.display === display}
-            >
-              <span className="flex-1">{DISPLAY_LABEL[display]}</span>
-              {property.display === display && <span aria-hidden>✓</span>}
-            </MenuItem>
+          (column ? (
+            // The display setting changes the panel of row pages, not the table (#41).
+            <MenuSub>
+              <MenuSubTrigger icon={property.display === "hidden" ? EyeOff : Eye}>
+                {t("In row pages: {{display}}", { display: IN_ROW_PAGES[property.display] })}
+              </MenuSubTrigger>
+              <MenuSubContent aria-label={t("Display in row pages")}>
+                <MenuRadioGroup
+                  value={property.display}
+                  onValueChange={(display) => {
+                    if (isPropertyDisplay(display)) setPropertyDisplay(doc, property.id, display);
+                  }}
+                >
+                  {PROPERTY_DISPLAYS.map((display) => (
+                    <MenuRadioItem key={display} value={display}>
+                      {DISPLAY_LABEL[display]}
+                    </MenuRadioItem>
+                  ))}
+                </MenuRadioGroup>
+              </MenuSubContent>
+            </MenuSub>
+          ) : (
+            PROPERTY_DISPLAYS.map((display) => (
+              <MenuItem
+                key={display}
+                icon={display === "hidden" ? EyeOff : Eye}
+                onSelect={() => setPropertyDisplay(doc, property.id, display)}
+                aria-checked={property.display === display}
+              >
+                <span className="flex-1">{DISPLAY_LABEL[display]}</span>
+                {property.display === display && <span aria-hidden>✓</span>}
+              </MenuItem>
+            ))
           ))}
         <MenuSeparator />
         <RetypeSub doc={doc} property={property} />

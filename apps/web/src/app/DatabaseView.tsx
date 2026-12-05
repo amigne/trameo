@@ -28,6 +28,7 @@ import {
   setDescription,
   setIcon,
   setPropertyValue,
+  setViewHidden,
   TITLE_COLUMN,
   titleText,
   trashPage,
@@ -451,8 +452,8 @@ function DatabaseTable({
                   doc={db}
                   property={property}
                   editable={editable}
-                  onHide={() => {}}
                   column
+                  onHideColumn={() => setViewHidden(db, view.id, [...view.hidden, property.id])}
                 />
                 {handle(property.id, property.name)}
               </th>
