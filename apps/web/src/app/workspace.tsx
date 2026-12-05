@@ -47,6 +47,13 @@ export const roleLabel: Record<Role, string> = {
   },
 };
 
+/**
+ * Roles offered when adding or inviting a member. "commenter" is left out until
+ * comments exist (#38): it would only grant what "viewer" grants. Members who
+ * already have it keep it and behave as readers.
+ */
+export const OFFERED_ROLES: Role[] = ["owner", "editor", "viewer"];
+
 export function canWrite(role: Role | undefined): boolean {
   return role === "owner" || role === "editor";
 }

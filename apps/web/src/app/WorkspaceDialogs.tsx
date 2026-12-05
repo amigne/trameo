@@ -8,14 +8,13 @@ import { t } from "./i18n.ts";
 import { navigate } from "./navigation.ts";
 import { errorMessage, useUser } from "./session.tsx";
 import {
+  OFFERED_ROLES,
   type Role,
   roleLabel,
   useRefreshWorkspaces,
   useWorkspace,
   type WorkspaceInfo,
 } from "./workspace.tsx";
-
-const ROLES: Role[] = ["owner", "editor", "commenter", "viewer"];
 
 const roleHint: Record<Role, string> = {
   get owner() {
@@ -31,6 +30,11 @@ const roleHint: Record<Role, string> = {
     return t("reads pages");
   },
 };
+
+/** Roles a member's picker lists: the offered ones, plus the member's own if no longer offered. */
+function rolesFor(current: Role): Role[] {
+  return OFFERED_ROLES.includes(current) ? OFFERED_ROLES : [...OFFERED_ROLES, current];
+}
 
 export function CreateWorkspaceDialog({
   open,
@@ -229,7 +233,7 @@ export function WorkspaceDialog({
                   value={role}
                   onChange={(event) => setRole(event.target.value as Role)}
                 >
-                  {ROLES.map((r) => (
+                  {OFFERED_ROLES.map((r) => (
                     <option key={r} value={r}>
                       {roleLabel[r]}
                     </option>
@@ -263,7 +267,7 @@ export function WorkspaceDialog({
                           setMemberRole(member.user_id, event.target.value as Role)
                         }
                       >
-                        {ROLES.map((r) => (
+                        {rolesFor(member.role).map((r) => (
                           <option key={r} value={r}>
                             {roleLabel[r]}
                           </option>
@@ -294,7 +298,7 @@ export function WorkspaceDialog({
             <p className="text-[12px] text-fg-faint">
               {t(
                 "{{roles}}. To invite someone who has no account, ask the administrator for a link.",
-                { roles: ROLES.map((r) => `${roleLabel[r]} : ${roleHint[r]}`).join(" · ") },
+                { roles: OFFERED_ROLES.map((r) => `${roleLabel[r]} : ${roleHint[r]}`).join(" · ") },
               )}
             </p>
           </section>

@@ -18,7 +18,6 @@ Dans le menu de l'espace, choisissez **Membres et réglages** (**À propos de ce
 | ---------------- | -------------------------------- |
 | **Propriétaire** | modifie tout et gère les membres |
 | **Éditeur**      | crée et modifie les pages        |
-| **Commentateur** | lit les pages                    |
 | **Lecteur**      | lit les pages                    |
 
 Un propriétaire peut :
@@ -36,5 +35,5 @@ Pour inviter quelqu'un qui n'a pas encore de compte, demandez à l'administrateu
 
 - Un espace personnel ne peut pas être partagé, et vous ne pouvez pas le quitter.
 - Un espace doit garder au moins un propriétaire.
-- Les commentateurs ne peuvent que lire les pages pour l'instant : les commentaires ne sont pas encore disponibles.
-- Les lecteurs et les commentateurs voient les pages en lecture seule, et ne peuvent pas modifier l'arbre.
+- Les lecteurs voient les pages en lecture seule, et ne peuvent pas modifier l'arbre.
+- Le rôle **Commentateur** n'est plus proposé tant que les commentaires n'existent pas. Un membre qui l'a déjà le garde et a les mêmes droits qu'un lecteur.

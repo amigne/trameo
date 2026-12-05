@@ -14,12 +14,11 @@ In the same menu, choose **New shared workspace**, type the **Workspace name**, 
 
 In the menu of the workspace, choose **Members and settings** (**About this workspace** for your personal workspace).
 
-| Role          | What the member can do                 |
-| ------------- | -------------------------------------- |
-| **Owner**     | changes everything and manages members |
-| **Editor**    | creates and changes pages              |
-| **Commenter** | reads pages                            |
-| **Reader**    | reads pages                            |
+| Role       | What the member can do                 |
+| ---------- | -------------------------------------- |
+| **Owner**  | changes everything and manages members |
+| **Editor** | creates and changes pages              |
+| **Reader** | reads pages                            |
 
 An owner can:
 
@@ -36,5 +35,5 @@ To invite someone who has no account yet, ask the administrator of the server fo
 
 - A personal workspace cannot be shared, and you cannot leave it.
 - A workspace must keep at least one owner.
-- Commenters can only read pages for now: comments are not available yet.
-- Readers and commenters see pages read-only, and cannot change the tree.
+- Readers see pages read-only, and cannot change the tree.
+- The **Commenter** role is no longer offered until comments exist. A member who already has it keeps it and has the same rights as a reader.

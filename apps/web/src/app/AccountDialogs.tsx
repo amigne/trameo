@@ -499,7 +499,7 @@ export function AdminDialog({
                       value={role}
                       onChange={(event) => setRole(event.target.value as Role)}
                     >
-                      {(["editor", "commenter", "viewer", "owner"] as const).map((r) => (
+                      {(["editor", "viewer", "owner"] as const).map((r) => (
                         <option key={r} value={r}>
                           {roleLabel[r]}
                         </option>
