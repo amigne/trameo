@@ -15,7 +15,7 @@
     "test": "pnpm -r test",
     "api:generate": "pnpm --filter @trameo/api-client generate",
     "messages:check": "pnpm -r --if-present messages:check",
-    "docs:check": "node --test scripts/user-docs.test.mjs && node scripts/check-user-docs.mjs",
+    "docs:check": "node --test scripts/user-docs.test.mjs scripts/user-wiki.test.mjs && node scripts/check-user-docs.mjs",
     "docs:screenshots": "scripts/docs-screenshots/run.sh"
   },
   "devDependencies": {
