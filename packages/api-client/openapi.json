@@ -2845,10 +2845,6 @@
             "type": "string",
             "format": "date-time",
             "title": "Erased At"
-          },
-          "members": {
-            "type": "integer",
-            "title": "Members"
           }
         },
         "type": "object",
@@ -2857,8 +2853,7 @@
           "name",
           "deleted_at",
           "deleted_by",
-          "erased_at",
-          "members"
+          "erased_at"
         ],
         "title": "DeletedWorkspaceOut"
       },

@@ -1038,8 +1038,6 @@ export interface components {
              * Format: date-time
              */
             erased_at: string;
-            /** Members */
-            members: number;
         };
         /**
          * DeletionPreview
