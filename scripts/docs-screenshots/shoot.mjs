@@ -283,6 +283,57 @@ async function shoot(page, lang, t, data) {
   await save("admin-deleted-workspaces");
   await restore.click();
   await page.keyboard.press("Escape");
+
+  // Deleting one's own account: a member of the workspace, password typed (not confirmed).
+  const email = `diana.${lang}@example.com`;
+  const password = "docs-screenshots-43";
+  const invitation = await ok(
+    await data.api.post("/api/v1/invitations", {
+      data: { email, workspace_id: data.workspace.id, role: "editor" },
+    }),
+    "invitation",
+  );
+  const guest = await data.browser.newContext({
+    baseURL: BASE,
+    viewport: VIEWPORT,
+    deviceScaleFactor: 1,
+    colorScheme: "light",
+    reducedMotion: "reduce",
+    timezoneId: "Europe/Lisbon",
+  });
+  try {
+    await ok(
+      await guest.request.post(`/api/v1/invitations/token/${invitation.token}/accept`, {
+        data: { name: "Diana Rocha", password },
+      }),
+      "accept",
+    );
+    await ok(
+      await guest.request.patch("/api/v1/me", {
+        data: { preferences: { locale: LOCALES[lang] } },
+      }),
+      "locale",
+    );
+    const own = await guest.newPage();
+    await own.goto(`${BASE}/`);
+    await own
+      .getByRole("button", { name: t("Account: {{name}}", { name: "Diana Rocha" }) })
+      .click();
+    await own.getByRole("menuitem", { name: t("My account") }).click();
+    const account = own.getByRole("dialog", { name: t("My account") });
+    await account.getByRole("button", { name: t("Delete my account…") }).click();
+    const confirm = account.getByRole("button", { name: t("Delete my account"), exact: true });
+    await confirm.waitFor();
+    await account.getByLabel(t("Password"), { exact: true }).fill(password);
+    await confirm.scrollIntoViewIfNeeded();
+    await own.evaluate(() => document.activeElement?.blur());
+    await own.mouse.move(VIEWPORT.width - 10, VIEWPORT.height - 10);
+    await settle(own);
+    await own.screenshot({ path: join(out, "delete-account.png") });
+    console.log(`  ${lang}/images/delete-account.png`);
+  } finally {
+    await guest.close();
+  }
 }
 
 // Other accounts, for the administration screenshot: one administrator, one disabled.
@@ -348,7 +399,7 @@ async function main() {
       console.log(lang);
       const t = translator(lang);
       const data = await prepare(api, lang, t, page);
-      await shoot(page, lang, t, data);
+      await shoot(page, lang, t, { ...data, browser });
     }
   } catch (error) {
     await page.screenshot({ path: join(ROOT, "scripts/docs-screenshots/failure.png") });

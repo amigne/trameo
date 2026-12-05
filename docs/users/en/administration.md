@@ -29,11 +29,11 @@ Click the “⋯” button (**Actions**) next to an account to act on it:
   - you become the owner of the shared workspaces of which they were the only owner;
   - they leave the other shared workspaces.
 
-You cannot disable, reset the password of or delete your own account from here.
+You cannot disable, reset the password of or delete your own account from here. To delete your own account, see [Deleting your account](getting-started.md#deleting-your-account).
 
 ## Deleted workspaces
 
-**Deleted workspaces** lists the shared workspaces their owners deleted, with who deleted them, when, and the date they will be erased for good, 30 days after their deletion.
+**Deleted workspaces** lists the shared workspaces their owners deleted, and the personal workspaces of the people who deleted their own account, with who deleted them, when, and the date they will be erased for good, 30 days after their deletion.
 
 ![A deleted workspace, in the administration](images/admin-deleted-workspaces.png)
 

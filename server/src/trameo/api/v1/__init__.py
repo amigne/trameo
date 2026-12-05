@@ -11,6 +11,7 @@ from trameo.api.v1 import (
     files,
     imports,
     invitations,
+    me,
     meta,
     pages,
     search,
@@ -21,6 +22,7 @@ from trameo.api.v1 import (
 router = APIRouter()
 router.include_router(meta.router)
 router.include_router(auth.router)
+router.include_router(me.router)
 router.include_router(invitations.router)
 router.include_router(users.router)
 router.include_router(workspaces.router)

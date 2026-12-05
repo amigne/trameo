@@ -29,11 +29,11 @@ Cliquez sur le bouton « ⋯ » (**Actions**) à côté d'un compte pour agir de
   - vous devenez propriétaire des espaces partagés dont elle était la seule propriétaire ;
   - elle quitte les autres espaces partagés.
 
-Vous ne pouvez ni désactiver, ni réinitialiser le mot de passe, ni supprimer votre propre compte depuis cet écran.
+Vous ne pouvez ni désactiver, ni réinitialiser le mot de passe, ni supprimer votre propre compte depuis cet écran. Pour supprimer votre propre compte, voir [Supprimer votre compte](getting-started.md#supprimer-votre-compte).
 
 ## Espaces supprimés
 
-**Espaces supprimés** liste les espaces partagés que leurs propriétaires ont supprimés, avec qui les a supprimés, quand, et la date à laquelle ils seront effacés définitivement, 30 jours après leur suppression.
+**Espaces supprimés** liste les espaces partagés que leurs propriétaires ont supprimés, et les espaces personnels des personnes qui ont supprimé leur propre compte, avec qui les a supprimés, quand, et la date à laquelle ils seront effacés définitivement, 30 jours après leur suppression.
 
 ![Un espace supprimé, dans l'administration](images/admin-deleted-workspaces.png)
 

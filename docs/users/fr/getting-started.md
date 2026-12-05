@@ -74,6 +74,24 @@ Dans la section **Affichage** :
 
 Les changements s'appliquent aussitôt, y compris aux pages ouvertes.
 
+### Supprimer votre compte
+
+Dans la section **Supprimer mon compte**, cliquez sur **Supprimer mon compte…**. Trameo indique d'abord ce qui va se passer :
+
+- votre espace personnel est supprimé avec ses pages. Un administrateur peut encore le restaurer pendant 30 jours, puis il est effacé définitivement ;
+- vous quittez les espaces partagés dont vous êtes membre.
+
+Pour garder une copie de vos pages, cliquez sur **Exporter mon espace personnel** avant d'aller plus loin (voir [Exporter un espace entier](export.md#exporter-un-espace-entier)).
+
+Saisissez votre **Mot de passe**, puis cliquez sur **Supprimer mon compte**. Vous êtes déconnecté sur tous vos appareils, et les copies gardées sur cet appareil sont effacées.
+
+![Supprimer son propre compte](images/delete-account.png)
+
+Votre compte ne peut pas être supprimé tant que :
+
+- vous êtes seul propriétaire d'un espace partagé : nommez d'abord un autre membre propriétaire (voir [Membres et rôles](workspaces-and-sharing.md#membres-et-rôles)) ou supprimez l'espace (voir [Supprimer un espace partagé](workspaces-and-sharing.md#supprimer-un-espace-partagé)) ;
+- vous êtes le seul administrateur du serveur : nommez d'abord un autre compte administrateur (voir [Comptes](administration.md#comptes)).
+
 ## Se déconnecter
 
 Cliquez sur votre nom en bas de la barre latérale, puis sur **Se déconnecter**.

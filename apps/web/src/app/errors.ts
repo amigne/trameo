@@ -29,6 +29,8 @@ const MESSAGES: Record<string, (params: Params) => string> = {
   account_disabled: () => t("This account is disabled: contact the administrator"),
   own_account: () => t("You cannot do this to your own account"),
   last_admin: () => t("The instance must keep at least one administrator"),
+  owned_workspaces: (p) =>
+    t("Hand over or delete the shared workspaces you alone own first: {{workspaces}}", p),
   // Workspaces and members
   workspace_not_found: () => t("Workspace not found"),
   shared_workspace_not_found: () => t("Shared workspace not found"),

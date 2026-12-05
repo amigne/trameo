@@ -198,6 +198,38 @@
       }
     },
     "/api/v1/me": {
+      "delete": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Delete Own Account",
+        "operationId": "deleteOwnAccount",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OwnDeletionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
       "patch": {
         "tags": [
           "auth"
@@ -265,6 +297,27 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/deletion": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Preview Own Deletion",
+        "operationId": "previewOwnDeletion",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnDeletionPreview"
                 }
               }
             }
@@ -3589,6 +3642,61 @@
           "color"
         ],
         "title": "OptionOut"
+      },
+      "OwnDeletionIn": {
+        "properties": {
+          "password": {
+            "type": "string",
+            "maxLength": 1024,
+            "title": "Password"
+          }
+        },
+        "type": "object",
+        "required": [
+          "password"
+        ],
+        "title": "OwnDeletionIn"
+      },
+      "OwnDeletionPreview": {
+        "properties": {
+          "personal_workspace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkspaceName"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "left": {
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceName"
+            },
+            "type": "array",
+            "title": "Left"
+          },
+          "owned": {
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceName"
+            },
+            "type": "array",
+            "title": "Owned"
+          },
+          "last_admin": {
+            "type": "boolean",
+            "title": "Last Admin"
+          }
+        },
+        "type": "object",
+        "required": [
+          "personal_workspace",
+          "left",
+          "owned",
+          "last_admin"
+        ],
+        "title": "OwnDeletionPreview",
+        "description": "What deleting one's own account does, and what still prevents it."
       },
       "PageInfoOut": {
         "properties": {

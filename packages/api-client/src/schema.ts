@@ -139,7 +139,8 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete?: never;
+        /** Delete Own Account */
+        delete: operations["deleteOwnAccount"];
         options?: never;
         head?: never;
         /** Update Profile */
@@ -157,6 +158,23 @@ export interface paths {
         put?: never;
         /** Change Password */
         post: operations["changePassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/deletion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview Own Deletion */
+        get: operations["previewOwnDeletion"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1312,6 +1330,24 @@ export interface components {
             /** Color */
             color: string;
         };
+        /** OwnDeletionIn */
+        OwnDeletionIn: {
+            /** Password */
+            password: string;
+        };
+        /**
+         * OwnDeletionPreview
+         * @description What deleting one's own account does, and what still prevents it.
+         */
+        OwnDeletionPreview: {
+            personal_workspace: components["schemas"]["WorkspaceName"] | null;
+            /** Left */
+            left: components["schemas"]["WorkspaceName"][];
+            /** Owned */
+            owned: components["schemas"]["WorkspaceName"][];
+            /** Last Admin */
+            last_admin: boolean;
+        };
         /** PageInfoOut */
         PageInfoOut: {
             /**
@@ -1817,6 +1853,37 @@ export interface operations {
             };
         };
     };
+    deleteOwnAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnDeletionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     updateProfile: {
         parameters: {
             query?: never;
@@ -1877,6 +1944,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    previewOwnDeletion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnDeletionPreview"];
                 };
             };
         };
