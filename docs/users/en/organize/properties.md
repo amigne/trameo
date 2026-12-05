@@ -2,6 +2,8 @@
 
 Properties are fields you fill on a page: a status, a due date, an amount, a person… They are shown under the title, in the **Properties** section. A property belongs to the workspace: once created, it can be added to any page, and its values can be shown as columns, filtered and sorted.
 
+![A page with its tags and four properties](../images/properties.png)
+
 ## Adding a property to a page
 
 Click **Add a property** under the title. Then:

@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Screenshots of the user guide (#46): starts a disposable Trameo (its own compose
+# project, images and volumes), fills it with demo content and takes the screenshots
+# with Playwright, then removes everything. Never points at a real instance.
+#   pnpm docs:screenshots            # every language
+#   DOCS_LANGUAGES=fr pnpm docs:screenshots
+set -euo pipefail
+
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+PLAYWRIGHT_IMAGE=mcr.microsoft.com/playwright:v1.65.1-noble
+PROJECT=trameo-docs-screenshots
+PORT=${DOCS_SCREENSHOTS_PORT:-18090}
+
+ENV_DIR=$(mktemp -d)
+cat >"$ENV_DIR/.env" <<EOF
+POSTGRES_PASSWORD=$(head -c 18 /dev/urandom | base64 | tr -dc 'A-Za-z0-9')
+TRAMEO_HTTP_PORT=$PORT
+TRAMEO_HTTPS_PORT=$((PORT + 1))
+TRAMEO_SITE_ADDRESS=:80
+TRAMEO_VERSION=docs-screenshots
+EOF
+compose() {
+  docker compose -p "$PROJECT" --env-file "$ENV_DIR/.env" -f "$ROOT/docker-compose.yml" "$@"
+}
+cleanup() {
+  compose down -v --remove-orphans >/dev/null 2>&1 || true
+  rm -rf "$ENV_DIR"
+}
+trap cleanup EXIT
+
+echo "Starting a disposable Trameo on port $PORT…"
+compose up -d --build --wait
+code=$(compose logs api | grep -oE '[A-Z2-9]{4}(-[A-Z2-9]{4}){3}' | tail -1)
+test -n "$code" || { echo "no setup code in the log" >&2; exit 1; }
+
+docker run --rm --network host --ipc host \
+  --user "$(id -u):$(id -g)" -e HOME=/tmp \
+  -e TRAMEO_URL="http://127.0.0.1:$PORT" \
+  -e TRAMEO_SETUP_CODE="$code" \
+  -e DOCS_LANGUAGES="${DOCS_LANGUAGES:-en,fr}" \
+  -v "$ROOT:/work" -w /work \
+  "$PLAYWRIGHT_IMAGE" node scripts/docs-screenshots/shoot.mjs

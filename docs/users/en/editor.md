@@ -10,6 +10,8 @@ Click in the page and type. <kbd>Enter</kbd> starts a new paragraph; <kbd>Shift<
 
 Type `/` at the start of a line, or after a space, to insert a block. Keep typing to filter the list: by the name of the block in the language of the interface, or by its command, which is the same in every language (shown on the right of each entry: `/todo`, `/table`, `/h2`…). Use the arrows and <kbd>Enter</kbd> to choose, or <kbd>Esc</kbd> to close the menu.
 
+![The “/” menu open on an empty line](images/slash-menu.png)
+
 The blocks are grouped by kind: text, lists, media, other blocks. Each block is described in [Blocks](blocks.md). Templates of the workspace are also offered: choosing one inserts its content.
 
 ## Moving and selecting blocks
@@ -24,6 +26,8 @@ Each item of a list has its own handle, so items can be reordered.
 ## Formatting text
 
 Select text: the formatting bar appears.
+
+![The formatting bar over a selected word](images/formatting-toolbar.png)
 
 | Button                  | Shortcut                                          |
 | ----------------------- | ------------------------------------------------- |

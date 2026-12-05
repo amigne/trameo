@@ -59,6 +59,8 @@ Click the tab of the current view to **Rename the view**, **Duplicate the view**
 
 Rows and columns, with values edited in their cells.
 
+![A database shown as a table](images/database-table.png)
+
 ### List
 
 One line per row, with its shown columns.
@@ -66,6 +68,8 @@ One line per row, with its shown columns.
 ### Kanban
 
 Cards in lanes, one per option of a **Select** or **Person** column (chosen in **Group by**), plus a lane for rows without a value. Drag a card to another lane to change its value. **New card** adds a row in a lane.
+
+![The same database shown as a kanban board, grouped by status](images/database-kanban.png)
 
 ### Gallery
 

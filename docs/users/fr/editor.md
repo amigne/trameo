@@ -10,6 +10,8 @@ Cliquez dans la page et tapez. <kbd>Entrée</kbd> commence un nouveau paragraphe
 
 Tapez `/` en début de ligne, ou après une espace, pour insérer un bloc. Continuez à taper pour filtrer la liste : par le nom du bloc dans la langue de l'interface, ou par sa commande, la même dans toutes les langues (affichée à droite de chaque entrée : `/todo`, `/table`, `/h2`…). Utilisez les flèches et <kbd>Entrée</kbd> pour choisir, ou <kbd>Échap</kbd> pour fermer le menu.
 
+![Le menu « / » ouvert sur une ligne vide](images/slash-menu.png)
+
 Les blocs sont regroupés par genre : texte, listes, médias, autres blocs. Chaque bloc est décrit dans [Blocs](blocks.md). Les modèles de l'espace sont aussi proposés : en choisir un insère son contenu.
 
 ## Déplacer et sélectionner des blocs
@@ -24,6 +26,8 @@ Chaque élément d'une liste a sa propre poignée : les éléments peuvent donc 
 ## Mettre en forme le texte
 
 Sélectionnez du texte : la barre de mise en forme apparaît.
+
+![La barre de mise en forme au-dessus d'un mot sélectionné](images/formatting-toolbar.png)
 
 | Bouton                    | Raccourci                                       |
 | ------------------------- | ----------------------------------------------- |

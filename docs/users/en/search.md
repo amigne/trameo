@@ -7,6 +7,8 @@ Click **Search** in the sidebar, or press <kbd>Ctrl</kbd> + <kbd>K</kbd> (<kbd>�
 - titles and aliases of pages are found at once;
 - then come matches in the content of pages, their properties, their tags and the rows of databases, with the passage that matches.
 
+![The search window with the results for “fado”](images/search.png)
+
 Accents and capital letters do not matter.
 
 Use <kbd>↑</kbd> and <kbd>↓</kbd> to move between results, <kbd>Enter</kbd> to open one, <kbd>Esc</kbd> to close the search.

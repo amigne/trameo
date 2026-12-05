@@ -20,6 +20,8 @@ On a new server with no account yet, the screen **Create the administrator accou
 
 The window has two parts: the sidebar on the left, and the open page on the right.
 
+![The sidebar on the left and an open page on the right](images/interface.png)
+
 ### The sidebar
 
 From top to bottom:

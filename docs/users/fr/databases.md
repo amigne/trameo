@@ -59,6 +59,8 @@ Cliquez sur l'onglet de la vue actuelle pour **Renommer la vue**, **Dupliquer la
 
 Des lignes et des colonnes, avec les valeurs modifiées dans leurs cellules.
 
+![Une base de données affichée en tableau](images/database-table.png)
+
 ### Liste
 
 Une ligne de texte par ligne de la base, avec ses colonnes affichées.
@@ -66,6 +68,8 @@ Une ligne de texte par ligne de la base, avec ses colonnes affichées.
 ### Kanban
 
 Des cartes en couloirs, un par option d'une colonne **Sélection** ou **Personne** (choisie dans **Regrouper par**), plus un couloir pour les lignes sans valeur. Faites glisser une carte dans un autre couloir pour changer sa valeur. **Nouvelle carte** ajoute une ligne dans un couloir.
+
+![La même base affichée en kanban, regroupée par statut](images/database-kanban.png)
 
 ### Galerie
 

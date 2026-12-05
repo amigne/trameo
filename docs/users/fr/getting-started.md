@@ -20,6 +20,8 @@ Sur un nouveau serveur qui n'a encore aucun compte, c'est l'écran **Créer le c
 
 La fenêtre a deux parties : la barre latérale à gauche, et la page ouverte à droite.
 
+![La barre latérale à gauche et une page ouverte à droite](images/interface.png)
+
 ### La barre latérale
 
 De haut en bas :

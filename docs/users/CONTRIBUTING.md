@@ -34,3 +34,15 @@ docs/users/
     tutorial/        progressive lessons
     images/
 ```
+
+## Screenshots
+
+The screenshots in `images/` are generated, in every language, by a script:
+
+```bash
+pnpm docs:screenshots
+```
+
+It needs Docker. It starts a disposable Trameo of its own (separate compose project, images and volumes, on port 18090 or `DOCS_SCREENSHOTS_PORT`), fills it with the trip of the tutorial, takes the screenshots with Playwright, then removes everything. `DOCS_LANGUAGES=fr` limits it to one language. The demo content is in `scripts/docs-screenshots/content.mjs`, the screenshots in `scripts/docs-screenshots/shoot.mjs`: a new screenshot is added there, for every language at once.
+
+Run it again when the interface shown in a screenshot changes. A new language needs its demo content in `content.mjs`.

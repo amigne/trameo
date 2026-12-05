@@ -7,6 +7,8 @@ Cliquez sur **Rechercher** dans la barre latérale, ou appuyez sur <kbd>Ctrl</kb
 - les titres et les alias des pages sont trouvés aussitôt ;
 - viennent ensuite les correspondances dans le contenu des pages, leurs propriétés, leurs tags et les lignes des bases de données, avec le passage qui correspond.
 
+![La fenêtre de recherche avec les résultats pour « fado »](images/search.png)
+
 Les accents et les majuscules ne comptent pas.
 
 Utilisez <kbd>↑</kbd> et <kbd>↓</kbd> pour passer d'un résultat à l'autre, <kbd>Entrée</kbd> pour en ouvrir un, <kbd>Échap</kbd> pour fermer la recherche.

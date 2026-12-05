@@ -2,6 +2,8 @@
 
 Les propriétés sont des champs que vous remplissez sur une page : un statut, une échéance, un montant, une personne… Elles s'affichent sous le titre, dans la section **Propriétés**. Une propriété appartient à l'espace : une fois créée, elle peut être ajoutée à n'importe quelle page, et ses valeurs peuvent s'afficher en colonnes, être filtrées et triées.
 
+![Une page avec ses tags et quatre propriétés](../images/properties.png)
+
 ## Ajouter une propriété à une page
 
 Cliquez sur **Ajouter une propriété** sous le titre. Ensuite :
