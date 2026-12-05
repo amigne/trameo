@@ -20,11 +20,11 @@ The guide is being written ([#46](https://github.com/amigne/trameo/issues/46)): 
 - [Templates](templates.md): pages made from a template, variables, inheritance.
 - [Databases](databases.md): rows, columns, views (table, list, kanban, gallery, calendar), filters and sorts, row templates.
 - [Search](search.md).
-- Working together: workspaces, members, roles and invitations.
-- Import and export: bringing notes from other applications, exporting to Markdown, PDF and CSV.
-- Offline work and synchronization.
-- Administration: accounts, invitations and backups, for the administrator of the instance.
-- Keyboard shortcuts.
+- [Workspaces and sharing](workspaces-and-sharing.md): workspaces, members and roles.
+- [Importing notes](import.md) from other applications, and [exporting](export.md) to Markdown, PDF and CSV.
+- [Offline work and synchronization](offline-and-sync.md).
+- [Administration](administration.md): invitations, accounts and backups, for the administrator of the server.
+- [Keyboard shortcuts](shortcuts.md).
 - Tutorial: a progressive tour of Trameo, lesson by lesson.
 
 ## For whoever runs the server

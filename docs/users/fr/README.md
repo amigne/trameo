@@ -20,11 +20,11 @@ Le guide est en cours de rédaction ([#46](https://github.com/amigne/trameo/issu
 - [Modèles](templates.md) : pages créées depuis un modèle, variables, héritage.
 - [Bases de données](databases.md) : lignes, colonnes, vues (tableau, liste, kanban, galerie, calendrier), filtres et tris, modèles de lignes.
 - [Recherche](search.md).
-- Travailler à plusieurs : espaces, membres, rôles et invitations.
-- Import et export : faire venir des notes d'autres applications, exporter en Markdown, PDF et CSV.
-- Hors ligne et synchronisation.
-- Administration : comptes, invitations et sauvegardes, pour l'administrateur de l'instance.
-- Raccourcis clavier.
+- [Espaces et partage](workspaces-and-sharing.md) : espaces, membres et rôles.
+- [Importer des notes](import.md) depuis d'autres applications, et [exporter](export.md) en Markdown, PDF et CSV.
+- [Hors ligne et synchronisation](offline-and-sync.md).
+- [Administration](administration.md) : invitations, comptes et sauvegardes, pour l'administrateur du serveur.
+- [Raccourcis clavier](shortcuts.md).
 - Tutoriel : un tour progressif de Trameo, leçon par leçon.
 
 ## Pour qui gère le serveur
