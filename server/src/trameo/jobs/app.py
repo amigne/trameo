@@ -33,6 +33,25 @@ async def files_gc(timestamp: int) -> None:
     logger.info("attached files cleanup: %s", report)
 
 
+@app.periodic(cron="53 * * * *")
+@app.task(name="trameo.workspaces_gc", queue="maintenance")
+async def workspaces_gc(timestamp: int) -> None:
+    """Erases the deleted workspaces whose delay is over (#42)."""
+    del timestamp
+    from trameo.db.engine import lifespan_engine
+    from trameo.files import FileService, LocalStorage
+    from trameo.jobs.workspaces import erase_deleted_workspaces
+
+    settings = get_settings()
+    async with lifespan_engine(str(settings.database_url)) as engine:
+        files = FileService(engine, LocalStorage(settings.files_dir), settings.max_upload_bytes)
+        erased = await erase_deleted_workspaces(
+            engine, files, grace=timedelta(days=settings.workspaces_grace_days)
+        )
+    if erased:
+        logger.info("deleted workspaces erased: %s", erased)
+
+
 @app.periodic(cron=get_settings().backup_cron)
 @app.task(name="trameo.backup", queue="backup", queueing_lock="backup")
 async def scheduled_backup(timestamp: int) -> None:
@@ -119,7 +138,9 @@ async def collect_file_garbage() -> object:
     async with lifespan_engine(str(settings.database_url)) as engine:
         live = await DocumentService(engine).all_page_ids()
         # Covers (#15) are referenced under one key per workspace.
-        live += [cover_ref_key(w.id) for w in await WorkspaceService(engine).list_all()]
+        # A deleted workspace keeps its files until it is erased (#42).
+        workspaces = await WorkspaceService(engine).list_all(include_deleted=True)
+        live += [cover_ref_key(w.id) for w in workspaces]
         files = FileService(engine, LocalStorage(settings.files_dir), settings.max_upload_bytes)
         return await files.collect_garbage(live, grace=timedelta(days=settings.files_grace_days))
 

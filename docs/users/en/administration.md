@@ -31,6 +31,14 @@ Click the “⋯” button (**Actions**) next to an account to act on it:
 
 You cannot disable, reset the password of or delete your own account from here.
 
+## Deleted workspaces
+
+**Deleted workspaces** lists the shared workspaces their owners deleted, with who deleted them, when, and the date they will be erased for good, 30 days after their deletion.
+
+![A deleted workspace, in the administration](images/admin-deleted-workspaces.png)
+
+**Restore** gives a workspace back to its members, with its pages, their roles unchanged. If none of its owners has an account any more, you become its owner.
+
 ## Backups
 
 **Backups** shows the state of the backups of the server:
@@ -45,6 +53,7 @@ When the last backup failed or is late, a warning (**Backup failing** or **Backu
 
 ## Limitations
 
+- A deleted workspace cannot be restored once it is erased, nor erased before its date.
 - Restoring a backup and setting up alerts are done on the server, not in the app.
 - A temporary password cannot be shown again once you click **Done**: reset the password again.
 - An invitation link cannot be shown again once its window is closed: cancel it and create a new one.

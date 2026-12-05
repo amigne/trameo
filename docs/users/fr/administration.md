@@ -31,6 +31,14 @@ Cliquez sur le bouton « ⋯ » (**Actions**) à côté d'un compte pour agir de
 
 Vous ne pouvez ni désactiver, ni réinitialiser le mot de passe, ni supprimer votre propre compte depuis cet écran.
 
+## Espaces supprimés
+
+**Espaces supprimés** liste les espaces partagés que leurs propriétaires ont supprimés, avec qui les a supprimés, quand, et la date à laquelle ils seront effacés définitivement, 30 jours après leur suppression.
+
+![Un espace supprimé, dans l'administration](images/admin-deleted-workspaces.png)
+
+**Restaurer** rend un espace à ses membres, avec ses pages, sans changer leurs rôles. Si aucun de ses propriétaires n'a encore de compte, vous en devenez propriétaire.
+
 ## Sauvegardes
 
 **Sauvegardes** montre l'état des sauvegardes du serveur :
@@ -45,6 +53,7 @@ Quand la dernière sauvegarde a échoué ou est en retard, un avertissement (**S
 
 ## Limitations
 
+- Un espace supprimé ne peut plus être restauré une fois effacé, ni être effacé avant sa date.
 - La restauration d'une sauvegarde et le réglage des alertes se font sur le serveur, pas dans l'application.
 - Un mot de passe temporaire ne peut plus être affiché une fois **Terminé** cliqué : réinitialisez de nouveau le mot de passe.
 - Un lien d'invitation ne peut plus être affiché une fois sa fenêtre fermée : annulez-le et créez-en un nouveau.

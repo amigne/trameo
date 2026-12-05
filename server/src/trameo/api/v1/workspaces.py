@@ -11,7 +11,7 @@ from fastapi import APIRouter, status
 from pydantic import BaseModel, Field
 
 from trameo.access import Action, LastOwner, Role, allows
-from trameo.api.bootstrap import Services, create_workspace
+from trameo.api.bootstrap import Services, create_workspace, delete_workspace
 from trameo.api.errors import ApiError
 from trameo.api.security import CurrentUser, ServicesDep
 from trameo.workspaces import InvalidWorkspaceName, WorkspaceInfo
@@ -126,6 +126,21 @@ async def rename(
     if workspace is None:
         raise ApiError(status.HTTP_404_NOT_FOUND, "workspace_not_found", "Workspace not found")
     return WorkspaceOut.of(workspace, role)
+
+
+@router.delete("/{workspace_id}", operation_id="deleteWorkspace", status_code=204)
+async def delete(workspace_id: UUID, services: ServicesDep, user: CurrentUser) -> None:
+    """Deletes a shared workspace (owners): every member loses access at once. An
+    administrator may restore it until it is erased for good (#42)."""
+    workspace, _ = await require(services, user, workspace_id, "manage")
+    if workspace.personal:
+        raise ApiError(
+            status.HTTP_400_BAD_REQUEST,
+            "personal_not_deleted",
+            "A personal workspace cannot be deleted",
+        )
+    if not await delete_workspace(services, workspace, user.user):
+        raise ApiError(status.HTTP_404_NOT_FOUND, "workspace_not_found", "Workspace not found")
 
 
 @router.get("/{workspace_id}/members", operation_id="listMembers")

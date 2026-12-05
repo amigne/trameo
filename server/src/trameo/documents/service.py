@@ -249,6 +249,23 @@ class DocumentService:
         async with self._engine.connect() as conn:
             return list((await conn.execute(select(Page.id))).scalars())
 
+    async def reserve_page_ids(self, workspace_id: UUID) -> list[UUID]:
+        """Every page id the workspace holds or once held, content of synced blocks
+        included, each reserved to it for good: they stay so once the workspace is erased."""
+        async with self._engine.begin() as conn:
+            await conn.execute(
+                insert(PageOwner)
+                .from_select(
+                    ["page_id", "workspace_id"],
+                    select(Page.id, Page.workspace_id).where(Page.workspace_id == workspace_id),
+                )
+                .on_conflict_do_nothing()
+            )
+            rows = await conn.execute(
+                select(PageOwner.page_id).where(PageOwner.workspace_id == workspace_id)
+            )
+            return list(rows.scalars())
+
     async def list_pages(self, workspace_id: UUID) -> list[Page]:
         """Items of a workspace's tree (the contents of synced blocks are left out)."""
         async with self._engine.connect() as conn:

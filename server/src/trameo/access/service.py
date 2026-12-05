@@ -5,11 +5,12 @@ workspace. In V1, only workspaces carry entries and only users receive them: res
 comes down to the user's direct entry on the workspace.
 """
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from typing import cast
 from uuid import UUID
 
-from sqlalchemy import delete, select, text
+from sqlalchemy import delete, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
@@ -18,6 +19,8 @@ from trameo.access.policy import Role
 from trameo.core.errors import UserError
 
 WORKSPACE = "workspace"
+# Entries of a deleted workspace (#42): they grant nothing, and come back with it.
+DELETED_WORKSPACE = "deleted_space"
 USER = "user"
 
 # Advisory lock per workspace: the last owner is never removed.
@@ -128,6 +131,63 @@ class AccessService:
                 )
             )
             return bool(result.rowcount)
+
+    async def suspend(self, workspace_id: UUID) -> list[UUID]:
+        """The workspace is deleted: its members lose their roles. Returns them."""
+        async with self._engine.begin() as conn:
+            rows = await conn.execute(
+                update(AclEntry)
+                .where(AclEntry.resource_type == WORKSPACE, AclEntry.resource_id == workspace_id)
+                .values(resource_type=DELETED_WORKSPACE)
+                .returning(AclEntry.principal_id)
+            )
+            return list(rows.scalars())
+
+    async def resume(self, workspace_id: UUID, existing: Collection[UUID]) -> list[Membership]:
+        """The workspace is restored: its members still among `existing` get their roles
+        back; the entries of the others are dropped."""
+        async with self._engine.begin() as conn:
+            suspended = (
+                AclEntry.resource_type == DELETED_WORKSPACE,
+                AclEntry.resource_id == workspace_id,
+            )
+            await conn.execute(
+                delete(AclEntry).where(*suspended, AclEntry.principal_id.not_in(list(existing)))
+            )
+            rows = await conn.execute(
+                update(AclEntry)
+                .where(*suspended)
+                .values(resource_type=WORKSPACE)
+                .returning(AclEntry.principal_id, AclEntry.role)
+            )
+            return [
+                Membership(workspace_id, row.principal_id, cast(Role, row.role)) for row in rows
+            ]
+
+    async def suspended_members(self, workspace_id: UUID) -> list[Membership]:
+        async with self._engine.connect() as conn:
+            rows = await conn.execute(
+                select(AclEntry.principal_id, AclEntry.role)
+                .where(
+                    AclEntry.resource_type == DELETED_WORKSPACE,
+                    AclEntry.resource_id == workspace_id,
+                    AclEntry.principal_type == USER,
+                )
+                .order_by(AclEntry.created_at)
+            )
+            return [
+                Membership(workspace_id, row.principal_id, cast(Role, row.role)) for row in rows
+            ]
+
+    async def drop_workspace(self, workspace_id: UUID) -> None:
+        """The workspace is erased for good: its entries go with it."""
+        async with self._engine.begin() as conn:
+            await conn.execute(
+                delete(AclEntry).where(
+                    AclEntry.resource_type.in_((WORKSPACE, DELETED_WORKSPACE)),
+                    AclEntry.resource_id == workspace_id,
+                )
+            )
 
     @staticmethod
     async def _ensure_other_owner(conn: AsyncConnection, workspace_id: UUID, user_id: UUID) -> None:

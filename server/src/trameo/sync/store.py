@@ -4,10 +4,13 @@ from dataclasses import dataclass
 from typing import Any
 
 from pycrdt import Doc
-from sqlalchemy import func, insert, select
+from sqlalchemy import delete, func, insert, select
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from trameo.sync.models import DocSnapshot, DocUpdate
+
+# Ids per statement (PostgreSQL limits bound parameters).
+_BATCH = 5000
 
 
 @dataclass(slots=True)
@@ -70,6 +73,14 @@ class DocStore:
         async with self._engine.connect() as conn:
             rows = await conn.execute(select(DocUpdate.doc_id).union(select(DocSnapshot.doc_id)))
             return [row[0] for row in rows]
+
+    async def erase(self, doc_ids: list[str]) -> None:
+        """Erases documents for good (their workspace is erased, #42)."""
+        async with self._engine.begin() as conn:
+            for start in range(0, len(doc_ids), _BATCH):
+                batch = doc_ids[start : start + _BATCH]
+                await conn.execute(delete(DocUpdate).where(DocUpdate.doc_id.in_(batch)))
+                await conn.execute(delete(DocSnapshot).where(DocSnapshot.doc_id.in_(batch)))
 
     async def count_updates(self, doc_id: str) -> int:
         async with self._engine.connect() as conn:

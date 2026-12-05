@@ -1,7 +1,7 @@
 /** Workspace windows: creation, settings and members. */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Dialog, Field, FormError, Input, Select } from "@trameo/ui";
-import { LogOut, UserMinus } from "lucide-react";
+import { LogOut, Trash2, UserMinus } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { api } from "./api.ts";
 import { t } from "./i18n.ts";
@@ -303,7 +303,103 @@ export function WorkspaceDialog({
             </p>
           </section>
         )}
+
+        {owner && !workspace.personal && (
+          <DeleteWorkspace
+            workspace={workspace}
+            onDeleted={async () => {
+              onOpenChange(false);
+              await refresh();
+              navigate("/");
+            }}
+          />
+        )}
       </div>
     </Dialog>
+  );
+}
+
+/** Deleting a shared workspace (#42): confirmed by typing its name. */
+function DeleteWorkspace({
+  workspace,
+  onDeleted,
+}: {
+  workspace: WorkspaceInfo;
+  onDeleted: () => Promise<void>;
+}) {
+  const [asked, setAsked] = useState(false);
+  const [typed, setTyped] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const confirmed = typed.trim() === workspace.name;
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!confirmed) return;
+    setBusy(true);
+    const { error } = await api.DELETE("/api/v1/workspaces/{workspace_id}", {
+      params: { path: { workspace_id: workspace.id } },
+    });
+    setBusy(false);
+    if (error) {
+      setError(errorMessage(error));
+      return;
+    }
+    await onDeleted();
+  };
+
+  return (
+    <section className="flex flex-col gap-3 border-t border-border pt-4">
+      {asked ? (
+        <form className="flex flex-col gap-3" onSubmit={submit}>
+          <p className="text-[12px] text-fg-muted">
+            {t(
+              "Every member loses access to “{{name}}” and its pages at once, on all their devices. An administrator can still restore it for a while; after that, it is erased for good.",
+              { name: workspace.name },
+            )}
+          </p>
+          <Field label={t("Type the name of the workspace to confirm")}>
+            {(props) => (
+              <Input
+                {...props}
+                autoFocus
+                autoComplete="off"
+                placeholder={workspace.name}
+                value={typed}
+                onChange={(event) => setTyped(event.target.value)}
+              />
+            )}
+          </Field>
+          <FormError>{error}</FormError>
+          <div className="flex gap-2">
+            <Button
+              type="submit"
+              variant="primary"
+              className="bg-danger hover:bg-danger"
+              disabled={!confirmed || busy}
+            >
+              {t("Delete the workspace")}
+            </Button>
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setAsked(false);
+                setTyped("");
+                setError(null);
+              }}
+            >
+              {t("Cancel")}
+            </Button>
+          </div>
+        </form>
+      ) : (
+        <div>
+          <Button className="text-danger" onClick={() => setAsked(true)}>
+            <Trash2 className="size-4" />
+            {t("Delete the workspace…")}
+          </Button>
+        </div>
+      )}
+    </section>
   );
 }

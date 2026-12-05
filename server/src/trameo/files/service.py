@@ -42,6 +42,10 @@ INLINE_TYPES: Final = frozenset(
 INLINE_PREFIXES: Final = ("audio/", "video/")
 
 
+# Ids per statement (PostgreSQL limits bound parameters).
+_BATCH = 5000
+
+
 class AttachmentConflict(Exception):
     """Id already taken by another content, or by another workspace."""
 
@@ -237,6 +241,17 @@ class FileService:
                         ]
                     )
                     .on_conflict_do_nothing()
+                )
+
+    async def drop_page_refs(self, page_ids: Collection[UUID]) -> None:
+        """The pages are erased for good: they cite nothing any more."""
+        ids = list(page_ids)
+        async with self._engine.begin() as conn:
+            for start in range(0, len(ids), _BATCH):
+                await conn.execute(
+                    delete(AttachmentRef).where(
+                        AttachmentRef.page_id.in_(ids[start : start + _BATCH])
+                    )
                 )
 
     async def page_refs(self, page_id: UUID) -> set[UUID]:
