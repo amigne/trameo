@@ -1,0 +1,78 @@
+# Properties
+
+Properties are fields you fill on a page: a status, a due date, an amount, a person… They are shown under the title, in the **Properties** section. A property belongs to the workspace: once created, it can be added to any page, and its values can be shown as columns, filtered and sorted.
+
+![A page with its tags and four properties](../images/properties.png)
+
+## Adding a property to a page
+
+Click **Add a property** under the title. Then:
+
+- choose a property that already exists in the workspace (the most used come first);
+- or type a new name (**Property name…**), choose its **Type**, and click **Create**.
+
+Each page shows only the properties it carries, even when they are empty. **Hide empty properties** hides the empty ones on that page.
+
+## Types of properties
+
+| Type                              | Value                                                                                                           |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| **Text**                          | Any text.                                                                                                       |
+| **Number**                        | A number, shown in the format you choose (see below).                                                           |
+| **Checkbox**                      | Checked or not.                                                                                                 |
+| **Date**                          | A day, with a **Time** and an **End date** if needed. **Today** fills in the current day, **Clear** empties it. |
+| **Select**                        | One option of a list.                                                                                           |
+| **Multi-select**                  | Several options of a list.                                                                                      |
+| **Link (URL)**                    | A web address; **Open the link** opens it.                                                                      |
+| **Email**                         | An email address.                                                                                               |
+| **Person**                        | One or several members of the workspace.                                                                        |
+| **Files**                         | Attached files.                                                                                                 |
+| **Created time**, **Edited time** | When the page was created and last changed.                                                                     |
+| **Created by**, **Edited by**     | Who created the page and who changed it last.                                                                   |
+
+The last four types are **Filled in automatically**: they cannot be edited.
+
+### Options of a select
+
+Click the value, then type to search the options. **Create “…”** adds a new option. Next to each option, you can rename it, change its color, or delete it on every page.
+
+### Format of a number
+
+In the menu of a number property, **Format: Number** (it shows the current format) offers: **Number**, **Number with thousands separator**, **Percent**, or a currency (**Euro (€)**, **US dollar ($)**, **Pound sterling (£)**, **Swiss franc (CHF)**, **Yen (¥)** and others). Numbers are typed and shown with your own decimal separator.
+
+## The menu of a property
+
+Click the name of a property on a page:
+
+- **Rename** it (on every page);
+- **One person only**, for a person property;
+- **Format: Number** (or the current format), for a number property;
+- **Remove from this page**: the property stays in the workspace;
+- **Delete the property…**, then **Delete from all pages**: the property and all its values are erased.
+
+## All the properties of the workspace
+
+Click **Properties** at the bottom of the sidebar to see every **Workspace properties**, with how many pages use each one. **Sort by** orders them by name or by use. Click a property to see the pages that carry it. Its “⋯” menu offers:
+
+- **Rename**;
+- **Merge into “…”** another property: its values move to the other one; a page that already has a value keeps it;
+- **Delete**, with all its values.
+
+## Filters
+
+Folders, collections and views of databases can show only the items that meet conditions. Each condition tests a property, the title, the tags or the creation date:
+
+| Type                       | Conditions                                                                             |
+| -------------------------- | -------------------------------------------------------------------------------------- |
+| Text, link, email          | **contains**, **does not contain**, **is**, **is not**, **is empty**, **is not empty** |
+| Number                     | **is**, **is not**, >, <, ≥, ≤, **is empty**, **is not empty**                         |
+| Date                       | **is**, **before**, **after**, **is empty**, **is not empty**                          |
+| Select                     | **is**, **is not**, **is empty**, **is not empty**                                     |
+| Multi-select, person, tags | **contains**, **does not contain**, **is empty**, **is not empty**                     |
+| Checkbox                   | **is checked**, **is not checked**                                                     |
+| Files                      | **is empty**, **is not empty**                                                         |
+
+## Limitations
+
+- Two properties cannot have the same name.
+- The type of a property is chosen when it is created.

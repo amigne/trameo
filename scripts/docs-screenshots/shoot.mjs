@@ -1,0 +1,286 @@
+/**
+ * Screenshots of the user guide (#46), in each language of docs/users.
+ *
+ * Runs against a disposable Trameo started by run.sh, never against a real instance:
+ * it sets the instance up and fills it with demo content.
+ *   TRAMEO_URL=http://127.0.0.1:18090 TRAMEO_SETUP_CODE=XXXX-… node shoot.mjs
+ */
+import { mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright-core";
+import { contentOf, zip } from "./content.mjs";
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const BASE = process.env.TRAMEO_URL ?? "http://127.0.0.1:18090";
+const SETUP_CODE = process.env.TRAMEO_SETUP_CODE;
+const LANGUAGES = (process.env.DOCS_LANGUAGES ?? "en,fr").split(",");
+const LOCALES = { en: "en-US", fr: "fr-FR" };
+const VIEWPORT = { width: 1280, height: 800 };
+
+// --- Labels of the interface, in the language of the screenshots ------------------
+
+function catalogOf(lang) {
+  const catalog = new Map();
+  for (const parent of ["apps", "packages", "extensions"]) {
+    for (const name of readdirSync(join(ROOT, parent))) {
+      try {
+        const entries = JSON.parse(
+          readFileSync(join(ROOT, parent, name, "locales", `${lang}.json`), "utf8"),
+        );
+        for (const [key, value] of Object.entries(entries)) catalog.set(key, value);
+      } catch {
+        // no catalog in this package
+      }
+    }
+  }
+  return catalog;
+}
+
+function translator(lang) {
+  const catalog = lang === "en" ? new Map() : catalogOf(lang);
+  return (key, vars = {}) => {
+    const text = catalog.get(key) || key;
+    return text.replace(/\{\{(\w+)\}\}/g, (_, name) => vars[name] ?? "");
+  };
+}
+
+// --- Helpers ----------------------------------------------------------------------
+
+async function ok(response, what) {
+  if (!response.ok()) throw new Error(`${what}: ${response.status()} ${await response.text()}`);
+  return response.status() === 204 ? null : response.json();
+}
+
+async function until(what, check, timeout = 60_000) {
+  const end = Date.now() + timeout;
+  for (;;) {
+    const value = await check();
+    if (value) return value;
+    if (Date.now() > end) throw new Error(`timeout: ${what}`);
+    await new Promise((r) => setTimeout(r, 500));
+  }
+}
+
+const settle = (page) => page.waitForTimeout(800);
+
+// --- Content of one language ------------------------------------------------------
+
+async function prepare(api, lang, t, page) {
+  const content = contentOf(lang);
+  await ok(
+    await api.patch("/api/v1/me", { data: { preferences: { locale: LOCALES[lang] } } }),
+    "locale",
+  );
+  const workspace = await ok(
+    await api.post("/api/v1/workspaces", {
+      data: { name: lang === "fr" ? "Lisbonne 2027" : "Lisbon 2027" },
+    }),
+    "workspace",
+  );
+  const job = await ok(
+    await api.post(`/api/v1/workspaces/${workspace.id}/imports?source=markdown&name=demo.zip`, {
+      headers: { "content-type": "application/zip" },
+      data: zip(content.files),
+    }),
+    "import",
+  );
+  const done = await until("import", async () => {
+    const state = await ok(await api.get(`/api/v1/imports/${job.id}`), "import status");
+    if (state.status === "failed") throw new Error(`import failed: ${state.error}`);
+    return state.status === "done" || state.status === "succeeded" ? state : null;
+  });
+  const pages = async () => ok(await api.get(`/api/v1/workspaces/${workspace.id}/pages`), "pages");
+
+  // The application opens on this workspace.
+  const session = await ok(await api.get("/api/v1/auth/session"), "session");
+  const userId = session.user?.id ?? session.id;
+  await page.goto(`${BASE}/`);
+  await page.evaluate(
+    ([key, id]) => localStorage.setItem(key, JSON.stringify(id)),
+    [`trameo.workspace.${userId}`, workspace.id],
+  );
+
+  // The imported folder gets the name of the tutorial.
+  await page.goto(`${BASE}/p/${done.folder_id}`);
+  const folderTitle = page.getByLabel(t("Folder title"));
+  await folderTitle.fill(content.folder);
+  await folderTitle.press("Enter");
+  await settle(page);
+
+  // The database: created in the interface, its rows through the API.
+  const sidebarFolder = page.getByRole("treeitem", { name: content.folder }).first();
+  await sidebarFolder.hover();
+  await page
+    .getByRole("button", { name: t("Actions on {{name}}", { name: content.folder }) })
+    .click();
+  await page.getByRole("menuitem", { name: t("Add a database") }).click();
+  const dbTitle = page.getByLabel(t("Database title"));
+  await dbTitle.waitFor();
+  await dbTitle.fill(content.database);
+  await dbTitle.press("Enter");
+  const databaseId = page.url().split("/p/")[1];
+  const columns = [
+    [content.columns.status, t("Select")],
+    [content.columns.day, t("Date")],
+    [content.columns.cost, t("Number")],
+  ];
+  for (const [name, type] of columns) {
+    await page.getByRole("button", { name: t("Add a column") }).click();
+    await page.getByLabel(t("Property name")).fill(name);
+    await page.getByRole("radio", { name: type, exact: true }).click();
+    await page.getByRole("button", { name: t("Create"), exact: true }).click();
+    await settle(page);
+  }
+  for (const row of content.rows) {
+    await ok(
+      await api.post(`/api/v1/databases/${databaseId}/rows`, {
+        data: {
+          title: row.title,
+          values: {
+            [content.columns.status]: row.status,
+            [content.columns.day]: { start: row.day },
+            [content.columns.cost]: row.cost,
+          },
+        },
+      }),
+      "row",
+    );
+  }
+  const byTitle = async (title) => (await pages()).find((p) => p.title === title)?.id;
+  return { content, workspace, databaseId, byTitle };
+}
+
+// --- Screenshots ------------------------------------------------------------------
+
+async function shoot(page, lang, t, data) {
+  const out = join(ROOT, "docs/users", lang, "images");
+  mkdirSync(out, { recursive: true });
+  const save = async (name, target = page) => {
+    await page.mouse.move(VIEWPORT.width - 10, VIEWPORT.height - 10);
+    await settle(page);
+    await target.screenshot({ path: join(out, `${name}.png`) });
+    console.log(`  ${lang}/images/${name}.png`);
+  };
+  const { content } = data;
+  const tripTitle = lang === "fr" ? "Voyage à Lisbonne" : "Trip to Lisbon";
+  const cityTitle = lang === "fr" ? "Lisbonne" : "Lisbon";
+
+  // The interface: sidebar and an open page. Opening a subpage first unfolds the tree.
+  const trip = await data.byTitle(tripTitle);
+  const city = await data.byTitle(cityTitle);
+  await page.goto(`${BASE}/p/${city}`);
+  await page.locator(".ProseMirror").first().waitFor();
+  await page
+    .getByRole("treeitem", { name: tripTitle })
+    .getByText(tripTitle, { exact: true })
+    .first()
+    .click();
+  await page.waitForURL(`**/p/${trip}`);
+  await page.locator(".ProseMirror").first().waitFor();
+  await save("interface");
+
+  // The slash menu, on a new empty line above the first heading.
+  const editor = page.locator(".ProseMirror").first();
+  await editor.locator("h2").first().click();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowUp");
+  // Room under the line, so that the menu opens below it.
+  await page.mouse.move(VIEWPORT.width / 2, VIEWPORT.height / 2);
+  await page.mouse.wheel(0, 260);
+  await page.mouse.move(VIEWPORT.width - 10, VIEWPORT.height - 10);
+  await settle(page);
+  await page.keyboard.type("/");
+  await save("slash-menu");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Backspace");
+  await page.mouse.move(VIEWPORT.width / 2, VIEWPORT.height / 2);
+  await page.mouse.wheel(0, -2000);
+
+  // The formatting toolbar, over a selected word.
+  const firstParagraph = editor.locator("p").first();
+  await firstParagraph.dblclick();
+  await save("formatting-toolbar");
+  await page.keyboard.press("Escape");
+
+  // Properties of a page.
+  await page.goto(`${BASE}/p/${city}`);
+  await page.getByRole("region", { name: t("Properties") }).waitFor();
+  await save("properties");
+
+  // The database, as a table and as a kanban board.
+  await page.goto(`${BASE}/p/${data.databaseId}`);
+  await page
+    .getByRole("button", { name: t("New row") })
+    .first()
+    .waitFor();
+  await save("database-table");
+  await page.getByRole("button", { name: t("Add a view") }).click();
+  await page.getByRole("menuitem", { name: t("Kanban") }).click();
+  await page.getByRole("region", { name: t("Kanban") }).waitFor();
+  await page.evaluate(() => document.activeElement?.blur());
+  await save("database-kanban");
+
+  // The search palette.
+  await page.goto(`${BASE}/p/${trip}`);
+  await page.locator(".ProseMirror").first().waitFor();
+  await page.keyboard.press("Control+k");
+  await page
+    .getByPlaceholder(t("Search pages, their content, their properties…"))
+    .fill(content.search);
+  await page.waitForTimeout(1500);
+  await save("search");
+}
+
+// --- Main -------------------------------------------------------------------------
+
+async function main() {
+  const browser = await chromium.launch();
+  const context = await browser.newContext({
+    baseURL: BASE,
+    viewport: VIEWPORT,
+    deviceScaleFactor: 1,
+    colorScheme: "light",
+    reducedMotion: "reduce",
+    timezoneId: "Europe/Lisbon",
+  });
+  const api = context.request;
+  if (SETUP_CODE) {
+    await ok(
+      await api.post("/api/v1/auth/setup", {
+        data: {
+          setup_code: SETUP_CODE,
+          email: "ana@example.com",
+          name: "Ana",
+          password: "docs-screenshots-46",
+        },
+      }),
+      "setup",
+    );
+  } else {
+    await ok(
+      await api.post("/api/v1/auth/login", {
+        data: { email: "ana@example.com", password: "docs-screenshots-46" },
+      }),
+      "login",
+    );
+  }
+  const page = await context.newPage();
+  try {
+    for (const lang of LANGUAGES) {
+      console.log(lang);
+      const t = translator(lang);
+      const data = await prepare(api, lang, t, page);
+      await shoot(page, lang, t, data);
+    }
+  } catch (error) {
+    await page.screenshot({ path: join(ROOT, "scripts/docs-screenshots/failure.png") });
+    throw error;
+  } finally {
+    await browser.close();
+  }
+}
+
+await main();

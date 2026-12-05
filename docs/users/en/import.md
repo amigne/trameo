@@ -1,0 +1,50 @@
+# Importing notes
+
+Trameo imports notes from Obsidian, Notion, Joplin, AFFiNE, and any folder of Markdown files.
+
+## Starting an import
+
+1. Click the name of the workspace at the top of the sidebar, then **Import notes…**.
+2. Under **From**, choose the application your notes come from. The window says how to export them from it.
+3. Click **Choose the archive…**, pick the file, then click **Import**.
+
+The pages arrive in a new folder of the workspace, named after the source and the day: nothing is replaced. The import goes on even if you close the window.
+
+At the end, a report gives the number of pages, folders, databases, attached files and tags created, and lists the warnings (a link whose page was not in the archive, a file too large…). **Open the folder** opens the imported pages; **Import something else** starts another import.
+
+## Obsidian
+
+Compress the folder of the vault into a `.zip` (right-click on the folder, “Compress”), then import it.
+
+Folders, links between notes (headings included), images and attachments, callouts, highlights, tags, task statuses and due dates, formulas, footnotes, the properties of the header, aliases and banners come across.
+
+## Notion
+
+Two methods:
+
+- **Notion connection** (recommended): in Notion's developer portal, create a connection with the “API token” method, give it access to the pages to import, and copy its token into Trameo. The window shows each step. Colors, columns, synced blocks, databases with their columns and values, and attached files come across. The token is only used for this import: you can delete the connection in Notion afterwards.
+- **Export archive**: in Notion, Settings › Workspace › “Export all workspace content”, format “Markdown & CSV”, then import the `.zip` as it is.
+
+## Joplin
+
+In Joplin, File › Export all › “JEX - Joplin Export File”, then import the `.jex` file. Notebooks become folders; notes, tags, attachments and links between notes come across.
+
+## AFFiNE
+
+In the AFFiNE desktop app, open the workspace settings › Storage and export › “Full backup”, then import the `.affine` file. Folders, documents, tags, attached files, properties, templates, collections and databases come across.
+
+A single document exported as a snapshot (`.zip`) or as Markdown can also be imported.
+
+## Markdown
+
+Import a `.zip` of `.md` files from any other tool. Folders become folders, linked images and files are attached, and the YAML header gives the title, tags, icon and dates. An export of a Trameo workspace ([Exporting](export.md#exporting-a-whole-workspace)) imports this way too.
+
+## Limitations
+
+- Importing needs the role of owner or editor in the workspace.
+- The size of an archive is limited by your server; the window shows the limit.
+- Content Trameo cannot show yet is kept as an imported block, which can be copied, turned into a code block or deleted.
+- Images hosted elsewhere than in the export are not downloaded.
+- Comments, and the formulas of Notion databases, are not imported (formulas keep their result).
+- Mentions of people from Notion keep their name but are linked to no Trameo account.
+- Confluence cannot be imported yet.

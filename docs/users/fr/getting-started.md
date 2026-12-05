@@ -1,0 +1,79 @@
+# Prise en main
+
+## Se connecter
+
+Ouvrez l'adresse de votre serveur Trameo dans un navigateur. Sur l'écran **Connexion**, saisissez votre **Adresse e-mail** et votre **Mot de passe**, puis cliquez sur **Se connecter**.
+
+Si vous avez oublié votre mot de passe, demandez à l'administrateur de votre serveur Trameo : il peut le réinitialiser.
+
+### Créer son compte depuis une invitation
+
+Pour rejoindre Trameo, il faut un lien d'invitation, envoyé par l'administrateur ou par un membre d'un espace partagé. Ouvrez le lien : l'écran **Rejoindre Trameo** indique qui vous invite, et dans quel espace le cas échéant. Remplissez **Votre nom**, **Adresse e-mail** et **Mot de passe**, puis cliquez sur **Créer mon compte**.
+
+Un lien d'invitation ne sert qu'une fois et pour une durée limitée. S'il a déjà servi ou s'il a expiré, l'écran le signale : demandez-en un nouveau.
+
+### Le tout premier compte
+
+Sur un nouveau serveur qui n'a encore aucun compte, c'est l'écran **Créer le compte administrateur** qui s'affiche. Il demande le **Code de configuration** fourni par la personne qui a installé le serveur, puis votre nom, votre adresse et votre mot de passe. Ce compte administre le serveur.
+
+## Tour de l'interface
+
+La fenêtre a deux parties : la barre latérale à gauche, et la page ouverte à droite.
+
+![La barre latérale à gauche et une page ouverte à droite](images/interface.png)
+
+### La barre latérale
+
+De haut en bas :
+
+- Le nom de l'espace. Cliquez dessus pour passer à un autre espace, ouvrir ses réglages, importer ou exporter des notes, ou créer un espace partagé.
+- **Rechercher** (<kbd>Ctrl</kbd> + <kbd>K</kbd>) trouve les pages par leur titre, leur contenu, leurs propriétés et leurs tags.
+- **Accueil** ouvre la première page de l'espace, ou propose d'en créer une s'il n'y en a pas.
+- **Journal du jour** ouvre la page du jour, et la crée si besoin.
+- **Pages** : l'arbre de vos pages, dossiers et bases de données, suivi de **Nouvelle page**, **Nouveau dossier** et **Nouvelle base de données**.
+- **Collections** et **Tags** : des listes de pages réunies par des règles ou par tag.
+- **Propriétés** : les propriétés utilisées dans l'espace.
+- **Modèles** : les pages dont de nouvelles pages peuvent partir.
+- **Corbeille** : les éléments supprimés, qu'on peut restaurer. Leur nombre est affiché à côté.
+- Le bouton du thème (**Thème : système**, **Thème : clair** ou **Thème : sombre**) : chaque clic passe au suivant. Le thème système suit le réglage de votre appareil.
+- Votre nom : votre compte, et **Se déconnecter**.
+
+Pour masquer la barre latérale, cliquez sur **Replier la barre latérale** en haut de celle-ci, ou appuyez sur <kbd>Ctrl</kbd> + <kbd>\\</kbd>. Faites-la revenir avec **Déplier la barre latérale** ou les mêmes touches.
+
+### Le haut d'une page
+
+- Le fil d'Ariane montre où se trouve la page ; chaque élément ouvre la page ou le dossier qu'il nomme.
+- L'état de la synchronisation :
+  - **Synchronisé** : tout est enregistré sur le serveur ;
+  - **Synchronisation…** : des modifications sont en cours d'envoi ;
+  - **Connexion…** : la connexion au serveur s'établit ;
+  - **Hors ligne** : le serveur est injoignable. Vos modifications sont gardées sur votre appareil et envoyées au retour du réseau.
+- **Actions sur la page** (le bouton « ⋯ ») : tout ce qu'on peut faire de la page.
+
+## Votre compte
+
+Cliquez sur votre nom en bas de la barre latérale, puis sur **Mon compte**.
+
+### Profil et mot de passe
+
+- **Nom affiché** : le nom que les autres voient (dans les mentions, dans les membres d'un espace). Cliquez sur **Enregistrer** après l'avoir changé.
+- **Mot de passe** : saisissez votre **Mot de passe actuel** et un **Nouveau mot de passe** d'au moins 8 caractères, puis cliquez sur **Changer le mot de passe**. Vos autres appareils sont déconnectés.
+
+### Langue, région et formats
+
+Dans la section **Affichage** :
+
+| Réglage                                                                             | Ce qu'il change                                                                                          |
+| ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| **Langue et région**                                                                | La langue de l'interface, et les formats par défaut des dates, des heures et des nombres.                |
+| **Fuseau horaire**                                                                  | Le fuseau dans lequel les heures s'affichent. Par défaut, celui du serveur.                              |
+| **Format des dates**                                                                | L'apparence des dates dans les pages. Vous seul les voyez ainsi : chacun les lit dans son propre format. |
+| **Dates proches en toutes lettres (« aujourd'hui », « demain », « dans 3 jours »)** | Affiche les dates proches en mots plutôt qu'en chiffres.                                                 |
+| **Heure**                                                                           | Horloge sur 24 heures ou sur 12 heures, ou celle de la région.                                           |
+| **Nombres**                                                                         | Les séparateurs décimal et des milliers, ou ceux de la région.                                           |
+
+Les changements s'appliquent aussitôt, y compris aux pages ouvertes.
+
+## Se déconnecter
+
+Cliquez sur votre nom en bas de la barre latérale, puis sur **Se déconnecter**.

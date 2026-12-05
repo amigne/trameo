@@ -1,0 +1,113 @@
+# Pages
+
+Tout ce que vous écrivez dans Trameo se trouve dans des pages. Une page peut contenir d'autres pages, ses sous-pages, et toutes apparaissent dans l'arbre de la barre latérale.
+
+## Créer une page
+
+- En bas de l'arbre, cliquez sur **Nouvelle page** : la page est créée à la racine de l'espace.
+- Pour créer une sous-page, survolez une page dans l'arbre et cliquez sur son bouton « + », ou choisissez **Ajouter une sous-page** dans **Actions sur la page** (« ⋯ » en haut à droite de la page).
+- Dans un dossier, utilisez **Nouvelle page dans ce dossier**.
+
+Une nouvelle page s'ouvre avec son titre sélectionné : saisissez-le, puis appuyez sur <kbd>Entrée</kbd> (ou la flèche vers le bas) pour passer au contenu. Une page sans titre affiche **Sans titre**.
+
+## Titre, icône et couverture
+
+### Icône
+
+Survolez le titre et cliquez sur **Ajouter une icône**, ou cliquez sur l'icône actuelle pour la changer. Le sélecteur a deux onglets :
+
+- **Émojis** : cherchez un émoji par son nom ; les plus récents viennent en premier. Le bouton **Couleur de peau** choisit le ton des émojis qui en ont un.
+- **Icônes** : cherchez une icône par son nom anglais, et choisissez sa couleur avec **Couleur de l'icône**.
+
+**Retirer** enlève l'icône.
+
+### Couverture
+
+Survolez le titre et cliquez sur **Ajouter une couverture**. Ensuite :
+
+- **Envoyer une image** depuis votre appareil, ou collez ou déposez une image dans la fenêtre (largeur conseillée : au moins 1500 pixels) ;
+- ou saisissez l'adresse d'une image sur le web (elle doit commencer par `https://`) et cliquez sur **Valider**.
+
+Survolez la couverture pour la modifier :
+
+- **Changer la couverture** choisit une autre image ;
+- **Repositionner** : faites glisser l'image, ou utilisez **Monter l'image** et **Descendre l'image**, puis **Enregistrer la position** (ou **Annuler**) ;
+- **Retirer la couverture** l'enlève.
+
+### Description
+
+Sous le titre, cliquez sur **Ajouter une description…** pour écrire un court résumé de la page.
+
+### Alias
+
+Les alias sont d'autres noms de la page : la recherche la trouve par eux, et ils sont proposés quand vous liez une page avec `[[`. Pour en ajouter un, choisissez **Ajouter un alias** dans **Actions sur la page**, saisissez le nom et appuyez sur <kbd>Entrée</kbd>. Pour retirer un alias, cliquez sur la croix à côté.
+
+## Largeur de la page
+
+Dans **Actions sur la page**, **Largeur de la page** règle la largeur du contenu : **Étroite** (par défaut), **Large** ou **Pleine largeur**.
+
+## Verrouiller une page
+
+**Verrouiller la page** (dans **Actions sur la page**) protège son contenu des modifications accidentelles : la page affiche le message « Page verrouillée : son contenu ne se modifie pas par erreur. » Cliquez sur **Déverrouiller** dans ce message, ou sur **Déverrouiller la page** dans **Actions sur la page**, pour la modifier de nouveau. Une page verrouillée peut toujours être déplacée ou renommée dans l'arbre.
+
+## L'arbre des pages
+
+### Ouvrir et replier
+
+Cliquez sur une page pour l'ouvrir. La flèche à gauche d'une page qui a des sous-pages les replie ou les déplie. La page ouverte est toujours visible : ses parents sont dépliés.
+
+Au clavier, une fois qu'une page de l'arbre a le focus :
+
+| Touches                                                    | Action                              |
+| ---------------------------------------------------------- | ----------------------------------- |
+| <kbd>↑</kbd> <kbd>↓</kbd>, <kbd>Début</kbd> <kbd>Fin</kbd> | Passer d'une page à l'autre         |
+| <kbd>→</kbd> <kbd>←</kbd>                                  | Déplier ou replier, aller au parent |
+| <kbd>Entrée</kbd> ou <kbd>Espace</kbd>                     | Ouvrir la page                      |
+| <kbd>F2</kbd>                                              | Renommer                            |
+
+### Le menu d'une page dans l'arbre
+
+Survolez une page et cliquez sur son bouton « ⋯ » :
+
+- **Ajouter une sous-page**, **Ajouter un sous-dossier**, **Ajouter une base de données** ;
+- **Renommer** (ou double-cliquez sur la page, ou appuyez sur <kbd>F2</kbd>), puis <kbd>Entrée</kbd> pour valider ou <kbd>Échap</kbd> pour annuler ;
+- **Ajouter une icône…** ou **Changer l'icône…** ;
+- **Tags…** ;
+- **Mettre à la corbeille**.
+
+### Déplacer des pages
+
+- Faites glisser une page dans l'arbre. Déposée sur le bord haut ou bas d'une autre page, elle se place avant ou après celle-ci ; déposée au milieu, elle devient sa sous-page.
+- Ou choisissez **Déplacer vers…** dans **Actions sur la page** : cherchez la page, le dossier ou la base de destination, ou choisissez **Racine de l'espace**.
+
+Une page se déplace avec ses sous-pages.
+
+### Sélectionner plusieurs pages
+
+Maintenez <kbd>Ctrl</kbd> (<kbd>⌘</kbd> sur Mac) et cliquez sur des pages pour les ajouter à la sélection, ou maintenez <kbd>Maj</kbd> pour sélectionner une plage. Une barre indique combien de pages sont sélectionnées :
+
+- **Déplacer…** les déplace toutes vers la même destination ;
+- **Corbeille** les met toutes à la corbeille ;
+- **Annuler la sélection** (ou <kbd>Échap</kbd>) vide la sélection.
+
+Vous pouvez aussi faire glisser une sélection dans l'arbre.
+
+## La corbeille
+
+**Mettre à la corbeille** (dans **Actions sur la page** ou dans le menu de l'arbre) supprime une page avec ses sous-pages. Une page à la corbeille peut encore être ouverte : un bandeau le signale et propose **Restaurer** et **Supprimer définitivement**.
+
+Ouvrez **Corbeille** en bas de la barre latérale pour voir tous les éléments supprimés :
+
+- **Restaurer** remet l'élément à sa place ;
+- **Supprimer définitivement** l'efface, après confirmation ;
+- **Vider la corbeille** efface tous les éléments, après confirmation.
+
+## Exporter et imprimer une page
+
+**Actions sur la page** propose aussi **Exporter en Markdown**, **Exporter avec les fichiers (.zip)** et **Exporter en PDF (impression)**. Ces commandes sont décrites dans [Exporter](export.md#exporter-une-page).
+
+## Limitations
+
+- Un élément supprimé définitivement ne peut pas être récupéré.
+- Si votre rôle dans un espace ne permet que la lecture, les pages sont en lecture seule : le message « Lecture seule : votre rôle dans cet espace ne permet pas de modifier les pages. » s'affiche, et l'arbre ne peut pas être modifié.
+- Les icônes se cherchent par leur nom anglais, quelle que soit la langue de l'interface.

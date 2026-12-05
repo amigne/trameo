@@ -1,0 +1,79 @@
+# Getting started
+
+## Signing in
+
+Open the address of your Trameo server in a browser. On the **Sign-in** screen, type your **Email address** and your **Password**, then click **Sign in**.
+
+If you forgot your password, ask the administrator of your Trameo server: they can reset it.
+
+### Creating your account from an invitation
+
+To join Trameo, you need an invitation link, sent by the administrator or by a member of a shared workspace. Open the link: the **Join Trameo** screen says who invites you, and to which workspace if any. Fill in **Your name**, **Email address** and **Password**, then click **Create my account**.
+
+An invitation link works once and for a limited time. If it has already been used or has expired, the screen says so: ask for a new one.
+
+### The very first account
+
+On a new server with no account yet, the screen **Create the administrator account** appears instead. It asks for the **Setup code** given by whoever installed the server, then your name, address and password. This account administers the server.
+
+## A tour of the interface
+
+The window has two parts: the sidebar on the left, and the open page on the right.
+
+![The sidebar on the left and an open page on the right](images/interface.png)
+
+### The sidebar
+
+From top to bottom:
+
+- The name of the workspace. Click it to switch to another workspace, open its settings, import or export notes, or create a shared workspace.
+- **Search** (<kbd>Ctrl</kbd> + <kbd>K</kbd>) finds pages by their title, content, properties and tags.
+- **Home** opens the first page of the workspace, or offers to create one if there is none.
+- **Today's journal** opens the page of the day, and creates it if needed.
+- **Pages**: the tree of your pages, folders and databases, followed by **New page**, **New folder** and **New database**.
+- **Collections** and **Tags**: lists of pages gathered by rules or by tag.
+- **Properties**: the properties used in the workspace.
+- **Templates**: the pages from which new pages can start.
+- **Trash**: deleted items, which can be restored. The number of items is shown next to it.
+- The theme button (**Theme: system**, **Theme: light** or **Theme: dark**): each click switches to the next one. The system theme follows the setting of your device.
+- Your name: your account, and **Sign out**.
+
+To hide the sidebar, click **Collapse the sidebar** at its top, or press <kbd>Ctrl</kbd> + <kbd>\\</kbd>. Bring it back with **Expand the sidebar** or the same keys.
+
+### The top of a page
+
+- The breadcrumb shows where the page is; each part opens the page or folder it names.
+- The synchronization status:
+  - **Synced**: everything is saved on the server;
+  - **Syncing…**: changes are being sent;
+  - **Connecting…**: the connection to the server is being set up;
+  - **Offline**: the server cannot be reached. Your changes are kept on your device and sent when the network is back.
+- **Page actions** (the “⋯” button): everything you can do with the page.
+
+## Your account
+
+Click your name at the bottom of the sidebar, then **My account**.
+
+### Profile and password
+
+- **Display name**: the name others see (in mentions, in the members of a workspace). Click **Save** after changing it.
+- **Password**: type your **Current password** and a **New password** of at least 8 characters, then click **Change password**. Your other devices are signed out.
+
+### Language, region and formats
+
+In the **Display** section:
+
+| Setting                                                    | What it changes                                                                                |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| **Language and region**                                    | The language of the interface, and the default formats of dates, times and numbers.            |
+| **Time zone**                                              | The time zone in which times are shown. By default, the one of the server.                     |
+| **Date format**                                            | How dates look in pages. Only you see dates this way: everyone reads them in their own format. |
+| **Near dates in words (“today”, “tomorrow”, “in 3 days”)** | Shows close dates in words instead of numbers.                                                 |
+| **Time**                                                   | 24-hour or 12-hour clock, or the one of the region.                                            |
+| **Numbers**                                                | The decimal and thousands separators, or those of the region.                                  |
+
+Changes apply at once, to open pages too.
+
+## Signing out
+
+Click your name at the bottom of the sidebar, then **Sign out**.

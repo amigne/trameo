@@ -1,0 +1,78 @@
+# Propriétés
+
+Les propriétés sont des champs que vous remplissez sur une page : un statut, une échéance, un montant, une personne… Elles s'affichent sous le titre, dans la section **Propriétés**. Une propriété appartient à l'espace : une fois créée, elle peut être ajoutée à n'importe quelle page, et ses valeurs peuvent s'afficher en colonnes, être filtrées et triées.
+
+![Une page avec ses tags et quatre propriétés](../images/properties.png)
+
+## Ajouter une propriété à une page
+
+Cliquez sur **Ajouter une propriété** sous le titre. Ensuite :
+
+- choisissez une propriété qui existe déjà dans l'espace (les plus utilisées viennent en premier) ;
+- ou saisissez un nouveau nom (**Nom de la propriété…**), choisissez son **Type**, et cliquez sur **Créer**.
+
+Chaque page n'affiche que les propriétés qu'elle porte, même vides. **Masquer les propriétés vides** masque les propriétés vides sur cette page.
+
+## Types de propriétés
+
+| Type                                           | Valeur                                                                                                                        |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| **Texte**                                      | N'importe quel texte.                                                                                                         |
+| **Nombre**                                     | Un nombre, affiché dans le format choisi (voir plus bas).                                                                     |
+| **Case à cocher**                              | Cochée ou non.                                                                                                                |
+| **Date**                                       | Un jour, avec une **Heure** et une **Date de fin** si besoin. **Aujourd'hui** inscrit le jour même, **Effacer** vide la date. |
+| **Sélection**                                  | Une option d'une liste.                                                                                                       |
+| **Sélection multiple**                         | Plusieurs options d'une liste.                                                                                                |
+| **Lien (URL)**                                 | Une adresse web ; **Ouvrir le lien** l'ouvre.                                                                                 |
+| **Courriel**                                   | Une adresse e-mail.                                                                                                           |
+| **Personne**                                   | Un ou plusieurs membres de l'espace.                                                                                          |
+| **Fichiers**                                   | Des fichiers joints.                                                                                                          |
+| **Date de création**, **Date de modification** | Quand la page a été créée et modifiée pour la dernière fois.                                                                  |
+| **Créé par**, **Modifié par**                  | Qui a créé la page et qui l'a modifiée en dernier.                                                                            |
+
+Les quatre derniers types sont **Renseignée automatiquement** : ils ne se modifient pas.
+
+### Options d'une sélection
+
+Cliquez sur la valeur, puis tapez pour chercher parmi les options. **Créer « … »** ajoute une nouvelle option. À côté de chaque option, vous pouvez la renommer, changer sa couleur, ou la supprimer de toutes les pages.
+
+### Format d'un nombre
+
+Dans le menu d'une propriété nombre, **Format : Nombre** (il affiche le format actuel) propose : **Nombre**, **Nombre avec séparateur de milliers**, **Pourcentage**, ou une devise (**Euro (€)**, **Dollar américain ($)**, **Livre sterling (£)**, **Franc suisse (CHF)**, **Yen (¥)** et d'autres). Les nombres se saisissent et s'affichent avec votre propre séparateur décimal.
+
+## Le menu d'une propriété
+
+Cliquez sur le nom d'une propriété sur une page :
+
+- **Renommer** (sur toutes les pages) ;
+- **Une seule personne**, pour une propriété personne ;
+- **Format : Nombre** (ou le format actuel), pour une propriété nombre ;
+- **Retirer de cette page** : la propriété reste dans l'espace ;
+- **Supprimer la propriété…**, puis **Supprimer de toutes les pages** : la propriété et toutes ses valeurs sont effacées.
+
+## Toutes les propriétés de l'espace
+
+Cliquez sur **Propriétés** en bas de la barre latérale pour voir toutes les **Propriétés de l'espace**, avec le nombre de pages qui utilisent chacune. **Trier par** les classe par nom ou par usage. Cliquez sur une propriété pour voir les pages qui la portent. Son menu « ⋯ » propose :
+
+- **Renommer** ;
+- **Fusionner dans « … »** une autre propriété : ses valeurs passent dans l'autre ; une page qui a déjà une valeur la garde ;
+- **Supprimer**, avec toutes ses valeurs.
+
+## Filtres
+
+Les dossiers, les collections et les vues des bases de données peuvent n'afficher que les éléments qui remplissent des conditions. Chaque condition porte sur une propriété, le titre, les tags ou la date de création :
+
+| Type                               | Conditions                                                                                  |
+| ---------------------------------- | ------------------------------------------------------------------------------------------- |
+| Texte, lien, courriel              | **contient**, **ne contient pas**, **est**, **n'est pas**, **est vide**, **n'est pas vide** |
+| Nombre                             | **est**, **n'est pas**, >, <, ≥, ≤, **est vide**, **n'est pas vide**                        |
+| Date                               | **est**, **avant le**, **après le**, **est vide**, **n'est pas vide**                       |
+| Sélection                          | **est**, **n'est pas**, **est vide**, **n'est pas vide**                                    |
+| Sélection multiple, personne, tags | **contient**, **ne contient pas**, **est vide**, **n'est pas vide**                         |
+| Case à cocher                      | **est cochée**, **n'est pas cochée**                                                        |
+| Fichiers                           | **est vide**, **n'est pas vide**                                                            |
+
+## Limitations
+
+- Deux propriétés ne peuvent pas porter le même nom.
+- Le type d'une propriété se choisit à sa création.

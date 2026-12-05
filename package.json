@@ -15,11 +15,13 @@
     "test": "pnpm -r test",
     "api:generate": "pnpm --filter @trameo/api-client generate",
     "messages:check": "pnpm -r --if-present messages:check",
-    "docs:check": "node --test scripts/user-docs.test.mjs && node scripts/check-user-docs.mjs"
+    "docs:check": "node --test scripts/user-docs.test.mjs && node scripts/check-user-docs.mjs",
+    "docs:screenshots": "scripts/docs-screenshots/run.sh"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
     "i18next-cli": "1.91.3",
+    "playwright-core": "1.65.1",
     "typescript": "7.0.2"
   }
 }

@@ -1,0 +1,164 @@
+# Blocs
+
+Chaque bloc s'insère depuis le menu « / » ([L'éditeur](editor.md#le-menu---)). La commande à taper est indiquée pour chacun ; certains blocs se tapent aussi comme en Markdown.
+
+Certains blocs affichent une barre d'outils tant que le curseur est dedans (tableaux, colonnes, onglets, code, encadrés).
+
+## Texte et titres
+
+| Bloc                      | Commande      | Ce que c'est                                         |
+| ------------------------- | ------------- | ---------------------------------------------------- |
+| **Texte**                 | `/text`       | Un simple paragraphe.                                |
+| **Titre 1** à **Titre 6** | `/h1` … `/h6` | Des titres de section, du plus grand au plus petit.  |
+| **Citation**              | `/quote`      | Une citation, mise à part du texte.                  |
+| **Séparateur**            | `/divider`    | Une ligne horizontale entre deux parties de la page. |
+
+## Listes
+
+| Bloc                | Commande    |
+| ------------------- | ----------- |
+| **Liste à puces**   | `/bullet`   |
+| **Liste numérotée** | `/numbered` |
+| **Liste de tâches** | `/todo`     |
+
+Les listes s'imbriquent : <kbd>Tab</kbd> décale un élément vers la droite, <kbd>Maj</kbd> + <kbd>Tab</kbd> le ramène.
+
+### Tâches
+
+Cliquez sur la case d'une tâche pour la cocher. Survolez une tâche et cliquez sur son bouton « ⋯ » (**Réglages de la tâche**) pour régler :
+
+- son statut : **À faire**, **En cours**, **Faite** ou **Annulée** ;
+- une **Échéance**, affichée en fin de tâche ;
+- une **Personne** chargée de la tâche, par son nom.
+
+## Encadrés
+
+Un **Encadré** (`/callout`) met une information en valeur dans un cadre coloré. Tant que le curseur est dedans, **Réglages de l'encadré** permet de choisir :
+
+- le ton : **Information**, **Astuce**, **Important**, **Attention**, **Danger**, **Réussite**, **Question**, **Bogue**, **Exemple** ou **Citation** ;
+- une icône (un émoji) à la place de celle du ton ;
+- un **Titre** ;
+- **Repliable** : le contenu se replie sous le titre, et **Replié à l'ouverture de la page** le garde replié jusqu'à ce qu'on l'ouvre.
+
+## Blocs repliables
+
+Un **Bloc repliable** (`/toggle`) a un titre toujours visible et un contenu qui se replie. Cliquez sur la flèche pour l'ouvrir ou le fermer. Replier un bloc ne change que ce que vous voyez : les autres le voient toujours comme ils l'ont laissé.
+
+## Blocs de code
+
+Un bloc **Code** (`/code`, ou ` ``` ` en début de ligne) affiche du code avec coloration syntaxique. Tant que le curseur est dedans, sa barre d'outils propose :
+
+- le langage (à chercher par son nom), ou **Texte brut** ;
+- un titre (**Titre (facultatif)**) ;
+- **Afficher les numéros de ligne** ou **Masquer les numéros de ligne** ;
+- **Copier le code**.
+
+## Formules
+
+Les formules s'écrivent en LaTeX.
+
+- **Formule** (`/math`, ou `$$` puis une espace) : une équation sur sa propre ligne.
+- **Formule dans le texte** (`/math-inline`, ou `$x^2$` dans le texte) : une équation au fil d'une phrase.
+
+Cliquez sur une formule pour la modifier. Dans une formule sur sa propre ligne, <kbd>Ctrl</kbd> + <kbd>Entrée</kbd> valide et <kbd>Échap</kbd> annule ; dans une formule dans le texte, <kbd>Entrée</kbd> valide.
+
+## Tableaux
+
+Un **Tableau** (`/table`) contient des lignes et des colonnes ; chaque cellule peut contenir plusieurs blocs. Tant que le curseur est dans un tableau, sa barre d'outils propose :
+
+- **Insérer une ligne au-dessus**, **Insérer une ligne en dessous**, **Insérer une colonne à gauche**, **Insérer une colonne à droite** ;
+- **Supprimer la ligne**, **Supprimer la colonne**, **Supprimer le tableau** ;
+- **Ligne d'en-tête** : la première ligne devient un en-tête ;
+- **Fusionner ou séparer les cellules** d'une sélection ;
+- **Couleur des cellules** : une couleur de fond pour les cellules sélectionnées.
+
+Faites glisser le bord d'une colonne pour changer sa largeur. Faites glisser la poignée d'une ligne ou d'une colonne pour la déplacer, ou cliquez dessus pour la sélectionner.
+
+## Colonnes
+
+**2 colonnes**, **3 colonnes** ou **4 colonnes** (`/columns2`, `/columns3`, `/columns4`) placent des blocs côte à côte. Tant que le curseur est dans une colonne, sa barre d'outils propose :
+
+- **Ajouter une colonne à gauche**, **Ajouter une colonne à droite** (jusqu'à dix colonnes) ;
+- **Supprimer la colonne et son contenu** ;
+- **Largeurs égales** ;
+- **Retirer les colonnes (garder le contenu)** : les blocs sont remis l'un sous l'autre.
+
+Faites glisser l'espace entre deux colonnes pour changer leurs largeurs. Sur un écran étroit, les colonnes s'affichent l'une sous l'autre.
+
+## Onglets
+
+Des **Onglets** (`/tabs`) contiennent plusieurs volets, dont un seul est visible à la fois. Cliquez sur un onglet pour afficher son volet. Double-cliquez sur un onglet, ou appuyez sur <kbd>F2</kbd>, pour le renommer. Tant que le curseur est dans un volet, sa barre d'outils propose :
+
+- **Ajouter un onglet après celui-ci** ;
+- **Déplacer l'onglet vers la gauche**, **Déplacer l'onglet vers la droite** ;
+- **Supprimer l'onglet et son contenu** ;
+- **Retirer les onglets (garder le contenu)**.
+
+L'onglet que vous ouvrez ne change que ce que vous voyez : chaque lecteur commence sur le premier onglet. À l'impression, tous les volets s'affichent avec leur titre.
+
+## Sommaire
+
+Un **Sommaire** (`/toc`) liste les titres de la page, et reste à jour pendant que vous écrivez. Cliquez sur une entrée pour aller à son titre.
+
+## Notes de bas de page
+
+Une **Note de bas de page** (`/footnote`) ajoute un appel numéroté dans le texte. Cliquez dessus pour écrire le texte de la note. Les notes sont numérotées dans l'ordre de la page ; à l'impression et à l'export, elles sont réunies en fin de page.
+
+## Dates
+
+Une **Date** (`/date`) s'affiche dans le format de date propre à chaque lecteur. Vous pouvez aussi taper `@` suivi d'une date : **Aujourd'hui**, **Demain**, **Hier**, **Maintenant**, ou une date comme `3 sept`, `3/9` ou `2026-09-03`.
+
+Cliquez sur une date pour la changer, ajouter une **Heure**, ou une **Date de fin** pour en faire une période. **Supprimer** l'enlève.
+
+## Mentions de personnes
+
+**Mentionner une personne** (`/mention`), ou tapez `@` dans le texte, puis choisissez un membre de l'espace. La mention affiche son nom actuel.
+
+## Liens vers des pages
+
+**Lien vers une page** (`/page-link`), ou tapez `[[` dans le texte, puis cherchez la page par son titre ou l'un de ses alias. Tapez `#` après le nom de la page pour viser l'un de ses titres.
+
+Le lien affiche toujours le titre actuel de la page. Cliquez dessus pour ouvrir la page. Un lien vers une page à la corbeille, ou vers une page à laquelle vous n'avez pas accès, le signale.
+
+## Médias et fichiers
+
+| Bloc        | Commande | Ce qu'il affiche                                                    |
+| ----------- | -------- | ------------------------------------------------------------------- |
+| **Image**   | `/image` | L'image, avec une légende.                                          |
+| **Vidéo**   | `/video` | Un lecteur vidéo, avec une légende.                                 |
+| **Audio**   | `/audio` | Un lecteur audio, avec une légende.                                 |
+| PDF         | `/pdf`   | Le document PDF, lisible dans la page.                              |
+| **Fichier** | `/file`  | N'importe quel fichier, avec son nom, sa taille et **Télécharger**. |
+
+Choisir l'un de ces blocs ouvre le sélecteur de fichiers de votre appareil. Vous pouvez aussi coller ou déposer des fichiers dans la page : chaque fichier devient le bloc qui lui convient.
+
+Pour une image :
+
+- faites glisser ses poignées latérales pour changer sa largeur ;
+- choisissez **Aligner à gauche**, **Centrer** ou **Aligner à droite** ;
+- ajoutez un **Texte alternatif** qui décrit l'image pour qui ne la voit pas.
+
+Pendant l'envoi d'un fichier, le bloc affiche sa progression. Un fichier ajouté sans réseau attend sur votre appareil (« En attente du réseau · gardé sur cet appareil ») et part au retour de la connexion. **Ouvrir dans un nouvel onglet** affiche un fichier dans un onglet à part.
+
+## Blocs synchronisés
+
+Un **Bloc synchronisé** (`/synced`) affiche le même contenu à plusieurs endroits, dans une page ou dans plusieurs. Le modifier à un endroit le change partout.
+
+- Pour l'afficher à un autre endroit, cliquez sur **Copier et synchroniser** dans sa barre d'outils, puis collez où vous voulez.
+- **Afficher les autres emplacements** liste les endroits où le bloc apparaît ; cliquez sur l'un d'eux pour ouvrir la page.
+- **Détacher cette copie** transforme cette copie en blocs ordinaires ; les autres emplacements restent synchronisés.
+
+## Vues d'une base de données
+
+**Base de données** (`/database`) crée une nouvelle base dans la page ; **Vue d'une base de données** (`/linked-database`) affiche une base existante de l'espace. Les deux sont décrites dans [Bases de données](databases.md#une-base-dans-une-page).
+
+## Barre de progression
+
+Une **Barre de progression** (`/progress`) affiche un pourcentage, avec un libellé.
+
+## Limitations
+
+- On ne peut pas placer des colonnes dans des colonnes.
+- Un bloc synchronisé ne peut pas s'afficher à l'intérieur de lui-même, ni dans un autre espace.
+- Les autres emplacements d'un bloc synchronisé ne se listent pas hors ligne.
+- Les images que les navigateurs ne savent pas afficher (TIFF, HEIC…) sont ajoutées comme fichiers.

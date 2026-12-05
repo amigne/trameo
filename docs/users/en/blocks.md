@@ -1,0 +1,164 @@
+# Blocks
+
+Every block can be inserted from the “/” menu ([The editor](editor.md#the--menu)). The command to type is given for each one; some blocks can also be typed as in Markdown.
+
+Some blocks show a toolbar while the cursor is inside them (tables, columns, tabs, code, callouts).
+
+## Text and headings
+
+| Block                          | Command       | What it is                                          |
+| ------------------------------ | ------------- | --------------------------------------------------- |
+| **Text**                       | `/text`       | A plain paragraph.                                  |
+| **Heading 1** to **Heading 6** | `/h1` … `/h6` | Section headings, from the largest to the smallest. |
+| **Quote**                      | `/quote`      | A quotation, set apart from the text.               |
+| **Divider**                    | `/divider`    | A horizontal line between two parts of the page.    |
+
+## Lists
+
+| Block             | Command     |
+| ----------------- | ----------- |
+| **Bulleted list** | `/bullet`   |
+| **Numbered list** | `/numbered` |
+| **Task list**     | `/todo`     |
+
+Lists can be nested: <kbd>Tab</kbd> indents an item, <kbd>Shift</kbd> + <kbd>Tab</kbd> takes it back out.
+
+### Tasks
+
+Click the box of a task to check it. Hover a task and click its “⋯” button (**Task settings**) to set:
+
+- its status: **To do**, **In progress**, **Done** or **Cancelled**;
+- a **Due date**, shown at the end of the task;
+- a **Person** in charge, by name.
+
+## Callouts
+
+A **Callout** (`/callout`) highlights a piece of information in a colored box. While the cursor is inside it, **Callout settings** lets you choose:
+
+- the tone: **Information**, **Tip**, **Important**, **Warning**, **Danger**, **Success**, **Question**, **Bug**, **Example** or **Quote**;
+- an icon (an emoji) in place of the icon of the tone;
+- a **Title**;
+- **Collapsible**: the content folds under the title, and **Collapsed when the page opens** keeps it folded until someone opens it.
+
+## Toggle blocks
+
+A **Toggle block** (`/toggle`) has a title that stays visible and a content that folds. Click the arrow to open or close it. Folding a toggle block only changes what you see: others still see it as they left it.
+
+## Code blocks
+
+A **Code** block (`/code`, or ` ``` ` at the start of a line) shows code with syntax highlighting. While the cursor is inside it, its toolbar offers:
+
+- the language (search it by name), or **Plain text**;
+- a title (**Title (optional)**);
+- **Show line numbers** or **Hide line numbers**;
+- **Copy the code**.
+
+## Formulas
+
+Formulas are written in LaTeX.
+
+- **Formula** (`/math`, or `$$` then a space): an equation on its own line.
+- **Inline formula** (`/math-inline`, or `$x^2$` in the text): an equation within a sentence.
+
+Click a formula to edit it. In a formula on its own line, <kbd>Ctrl</kbd> + <kbd>Enter</kbd> confirms and <kbd>Esc</kbd> cancels; in an inline formula, <kbd>Enter</kbd> confirms.
+
+## Tables
+
+A **Table** (`/table`) holds rows and columns; each cell can hold several blocks. While the cursor is in a table, its toolbar offers:
+
+- **Insert a row above**, **Insert a row below**, **Insert a column on the left**, **Insert a column on the right**;
+- **Delete the row**, **Delete the column**, **Delete the table**;
+- **Header row**: the first row becomes a header;
+- **Merge or split the cells** of a selection;
+- **Cell color**: a background color for the selected cells.
+
+Drag the edge of a column to change its width. Drag the handle of a row or a column to move it, or click it to select it.
+
+## Columns
+
+**2 columns**, **3 columns** or **4 columns** (`/columns2`, `/columns3`, `/columns4`) place blocks side by side. While the cursor is in a column, its toolbar offers:
+
+- **Add a column on the left**, **Add a column on the right** (up to ten columns);
+- **Delete the column and its content**;
+- **Equal widths**;
+- **Remove the columns (keep the content)**: the blocks are put back one under the other.
+
+Drag the space between two columns to change their widths. On a narrow screen, columns are shown one under the other.
+
+## Tabs
+
+**Tabs** (`/tabs`) hold several panes, only one of which is visible at a time. Click a tab to show its pane. Double-click a tab, or press <kbd>F2</kbd>, to rename it. While the cursor is in a pane, its toolbar offers:
+
+- **Add a tab after this one**;
+- **Move the tab to the left**, **Move the tab to the right**;
+- **Delete the tab and its content**;
+- **Remove the tabs (keep the content)**.
+
+The tab you open only changes what you see: each reader starts on the first tab. When printing, every pane is shown with its title.
+
+## Table of contents
+
+A **Table of contents** (`/toc`) lists the headings of the page, and stays up to date as you write. Click an entry to go to its heading.
+
+## Footnotes
+
+A **Footnote** (`/footnote`) adds a numbered call in the text. Click it to write the text of the note. Notes are numbered in the order of the page; when printing and exporting, they are gathered at the end of the page.
+
+## Dates
+
+A **Date** (`/date`) is shown in each reader's own date format. You can also type `@` followed by a date: **Today**, **Tomorrow**, **Yesterday**, **Now**, or a date such as `3 sept`, `3/9` or `2026-09-03`.
+
+Click a date to change it, add a **Time**, or an **End date** to make a range. **Delete** removes it.
+
+## Mentions of people
+
+**Mention a person** (`/mention`), or type `@` in the text, then choose a member of the workspace. The mention shows their current name.
+
+## Links to pages
+
+**Link to a page** (`/page-link`), or type `[[` in the text, then search the page by its title or one of its aliases. Type `#` after the name of the page to link to one of its headings.
+
+The link always shows the current title of the page. Click it to open the page. A link to a page in the trash, or to a page you have no access to, says so.
+
+## Media and files
+
+| Block     | Command  | What it shows                                       |
+| --------- | -------- | --------------------------------------------------- |
+| **Image** | `/image` | The image, with a caption.                          |
+| **Video** | `/video` | A video player, with a caption.                     |
+| **Audio** | `/audio` | An audio player, with a caption.                    |
+| PDF       | `/pdf`   | The PDF document, readable in the page.             |
+| **File**  | `/file`  | Any file, with its name, its size and **Download**. |
+
+Choosing one of these blocks opens the file picker of your device. You can also paste or drop files in the page: each file becomes the block that suits it.
+
+For an image:
+
+- drag its side handles to change its width;
+- choose **Align left**, **Center** or **Align right**;
+- add an **Alternative text** that describes the image for those who cannot see it.
+
+While a file is being sent, the block shows its progress. A file added without network waits on your device (“Waiting for the network · kept on this device”) and is sent when the connection is back. **Open in a new tab** shows a file in a tab of its own.
+
+## Synced blocks
+
+A **Synced block** (`/synced`) shows the same content in several places, in one page or in several. Editing it in any place changes it everywhere.
+
+- To show it in another place, click **Copy and sync** in its toolbar, then paste where you want it.
+- **Show the other places** lists where the block is shown; click one to open the page.
+- **Detach this copy** turns this copy into ordinary blocks; the other places stay synced.
+
+## Views of a database
+
+**Database** (`/database`) creates a new database inside the page; **View of a database** (`/linked-database`) shows an existing database of the workspace. Both are described in [Databases](databases.md#a-database-inside-a-page).
+
+## Progress bar
+
+A **Progress bar** (`/progress`) shows a percentage, with a label.
+
+## Limitations
+
+- Columns cannot be placed inside columns.
+- A synced block cannot be shown inside itself, nor in another workspace.
+- The other places of a synced block cannot be listed offline.
+- Images that browsers cannot show (TIFF, HEIC…) are added as files.

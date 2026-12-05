@@ -10,20 +10,20 @@ The interface and this guide exist in English and in French. To change the langu
 
 ## Contents
 
-The guide is being written ([#46](https://github.com/amigne/trameo/issues/46)). It will cover:
-
-- Getting started: signing in, a tour of the interface, language, region and theme.
-- Pages and the editor: pages and subpages, the “/” menu, formatting, every kind of block.
-- Organizing: folders, tags, properties, collections and the journal.
-- Templates: pages and database rows made from a template, variables.
-- Databases: columns, rows, views (table, list, gallery, kanban, calendar), filters and sorts.
-- Search.
-- Working together: workspaces, members, roles and invitations.
-- Import and export: bringing notes from other applications, exporting to Markdown, PDF and CSV.
-- Offline work and synchronization.
-- Administration: accounts, invitations and backups, for the administrator of the instance.
-- Keyboard shortcuts.
-- Tutorial: a progressive tour of Trameo, lesson by lesson.
+- [Getting started](getting-started.md): signing in, a tour of the interface, your account, language, region and theme.
+- [Pages](pages.md): creating, icons and covers, the tree, moving, the trash.
+- [The editor](editor.md): the “/” menu, formatting, links, Markdown shortcuts.
+- [Blocks](blocks.md): every kind of block, from lists to synced blocks.
+- Organizing: [folders](organize/folders.md), [tags](organize/tags.md), [properties](organize/properties.md), [collections](organize/collections.md) and the [journal](organize/journal.md).
+- [Templates](templates.md): pages made from a template, variables, inheritance.
+- [Databases](databases.md): rows, columns, views (table, list, kanban, gallery, calendar), filters and sorts, row templates.
+- [Search](search.md).
+- [Workspaces and sharing](workspaces-and-sharing.md): workspaces, members and roles.
+- [Importing notes](import.md) from other applications, and [exporting](export.md) to Markdown, PDF and CSV.
+- [Offline work and synchronization](offline-and-sync.md).
+- [Administration](administration.md): invitations, accounts and backups, for the administrator of the server.
+- [Keyboard shortcuts](shortcuts.md).
+- [Tutorial](tutorial/README.md): a progressive tour of Trameo, lesson by lesson.
 
 ## For whoever runs the server
 

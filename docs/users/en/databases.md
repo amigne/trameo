@@ -1,0 +1,108 @@
+# Databases
+
+A database is a table of pages: each row is a page, with its own content, and the columns are its properties. A database can be shown as a table, a list, a kanban, a gallery or a calendar.
+
+## Creating a database
+
+- At the bottom of the tree, click **New database**.
+- In the menu of a page or a folder in the tree, choose **Add a database**.
+- In a page, insert a **Database** block (`/database`): the new database is shown in the page.
+
+A database has a title, an icon, a cover and a description, like a page ([Pages](pages.md#title-icon-and-cover)). Its rows do not appear in the tree of the sidebar: they are shown in the database.
+
+## Rows
+
+- **New row**, under the table, adds a row; type its name in the **Name** column.
+- **New row as page**, in **Database actions** (“⋯” at the top right), adds a row and opens it as a page.
+- **Open** (next to the name of a row) opens the row as a page. A row page is an ordinary page: it has content, and the columns of the database appear as its properties.
+- **Move to the trash** (next to a row) deletes it.
+
+Check the boxes on the left of several rows (or **Select all rows**) to act on them together: **Move…**, **Trash** or **Cancel the selection**.
+
+### Bringing pages into a database
+
+Move a page into a database, by dragging it in the tree or with **Move to…**: it becomes a row. Moved out, a row becomes an ordinary page again. Its values follow it:
+
+- a property is matched with a column of the same name;
+- for a value with no match, choose to **Create the column “…”** (or the workspace property) or to **Drop the value**;
+- a required column with no value is listed before you confirm.
+
+Only pages can become rows: folders and databases stay outside.
+
+## Columns
+
+Click **Add a column** (the “+” at the end of the header) to add a column: a property of the workspace, or a new one with its type ([Properties](organize/properties.md#types-of-properties)). Drag the edge of a header to change the width of its column.
+
+Click the name of a column to open its menu:
+
+- **Rename**;
+- **Required**: a row without a value in this column is flagged (“Required value missing”);
+- **One person only**, for a person column;
+- **Format: Number** (or the current format), for a number column;
+- **Hide in this view**;
+- **In row pages: always** (or the current setting): whether the column is shown in the properties of row pages, **Always show**, **Show when filled** or **Hide**. A row page can still show its hidden columns on demand;
+- **Delete the property…**.
+
+## Views
+
+The tabs above the rows are the views of the database. Each view has its own type, filters, sorts and shown columns. Click **Add a view** (“+”) and choose its type: **Table**, **List**, **Kanban**, **Gallery** or **Calendar**.
+
+Click the tab of the current view to **Rename the view**, **Duplicate the view** or **Delete the view**. The last view you opened is opened again next time on this device.
+
+### Filters, sorts and columns of a view
+
+- **Filter**: **Add a filter** to show only the rows that meet all the conditions ([Properties](organize/properties.md#filters)). A row you add stays visible until the filters change.
+- **Sort**: **Add a sort** on a column, **Ascending** or **Descending**. With several sorts, the first one decides first. Without a sort, rows keep the order of the database.
+- **Columns**: check the **Shown columns**.
+
+### Table
+
+Rows and columns, with values edited in their cells.
+
+![A database shown as a table](images/database-table.png)
+
+### List
+
+One line per row, with its shown columns.
+
+### Kanban
+
+Cards in lanes, one per option of a **Select** or **Person** column (chosen in **Group by**), plus a lane for rows without a value. Drag a card to another lane to change its value. **New card** adds a row in a lane.
+
+![The same database shown as a kanban board, grouped by status](images/database-kanban.png)
+
+### Gallery
+
+A card per row, with the cover of its page, or else the first image of a **Files** column.
+
+### Calendar
+
+Rows placed on the days of a month, by a **Date** column (chosen in **Date**). **Previous month**, **Next month** and **Today** move in time. Drag a row to another day to change its date; the “+” of a day adds a row on that day. The rows without a date are counted under the calendar.
+
+## Templates of rows
+
+Next to **New row**, the **Row templates** menu lists the templates of the database:
+
+- choose one to add a row made from it;
+- **New row template** creates one;
+- **Template of new rows** chooses the template every new row starts from, or **None**.
+
+A row template is edited like a page; it gives new rows its content and its values. See also [Templates](templates.md).
+
+## A database inside a page
+
+- **Database** (`/database`) creates a new database and shows it in the page.
+- **View of a database** (`/linked-database`) shows an existing database of the workspace: search it, then choose it.
+
+The database is shown with its views, and can be edited there as on its own page. In a page you can only read, you can still switch views, without saving the choice.
+
+## Exporting a database
+
+**Export as CSV**, in **Database actions**, downloads the database as a CSV file: the name of each row, then its columns, in the order of the database.
+
+## Limitations
+
+- Columns cannot be reordered.
+- A kanban groups rows by a select or person column only; a row with several people goes in the lane of the first one.
+- The calendar needs a date column.
+- The CSV export holds the values of the rows, not their content.

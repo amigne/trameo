@@ -10,20 +10,20 @@ L'interface et ce guide existent en anglais et en français. Pour changer la lan
 
 ## Sommaire
 
-Le guide est en cours de rédaction ([#46](https://github.com/amigne/trameo/issues/46)). Il couvrira :
-
-- Prise en main : connexion, tour de l'interface, langue, région et thème.
-- Les pages et l'éditeur : pages et sous-pages, le menu « / », la mise en forme, chaque type de bloc.
-- Organiser : dossiers, tags, propriétés, collections et journal.
-- Modèles : pages et lignes de base créées depuis un modèle, variables.
-- Bases de données : colonnes, lignes, vues (table, liste, galerie, kanban, calendrier), filtres et tris.
-- Recherche.
-- Travailler à plusieurs : espaces, membres, rôles et invitations.
-- Import et export : faire venir des notes d'autres applications, exporter en Markdown, PDF et CSV.
-- Hors ligne et synchronisation.
-- Administration : comptes, invitations et sauvegardes, pour l'administrateur de l'instance.
-- Raccourcis clavier.
-- Tutoriel : un tour progressif de Trameo, leçon par leçon.
+- [Prise en main](getting-started.md) : connexion, tour de l'interface, votre compte, langue, région et thème.
+- [Pages](pages.md) : création, icônes et couvertures, l'arbre, les déplacements, la corbeille.
+- [L'éditeur](editor.md) : le menu « / », la mise en forme, les liens, les raccourcis Markdown.
+- [Blocs](blocks.md) : chaque type de bloc, des listes aux blocs synchronisés.
+- Organiser : [dossiers](organize/folders.md), [tags](organize/tags.md), [propriétés](organize/properties.md), [collections](organize/collections.md) et [journal](organize/journal.md).
+- [Modèles](templates.md) : pages créées depuis un modèle, variables, héritage.
+- [Bases de données](databases.md) : lignes, colonnes, vues (tableau, liste, kanban, galerie, calendrier), filtres et tris, modèles de lignes.
+- [Recherche](search.md).
+- [Espaces et partage](workspaces-and-sharing.md) : espaces, membres et rôles.
+- [Importer des notes](import.md) depuis d'autres applications, et [exporter](export.md) en Markdown, PDF et CSV.
+- [Hors ligne et synchronisation](offline-and-sync.md).
+- [Administration](administration.md) : invitations, comptes et sauvegardes, pour l'administrateur du serveur.
+- [Raccourcis clavier](shortcuts.md).
+- [Tutoriel](tutorial/README.md) : un tour progressif de Trameo, leçon par leçon.
 
 ## Pour qui gère le serveur
 

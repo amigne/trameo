@@ -1,0 +1,54 @@
+# Modèles
+
+Un modèle est une page dont d'autres pages partent. Une page créée depuis un modèle reçoit une copie de son contenu, de ses propriétés, de ses tags, de son icône et de sa couverture ; modifier le modèle ensuite ne change pas les pages déjà créées.
+
+## Créer un modèle
+
+- Cliquez sur **Modèles** en bas de la barre latérale, puis sur **Nouveau modèle**.
+- Ou, depuis une page existante, choisissez **Enregistrer comme modèle** dans **Actions sur la page** : un modèle est créé depuis la page, qui reste telle quelle.
+
+Un modèle se modifie comme n'importe quelle page. Un bandeau en haut indique « Modèle : les pages créées depuis lui en reçoivent une copie. »
+
+## Créer une page depuis un modèle
+
+- Sur le modèle, cliquez sur **Nouvelle page depuis ce modèle** (dans le bandeau ou dans **Actions sur la page**).
+- Sur une page vide, sous le contenu, **Partir d'un modèle :** propose les premiers modèles ; **Tous les modèles…** les affiche tous.
+- Dans un dossier dont le **Modèle des nouvelles pages** est réglé, chaque nouvelle page part de lui ([Dossiers](organize/folders.md#modèle-des-nouvelles-pages)).
+
+## Appliquer un modèle à une page
+
+Dans **Actions sur la page** d'une page, choisissez **Appliquer un modèle…**, puis le modèle. Les propriétés du modèle qui manquent à la page sont ajoutées ; celles de la page gardent leur valeur. Si la page a déjà du contenu, choisissez ce qu'il devient :
+
+- **Ajouter le contenu du modèle à la fin** ;
+- **Remplacer le contenu de la page** ;
+- **Garder le contenu de la page (propriétés seulement)**.
+
+## Insérer un modèle dans une page
+
+Dans le menu « / », les modèles de l'espace sont proposés après les blocs : en choisir un insère son contenu à l'endroit du curseur.
+
+## Variables
+
+Ces variables sont remplacées quand une page est créée depuis le modèle, dans son contenu et dans son titre :
+
+| Variable     | Remplacée par                |
+| ------------ | ---------------------------- |
+| `{{date}}`   | Le jour                      |
+| `{{time}}`   | L'heure                      |
+| `{{title}}`  | Le titre de la nouvelle page |
+| `{{author}}` | Votre nom                    |
+
+Un modèle intitulé « Réunion du {{date}} » crée des pages intitulées avec le jour. Les variables gardent leur nom anglais quelle que soit la langue de l'interface.
+
+## Un modèle bâti sur un autre
+
+Sur un modèle, **Hérite du modèle** choisit un modèle parent. Le modèle reprend alors les propriétés de son parent. Pour reprendre aussi son contenu, écrivez `{{PARENT}}` seul sur une ligne : il est remplacé par le contenu du parent quand une page est créée.
+
+## Modèles de lignes de base de données
+
+Une base de données peut avoir ses propres modèles pour les nouvelles lignes ; voir [Bases de données](databases.md#modèles-de-lignes).
+
+## Limitations
+
+- Une page créée depuis un modèle ne suit pas les modifications ultérieures du modèle.
+- Les modèles n'apparaissent pas dans l'arbre des pages : ils sont listés sous **Modèles**.

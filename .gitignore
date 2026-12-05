@@ -36,3 +36,6 @@ htmlcov/
 
 # Real AFFiNE backups used for testing: never commit them.
 *.affine
+
+# Screenshot of a failed run of the user guide screenshots
+/scripts/docs-screenshots/failure.png

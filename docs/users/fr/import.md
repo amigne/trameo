@@ -1,0 +1,50 @@
+# Importer des notes
+
+Trameo importe les notes d'Obsidian, de Notion, de Joplin, d'AFFiNE, et de tout dossier de fichiers Markdown.
+
+## Lancer un import
+
+1. Cliquez sur le nom de l'espace en haut de la barre latérale, puis sur **Importer des notes…**.
+2. Sous **Depuis**, choisissez l'application d'où viennent vos notes. La fenêtre indique comment les exporter depuis celle-ci.
+3. Cliquez sur **Choisir l'archive…**, sélectionnez le fichier, puis cliquez sur **Importer**.
+
+Les pages arrivent dans un nouveau dossier de l'espace, nommé d'après la source et le jour : rien n'est remplacé. L'import se poursuit même si vous fermez la fenêtre.
+
+À la fin, un rapport donne le nombre de pages, dossiers, bases de données, fichiers joints et tags créés, et liste les avertissements (un lien dont la page n'était pas dans l'archive, un fichier trop gros…). **Ouvrir le dossier** ouvre les pages importées ; **Importer autre chose** lance un autre import.
+
+## Obsidian
+
+Compressez le dossier du coffre en `.zip` (clic droit sur le dossier, « Compresser »), puis importez-le.
+
+Les dossiers, les liens entre notes (titres compris), les images et pièces jointes, les encadrés, le surlignage, les tags, les statuts et échéances des tâches, les formules, les notes de bas de page, les propriétés de l'en-tête, les alias et les bannières sont repris.
+
+## Notion
+
+Deux méthodes :
+
+- **Connexion à Notion** (recommandée) : dans le portail développeur de Notion, créez une connexion avec la méthode « API token », donnez-lui accès aux pages à importer, et copiez son jeton dans Trameo. La fenêtre indique chaque étape. Les couleurs, les colonnes, les blocs synchronisés, les bases de données avec leurs colonnes et leurs valeurs, et les fichiers joints sont repris. Le jeton ne sert qu'à cet import : vous pouvez supprimer la connexion dans Notion ensuite.
+- **Archive d'export** : dans Notion, Paramètres › Espace de travail › « Exporter tout le contenu », format « Markdown & CSV », puis importez le `.zip` tel quel.
+
+## Joplin
+
+Dans Joplin, Fichier › Exporter tout › « JEX - Joplin Export File », puis importez le fichier `.jex`. Les carnets deviennent des dossiers ; les notes, les tags, les pièces jointes et les liens entre notes sont repris.
+
+## AFFiNE
+
+Dans l'application de bureau d'AFFiNE, ouvrez les réglages de l'espace › Stockage et exportation › « Sauvegarde complète », puis importez le fichier `.affine`. Les dossiers, les documents, les tags, les fichiers joints, les propriétés, les modèles, les collections et les bases de données sont repris.
+
+Un document seul, exporté en instantané (`.zip`) ou en Markdown, s'importe aussi.
+
+## Markdown
+
+Importez un `.zip` de fichiers `.md` venant de n'importe quel autre outil. Les dossiers deviennent des dossiers, les images et fichiers liés sont joints, et l'en-tête YAML donne le titre, les tags, l'icône et les dates. L'export d'un espace Trameo ([Exporter](export.md#exporter-un-espace-entier)) s'importe aussi ainsi.
+
+## Limitations
+
+- Importer demande le rôle de propriétaire ou d'éditeur dans l'espace.
+- La taille d'une archive est limitée par votre serveur ; la fenêtre indique la limite.
+- Le contenu que Trameo ne sait pas encore afficher est gardé dans un bloc importé, qui peut être copié, transformé en bloc de code ou supprimé.
+- Les images hébergées ailleurs que dans l'export ne sont pas téléchargées.
+- Les commentaires, et les formules des bases Notion, ne sont pas importés (les formules gardent leur résultat).
+- Les mentions de personnes venant de Notion gardent leur nom mais ne sont reliées à aucun compte Trameo.
+- Confluence ne peut pas encore être importé.

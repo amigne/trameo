@@ -1,0 +1,35 @@
+# Administration
+
+This section is for the administrator of the Trameo server. Click your name at the bottom of the sidebar, then **Administration**.
+
+## Inviting someone
+
+New accounts are created from invitation links. In **Invite someone**:
+
+1. **Email address** (optional): the person who may use the link. Without an address, anyone can use it.
+2. **Join the workspace**: a shared workspace the new account joins, or **None (personal workspace only)**.
+3. **Role**: the role in that workspace ([Workspaces and sharing](workspaces-and-sharing.md#members-and-roles)).
+4. Click **Create an invitation link**, then **Copy**, and send the link to the person.
+
+The link works once and expires after 7 days; it is shown only once. **Pending invitations** lists the links not used yet, with their expiry date; **Cancel the invitation** makes a link unusable.
+
+## Accounts
+
+**Accounts** lists every account of the server, with its name and address. The administrator is marked **Administrator**.
+
+## Backups
+
+**Backups** shows the state of the backups of the server:
+
+- when backups run, and how many are kept;
+- the alerts set up if a backup fails or is too old;
+- each backup with its date, size and status: **Proven** (restored successfully in a test), **Failed**, **Running** or **Not proven**.
+
+**Back up now** starts a backup at once.
+
+When the last backup failed or is late, a warning (**Backup failing** or **Backup late**) appears above your name in the sidebar; click it to open **Administration**.
+
+## Limitations
+
+- Resetting a forgotten password, restoring a backup and setting up alerts are done on the server, not in the app.
+- An invitation link cannot be shown again once its window is closed: cancel it and create a new one.
