@@ -41,7 +41,7 @@ synced: Y.Map<syncId, Y.Map>
 
 - **The text of a page includes the synced blocks it shows** (expanded before conversion, `expand_synced`), and the content itself is never a search result. When a content changes, the pages that show it are indexed again.
 - **Markdown export** (and the zip) renders the content at every place. The converters of `syncedBlock` render its children: the expanded content, nothing otherwise (`fixtures/blocks/blocs-synchronises.json`).
-- **Other places**: `page_search.synced_ids` (migration `0005_synced_blocks`) holds the synced contents each page shows; `GET /api/v1/pages/{syncId}/synced-locations` gives the pages that show one, directly or inside another synced block. It needs the network, and a page changed in the last seconds may be missing for a moment.
+- **Other places**: `page_search.synced_ids` (migration `0003_search_and_admin`) holds the synced contents each page shows; `GET /api/v1/pages/{syncId}/synced-locations` gives the pages that show one, directly or inside another synced block. It needs the network, and a page changed in the last seconds may be missing for a moment.
 
 ### Imports
 

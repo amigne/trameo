@@ -47,7 +47,7 @@ async def test_migrations_are_idempotent_with_extensions(migrated: str) -> None:
         ).scalar_one()
         server = (await conn.execute(text("SHOW server_version"))).scalar_one()
     await engine.dispose()
-    assert version == "0008_deleted_workspaces"
+    assert version == "0003_search_and_admin"
     assert {"unaccent", "pg_trgm"} <= extensions
     assert jobs_table
     assert server.startswith("19")
@@ -65,20 +65,20 @@ async def test_database_at_old_revisions_is_upgraded(migrated: str, old: str) ->
         # None of the squashed heads had the restore generation (revision 0002_generation).
         generation = (await conn.execute(text("SELECT generation FROM instance"))).scalar_one()
         await conn.execute(text("ALTER TABLE instance DROP COLUMN generation"))
-        # Nor the search index (revision 0003_search).
+        # Nor what 0003_search_and_admin adds: the search index,
         for statement in (
             "DROP INDEX ix_pages_title_trgm",
             "DROP TABLE page_search",
             "DROP FUNCTION trameo_fold(text)",
             "DROP TEXT SEARCH CONFIGURATION trameo_fr",
-            # Nor the error codes of imports (revision 0004_import_error_code).
+            # the error codes of imports,
             "ALTER TABLE import_jobs DROP COLUMN error_code",
             "ALTER TABLE import_jobs DROP COLUMN error_params",
-            # Nor the workspace exports (revision 0006_export_jobs).
+            # the workspace exports,
             "DROP TABLE export_jobs",
-            # Nor the disabled accounts (revision 0007_disabled_accounts).
+            # the disabled accounts,
             "ALTER TABLE users DROP COLUMN disabled_at",
-            # Nor the deleted workspaces (revision 0008_deleted_workspaces).
+            # and the deleted workspaces.
             "ALTER TABLE workspaces DROP COLUMN deleted_by",
             "ALTER TABLE workspaces DROP COLUMN deleted_at",
         ):
@@ -107,4 +107,21 @@ async def test_database_at_old_revisions_is_upgraded(migrated: str, old: str) ->
             await conn.execute(text("SELECT to_regclass('page_search') IS NOT NULL"))
         ).scalar_one()
     await engine.dispose()
-    assert (version, owners, granted, search) == ("0008_deleted_workspaces", True, 1, True)
+    assert (version, owners, granted, search) == ("0003_search_and_admin", True, 1, True)
+
+
+async def test_database_at_squashed_search_and_admin_head_is_taken_over(migrated: str) -> None:
+    from trameo.db.migrate import upgrade_head
+
+    # A database at 0008_deleted_workspaces, the last of the revisions squashed into
+    # 0003_search_and_admin, already has its whole schema: it only changes revision.
+    engine = create_async_engine(migrated)
+    async with engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE alembic_version SET version_num = '0008_deleted_workspaces'")
+        )
+    upgrade_head(migrated)
+    async with engine.connect() as conn:
+        version = (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one()
+    await engine.dispose()
+    assert version == "0003_search_and_admin"

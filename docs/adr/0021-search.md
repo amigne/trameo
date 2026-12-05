@@ -10,7 +10,7 @@ The sidebar had a muted "Rechercher" entry. People need to find a page by its ti
 
 ## Decision
 
-### Index (`page_search`, migration `0003_search`)
+### Index (`page_search`, migration `0003_search_and_admin`)
 
 - One row per page: `body` (plain text of the content, first 200,000 characters), `props` (values of its properties and names of its tags, from the root document), `row_props` (values of a database row, from the database document), `template`, `body_indexed_at`.
 - A generated `tsv`: `props` and `row_props` at weight B, `body` at weight C, with the text search configuration `trameo_fr` (copy of `french` whose word mappings go through `unaccent` first). GIN index.
