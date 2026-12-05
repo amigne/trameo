@@ -14,7 +14,8 @@
     "format": "biome check --write .",
     "test": "pnpm -r test",
     "api:generate": "pnpm --filter @trameo/api-client generate",
-    "messages:check": "pnpm -r --if-present messages:check"
+    "messages:check": "pnpm -r --if-present messages:check",
+    "docs:check": "node --test scripts/user-docs.test.mjs && node scripts/check-user-docs.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
