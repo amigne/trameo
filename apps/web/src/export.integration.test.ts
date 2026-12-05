@@ -50,7 +50,7 @@ function fits(node: BlockNode): boolean {
 async function until(predicate: () => Promise<boolean>, ms = 8000): Promise<void> {
   const deadline = Date.now() + ms;
   while (!(await predicate())) {
-    if (Date.now() > deadline) throw new Error("délai dépassé");
+    if (Date.now() > deadline) throw new Error("timed out");
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
 }
@@ -58,7 +58,7 @@ async function until(predicate: () => Promise<boolean>, ms = 8000): Promise<void
 const client = url ? new SyncClient({ url, WebSocket: AuthWebSocket }) : null;
 afterAll(() => client?.destroy());
 
-describe.skipIf(!client)("export Markdown par le serveur", () => {
+describe.skipIf(!client)("Markdown export by the server", () => {
   it("converts the content written by y-prosemirror like the client", async () => {
     if (!client) return;
     await loadGeneration();
@@ -85,7 +85,7 @@ describe.skipIf(!client)("export Markdown par le serveur", () => {
           last = exported.ok ? await exported.text() : String(exported.status);
           return last === expected;
         }).catch(() => {
-          throw new Error(`${name} : export inattendu\n${last}\n--- attendu ---\n${expected}`);
+          throw new Error(`${name}: unexpected export\n${last}\n--- expected ---\n${expected}`);
         });
       }
       expect(created.length).toBeGreaterThan(3);

@@ -27,7 +27,7 @@ interface ProjectedPage {
 async function until(predicate: () => boolean | Promise<boolean>, ms = 8000): Promise<void> {
   const deadline = Date.now() + ms;
   while (!(await predicate())) {
-    if (Date.now() > deadline) throw new Error("délai dépassé");
+    if (Date.now() > deadline) throw new Error("timed out");
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
 }
@@ -36,10 +36,10 @@ afterEach(() => {
   for (const c of clients.splice(0)) c.destroy();
 });
 
-describe.skipIf(!url)("arborescence avec le serveur", () => {
+describe.skipIf(!url)("tree with the server", () => {
   it("reads the initial workspace, changes it, and the projection follows", async () => {
     const [workspace] = await getJson<Workspace[]>("/api/v1/workspaces");
-    if (!workspace) throw new Error("aucun espace");
+    if (!workspace) throw new Error("no workspace");
     expect(workspace.root_doc_id).toBe(`space-${workspace.id}`);
 
     await loadGeneration();
@@ -49,8 +49,8 @@ describe.skipIf(!url)("arborescence avec le serveur", () => {
     const root = client.open(workspace.root_doc_id);
     await until(() => root.synced);
 
-    // The welcome page written by pycrdt reads on the Yjs side, types included.
-    const welcome = [...readTree(root.doc).pages.values()].find((p) => p.title === "Bienvenue");
+    // The welcome page written by pycrdt (titled in the account language) reads on the Yjs side, types included.
+    const welcome = [...readTree(root.doc).pages.values()].find((p) => ["Welcome", "Bienvenue"].includes(p.title));
     expect(welcome?.icon).toBe("👋");
     expect(typeof welcome?.createdAt).toBe("number");
 

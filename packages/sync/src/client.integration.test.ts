@@ -82,7 +82,7 @@ describe.skipIf(!url)("sync with the server", () => {
     expect(other.synced).toBe(false);
   });
 
-  it("deux clients convergent, accents compris", async () => {
+  it("two clients converge, accents included", async () => {
     const id = newDocId();
     const a = client().open(id);
     const b = client().open(id);
