@@ -1,5 +1,6 @@
 {
   "description": "Synced blocks (ADR 0028): the content once expanded, nothing otherwise",
+  "expanded": true,
   "doc": {
     "type": "doc",
     "content": [

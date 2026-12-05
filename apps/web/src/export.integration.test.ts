@@ -31,6 +31,8 @@ const installed = new Set(modules.map((m) => m.id));
 interface Fixture {
   description: string;
   modules?: string[];
+  /** The doc as the server expands it (synced blocks), not as the editor stores it. */
+  expanded?: boolean;
   doc: BlockNode;
   markdown: string;
 }
@@ -41,7 +43,10 @@ const fixtures = readdirSync(dir)
   .sort()
   .map((name) => [name, JSON.parse(readFileSync(join(dir, name), "utf8")) as Fixture] as const)
   // Unknown blocks are not written with the editor's schema (that is their point).
-  .filter(([, f]) => (f.modules ?? []).every((id) => installed.has(id)) && fits(f.doc));
+  // An expanded doc refers to contents that do not exist on the server.
+  .filter(
+    ([, f]) => !f.expanded && (f.modules ?? []).every((id) => installed.has(id)) && fits(f.doc),
+  );
 
 function fits(node: BlockNode): boolean {
   return node.type in schema.nodes && (node.content ?? []).every(fits);
