@@ -17,8 +17,13 @@ MIGRATION_LOCK_ID = 7_301_000_001
 # of `0001_initial`; at 0008 or the first squashed 0001 it lacks what 0002 added, which is
 # applied here as 0002 did. Older intermediate revisions cannot be upgraded any more.
 # Later revisions never reuse these ids (the next one is `0002_generation`).
+#
+# On 2026-12-05, before they reached a production server, 0003_search to
+# 0008_deleted_workspaces were squashed into `0003_search_and_admin`: a database at
+# 0008_deleted_workspaces has exactly its schema. The intermediate ones cannot be upgraded.
 INITIAL = "0001_initial"
-SQUASHED_HEADS = {"0002": INITIAL}
+SEARCH_AND_ADMIN = "0003_search_and_admin"
+SQUASHED_HEADS = {"0002": INITIAL, "0008_deleted_workspaces": SEARCH_AND_ADMIN}
 BEFORE_OWNERSHIP = {"0008", "0001"}
 
 
@@ -53,7 +58,7 @@ def upgrade_head(database_url: str) -> None:
 
 
 def _stamp_squashed(conn: Connection) -> None:
-    """Moves a database at the head of squashed revisions to `0001_initial`."""
+    """Moves a database at the head of squashed revisions to the revision replacing them."""
     if not conn.execute(text("SELECT to_regclass('public.alembic_version') IS NOT NULL")).scalar():
         return
     current = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
