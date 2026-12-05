@@ -111,7 +111,7 @@ Tout l'espace arrive dans le dossier d'import, nommé d'après l'espace (« Impo
 - les **collections** deviennent des collections de Trameo, avec leur liste de pages ajoutées à la main. Leurs règles sur les tags, la date de création, le titre et les propriétés personnalisées (texte, nombre, case à cocher, date) sont reprises ; les autres (favoris, journal, date de modification, « 7 derniers jours »…) sont signalées dans le rapport, et la collection montre alors plus de pages, jamais moins ;
 - les raccourcis vers des collections ou des tags rangés dans les dossiers de la barre latérale ne sont pas repris.
 
-Le contenu des documents est converti comme pour l'instantané (tableau ci-dessous). Sur un tableau blanc, les textes libres, les images et les blocs posés sur le canevas suivent aussi, avant le bloc importé qui garde le dessin.
+Le contenu des documents est converti comme pour l'instantané (tableau ci-dessous).
 
 **Instantané d'un document**
 
@@ -129,11 +129,13 @@ Le contenu des documents est converti comme pour l'instantané (tableau ci-desso
 | Tableau                                              | tableau                                                                 |
 | Lien vers un document, document intégré              | lien de page s'il fait partie de l'import, sinon texte et avertissement |
 | Base de données                                      | base de données (voir ci-dessous), affichée dans la page                |
-| Tableau blanc (mode Edgeless), carte mentale         | bloc importé (JSON) en fin de page, suivi de la liste de ses textes     |
+| Tableau blanc (mode Edgeless), carte mentale         | tableau blanc sous la page, affiché en fin de page (voir ci-dessous)    |
 | Alignement (centré, à droite, justifié)              | identique                                                               |
 | Discussion avec l'IA d'AFFiNE                        | encadré « Discussion IA », chaque message sous son auteur               |
 
 Une **base de données** d'AFFiNE devient une base de Trameo, sous la page qui l'affiche, et la page la montre au même endroit. Chaque ligne devient une page de la base, avec son contenu ; une ligne qui nomme un document commence par le lien vers ce document. Colonnes : texte, nombre, case à cocher, date, lien (URL), sélection et sélection multiple (avec leurs couleurs), progression (nombre en pourcentage), date de création. Une colonne « membre » devient une colonne « Personne ». AFFiNE n'y garde que ses propres identifiants de comptes, sans nom ni courriel : si la sauvegarde n'en contient qu'un (espace personnel), il est attribué au compte qui importe, et le rapport le dit ; s'il y en a plusieurs, la colonne reste vide et le rapport les liste ([amigne/trameo#26](https://github.com/amigne/trameo/issues/26) permettra de les associer à des membres). Les colonnes « image » et « pièce jointe » deviennent des colonnes « Fichiers », avec leurs fichiers. Les vues tableau, kanban (groupé par la même colonne) et calendrier sont reprises, avec les colonnes masquées, leur largeur, les tris et les filtres. Dans Trameo, tous les filtres d'une vue doivent être vrais : un filtre « ou » de plusieurs conditions, « commence par », « finit par » ou « est l'une des valeurs » avec plusieurs valeurs ne sont pas repris, et le rapport le dit ; la vue montre alors plus de lignes que dans AFFiNE, jamais moins.
+
+Un document qui dessine sur le **canevas** (mode Edgeless) reçoit un **tableau blanc** de Trameo ([ADR 0029](adr/0029-whiteboards.md)), sous sa page et affiché en fin de page ; les notes affichées dans la page restent son contenu. Sur le tableau : formes (rectangle, ellipse, losange, triangle) avec leurs couleurs, leur style et leur texte, connecteurs (droits, orthogonaux, courbes) attachés aux éléments qu'ils relient, avec leurs flèches et leur étiquette, textes, traits de pinceau et de surligneur, groupes, cartes mentales, cadres, textes libres, images, documents liés et signets (cartes avec un lien), et les notes posées sur le canevas. Ce qui n'est pas converti est listé dans le rapport.
 
 L'instantané ne donne pas le nom des tags, ni le rangement des documents dans les dossiers de la barre latérale : préférez la sauvegarde complète pour un espace entier.
 

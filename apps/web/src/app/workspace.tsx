@@ -287,6 +287,9 @@ export const kindLabel: Record<string, string> = {
   get database() {
     return t("Database");
   },
+  get whiteboard() {
+    return t("Whiteboard");
+  },
 };
 
 export function itemKindLabel(kind: string): string {

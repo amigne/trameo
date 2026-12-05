@@ -8,3 +8,19 @@
 @import "trameo-block-progress/styles.css";
 @import "./print.css";
 @source "./";
+
+/* Whiteboards (ADR 0029): buttons next to the Excalidraw toolbar. */
+.trameo-whiteboard-tool {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 0.5rem;
+  background: var(--island-bg-color, #fff);
+  color: var(--color-on-surface, #1b1b1f);
+  box-shadow: var(--shadow-island, 0 0 0 1px rgb(0 0 0 / 0.1));
+}
+.trameo-whiteboard-tool:hover,
+.trameo-whiteboard-tool[aria-expanded="true"] {
+  background: var(--button-hover-bg, #f1f0ff);
+}

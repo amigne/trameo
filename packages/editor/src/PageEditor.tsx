@@ -18,6 +18,7 @@ import type { BlockRegistry } from "./registry.ts";
 import { SlashCommand } from "./slash.tsx";
 import type { SyncedHost } from "./synced.ts";
 import type { TemplateHost } from "./templates.ts";
+import type { WhiteboardHost } from "./whiteboards.ts";
 
 export interface PageEditorProps {
   /** The page's Yjs document; the editor's content lives in its `content` fragment. */
@@ -37,6 +38,8 @@ export interface PageEditorProps {
   dates?: DateHost | null;
   /** Databases shown inside the page (#17). */
   databases?: DatabaseHost | null;
+  /** Whiteboards shown inside the page (ADR 0029). */
+  whiteboards?: WhiteboardHost | null;
   /** Templates inserted from the slash menu (#19). */
   templates?: TemplateHost | null;
   /** Synced blocks (ADR 0028). */
@@ -87,6 +90,7 @@ export function PageEditor({
   people = null,
   dates = null,
   databases = null,
+  whiteboards = null,
   templates = null,
   synced = null,
   label,
@@ -110,6 +114,7 @@ export function PageEditor({
         people,
         dates,
         databases,
+        whiteboards,
         synced,
         extra: [SlashCommand.configure({ items: registry.slashItems, templates })],
       }),
@@ -123,6 +128,7 @@ export function PageEditor({
       people,
       dates,
       databases,
+      whiteboards,
       synced,
       templates,
       language,

@@ -27,16 +27,18 @@
 	# Application web (SPA)
 	handle {
 		root * /srv
-		@assets path /assets/*
+		# Hashed names: the application's assets and the whiteboard fonts (ADR 0029).
+		@assets path /assets/* /excalidraw/*
 		header @assets Cache-Control "public, max-age=31536000, immutable"
 		# index.html names the current assets: always revalidated, so that a new version
 		# is picked up at the next load instead of an old cached copy.
-		@app not path /assets/*
+		@app not path /assets/* /excalidraw/*
 		header @app Cache-Control "no-cache"
 		# Scripts only from the application itself. Styles: KaTeX and the editor write
 		# style attributes. Images: attached files (self), local copies not sent yet (blob:)
-		# and cover images given by address (https:). Frames: PDF viewer.
-		header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' blob:; worker-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		# and cover images given by address (https:). Frames: PDF viewer. Whiteboards
+		# (ADR 0029): images read from their local copy (connect blob:).
+		header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' blob:; frame-src 'self' blob:; worker-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 		try_files {path} /index.html
 		file_server
 	}

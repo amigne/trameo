@@ -11,7 +11,13 @@ import { currentFormats, dateTimeFormat } from "@trameo/i18n";
 import { clearLocalDocuments, localDocumentIds } from "@trameo/sync/indexeddb";
 import { type LocalDocument, probeLocalDocuments } from "@trameo/sync/probe";
 import { Button, Dialog } from "@trameo/ui";
-import { DATABASE_KIND, readTree, type TreeSnapshot } from "@trameo/workspace";
+import {
+  DATABASE_KIND,
+  readTree,
+  type TreeSnapshot,
+  WHITEBOARD_KIND,
+  whiteboardTexts,
+} from "@trameo/workspace";
 import { useState, useSyncExternalStore } from "react";
 import * as Y from "yjs";
 import { registry } from "../modules.ts";
@@ -177,6 +183,14 @@ export function lostChangesMarkdown(
     parts.push("", "---", "", `## ${name}`, "");
     if (kind === DATABASE_KIND) {
       parts.push(t("_Database changed: columns and values not exported._"));
+    } else if (kind === WHITEBOARD_KIND) {
+      // The texts of the board; its drawing is not exported.
+      const texts = whiteboardTexts(doc.doc);
+      parts.push(
+        texts.length > 0
+          ? texts.map((text) => `- ${text.replace(/\s+/g, " ")}`).join("\n")
+          : t("_Whiteboard changed: drawing not exported._"),
+      );
     } else if (kind === "root") {
       parts.push(t("_Tree changed (titles, tags, properties): not exported._"));
     } else {

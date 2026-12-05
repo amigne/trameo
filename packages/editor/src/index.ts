@@ -125,3 +125,10 @@ export {
   syncedHostOf,
 } from "./synced.ts";
 export { type TemplateHost, type TemplateRef, templateSlashItems } from "./templates.ts";
+export {
+  type WhiteboardEmbedProps,
+  type WhiteboardHost,
+  type WhiteboardRef,
+  WhiteboardSupport,
+  whiteboardHostOf,
+} from "./whiteboards.ts";

@@ -261,3 +261,19 @@ export {
   type ViewType,
   viewsOf,
 } from "./views.ts";
+export {
+  type BoardElement,
+  compareElements,
+  createWhiteboard,
+  ELEMENTS,
+  elementsOf,
+  mergeRemote,
+  type RemoteChange,
+  readElements,
+  type SceneElement,
+  WHITEBOARD_KIND,
+  WhiteboardSync,
+  whiteboardFileIds,
+  whiteboardTexts,
+  writeElements,
+} from "./whiteboard.ts";

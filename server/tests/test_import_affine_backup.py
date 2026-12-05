@@ -127,12 +127,12 @@ def sample(tmp_path: Path) -> Path:
     board = Doc()
     store = board.get("blocks", type=Map)
     store["root"] = block("root", "affine:page", ["surface", "note"], title=Text("Notes"))
-    store["note"] = block("note", "affine:note", ["n1"])
+    store["note"] = block("note", "affine:note", ["n1"], xywh="[0,200,400,100]", index="a1")
     store["n1"] = block("n1", "affine:paragraph", type="text", text=Text("corps"))
-    shape = Map({"type": "shape", "text": Text("Idée")})
+    shape = Map({"type": "shape", "xywh": "[0,0,120,60]", "index": "a0", "text": Text("Idée")})
     elements = Map({"type": "$blocksuite:internal:native$", "value": Map({"s1": shape})})
     store["surface"] = block("surface", "affine:surface", ["et"], elements=elements)
-    store["et"] = block("et", "affine:edgeless-text", ["et1"])
+    store["et"] = block("et", "affine:edgeless-text", ["et1"], xywh="[200,0,100,40]", index="a2")
     store["et1"] = block("et1", "affine:paragraph", type="text", text=Text("libre"))
     return write_backup(
         tmp_path / "Espace.affine",
@@ -178,6 +178,7 @@ def test_plan_from_a_backup(tmp_path: Path) -> None:
             "Serveur",
             "Installation",
             "Notes",
+            "Whiteboard",
         ]
         assert items["SERVICES"].kind == "folder"
         assert items["Serveur"].parent_id == items["SERVICES"].id
@@ -198,9 +199,17 @@ def test_plan_from_a_backup(tmp_path: Path) -> None:
         assert sorted(f.name for f in plan.files) == ["img.png", "r.pdf"]
         assert {f.name: f.read() for f in plan.files}["img.png"] == PNG
 
+        # The whiteboard (ADR 0029): the note stays the page, the canvas is a whiteboard.
+        board = items["Whiteboard"]
+        assert board.kind == "whiteboard"
+        assert board.parent_id == items["Notes"].id
         notes = registry.to_markdown(items["Notes"].content or {})
-        assert notes.startswith("corps\n\n---\n\nlibre")
-        assert notes.rstrip().endswith("- Idée")
+        assert notes == f"corps\n\n[Whiteboard](/p/{board.id})\n"
+        texts = [e.get("text") for e in board.elements if e["type"] == "text"]
+        # The free text placed on the canvas, and the note shown there too.
+        assert texts == ["Idée", "corps", "libre"]
+        shape = next(e for e in board.elements if e["type"] == "rectangle" and e["id"] == "s1")
+        assert (shape["x"], shape["width"], shape["index"]) == (0, 120, "a0")
     finally:
         backup.close()
 

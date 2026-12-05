@@ -84,3 +84,13 @@
     white-space: pre-wrap;
   }
 }
+
+/* A whiteboard (ADR 0029): the board as an image, fitted to the page. */
+@media print {
+  .trameo-whiteboard-print {
+    width: 100%;
+    max-height: 240mm;
+    object-fit: contain;
+    margin: 0 auto;
+  }
+}

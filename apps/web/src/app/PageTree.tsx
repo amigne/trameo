@@ -13,6 +13,7 @@ import {
   createDatabase,
   createFolder,
   createPage,
+  createWhiteboard,
   type MoveTarget,
   type PageRecord,
   readTree,
@@ -30,6 +31,7 @@ import {
   FolderPlus,
   MoreHorizontal,
   Pencil,
+  PenTool,
   Plus,
   SmilePlus,
   Table2,
@@ -105,6 +107,13 @@ export function createAndOpen(doc: Y.Doc, parent: string | null): void {
 
 export function createDatabaseAndOpen(doc: Y.Doc, parent: string | null): void {
   const id = createDatabase(doc, { parent });
+  if (parent !== null) setExpanded(parent, true);
+  requestTitleFocus(id);
+  navigateToPage(id);
+}
+
+export function createWhiteboardAndOpen(doc: Y.Doc, parent: string | null): void {
+  const id = createWhiteboard(doc, { parent });
   if (parent !== null) setExpanded(parent, true);
   requestTitleFocus(id);
   navigateToPage(id);
@@ -329,6 +338,7 @@ export function PageTree({
             onAddChild={() => createAndOpen(doc, page.id)}
             onAddFolder={() => createFolderAndOpen(doc, page.id)}
             onAddDatabase={() => createDatabaseAndOpen(doc, page.id)}
+            onAddWhiteboard={() => createWhiteboardAndOpen(doc, page.id)}
             tagPicker={
               page.kind === "page" ? (
                 <TagPicker doc={doc} pageId={page.id} pageTags={page.tags} tags={tags} />
@@ -466,6 +476,7 @@ function TreeRow({
   onAddChild,
   onAddFolder,
   onAddDatabase,
+  onAddWhiteboard,
   tagPicker,
   onIcon,
   onRename,
@@ -492,6 +503,7 @@ function TreeRow({
   onAddChild: () => void;
   onAddFolder: () => void;
   onAddDatabase: () => void;
+  onAddWhiteboard: () => void;
   /** Tag picker (pages only), opened from the menu. */
   tagPicker: ReactNode;
   onIcon: (icon: string | null) => void;
@@ -510,6 +522,8 @@ function TreeRow({
   const nextPanel = useRef<"tags" | "icon" | null>(null);
   const folder = page.kind === "folder";
   const database = page.kind === "database";
+  // A whiteboard is a leaf: nothing is created under it from the sidebar.
+  const whiteboard = page.kind === "whiteboard";
   const label = pageLabel(page.title);
   return (
     <Popover open={panel !== null} onOpenChange={(open) => !open && setPanel(null)}>
@@ -591,20 +605,25 @@ function TreeRow({
                     event.preventDefault();
                   }}
                 >
-                  <MenuItem icon={FilePlus} onSelect={onAddChild}>
-                    {database
-                      ? t("New row")
-                      : folder
-                        ? t("New page in this folder")
-                        : t("Add a subpage")}
-                  </MenuItem>
-                  {!database && (
+                  {!whiteboard && (
+                    <MenuItem icon={FilePlus} onSelect={onAddChild}>
+                      {database
+                        ? t("New row")
+                        : folder
+                          ? t("New page in this folder")
+                          : t("Add a subpage")}
+                    </MenuItem>
+                  )}
+                  {!database && !whiteboard && (
                     <>
                       <MenuItem icon={FolderPlus} onSelect={onAddFolder}>
                         {folder ? t("New subfolder") : t("Add a subfolder")}
                       </MenuItem>
                       <MenuItem icon={Table2} onSelect={onAddDatabase}>
                         {t("Add a database")}
+                      </MenuItem>
+                      <MenuItem icon={PenTool} onSelect={onAddWhiteboard}>
+                        {t("Add a whiteboard")}
                       </MenuItem>
                     </>
                   )}
@@ -635,31 +654,33 @@ function TreeRow({
                   </MenuItem>
                 </MenuContent>
               </Menu>
-              <button
-                type="button"
-                tabIndex={-1}
-                aria-label={
-                  database
-                    ? t("New row in {{name}}", { name: label })
-                    : folder
-                      ? t("New page in {{name}}", { name: label })
-                      : t("Add a subpage to {{name}}", { name: label })
-                }
-                title={
-                  database
-                    ? t("New row")
-                    : folder
-                      ? t("New page in this folder")
-                      : t("Add a subpage")
-                }
-                onClick={(event) => {
-                  event.stopPropagation();
-                  onAddChild();
-                }}
-                className="grid size-5 place-items-center rounded text-fg-faint hover:bg-bg-active hover:text-fg"
-              >
-                <Plus className="size-3.5" />
-              </button>
+              {!whiteboard && (
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  aria-label={
+                    database
+                      ? t("New row in {{name}}", { name: label })
+                      : folder
+                        ? t("New page in {{name}}", { name: label })
+                        : t("Add a subpage to {{name}}", { name: label })
+                  }
+                  title={
+                    database
+                      ? t("New row")
+                      : folder
+                        ? t("New page in this folder")
+                        : t("Add a subpage")
+                  }
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onAddChild();
+                  }}
+                  className="grid size-5 place-items-center rounded text-fg-faint hover:bg-bg-active hover:text-fg"
+                >
+                  <Plus className="size-3.5" />
+                </button>
+              )}
             </span>
           )}
         </div>

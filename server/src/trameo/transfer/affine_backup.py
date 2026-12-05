@@ -598,7 +598,21 @@ class _Planner:
             self.databases.extend(planned)
             return planned[0].id
 
-        context = affine.Context(page=self._page_target, file=self._file, database=database)
+        def whiteboard(elements: list[dict[str, Any]]) -> UUID:
+            board = PlannedItem(
+                uuid.uuid4(),
+                "whiteboard",
+                tr("Whiteboard"),
+                parent_id=item.id,
+                created_ms=item.created_ms,
+                elements=elements,
+            )
+            self.databases.append(board)
+            return board.id
+
+        context = affine.Context(
+            page=self._page_target, file=self._file, database=database, whiteboard=whiteboard
+        )
         item.content = {"type": "doc", "content": affine.Snapshot(context).document(tree)}
         for warning in dict.fromkeys([*warnings, *context.warnings]):
             self.plan.warn(tr("{path}: {warning}", path=item.title, warning=warning))

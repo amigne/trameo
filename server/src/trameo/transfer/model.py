@@ -19,7 +19,7 @@ from trameo.core.planned import (
     PlannedView,
 )
 
-Kind = Literal["page", "folder", "database"]
+Kind = Literal["page", "folder", "database", "whiteboard"]
 
 
 @dataclass(slots=True)
@@ -57,6 +57,8 @@ class PlannedItem:
     columns: list[PlannedColumn] = field(default_factory=list)
     # Views of a database (ADR 0016), in order; none gives the default table.
     views: list[PlannedView] = field(default_factory=list)
+    # Elements of a whiteboard (ADR 0029): Excalidraw JSON, written into its document.
+    elements: list[dict[str, Any]] = field(default_factory=list)
 
 
 @dataclass(frozen=True, slots=True)

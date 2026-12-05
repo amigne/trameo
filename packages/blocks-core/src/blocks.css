@@ -1972,3 +1972,41 @@ body.trameo-resizing {
     padding: 0;
   }
 }
+
+/* --- Whiteboard view (ADR 0029) --------------------------------------------------------- */
+.trameo-prose .trameo-whiteboard-view {
+  position: relative;
+  margin: 0.75rem 0;
+  font-size: 13px;
+}
+.trameo-prose .trameo-whiteboard-view[data-selected] {
+  outline: 2px solid var(--tr-accent);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+.trameo-whiteboard-handle {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -5px;
+  height: 10px;
+  cursor: ns-resize;
+  border-radius: 4px;
+}
+.trameo-whiteboard-handle:hover,
+.trameo-whiteboard-handle:focus-visible {
+  background: color-mix(in srgb, var(--tr-accent) 35%, transparent);
+  outline: none;
+}
+/* A grip always shown, so that the height is seen to be adjustable. */
+.trameo-whiteboard-handle::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 3px;
+  width: 40px;
+  height: 4px;
+  margin-left: -20px;
+  border-radius: 2px;
+  background: var(--tr-border-strong);
+}

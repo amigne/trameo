@@ -274,6 +274,15 @@ def _database_view(node: Node, ctx: MarkdownContext) -> str:
     return f"[{ctx.escape(title)}]({page_href(database_id, None)})"
 
 
+def _whiteboard_view(node: Node, ctx: MarkdownContext) -> str:
+    """A whiteboard shown in a page (ADR 0029): a link to the whiteboard."""
+    whiteboard_id = _text_attr(node, "whiteboardId")
+    if not whiteboard_id:
+        return ""
+    title = ctx.page_title(whiteboard_id) or tr("Whiteboard")
+    return f"[{ctx.escape(title)}]({page_href(whiteboard_id, None)})"
+
+
 def _page_link_text(node: Node, _ctx: MarkdownContext) -> str:
     return _text_attr(node, "label") or _text_attr(node, "alias") or _text_attr(node, "title") or ""
 
@@ -509,6 +518,7 @@ core_module = BlockModule(
         BlockConverter("tab", lambda node, ctx: ctx.blocks(node.get("content"))),
         BlockConverter("tableOfContents", _toc, lambda _n, _c: ""),
         BlockConverter("databaseView", _database_view, lambda _n, _c: ""),
+        BlockConverter("whiteboardView", _whiteboard_view, lambda _n, _c: ""),
         # Its content once expanded (ADR 0028, `synced.py`); nothing otherwise.
         BlockConverter("syncedBlock", lambda node, ctx: ctx.blocks(node.get("content"))),
         BlockConverter("importedBlock", _imported, lambda node, _: _imported_source(node)),

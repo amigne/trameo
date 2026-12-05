@@ -497,6 +497,7 @@ function JobView({
   const report = job.report as {
     pages?: number;
     databases?: number;
+    whiteboards?: number;
     folders?: number;
     files?: number;
     imported_blocks?: number;
@@ -515,6 +516,9 @@ function JobView({
         <li>{t("{{count}} folders", { count: report.folders ?? 0 })}</li>
         {(report.databases ?? 0) > 0 && (
           <li>{t("{{count}} databases", { count: report.databases ?? 0 })}</li>
+        )}
+        {(report.whiteboards ?? 0) > 0 && (
+          <li>{t("{{count}} whiteboards", { count: report.whiteboards ?? 0 })}</li>
         )}
         <li>{t("{{count}} attached files", { count: report.files ?? 0 })}</li>
         {(report.tags?.length ?? 0) > 0 && (

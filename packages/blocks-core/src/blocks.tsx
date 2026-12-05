@@ -44,6 +44,7 @@ import { tabBlocks } from "./tabs.tsx";
 import { taskItem, taskItemMarkdown } from "./tasks.tsx";
 import { tableOfContents } from "./toc.tsx";
 import { toggleBlocks } from "./toggle.tsx";
+import { whiteboardView } from "./whiteboard.tsx";
 
 const LISTS = msg("Lists");
 const TEXT = msg("Text");
@@ -265,6 +266,7 @@ export const coreBlocks: readonly BlockDefinition[] = [
   ...tabBlocks,
   tableOfContents,
   databaseView,
+  whiteboardView,
   syncedBlock,
   ...mediaBlocks,
   importedBlock,

@@ -23,6 +23,7 @@ import {
   Monitor,
   Moon,
   PanelLeftClose,
+  PenTool,
   Plus,
   Search,
   Settings,
@@ -46,6 +47,7 @@ import {
   createAndOpen,
   createDatabaseAndOpen,
   createFolderAndOpen,
+  createWhiteboardAndOpen,
   PageTree,
 } from "./PageTree.tsx";
 import { useSession, useUser } from "./session.tsx";
@@ -183,6 +185,9 @@ export function Sidebar({
                   </NavItem>
                   <NavItem icon={Table2} muted onClick={() => createDatabaseAndOpen(doc, null)}>
                     {t("New database")}
+                  </NavItem>
+                  <NavItem icon={PenTool} muted onClick={() => createWhiteboardAndOpen(doc, null)}>
+                    {t("New whiteboard")}
                   </NavItem>
                 </>
               ) : (

@@ -28,6 +28,7 @@ from trameo.core.planned import (
     PlannedValue,
     PlannedView,
 )
+from trameo.transfer.affine_surface import SurfaceConverter
 from trameo.transfer.markdown_in import (
     FileTarget,
     Node,
@@ -119,6 +120,9 @@ class Context:
     # Plans a Trameo database under the page being converted and returns its id; None
     # keeps AFFiNE databases as tables.
     database: Callable[[Database], UUID] | None = None
+    # Plans a Trameo whiteboard (ADR 0029) under the page being converted, with these
+    # elements, and returns its id; None keeps AFFiNE whiteboards as JSON with their texts.
+    whiteboard: Callable[[list[dict[str, Any]]], UUID] | None = None
     warnings: list[str] = field(default_factory=list)
     imported_blocks: int = 0
     _warned: set[str] = field(default_factory=set)
@@ -203,9 +207,14 @@ class Snapshot:
     # Blocs -----------------------------------------------------------------------------
 
     def document(self, root: dict[str, Any]) -> list[Node]:
+        children = root.get("children") or []
+        if self.c.whiteboard is not None:
+            board = self.whiteboard(children)
+            if board is not None:
+                return board
         out: list[Node] = []
         boards: list[Node] = []
-        for child in root.get("children") or []:
+        for child in children:
             flavour = child.get("flavour")
             if flavour == "affine:surface":
                 # The whiteboard comes first in AFFiNE; here, after the page.
@@ -217,6 +226,49 @@ class Snapshot:
         if boards:
             out.extend([{"type": "horizontalRule"}, *boards])
         return out or [paragraph()]
+
+    def whiteboard(self, children: list[dict[str, Any]]) -> list[Node] | None:
+        """A document with a whiteboard (ADR 0029): the notes shown in the page stay its
+        content; the canvas (elements, blocks placed on it, notes shown there) becomes a
+        Trameo whiteboard under the page, shown at the end of it. None when the canvas is
+        empty."""
+        plan_board = self.c.whiteboard
+        if plan_board is None:
+            return None
+        surfaces = [c for c in children if c.get("flavour") == "affine:surface"]
+        elements: dict[str, Any] = {}
+        placed: list[dict[str, Any]] = []
+        for surface in surfaces:
+            found = (surface.get("props") or {}).get("elements") or {}
+            if isinstance(found, dict) and found.get("type") == "$blocksuite:internal:native$":
+                found = found.get("value") or {}
+            if isinstance(found, dict):
+                elements.update(found)
+            placed.extend(surface.get("children") or [])
+        if not elements and not placed:
+            return None
+        converter = SurfaceConverter(
+            self.c.file, self.c.page, lambda message, once: self.c.warn(message, once=once)
+        )
+        converter.elements(elements)
+        for block in placed:
+            converter.placed(block, note_text)
+        out: list[Node] = []
+        for child in children:
+            flavour = child.get("flavour")
+            if flavour == "affine:surface":
+                continue
+            if flavour != "affine:note":
+                out.extend(self.blocks([child]))
+                continue
+            mode = (child.get("props") or {}).get("displayMode")
+            if mode != "doc":
+                converter.note(child, note_text(child.get("children") or []))
+            if mode != "edgeless":
+                out.extend(self.blocks(child.get("children") or []))
+        board_id = plan_board(converter.result())
+        out.append({"type": "whiteboardView", "attrs": {"whiteboardId": str(board_id)}})
+        return out
 
     def blocks(self, blocks: list[dict[str, Any]]) -> list[Node]:
         out: list[Node] = []
@@ -746,6 +798,27 @@ _OPTION_COLOR = re.compile(
     r"(white|grey|gray|red|orange|yellow|green|teal|blue|purple|magenta|pink)"
 )
 _OPTION_COLORS = {"white": "gray", "grey": "gray", "teal": "green", "magenta": "pink"}
+
+
+def note_text(blocks: list[dict[str, Any]]) -> str:
+    """Plain text of blocks (a note, a free text), one line per block, lists marked."""
+    lines: list[str] = []
+
+    def walk(items: list[dict[str, Any]], depth: int) -> None:
+        for block in items:
+            props = block.get("props") or {}
+            text = _plain(props.get("text"))
+            if block.get("flavour") == "affine:list":
+                marker = (
+                    "☑ " if props.get("checked") else "☐ " if props.get("type") == "todo" else "• "
+                )
+                text = "  " * depth + marker + text
+            if text.strip() or block.get("flavour") == "affine:paragraph":
+                lines.append(text)
+            walk(block.get("children") or [], depth + 1)
+
+    walk(blocks, 0)
+    return "\n".join(lines).strip()
 
 
 def _options(column: dict[str, Any]) -> dict[str, tuple[str, str | None]]:

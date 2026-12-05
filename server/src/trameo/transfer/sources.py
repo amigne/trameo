@@ -675,7 +675,19 @@ def _affine_snapshots(archive: Archive, plan: Plan, max_file: int | None) -> Non
             databases.extend(planned)
             return planned[0].id
 
-        context = affine.Context(page=page, file=file, database=database)
+        def whiteboard(elements: list[dict[str, Any]], parent: PlannedItem = item) -> UUID:
+            board = PlannedItem(
+                uuid.uuid4(),
+                "whiteboard",
+                tr("Whiteboard"),
+                parent_id=parent.id,
+                created_ms=parent.created_ms,
+                elements=elements,
+            )
+            databases.append(board)
+            return board.id
+
+        context = affine.Context(page=page, file=file, database=database, whiteboard=whiteboard)
         item.content = {"type": "doc", "content": affine.Snapshot(context).document(data["blocks"])}
         for warning in context.warnings:
             plan.warn(tr("{path}: {warning}", path=item.title, warning=warning))

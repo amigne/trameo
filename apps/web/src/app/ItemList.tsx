@@ -20,7 +20,16 @@ import {
   type TreeSnapshot,
   type ViewSort,
 } from "@trameo/workspace";
-import { ArrowDown, ArrowUp, FileText, Folder, FolderOpen, Puzzle, Table2 } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  FileText,
+  Folder,
+  FolderOpen,
+  PenTool,
+  Puzzle,
+  Table2,
+} from "lucide-react";
 import { t } from "./i18n.ts";
 import { navigateToPage } from "./navigation.ts";
 import { ValueDisplay } from "./properties.tsx";
@@ -63,7 +72,9 @@ export function ItemIcon({
         ? FileText
         : item.kind === "database"
           ? Table2
-          : Puzzle;
+          : item.kind === "whiteboard"
+            ? PenTool
+            : Puzzle;
   return <Icon aria-hidden className={cn("size-4 shrink-0", className)} />;
 }
 

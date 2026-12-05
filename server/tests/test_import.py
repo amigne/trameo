@@ -538,6 +538,8 @@ def test_plan_affine_snapshot(tmp_path: Path) -> None:
         elements={
             "s1": {
                 "type": "shape",
+                "xywh": "[0,0,120,60]",
+                "shapeType": "rect",
                 "text": {"affine:surface:text": True, "delta": [{"insert": "Idée"}]},
             }
         },
@@ -558,8 +560,16 @@ def test_plan_affine_snapshot(tmp_path: Path) -> None:
     with archive_of(tmp_path, data) as archive:
         plan, _ = build_plan("affine", archive, None)
     by_title = {i.title: i for i in plan.items}
-    assert set(by_title) == {"Autre", "Principal"}
+    assert set(by_title) == {"Autre", "Principal", "Whiteboard"}
     principal = by_title["Principal"]
+    # The whiteboard (ADR 0029): under the page, shown at its end.
+    board = by_title["Whiteboard"]
+    assert board.kind == "whiteboard"
+    assert board.parent_id == principal.id
+    assert [(e["type"], e.get("text")) for e in board.elements] == [
+        ("rectangle", None),
+        ("text", "Idée"),
+    ]
     assert principal.created_ms == 1796079928589
     rendered = registry.to_markdown(principal.content or {})
     autre = by_title["Autre"].id
@@ -572,7 +582,7 @@ def test_plan_affine_snapshot(tmp_path: Path) -> None:
     assert "- [x] tâche" in rendered
     assert "> [!CAUTION]\n> Note" in rendered
     assert "[rapport.pdf](fichiers/" in rendered
-    assert rendered.rstrip().endswith("- Idée")
+    assert rendered.rstrip().endswith(f"[Whiteboard](/p/{board.id})")
     content = principal.content or {}
     image = next(n for n in content["content"] if n["type"] == "image")
     assert image["attrs"]["naturalWidth"] == 40
@@ -580,7 +590,7 @@ def test_plan_affine_snapshot(tmp_path: Path) -> None:
     assert '"textColor", "attrs": {"color": "red"}' in text
     assert '"icon": "💡"' in text
     assert sorted(f.name for f in plan.files) == ["img=.png", "rapport.pdf"]
-    assert plan.imported_blocks == 2  # unknown block (affine:frame) and whiteboard
+    assert plan.imported_blocks == 1  # unknown block (affine:frame)
     centered = next(n for n in content["content"] if (n.get("attrs") or {}).get("textAlign"))
     assert centered["attrs"]["textAlign"] == "center"
     assert any("Absent" in w for w in plan.warnings)

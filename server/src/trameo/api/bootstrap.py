@@ -37,6 +37,8 @@ from trameo.documents import (
     page_in_tree,
     projected_nodes,
     read_tags,
+    whiteboard_file_ids,
+    whiteboard_text,
 )
 from trameo.documents.covers import cover_file_ids, cover_ref_key
 from trameo.documents.properties import property_file_ids
@@ -201,7 +203,8 @@ def page_file_ids(doc: Doc[Any]) -> set[UUID]:
     """Attached files cited by the content of a page, or by the values of the file
     properties of a database's rows (#24)."""
     found = collect_file_ids(fragment_to_json(doc.get(CONTENT, type=XmlFragment)))
-    return found | property_file_ids(doc)
+    # Images of a whiteboard (ADR 0029).
+    return found | property_file_ids(doc) | whiteboard_file_ids(doc)
 
 
 def synced_loader(
@@ -269,7 +272,12 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
         if ids:
             loader = synced_loader(documents, load_doc, await workspace_of(page_id))
             content = await expand_synced(content, loader)
-        return IndexedBody(body_text(content, registry), tuple(ids))
+        text = body_text(content, registry)
+        # A whiteboard (ADR 0029): its texts; a page has none.
+        board = whiteboard_text(doc)
+        if board:
+            text = f"{text}\n{board}" if text else board
+        return IndexedBody(text, tuple(ids))
 
     texts = DocumentTexts(
         body=page_body,

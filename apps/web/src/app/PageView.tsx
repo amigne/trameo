@@ -28,6 +28,7 @@ import {
   setPageWidth,
   titleText,
   trashPage,
+  WHITEBOARD_KIND,
 } from "@trameo/workspace";
 import {
   FileArchive,
@@ -80,6 +81,8 @@ import {
   useTemplateHost,
 } from "./templates.tsx";
 import { consumeTitleFocus } from "./ui-state.ts";
+import { useWhiteboardHost } from "./whiteboard/embed.tsx";
+import { WhiteboardView } from "./whiteboard/WhiteboardView.tsx";
 import { pageLabel, useProperties, useWorkspace } from "./workspace.tsx";
 
 const NO_VALUES: Readonly<Record<string, unknown>> = {};
@@ -116,6 +119,9 @@ export function PageView({
   if (record?.kind === "folder") return <FolderView folderId={pageId} onExpand={onExpand} />;
   if (record?.kind === "database") {
     return <DatabaseView databaseId={pageId} onExpand={onExpand} />;
+  }
+  if (record?.kind === WHITEBOARD_KIND) {
+    return <WhiteboardView whiteboardId={pageId} onExpand={onExpand} />;
   }
   if (record && !isKnownKind(record.kind)) {
     return <UnsupportedView itemId={pageId} onExpand={onExpand} />;
@@ -162,6 +168,7 @@ function PageContent({
   const templateHost = useTemplateHost(pageId);
   const databases = useDatabaseHost(pageId, canWrite && !(record && tree.isInTrash(pageId)));
   const synced = useSyncedHost(canWrite && !(record && tree.isInTrash(pageId)));
+  const whiteboards = useWhiteboardHost(pageId, canWrite && !(record && tree.isInTrash(pageId)));
   const editorRef = useRef<Editor | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [moving, setMoving] = useState(false);
@@ -524,6 +531,7 @@ function PageContent({
               people={people}
               dates={dates}
               databases={databases}
+              whiteboards={whiteboards}
               templates={templateHost}
               synced={synced}
             />

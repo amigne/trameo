@@ -1,0 +1,33 @@
+{
+  "description": "Whiteboard shown in a page (ADR 0029): a link to the whiteboard",
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "paragraph",
+        "content": [
+          {
+            "type": "text",
+            "text": "Plan:"
+          }
+        ]
+      },
+      {
+        "type": "whiteboardView",
+        "attrs": {
+          "whiteboardId": "6e1d2f3a-4b5c-4d6e-8f70-8192a3b4c5d6",
+          "height": 480
+        }
+      },
+      {
+        "type": "whiteboardView",
+        "attrs": {
+          "whiteboardId": null,
+          "height": 480
+        }
+      }
+    ]
+  },
+  "markdown": "Plan:\n\n[Whiteboard](/p/6e1d2f3a-4b5c-4d6e-8f70-8192a3b4c5d6)\n",
+  "text": "Plan:"
+}

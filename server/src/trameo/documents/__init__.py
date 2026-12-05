@@ -18,10 +18,18 @@ from trameo.documents.tree import (
     read_tags,
     read_tree,
 )
+from trameo.documents.whiteboard import (
+    WHITEBOARD_KIND,
+    whiteboard_file_ids,
+    whiteboard_text,
+    whiteboard_texts,
+    write_whiteboard,
+)
 
 __all__ = [
     "CONTENT",
     "SYNCED_KIND",
+    "WHITEBOARD_KIND",
     "DocumentService",
     "NewItem",
     "PageClaim",
@@ -39,4 +47,8 @@ __all__ = [
     "read_synced",
     "read_tags",
     "read_tree",
+    "whiteboard_file_ids",
+    "whiteboard_text",
+    "whiteboard_texts",
+    "write_whiteboard",
 ]

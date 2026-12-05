@@ -39,7 +39,15 @@ from trameo.blocks import (
 from trameo.core.attributes import clean_aliases, is_day
 from trameo.core.i18n import tr
 from trameo.core.planned import DEFAULT_COVER_POSITION
-from trameo.documents import CONTENT, SYNCED_KIND, read_tags, read_tree
+from trameo.documents import (
+    CONTENT,
+    SYNCED_KIND,
+    WHITEBOARD_KIND,
+    read_tags,
+    read_tree,
+    whiteboard_file_ids,
+    whiteboard_texts,
+)
 from trameo.documents.covers import page_cover
 from trameo.documents.models import Page
 from trameo.documents.properties import (
@@ -118,10 +126,16 @@ async def _page_markdown(
     services: Services, user: CurrentUser, page_id: UUID
 ) -> tuple[Page, Node, str]:
     page, _ = await readable_page(services, user, page_id)
-    if page.kind != "page":
+    if page.kind not in ("page", WHITEBOARD_KIND):
         # A folder has no content; exporting a tree will come with the import.
         raise ApiError(404, "not_a_page", "This item is not a page")
     loaded = await services.store.load(str(page_id))
+    if page.kind == WHITEBOARD_KIND:
+        return (
+            page,
+            _whiteboard_content(loaded.doc),
+            await _whiteboard_markdown(services, page, loaded.doc),
+        )
     content: Node = fragment_to_json(loaded.doc.get(CONTENT, type=XmlFragment))
     # Synced blocks show their content at every place (ADR 0028).
     content = await expand_synced(content, services.synced_loader(page.workspace_id))
@@ -138,6 +152,31 @@ async def _page_markdown(
         heading += "\n"
     people = await member_names(services, page.workspace_id)
     return page, content, front_matter(root.doc, page.id, people) + heading + body
+
+
+def _whiteboard_content(doc: Doc[Any]) -> Node:
+    """The images of a whiteboard as image nodes, so that the zip carries their files."""
+    return {
+        "type": "doc",
+        "content": [
+            {"type": "image", "attrs": {"fileId": str(file_id), "name": f"image-{file_id}"}}
+            for file_id in sorted(whiteboard_file_ids(doc), key=str)
+        ],
+    }
+
+
+async def _whiteboard_markdown(services: Services, page: Page, doc: Doc[Any]) -> str:
+    """A whiteboard (ADR 0029): its texts as a list, bottom first. The drawing itself is
+    exported as an image from the whiteboard (PNG or SVG): the server draws nothing."""
+    root = await services.store.load(root_doc_id(page.workspace_id))
+    people = await member_names(services, page.workspace_id)
+    lines = [f"# {escape_markdown(_title(page))}", ""]
+    texts = whiteboard_texts(doc)
+    lines.append(f"*{tr('Whiteboard')}*")
+    if texts:
+        lines.append("")
+        lines.extend(f"- {escape_markdown(' '.join(text.split()))}" for text in texts)
+    return front_matter(root.doc, page.id, people) + "\n".join(lines) + "\n"
 
 
 async def member_names(services: Services, workspace_id: UUID) -> dict[str, str]:

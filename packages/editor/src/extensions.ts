@@ -14,6 +14,7 @@ import { type PeopleHost, PeopleSupport } from "./people.ts";
 import { preservingExtensions, type UnknownContent } from "./preserve.ts";
 import type { BlockRegistry } from "./registry.ts";
 import { type SyncedHost, SyncedSupport } from "./synced.ts";
+import { type WhiteboardHost, WhiteboardSupport } from "./whiteboards.ts";
 
 /** Name of the Yjs fragment that holds the blocks of a page. */
 export const CONTENT_FIELD = "content";
@@ -33,6 +34,8 @@ export interface EditorSetup {
   dates?: DateHost | null;
   /** Databases shown inside pages (#17). */
   databases?: DatabaseHost | null;
+  /** Whiteboards (ADR 0029). */
+  whiteboards?: WhiteboardHost | null;
   /** Synced blocks (ADR 0028). */
   synced?: SyncedHost | null;
   extra?: readonly AnyExtension[];
@@ -49,6 +52,7 @@ export function editorExtensions({
   people = null,
   dates = null,
   databases = null,
+  whiteboards = null,
   synced = null,
   extra = [],
 }: EditorSetup): AnyExtension[] {
@@ -66,6 +70,7 @@ export function editorExtensions({
     PeopleSupport.configure({ host: people }),
     DateSupport.configure({ host: dates }),
     DatabaseSupport.configure({ host: databases }),
+    WhiteboardSupport.configure({ host: whiteboards }),
     SyncedSupport.configure({ host: synced }),
     AnchorFlash,
     LinkClick,

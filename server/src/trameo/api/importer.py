@@ -23,6 +23,7 @@ from trameo.blocks import write_fragment
 from trameo.core.i18n import language_of, speaking, tr
 from trameo.documents import CONTENT, NewItem, add_items, read_tree
 from trameo.documents.properties import write_database
+from trameo.documents.whiteboard import write_whiteboard
 from trameo.files import TooLarge
 from trameo.transfer import (
     SOURCES,
@@ -216,13 +217,14 @@ class Importer:
         plan, root_title = await task.plan(job, settings.max_upload_bytes, progress)
         pages = [i for i in plan.items if i.kind == "page"]
         databases = [i for i in plan.items if i.kind == "database"]
+        whiteboards = [i for i in plan.items if i.kind == "whiteboard"]
         # Rows of a database keep their properties in its document (ADR 0016, #4).
         database_ids = {d.id for d in databases}
         rows: dict[UUID, list[PlannedItem]] = {d.id: [] for d in databases}
         for item in pages:
             if item.parent_id in database_ids:
                 rows[item.parent_id].append(item)
-        total = len(plan.files) + len(pages) + len(databases) + 1
+        total = len(plan.files) + len(pages) + len(databases) + len(whiteboards) + 1
         await services.imports.update(job.id, phase="files", total=total, done=0)
         workspace = await services.workspaces.get(job.workspace_id)
         if workspace is None:
@@ -293,6 +295,16 @@ class Importer:
             )
             done += 1
 
+        # Whiteboards (ADR 0029): their elements; images cite the uploaded files.
+        for board in whiteboards:
+            board_doc: Doc[Any] = Doc()
+            write_whiteboard(board_doc, board.elements)
+            await services.hub.apply_server_update(
+                str(board.id), board_doc.get_update(), job.user_id or NOBODY
+            )
+            written[board.id] = board_doc
+            done += 1
+
         await services.imports.update(job.id, phase="tree", done=done)
         folder = PlannedItem(
             uuid4(), "folder", folder_title(job.source, root_title, datetime.now().astimezone())
@@ -350,7 +362,8 @@ class Importer:
             "folder_id": folder.id,
             "pages": len(pages),
             "databases": len(databases),
-            "folders": len(plan.items) - len(pages) - len(databases),
+            "whiteboards": len(whiteboards),
+            "folders": len(plan.items) - len(pages) - len(databases) - len(whiteboards),
             "files": uploaded,
             "imported_blocks": plan.imported_blocks,
             "tags": tags[:200],
