@@ -4,6 +4,7 @@ import { Button, Dialog, Field, FormError, Input, Select } from "@trameo/ui";
 import { LogOut, Trash2, UserMinus } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { api } from "./api.ts";
+import { deletedWorkspacesKey } from "./DeletedWorkspaces.tsx";
 import { t } from "./i18n.ts";
 import { navigate } from "./navigation.ts";
 import { errorMessage, useUser } from "./session.tsx";
@@ -308,6 +309,7 @@ export function WorkspaceDialog({
           <DeleteWorkspace
             workspace={workspace}
             onDeleted={async () => {
+              void queryClient.invalidateQueries({ queryKey: deletedWorkspacesKey });
               onOpenChange(false);
               await refresh();
               navigate("/");

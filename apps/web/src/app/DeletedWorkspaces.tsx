@@ -10,7 +10,7 @@ import { t } from "./i18n.ts";
 import { errorMessage } from "./session.tsx";
 import { useRefreshWorkspaces } from "./workspace.tsx";
 
-const deletedKey = ["admin", "deleted-workspaces"] as const;
+export const deletedWorkspacesKey = ["admin", "deleted-workspaces"] as const;
 
 const dateFormat = {
   format: (date: Date | number) =>
@@ -21,8 +21,10 @@ export function DeletedWorkspacesSection({ open }: { open: boolean }) {
   const queryClient = useQueryClient();
   const refreshWorkspaces = useRefreshWorkspaces();
   const deleted = useQuery({
-    queryKey: deletedKey,
+    queryKey: deletedWorkspacesKey,
     enabled: open,
+    // A workspace may have been deleted from another window or device just before.
+    refetchOnMount: "always",
     queryFn: async () => (await api.GET("/api/v1/deleted-workspaces")).data ?? [],
   });
   const [error, setError] = useState<string | null>(null);
@@ -36,7 +38,7 @@ export function DeletedWorkspacesSection({ open }: { open: boolean }) {
     onSuccess: async () => {
       setError(null);
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: deletedKey }),
+        queryClient.invalidateQueries({ queryKey: deletedWorkspacesKey }),
         // The administrator may have become its owner.
         refreshWorkspaces(),
       ]);
