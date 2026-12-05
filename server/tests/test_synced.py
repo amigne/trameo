@@ -140,13 +140,9 @@ async def test_synced_block_shown_in_two_pages(
     assert str(sync_id) not in {p["id"] for p in listed.json()}
 
     # Other locations.
-    response = await client.get(
-        f"/api/v1/pages/{sync_id}/synced-locations", headers=admin.headers
-    )
+    response = await client.get(f"/api/v1/pages/{sync_id}/synced-locations", headers=admin.headers)
     assert response.status_code == 200, response.text
-    assert sorted(item["page_id"] for item in response.json()) == sorted(
-        [str(first), str(second)]
-    )
+    assert sorted(item["page_id"] for item in response.json()) == sorted([str(first), str(second)])
     refused = await client.get(f"/api/v1/pages/{sync_id}/synced-locations", headers=alice.headers)
     assert refused.status_code == 404
     not_synced = await client.get(f"/api/v1/pages/{first}/synced-locations", headers=admin.headers)

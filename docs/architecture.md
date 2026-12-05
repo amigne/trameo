@@ -66,13 +66,13 @@ Trois processus tournent à partir de la même image Docker :
 
 ### 3.1 Documents Yjs
 
-| Document Yjs                | Contenu                                                                                                                                                                                                         | Granularité  |
-| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
-| Document racine d'un espace | Arborescence des pages et dossiers (ordre fractionnaire), titres, icônes et couvertures (ADR 0015), bases de données (ADR 0016), tags, propriétés de page (ADR 0014, 0017), modèles (ADR 0017, 0026), corbeille | 1 par espace |
-| Document de page            | Blocs de la page (ProseMirror via `y-prosemirror`)                                                                                                                                                              | 1 par page   |
-| Document de base de données | Colonnes (`properties`) et valeurs des lignes (`pages`), au format des propriétés (ADR 0016)                                                                                                                    | 1 par base   |
+| Document Yjs                | Contenu                                                                                                                                                                                                         | Granularité   |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| Document racine d'un espace | Arborescence des pages et dossiers (ordre fractionnaire), titres, icônes et couvertures (ADR 0015), bases de données (ADR 0016), tags, propriétés de page (ADR 0014, 0017), modèles (ADR 0017, 0026), corbeille | 1 par espace  |
+| Document de page            | Blocs de la page (ProseMirror via `y-prosemirror`)                                                                                                                                                              | 1 par page    |
+| Document de base de données | Colonnes (`properties`) et valeurs des lignes (`pages`), au format des propriétés (ADR 0016)                                                                                                                    | 1 par base    |
 | Contenu synchronisé         | Blocs d'un bloc synchronisé, affiché à plusieurs endroits (ADR 0028)                                                                                                                                            | 1 par contenu |
-| Document de base (phase 2)  | Schéma, lignes et vues d'une base de données                                                                                                                                                                    | 1 par base   |
+| Document de base (phase 2)  | Schéma, lignes et vues d'une base de données                                                                                                                                                                    | 1 par base    |
 
 Une page ne se charge que si on l'ouvre. On ne télécharge donc jamais l'espace entier, et le document racine reste petit.
 
