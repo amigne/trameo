@@ -14,14 +14,6 @@ from trameo.blocks.files import (
     file_names,
 )
 from trameo.blocks.markdown import escape_line_start, escape_markdown, stable_json
-from trameo.blocks.synced import (
-    SYNC_ATTR,
-    SYNCED_BLOCK,
-    LoadSynced,
-    collect_synced_ids,
-    expand_synced,
-    sync_id,
-)
 from trameo.blocks.registry import (
     ENTRY_POINT_GROUP,
     Attrs,
@@ -38,22 +30,17 @@ __all__ = [
     "ENTRY_POINT_GROUP",
     "EXPORT_DIR",
     "FILE_ATTR",
-    "SYNCED_BLOCK",
-    "SYNC_ATTR",
     "Attrs",
     "BlockConverter",
     "BlockModule",
     "BlockRegistry",
     "DuplicateBlockError",
-    "LoadSynced",
     "MarkConverter",
     "MarkdownContext",
     "Node",
     "collect_file_ids",
-    "collect_synced_ids",
     "escape_line_start",
     "escape_markdown",
-    "expand_synced",
     "export_path",
     "file_id",
     "file_names",
@@ -61,6 +48,5 @@ __all__ = [
     "installed_modules",
     "normalize",
     "stable_json",
-    "sync_id",
     "write_fragment",
 ]
