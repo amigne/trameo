@@ -1,6 +1,7 @@
 /** Account windows: profile and password, administration (accounts and invitations). */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { copyText } from "@trameo/blocks-core";
 import {
   DATE_FORMATS,
   type DateFormat,
@@ -346,29 +347,40 @@ function timeZones(): string[] {
 
 function CopyLink({ url }: { url: string }) {
   const [copied, setCopied] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
   return (
-    <div className="flex items-center gap-2">
-      <Input
-        readOnly
-        value={url}
-        aria-label={t("Invitation link")}
-        onFocus={(event) => event.currentTarget.select()}
-        className="font-mono text-[12px]"
-      />
-      <Button
-        onClick={async () => {
-          try {
-            await navigator.clipboard.writeText(url);
-            setCopied(true);
-            setTimeout(() => setCopied(false), 2000);
-          } catch {
-            // Clipboard refused (plain HTTP): the link stays selectable.
-          }
-        }}
-      >
-        {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-        {copied ? t("Copied") : t("Copy")}
-      </Button>
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-center gap-2">
+        <Input
+          ref={field}
+          readOnly
+          value={url}
+          aria-label={t("Invitation link")}
+          onFocus={(event) => event.currentTarget.select()}
+          className="font-mono text-[12px]"
+        />
+        <Button
+          onClick={async () => {
+            if (await copyText(url)) {
+              setFailed(false);
+              setCopied(true);
+              setTimeout(() => setCopied(false), 2000);
+            } else {
+              // Both methods refused: the link is selected for the usual shortcut.
+              setFailed(true);
+              field.current?.focus();
+              field.current?.select();
+            }
+          }}
+        >
+          {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+          {copied ? t("Copied") : t("Copy")}
+        </Button>
+      </div>
+      <FormError>
+        {failed ? t("Copy failed: select the link and press Ctrl+C (⌘C).") : null}
+      </FormError>
     </div>
   );
 }

@@ -241,6 +241,7 @@
   "Continue without downloading": "Continuer sans télécharger",
   "Copied": "Copié",
   "Copy": "Copier",
+  "Copy failed: select the link and press Ctrl+C (⌘C).": "Échec de la copie : sélectionnez le lien et appuyez sur Ctrl+C (⌘C).",
   "counts": "comptages",
   "Cover image": "Image de couverture",
   "Cover image unavailable": "Image de couverture indisponible",

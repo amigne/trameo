@@ -20,6 +20,7 @@ export const coreModule = defineModule({
 
 export { ALIGNMENTS, type Alignment } from "./align.tsx";
 export { CALLOUT_TONES, type CalloutFold, type CalloutTone } from "./callout.tsx";
+export { copyText } from "./clipboard.ts";
 export { LANGUAGES, languageOf } from "./code.tsx";
 export { COLOR_NAMES, COLORS, type ColorName } from "./colors.tsx";
 export { insertFiles, type MediaKind, mediaKindOf, pickFiles } from "./media.tsx";
