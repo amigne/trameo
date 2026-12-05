@@ -269,6 +269,17 @@ class Importer:
             if done % 20 == 0:
                 await services.imports.update(job.id, done=done)
 
+        # Contents of synced blocks (ADR 0028), documents of their own like pages.
+        for synced in plan.synced:
+            if sizes:
+                _set_image_sizes(synced.content, sizes)
+            synced_doc: Doc[Any] = Doc()
+            write_fragment(synced_doc.get(CONTENT, type=XmlFragment), synced.content)
+            await services.hub.apply_server_update(
+                str(synced.id), synced_doc.get_update(), job.user_id or NOBODY
+            )
+            written[synced.id] = synced_doc
+
         for database in databases:
             db_doc: Doc[Any] = Doc()
             write_database(
@@ -317,7 +328,13 @@ class Importer:
                 )
             )
         update = add_items(
-            loaded.doc, items, under, plan.tag_colors, plan.collections, created_by=job.user_id
+            loaded.doc,
+            items,
+            under,
+            plan.tag_colors,
+            plan.collections,
+            created_by=job.user_id,
+            synced=[synced.id for synced in plan.synced],
         )
         await services.hub.apply_server_update(workspace.root_doc_id, update, job.user_id or NOBODY)
         await services.projector.flush()

@@ -7,6 +7,7 @@ invitation…) therefore live here too.
 
 import logging
 import time
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any, Literal
 from uuid import UUID
@@ -15,24 +16,34 @@ from pycrdt import Doc, XmlFragment
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from trameo.access import AccessService, Role, allows
-from trameo.blocks import BlockRegistry, collect_file_ids, fragment_to_json, installed_modules
+from trameo.blocks import (
+    BlockRegistry,
+    LoadSynced,
+    Node,
+    collect_file_ids,
+    collect_synced_ids,
+    expand_synced,
+    fragment_to_json,
+    installed_modules,
+)
 from trameo.core.config import Settings
 from trameo.core.i18n import tr
 from trameo.documents import (
     CONTENT,
+    SYNCED_KIND,
     DocumentService,
     TreeProjector,
     initial_workspace,
     page_in_tree,
+    projected_nodes,
     read_tags,
-    read_tree,
 )
 from trameo.documents.covers import cover_file_ids, cover_ref_key
 from trameo.documents.properties import property_file_ids
-from trameo.documents.search_text import body_text, root_props, row_props
+from trameo.documents.search_text import body_text, page_content, root_props, row_props
 from trameo.files import AttachmentInfo, FileService, LocalStorage, ReferenceProjector
 from trameo.identity import IdentityService, SessionUser, UserInfo
-from trameo.search import DocumentTexts, SearchIndexer, SearchService
+from trameo.search import DocumentTexts, IndexedBody, SearchIndexer, SearchService
 from trameo.sync import Decision, DocStore, SyncHub
 from trameo.sync.hub import Action
 from trameo.transfer import ImportJobs
@@ -168,6 +179,15 @@ class Services:
     # Import runner (ADR 0010), created once the services are gathered.
     importer: Any = None
 
+    async def load_doc(self, doc_id: str) -> Doc[Any]:
+        """A document as held in memory by the hub, else as stored."""
+        loaded = self.hub.loaded_doc(doc_id)
+        return loaded if loaded is not None else (await self.store.load(doc_id)).doc
+
+    def synced_loader(self, workspace_id: UUID) -> LoadSynced:
+        """Content of the synced blocks shown in a page of this workspace (ADR 0028)."""
+        return synced_loader(self.documents, self.load_doc, workspace_id)
+
     def revoke_user(self, user_id: UUID) -> None:
         """Their rights changed: forget the cache and close their sync connections."""
         self.authorizer.forget(user_id)
@@ -182,6 +202,26 @@ def page_file_ids(doc: Doc[Any]) -> set[UUID]:
     properties of a database's rows (#24)."""
     found = collect_file_ids(fragment_to_json(doc.get(CONTENT, type=XmlFragment)))
     return found | property_file_ids(doc)
+
+
+def synced_loader(
+    documents: DocumentService,
+    load_doc: Callable[[str], Awaitable[Doc[Any]]],
+    workspace_id: UUID | None,
+) -> LoadSynced:
+    """Reads the content of the synced blocks shown in a page of `workspace_id` (ADR 0028).
+    A synced content of another workspace is never read: a page cannot show (nor export,
+    nor make searchable) what its readers may not read."""
+
+    async def load(sync_id: UUID) -> Node | None:
+        if workspace_id is None:
+            return None
+        found = await documents.get_page(sync_id)
+        if found is None or found.workspace_id != workspace_id or found.kind != SYNCED_KIND:
+            return None
+        return page_content(await load_doc(str(sync_id)))
+
+    return load
 
 
 def build_services(engine: AsyncEngine, settings: Settings) -> Services:
@@ -221,8 +261,18 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
         return loaded if loaded is not None else (await store.load(doc_id)).doc
 
     registry = BlockRegistry(installed_modules())
+
+    async def page_body(page_id: UUID, doc: Doc[Any]) -> IndexedBody:
+        # Read at once: no update can come in between.
+        content = page_content(doc)
+        ids = collect_synced_ids(content)
+        if ids:
+            loader = synced_loader(documents, load_doc, await workspace_of(page_id))
+            content = await expand_synced(content, loader)
+        return IndexedBody(body_text(content, registry), tuple(ids))
+
     texts = DocumentTexts(
-        body=lambda doc: body_text(doc, registry),
+        body=page_body,
         root_props=root_props,
         row_props=row_props,
         root_doc_id=root_doc_id,
@@ -291,7 +341,7 @@ async def create_workspace(
         await services.store.append(workspace.root_doc_id, tree_update)
         tree: Doc[Any] = Doc()
         tree.apply_update(tree_update)
-        await services.documents.replace_tree(workspace.id, read_tree(tree), read_tags(tree))
+        await services.documents.replace_tree(workspace.id, projected_nodes(tree), read_tags(tree))
     services.authorizer.forget(owner.id)
     return workspace
 
@@ -357,7 +407,7 @@ async def prepare_instance(services: Services) -> None:
     for workspace in await services.workspaces.list_all():
         loaded = await services.store.load(workspace.root_doc_id)
         await services.documents.replace_tree(
-            workspace.id, read_tree(loaded.doc), read_tags(loaded.doc)
+            workspace.id, projected_nodes(loaded.doc), read_tags(loaded.doc)
         )
     orphans = []
     for doc_id in await services.store.stored_doc_ids():
@@ -394,5 +444,6 @@ __all__ = [
     "personal_name",
     "prepare_instance",
     "readable_file",
+    "synced_loader",
     "writer_of",
 ]

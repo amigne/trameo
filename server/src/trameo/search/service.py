@@ -6,7 +6,7 @@ first, then properties, then content.
 """
 
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 from uuid import UUID
@@ -37,6 +37,16 @@ class Unindexed:
     workspace_id: UUID
     # The database holding the page when it is a row.
     database_id: UUID | None
+
+
+@dataclass(frozen=True, slots=True)
+class Showing:
+    """A page (or a synced content) that shows a synced content (ADR 0028)."""
+
+    page_id: UUID
+    # The page is itself the content of a synced block.
+    synced: bool
+    trashed: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,6 +94,7 @@ _SEARCH = text(
       LEFT JOIN page_search s ON s.page_id = p.id, q
       WHERE p.workspace_id IN :workspaces
         AND p.trashed_at IS NULL
+        AND p.kind <> 'synced'
         AND NOT coalesce(s.template, false)
         AND (
           s.tsv @@ q.query
@@ -111,10 +122,30 @@ _SEARCH = text(
 
 _UPSERT_BODY = text(
     """
-    INSERT INTO page_search (page_id, body, body_indexed_at)
-    SELECT p.id, :body, now() FROM pages p WHERE p.id = :page_id
+    INSERT INTO page_search (page_id, body, synced_ids, body_indexed_at)
+    SELECT p.id, :body, CAST(:synced_ids AS uuid[]), now() FROM pages p WHERE p.id = :page_id
     ON CONFLICT (page_id) DO UPDATE
-      SET body = excluded.body, body_indexed_at = excluded.body_indexed_at
+      SET body = excluded.body, synced_ids = excluded.synced_ids,
+          body_indexed_at = excluded.body_indexed_at
+    """
+)
+
+_CURRENT_BODY = text("SELECT body, synced_ids FROM page_search WHERE page_id = :page_id FOR UPDATE")
+
+# Pages that show a synced content (ADR 0028), directly or through other synced contents.
+_SHOWING = text(
+    """
+    WITH RECURSIVE showing(page_id, depth) AS (
+      SELECT s.page_id, 1 FROM page_search s WHERE CAST(:sync_id AS uuid) = ANY(s.synced_ids)
+      UNION
+      SELECT s.page_id, sh.depth + 1
+      FROM showing sh
+      JOIN pages p ON p.id = sh.page_id AND p.kind = 'synced'
+      JOIN page_search s ON p.id = ANY(s.synced_ids)
+      WHERE sh.depth < 8
+    )
+    SELECT DISTINCT p.id, p.kind = 'synced' AS synced, p.trashed_at IS NOT NULL AS trashed
+    FROM showing sh JOIN pages p ON p.id = sh.page_id
     """
 )
 
@@ -144,10 +175,20 @@ class SearchService:
     def __init__(self, engine: AsyncEngine) -> None:
         self._engine = engine
 
-    async def write_body(self, page_id: UUID, body: str) -> None:
-        """Content of a page; ignored while the page is not in the tree projection yet."""
+    async def write_body(self, page_id: UUID, body: str, synced_ids: Sequence[UUID] = ()) -> bool:
+        """Content of a page and the synced contents it shows (ADR 0028); ignored while the
+        page is not in the tree projection yet. True if the indexed text changed."""
+        ids = [str(i) for i in synced_ids]
         async with self._engine.begin() as conn:
-            await conn.execute(_UPSERT_BODY, {"page_id": page_id, "body": body})
+            before = (await conn.execute(_CURRENT_BODY, {"page_id": page_id})).first()
+            await conn.execute(_UPSERT_BODY, {"page_id": page_id, "body": body, "synced_ids": ids})
+        return before is None or before.body != body
+
+    async def showing(self, sync_id: UUID) -> list[Showing]:
+        """Pages and synced contents that show a synced content, directly or not."""
+        async with self._engine.connect() as conn:
+            rows = await conn.execute(_SHOWING, {"sync_id": str(sync_id)})
+            return [Showing(row.id, row.synced, row.trashed) for row in rows]
 
     async def write_props(self, values: Mapping[UUID, IndexedProps]) -> None:
         rows = [

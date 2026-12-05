@@ -66,6 +66,7 @@ import { usePeopleHost } from "./people.ts";
 import { PrintNotes, usePrintTitle } from "./print.tsx";
 import { PropertiesPanel } from "./properties.tsx";
 import { useDocument } from "./sync.ts";
+import { useSyncedHost } from "./synced.tsx";
 import { TitleInput } from "./TitleInput.tsx";
 import { TrashBanner } from "./TrashBanner.tsx";
 import { TagBar } from "./tags.tsx";
@@ -160,6 +161,7 @@ function PageContent({
   const dates = useDateHost();
   const templateHost = useTemplateHost(pageId);
   const databases = useDatabaseHost(pageId, canWrite && !(record && tree.isInTrash(pageId)));
+  const synced = useSyncedHost(canWrite && !(record && tree.isInTrash(pageId)));
   const editorRef = useRef<Editor | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [moving, setMoving] = useState(false);
@@ -523,6 +525,7 @@ function PageContent({
               dates={dates}
               databases={databases}
               templates={templateHost}
+              synced={synced}
             />
           ) : (
             <p className="text-fg-faint">{t("Loading…")}</p>

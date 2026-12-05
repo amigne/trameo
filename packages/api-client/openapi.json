@@ -958,6 +958,57 @@
         }
       }
     },
+    "/api/v1/pages/{sync_id}/synced-locations": {
+      "get": {
+        "tags": [
+          "pages"
+        ],
+        "summary": "Synced Locations",
+        "description": "The pages of the workspace that show a synced block, directly or inside another\nsynced block. Known from the search index: a page changed in the last seconds may be\nmissing for a moment.",
+        "operationId": "syncedLocations",
+        "parameters": [
+          {
+            "name": "sync_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Sync Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SyncedLocationOut"
+                  },
+                  "title": "Response Syncedlocations"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "unknown synced block"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/pages/{page_id}/markdown": {
       "get": {
         "tags": [
@@ -3506,6 +3557,26 @@
           "accept"
         ],
         "title": "SourceOut"
+      },
+      "SyncedLocationOut": {
+        "properties": {
+          "page_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Page Id"
+          },
+          "trashed": {
+            "type": "boolean",
+            "title": "Trashed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "page_id",
+          "trashed"
+        ],
+        "title": "SyncedLocationOut",
+        "description": "A page that shows a synced block (ADR 0028)."
       },
       "TagOut": {
         "properties": {

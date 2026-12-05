@@ -16,6 +16,7 @@ import type { PeopleHost } from "./people.ts";
 import { scanUnknown, type UnknownContent, watchUnknown } from "./preserve.ts";
 import type { BlockRegistry } from "./registry.ts";
 import { SlashCommand } from "./slash.tsx";
+import type { SyncedHost } from "./synced.ts";
 import type { TemplateHost } from "./templates.ts";
 
 export interface PageEditorProps {
@@ -38,6 +39,10 @@ export interface PageEditorProps {
   databases?: DatabaseHost | null;
   /** Templates inserted from the slash menu (#19). */
   templates?: TemplateHost | null;
+  /** Synced blocks (ADR 0028). */
+  synced?: SyncedHost | null;
+  /** Label of the editable area, for assistive technologies. */
+  label?: string;
   /** Receives the editor once created (to give it the focus, for example), then null. */
   onEditor?: (editor: Editor | null) => void;
 }
@@ -83,6 +88,8 @@ export function PageEditor({
   dates = null,
   databases = null,
   templates = null,
+  synced = null,
+  label,
   onEditor,
 }: PageEditorProps) {
   // A new language rebuilds the editor: node views, menus and placeholders take it.
@@ -103,6 +110,7 @@ export function PageEditor({
         people,
         dates,
         databases,
+        synced,
         extra: [SlashCommand.configure({ items: registry.slashItems, templates })],
       }),
     [
@@ -115,6 +123,7 @@ export function PageEditor({
       people,
       dates,
       databases,
+      synced,
       templates,
       language,
     ],
@@ -138,7 +147,7 @@ export function PageEditor({
       editorProps: {
         attributes: {
           class: "trameo-prose",
-          "aria-label": t("Page content"),
+          "aria-label": label ?? t("Page content"),
           spellcheck: "true",
         },
       },

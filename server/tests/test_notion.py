@@ -295,7 +295,14 @@ class FakeNotion:
             self.sub: [text_block("paragraph", rt(f"Ligne {n}")) for n in range(150)],
             self.row1: [text_block("paragraph", rt("Contenu de la tâche"))],
             self.row2: [],
-            self.other: [text_block("paragraph", rt("Autre page"))],
+            self.other: [
+                text_block("paragraph", rt("Autre page")),
+                # A copy of the synced block of the home page (ADR 0028).
+                block(
+                    "synced_block",
+                    {"synced_from": {"type": "block_id", "block_id": synced["id"]}},
+                ),
+            ],
         }
         properties: dict[str, Any] = {
             "Statut": {
@@ -530,8 +537,17 @@ async def test_reading_a_notion_workspace(tmp_path: Path) -> None:
     table = _find(doc, "table")[0]
     assert [c["type"] for c in table["content"][0]["content"]] == ["tableHeader"] * 2
     texts = json.dumps(doc, ensure_ascii=False)
-    for expected in ("Contenu synchronisé", "https://example.com"):
-        assert expected in texts
+    assert "https://example.com" in texts
+    # The synced block and its copy in another page show one synced content (ADR 0028).
+    assert len(plan.synced) == 1
+    shared = plan.synced[0]
+    assert "Contenu synchronisé" in json.dumps(shared.content, ensure_ascii=False)
+    assert _find(doc, "syncedBlock") == [
+        {"type": "syncedBlock", "attrs": {"syncId": str(shared.id)}}
+    ]
+    other = items["Autre"].content
+    assert other is not None
+    assert _find(other, "syncedBlock") == _find(doc, "syncedBlock")
     # Columns kept, with their width; the subpage placed in a column stays there.
     tabs = _find(doc, "tabs")[0]
     assert [t.get("attrs") for t in tabs["content"]] == [{"title": "Plan", "icon": "🗺️"}, None]

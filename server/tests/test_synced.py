@@ -1,0 +1,196 @@
+"""Synced blocks (ADR 0028): expansion, rights, search, export and other locations."""
+
+from typing import Any
+from uuid import UUID, uuid4
+
+import httpx
+from fastapi import FastAPI
+from pycrdt import Doc, Map, XmlFragment
+
+from tests.conftest import Account
+from trameo.blocks import Node, collect_synced_ids, expand_synced, write_fragment
+from trameo.documents import projected_nodes
+from trameo.documents.tree import CONTENT, NewItem, add_items, page_in_tree
+from trameo.identity import SessionUser
+
+
+def _doc(*blocks: Node) -> dict[str, Any]:
+    return {"type": "doc", "content": list(blocks)}
+
+
+def _p(text: str) -> Node:
+    return {"type": "paragraph", "content": [{"type": "text", "text": text}]}
+
+
+def _synced(sync_id: UUID) -> Node:
+    return {"type": "syncedBlock", "attrs": {"syncId": str(sync_id)}}
+
+
+def _page_doc(*blocks: Node) -> Doc[Any]:
+    doc: Doc[Any] = Doc()
+    write_fragment(doc.get(CONTENT, type=XmlFragment), _doc(*blocks))
+    return doc
+
+
+async def test_expansion_follows_nesting_and_stops_on_cycles() -> None:
+    a, b, missing = uuid4(), uuid4(), uuid4()
+    contents: dict[UUID, Node] = {
+        a: _doc(_p("in A"), _synced(b)),
+        # B shows A again: the cycle is cut.
+        b: _doc(_p("in B"), _synced(a)),
+    }
+    calls: list[UUID] = []
+
+    async def load(sync_id: UUID) -> Node | None:
+        calls.append(sync_id)
+        return contents.get(sync_id)
+
+    page = _doc(_p("top"), _synced(a), _synced(missing), _synced(a))
+    assert collect_synced_ids(page) == [a, missing]
+    expanded = await expand_synced(page, load)
+    first = expanded["content"][1]
+    assert first["content"][0] == _p("in A")
+    inner_b = first["content"][1]
+    assert inner_b["content"][0] == _p("in B")
+    # A inside B inside A: left empty.
+    assert "content" not in inner_b["content"][1]
+    assert "content" not in expanded["content"][2]
+    assert expanded["content"][3] == first
+    # Each content is read once.
+    assert sorted(calls, key=str) == sorted([a, b, missing], key=str)
+    # The original is left untouched.
+    assert "content" not in page["content"][1]
+
+
+def test_synced_contents_are_projected_with_the_tree() -> None:
+    root: Doc[Any] = Doc()
+    page, sync_id = uuid4(), uuid4()
+    add_items(root, [NewItem(page, "page", "P")], None, synced=[sync_id])
+    nodes = {node.id: node for node in projected_nodes(root)}
+    assert nodes[page].kind == "page"
+    assert nodes[sync_id].kind == "synced"
+    assert nodes[sync_id].parent_id is None
+    assert page_in_tree(root, sync_id)
+    assert root.get("synced", type=Map)[str(sync_id)]["createdAt"] > 0
+
+
+async def _write(app: FastAPI, doc_id: str, doc: Doc[Any]) -> None:
+    await app.state.services.hub.apply_server_update(doc_id, doc.get_update())
+
+
+async def _settle(app: FastAPI) -> None:
+    services = app.state.services
+    await services.projector.flush()
+    await services.indexer.flush()
+    await services.indexer.catch_up()
+    await services.indexer.flush()
+
+
+async def _principal(app: FastAPI, account: Account) -> SessionUser:
+    users = await app.state.services.identity.users_by_ids([UUID(account.user_id)])
+    return SessionUser(users[UUID(account.user_id)], b"test")
+
+
+async def _search(client: httpx.AsyncClient, account: Account, q: str) -> list[str]:
+    response = await client.get(
+        "/api/v1/search",
+        params={"q": q, "workspace_id": account.workspace_id},
+        headers=account.headers,
+    )
+    assert response.status_code == 200, response.text
+    return [hit["title"] for hit in response.json()["hits"]]
+
+
+async def test_synced_block_shown_in_two_pages(
+    app: FastAPI, client: httpx.AsyncClient, admin: Account, alice: Account
+) -> None:
+    services = app.state.services
+    services.indexer.delay = 0.05
+    first, second, sync_id = uuid4(), uuid4(), uuid4()
+    root: Doc[Any] = Doc()
+    root.apply_update((await services.store.load(admin.root_doc_id)).doc.get_update())
+    before = root.get_state()
+    add_items(
+        root,
+        [NewItem(first, "page", "Premier carnet"), NewItem(second, "page", "Second carnet")],
+        None,
+        synced=[sync_id],
+    )
+    await services.hub.apply_server_update(admin.root_doc_id, root.get_update(before))
+    content = _page_doc(_p("Xylophonique partagé"))
+    await _write(app, str(sync_id), content)
+    await _write(app, str(first), _page_doc(_p("Début"), _synced(sync_id)))
+    await _write(app, str(second), _page_doc(_synced(sync_id), _p("Fin")))
+    await _settle(app)
+
+    # Rights: those of the workspace, like its pages.
+    authorize = services.authorizer
+    assert await authorize(await _principal(app, admin), str(sync_id), "write") == "allow"
+    assert await authorize(await _principal(app, alice), str(sync_id), "read") == "deny"
+
+    # Search: both pages are found by the shared text, never the content itself.
+    assert sorted(await _search(client, admin, "xylophonique")) == [
+        "Premier carnet",
+        "Second carnet",
+    ]
+    # The listing of the tree leaves the synced content out.
+    listed = await client.get(
+        f"/api/v1/workspaces/{admin.workspace_id}/pages", headers=admin.headers
+    )
+    assert str(sync_id) not in {p["id"] for p in listed.json()}
+
+    # Other locations.
+    response = await client.get(
+        f"/api/v1/pages/{sync_id}/synced-locations", headers=admin.headers
+    )
+    assert response.status_code == 200, response.text
+    assert sorted(item["page_id"] for item in response.json()) == sorted(
+        [str(first), str(second)]
+    )
+    refused = await client.get(f"/api/v1/pages/{sync_id}/synced-locations", headers=alice.headers)
+    assert refused.status_code == 404
+    not_synced = await client.get(f"/api/v1/pages/{first}/synced-locations", headers=admin.headers)
+    assert not_synced.status_code == 404
+
+    # Markdown export: the content at its place.
+    exported = await client.get(f"/api/v1/pages/{second}/markdown", headers=admin.headers)
+    assert exported.status_code == 200, exported.text
+    assert exported.text.endswith("# Second carnet\n\nXylophonique partagé\n\nFin\n")
+
+    # Editing the shared content indexes the pages that show it again.
+    with content.transaction():
+        fragment = content.get(CONTENT, type=XmlFragment)
+        del fragment.children[0]
+        write_fragment(fragment, _doc(_p("Tatouesque")))
+    await services.hub.apply_server_update(str(sync_id), content.get_update())
+    await _settle(app)
+    assert await _search(client, admin, "xylophonique") == []
+    assert sorted(await _search(client, admin, "tatouesque")) == ["Premier carnet", "Second carnet"]
+
+
+async def test_a_page_cannot_show_a_synced_content_of_another_workspace(
+    app: FastAPI, client: httpx.AsyncClient, admin: Account, alice: Account
+) -> None:
+    services = app.state.services
+    services.indexer.delay = 0.05
+    secret = uuid4()
+    root: Doc[Any] = Doc()
+    root.apply_update((await services.store.load(admin.root_doc_id)).doc.get_update())
+    before = root.get_state()
+    add_items(root, [], None, synced=[secret])
+    await services.hub.apply_server_update(admin.root_doc_id, root.get_update(before))
+    await _write(app, str(secret), _page_doc(_p("Mot de passe du coffre")))
+
+    page = uuid4()
+    theirs: Doc[Any] = Doc()
+    theirs.apply_update((await services.store.load(alice.root_doc_id)).doc.get_update())
+    before = theirs.get_state()
+    add_items(theirs, [NewItem(page, "page", "Curieuse")], None)
+    await services.hub.apply_server_update(alice.root_doc_id, theirs.get_update(before))
+    await _write(app, str(page), _page_doc(_synced(secret)))
+    await _settle(app)
+
+    assert await _search(client, alice, "coffre") == []
+    exported = await client.get(f"/api/v1/pages/{page}/markdown", headers=alice.headers)
+    assert exported.status_code == 200, exported.text
+    assert "coffre" not in exported.text

@@ -32,6 +32,9 @@ the tree (projection) and creates the initial state of a workspace.
     properties: Map<property_id, Map>   workspace properties (ADR 0014)
     collections: Map<collection_id, Map>   collections (ADR 0020): name, order, rules,
                                            match, sort, pages (manual list)
+    synced: Map<sync_id, Map>   content of synced blocks (ADR 0028), one document each
+      createdAt  float         creation date, in ms
+      createdBy  str           account that created it
     meta: Map
       schema     float         schema version
 """
@@ -40,7 +43,7 @@ import re
 import time
 import unicodedata
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
 from uuid import UUID
@@ -58,6 +61,9 @@ SCHEMA_VERSION = 2
 PAGES = "pages"
 TAGS = "tags"
 META = "meta"
+# Content documents of synced blocks (ADR 0028): not items of the tree.
+SYNCED = "synced"
+SYNCED_KIND = "synced"
 TAG_PREFIX = "tag:"
 TAG_COLORS = ("gray", "red", "orange", "yellow", "green", "blue", "purple", "pink")
 # Field of the page document read by the editor (TipTap, Collaboration extension).
@@ -191,9 +197,30 @@ def read_tree(doc: Doc[Any]) -> list[PageNode]:
     return nodes
 
 
+def read_synced(doc: Doc[Any]) -> list[PageNode]:
+    """Content documents of the synced blocks (ADR 0028), as nodes of kind `synced` at
+    the root: projected with the tree, they are authorized like its pages."""
+    nodes: list[PageNode] = []
+    for key, entry in doc.get(SYNCED, type=Map).items():
+        sync_id = _uuid(key)
+        if sync_id is None or not isinstance(entry, Map):
+            continue
+        nodes.append(PageNode(sync_id, None, "", "", None, None, kind=SYNCED_KIND))
+    return nodes
+
+
+def projected_nodes(doc: Doc[Any]) -> list[PageNode]:
+    """What the projection of a root document holds: the tree, then the synced contents.
+    An id present in both is kept as an item of the tree."""
+    tree = read_tree(doc)
+    ids = {node.id for node in tree}
+    return tree + [node for node in read_synced(doc) if node.id not in ids]
+
+
 def page_in_tree(doc: Doc[Any], page_id: UUID) -> bool:
-    """True if the tree (root document of a workspace) holds this page."""
-    return str(page_id) in doc.get(PAGES, type=Map)
+    """True if the tree (root document of a workspace) holds this page, or this synced
+    content (ADR 0028)."""
+    return str(page_id) in doc.get(PAGES, type=Map) or str(page_id) in doc.get(SYNCED, type=Map)
 
 
 def effective_parents(nodes: list[PageNode]) -> dict[UUID, UUID | None]:
@@ -401,13 +428,15 @@ def add_items(
     tag_colors: dict[str, str] | None = None,
     collections: list[PlannedCollection] | None = None,
     created_by: UUID | None = None,
+    synced: Sequence[UUID] = (),
 ) -> bytes:
     """Adds items to a workspace's tree, in the order of the list, and returns the
     matching update (for the hub to broadcast).
 
     Items without a parent go under `under` (None: at the root), after the existing
     items. Tags are matched by name, and created if they do not exist, with their color
-    from `tag_colors` (gray otherwise); an existing tag keeps its own.
+    from `tag_colors` (gray otherwise); an existing tag keeps its own. `synced` are the
+    contents of synced blocks the items show (ADR 0028).
     """
     colors = {tag_key(name): color for name, color in (tag_colors or {}).items()}
     before = doc.get_state()
@@ -478,6 +507,12 @@ def add_items(
                 entry["template"] = True
             pages[str(item.id)] = Map(entry)
         _write_collections(doc, collections or [], properties, tag_named)
+        contents = doc.get(SYNCED, type=Map)
+        for sync_id in synced:
+            fields: dict[str, Any] = {"createdAt": float(now)}
+            if created_by is not None:
+                fields["createdBy"] = str(created_by)
+            contents[str(sync_id)] = Map(fields)
     return doc.get_update(before)
 
 

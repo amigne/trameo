@@ -47,7 +47,7 @@ from trameo.core.planned import Cover, PlannedColumn, PlannedPerson, PlannedValu
 from trameo.transfer.archive import MAX_ENTRIES, MAX_TOTAL, ArchiveError
 from trameo.transfer.markdown_in import FileTarget, Node, imported, media_block, paragraph
 from trameo.transfer.markdown_in import text_node as _text
-from trameo.transfer.model import Plan, PlannedFile, PlannedItem
+from trameo.transfer.model import Plan, PlannedFile, PlannedItem, PlannedSynced
 
 logger = logging.getLogger(__name__)
 
@@ -640,6 +640,8 @@ class NotionReader:
         self.files: dict[str, FileTarget] = {}
         # Notion "template" blocks, made Trameo templates (#19).
         self.templates: list[PlannedItem] = []
+        # Original Notion synced block → content of the Trameo synced block (ADR 0028).
+        self.synced: dict[str, uuid.UUID] = {}
         self._warned: set[str] = set()
 
     def warn(self, message: str, *, once: str | None = None) -> None:
@@ -996,6 +998,25 @@ class _Converter:
         self.imported_blocks += 1
         return imported(fmt, source, ORIGIN, label)
 
+    def synced(self, block: _Block) -> list[Node]:
+        """A Notion synced block (ADR 0028): the original and its copies show the same
+        Trameo synced content, written once. A copy whose original was not shared with
+        the connection still shows its content (read through the original's id)."""
+        original = _id((block.body.get("synced_from") or {}).get("block_id")) or _id(
+            block.data.get("id")
+        )
+        if original is None:
+            return self.blocks(block.children)
+        sync_id = self.r.synced.get(original)
+        if sync_id is None:
+            sync_id = uuid.uuid4()
+            self.r.synced[original] = sync_id
+            content = self.blocks(block.children)
+            self.r.plan.synced.append(
+                PlannedSynced(sync_id, {"type": "doc", "content": content or [paragraph()]})
+            )
+        return [{"type": "syncedBlock", "attrs": {"syncId": str(sync_id)}}]
+
     def page(self, blocks: list[_Block]) -> Node:
         prelude: list[Node] = []
         if self.entry.kind == "row":
@@ -1161,7 +1182,9 @@ class _Converter:
             return [self.table(block)]
         if kind == "column_list":
             return self.columns(block)
-        if kind in ("column", "synced_block"):
+        if kind == "synced_block":
+            return self.synced(block)
+        if kind == "column":
             return self.blocks(block.children)
         if kind in ("child_page", "child_database"):
             child = _id(block.data.get("id"))

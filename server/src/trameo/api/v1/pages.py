@@ -28,11 +28,18 @@ from trameo.api.bootstrap import Services, can_read_file
 from trameo.api.errors import ApiError
 from trameo.api.security import CurrentUser, ServicesDep
 from trameo.api.v1.workspaces import require
-from trameo.blocks import Node, escape_markdown, export_path, file_names, fragment_to_json
+from trameo.blocks import (
+    Node,
+    escape_markdown,
+    expand_synced,
+    export_path,
+    file_names,
+    fragment_to_json,
+)
 from trameo.core.attributes import clean_aliases, is_day
 from trameo.core.i18n import tr
 from trameo.core.planned import DEFAULT_COVER_POSITION
-from trameo.documents import CONTENT, read_tags, read_tree
+from trameo.documents import CONTENT, SYNCED_KIND, read_tags, read_tree
 from trameo.documents.covers import page_cover
 from trameo.documents.models import Page
 from trameo.documents.properties import (
@@ -76,6 +83,37 @@ async def get_page(page_id: UUID, services: ServicesDep, user: CurrentUser) -> P
     )
 
 
+class SyncedLocationOut(BaseModel):
+    """A page that shows a synced block (ADR 0028)."""
+
+    page_id: UUID
+    trashed: bool
+
+
+@router.get(
+    "/{sync_id}/synced-locations",
+    operation_id="syncedLocations",
+    responses={404: {"description": "unknown synced block"}},
+)
+async def synced_locations(
+    sync_id: UUID, services: ServicesDep, user: CurrentUser
+) -> list[SyncedLocationOut]:
+    """The pages of the workspace that show a synced block, directly or inside another
+    synced block. Known from the search index: a page changed in the last seconds may be
+    missing for a moment."""
+    content, _ = await readable_page(services, user, sync_id)
+    if content.kind != SYNCED_KIND:
+        raise ApiError(404, "page_not_found", "Page not found")
+    found: list[SyncedLocationOut] = []
+    for showing in await services.search.showing(sync_id):
+        if showing.synced:
+            continue
+        page = await services.documents.get_page(showing.page_id)
+        if page is not None and page.workspace_id == content.workspace_id:
+            found.append(SyncedLocationOut(page_id=page.id, trashed=showing.trashed))
+    return found
+
+
 async def _page_markdown(
     services: Services, user: CurrentUser, page_id: UUID
 ) -> tuple[Page, Node, str]:
@@ -84,7 +122,9 @@ async def _page_markdown(
         # A folder has no content; exporting a tree will come with the import.
         raise ApiError(404, "not_a_page", "This item is not a page")
     loaded = await services.store.load(str(page_id))
-    content = fragment_to_json(loaded.doc.get(CONTENT, type=XmlFragment))
+    content: Node = fragment_to_json(loaded.doc.get(CONTENT, type=XmlFragment))
+    # Synced blocks show their content at every place (ADR 0028).
+    content = await expand_synced(content, services.synced_loader(page.workspace_id))
     # Current titles of the pages of the same workspace, for links between pages. Those of
     # another workspace are not revealed: the link keeps the title stored when inserted.
     pages = await services.documents.list_pages(page.workspace_id)

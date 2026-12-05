@@ -15,7 +15,7 @@ from uuid import UUID
 
 from pycrdt import Doc, Map, XmlFragment
 
-from trameo.blocks import BlockRegistry, fragment_to_json
+from trameo.blocks import BlockRegistry, Node, fragment_to_json
 from trameo.core.attributes import clean_aliases
 from trameo.documents.properties import COMPUTED_TYPES, page_values, readable_value
 from trameo.documents.tree import CONTENT, PAGES, read_tags, read_tree
@@ -31,9 +31,15 @@ class PageProps:
     template: bool
 
 
-def body_text(doc: Doc[Any], registry: BlockRegistry) -> str:
-    """Plain text of the content of a page."""
-    content = fragment_to_json(doc.get(CONTENT, type=XmlFragment))
+def page_content(doc: Doc[Any]) -> Node:
+    """Content of a page (or of a synced block) as ProseMirror JSON."""
+    return fragment_to_json(doc.get(CONTENT, type=XmlFragment))
+
+
+def body_text(doc: Doc[Any] | Node, registry: BlockRegistry) -> str:
+    """Plain text of the content of a page (a document, or its content once its synced
+    blocks are expanded, ADR 0028)."""
+    content = page_content(doc) if isinstance(doc, Doc) else doc
     return registry.plain_text(content)[:MAX_BODY]
 
 

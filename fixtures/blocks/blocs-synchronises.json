@@ -1,0 +1,37 @@
+{
+  "description": "Synced blocks (ADR 0028): the content once expanded, nothing otherwise",
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "paragraph",
+        "content": [{ "type": "text", "text": "Before" }]
+      },
+      {
+        "type": "syncedBlock",
+        "attrs": { "syncId": "0f6c2a1e-4b3d-4c5e-9f70-81a2b3c4d5e6" },
+        "content": [
+          {
+            "type": "heading",
+            "attrs": { "level": 2 },
+            "content": [{ "type": "text", "text": "Shared" }]
+          },
+          {
+            "type": "paragraph",
+            "content": [{ "type": "text", "text": "Same text everywhere" }]
+          }
+        ]
+      },
+      {
+        "type": "syncedBlock",
+        "attrs": { "syncId": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d" }
+      },
+      {
+        "type": "paragraph",
+        "content": [{ "type": "text", "text": "After" }]
+      }
+    ]
+  },
+  "markdown": "Before\n\n## Shared\n\nSame text everywhere\n\nAfter\n",
+  "text": "Before\nShared\nSame text everywhere\n\nAfter"
+}

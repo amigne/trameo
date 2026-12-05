@@ -383,6 +383,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pages/{sync_id}/synced-locations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Synced Locations
+         * @description The pages of the workspace that show a synced block, directly or inside another
+         *     synced block. Known from the search index: a page changed in the last seconds may be
+         *     missing for a moment.
+         */
+        get: operations["syncedLocations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pages/{page_id}/markdown": {
         parameters: {
             query?: never;
@@ -1254,6 +1276,19 @@ export interface components {
             /** Accept */
             accept: string[];
         };
+        /**
+         * SyncedLocationOut
+         * @description A page that shows a synced block (ADR 0028).
+         */
+        SyncedLocationOut: {
+            /**
+             * Page Id
+             * Format: uuid
+             */
+            page_id: string;
+            /** Trashed */
+            trashed: boolean;
+        };
         /** TagOut */
         TagOut: {
             /**
@@ -2034,6 +2069,44 @@ export interface operations {
                 };
             };
             /** @description unknown page */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    syncedLocations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sync_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncedLocationOut"][];
+                };
+            };
+            /** @description unknown synced block */
             404: {
                 headers: {
                     [name: string]: unknown;

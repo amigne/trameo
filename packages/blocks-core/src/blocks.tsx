@@ -38,6 +38,7 @@ import { mathBlocks } from "./math.tsx";
 import { FileDropPaste, mediaBlocks } from "./media.tsx";
 import { mention } from "./mention.tsx";
 import { pageLink } from "./pagelink.tsx";
+import { syncedBlock } from "./synced.tsx";
 import { tableBlocks } from "./table.tsx";
 import { tabBlocks } from "./tabs.tsx";
 import { taskItem, taskItemMarkdown } from "./tasks.tsx";
@@ -264,6 +265,7 @@ export const coreBlocks: readonly BlockDefinition[] = [
   ...tabBlocks,
   tableOfContents,
   databaseView,
+  syncedBlock,
   ...mediaBlocks,
   importedBlock,
 ];

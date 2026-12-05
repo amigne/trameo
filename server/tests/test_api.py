@@ -47,7 +47,7 @@ async def test_migrations_are_idempotent_with_extensions(migrated: str) -> None:
         ).scalar_one()
         server = (await conn.execute(text("SHOW server_version"))).scalar_one()
     await engine.dispose()
-    assert version == "0004_import_error_code"
+    assert version == "0005_synced_blocks"
     assert {"unaccent", "pg_trgm"} <= extensions
     assert jobs_table
     assert server.startswith("19")
@@ -100,4 +100,4 @@ async def test_database_at_old_revisions_is_upgraded(migrated: str, old: str) ->
             await conn.execute(text("SELECT to_regclass('page_search') IS NOT NULL"))
         ).scalar_one()
     await engine.dispose()
-    assert (version, owners, granted, search) == ("0004_import_error_code", True, 1, True)
+    assert (version, owners, granted, search) == ("0005_synced_blocks", True, 1, True)

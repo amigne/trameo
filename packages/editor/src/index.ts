@@ -114,4 +114,14 @@ export {
   watchUnknown,
 } from "./preserve.ts";
 export { BlockRegistry } from "./registry.ts";
+export {
+  collectSyncedIds,
+  SYNC_ATTR,
+  SYNCED_BLOCK,
+  type SyncedEmbedProps,
+  type SyncedHost,
+  type SyncedLocation,
+  SyncedSupport,
+  syncedHostOf,
+} from "./synced.ts";
 export { type TemplateHost, type TemplateRef, templateSlashItems } from "./templates.ts";

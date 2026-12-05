@@ -4,7 +4,9 @@
   its rows);
 - a change of a **workspace root document** re-reads the properties and tags of its pages;
 - after each projection of a tree, pages whose content was never indexed (new, imported,
-  restored) are read from the store: that is also how the index is first filled.
+  restored) are read from the store: that is also how the index is first filled;
+- the text of a page includes the synced blocks it shows (ADR 0028): when the text of a
+  synced content changes, the pages that show it are read again.
 
 Bursts of changes (typing) are grouped: one read per document every `delay` seconds.
 """
@@ -27,12 +29,20 @@ LoadDoc = Callable[[str], Awaitable[Doc[Any]]]
 
 
 @dataclass(frozen=True, slots=True)
+class IndexedBody:
+    """Text of a page's content, and the synced contents it shows (ADR 0028)."""
+
+    text: str
+    synced_ids: tuple[UUID, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
 class DocumentTexts:
     """Readers of the documents (`trameo.documents.search_text`), given by the application:
     the document formats belong to the documents module."""
 
-    # Plain text of a page's content.
-    body: Callable[[Doc[Any]], str]
+    # Plain text of a page's content (synced blocks included).
+    body: Callable[[UUID, Doc[Any]], Awaitable[IndexedBody]]
     # Properties and tags of every item of a root document (members: account id → name).
     root_props: Callable[[Doc[Any], Mapping[str, str]], Mapping[UUID, IndexedProps]]
     # Values of the rows of a database document; empty for an ordinary page.
@@ -52,7 +62,8 @@ class SearchIndexer:
     # A document as stored (or as held in memory by the sync hub).
     load: LoadDoc
     delay: float = 2.0
-    _pages: dict[UUID, Doc[Any]] = field(default_factory=dict)
+    # Pages to read again; None: from the store (a page showing a changed synced content).
+    _pages: dict[UUID, Doc[Any] | None] = field(default_factory=dict)
     _roots: dict[UUID, Doc[Any]] = field(default_factory=dict)
     _tasks: dict[tuple[str, UUID], asyncio.Task[None]] = field(default_factory=dict)
     _catching_up: set[UUID | None] = field(default_factory=set)
@@ -74,9 +85,11 @@ class SearchIndexer:
         try:
             await asyncio.sleep(self.delay)
             if kind == "page":
-                doc = self._pages.pop(key, None)
-                if doc is not None:
-                    await self._index_page(key, doc)
+                if key in self._pages:
+                    doc = self._pages.pop(key)
+                    await self._index_page(
+                        key, doc if doc is not None else await self.load(str(key))
+                    )
             else:
                 doc = self._roots.pop(key, None)
                 if doc is not None:
@@ -87,10 +100,15 @@ class SearchIndexer:
             self._tasks.pop((kind, key), None)
 
     async def _index_page(self, page_id: UUID, doc: Doc[Any]) -> None:
-        # Synchronous reads: no update can come in between.
-        body = self.texts.body(doc)
         rows_raw = bool(self.texts.row_props(doc, {}))
-        await self.service.write_body(page_id, body)
+        body = await self.texts.body(page_id, doc)
+        if await self.service.write_body(page_id, body.text, body.synced_ids):
+            # Pages showing this one as a synced block (ADR 0028). In a cycle, the texts
+            # stop changing after one round.
+            for showing in await self.service.showing(page_id):
+                if showing.page_id not in self._pages:
+                    self._pages[showing.page_id] = None
+                self._schedule("page", showing.page_id)
         if rows_raw:
             workspace_id = await self.workspace_of(page_id)
             if workspace_id is None:

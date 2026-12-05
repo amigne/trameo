@@ -175,6 +175,7 @@ export {
   stampItems,
   stampTransaction,
 } from "./stamp.ts";
+export { createSynced, isSynced, SYNCED, syncedOf } from "./synced.ts";
 export {
   addTag,
   cleanTagName,

@@ -14,7 +14,14 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from trameo.documents.models import Page, PageOwner, PageTag, Tag
-from trameo.documents.tree import PageNode, TagIndex, effective_parents, read_tags, read_tree
+from trameo.documents.tree import (
+    SYNCED_KIND,
+    PageNode,
+    TagIndex,
+    effective_parents,
+    projected_nodes,
+    read_tags,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -243,10 +250,11 @@ class DocumentService:
             return list((await conn.execute(select(Page.id))).scalars())
 
     async def list_pages(self, workspace_id: UUID) -> list[Page]:
+        """Items of a workspace's tree (the contents of synced blocks are left out)."""
         async with self._engine.connect() as conn:
             result = await conn.execute(
                 select(Page)
-                .where(Page.workspace_id == workspace_id)
+                .where(Page.workspace_id == workspace_id, Page.kind != SYNCED_KIND)
                 # Fractional order keys: byte-by-byte comparison, not linguistic.
                 .order_by(Page.position.collate("C"), Page.id)
             )
@@ -291,7 +299,7 @@ class TreeProjector:
         if doc is None:
             return False
         # Synchronous read: no update can come in between.
-        nodes = read_tree(doc)
+        nodes = projected_nodes(doc)
         tags = read_tags(doc)
         try:
             await self._service.replace_tree(workspace_id, nodes, tags)

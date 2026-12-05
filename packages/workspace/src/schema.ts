@@ -34,6 +34,7 @@
  *     color      string          nom de couleur (`TAG_COLORS`)
  *     createdAt  number          date de création (ms)
  *   properties: Y.Map<propertyId, Y.Map>   workspace properties (ADR 0014)
+ *   synced: Y.Map<syncId, Y.Map>   contents of synced blocks (ADR 0028, `synced.ts`)
  *   meta: Y.Map
  *     schema     number          version du schéma
  *

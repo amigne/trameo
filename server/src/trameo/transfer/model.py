@@ -70,6 +70,16 @@ class PlannedFile:
     read: Callable[[], bytes]
 
 
+@dataclass(frozen=True, slots=True)
+class PlannedSynced:
+    """Content of a synced block (ADR 0028), shown by `syncedBlock` nodes of the pages
+    with this `syncId`."""
+
+    id: UUID
+    # ProseMirror JSON document.
+    content: dict[str, Any]
+
+
 @dataclass(slots=True)
 class Plan:
     source: str
@@ -81,6 +91,8 @@ class Plan:
     tag_colors: dict[str, str] = field(default_factory=dict)
     # Collections (ADR 0020), written in the root document after the pages.
     collections: list[PlannedCollection] = field(default_factory=list)
+    # Contents of synced blocks (ADR 0028).
+    synced: list[PlannedSynced] = field(default_factory=list)
 
     def warn(self, message: str) -> None:
         # A readable report: beyond this, summarize.
