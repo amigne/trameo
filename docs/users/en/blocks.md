@@ -150,7 +150,7 @@ A **Synced block** (`/synced`) shows the same content in several places, in one 
 
 ## Views of a database
 
-**Database** (`/database`) creates a new database inside the page; **View of a database** (`/linked-database`) shows an existing database of the workspace. Both are described in the section on databases.
+**Database** (`/database`) creates a new database inside the page; **View of a database** (`/linked-database`) shows an existing database of the workspace. Both are described in [Databases](databases.md#a-database-inside-a-page).
 
 ## Progress bar
 

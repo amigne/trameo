@@ -46,7 +46,7 @@ Sur un modèle, **Hérite du modèle** choisit un modèle parent. Le modèle rep
 
 ## Modèles de lignes de base de données
 
-Une base de données peut avoir ses propres modèles pour les nouvelles lignes ; voir la section sur les bases de données.
+Une base de données peut avoir ses propres modèles pour les nouvelles lignes ; voir [Bases de données](databases.md#modèles-de-lignes).
 
 ## Limitations
 

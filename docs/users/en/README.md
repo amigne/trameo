@@ -18,7 +18,7 @@ The guide is being written ([#46](https://github.com/amigne/trameo/issues/46)): 
 - [Blocks](blocks.md): every kind of block, from lists to synced blocks.
 - Organizing: [folders](organize/folders.md), [tags](organize/tags.md), [properties](organize/properties.md), [collections](organize/collections.md) and the [journal](organize/journal.md).
 - [Templates](templates.md): pages made from a template, variables, inheritance.
-- Databases: columns, rows, views (table, list, gallery, kanban, calendar), filters and sorts.
+- [Databases](databases.md): rows, columns, views (table, list, kanban, gallery, calendar), filters and sorts, row templates.
 - [Search](search.md).
 - Working together: workspaces, members, roles and invitations.
 - Import and export: bringing notes from other applications, exporting to Markdown, PDF and CSV.

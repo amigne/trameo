@@ -18,7 +18,7 @@ Le guide est en cours de rédaction ([#46](https://github.com/amigne/trameo/issu
 - [Blocs](blocks.md) : chaque type de bloc, des listes aux blocs synchronisés.
 - Organiser : [dossiers](organize/folders.md), [tags](organize/tags.md), [propriétés](organize/properties.md), [collections](organize/collections.md) et [journal](organize/journal.md).
 - [Modèles](templates.md) : pages créées depuis un modèle, variables, héritage.
-- Bases de données : colonnes, lignes, vues (table, liste, galerie, kanban, calendrier), filtres et tris.
+- [Bases de données](databases.md) : lignes, colonnes, vues (tableau, liste, kanban, galerie, calendrier), filtres et tris, modèles de lignes.
 - [Recherche](search.md).
 - Travailler à plusieurs : espaces, membres, rôles et invitations.
 - Import et export : faire venir des notes d'autres applications, exporter en Markdown, PDF et CSV.

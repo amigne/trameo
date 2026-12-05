@@ -1,0 +1,104 @@
+# Bases de données
+
+Une base de données est un tableau de pages : chaque ligne est une page, avec son propre contenu, et les colonnes sont ses propriétés. Une base peut s'afficher en tableau, en liste, en kanban, en galerie ou en calendrier.
+
+## Créer une base de données
+
+- En bas de l'arbre, cliquez sur **Nouvelle base de données**.
+- Dans le menu d'une page ou d'un dossier de l'arbre, choisissez **Ajouter une base de données**.
+- Dans une page, insérez un bloc **Base de données** (`/database`) : la nouvelle base s'affiche dans la page.
+
+Une base a un titre, une icône, une couverture et une description, comme une page ([Pages](pages.md#titre-icône-et-couverture)). Ses lignes n'apparaissent pas dans l'arbre de la barre latérale : elles s'affichent dans la base.
+
+## Lignes
+
+- **Nouvelle ligne**, sous le tableau, ajoute une ligne ; saisissez son nom dans la colonne **Nom**.
+- **Nouvelle ligne en page**, dans **Actions sur la base** (« ⋯ » en haut à droite), ajoute une ligne et l'ouvre comme une page.
+- **Ouvrir** (à côté du nom d'une ligne) ouvre la ligne comme une page. La page d'une ligne est une page ordinaire : elle a un contenu, et les colonnes de la base y apparaissent comme ses propriétés.
+- **Mettre à la corbeille** (à côté d'une ligne) la supprime.
+
+Cochez les cases à gauche de plusieurs lignes (ou **Sélectionner toutes les lignes**) pour agir sur elles ensemble : **Déplacer…**, **Corbeille** ou **Annuler la sélection**.
+
+### Faire entrer des pages dans une base
+
+Déplacez une page dans une base, en la faisant glisser dans l'arbre ou avec **Déplacer vers…** : elle devient une ligne. Sortie de la base, une ligne redevient une page ordinaire. Ses valeurs la suivent :
+
+- une propriété est associée à la colonne du même nom ;
+- pour une valeur sans correspondance, choisissez de **Créer la colonne « … »** (ou la propriété de l'espace) ou d'**Abandonner la valeur** ;
+- une colonne obligatoire sans valeur est signalée avant que vous ne confirmiez.
+
+Seules les pages peuvent devenir des lignes : les dossiers et les bases restent en dehors.
+
+## Colonnes
+
+Cliquez sur **Ajouter une colonne** (le « + » au bout de l'en-tête) pour ajouter une colonne : une propriété de l'espace, ou une nouvelle avec son type ([Propriétés](organize/properties.md#types-de-propriétés)). Faites glisser le bord d'un en-tête pour changer la largeur de sa colonne.
+
+Cliquez sur le nom d'une colonne pour ouvrir son menu :
+
+- **Renommer** ;
+- **Obligatoire** : une ligne sans valeur dans cette colonne est signalée (« Valeur obligatoire manquante ») ;
+- **Une seule personne**, pour une colonne personne ;
+- **Format : Nombre** (ou le format actuel), pour une colonne nombre ;
+- **Masquer dans cette vue** ;
+- **Dans les pages des lignes : toujours** (ou le réglage actuel) : si la colonne s'affiche dans les propriétés des pages des lignes, **Toujours afficher**, **Afficher si remplie** ou **Masquer**. La page d'une ligne peut toujours afficher ses colonnes masquées à la demande ;
+- **Supprimer la propriété…**.
+
+## Vues
+
+Les onglets au-dessus des lignes sont les vues de la base. Chaque vue a son type, ses filtres, ses tris et ses colonnes affichées. Cliquez sur **Ajouter une vue** (« + ») et choisissez son type : **Tableau**, **Liste**, **Kanban**, **Galerie** ou **Calendrier**.
+
+Cliquez sur l'onglet de la vue actuelle pour **Renommer la vue**, **Dupliquer la vue** ou **Supprimer la vue**. La dernière vue ouverte se rouvre la fois suivante sur cet appareil.
+
+### Filtres, tris et colonnes d'une vue
+
+- **Filtrer** : **Ajouter un filtre** pour n'afficher que les lignes qui remplissent toutes les conditions ([Propriétés](organize/properties.md#filtres)). Une ligne que vous ajoutez reste visible jusqu'à ce que les filtres changent.
+- **Trier** : **Ajouter un tri** sur une colonne, **Croissant** ou **Décroissant**. Avec plusieurs tris, le premier décide d'abord. Sans tri, les lignes gardent l'ordre de la base.
+- **Colonnes** : cochez les **Colonnes affichées**.
+
+### Tableau
+
+Des lignes et des colonnes, avec les valeurs modifiées dans leurs cellules.
+
+### Liste
+
+Une ligne de texte par ligne de la base, avec ses colonnes affichées.
+
+### Kanban
+
+Des cartes en couloirs, un par option d'une colonne **Sélection** ou **Personne** (choisie dans **Regrouper par**), plus un couloir pour les lignes sans valeur. Faites glisser une carte dans un autre couloir pour changer sa valeur. **Nouvelle carte** ajoute une ligne dans un couloir.
+
+### Galerie
+
+Une carte par ligne, avec la couverture de sa page, ou à défaut la première image d'une colonne **Fichiers**.
+
+### Calendrier
+
+Les lignes placées sur les jours d'un mois, selon une colonne **Date** (choisie dans **Date**). **Mois précédent**, **Mois suivant** et **Aujourd'hui** déplacent dans le temps. Faites glisser une ligne sur un autre jour pour changer sa date ; le « + » d'un jour ajoute une ligne à ce jour. Les lignes sans date sont comptées sous le calendrier.
+
+## Modèles de lignes
+
+À côté de **Nouvelle ligne**, le menu **Modèles de ligne** liste les modèles de la base :
+
+- choisissez-en un pour ajouter une ligne créée depuis lui ;
+- **Nouveau modèle de ligne** en crée un ;
+- **Modèle des nouvelles lignes** choisit le modèle dont part chaque nouvelle ligne, ou **Aucun**.
+
+Un modèle de ligne se modifie comme une page ; il donne aux nouvelles lignes son contenu et ses valeurs. Voir aussi [Modèles](templates.md).
+
+## Une base dans une page
+
+- **Base de données** (`/database`) crée une nouvelle base et l'affiche dans la page.
+- **Vue d'une base de données** (`/linked-database`) affiche une base existante de l'espace : cherchez-la, puis choisissez-la.
+
+La base s'affiche avec ses vues, et se modifie là comme sur sa propre page. Dans une page que vous pouvez seulement lire, vous pouvez quand même changer de vue, sans que ce choix soit enregistré.
+
+## Exporter une base
+
+**Exporter en CSV**, dans **Actions sur la base**, télécharge la base en fichier CSV : le nom de chaque ligne, puis ses colonnes, dans l'ordre de la base.
+
+## Limitations
+
+- Les colonnes ne peuvent pas être réordonnées.
+- Un kanban ne regroupe les lignes que par une colonne sélection ou personne ; une ligne avec plusieurs personnes va dans le couloir de la première.
+- Le calendrier a besoin d'une colonne date.
+- L'export CSV contient les valeurs des lignes, pas leur contenu.

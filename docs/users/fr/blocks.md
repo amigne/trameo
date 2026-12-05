@@ -150,7 +150,7 @@ Un **Bloc synchronisé** (`/synced`) affiche le même contenu à plusieurs endro
 
 ## Vues d'une base de données
 
-**Base de données** (`/database`) crée une nouvelle base dans la page ; **Vue d'une base de données** (`/linked-database`) affiche une base existante de l'espace. Les deux sont décrites dans la section sur les bases de données.
+**Base de données** (`/database`) crée une nouvelle base dans la page ; **Vue d'une base de données** (`/linked-database`) affiche une base existante de l'espace. Les deux sont décrites dans [Bases de données](databases.md#une-base-dans-une-page).
 
 ## Barre de progression
 
