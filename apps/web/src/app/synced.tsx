@@ -18,6 +18,7 @@ import {
   type SyncedHost,
   type SyncedLocation,
   syncedHostOf,
+  templateHostOf,
 } from "@trameo/editor";
 import { createSynced, isSynced } from "@trameo/workspace";
 import { useMemo, useRef, useState } from "react";
@@ -59,6 +60,7 @@ function SyncedEmbed({ parent, syncId, editable, ancestors }: SyncedEmbedProps) 
       people={peopleHostOf(parent)}
       dates={dateHostOf(parent)}
       databases={databaseHostOf(parent)}
+      templates={templateHostOf(parent)}
       synced={nested}
     />
   );

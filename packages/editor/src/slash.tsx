@@ -1,7 +1,7 @@
 /**
  * "/" menu: typing "/" offers the blocks of all the installed modules.
  */
-import { Extension } from "@tiptap/core";
+import { type Editor, Extension } from "@tiptap/core";
 import { PluginKey } from "@tiptap/pm/state";
 import { ReactRenderer } from "@tiptap/react";
 import Suggestion, {
@@ -145,10 +145,19 @@ export interface SlashOptions {
   templates: TemplateHost | null;
 }
 
+declare module "@tiptap/core" {
+  interface Storage {
+    trameoSlash: { templates: TemplateHost | null };
+  }
+}
+
 export const SlashCommand = Extension.create<SlashOptions>({
   name: "trameoSlash",
   addOptions() {
     return { items: [], templates: null };
+  },
+  addStorage() {
+    return { templates: this.options.templates };
   },
   addProseMirrorPlugins() {
     return [
@@ -199,3 +208,8 @@ export const SlashCommand = Extension.create<SlashOptions>({
     ];
   },
 });
+
+/** The templates offered by an editor's slash menu: a synced block inside it offers them too. */
+export function templateHostOf(editor: Editor): TemplateHost | null {
+  return editor.storage.trameoSlash?.templates ?? null;
+}

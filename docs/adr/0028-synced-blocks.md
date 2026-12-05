@@ -27,7 +27,7 @@ synced: Y.Map<syncId, Y.Map>
 
 ### Editing
 
-- The editor receives a `SyncedHost` (like the hosts of files, pages and databases). Its `Embed` draws a `PageEditor` of the content with the hosts of the page around it: links, files, mentions, dates and databases work inside a synced block. Events inside the block stay in it (`stopEvent`), and the undo history is the content's own.
+- The editor receives a `SyncedHost` (like the hosts of files, pages and databases). Its `Embed` draws a `PageEditor` of the content with the hosts of the page around it: links, files, mentions, dates, databases and the templates of the slash menu work inside a synced block. Events inside the block stay in it (`stopEvent`), and the undo history is the content's own.
 - **A synced block inside a synced block** works; one shown inside itself (directly or not) is not drawn again: the host carries the contents around it (`ancestors`).
 - **Interface**: "/synced" creates an empty synced block. A border shows on hover; the bar above has "Copy and sync" (copies the block to the clipboard), "Other places" (the pages that show it) and "Detach this copy" (replaces this place with ordinary blocks holding the current content; the other places stay synced).
 - A read-only page shows a read-only content. The edit stamps of ADR 0022 are not recorded for a synced content yet.

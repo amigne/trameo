@@ -114,6 +114,7 @@ export {
   watchUnknown,
 } from "./preserve.ts";
 export { BlockRegistry } from "./registry.ts";
+export { templateHostOf } from "./slash.tsx";
 export {
   collectSyncedIds,
   SYNC_ATTR,
