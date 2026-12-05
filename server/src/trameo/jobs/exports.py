@@ -1,0 +1,307 @@
+"""Markdown export of a whole workspace (#12, ADR 0029), run by the worker.
+
+Reads the documents as stored (the hub writes every change to the database), converts
+each page with the block modules, and writes a zip: the tree as directories and `.md`
+files, the attached files in a `fichiers/` directory beside the pages that cite them.
+"""
+
+import asyncio
+import logging
+import os
+import tempfile
+import time
+import zipfile
+from collections import defaultdict
+from dataclasses import dataclass, field
+from functools import partial
+from pathlib import Path
+from typing import Any
+from uuid import UUID
+
+from pycrdt import Doc
+from sqlalchemy.ext.asyncio import AsyncEngine
+
+from trameo.access import AccessService
+from trameo.blocks import BlockRegistry, Node, expand_synced, export_path, file_names
+from trameo.blocks.registry import installed_modules
+from trameo.core.attributes import clean_aliases
+from trameo.core.i18n import tr
+from trameo.documents import DocumentService
+from trameo.documents.covers import page_cover
+from trameo.documents.markdown_export import (
+    ExportedItem,
+    ExportLayout,
+    database_table,
+    export_layout,
+    file_name,
+    front_matter,
+    is_row,
+    rewrite_links,
+)
+from trameo.documents.properties import page_properties, root_entry
+from trameo.documents.search_text import page_content
+from trameo.files import FileService
+from trameo.identity import IdentityService
+from trameo.jobs.reading import readable_file, synced_loader
+from trameo.sync import DocStore
+from trameo.transfer.exports import STALLED, ExportJobs
+from trameo.workspaces import WorkspaceService, root_doc_id
+
+logger = logging.getLogger(__name__)
+
+# Progress is saved every this many pages.
+_PROGRESS_STEP = 25
+
+
+@dataclass(slots=True)
+class WorkspaceArchive:
+    """What goes in the archive: Markdown texts and attached files, by path."""
+
+    texts: dict[str, str] = field(default_factory=dict)
+    files: dict[str, Path] = field(default_factory=dict)
+    directories: set[str] = field(default_factory=set)
+    pages: int = 0
+    folders: int = 0
+    missing_files: int = 0
+
+
+class WorkspaceExporter:
+    def __init__(
+        self,
+        engine: AsyncEngine,
+        files: FileService,
+        blocks: BlockRegistry | None = None,
+    ) -> None:
+        self.engine = engine
+        self.store = DocStore(engine)
+        self.documents = DocumentService(engine)
+        self.access = AccessService(engine)
+        self.identity = IdentityService(engine)
+        self.files = files
+        self.blocks = blocks or BlockRegistry(installed_modules())
+
+    async def workspace_name(self, workspace_id: UUID) -> str:
+        workspace = await WorkspaceService(self.engine).get(workspace_id)
+        return workspace.name if workspace is not None else "Trameo"
+
+    async def _people(self, workspace_id: UUID) -> dict[str, str]:
+        """Account id → name of the members, for person values (exports never give an
+        e-mail; same rule as the page export)."""
+        members = await self.access.members(workspace_id)
+        users = await self.identity.users_by_ids([m.user_id for m in members])
+        return {str(uid): (u.name or "").strip() or "Membre" for uid, u in users.items()}
+
+    async def collect(
+        self,
+        workspace_id: UUID,
+        user_id: UUID,
+        progress: Any = None,
+    ) -> WorkspaceArchive:
+        """Everything the archive holds. `progress(done, total)` is awaited as it goes."""
+        root = (await self.store.load(root_doc_id(workspace_id))).doc
+        layout = export_layout(root)
+        people = await self._people(workspace_id)
+        titles = {str(i.node.id): i.node.title.strip() or tr("Untitled") for i in layout.items}
+
+        def aliases(page_id: str) -> list[str] | None:
+            if page_id not in titles:
+                return None
+            entry = root_entry(root, UUID(page_id))
+            return clean_aliases(entry.get("aliases")) if entry is not None else []
+
+        async def load_doc(doc_id: str) -> Doc[Any]:
+            return (await self.store.load(doc_id)).doc
+
+        load_synced = synced_loader(self.documents, load_doc, workspace_id)
+        out = WorkspaceArchive()
+        # (directory, file id) → names under which the pages of that directory cite it.
+        cited: dict[tuple[str, UUID], set[str]] = defaultdict(set)
+        databases: dict[UUID, Doc[Any]] = {}
+        written = [i for i in layout.items if i.path is not None]
+        total = len(written)
+        done = 0
+        for item in layout.items:
+            if item.path is None:
+                out.directories.add(item.directory)
+                out.folders += 1
+                continue
+            path = item.path
+            directory = path.rpartition("/")[0]
+            values: Doc[Any] | None = None
+            if is_row(item, layout) and item.parent_id is not None:
+                values = databases.get(item.parent_id)
+                if values is None:
+                    values = await load_doc(str(item.parent_id))
+                    databases[item.parent_id] = values
+            head = front_matter(root, item.node.id, people, identity=True, values=values)
+            body = ""
+            content: Node | None = None
+            # Links between pages, relative to this file.
+            href = partial(layout.href, path)
+            if item.node.kind == "database":
+                db = databases.get(item.node.id) or await load_doc(str(item.node.id))
+                databases[item.node.id] = db
+                body = database_table(
+                    root,
+                    db,
+                    item.node.id,
+                    href,
+                    people,
+                )
+            else:
+                content = page_content(await load_doc(str(item.node.id)))
+                content = await expand_synced(content, load_synced)
+                content = rewrite_links(content, href)
+                body = self.blocks.to_markdown(content, titles.get, aliases, href)
+            out.texts[path] = head + body if body else head or "\n"
+            out.pages += 1
+            for file_id, names in self._cited_files(root, item, content, values).items():
+                cited[(directory, file_id)] |= names
+            done += 1
+            if progress is not None and (done % _PROGRESS_STEP == 0 or done == total):
+                await progress(done, total)
+        await self._add_files(out, cited, workspace_id, user_id)
+        return out
+
+    @staticmethod
+    def _cited_files(
+        root: Doc[Any], item: ExportedItem, content: Node | None, values: Doc[Any] | None
+    ) -> dict[UUID, set[str]]:
+        """Files the page cites: its content, its cover, its file properties."""
+        names = file_names(content) if content is not None else {}
+        cover = page_cover(root, item.node.id)
+        if cover is not None and cover.file_id is not None:
+            names.setdefault(cover.file_id, set()).add(cover.name or "couverture")
+        carried = (
+            page_properties(values, item.node.id, root_entry(root, item.node.id))
+            if values is not None
+            else page_properties(root, item.node.id)
+        )
+        for prop, value in carried:
+            if prop.type == "files" and value is not None:
+                for entry in value:
+                    if "fileId" in entry:
+                        names.setdefault(UUID(entry["fileId"]), set()).add(entry["name"])
+        return names
+
+    async def _add_files(
+        self,
+        out: WorkspaceArchive,
+        cited: dict[tuple[str, UUID], set[str]],
+        workspace_id: UUID,
+        user_id: UUID,
+    ) -> None:
+        found = await self.files.get_many({file_id for _, file_id in cited})
+        allowed: dict[UUID, bool] = {}
+        for (directory, file_id), names in cited.items():
+            info = found.get(file_id)
+            if info is None:
+                # Not yet uploaded by the device it was added on.
+                out.missing_files += 1
+                continue
+            if file_id not in allowed:
+                # A page can cite any id: a file of another workspace goes in only if the
+                # person who asked for the export may read it.
+                allowed[file_id] = info.workspace_id == workspace_id or await readable_file(
+                    self.access, self.files, user_id, info
+                )
+            if not allowed[file_id]:
+                continue
+            source = self.files.storage.path(info.sha256)
+            prefix = f"{directory}/" if directory else ""
+            for name in names:
+                out.files[prefix + export_path(file_id, name)] = source
+
+
+def write_zip(archive: WorkspaceArchive, target: Path, top: str = "") -> int:
+    """Writes the archive to `target` (through a temporary file); returns its size.
+    `top` is a directory holding everything (unzipped, it is an Obsidian vault)."""
+    prefix = f"{top}/" if top else ""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, name = tempfile.mkstemp(prefix=".export-", suffix=".zip", dir=target.parent)
+    try:
+        with os.fdopen(fd, "wb") as raw, zipfile.ZipFile(raw, "w") as out:
+            for directory in sorted(archive.directories):
+                # Empty folders stay visible.
+                if not any(p.startswith(directory + "/") for p in archive.texts):
+                    out.writestr(prefix + directory + "/", b"")
+            for path, text in sorted(archive.texts.items()):
+                out.writestr(prefix + path, text, compress_type=zipfile.ZIP_DEFLATED)
+            for path, source in sorted(archive.files.items()):
+                if source.is_file():
+                    # Images and videos are already compressed.
+                    out.write(source, prefix + path, compress_type=zipfile.ZIP_STORED)
+        os.replace(name, target)
+    except BaseException:
+        Path(name).unlink(missing_ok=True)
+        raise
+    return target.stat().st_size
+
+
+async def run_export(
+    jobs: ExportJobs, exporter: WorkspaceExporter, job_id: UUID, exports_dir: Path
+) -> None:
+    """Runs one export and records its outcome."""
+    job = await jobs.get(job_id)
+    if job is None or job.status != "pending":
+        return
+    await jobs.update(job_id, status="running")
+
+    async def progress(done: int, total: int) -> None:
+        await jobs.update(job_id, done=done, total=total)
+
+    try:
+        archive = await exporter.collect(job.workspace_id, job.user_id, progress)
+        top = file_name(await exporter.workspace_name(job.workspace_id))
+        size = await asyncio.to_thread(write_zip, archive, exports_dir / f"{job_id}.zip", top)
+    except Exception as exc:
+        logger.exception("export %s failed", job_id)
+        await jobs.update(
+            job_id,
+            status="failed",
+            error=str(exc)[:1000] or type(exc).__name__,
+            error_code="export_failed",
+        )
+        return
+    await jobs.update(
+        job_id,
+        status="done",
+        size=size,
+        report={
+            "pages": archive.pages,
+            "folders": archive.folders,
+            "files": len(archive.files),
+            "missing_files": archive.missing_files,
+        },
+    )
+
+
+def remove_archives(exports_dir: Path, keep: set[UUID]) -> int:
+    """Deletes the archives no export wants any more (expired, failed, deleted), and the
+    temporary files a stopped worker left."""
+    removed = 0
+    if not exports_dir.is_dir():
+        return 0
+    old = time.time() - STALLED.total_seconds()
+    for path in exports_dir.iterdir():
+        if not path.is_file():
+            continue
+        try:
+            wanted = UUID(path.name.removesuffix(".zip")) in keep
+        except ValueError:
+            # Being written, unless it is old.
+            wanted = path.stat().st_mtime > old
+        if not wanted:
+            path.unlink(missing_ok=True)
+            removed += 1
+    return removed
+
+
+__all__ = [
+    "ExportLayout",
+    "WorkspaceArchive",
+    "WorkspaceExporter",
+    "remove_archives",
+    "run_export",
+    "write_zip",
+]

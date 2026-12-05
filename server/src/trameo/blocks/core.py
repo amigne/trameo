@@ -262,7 +262,9 @@ def _page_link(node: Node, ctx: MarkdownContext) -> str:
     )
     if not page_id:
         return ctx.escape(label)
-    return f"[{ctx.escape(label)}]({page_href(page_id, _text_attr(node, 'anchor'))})"
+    anchor = _text_attr(node, "anchor") or None
+    href = ctx.page_link_target(page_id, anchor) or page_href(page_id, anchor)
+    return f"[{ctx.escape(label)}]({href})"
 
 
 def _database_view(node: Node, ctx: MarkdownContext) -> str:
@@ -271,7 +273,8 @@ def _database_view(node: Node, ctx: MarkdownContext) -> str:
     if not database_id:
         return ""
     title = ctx.page_title(database_id) or tr("Database")
-    return f"[{ctx.escape(title)}]({page_href(database_id, None)})"
+    href = ctx.page_link_target(database_id, None) or page_href(database_id, None)
+    return f"[{ctx.escape(title)}]({href})"
 
 
 def _page_link_text(node: Node, _ctx: MarkdownContext) -> str:

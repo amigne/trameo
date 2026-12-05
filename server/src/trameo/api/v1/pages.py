@@ -16,7 +16,6 @@ from typing import Any
 from urllib.parse import quote
 from uuid import UUID
 
-import yaml
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse, PlainTextResponse
 from pycrdt import Doc, XmlFragment
@@ -36,11 +35,11 @@ from trameo.blocks import (
     file_names,
     fragment_to_json,
 )
-from trameo.core.attributes import clean_aliases, is_day
+from trameo.core.attributes import clean_aliases
 from trameo.core.i18n import tr
-from trameo.core.planned import DEFAULT_COVER_POSITION
-from trameo.documents import CONTENT, SYNCED_KIND, read_tags, read_tree
+from trameo.documents import CONTENT, SYNCED_KIND
 from trameo.documents.covers import page_cover
+from trameo.documents.markdown_export import front_matter
 from trameo.documents.models import Page
 from trameo.documents.properties import (
     page_properties,
@@ -146,69 +145,6 @@ async def member_names(services: Services, workspace_id: UUID) -> dict[str, str]
     members = await services.access.members(workspace_id)
     users = await services.identity.users_by_ids([m.user_id for m in members])
     return {str(uid): (user.name or "").strip() or "Membre" for uid, user in users.items()}
-
-
-def front_matter(doc: Doc[Any], page_id: UUID, people: dict[str, str] | None = None) -> str:
-    """YAML front matter with the page tags and properties (ADR 0014), or "" if none.
-    Read back by the Markdown import."""
-    data: dict[str, Any] = {}
-    tags = read_tags(doc)
-    names = {t.id: t.name for t in tags.tags}
-    node = next((n for n in read_tree(doc) if n.id == page_id), None)
-    if node is not None:
-        found = [names[t] for t in tags.resolve(node.tag_ids) if t in names]
-        if found:
-            data["tags"] = found
-    entry = root_entry(doc, page_id)
-    if entry is not None:
-        # Read back by the import, and by Obsidian (#4).
-        aliases = clean_aliases(entry.get("aliases"))
-        if aliases:
-            data["aliases"] = aliases
-        description = entry.get("description")
-        if isinstance(description, str) and description.strip():
-            data["description"] = description
-        journal = entry.get("journal")
-        if is_day(journal):
-            data["journal"] = journal
-    cover = page_cover(doc, page_id)
-    if cover is not None:
-        # The file path of the archive, or the external address.
-        data["cover"] = (
-            export_path(cover.file_id, cover.name or "couverture")
-            if cover.file_id is not None
-            else cover.url
-        )
-        if cover.position != DEFAULT_COVER_POSITION:
-            data["cover_position"] = cover.position
-    for prop, value in page_properties(doc, page_id):
-        if prop.name in data:
-            continue
-        if prop.type == "files" and value is not None:
-            # Paths in the archive (written by `export_archive`), or the external address.
-            data[prop.name] = [
-                export_path(i["fileId"], i["name"]) if "fileId" in i else i["url"] for i in value
-            ]
-            continue
-        readable = None if value is None else readable_value(prop, value, people)
-        # A property carried empty is written `name:` (ADR 0017): Obsidian reads it back.
-        data[prop.name] = None if readable in (None, "", []) else readable
-    if not data:
-        return ""
-    return (
-        "---\n"
-        + yaml.dump(data, Dumper=_FrontDumper, allow_unicode=True, sort_keys=False)
-        + "---\n\n"
-    )
-
-
-class _FrontDumper(yaml.SafeDumper):
-    """Writes None as an empty value (`name:`), the Obsidian form of an empty property."""
-
-
-_FrontDumper.add_representer(
-    type(None), lambda dumper, _: dumper.represent_scalar("tag:yaml.org,2002:null", "")
-)
 
 
 def _aliases(doc: Doc[Any], page_id: str) -> list[str]:

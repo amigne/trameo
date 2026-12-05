@@ -50,6 +50,11 @@ const MESSAGES: Record<string, (params: Params) => string> = {
   // Backups
   backup_running: () => t("A backup is already running"),
   backup_requested: () => t("A backup is already requested"),
+  // Exports
+  export_not_found: () => t("Unknown export"),
+  export_not_ready: () => t("The export is not available: prepare it again."),
+  export_failed: () => t("Unexpected error during the export (see the worker's log)."),
+  export_interrupted: () => t("The export was interrupted: start it again."),
   // Imports
   import_not_found: () => t("Unknown import"),
   import_interrupted: () => t("The server restarted during the import: send the archive again."),

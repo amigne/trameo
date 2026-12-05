@@ -411,14 +411,14 @@ Le fichier `docker-compose.yml` à la racine décrit tout ce qu'il faut pour fai
 
 ## 8. Ce que la V1 contient et ce qu'elle prépare
 
-| Fonction de la phase 1                    | Où dans l'architecture                                     |
-| ----------------------------------------- | ---------------------------------------------------------- |
-| Éditeur par blocs, glisser-déposer, « / » | `packages/editor`, `blocks-core`                           |
-| Pages imbriquées, corbeille               | Document racine Yjs + `documents/`                         |
-| Hors ligne et synchro                     | `packages/sync`, `sync/`, IndexedDB                        |
-| Serveur Docker, comptes, sauvegarde       | `deploy/`, `identity/`, `backup/`                          |
-| Plusieurs espaces par utilisateur         | `workspaces/`, `access/`                                   |
-| Import et export Markdown                 | `transfer/` (import, ADR 0010) + `markdown` de chaque bloc |
+| Fonction de la phase 1                    | Où dans l'architecture                                                                                       |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Éditeur par blocs, glisser-déposer, « / » | `packages/editor`, `blocks-core`                                                                             |
+| Pages imbriquées, corbeille               | Document racine Yjs + `documents/`                                                                           |
+| Hors ligne et synchro                     | `packages/sync`, `sync/`, IndexedDB                                                                          |
+| Serveur Docker, comptes, sauvegarde       | `deploy/`, `identity/`, `backup/`                                                                            |
+| Plusieurs espaces par utilisateur         | `workspaces/`, `access/`                                                                                     |
+| Import et export Markdown                 | `transfer/` (import, ADR 0010), `jobs/exports.py` (export d'un espace, ADR 0029) + `markdown` de chaque bloc |
 
 | Préparé dès la V1                     | Comment                                                                                           |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------- |

@@ -35,6 +35,7 @@ class MarkdownContext(Protocol):
     def footnote(self, text: str) -> str: ...
     def page_title(self, page_id: str) -> str | None: ...
     def page_aliases(self, page_id: str) -> list[str] | None: ...
+    def page_link_target(self, page_id: str, anchor: str | None) -> str | None: ...
     @property
     def root(self) -> Node | None: ...
 
@@ -105,12 +106,15 @@ class BlockRegistry:
         doc: Node,
         page_title: Callable[[str], str | None] | None = None,
         page_aliases: Callable[[str], list[str] | None] | None = None,
+        page_target: Callable[[str, str | None], str | None] | None = None,
     ) -> str:
         """Whole page as Markdown (same result as `registry.toMarkdown` on the client).
 
         `page_title` gives the current title of a page, for links between pages.
+        `page_target` gives where such a link goes in an export of files (#12), instead
+        of the address of the page in the application (server only).
         """
-        return self._serializer.document(doc, page_title, page_aliases)
+        return self._serializer.document(doc, page_title, page_aliases, page_target)
 
     def plain_text(self, doc: Node) -> str:
         return self._serializer.document_text(doc)

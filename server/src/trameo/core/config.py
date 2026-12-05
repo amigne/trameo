@@ -95,6 +95,11 @@ class Settings(BaseSettings):
         return self.files_dir / "imports"
 
     @property
+    def exports_dir(self) -> Path:
+        """Workspace export archives (#12), deleted a day after they are ready."""
+        return self.files_dir / "exports"
+
+    @property
     def database_url_sync(self) -> str:
         """URL for psycopg clients (procrastinate): without the `+asyncpg` suffix."""
         return str(self.database_url).replace("postgresql+asyncpg://", "postgresql://", 1)

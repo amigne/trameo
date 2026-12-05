@@ -69,6 +69,7 @@ class MarkdownSerializer:
         self._footnotes: list[str] = []
         self._page_title: Callable[[str], str | None] | None = None
         self._page_aliases: Callable[[str], list[str] | None] | None = None
+        self._page_target: Callable[[str, str | None], str | None] | None = None
         # Document being converted (the table of contents reads its headings).
         self.root: Node | None = None
 
@@ -77,11 +78,13 @@ class MarkdownSerializer:
         doc: Node,
         page_title: Callable[[str], str | None] | None = None,
         page_aliases: Callable[[str], list[str] | None] | None = None,
+        page_target: Callable[[str, str | None], str | None] | None = None,
     ) -> str:
         """Full document, followed by the definitions of the footnotes."""
         self._footnotes = []
         self._page_title = page_title
         self._page_aliases = page_aliases
+        self._page_target = page_target
         self.root = doc
         try:
             body = self.blocks(doc.get("content"))
@@ -95,6 +98,7 @@ class MarkdownSerializer:
             self._footnotes = []
             self._page_title = None
             self._page_aliases = None
+            self._page_target = None
             self.root = None
 
     def footnote(self, text: str) -> str:
@@ -106,6 +110,11 @@ class MarkdownSerializer:
 
     def page_aliases(self, page_id: str) -> list[str] | None:
         return None if self._page_aliases is None else self._page_aliases(page_id)
+
+    def page_link_target(self, page_id: str, anchor: str | None) -> str | None:
+        """Where a link to a page goes in an export of files (#12); None: the address of
+        the page in the application."""
+        return None if self._page_target is None else self._page_target(page_id, anchor)
 
     def document_text(self, doc: Node) -> str:
         return self.text(doc).strip()

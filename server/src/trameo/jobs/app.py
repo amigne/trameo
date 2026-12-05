@@ -1,5 +1,6 @@
 """procrastinate application shared by `api` (which publishes) and `worker` (which runs)."""
 
+import asyncio
 import logging
 from datetime import timedelta
 
@@ -54,6 +55,46 @@ async def backup_check(timestamp: int) -> None:
     from trameo.backup import BackupService, settings_from_env
 
     await BackupService(settings_from_env()).check()
+
+
+@app.task(name="trameo.export_workspace", queue="exports")
+async def export_workspace(export_id: str) -> None:
+    """Markdown export of a workspace (#12, ADR 0029), asked from the interface."""
+    from uuid import UUID
+
+    from trameo.db.engine import lifespan_engine
+    from trameo.files import FileService, LocalStorage
+    from trameo.jobs.exports import WorkspaceExporter, run_export
+    from trameo.transfer.exports import ExportJobs
+
+    settings = get_settings()
+    async with lifespan_engine(str(settings.database_url)) as engine:
+        files = FileService(engine, LocalStorage(settings.files_dir), settings.max_upload_bytes)
+        await run_export(
+            ExportJobs(engine),
+            WorkspaceExporter(engine, files),
+            UUID(export_id),
+            settings.exports_dir,
+        )
+
+
+@app.periodic(cron="23 * * * *")
+@app.task(name="trameo.exports_gc", queue="maintenance")
+async def exports_gc(timestamp: int) -> None:
+    """Deletes the export archives older than a day, and stalled exports."""
+    del timestamp
+    from trameo.db.engine import lifespan_engine
+    from trameo.jobs.exports import remove_archives
+    from trameo.transfer.exports import ExportJobs
+
+    settings = get_settings()
+    async with lifespan_engine(str(settings.database_url)) as engine:
+        jobs = ExportJobs(engine)
+        await jobs.expire()
+        keep = await jobs.live_ids()
+    removed = await asyncio.to_thread(remove_archives, settings.exports_dir, keep)
+    if removed:
+        logger.info("export archives removed: %s", removed)
 
 
 async def run_backup(kind: str) -> None:

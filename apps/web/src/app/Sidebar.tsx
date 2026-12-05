@@ -13,6 +13,7 @@ import {
   CalendarDays,
   Check,
   ChevronsUpDown,
+  Download,
   FolderPlus,
   House,
   Import,
@@ -38,6 +39,7 @@ import type * as Y from "yjs";
 import { AccountDialog, AdminDialog } from "./AccountDialogs.tsx";
 import { BackupWarning } from "./Backups.tsx";
 import { collectionPath, createCollectionAndOpen, useCollections } from "./collections.tsx";
+import { ExportDialog } from "./ExportDialog.tsx";
 import { ImportDialog } from "./ImportDialog.tsx";
 import { t } from "./i18n.ts";
 import { openJournalDay } from "./journal.tsx";
@@ -351,7 +353,7 @@ function Initial({ name, className }: { name: string; className?: string }) {
 /** Name of the current workspace; opens the list of workspaces, creation and settings. */
 function WorkspaceSwitcher() {
   const { info, workspaces, select, canWrite } = useWorkspace();
-  const [dialog, setDialog] = useState<"create" | "settings" | "import" | null>(null);
+  const [dialog, setDialog] = useState<"create" | "settings" | "import" | "export" | null>(null);
   const name = info?.name ?? "Trameo";
   return (
     <>
@@ -400,11 +402,24 @@ function WorkspaceSwitcher() {
               {t("Import notes…")}
             </MenuItem>
           )}
+          {info?.role === "owner" && (
+            <MenuItem icon={Download} onSelect={() => setDialog("export")}>
+              {t("Export as Markdown…")}
+            </MenuItem>
+          )}
           <MenuItem icon={Plus} onSelect={() => setDialog("create")}>
             {t("New shared workspace")}
           </MenuItem>
         </MenuContent>
       </Menu>
+      {info?.role === "owner" && (
+        <ExportDialog
+          workspaceId={info.id}
+          workspaceName={info.name}
+          open={dialog === "export"}
+          onOpenChange={(open) => setDialog(open ? "export" : null)}
+        />
+      )}
       {info && (
         <ImportDialog
           workspaceId={info.id}

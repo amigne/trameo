@@ -145,11 +145,15 @@ Menu `⋯` › **Exporter** › **Markdown** : un `.zip` avec `index.md` et les 
 
 Choisissez **Markdown** et envoyez un `.zip` de fichiers `.md` :
 
-- les dossiers deviennent des dossiers ;
+- les dossiers deviennent des dossiers ; un fichier `Page.md` à côté d'un dossier `Page/` devient une page dont les notes du dossier sont les sous-pages ;
 - les images et pièces jointes citées par des liens relatifs (`![](images/a.png)`) deviennent des fichiers joints ;
-- un en-tête YAML donne le titre (`title:`), les tags (`tags:`) et la date de création (`created:`).
+- un en-tête YAML donne le titre (`title:`), les tags (`tags:`), l'icône (`icon:`), la date de création (`created:`) et celle de modification (`updated:`).
 
 Cela convient à la plupart des outils qui exportent en Markdown (Bear, Logseq, Typora, iA Writer, Standard Notes, ou un dépôt Git de documentation).
+
+### Trameo
+
+L'export d'un espace par un de ses propriétaires (menu de l'espace › **Exporter en Markdown…**, [ADR 0029](adr/0029-workspace-markdown-export.md)) se réimporte avec **Markdown** ou **Obsidian** : arborescence, sous-pages, liens entre pages, fichiers joints, tags, icônes, dates et propriétés reviennent. Les bases de données reviennent comme des pages avec un tableau, leurs lignes en sous-pages.
 
 ### Confluence
 

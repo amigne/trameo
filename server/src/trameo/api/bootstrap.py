@@ -7,7 +7,6 @@ invitation…) therefore live here too.
 
 import logging
 import time
-from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any, Literal
 from uuid import UUID
@@ -19,7 +18,6 @@ from trameo.access import AccessService, Role, allows
 from trameo.blocks import (
     BlockRegistry,
     LoadSynced,
-    Node,
     collect_file_ids,
     collect_synced_ids,
     expand_synced,
@@ -30,7 +28,6 @@ from trameo.core.config import Settings
 from trameo.core.i18n import tr
 from trameo.documents import (
     CONTENT,
-    SYNCED_KIND,
     DocumentService,
     TreeProjector,
     initial_workspace,
@@ -43,6 +40,7 @@ from trameo.documents.properties import property_file_ids
 from trameo.documents.search_text import body_text, page_content, root_props, row_props
 from trameo.files import AttachmentInfo, FileService, LocalStorage, ReferenceProjector
 from trameo.identity import IdentityService, SessionUser, UserInfo
+from trameo.jobs.reading import readable_file, synced_loader
 from trameo.search import DocumentTexts, IndexedBody, SearchIndexer, SearchService
 from trameo.sync import Decision, DocStore, SyncHub
 from trameo.sync.hub import Action
@@ -204,26 +202,6 @@ def page_file_ids(doc: Doc[Any]) -> set[UUID]:
     return found | property_file_ids(doc)
 
 
-def synced_loader(
-    documents: DocumentService,
-    load_doc: Callable[[str], Awaitable[Doc[Any]]],
-    workspace_id: UUID | None,
-) -> LoadSynced:
-    """Reads the content of the synced blocks shown in a page of `workspace_id` (ADR 0028).
-    A synced content of another workspace is never read: a page cannot show (nor export,
-    nor make searchable) what its readers may not read."""
-
-    async def load(sync_id: UUID) -> Node | None:
-        if workspace_id is None:
-            return None
-        found = await documents.get_page(sync_id)
-        if found is None or found.workspace_id != workspace_id or found.kind != SYNCED_KIND:
-            return None
-        return page_content(await load_doc(str(sync_id)))
-
-    return load
-
-
 def build_services(engine: AsyncEngine, settings: Settings) -> Services:
     store = DocStore(engine)
     documents = DocumentService(engine)
@@ -359,19 +337,6 @@ def writer_of(principal: object | None) -> UUID | None:
     if isinstance(principal, UUID):
         return principal
     return NOBODY
-
-
-async def readable_file(
-    access: AccessService, files: FileService, user_id: UUID, attachment: AttachmentInfo
-) -> bool:
-    """Readable if one can read its workspace, or a workspace where a page cites it with a
-    granted citation (ADR 0008)."""
-    readable = {
-        m.workspace_id for m in await access.memberships_of(user_id) if allows(m.role, "read")
-    }
-    if attachment.workspace_id in readable:
-        return True
-    return not readable.isdisjoint(await files.referencing_workspaces(attachment.id))
 
 
 async def can_read_file(services: Services, user: UserInfo, attachment: AttachmentInfo) -> bool:

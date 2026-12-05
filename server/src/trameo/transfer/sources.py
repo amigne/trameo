@@ -59,6 +59,8 @@ SOURCES: dict[str, Source] = {
 }
 
 NOTE_SUFFIXES = (".md", ".markdown", ".mdown", ".txt")
+# Longest icon of the tree (`MAX_ICON` of the documents).
+MAX_ICON = 32
 IGNORED_DIRS = {".obsidian", ".trash", ".git", ".github", "node_modules", ".space", ".makemd"}
 # Front matter keys used elsewhere (title, tags, date) or of no interest outside the tool.
 FRONT_USED = {
@@ -73,6 +75,7 @@ FRONT_USED = {
     "date",
     "created_at",
     "creation date",
+    "icon",
 }
 FRONT_NOISE = {"updated", "modified", "latitude", "longitude", "altitude", "id", "parent_id"}
 MAX_TABLE_ROWS = 2000
@@ -134,6 +137,21 @@ def _cover_position(front: dict[Any, Any], keys: dict[str, Any]) -> tuple[float,
         if isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value):
             return min(100.0, max(0.0, float(value) * scale)), {name}
     return DEFAULT_COVER_POSITION, set()
+
+
+def _front_icon(value: Any) -> str | None:
+    """`icon:` of a Trameo export: an emoji, or `icon:<name>[:<color>]` (ADR 0011). The
+    names of other tools' icon plugins (Iconize's `LiSun`…) are not ours: ignored."""
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    if not text or len(text) > MAX_ICON:
+        return None
+    if re.fullmatch(r"icon:[a-z0-9-]+(?::[a-z]+)?", text):
+        return text
+    if any(c.isascii() for c in text):
+        return None
+    return text
 
 
 def _tags(value: Any) -> list[str]:
@@ -317,12 +335,16 @@ class _FileTree:
             self.by_name[_fold(title)].append(note)
 
     def _structure(self) -> None:
-        """Folders and parents; in Notion, a "Page" folder holds the subpages of `Page.md`."""
+        """Folders and parents. A "Page" folder beside `Page.md` holds the subpages of that
+        page: the layout of Notion and of Trameo's own export (#12), and an Obsidian
+        "folder note" kept outside its folder."""
         folders: dict[str, PlannedItem] = {}
         owner_of_dir: dict[str, _Note] = {}
-        if self.source == "notion":
+        if self.source in ("notion", "markdown", "obsidian"):
             for note in self.notes.values():
-                base = posixpath.splitext(note.path)[0].removesuffix("_all")
+                base = posixpath.splitext(note.path)[0]
+                if self.source == "notion":
+                    base = base.removesuffix("_all")
                 owner_of_dir[base] = note
 
         def parent_for(directory: str) -> UUID | None:
@@ -384,6 +406,12 @@ class _FileTree:
                 if created is not None:
                     note.item.created_ms = created
                     break
+            for key in ("updated", "modified"):
+                edited = _timestamp(front.get(key))
+                if edited is not None:
+                    note.item.edited_ms = edited
+                    break
+            note.item.icon = _front_icon(front.get("icon")) or note.item.icon or note.item.icon
             used = self._front_cover(front, note)
             rest = {
                 k: v
