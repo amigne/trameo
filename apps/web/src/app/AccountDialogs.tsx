@@ -1,4 +1,4 @@
-/** Account windows: profile and password, administration (accounts, invitations, deleted workspaces). */
+/** Account windows: profile, password and deletion, administration (accounts, invitations, deleted workspaces). */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -26,6 +26,7 @@ import { AccountsSection } from "./AccountAdmin.tsx";
 import { api, useInstance } from "./api.ts";
 import { BackupsSection } from "./Backups.tsx";
 import { CopyField } from "./CopyField.tsx";
+import { DeleteAccount } from "./DeleteAccount.tsx";
 import { DeletedWorkspacesSection } from "./DeletedWorkspaces.tsx";
 import { useDateSettings } from "./dates.ts";
 import { t, useAppT } from "./i18n.ts";
@@ -152,6 +153,9 @@ export function AccountDialog({
               <Button type="submit">{t("Change password")}</Button>
             </div>
           </form>
+        </Section>
+        <Section title={t("Delete my account")}>
+          <DeleteAccount />
         </Section>
       </div>
     </Dialog>

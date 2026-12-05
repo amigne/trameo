@@ -82,7 +82,8 @@ async def _account(services: ServicesDep, user_id: UUID) -> UserInfo:
     return user
 
 
-async def _preview(services: ServicesDep, user: UserInfo) -> DeletionPreview:
+async def deletion_preview(services: ServicesDep, user: UserInfo) -> DeletionPreview:
+    """How the account's workspaces stand: also used when one deletes their own (#43)."""
     memberships = await services.access.memberships_of(user.id)
     found = await services.workspaces.get_many([m.workspace_id for m in memberships])
     personal: WorkspaceName | None = None
@@ -147,14 +148,14 @@ async def preview_user_deletion(
     user_id: UUID, services: ServicesDep, admin: CurrentAdmin
 ) -> DeletionPreview:
     del admin
-    return await _preview(services, await _account(services, user_id))
+    return await deletion_preview(services, await _account(services, user_id))
 
 
 @router.delete("/{user_id}", operation_id="deleteUser", status_code=204)
 async def delete_user(user_id: UUID, services: ServicesDep, admin: CurrentAdmin) -> None:
     _not_self(admin, user_id)
     user = await _account(services, user_id)
-    preview = await _preview(services, user)
+    preview = await deletion_preview(services, user)
     # Content is handed over before the account leaves: an interruption loses nothing.
     if preview.personal_workspace is not None:
         await services.workspaces.make_shared(preview.personal_workspace.id)

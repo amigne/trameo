@@ -368,6 +368,23 @@ class IdentityService:
         await self.close_sessions(user_id)
         return password
 
+    async def check_password(self, user_id: UUID, password: str) -> bool:
+        """Whether `password` is the account's: confirms a sensitive action (#43)."""
+        async with self._engine.connect() as conn:
+            stored = (
+                await conn.execute(select(User.password_hash).where(User.id == user_id))
+            ).scalar_one_or_none()
+        return stored is not None and await verify_password(stored, password[:1024])
+
+    async def is_last_admin(self, user_id: UUID) -> bool:
+        """Whether the account is the only active administrator of the instance."""
+        try:
+            async with self._engine.begin() as conn:
+                await self._ensure_other_admin(conn, user_id)
+        except LastAdmin:
+            return True
+        return False
+
     async def delete_user(self, user_id: UUID) -> bool:
         """Deletes the account; its sessions and the invitations it created go with it."""
         async with self._engine.begin() as conn:
