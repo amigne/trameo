@@ -10,10 +10,12 @@ The interface and this guide exist in English and in French. To change the langu
 
 ## Contents
 
-The guide is being written ([#46](https://github.com/amigne/trameo/issues/46)). It will cover:
+The guide is being written ([#46](https://github.com/amigne/trameo/issues/46)): sections without a link are still to come.
 
-- Getting started: signing in, a tour of the interface, language, region and theme.
-- Pages and the editor: pages and subpages, the “/” menu, formatting, every kind of block.
+- [Getting started](getting-started.md): signing in, a tour of the interface, your account, language, region and theme.
+- [Pages](pages.md): creating, icons and covers, the tree, moving, the trash.
+- [The editor](editor.md): the “/” menu, formatting, links, Markdown shortcuts.
+- [Blocks](blocks.md): every kind of block, from lists to synced blocks.
 - Organizing: folders, tags, properties, collections and the journal.
 - Templates: pages and database rows made from a template, variables.
 - Databases: columns, rows, views (table, list, gallery, kanban, calendar), filters and sorts.

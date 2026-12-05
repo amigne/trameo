@@ -1,0 +1,113 @@
+# Pages
+
+Everything you write in Trameo lives in pages. A page can hold other pages, its subpages, and they all appear in the tree of the sidebar.
+
+## Creating a page
+
+- At the bottom of the tree, click **New page**: the page is created at the root of the workspace.
+- To create a subpage, hover a page in the tree and click its “+” button, or choose **Add a subpage** in **Page actions** (“⋯” at the top right of the page).
+- In a folder, use **New page in this folder**.
+
+A new page opens with its title selected: type it, then press <kbd>Enter</kbd> (or the down arrow) to go to the content. A page without a title shows **Untitled**.
+
+## Title, icon and cover
+
+### Icon
+
+Hover the title and click **Add an icon**, or click the current icon to change it. The picker has two tabs:
+
+- **Emojis**: search an emoji by name; the most recent ones come first. The **Skin tone** button chooses the tone of the emojis that have one.
+- **Icons**: search an icon by its English name, and choose its color with **Icon color**.
+
+**Remove** takes the icon away.
+
+### Cover
+
+Hover the title and click **Add a cover**. Then:
+
+- **Upload an image** from your device, or paste or drop an image in the window (advised width: 1500 pixels at least);
+- or type the address of an image on the web (it must start with `https://`) and click **Confirm**.
+
+Hover the cover to change it:
+
+- **Change the cover** picks another image;
+- **Reposition**: drag the image, or use **Move the image up** and **Move the image down**, then **Save the position** (or **Cancel**);
+- **Remove the cover** takes it away.
+
+### Description
+
+Under the title, click **Add a description…** to write a short summary of the page.
+
+### Aliases
+
+Aliases are other names of the page: search finds the page by them, and they are offered when you link to a page with `[[`. To add one, choose **Add an alias** in **Page actions**, type the name and press <kbd>Enter</kbd>. To remove an alias, click the cross next to it.
+
+## Page width
+
+In **Page actions**, **Page width** sets how wide the content is shown: **Narrow** (by default), **Wide** or **Full width**.
+
+## Locking a page
+
+**Lock the page** (in **Page actions**) protects its content against accidental changes: the page shows the message “Locked page: its content cannot be changed by mistake.” Click **Unlock** in that message, or **Unlock the page** in **Page actions**, to edit it again. A locked page can still be moved or renamed in the tree.
+
+## The tree of pages
+
+### Opening and folding
+
+Click a page to open it. The arrow to the left of a page that has subpages folds or unfolds them. The open page is always visible: its parents are unfolded.
+
+With the keyboard, once a page of the tree has the focus:
+
+| Keys                                                      | Action                           |
+| --------------------------------------------------------- | -------------------------------- |
+| <kbd>↑</kbd> <kbd>↓</kbd>, <kbd>Home</kbd> <kbd>End</kbd> | Move between pages               |
+| <kbd>→</kbd> <kbd>←</kbd>                                 | Unfold or fold, go to the parent |
+| <kbd>Enter</kbd> or <kbd>Space</kbd>                      | Open the page                    |
+| <kbd>F2</kbd>                                             | Rename                           |
+
+### The menu of a page in the tree
+
+Hover a page and click its “⋯” button:
+
+- **Add a subpage**, **Add a subfolder**, **Add a database**;
+- **Rename** (or double-click the page, or press <kbd>F2</kbd>), then <kbd>Enter</kbd> to confirm or <kbd>Esc</kbd> to cancel;
+- **Add an icon…** or **Change the icon…**;
+- **Tags…**;
+- **Move to the trash**.
+
+### Moving pages
+
+- Drag and drop a page in the tree. Dropped on the upper or lower edge of another page, it goes before or after it; dropped in the middle, it becomes its subpage.
+- Or choose **Move to…** in **Page actions**: search the destination page, folder or database, or choose **Root of the workspace**.
+
+A page moves with its subpages.
+
+### Selecting several pages
+
+Hold <kbd>Ctrl</kbd> (<kbd>⌘</kbd> on a Mac) and click pages to add them to the selection, or hold <kbd>Shift</kbd> to select a range. A bar shows how many pages are selected:
+
+- **Move…** moves them all to the same destination;
+- **Trash** moves them all to the trash;
+- **Cancel the selection** (or <kbd>Esc</kbd>) empties the selection.
+
+You can also drag a selection in the tree.
+
+## The trash
+
+**Move to the trash** (in **Page actions** or in the menu of the tree) deletes a page with its subpages. A page in the trash can still be opened: a banner says so and offers **Restore** and **Delete for good**.
+
+Open **Trash** at the bottom of the sidebar to see every deleted item:
+
+- **Restore** puts the item back where it was;
+- **Delete for good** erases it, after a confirmation;
+- **Empty the trash** erases every item, after a confirmation.
+
+## Exporting and printing a page
+
+**Page actions** also offers **Export as Markdown**, **Export with the files (.zip)** and **Export as PDF (print)**. They are described with the other exports in the section on import and export.
+
+## Limitations
+
+- An item deleted for good cannot be brought back.
+- If your role in a workspace only allows reading, pages are read-only: the message “Read only: your role in this workspace does not allow changing pages.” is shown, and the tree cannot be changed.
+- Search an icon by its English name, whatever the language of the interface.

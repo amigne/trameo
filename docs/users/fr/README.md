@@ -10,10 +10,12 @@ L'interface et ce guide existent en anglais et en français. Pour changer la lan
 
 ## Sommaire
 
-Le guide est en cours de rédaction ([#46](https://github.com/amigne/trameo/issues/46)). Il couvrira :
+Le guide est en cours de rédaction ([#46](https://github.com/amigne/trameo/issues/46)) : les sections sans lien restent à venir.
 
-- Prise en main : connexion, tour de l'interface, langue, région et thème.
-- Les pages et l'éditeur : pages et sous-pages, le menu « / », la mise en forme, chaque type de bloc.
+- [Prise en main](getting-started.md) : connexion, tour de l'interface, votre compte, langue, région et thème.
+- [Pages](pages.md) : création, icônes et couvertures, l'arbre, les déplacements, la corbeille.
+- [L'éditeur](editor.md) : le menu « / », la mise en forme, les liens, les raccourcis Markdown.
+- [Blocs](blocks.md) : chaque type de bloc, des listes aux blocs synchronisés.
 - Organiser : dossiers, tags, propriétés, collections et journal.
 - Modèles : pages et lignes de base créées depuis un modèle, variables.
 - Bases de données : colonnes, lignes, vues (table, liste, galerie, kanban, calendrier), filtres et tris.

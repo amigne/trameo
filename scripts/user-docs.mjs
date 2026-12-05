@@ -5,7 +5,7 @@
  * - the same files;
  * - in each Markdown file, the same headings (levels, in order), the same relative links
  *   and the same images (anchors aside, since headings are translated);
- * - relative links and images that resolve to a file;
+ * - relative links and images that resolve to a file, and anchors to an existing heading;
  * - UI labels (bold text) that exist in the message catalogs of that language, so that a
  *   renamed button breaks the documentation instead of leaving it wrong.
  *
@@ -74,6 +74,31 @@ export function parseMarkdown(text) {
   }
 
   return { headings, links, images, labels };
+}
+
+/**
+ * Anchors of a file's headings, as GitHub makes them: lowercase, punctuation dropped,
+ * spaces turned into hyphens, `-1`, `-2`… added to repeated ones.
+ * @param {{ text: string }[]} headings
+ * @returns {Set<string>}
+ */
+export function headingAnchors(headings) {
+  const seen = new Map();
+  const anchors = new Set();
+  for (const { text } of headings) {
+    const plain = text
+      .replace(/<[^>]+>/g, "")
+      .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+      .replace(/[*`]/g, "");
+    const base = plain
+      .toLowerCase()
+      .replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, "")
+      .replace(/ /g, "-");
+    const count = seen.get(base) ?? 0;
+    seen.set(base, count + 1);
+    anchors.add(count === 0 ? base : `${base}-${count}`);
+  }
+  return anchors;
 }
 
 /** A relative link without its anchor, or null for an external link or an anchor alone. */
@@ -205,6 +230,15 @@ export function checkUserDocs({ docsDir, catalogs, reference = REFERENCE_LANGUAG
         if (path === null) continue;
         const resolved = join(docsDir, lang, dirname(file), ...path.split(posix.sep));
         if (!existsSync(resolved)) errors.push(`${where(line)}: broken link to ${target}`);
+      }
+      for (const { target, line } of doc.links) {
+        if (isExternal(target) || !target.includes("#")) continue;
+        const [path, anchor] = target.split("#");
+        const linked = path === "" ? file : posix.join(posix.dirname(file), decodeURI(path));
+        if (!linked.endsWith(".md") || !files.get(lang).includes(linked)) continue;
+        if (!headingAnchors(parse(lang, linked).headings).has(decodeURI(anchor))) {
+          errors.push(`${where(line)}: no heading for the anchor of ${target}`);
+        }
       }
       if (catalogs.has(lang)) {
         for (const { text, line } of doc.labels) {

@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, test } from "node:test";
-import { checkUserDocs, labelMatcher, parseMarkdown } from "./user-docs.mjs";
+import { checkUserDocs, headingAnchors, labelMatcher, parseMarkdown } from "./user-docs.mjs";
 
 describe("parseMarkdown", () => {
   test("reads headings, links, images and bold labels", () => {
@@ -77,6 +77,20 @@ describe("labelMatcher", () => {
   });
 });
 
+describe("headingAnchors", () => {
+  test("makes GitHub's anchors", () => {
+    const anchors = headingAnchors(
+      ["The “/” menu", "Le menu « / »", "Médias et fichiers", "Code `x`", "Notes", "Notes"].map(
+        (text) => ({ text }),
+      ),
+    );
+    assert.deepEqual(
+      [...anchors],
+      ["the--menu", "le-menu---", "médias-et-fichiers", "code-x", "notes", "notes-1"],
+    );
+  });
+});
+
 describe("checkUserDocs", () => {
   let dir;
   const write = (files) => {
@@ -99,7 +113,7 @@ describe("checkUserDocs", () => {
       "en/README.md": "# Trameo\n\nClick **New page**. See [pages](pages.md#create).\n",
       "en/pages.md": "# Pages\n\n## Create\n\n![Tree](images/tree.png)\n",
       "en/images/tree.png": "",
-      "fr/README.md": "# Trameo\n\nCliquez **Nouvelle page**. Voir [les pages](pages.md#creer).\n",
+      "fr/README.md": "# Trameo\n\nCliquez **Nouvelle page**. Voir [les pages](pages.md#créer).\n",
       "fr/pages.md": "# Pages\n\n## Créer\n\n![Arbre](images/tree.png)\n",
       "fr/images/tree.png": "",
     });
@@ -142,6 +156,21 @@ describe("checkUserDocs", () => {
       "fr/README.md:3: broken link to b.png",
       "fr/README.md: relative links differ from en/: pages.md (1 vs 0)",
       "fr/README.md: images differ from en/: a.png (1 vs 0), b.png (0 vs 1)",
+    ]);
+  });
+
+  test("reports anchors with no heading", () => {
+    const docsDir = write({
+      "en/README.md": "# A\n\n## Two words\n\n[ok](#two-words) [x](pages.md#none) [y](#nope)\n",
+      "en/pages.md": "# P\n",
+      "fr/README.md": "# A\n\n## Deux mots\n\n[ok](#deux-mots) [x](pages.md#none) [y](#non)\n",
+      "fr/pages.md": "# P\n",
+    });
+    assert.deepEqual(checkUserDocs({ docsDir, catalogs }), [
+      "en/README.md:5: no heading for the anchor of pages.md#none",
+      "en/README.md:5: no heading for the anchor of #nope",
+      "fr/README.md:5: no heading for the anchor of pages.md#none",
+      "fr/README.md:5: no heading for the anchor of #non",
     ]);
   });
 
