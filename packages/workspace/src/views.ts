@@ -91,7 +91,7 @@ export function viewsOf(db: Y.Doc): Y.Map<Y.Map<unknown>> {
 const DEFAULT_NAME: Record<ViewType, () => string> = {
   table: () => t("Table"),
   list: () => t("List"),
-  board: () => t("Board"),
+  board: () => t("Kanban"),
   gallery: () => t("Gallery"),
   calendar: () => t("Calendar"),
 };
