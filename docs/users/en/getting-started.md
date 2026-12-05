@@ -4,7 +4,7 @@
 
 Open the address of your Trameo server in a browser. On the **Sign-in** screen, type your **Email address** and your **Password**, then click **Sign in**.
 
-If you forgot your password, ask the administrator of your Trameo server: they can reset it.
+If you forgot your password, ask the administrator of your Trameo server: they can reset it. If the sign-in screen says your account is disabled, ask them too.
 
 ### Creating your account from an invitation
 

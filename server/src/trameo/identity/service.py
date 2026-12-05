@@ -16,6 +16,7 @@ from trameo.identity.credentials import (
     hash_password,
     needs_rehash,
     new_setup_code,
+    new_temporary_password,
     new_token,
     normalize_setup_code,
     same_hash,
@@ -35,6 +36,8 @@ INVITATION_TTL = timedelta(days=7)
 
 # Advisory lock that serializes the creation of the first account.
 _SETUP_LOCK = 0x7472_616D_656F_0004
+# Advisory lock that serializes the changes of administrators: one always remains.
+_ADMIN_LOCK = 0x7472_616D_656F_0039
 
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 MAX_EMAIL = 320
@@ -73,6 +76,10 @@ class WrongPassword(IdentityError):
     code = "wrong_password"
 
 
+class LastAdmin(IdentityError):
+    code = "last_admin"
+
+
 def normalize_email(email: str) -> str:
     value = email.strip().lower()
     if len(value) > MAX_EMAIL or not _EMAIL.match(value):
@@ -94,6 +101,8 @@ class UserInfo:
     name: str
     is_admin: bool
     preferences: Preferences = DEFAULT_PREFERENCES
+    disabled: bool = False
+    created_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -123,6 +132,8 @@ def _user(row: object) -> UserInfo:
         name=row.name,  # type: ignore[attr-defined]
         is_admin=row.is_admin,  # type: ignore[attr-defined]
         preferences=Preferences.of(row.preferences),  # type: ignore[attr-defined]
+        disabled=row.disabled_at is not None,  # type: ignore[attr-defined]
+        created_at=row.created_at,  # type: ignore[attr-defined]
     )
 
 
@@ -139,7 +150,17 @@ def _invitation(row: object) -> InvitationInfo:
     )
 
 
-_USER_COLUMNS = (User.id, User.email, User.name, User.is_admin, User.preferences)
+_USER_COLUMNS = (
+    User.id,
+    User.email,
+    User.name,
+    User.is_admin,
+    User.preferences,
+    User.disabled_at,
+    User.created_at,
+)
+# An administrator who can act: a disabled one does not count.
+_ACTIVE_ADMIN = User.is_admin.is_(True) & User.disabled_at.is_(None)
 
 
 class IdentityService:
@@ -283,6 +304,77 @@ class IdentityService:
         await self.close_sessions(user.id)
         return user
 
+    # --- administration (#39) ------------------------------------------------------
+
+    async def _ensure_other_admin(self, conn: AsyncConnection, user_id: UUID) -> None:
+        """Refuses a change that would leave the instance without an active administrator."""
+        await conn.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": _ADMIN_LOCK})
+        active = (
+            await conn.execute(
+                select(func.count()).select_from(User).where(_ACTIVE_ADMIN, User.id == user_id)
+            )
+        ).scalar_one()
+        if not active:
+            return
+        others = (
+            await conn.execute(
+                select(func.count()).select_from(User).where(_ACTIVE_ADMIN, User.id != user_id)
+            )
+        ).scalar_one()
+        if not others:
+            raise LastAdmin("The instance must keep at least one administrator")
+
+    async def set_admin(self, user_id: UUID, is_admin: bool) -> UserInfo | None:
+        async with self._engine.begin() as conn:
+            if not is_admin:
+                await self._ensure_other_admin(conn, user_id)
+            row = (
+                await conn.execute(
+                    update(User)
+                    .where(User.id == user_id)
+                    .values(is_admin=is_admin)
+                    .returning(*_USER_COLUMNS)
+                )
+            ).first()
+            return None if row is None else _user(row)
+
+    async def set_disabled(self, user_id: UUID, disabled: bool) -> UserInfo | None:
+        """Disables (and signs out) or re-enables an account."""
+        async with self._engine.begin() as conn:
+            if disabled:
+                await self._ensure_other_admin(conn, user_id)
+            row = (
+                await conn.execute(
+                    update(User)
+                    .where(User.id == user_id)
+                    .values(
+                        disabled_at=func.coalesce(User.disabled_at, func.now())
+                        if disabled
+                        else None
+                    )
+                    .returning(*_USER_COLUMNS)
+                )
+            ).first()
+            if row is not None and disabled:
+                await conn.execute(delete(Session).where(Session.user_id == user_id))
+            return None if row is None else _user(row)
+
+    async def issue_temporary_password(self, user_id: UUID) -> str | None:
+        """A new password for the account, shown once; its sessions are closed."""
+        if await self.get_user(user_id) is None:
+            return None
+        password = new_temporary_password()
+        await self._store_password(user_id, password)
+        await self.close_sessions(user_id)
+        return password
+
+    async def delete_user(self, user_id: UUID) -> bool:
+        """Deletes the account; its sessions and the invitations it created go with it."""
+        async with self._engine.begin() as conn:
+            await self._ensure_other_admin(conn, user_id)
+            result = await conn.execute(delete(User).where(User.id == user_id))
+            return bool(result.rowcount)
+
     # --- first account -------------------------------------------------------------
 
     async def issue_setup_code(self) -> str | None:
@@ -339,7 +431,11 @@ class IdentityService:
                 await conn.execute(
                     select(*_USER_COLUMNS, Session.last_seen_at)
                     .join(Session, Session.user_id == User.id)
-                    .where(Session.token_hash == digest, Session.expires_at > now)
+                    .where(
+                        Session.token_hash == digest,
+                        Session.expires_at > now,
+                        User.disabled_at.is_(None),
+                    )
                 )
             ).first()
         if row is None:

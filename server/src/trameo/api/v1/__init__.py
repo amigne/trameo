@@ -13,6 +13,7 @@ from trameo.api.v1 import (
     meta,
     pages,
     search,
+    users,
     workspaces,
 )
 
@@ -20,6 +21,7 @@ router = APIRouter()
 router.include_router(meta.router)
 router.include_router(auth.router)
 router.include_router(invitations.router)
+router.include_router(users.router)
 router.include_router(workspaces.router)
 router.include_router(pages.router)
 router.include_router(databases.router)

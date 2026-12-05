@@ -75,6 +75,11 @@ def new_setup_code() -> str:
     return "-".join(raw[i : i + 4] for i in range(0, 16, 4))
 
 
+def new_temporary_password() -> str:
+    """Password given by an administrator (#39): readable, about 80 bits."""
+    return new_setup_code()
+
+
 def normalize_setup_code(code: str) -> str:
     cleaned = "".join(c for c in code.upper() if c.isalnum())
     return "-".join(cleaned[i : i + 4] for i in range(0, len(cleaned), 4))

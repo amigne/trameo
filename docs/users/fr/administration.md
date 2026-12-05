@@ -15,7 +15,21 @@ Le lien ne sert qu'une fois et expire au bout de 7 jours ; il n'est affiché qu'
 
 ## Comptes
 
-**Comptes** liste tous les comptes du serveur, avec leur nom et leur adresse. L'administrateur est signalé par **Administrateur**.
+**Comptes** liste tous les comptes du serveur, avec leur nom et leur adresse. Les administrateurs sont signalés par **Administrateur**, les comptes désactivés par **Désactivé**, et votre propre compte par **vous**.
+
+![Les comptes du serveur, pendant la suppression de l'un d'eux](images/admin-accounts.png)
+
+Cliquez sur le bouton « ⋯ » (**Actions**) à côté d'un compte pour agir dessus :
+
+- **Nommer administrateur** donne au compte l'accès à **Administration** ; **Retirer le rôle d'administrateur** le lui retire. Le serveur garde toujours au moins un administrateur.
+- **Désactiver le compte** déconnecte la personne sur tous ses appareils et l'empêche de se connecter ; son contenu reste en place. **Réactiver le compte** lui permet de se connecter de nouveau avec son mot de passe habituel.
+- **Réinitialiser le mot de passe** déconnecte la personne sur tous ses appareils et affiche un mot de passe temporaire, une seule fois. Cliquez sur **Copier** et transmettez-le à la personne : elle se connecte avec, puis choisit un nouveau mot de passe dans **Mon compte**.
+- **Supprimer le compte** montre d'abord ce que deviennent les espaces de la personne, puis supprime le compte définitivement une fois confirmé. Aucun contenu n'est perdu :
+  - son espace personnel devient un espace partagé, dont vous devenez propriétaire ;
+  - vous devenez propriétaire des espaces partagés dont elle était la seule propriétaire ;
+  - elle quitte les autres espaces partagés.
+
+Vous ne pouvez ni désactiver, ni réinitialiser le mot de passe, ni supprimer votre propre compte depuis cet écran.
 
 ## Sauvegardes
 
@@ -31,5 +45,6 @@ Quand la dernière sauvegarde a échoué ou est en retard, un avertissement (**S
 
 ## Limitations
 
-- La réinitialisation d'un mot de passe oublié, la restauration d'une sauvegarde et le réglage des alertes se font sur le serveur, pas dans l'application.
+- La restauration d'une sauvegarde et le réglage des alertes se font sur le serveur, pas dans l'application.
+- Un mot de passe temporaire ne peut plus être affiché une fois **Terminé** cliqué : réinitialisez de nouveau le mot de passe.
 - Un lien d'invitation ne peut plus être affiché une fois sa fenêtre fermée : annulez-le et créez-en un nouveau.

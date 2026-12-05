@@ -232,6 +232,45 @@ async function shoot(page, lang, t, data) {
     .fill(content.search);
   await page.waitForTimeout(1500);
   await save("search");
+  await page.keyboard.press("Escape");
+
+  // Administration: the accounts of the instance and the actions on one of them.
+  await page.getByRole("button", { name: t("Account: {{name}}", { name: "Ana" }) }).click();
+  await page.getByRole("menuitem", { name: t("Administration") }).click();
+  const dialog = page.getByRole("dialog", { name: t("Administration") });
+  const carla = t("Actions on {{name}}", { name: "Carla Mendes" });
+  await dialog.getByRole("button", { name: carla }).scrollIntoViewIfNeeded();
+  await dialog.getByRole("button", { name: carla }).click();
+  await page.getByRole("menuitem", { name: t("Delete the account") }).click();
+  await dialog.getByRole("button", { name: t("Delete the account") }).waitFor();
+  await dialog.getByRole("button", { name: t("Delete the account") }).scrollIntoViewIfNeeded();
+  await page.evaluate(() => document.activeElement?.blur());
+  await save("admin-accounts");
+  await dialog.getByRole("button", { name: t("Cancel") }).click();
+  await page.keyboard.press("Escape");
+}
+
+// Other accounts, for the administration screenshot: one administrator, one disabled.
+async function addAccounts(browser, api) {
+  const people = [
+    { name: "Bruno Costa", email: "bruno@example.com", update: { is_admin: true } },
+    { name: "Carla Mendes", email: "carla@example.com", update: { disabled: true } },
+  ];
+  for (const person of people) {
+    const invitation = await ok(
+      await api.post("/api/v1/invitations", { data: { email: person.email } }),
+      "invitation",
+    );
+    const guest = await browser.newContext({ baseURL: BASE });
+    const user = await ok(
+      await guest.request.post(`/api/v1/invitations/token/${invitation.token}/accept`, {
+        data: { name: person.name, password: "docs-screenshots-46" },
+      }),
+      "accept",
+    );
+    await guest.close();
+    await ok(await api.patch(`/api/v1/users/${user.id}`, { data: person.update }), "account");
+  }
 }
 
 // --- Main -------------------------------------------------------------------------
@@ -269,6 +308,7 @@ async function main() {
   }
   const page = await context.newPage();
   try {
+    if (SETUP_CODE) await addAccounts(browser, api);
     for (const lang of LANGUAGES) {
       console.log(lang);
       const t = translator(lang);

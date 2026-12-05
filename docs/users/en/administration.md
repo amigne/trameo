@@ -15,7 +15,21 @@ The link works once and expires after 7 days; it is shown only once. **Pending i
 
 ## Accounts
 
-**Accounts** lists every account of the server, with its name and address. The administrator is marked **Administrator**.
+**Accounts** lists every account of the server, with its name and address. Administrators are marked **Administrator**, disabled accounts **Disabled**, and your own account **you**.
+
+![The accounts of the server, while deleting one of them](images/admin-accounts.png)
+
+Click the “⋯” button (**Actions**) next to an account to act on it:
+
+- **Make administrator** gives the account access to **Administration**; **Remove administrator** takes it away. The server always keeps at least one administrator.
+- **Disable the account** signs the person out on all their devices and stops them from signing in; their content stays in place. **Re-enable the account** lets them sign in again with their usual password.
+- **Reset the password** signs the person out on all their devices and shows a temporary password, once. Click **Copy** and give it to the person: they sign in with it, then choose a new password in **My account**.
+- **Delete the account** first shows what happens to the workspaces of the person, then deletes the account for good once you confirm. No content is lost:
+  - their personal workspace becomes a shared workspace, and you become its owner;
+  - you become the owner of the shared workspaces of which they were the only owner;
+  - they leave the other shared workspaces.
+
+You cannot disable, reset the password of or delete your own account from here.
 
 ## Backups
 
@@ -31,5 +45,6 @@ When the last backup failed or is late, a warning (**Backup failing** or **Backu
 
 ## Limitations
 
-- Resetting a forgotten password, restoring a backup and setting up alerts are done on the server, not in the app.
+- Restoring a backup and setting up alerts are done on the server, not in the app.
+- A temporary password cannot be shown again once you click **Done**: reset the password again.
 - An invitation link cannot be shown again once its window is closed: cancel it and create a new one.
