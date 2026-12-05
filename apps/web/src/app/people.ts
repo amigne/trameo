@@ -1,12 +1,15 @@
 /**
- * Mentions de personnes côté application : l'hôte que l'éditeur interroge pour chercher un
- * membre de l'espace et suivre son nom. La liste vient de l'API des membres, mise en cache
- * par React Query.
+ * People mentions in the application: the host the editor asks to look for a member of
+ * the workspace and follow their name. The list comes from the members API, cached by
+ * React Query.
  */
+
 import { useQuery } from "@tanstack/react-query";
 import type { PeopleHost, PersonRef } from "@trameo/editor";
+import { collator } from "@trameo/i18n";
 import { useEffect, useMemo, useRef } from "react";
 import { api } from "./api.ts";
+import { t } from "./i18n.ts";
 import { errorMessage } from "./session.tsx";
 import { useWorkspace } from "./workspace.tsx";
 
@@ -20,8 +23,8 @@ function fold(text: string): string {
 
 function useMemberQuery(workspaceId: string | null) {
   return useQuery({
-    // Clé propre : la fenêtre des membres relit sa liste à chaque ouverture, sans dépendre
-    // de ce cache. Ici, la liste est relue à l'ouverture d'une page (`staleTime: 0`).
+    // Own key: the members window reads its list again on each opening, without depending
+    // on this cache. Here, the list is read again when a page opens (`staleTime: 0`).
     queryKey: ["people", workspaceId],
     staleTime: 0,
     enabled: workspaceId !== null,
@@ -36,13 +39,15 @@ function useMemberQuery(workspaceId: string | null) {
 }
 
 /** Name shown for an account that is no longer a member (#23). */
-export const FORMER_MEMBER = "Ancien membre";
+export function formerMember(): string {
+  return t("Former member");
+}
 
 export interface Members {
   /** Members of the workspace, by name; empty while loading. */
   readonly people: readonly PersonRef[];
   readonly loaded: boolean;
-  /** Name of an account: a member's, or `FORMER_MEMBER` (once the list is loaded). */
+  /** Name of an account: a member's, or `formerMember()` (once the list is loaded). */
   name(id: string): string;
 }
 
@@ -53,18 +58,18 @@ export function useMembers(): Members {
   return useMemo(() => {
     const people = (members.data ?? [])
       .map((m) => ({ id: m.user_id, name: m.name || m.email }))
-      .sort((a, b) => a.name.localeCompare(b.name, "fr", { sensitivity: "base" }));
+      .sort((a, b) => collator({ sensitivity: "base" }).compare(a.name, b.name));
     const byId = new Map(people.map((p) => [p.id, p.name]));
     const loaded = members.data !== undefined;
     return {
       people,
       loaded,
-      name: (id: string) => byId.get(id) ?? (loaded ? FORMER_MEMBER : "…"),
+      name: (id: string) => byId.get(id) ?? (loaded ? formerMember() : "…"),
     };
   }, [members.data]);
 }
 
-/** L'hôte reste le même objet pour un espace donné : un nouvel hôte recréerait l'éditeur. */
+/** The host stays the same object for a given workspace: a new host would create the editor again. */
 export function usePeopleHost(): PeopleHost | null {
   const { info } = useWorkspace();
   const workspaceId = info?.id ?? null;
@@ -75,7 +80,7 @@ export function usePeopleHost(): PeopleHost | null {
     : null;
   const listeners = useRef(new Set<() => void>());
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: on prévient les mentions à chaque nouvelle liste.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: mentions are notified on every new list.
   useEffect(() => {
     for (const listener of listeners.current) listener();
   }, [members.data]);
@@ -99,7 +104,7 @@ export function usePeopleHost(): PeopleHost | null {
                   : -1;
           if (rank >= 0) scored.push([rank, person]);
         }
-        scored.sort((a, b) => a[0] - b[0] || a[1].name.localeCompare(b[1].name, "fr"));
+        scored.sort((a, b) => a[0] - b[0] || collator().compare(a[1].name, b[1].name));
         return scored.slice(0, limit).map(([, person]) => person);
       },
       get: (id) => current.current?.find((p) => p.id === id) ?? null,

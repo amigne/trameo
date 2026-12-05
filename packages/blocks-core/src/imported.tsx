@@ -1,7 +1,7 @@
 /**
- * Bloc importé (ADR 0010) : la source brute de ce que l'import n'a pas su convertir
- * (HTML, en-tête YAML, base de données en CSV…). Rien n'est perdu ; la source s'affiche
- * comme du texte, jamais interprétée.
+ * Imported block (ADR 0010): the raw source of what the import could not convert (HTML,
+ * YAML front matter, database as CSV…). Nothing is lost; the source shows as text, never
+ * interpreted.
  */
 import { mergeAttributes, Node } from "@tiptap/core";
 import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
@@ -10,8 +10,9 @@ import { useEditable } from "@trameo/editor";
 import { Check, ChevronRight, Code2, Copy, FileInput } from "lucide-react";
 import { useEffect, useState } from "react";
 import { copyText } from "./clipboard.ts";
+import { t } from "./i18n.ts";
 
-/** Formats dont la source est du Markdown valide telle quelle, à l'export. */
+/** Formats whose source is valid Markdown as it is, on export. */
 const RAW_FORMATS = new Set(["markdown", "html"]);
 
 const FORMAT_LABELS: Record<string, string> = {
@@ -31,7 +32,7 @@ function optional(value: unknown): string | null {
 }
 
 export function formatLabel(format: string): string {
-  return FORMAT_LABELS[format] ?? (format ? format.toUpperCase() : "Texte");
+  return FORMAT_LABELS[format] ?? (format ? format.toUpperCase() : t("Text"));
 }
 
 function ImportedView({ node, editor, getPos, deleteNode }: NodeViewProps) {
@@ -78,19 +79,19 @@ function ImportedView({ node, editor, getPos, deleteNode }: NodeViewProps) {
         >
           <ChevronRight size={14} strokeWidth={2} className="trameo-imported-chevron" />
           <FileInput size={15} strokeWidth={1.75} aria-hidden />
-          <span className="trameo-imported-title">{label ?? "Contenu importé"}</span>
+          <span className="trameo-imported-title">{label ?? t("Imported content")}</span>
           <span className="trameo-imported-meta">
             {formatLabel(format)}
             {origin ? ` · ${origin}` : ""}
-            {open ? "" : ` · ${lines} ligne${lines > 1 ? "s" : ""}`}
+            {open ? "" : ` · ${t("{{count}} lines", { count: lines })}`}
           </span>
         </button>
         <span className="trameo-imported-tools">
           <button
             type="button"
             className="trameo-code-tool"
-            aria-label={copied ? "Source copiée" : "Copier la source"}
-            title="Copier la source"
+            aria-label={copied ? t("Source copied") : t("Copy the source")}
+            title={t("Copy the source")}
             onClick={async () => setCopied(await copyText(source))}
           >
             {copied ? <Check size={14} strokeWidth={2} /> : <Copy size={14} strokeWidth={2} />}
@@ -99,8 +100,8 @@ function ImportedView({ node, editor, getPos, deleteNode }: NodeViewProps) {
             <button
               type="button"
               className="trameo-code-tool"
-              aria-label="Transformer en bloc de code"
-              title="Transformer en bloc de code"
+              aria-label={t("Turn into a code block")}
+              title={t("Turn into a code block")}
               onClick={toCode}
             >
               <Code2 size={14} strokeWidth={2} />
@@ -110,8 +111,8 @@ function ImportedView({ node, editor, getPos, deleteNode }: NodeViewProps) {
             <button
               type="button"
               className="trameo-code-tool"
-              aria-label="Supprimer le contenu importé"
-              title="Supprimer"
+              aria-label={t("Delete the imported content")}
+              title={t("Delete")}
               onClick={() => deleteNode()}
             >
               ×
@@ -120,7 +121,7 @@ function ImportedView({ node, editor, getPos, deleteNode }: NodeViewProps) {
         </span>
       </div>
       {open && (
-        // Retours à la ligne gardés : la vue de TipTap impose `white-space: normal` autour.
+        // Line breaks kept: TipTap's view forces `white-space: normal` around it.
         <pre
           className="trameo-imported-source"
           contentEditable={false}

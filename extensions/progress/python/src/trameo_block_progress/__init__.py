@@ -1,4 +1,4 @@
-"""Conversion du bloc « barre de progression » : miroir de `extensions/progress/src`."""
+"""Conversion of the "progress bar" block: mirror of `extensions/progress/src`."""
 
 import math
 from typing import Any
@@ -10,7 +10,7 @@ SEGMENTS = 10
 
 
 def clamp_value(value: Any) -> int:
-    """Valeur ramenée à un entier entre 0 et 100 (même règle que `clampValue`)."""
+    """Value brought back to an integer between 0 and 100 (same rule as `clampValue`)."""
     if isinstance(value, bool):
         value = int(value)
     try:
@@ -43,6 +43,6 @@ def plain_text(node: Node, ctx: MarkdownContext) -> str:
 
 module = BlockModule(
     id="progress",
-    name="Barre de progression (exemple)",
+    name="Progress bar (example)",
     blocks=(BlockConverter(PROGRESS_TYPE, to_markdown, plain_text),),
 )

@@ -1,11 +1,11 @@
 /**
- * Tags d'un espace : lecture et modifications.
+ * Tags of a workspace: reading and changes.
  *
- * Deux appareils hors ligne peuvent créer chacun un tag du même nom. Plutôt que de garder
- * deux tags homonymes, la lecture les fusionne : le tag au plus petit identifiant fait
- * foi, et les pages qui portent l'autre sont rattachées à lui. Même règle que
- * `read_tags` côté serveur.
+ * Two offline devices may each create a tag of the same name. Rather than keeping two
+ * namesake tags, reading merges them: the tag with the smallest id wins, and the pages
+ * carrying the other one are attached to it. Same rule as `read_tags` on the server.
  */
+import { collator } from "@trameo/i18n";
 import { uuidv4 } from "lib0/random";
 import * as Y from "yjs";
 import {
@@ -23,12 +23,12 @@ import {
   tagsOf,
 } from "./schema.ts";
 
-/** Nom tel qu'enregistré : espaces superflus retirés, tronqué. */
+/** Name as stored: extra spaces removed, truncated. */
 export function cleanTagName(name: string): string {
   return name.normalize("NFC").replace(/\s+/g, " ").trim().slice(0, MAX_TAG_NAME);
 }
 
-/** Clé de comparaison : deux noms de même clé désignent le même tag. */
+/** Comparison key: two names with the same key refer to the same tag. */
 export function tagKey(name: string): string {
   return cleanTagName(name).toLowerCase();
 }
@@ -37,13 +37,13 @@ function isColor(value: unknown): value is TagColor {
   return typeof value === "string" && (TAG_COLORS as readonly string[]).includes(value);
 }
 
-const collator = new Intl.Collator("fr", { sensitivity: "base", numeric: true });
+const byName = () => collator({ sensitivity: "base", numeric: true });
 
 export class TagSnapshot {
-  /** Tags affichés (un par nom), triés par nom. */
+  /** Shown tags (one per name), sorted by name. */
   readonly tags: readonly TagRecord[];
   readonly #byId = new Map<string, TagRecord>();
-  /** Identifiant brut → identifiant du tag qui fait foi. */
+  /** Raw id → id of the tag that wins. */
   readonly #canonical = new Map<string, string>();
   readonly #aliases = new Map<string, Set<string>>();
 
@@ -63,7 +63,7 @@ export class TagSnapshot {
       this.#aliases.set(tag.id, new Set([tag.id]));
     }
     this.tags = [...byKey.values()].sort(
-      (a, b) => collator.compare(a.name, b.name) || (a.id < b.id ? -1 : 1),
+      (a, b) => byName().compare(a.name, b.name) || (a.id < b.id ? -1 : 1),
     );
   }
 
@@ -77,7 +77,7 @@ export class TagSnapshot {
     return this.tags.find((tag) => tagKey(tag.name) === key);
   }
 
-  /** Tags d'une page, sans doublon ni tag supprimé, triés par nom. */
+  /** Tags of a page, without duplicates or deleted tags, sorted by name. */
   resolve(ids: readonly string[]): TagRecord[] {
     const seen = new Set<string>();
     const found: TagRecord[] = [];
@@ -88,10 +88,10 @@ export class TagSnapshot {
         found.push(tag);
       }
     }
-    return found.sort((a, b) => collator.compare(a.name, b.name));
+    return found.sort((a, b) => byName().compare(a.name, b.name));
   }
 
-  /** Tous les identifiants bruts fusionnés dans ce tag (lui compris). */
+  /** All the raw ids merged into this tag (itself included). */
   aliases(id: string): ReadonlySet<string> {
     const canonical = this.#canonical.get(id);
     return (canonical === undefined ? undefined : this.#aliases.get(canonical)) ?? new Set();
@@ -123,7 +123,7 @@ function pageEntry(doc: Y.Doc, pageId: string): PageEntry {
   return page;
 }
 
-/** Couleur proposée pour un nouveau tag : la moins utilisée, dans l'ordre de la palette. */
+/** Color offered for a new tag: the least used, in the palette's order. */
 function nextColor(tags: TagSnapshot): TagColor {
   const used = new Map<TagColor, number>();
   for (const tag of tags.tags) used.set(tag.color, (used.get(tag.color) ?? 0) + 1);
@@ -136,11 +136,11 @@ function nextColor(tags: TagSnapshot): TagColor {
 }
 
 /**
- * Crée un tag, ou renvoie celui qui porte déjà ce nom. Lève une erreur si le nom est vide.
+ * Creates a tag, or returns the one that already has this name. Throws if the name is empty.
  */
 export function createTag(doc: Y.Doc, name: string, color?: TagColor): string {
   const cleaned = cleanTagName(name);
-  if (!cleaned) throw new Error("nom de tag vide");
+  if (!cleaned) throw new Error("empty tag name");
   const tags = readTags(doc);
   const existing = tags.byName(cleaned);
   if (existing) return existing.id;
@@ -161,7 +161,7 @@ export function createTag(doc: Y.Doc, name: string, color?: TagColor): string {
 
 export type RenameResult = "renamed" | "unchanged" | "empty" | "taken";
 
-/** Renomme un tag. Refuse un nom vide ou déjà porté par un autre tag. */
+/** Renames a tag. Refuses an empty name or one already carried by another tag. */
 export function renameTag(doc: Y.Doc, tagId: string, name: string): RenameResult {
   const cleaned = cleanTagName(name);
   if (!cleaned) return "empty";
@@ -190,7 +190,7 @@ export function setTagColor(doc: Y.Doc, tagId: string, color: TagColor): void {
   });
 }
 
-/** Supprime un tag et le retire de toutes les pages. */
+/** Deletes a tag and removes it from all pages. */
 export function deleteTag(doc: Y.Doc, tagId: string): void {
   const ids = readTags(doc).aliases(tagId);
   if (ids.size === 0) return;
@@ -209,7 +209,7 @@ export function addTag(doc: Y.Doc, pageId: string, tagId: string): void {
   doc.transact(() => pageEntry(doc, pageId).set(TAG_PREFIX + tagId, true));
 }
 
-/** Retire un tag d'une page, y compris sous ses identifiants fusionnés. */
+/** Removes a tag from a page, including under its merged ids. */
 export function removeTag(doc: Y.Doc, pageId: string, tagId: string): void {
   const ids = readTags(doc).aliases(tagId);
   doc.transact(() => {
@@ -220,7 +220,7 @@ export function removeTag(doc: Y.Doc, pageId: string, tagId: string): void {
   });
 }
 
-/** Ajoute le tag s'il manque à la page, le retire sinon. */
+/** Adds the tag if the page lacks it, removes it otherwise. */
 export function toggleTag(doc: Y.Doc, pageId: string, tagId: string, tagIds: readonly string[]) {
   const aliases = readTags(doc).aliases(tagId);
   if (tagIds.some((id) => aliases.has(id))) removeTag(doc, pageId, tagId);

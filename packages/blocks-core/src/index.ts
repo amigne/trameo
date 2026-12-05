@@ -1,15 +1,17 @@
 /**
- * Blocs de base de Trameo. Un module comme un autre : il suit le contrat de
- * `@trameo/editor` et n'a aucun privilège sur les modules tiers.
+ * Trameo's core blocks. A module like any other: it follows the `@trameo/editor` contract
+ * and has no privilege over third-party modules.
  */
 import { defineModule } from "@trameo/editor";
 import { alignToolbar } from "./align.tsx";
 import { coreBlocks, coreExtensions } from "./blocks.tsx";
+import { messages } from "./i18n.ts";
 import { coreMarks } from "./marks.ts";
 
 export const coreModule = defineModule({
   id: "core",
-  name: "Blocs de base",
+  name: "Core blocks",
+  messages,
   blocks: coreBlocks,
   marks: coreMarks,
   extensions: coreExtensions,

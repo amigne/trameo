@@ -1,4 +1,4 @@
-"""Sauvegarde, restauration testée automatiquement, alertes (ADR 0012)."""
+"""Backup, automatically tested restore, alerts (ADR 0012)."""
 
 from trameo.backup.alerts import AlertConfig, Notifier
 from trameo.backup.layout import BackupInfo, Layout

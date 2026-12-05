@@ -51,7 +51,7 @@ function setup() {
 describe("database views", () => {
   it("has an implicit default view, written on its first change", () => {
     const { db, shown } = setup();
-    expect(readViews(db).map((v) => [v.id, v.name])).toEqual([[DEFAULT_VIEW, "Tableau"]]);
+    expect(readViews(db).map((v) => [v.id, v.name])).toEqual([[DEFAULT_VIEW, "Table"]]);
     expect(shown()).toEqual(["Dune", "Fondation", "Hypérion", "Solaris"]);
     setColumnWidth(db, DEFAULT_VIEW, "title", 40);
     expect(readViews(db)[0]?.widths).toEqual({ title: 80 });
@@ -139,10 +139,10 @@ describe("database views", () => {
     const { db, pages } = setup();
     setViewHidden(db, DEFAULT_VIEW, [pages]);
     const second = createView(db, "table", "À lire");
-    expect(readViews(db).map((v) => v.name)).toEqual(["Tableau", "À lire"]);
+    expect(readViews(db).map((v) => v.name)).toEqual(["Table", "À lire"]);
     renameView(db, second, "Pile");
     const copy = duplicateView(db, DEFAULT_VIEW);
-    expect(readViews(db).map((v) => v.name)).toEqual(["Tableau", "Pile", "Tableau (copie)"]);
+    expect(readViews(db).map((v) => v.name)).toEqual(["Table", "Pile", "Table (copy)"]);
     expect(readViews(db).find((v) => v.id === copy)?.hidden).toEqual([pages]);
     deleteView(db, second);
     deleteView(db, copy);

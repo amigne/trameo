@@ -18,6 +18,7 @@ import { Trash2 } from "lucide-react";
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api.ts";
 import EMOJI_URL from "./emoji/fr.json?url";
+import { t } from "./i18n.ts";
 import { fold, matches, rank } from "./icon-search.ts";
 import { type User, useUser } from "./session.tsx";
 
@@ -77,26 +78,48 @@ function remember(icon: string) {
 }
 
 const SKIN_TONES = ["✋", "✋🏻", "✋🏼", "✋🏽", "✋🏾", "✋🏿"];
-const SKIN_LABELS = [
-  "Par défaut",
-  "Peau claire",
-  "Peau moyennement claire",
-  "Peau légèrement mate",
-  "Peau mate",
-  "Peau foncée",
-];
+/** Read at render: in the current language. */
+const skinLabel = (tone: number) =>
+  [
+    t("Default"),
+    t("Light skin"),
+    t("Medium-light skin"),
+    t("Medium skin"),
+    t("Medium-dark skin"),
+    t("Dark skin"),
+  ][tone] ?? "";
 
 const COLOR_LABEL: Record<IconColor, string> = {
-  gray: "Gris",
-  lightgray: "Gris clair",
-  brown: "Marron",
-  orange: "Orange",
-  yellow: "Jaune",
-  green: "Vert",
-  blue: "Bleu",
-  purple: "Violet",
-  pink: "Rose",
-  red: "Rouge",
+  get gray() {
+    return t("Gray");
+  },
+  get lightgray() {
+    return t("Light gray");
+  },
+  get brown() {
+    return t("Brown");
+  },
+  get orange() {
+    return t("Orange");
+  },
+  get yellow() {
+    return t("Yellow");
+  },
+  get green() {
+    return t("Green");
+  },
+  get blue() {
+    return t("Blue");
+  },
+  get purple() {
+    return t("Purple");
+  },
+  get pink() {
+    return t("Pink");
+  },
+  get red() {
+    return t("Red");
+  },
 };
 
 /** Skin tone saved in the account (shown at once, confirmed by the server). */
@@ -178,7 +201,7 @@ export function IconPicker({
         .map((e, index) => ({ e, index, rank: rank(fold(e.label), query) }))
         .sort((x, y) => x.rank - y.rank || x.index - y.index)
         .map(({ e }) => e);
-      return [{ key: "results", label: "Résultats", items: found }];
+      return [{ key: "results", label: t("Results"), items: found }];
     }
     // Recent emojis may carry a skin tone: they are found through any of their skins.
     const byEmoji = new Map(
@@ -189,7 +212,7 @@ export function IconPicker({
     ];
     return [
       ...(recentEmojis.length > 0
-        ? [{ key: "recent", label: "Récents", items: recentEmojis }]
+        ? [{ key: "recent", label: t("Recent"), items: recentEmojis }]
         : []),
       ...data.groups.map((g) => ({
         key: g.key,
@@ -264,9 +287,9 @@ export function IconPicker({
   return (
     <div className="flex w-[22rem] max-w-[calc(100vw-2rem)] flex-col gap-2" data-icon-picker>
       <div className="flex items-center gap-1">
-        <div role="tablist" aria-label="Type d'icône" className="flex gap-1">
-          {tabButton("emoji", "Émojis")}
-          {tabButton("icons", "Icônes")}
+        <div role="tablist" aria-label={t("Icon type")} className="flex gap-1">
+          {tabButton("emoji", t("Emojis"))}
+          {tabButton("icons", t("Icons"))}
         </div>
         {value && (
           <button
@@ -275,7 +298,7 @@ export function IconPicker({
             className="ml-auto flex items-center gap-1 rounded px-2 py-1 text-[13px] text-fg-muted hover:bg-bg-hover hover:text-fg"
           >
             <Trash2 className="size-3.5" />
-            Retirer
+            {t("Remove")}
           </button>
         )}
       </div>
@@ -286,15 +309,15 @@ export function IconPicker({
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={onSearchKey}
-          placeholder={tab === "emoji" ? "Rechercher un émoji" : "Rechercher une icône (anglais)"}
-          aria-label={tab === "emoji" ? "Rechercher un émoji" : "Rechercher une icône"}
+          placeholder={tab === "emoji" ? t("Search an emoji") : t("Search an icon (English names)")}
+          aria-label={tab === "emoji" ? t("Search an emoji") : t("Search an icon")}
           className="h-8 min-w-0 flex-1 rounded-md border border-border bg-bg px-2 text-[13px] outline-none focus:border-accent"
         />
         {tab === "emoji" ? (
           <div className="relative">
             <button
               type="button"
-              aria-label={`Couleur de peau : ${SKIN_LABELS[tone]}`}
+              aria-label={t("Skin tone: {{tone}}", { tone: skinLabel(tone) })}
               aria-expanded={tonesOpen}
               onClick={() => setTonesOpen((open) => !open)}
               className="grid size-8 place-items-center rounded-md text-[18px] hover:bg-bg-hover"
@@ -304,7 +327,7 @@ export function IconPicker({
             {tonesOpen && (
               <div
                 role="radiogroup"
-                aria-label="Couleur de peau"
+                aria-label={t("Skin tone")}
                 className="absolute top-9 right-0 z-10 flex gap-0.5 rounded-md border border-border bg-bg p-1 shadow-pop"
               >
                 {SKIN_TONES.map((hand, index) => (
@@ -315,8 +338,8 @@ export function IconPicker({
                     type="button"
                     role="radio"
                     aria-checked={tone === index}
-                    aria-label={SKIN_LABELS[index]}
-                    title={SKIN_LABELS[index]}
+                    aria-label={skinLabel(index)}
+                    title={skinLabel(index)}
                     onClick={() => {
                       setTone(index);
                       setTonesOpen(false);
@@ -335,7 +358,7 @@ export function IconPicker({
         ) : null}
       </div>
       {tab === "icons" && (
-        <div role="radiogroup" aria-label="Couleur de l'icône" className="flex flex-wrap gap-1">
+        <div role="radiogroup" aria-label={t("Icon color")} className="flex flex-wrap gap-1">
           {ICON_COLORS.map((c) => (
             // biome-ignore lint/a11y/useSemanticElements: compact color picker.
             <button
@@ -360,16 +383,16 @@ export function IconPicker({
         ref={grid}
         onKeyDown={onGridKey}
         role="tabpanel"
-        aria-label={tab === "emoji" ? "Émojis" : "Icônes"}
+        aria-label={tab === "emoji" ? t("Emojis") : t("Icons")}
         className="h-72 overflow-y-auto pr-1"
       >
         {tab === "emoji" ? (
           data === null ? (
             <p className="p-2 text-fg-faint">
-              {failed ? "Les émojis n'ont pas pu être chargés." : "Chargement…"}
+              {failed ? t("The emojis could not be loaded.") : t("Loading…")}
             </p>
           ) : emojiSections.every((s) => s.items.length === 0) ? (
-            <p className="p-2 text-fg-faint">Aucun émoji trouvé.</p>
+            <p className="p-2 text-fg-faint">{t("No emoji found.")}</p>
           ) : (
             emojiSections.map((section) => (
               <section key={section.key} aria-label={section.label}>
@@ -401,7 +424,7 @@ export function IconPicker({
             ))
           )
         ) : iconNames.length === 0 ? (
-          <p className="p-2 text-fg-faint">Aucune icône trouvée.</p>
+          <p className="p-2 text-fg-faint">{t("No icon found.")}</p>
         ) : (
           <div className="grid grid-cols-9">
             {iconNames.map((name) => {

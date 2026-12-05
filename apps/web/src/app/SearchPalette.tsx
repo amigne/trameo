@@ -9,6 +9,7 @@ import { Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api.ts";
 import { ItemIcon } from "./ItemList.tsx";
+import { t } from "./i18n.ts";
 import { navigateToPage } from "./navigation.ts";
 import { mergeResults, type SearchResult } from "./search-results.ts";
 import { useWorkspace } from "./workspace.tsx";
@@ -33,7 +34,7 @@ export function SearchPalette({
   onOpenChange: (open: boolean) => void;
 }) {
   return (
-    <Palette open={open} onOpenChange={onOpenChange} label="Rechercher">
+    <Palette open={open} onOpenChange={onOpenChange} label={t("Search")}>
       {open && <SearchBody onClose={() => onOpenChange(false)} />}
     </Palette>
   );
@@ -57,7 +58,7 @@ function SearchBody({ onClose }: { onClose: () => void }) {
       const { data, error } = await api.GET("/api/v1/search", {
         params: { query: { q: wanted, workspace_id: workspaceId, limit: 20 } },
       });
-      if (error || !data) throw new Error("recherche indisponible");
+      if (error || !data) throw new Error("search unavailable");
       return data;
     },
   });
@@ -113,20 +114,20 @@ function SearchBody({ onClose }: { onClose: () => void }) {
           aria-expanded={results.length > 0}
           aria-controls="trameo-search-results"
           aria-activedescendant={results[active] ? `trameo-search-${active}` : undefined}
-          aria-label="Rechercher dans l'espace"
-          placeholder="Rechercher des pages, leur contenu, leurs propriétés…"
+          aria-label={t("Search the workspace")}
+          placeholder={t("Search pages, their content, their properties…")}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={onKeyDown}
           className="h-12 min-w-0 flex-1 bg-transparent text-[15px] text-fg outline-none placeholder:text-fg-faint"
         />
-        {searching && <span className="text-[12px] text-fg-faint">Recherche…</span>}
+        {searching && <span className="text-[12px] text-fg-faint">{t("Searching…")}</span>}
       </div>
       <div
         ref={list}
         id="trameo-search-results"
         role="listbox"
-        aria-label="Résultats"
+        aria-label={t("Results")}
         className="min-h-0 flex-1 overflow-y-auto p-1.5"
       >
         {results.map((result, index) => (
@@ -173,25 +174,25 @@ function SearchBody({ onClose }: { onClose: () => void }) {
           </div>
         ))}
         {query.trim() !== "" && results.length === 0 && !searching && (
-          <p className="px-2.5 py-6 text-center text-fg-faint">Aucun résultat.</p>
+          <p className="px-2.5 py-6 text-center text-fg-faint">{t("No results.")}</p>
         )}
         {query.trim() === "" && (
           <p className="px-2.5 py-6 text-center text-fg-faint">
-            Titres, contenu des pages, propriétés, tags et lignes des bases.
+            {t("Titles, page content, properties, tags and database rows.")}
           </p>
         )}
       </div>
       <div className="flex items-center gap-3 border-t border-border px-4 py-2 text-[12px] text-fg-faint">
         <span>
-          <Kbd>↑</Kbd> <Kbd>↓</Kbd> naviguer
+          <Kbd>↑</Kbd> <Kbd>↓</Kbd> {t("navigate")}
         </span>
         <span>
-          <Kbd>Entrée</Kbd> ouvrir
+          <Kbd>{t("Enter")}</Kbd> {t("open")}
         </span>
         <span>
-          <Kbd>Échap</Kbd> fermer
+          <Kbd>{t("Esc")}</Kbd> {t("close")}
         </span>
-        {offline && <span className="ml-auto">Hors ligne : titres seulement</span>}
+        {offline && <span className="ml-auto">{t("Offline: titles only")}</span>}
       </div>
     </>
   );

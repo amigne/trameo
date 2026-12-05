@@ -1,6 +1,6 @@
 /**
- * Liens entre pages côté application (ADR 0009) : l'hôte que l'éditeur interroge pour
- * chercher une page, suivre son titre, lire ses titres et l'ouvrir à une ancre.
+ * Links between pages in the application (ADR 0009): the host the editor asks to look for
+ * a page, follow its title, read its headings and open it at an anchor.
  */
 import {
   anchorOf,
@@ -17,14 +17,6 @@ import { linkMatches } from "./search-results.ts";
 import { readDocument } from "./sync.ts";
 import { pageLabel, useWorkspace } from "./workspace.tsx";
 
-function fold(text: string): string {
-  return text
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLowerCase()
-    .trim();
-}
-
 function textOf(node: Y.XmlElement | Y.XmlText | Y.XmlHook): string {
   if (node instanceof Y.XmlText) {
     return (node.toDelta() as { insert?: unknown }[])
@@ -35,7 +27,7 @@ function textOf(node: Y.XmlElement | Y.XmlText | Y.XmlHook): string {
   return "";
 }
 
-/** Titres d'une page, lus directement dans son fragment Yjs. */
+/** Headings of a page, read directly from its Yjs fragment. */
 export function headingsOfFragment(fragment: Y.XmlFragment): PageHeading[] {
   const out: PageHeading[] = [];
   const walk = (nodes: readonly (Y.XmlElement | Y.XmlText | Y.XmlHook)[]) => {
@@ -56,8 +48,8 @@ export function headingsOfFragment(fragment: Y.XmlFragment): PageHeading[] {
 }
 
 /**
- * L'hôte des liens de page pour l'espace courant. Il reste le même objet tant que l'espace
- * ne change pas : un nouvel hôte recréerait l'éditeur.
+ * The page links host for the current workspace. It stays the same object while the
+ * workspace does not change: a new host would create the editor again.
  */
 export function usePageHost(): PageHost | null {
   const { doc, tree } = useWorkspace();
@@ -65,7 +57,7 @@ export function usePageHost(): PageHost | null {
   current.current = tree;
   const listeners = useRef(new Set<() => void>());
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: on prévient les liens à chaque nouvel arbre.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: links are notified on every new tree.
   useEffect(() => {
     for (const listener of listeners.current) listener();
   }, [tree]);
@@ -103,7 +95,7 @@ export function usePageHost(): PageHost | null {
   }, [doc]);
 }
 
-/** Fait défiler l'éditeur jusqu'au titre visé par l'ancre de l'adresse, et le signale. */
+/** Scrolls the editor to the heading targeted by the address's anchor, and highlights it. */
 export function useAnchorScroll(editor: Editor | null): void {
   const hash = useHash();
   useEffect(() => {
@@ -112,7 +104,7 @@ export function useAnchorScroll(editor: Editor | null): void {
     let timer = 0;
     const find = () => {
       if (editor.isDestroyed || revealAnchor(editor, hash)) return;
-      // Le contenu peut arriver du serveur juste après l'ouverture.
+      // The content may arrive from the server just after opening.
       if (attempts++ < 10) timer = window.setTimeout(find, 300);
     };
     find();

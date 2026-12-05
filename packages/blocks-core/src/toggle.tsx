@@ -1,11 +1,12 @@
 /**
- * Bloc repliable (ADR 0009) : un titre toujours visible, un contenu qui se replie.
- * Ouvrir ou fermer le bloc n'écrit rien dans la page (`persist: false`) : un lecteur peut
- * le faire, et chacun voit la page à sa façon.
+ * Toggle block (ADR 0009): an always visible title, a content that folds. Opening or
+ * closing the block writes nothing into the page (`persist: false`): a reader can do it,
+ * and each person sees the page their own way.
  */
 import { Details, DetailsContent, DetailsSummary } from "@tiptap/extension-details";
 import type { BlockDefinition, BlockNode, MarkdownContext } from "@trameo/editor";
 import { ChevronsDownUp } from "lucide-react";
+import { msg } from "./i18n.ts";
 
 function child(node: BlockNode, type: string): BlockNode | undefined {
   return (node.content ?? []).find((c) => c.type === type);
@@ -36,11 +37,18 @@ export const details: BlockDefinition = {
     {
       id: "toggle",
       command: "toggle",
-      title: "Bloc repliable",
-      description: "Un titre, et un contenu qui se replie",
-      keywords: ["repliable", "toggle", "details", "accordéon", "déplier", "replier"],
+      title: msg("Toggle block"),
+      description: msg("A heading, and content that folds"),
+      keywords: [
+        msg("toggle"),
+        msg("collapsible"),
+        "details",
+        msg("accordion"),
+        msg("expand"),
+        msg("collapse"),
+      ],
       icon: ChevronsDownUp,
-      group: "Autres blocs",
+      group: msg("Other blocks"),
       run: (editor, range) => editor.chain().focus().deleteRange(range).setDetails().run(),
     },
   ],

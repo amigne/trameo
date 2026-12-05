@@ -1,17 +1,18 @@
 /**
- * Liens entre pages (ADR 0009) : l'éditeur reçoit un `PageHost` qui connaît l'arbre de
- * l'espace et le routage. Les blocs le lisent dans le stockage de l'éditeur, comme le
- * `FileHost` des fichiers joints.
+ * Links between pages (ADR 0009): the editor receives a `PageHost` that knows the
+ * workspace's tree and the routing. Blocks read it from the editor's storage, like the
+ * `FileHost` of attached files.
  */
 import { type Editor, Extension } from "@tiptap/core";
 import { useSyncExternalStore } from "react";
+import { t } from "./i18n.ts";
 
 export interface PageRef {
   readonly id: string;
-  /** Titre affiché (« Sans titre » pour une page sans titre). */
+  /** Shown title ("Untitled" for a page without a title). */
   readonly title: string;
   readonly icon?: string | null;
-  /** Vrai pour une page à la corbeille. */
+  /** True for a page in the trash. */
   readonly trashed?: boolean;
   /** In a search result: the other name of the page that matched (#4), shown by the link. */
   readonly alias?: string | null;
@@ -30,12 +31,12 @@ export function linkText(
 ): string {
   if (attrs.label) return attrs.label;
   if (attrs.alias) {
-    const wanted = attrs.alias.toLocaleLowerCase("fr");
+    const wanted = attrs.alias.toLowerCase();
     const kept =
-      current.aliases === null || current.aliases.some((a) => a.toLocaleLowerCase("fr") === wanted);
+      current.aliases === null || current.aliases.some((a) => a.toLowerCase() === wanted);
     if (kept) return attrs.alias;
   }
-  return current.title ?? attrs.title ?? "Page";
+  return current.title ?? attrs.title ?? t("Page");
 }
 
 export interface PageHeading {
@@ -50,13 +51,13 @@ export interface PageHost {
    * with `alias` set, and once by its title, so the link can show either name.
    */
   search(query: string, limit?: number): readonly PageRef[];
-  /** Page de l'espace, ou null si elle n'existe pas (ou plus). */
+  /** Page of the workspace, or null if it does not exist (any more). */
   get(id: string): PageRef | null;
-  /** Prévient quand l'arbre change (titre renommé, page supprimée). */
+  /** Notifies when the tree changes (title renamed, page deleted). */
   subscribe(listener: () => void): () => void;
-  /** Ouvre la page, à l'ancre donnée s'il y en a une. */
+  /** Opens the page, at the given anchor if there is one. */
   open(id: string, anchor?: string | null): void;
-  /** Titres d'une page, pour viser une ancre. Facultatif (hors ligne, page jamais ouverte). */
+  /** Headings of a page, to target an anchor. Optional (offline, page never opened). */
   headings?(id: string): Promise<readonly PageHeading[]>;
 }
 
@@ -83,10 +84,10 @@ export function pageHostOf(editor: Editor): PageHost | null {
 const noop = () => {};
 const none = () => null;
 
-/** Page visée par un lien, mise à jour quand elle est renommée ou supprimée. */
+/** Page targeted by a link, updated when it is renamed or deleted. */
 export function usePage(editor: Editor, pageId: string | null): PageRef | null {
   const host = pageHostOf(editor);
-  // L'hôte renvoie de nouveaux objets à chaque appel : on compare une clé stable.
+  // The host returns new objects on each call: compare a stable key.
   const key = useSyncExternalStore(
     (listener) => host?.subscribe(listener) ?? noop,
     () => {
@@ -101,8 +102,8 @@ export function usePage(editor: Editor, pageId: string | null): PageRef | null {
 }
 
 /**
- * Ancre d'un titre, comme GitHub : minuscules, ponctuation retirée, espaces changés en
- * tirets. Les lettres accentuées sont gardées. Le serveur fait de même (`anchor_of`).
+ * Anchor of a heading, like GitHub: lowercase, punctuation removed, spaces changed into
+ * dashes. Accented letters are kept. The server does the same (`anchor_of`).
  */
 export function anchorOf(text: string): string {
   return text
@@ -112,7 +113,7 @@ export function anchorOf(text: string): string {
     .replace(/ /g, "-");
 }
 
-/** Titres d'un document ProseMirror (JSON), avec leur ancre, dans l'ordre. */
+/** Headings of a ProseMirror document (JSON), with their anchor, in order. */
 export function headingsOf(doc: {
   content?: readonly { type: string; attrs?: Record<string, unknown>; content?: unknown }[];
 }): PageHeading[] {

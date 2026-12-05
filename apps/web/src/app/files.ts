@@ -1,13 +1,14 @@
 /**
- * Fichiers joints côté application (ADR 0008) : file d'envoi qui survit au hors ligne.
+ * Attached files in the application (ADR 0008): an upload queue that survives offline.
  *
- * Un fichier ajouté est gardé dans IndexedDB (`trameo:<compte>:fichiers`) jusqu'à ce que le
- * serveur l'ait reçu, et affiché depuis cette copie. Les envois se font un par un, reprennent
- * au retour du réseau et au rechargement. L'envoi est rejouable côté serveur : deux onglets
- * qui envoient le même fichier ne font pas de doublon.
+ * An added file is kept in IndexedDB (`trameo:<account>:fichiers`) until the server has
+ * received it, and shown from that copy. Uploads go one by one, resume when the network
+ * comes back and on reload. Uploads can be replayed on the server: two tabs uploading the
+ * same file make no duplicate.
  */
 import type { FileHost, FileRecord, FileStatus } from "@trameo/editor";
 import { useMemo, useRef } from "react";
+import { t } from "./i18n.ts";
 import { notify } from "./toasts.tsx";
 
 interface Pending {
@@ -40,7 +41,7 @@ function openDb(name: string): Promise<IDBDatabase> {
   });
 }
 
-/** Résultat d'un envoi : `retry` pour une erreur passagère (réseau, serveur). */
+/** Result of an upload: `retry` for a passing error (network, server). */
 type Outcome = { kind: "done" } | { kind: "error"; message: string } | { kind: "retry" | "auth" };
 
 function upload(item: Pending, onProgress: (ratio: number) => void): Promise<Outcome> {
@@ -58,13 +59,13 @@ function upload(item: Pending, onProgress: (ratio: number) => void): Promise<Out
       if (status === 200 || status === 201) resolve({ kind: "done" });
       else if (status === 401) resolve({ kind: "auth" });
       else if (status === 413) {
-        resolve({ kind: "error", message: "Fichier trop volumineux pour ce serveur." });
+        resolve({ kind: "error", message: t("File too large for this server.") });
       } else if (status === 409) {
-        resolve({ kind: "error", message: "Un autre fichier porte déjà cet identifiant." });
+        resolve({ kind: "error", message: t("Another file already has this identifier.") });
       } else if (status === 403 || status === 404) {
         resolve({
           kind: "error",
-          message: "Vous ne pouvez plus ajouter de fichiers dans cet espace.",
+          message: t("You can no longer add files to this workspace."),
         });
       } else resolve({ kind: "retry" });
     };
@@ -83,8 +84,8 @@ function sleep(ms: number, signal: { stopped: boolean; wake?: () => void }): Pro
 }
 
 /**
- * UUID v4. `crypto.randomUUID` n'existe que dans un contexte sécurisé (HTTPS ou localhost) :
- * une instance servie en HTTP sur le réseau local doit quand même pouvoir joindre des fichiers.
+ * UUID v4. `crypto.randomUUID` only exists in a secure context (HTTPS or localhost): an
+ * instance served over HTTP on the local network must still be able to attach files.
  */
 export function newFileId(): string {
   if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
@@ -103,7 +104,7 @@ export class FileQueue {
   readonly #dbName: string;
   #db: Promise<IDBDatabase> | null = null;
   readonly #pending = new Map<string, Pending>();
-  /** Copies locales (envoyées ou non), affichées sans repasser par le serveur. */
+  /** Local copies (uploaded or not), shown without going back to the server. */
   readonly #urls = new Map<string, string>();
   readonly #status = new Map<string, FileStatus>();
   readonly #listeners = new Map<string, Set<() => void>>();
@@ -142,7 +143,7 @@ export class FileQueue {
         this.#update(item.id);
       }
     } catch (error) {
-      console.warn("fichiers en attente illisibles", error);
+      console.warn("unreadable pending files", error);
     }
     this.#kick();
   }
@@ -170,13 +171,16 @@ export class FileQueue {
   add(workspaceId: string, file: File, maxSize: number | null): FileRecord {
     if (maxSize !== null && file.size > maxSize) {
       throw new Error(
-        `« ${file.name} » est trop volumineux : ${Math.floor(maxSize / 1024 / 1024)} Mo au plus.`,
+        t("“{{name}}” is too large: {{size}} MB at most.", {
+          name: file.name,
+          size: Math.floor(maxSize / 1024 / 1024),
+        }),
       );
     }
     const item: Pending = {
       id: newFileId(),
       workspaceId,
-      name: file.name || "fichier",
+      name: file.name || t("file"),
       mime: file.type || "application/octet-stream",
       size: file.size,
       blob: file,
@@ -186,7 +190,7 @@ export class FileQueue {
     this.#urls.set(item.id, URL.createObjectURL(file));
     this.#update(item.id);
     void this.#store("readwrite", (s) => s.put(item))
-      .catch((error) => console.warn("copie locale du fichier impossible", error))
+      .catch((error) => console.warn("local copy of the file impossible", error))
       .finally(() => this.#kick());
     return { fileId: item.id, name: item.name, mime: item.mime, size: item.size };
   }
@@ -221,7 +225,7 @@ export class FileQueue {
     this.#kick();
   }
 
-  /** Envoie les fichiers en attente, un par un, tant que le réseau le permet. */
+  /** Uploads the waiting files, one by one, as long as the network allows. */
   #kick(): void {
     if (this.#held) return;
     if (this.#running || this.#signal.stopped) return;
@@ -250,7 +254,7 @@ export class FileQueue {
         await this.#store("readwrite", (s) => s.put(next)).catch(() => undefined);
         this.#update(next.id);
       } else if (outcome.kind === "auth") {
-        // Session expirée : la reconnexion relancera l'envoi.
+        // Session expired: signing in again will restart the upload.
         this.#update(next.id);
         return;
       } else {
@@ -261,7 +265,7 @@ export class FileQueue {
     }
   }
 
-  /** Relance les envois s'ils sont arrêtés (après une reconnexion, par exemple). */
+  /** Restarts the uploads if they are stopped (after a reconnection, for example). */
   resume(): void {
     this.#held = false;
     this.#kick();
@@ -316,8 +320,8 @@ export function stopFiles(): void {
 }
 
 /**
- * L'hôte des fichiers d'un éditeur, pour un espace. Il reste le même objet quand la taille
- * maximale arrive du serveur ou que les droits changent : un nouvel hôte recréerait l'éditeur.
+ * The files host of an editor, for a workspace. It stays the same object when the maximum
+ * size arrives from the server or rights change: a new host would create the editor again.
  */
 export function useFileHost(
   workspaceId: string | null,

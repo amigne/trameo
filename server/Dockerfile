@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
-# Image unique du serveur Trameo : `trameo serve` (api) et `trameo worker`.
-# Python et les dépendances sont installés par uv, comme en développement.
+# Single image of the Trameo server: `trameo serve` (api) and `trameo worker`.
+# Python and the dependencies are installed by uv, as in development.
 
 ARG UV_VERSION=0.13.10
 FROM ghcr.io/astral-sh/uv:${UV_VERSION} AS uv
@@ -13,27 +13,27 @@ ENV UV_PYTHON_INSTALL_DIR=/opt/python \
     UV_LINK_MODE=copy
 WORKDIR /app
 
-# 1. Python 3.15 (version lue dans .python-version)
+# 1. Python 3.15 (version read from .python-version)
 COPY .python-version ./
 RUN uv python install
 
-# 2. Dépendances seules, pour profiter du cache tant que uv.lock ne change pas.
-#    Les modules de blocs livrés dans extensions/ viennent du contexte « extensions »
-#    (docker-compose.yml) ; uv les trouve en ../extensions, comme dans le dépôt.
+# 2. Dependencies alone, to use the cache as long as uv.lock does not change.
+#    The block modules shipped in extensions/ come from the "extensions" context
+#    (docker-compose.yml); uv finds them in ../extensions, as in the repository.
 COPY --from=extensions . /extensions
 COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --group modules --no-install-project --no-editable
 
-# 3. Le paquet trameo lui-même
+# 3. The trameo package itself
 COPY README.md ./
 COPY src ./src
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --group modules --no-editable
 
 FROM debian:trixie-slim
-# Client PostgreSQL de la même version majeure que le serveur, pour la sauvegarde
-# (pg_dump, pg_restore ; ADR 0012), depuis le dépôt officiel de PostgreSQL.
+# PostgreSQL client of the same major version as the server, for the backup
+# (pg_dump, pg_restore; ADR 0012), from PostgreSQL's official repository.
 ARG PG_MAJOR=19
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl \

@@ -1,4 +1,4 @@
-"""Comptes, sessions, invitations et droits sur les espaces (API REST)."""
+"""Accounts, sessions, invitations and rights on workspaces (REST API)."""
 
 import uuid
 
@@ -18,7 +18,7 @@ def cookie(token: str) -> dict[str, str]:
     return {"Cookie": f"{COOKIE}={token}"}
 
 
-# --- Sans base ------------------------------------------------------------------
+# --- Without a database ---------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -31,11 +31,11 @@ def cookie(token: str) -> dict[str, str]:
         ("null", "notes.exemple.fr", False),
     ],
 )
-def test_meme_origine(origin: str | None, host: str, expected: bool) -> None:
+def test_same_origin(origin: str | None, host: str, expected: bool) -> None:
     assert same_origin(origin, host) is expected
 
 
-def test_limite_de_tentatives() -> None:
+def test_attempt_limit() -> None:
     limiter = RateLimiter(limit=3, window=60)
     for _ in range(3):
         assert not limiter.blocked("ip:1")
@@ -46,14 +46,14 @@ def test_limite_de_tentatives() -> None:
     assert not limiter.blocked("ip:1")
 
 
-def test_code_de_configuration_tolerant() -> None:
+def test_setup_code_is_lenient() -> None:
     assert normalize_setup_code("abcd efgh-ijkl mnop") == "ABCD-EFGH-IJKL-MNOP"
 
 
-# --- Premier compte et connexion ------------------------------------------------
+# --- First account and sign-in ---------------------------------------------------
 
 
-async def test_configuration_fermee_apres_le_premier_compte(
+async def test_setup_closed_after_the_first_account(
     client: httpx.AsyncClient, admin: Account
 ) -> None:
     state = (await client.get("/api/v1/auth/session")).json()
@@ -73,7 +73,7 @@ async def test_configuration_fermee_apres_le_premier_compte(
     assert me["user"]["is_admin"] is True
 
 
-async def test_connexion_et_deconnexion(client: httpx.AsyncClient, alice: Account) -> None:
+async def test_sign_in_and_sign_out(client: httpx.AsyncClient, alice: Account) -> None:
     account_limiter.reset(f"email:{alice.email}")
     wrong = await client.post(
         "/api/v1/auth/login", json={"email": alice.email, "password": "mauvais mot"}
@@ -96,11 +96,11 @@ async def test_connexion_et_deconnexion(client: httpx.AsyncClient, alice: Accoun
     out = await client.post("/api/v1/auth/logout", headers=cookie(token))
     assert out.status_code == 204
     assert (await client.get("/api/v1/workspaces", headers=cookie(token))).status_code == 401
-    # L'autre session du compte reste valable.
+    # The account's other session stays valid.
     assert (await client.get("/api/v1/workspaces", headers=alice.headers)).status_code == 200
 
 
-async def test_trop_de_tentatives(client: httpx.AsyncClient, alice: Account) -> None:
+async def test_too_many_attempts(client: httpx.AsyncClient, alice: Account) -> None:
     key = f"email:{alice.email}"
     account_limiter.reset(key)
     try:
@@ -154,7 +154,7 @@ def test_client_ip_key(host: str, key: str) -> None:
     assert client_ip(request) == key
 
 
-async def test_requete_d_une_autre_origine_refusee(
+async def test_request_from_another_origin_is_refused(
     client: httpx.AsyncClient, alice: Account
 ) -> None:
     response = await client.post(
@@ -165,7 +165,7 @@ async def test_requete_d_une_autre_origine_refusee(
     assert response.status_code == 403
 
 
-async def test_changer_de_mot_de_passe_ferme_les_autres_sessions(
+async def test_changing_the_password_closes_the_other_sessions(
     client: httpx.AsyncClient, alice: Account
 ) -> None:
     account_limiter.reset(f"email:{alice.email}")
@@ -197,12 +197,16 @@ async def test_changer_de_mot_de_passe_ferme_les_autres_sessions(
     assert renamed.json()["name"] == "Alice"
 
 
-async def test_preferences_d_affichage(client: httpx.AsyncClient, alice: Account) -> None:
+async def test_display_preferences(client: httpx.AsyncClient, alice: Account) -> None:
     session = (await client.get("/api/v1/auth/session", headers=alice.headers)).json()
     assert session["user"]["preferences"] == {
         "date_format": "medium",
         "relative_dates": False,
         "emoji_skin_tone": 0,
+        "locale": None,
+        "time_zone": None,
+        "hour_cycle": None,
+        "number_format": None,
     }
 
     changed = await client.patch(
@@ -213,8 +217,12 @@ async def test_preferences_d_affichage(client: httpx.AsyncClient, alice: Account
         "date_format": "iso",
         "relative_dates": False,
         "emoji_skin_tone": 0,
+        "locale": None,
+        "time_zone": None,
+        "hour_cycle": None,
+        "number_format": None,
     }
-    # Un seul champ change ; le nom n'est pas touché.
+    # A single field changes; the name is not touched.
     changed = await client.patch(
         "/api/v1/me", headers=alice.headers, json={"preferences": {"relative_dates": True}}
     )
@@ -222,6 +230,10 @@ async def test_preferences_d_affichage(client: httpx.AsyncClient, alice: Account
         "date_format": "iso",
         "relative_dates": True,
         "emoji_skin_tone": 0,
+        "locale": None,
+        "time_zone": None,
+        "hour_cycle": None,
+        "number_format": None,
     }
     toned = await client.patch(
         "/api/v1/me", headers=alice.headers, json={"preferences": {"emoji_skin_tone": 3}}
@@ -241,10 +253,35 @@ async def test_preferences_d_affichage(client: httpx.AsyncClient, alice: Account
     assert wrong.status_code == 422
 
 
+async def test_language_and_formats(client: httpx.AsyncClient, alice: Account) -> None:
+    """ADR 0027: language and formats are personal; null goes back to the default."""
+    chosen = {
+        "locale": "fr-CH",
+        "time_zone": "Europe/Zurich",
+        "hour_cycle": "h12",
+        "number_format": "1'234.5",
+    }
+    changed = await client.patch("/api/v1/me", headers=alice.headers, json={"preferences": chosen})
+    assert changed.status_code == 200
+    prefs = changed.json()["preferences"]
+    assert {k: prefs[k] for k in chosen} == chosen
+    reset = await client.patch(
+        "/api/v1/me", headers=alice.headers, json={"preferences": {"hour_cycle": None}}
+    )
+    assert reset.json()["preferences"]["hour_cycle"] is None
+    assert reset.json()["preferences"]["locale"] == "fr-CH"
+    for wrong in ({"locale": "de-DE"}, {"time_zone": "Mars/Olympus"}, {"number_format": "1_234"}):
+        bad = await client.patch("/api/v1/me", headers=alice.headers, json={"preferences": wrong})
+        assert bad.status_code == 422, wrong
+    instance = (await client.get("/api/v1/instance")).json()
+    assert instance["default_locale"] == "en-US"
+    assert instance["time_zone"] == "UTC"
+
+
 # --- Invitations ----------------------------------------------------------------
 
 
-async def test_invitation_a_usage_unique(client: httpx.AsyncClient, admin: Account) -> None:
+async def test_invitation_is_single_use(client: httpx.AsyncClient, admin: Account) -> None:
     created = await client.post("/api/v1/invitations", headers=admin.headers, json={"email": None})
     assert created.status_code == 201
     token = created.json()["token"]
@@ -277,7 +314,7 @@ async def test_invitation_a_usage_unique(client: httpx.AsyncClient, admin: Accou
     assert taken.status_code == 409
 
 
-async def test_seul_un_administrateur_invite(
+async def test_only_an_administrator_invites(
     client: httpx.AsyncClient, alice: Account, admin: Account
 ) -> None:
     assert (
@@ -296,10 +333,10 @@ async def test_seul_un_administrateur_invite(
     assert gone.status_code == 404
 
 
-# --- Espaces et rôles -------------------------------------------------------------
+# --- Workspaces and roles -----------------------------------------------------------
 
 
-async def test_chacun_ne_voit_que_ses_espaces(
+async def test_each_sees_only_their_workspaces(
     client: httpx.AsyncClient, alice: Account, make_account: MakeAccount
 ) -> None:
     bob = await make_account()
@@ -313,7 +350,7 @@ async def test_chacun_ne_voit_que_ses_espaces(
     assert anonymous.status_code == 401
 
 
-async def test_partage_d_un_espace(
+async def test_sharing_a_workspace(
     app: FastAPI, client: httpx.AsyncClient, alice: Account, make_account: MakeAccount
 ) -> None:
     bob = await make_account()
@@ -325,7 +362,7 @@ async def test_partage_d_un_espace(
     assert space == {**space, "name": "Projet X", "personal": False, "role": "owner"}
     url = f"/api/v1/workspaces/{space['id']}"
 
-    # Un espace partagé commence vide.
+    # A shared workspace starts empty.
     assert (await client.get(f"{url}/pages", headers=alice.headers)).json() == []
 
     added = await client.post(
@@ -348,11 +385,11 @@ async def test_partage_d_un_espace(
     members = (await client.get(f"{url}/members", headers=bob.headers)).json()
     assert {m["email"]: m["role"] for m in members} == {alice.email: "owner", bob.email: "viewer"}
 
-    # Un lecteur ne gère pas l'espace.
+    # A reader does not manage the workspace.
     forbidden = await client.patch(url, headers=bob.headers, json={"name": "À moi"})
     assert forbidden.status_code == 403
 
-    # Le dernier propriétaire ne peut ni partir ni être rétrogradé.
+    # The last owner can neither leave nor be demoted.
     last = await client.patch(
         f"{url}/members/{alice.user_id}", headers=alice.headers, json={"role": "editor"}
     )
@@ -367,13 +404,13 @@ async def test_partage_d_un_espace(
     renamed = await client.patch(url, headers=bob.headers, json={"name": "Projet Y"})
     assert renamed.json()["name"] == "Projet Y"
 
-    # Bob quitte l'espace : il n'y a plus accès.
+    # Bob leaves the workspace: he no longer has access.
     left = await client.delete(f"{url}/members/{bob.user_id}", headers=bob.headers)
     assert left.status_code == 204
     assert (await client.get(f"{url}/pages", headers=bob.headers)).status_code == 404
 
 
-async def test_espace_personnel_non_partageable(
+async def test_personal_workspace_cannot_be_shared(
     client: httpx.AsyncClient, alice: Account, make_account: MakeAccount
 ) -> None:
     bob = await make_account()
@@ -386,7 +423,7 @@ async def test_espace_personnel_non_partageable(
     assert leave.status_code == 400
 
 
-async def test_invitation_vers_un_espace_partage(
+async def test_invitation_to_a_shared_workspace(
     client: httpx.AsyncClient, admin: Account, make_account: MakeAccount
 ) -> None:
     space = (
@@ -395,7 +432,7 @@ async def test_invitation_vers_un_espace_partage(
     guest = await make_account(space["id"], "commenter")
     spaces = (await client.get("/api/v1/workspaces", headers=guest.headers)).json()
     assert [(w["name"], w["role"]) for w in spaces] == [
-        ("Espace de Testeur", "owner"),
+        ("Testeur's workspace", "owner"),
         ("Famille", "commenter"),
     ]
     personal = await client.post(

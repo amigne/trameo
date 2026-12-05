@@ -13,10 +13,12 @@
     "lint": "biome check .",
     "format": "biome check --write .",
     "test": "pnpm -r test",
-    "api:generate": "pnpm --filter @trameo/api-client generate"
+    "api:generate": "pnpm --filter @trameo/api-client generate",
+    "messages:check": "pnpm -r --if-present messages:check"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
+    "i18next-cli": "1.91.3",
     "typescript": "7.0.2"
   }
 }

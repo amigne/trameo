@@ -6,7 +6,9 @@
  * (ADR 0017); on a database row, the columns by their display setting (`always`, `filled`
  * with a value, `hidden` only with "show all").
  */
+
 import { formatDateRange, parseDateValue } from "@trameo/editor";
+import { currentFormats, formatNumber as formatLocaleNumber, parseNumber } from "@trameo/i18n";
 import {
   cn,
   Menu,
@@ -85,28 +87,57 @@ import {
 } from "lucide-react";
 import { type ComponentType, useEffect, useId, useMemo, useState } from "react";
 import type * as Y from "yjs";
-import { APP_LOCALE, useDateSettings } from "./dates.ts";
+import { useDateSettings } from "./dates.ts";
 import { FilesDisplay, FilesValue } from "./file-values.tsx";
+import { t } from "./i18n.ts";
 import { formatNumber, NUMBER_FORMAT_LABEL } from "./numbers.ts";
 import { useMembers } from "./people.ts";
 import { RetypeSub } from "./retype.tsx";
 import { ColorPicker, tagStyle } from "./tags.tsx";
 
 export const PROPERTY_TYPE_LABEL: Record<KnownPropertyType, string> = {
-  text: "Texte",
-  number: "Nombre",
-  checkbox: "Case à cocher",
-  date: "Date",
-  select: "Sélection",
-  multiSelect: "Sélection multiple",
-  url: "Lien (URL)",
-  email: "Courriel",
-  person: "Personne",
-  files: "Fichiers",
-  createdTime: "Date de création",
-  editedTime: "Date de modification",
-  createdBy: "Créé par",
-  editedBy: "Modifié par",
+  get text() {
+    return t("Text");
+  },
+  get number() {
+    return t("Number");
+  },
+  get checkbox() {
+    return t("Checkbox");
+  },
+  get date() {
+    return t("Date");
+  },
+  get select() {
+    return t("Select");
+  },
+  get multiSelect() {
+    return t("Multi-select");
+  },
+  get url() {
+    return t("Link (URL)");
+  },
+  get email() {
+    return t("Email");
+  },
+  get person() {
+    return t("Person");
+  },
+  get files() {
+    return t("Files");
+  },
+  get createdTime() {
+    return t("Created time");
+  },
+  get editedTime() {
+    return t("Edited time");
+  },
+  get createdBy() {
+    return t("Created by");
+  },
+  get editedBy() {
+    return t("Edited by");
+  },
 };
 
 const TYPE_ICON: Record<KnownPropertyType, ComponentType<{ className?: string }>> = {
@@ -127,9 +158,15 @@ const TYPE_ICON: Record<KnownPropertyType, ComponentType<{ className?: string }>
 };
 
 const DISPLAY_LABEL: Record<PropertyDisplay, string> = {
-  always: "Toujours afficher",
-  filled: "Afficher si remplie",
-  hidden: "Masquer",
+  get always() {
+    return t("Always show");
+  },
+  get filled() {
+    return t("Show when filled");
+  },
+  get hidden() {
+    return t("Hide");
+  },
 };
 
 function fold(text: string): string {
@@ -201,7 +238,7 @@ export function PropertiesPanel({
   };
 
   return (
-    <section aria-label="Propriétés" className="mb-5 flex flex-col gap-0.5 text-[13px]">
+    <section aria-label={t("Properties")} className="mb-5 flex flex-col gap-0.5 text-[13px]">
       {shown.map((property) => (
         <div
           key={property.id}
@@ -249,7 +286,9 @@ export function PropertiesPanel({
             onClick={() => setShowAll(true)}
           >
             <Eye className="size-3.5" />
-            {hiddenCount === 1 ? "1 autre propriété" : `${hiddenCount} autres propriétés`}
+            {hiddenCount === 1
+              ? t("1 other property")
+              : t("{{count}} other properties", { count: hiddenCount })}
           </button>
         )}
         {showAll && (
@@ -259,7 +298,7 @@ export function PropertiesPanel({
             onClick={() => setShowAll(false)}
           >
             <EyeOff className="size-3.5" />
-            Masquer les propriétés vides
+            {t("Hide empty properties")}
           </button>
         )}
       </div>
@@ -293,7 +332,7 @@ export function PropertyName({
       <TypeIcon type={property.type} className="text-fg-faint" />
       <span className="truncate">{property.name}</span>
       {column && property.required && (
-        <span className="text-danger" title="Obligatoire">
+        <span className="text-danger" title={t("Required")}>
           *
         </span>
       )}
@@ -308,13 +347,13 @@ export function PropertyName({
         <input
           // biome-ignore lint/a11y/noAutofocus: the field opens to rename the property.
           autoFocus
-          aria-label="Nom de la propriété"
+          aria-label={t("Property name")}
           defaultValue={property.name}
           maxLength={MAX_PROPERTY_NAME}
           className="h-7 rounded-md border border-accent bg-bg px-1.5 outline-none"
           onBlur={(event) => {
             const result = renameProperty(doc, property.id, event.target.value);
-            setError(result === "taken" ? "Ce nom est déjà pris" : null);
+            setError(result === "taken" ? t("This name is already taken") : null);
             setRenaming(false);
           }}
           onKeyDown={(event) => {
@@ -333,14 +372,14 @@ export function PropertyName({
           className="rounded-md bg-danger/10 px-1.5 py-0.5 text-danger hover:bg-danger/20"
           onClick={() => deleteProperty(doc, property.id)}
         >
-          Supprimer de toutes les pages
+          {t("Delete from all pages")}
         </button>
         <button
           type="button"
           className="rounded-md px-1.5 py-0.5 text-fg-muted hover:bg-bg-hover"
           onClick={() => setConfirm(false)}
         >
-          Annuler
+          {t("Cancel")}
         </button>
       </div>
     );
@@ -358,7 +397,7 @@ export function PropertyName({
       </MenuTrigger>
       <MenuContent>
         <MenuItem icon={Pencil} onSelect={() => setRenaming(true)}>
-          Renommer
+          {t("Rename")}
         </MenuItem>
         <MenuSeparator />
         {column && !isComputedType(property.type) && (
@@ -367,7 +406,7 @@ export function PropertyName({
             onSelect={() => setRequired(doc, property.id, !property.required)}
             aria-checked={property.required}
           >
-            <span className="flex-1">Obligatoire</span>
+            <span className="flex-1">{t("Required")}</span>
             {property.required && <span aria-hidden>✓</span>}
           </MenuItem>
         )}
@@ -377,13 +416,13 @@ export function PropertyName({
             onSelect={() => setSingle(doc, property.id, !property.single)}
             aria-checked={property.single}
           >
-            <span className="flex-1">Une seule personne</span>
+            <span className="flex-1">{t("One person only")}</span>
             {property.single && <span aria-hidden>✓</span>}
           </MenuItem>
         )}
         {onRemove && (
           <MenuItem icon={X} onSelect={onRemove}>
-            Retirer de cette page
+            {t("Remove from this page")}
           </MenuItem>
         )}
         {!onRemove &&
@@ -404,31 +443,29 @@ export function PropertyName({
         <MenuSeparator />
         <RetypeSub doc={doc} property={property} />
         {property.type === "number" && (
-          <>
-            <MenuSub>
-              <MenuSubTrigger icon={Hash}>
-                Format : {NUMBER_FORMAT_LABEL[property.numberFormat]}
-              </MenuSubTrigger>
-              <MenuSubContent aria-label="Format du nombre">
-                <MenuRadioGroup
-                  value={property.numberFormat}
-                  onValueChange={(format) => {
-                    if (isNumberFormat(format)) setNumberFormat(doc, property.id, format);
-                  }}
-                >
-                  {NUMBER_FORMATS.map((format) => (
-                    <MenuRadioItem key={format} value={format}>
-                      {NUMBER_FORMAT_LABEL[format]}
-                    </MenuRadioItem>
-                  ))}
-                </MenuRadioGroup>
-              </MenuSubContent>
-            </MenuSub>
-          </>
+          <MenuSub>
+            <MenuSubTrigger icon={Hash}>
+              {t("Format: {{format}}", { format: NUMBER_FORMAT_LABEL[property.numberFormat] })}
+            </MenuSubTrigger>
+            <MenuSubContent aria-label={t("Number format")}>
+              <MenuRadioGroup
+                value={property.numberFormat}
+                onValueChange={(format) => {
+                  if (isNumberFormat(format)) setNumberFormat(doc, property.id, format);
+                }}
+              >
+                {NUMBER_FORMATS.map((format) => (
+                  <MenuRadioItem key={format} value={format}>
+                    {NUMBER_FORMAT_LABEL[format]}
+                  </MenuRadioItem>
+                ))}
+              </MenuRadioGroup>
+            </MenuSubContent>
+          </MenuSub>
         )}
         <MenuSeparator />
         <MenuItem icon={Trash2} danger onSelect={() => setConfirm(true)}>
-          Supprimer la propriété…
+          {t("Delete the property…")}
         </MenuItem>
       </MenuContent>
     </Menu>
@@ -455,7 +492,7 @@ export function ValueEditor({
   if (isComputedType(type)) {
     // Read from the page (ADR 0022), never edited.
     return (
-      <span className="flex min-h-7 items-center px-1.5" title="Renseignée automatiquement">
+      <span className="flex min-h-7 items-center px-1.5" title={t("Filled in automatically")}>
         {value === undefined ? (
           <span className="text-fg-faint">—</span>
         ) : (
@@ -466,7 +503,7 @@ export function ValueEditor({
   }
   if (!isKnownPropertyType(type)) {
     return (
-      <span className="flex h-7 items-center px-1.5 text-fg-faint">Type non pris en charge</span>
+      <span className="flex h-7 items-center px-1.5 text-fg-faint">{t("Unsupported type")}</span>
     );
   }
   switch (type) {
@@ -573,7 +610,7 @@ export function PersonChip({
       {onRemove && (
         <button
           type="button"
-          aria-label={`Retirer ${name}`}
+          aria-label={t("Remove {{name}}", { name })}
           className="-mr-1 rounded-sm opacity-60 hover:opacity-100"
           onClick={(event) => {
             event.stopPropagation();
@@ -632,18 +669,18 @@ function PersonValue({
       <PopoverTrigger asChild>
         <button
           type="button"
-          aria-label={`${property.name} : ${selected.map((id) => members.name(id)).join(", ") || "vide"}`}
+          aria-label={`${property.name} : ${selected.map((id) => members.name(id)).join(", ") || t("empty")}`}
           className="flex min-h-7 w-full flex-wrap items-center gap-1 rounded-md px-1.5 py-0.5 text-left hover:bg-bg-hover"
         >
-          {selected.length ? chips(false) : <span className="text-fg-faint">Vide</span>}
+          {selected.length ? chips(false) : <span className="text-fg-faint">{t("Empty")}</span>}
         </button>
       </PopoverTrigger>
       <PopoverContent className="w-72">
         <div className="flex flex-col gap-1">
           {selected.length > 0 && <div className="flex flex-wrap gap-1 pb-1">{chips(true)}</div>}
           <input
-            aria-label="Rechercher une personne"
-            placeholder="Rechercher une personne…"
+            aria-label={t("Search a person")}
+            placeholder={t("Search a person…")}
             value={query}
             className="h-7 rounded-md border border-border bg-bg px-2 outline-none focus:border-accent"
             onChange={(event) => setQuery(event.target.value)}
@@ -653,7 +690,10 @@ function PersonValue({
               toggle(found[0].id);
             }}
           />
-          <ul aria-label="Membres de l'espace" className="flex max-h-64 flex-col overflow-y-auto">
+          <ul
+            aria-label={t("Workspace members")}
+            className="flex max-h-64 flex-col overflow-y-auto"
+          >
             {found.map((person) => (
               <li key={person.id}>
                 <button
@@ -673,7 +713,7 @@ function PersonValue({
               </li>
             ))}
             {members.loaded && found.length === 0 && (
-              <li className="px-1.5 py-1 text-fg-faint">Aucun membre trouvé</li>
+              <li className="px-1.5 py-1 text-fg-faint">{t("No member found")}</li>
             )}
           </ul>
         </div>
@@ -723,7 +763,7 @@ function TextValue({
         type={type === "text" ? "text" : type}
         value={draft}
         maxLength={MAX_TEXT_VALUE}
-        placeholder="Vide"
+        placeholder={t("Empty")}
         className={cn(
           fieldClass,
           "placeholder:text-fg-faint",
@@ -744,8 +784,8 @@ function TextValue({
           href={value}
           target="_blank"
           rel="noreferrer"
-          title="Ouvrir le lien"
-          aria-label="Ouvrir le lien"
+          title={t("Open the link")}
+          aria-label={t("Open the link")}
           className="grid size-7 shrink-0 place-items-center rounded-md text-fg-faint hover:bg-bg-hover hover:text-fg"
         >
           <ExternalLink className="size-3.5" />
@@ -757,17 +797,10 @@ function TextValue({
 
 // TODO(#13): number format from the account locale and personal overrides.
 // Same, without grouping: what the field shows while editing.
-const numberInput = new Intl.NumberFormat(APP_LOCALE, {
-  maximumFractionDigits: 10,
-  useGrouping: false,
-});
-
-/** Typed number: comma or point as decimal separator, spaces ignored. */
-function parseNumber(text: string): number | null {
-  const cleaned = text.replace(/[\s\u00a0\u202f']/g, "").replace(",", ".");
-  if (cleaned === "") return null;
-  const n = Number(cleaned);
-  return Number.isFinite(n) ? n : Number.NaN;
+/** Typed number, with the reader's separators: null when empty, NaN when unreadable. */
+function parseTyped(text: string): number | null {
+  if (text.trim() === "") return null;
+  return parseNumber(text, currentFormats()) ?? Number.NaN;
 }
 
 function NumberValue({
@@ -783,7 +816,13 @@ function NumberValue({
   editable: boolean;
   onChange: (value: PropertyValue | undefined) => void;
 }) {
-  const shown = value === undefined ? "" : numberInput.format(value);
+  const shown =
+    value === undefined
+      ? ""
+      : formatLocaleNumber(value, currentFormats(), {
+          maximumFractionDigits: 10,
+          useGrouping: false,
+        });
   const [draft, setDraft] = useState(shown);
   // Formatted ("450,00 €") until edited, where the plain number is typed.
   const [focused, setFocused] = useState(false);
@@ -793,7 +832,7 @@ function NumberValue({
     return <span className="flex h-7 items-center px-1.5">{formatted}</span>;
   }
   const commit = () => {
-    const n = parseNumber(draft);
+    const n = parseTyped(draft);
     if (n === null) {
       if (value !== undefined) onChange(undefined);
     } else if (Number.isNaN(n)) setDraft(shown);
@@ -805,7 +844,7 @@ function NumberValue({
       aria-label={name}
       inputMode="decimal"
       value={focused ? draft : formatted}
-      placeholder="Vide"
+      placeholder={t("Empty")}
       className={cn(fieldClass, "placeholder:text-fg-faint")}
       onChange={(event) => setDraft(event.target.value)}
       onFocus={() => setFocused(true)}
@@ -874,15 +913,15 @@ function DateValue({
       <PopoverTrigger asChild>
         <button
           type="button"
-          aria-label={`${name} : ${text ?? "vide"}`}
+          aria-label={`${name} : ${text ?? t("empty")}`}
           className={cn(fieldClass, "text-left", !text && "text-fg-faint")}
         >
-          {text ?? "Vide"}
+          {text ?? t("Empty")}
         </button>
       </PopoverTrigger>
       <PopoverContent className="flex w-72 flex-col gap-2 p-2">
         <label className="flex items-center gap-2" htmlFor={`${id}-start`}>
-          <span className="w-12 text-fg-muted">{value?.end ? "Début" : "Date"}</span>
+          <span className="w-12 text-fg-muted">{value?.end ? t("Start") : t("Date")}</span>
           <input
             id={`${id}-start`}
             type={withTime ? "datetime-local" : "date"}
@@ -896,7 +935,7 @@ function DateValue({
         </label>
         {value?.end && (
           <label className="flex items-center gap-2" htmlFor={`${id}-end`}>
-            <span className="w-12 text-fg-muted">Fin</span>
+            <span className="w-12 text-fg-muted">{t("End")}</span>
             <input
               id={`${id}-end`}
               type={withTime ? "datetime-local" : "date"}
@@ -921,7 +960,7 @@ function DateValue({
               onChange(end ? { start, end } : { start });
             }}
           />
-          Heure
+          {t("Time")}
         </label>
         <label className="flex items-center gap-2">
           <input
@@ -937,7 +976,7 @@ function DateValue({
               );
             }}
           />
-          Date de fin
+          {t("End date")}
         </label>
         <div className="flex justify-between border-t border-border pt-2">
           <button
@@ -945,14 +984,14 @@ function DateValue({
             className="rounded-md px-1.5 py-0.5 text-fg-muted hover:bg-bg-hover hover:text-fg"
             onClick={() => onChange({ start: today })}
           >
-            Aujourd'hui
+            {t("Today")}
           </button>
           <button
             type="button"
             className="rounded-md px-1.5 py-0.5 text-fg-muted hover:bg-bg-hover hover:text-fg"
             onClick={() => onChange(undefined)}
           >
-            Effacer
+            {t("Clear")}
           </button>
         </div>
       </PopoverContent>
@@ -976,7 +1015,7 @@ function OptionChip({
       {onRemove && (
         <button
           type="button"
-          aria-label={`Retirer ${option.name}`}
+          aria-label={t("Remove {{name}}", { name: option.name })}
           className="-mr-1 rounded-sm opacity-60 hover:opacity-100"
           onClick={(event) => {
             event.stopPropagation();
@@ -1027,10 +1066,10 @@ function SelectValue({
       <PopoverTrigger asChild>
         <button
           type="button"
-          aria-label={`${property.name} : ${chosen.map((o) => o.name).join(", ") || "vide"}`}
+          aria-label={`${property.name} : ${chosen.map((o) => o.name).join(", ") || t("empty")}`}
           className="flex min-h-7 w-full flex-wrap items-center gap-1 rounded-md px-1.5 py-0.5 text-left hover:bg-bg-hover"
         >
-          {chosen.length ? chips(false) : <span className="text-fg-faint">Vide</span>}
+          {chosen.length ? chips(false) : <span className="text-fg-faint">{t("Empty")}</span>}
         </button>
       </PopoverTrigger>
       <PopoverContent className="w-72">
@@ -1078,8 +1117,8 @@ function OptionPicker({
   return (
     <div className="flex flex-col gap-1">
       <input
-        aria-label="Rechercher ou créer une option"
-        placeholder="Rechercher ou créer une option…"
+        aria-label={t("Search or create an option")}
+        placeholder={t("Search or create an option…")}
         value={query}
         maxLength={MAX_PROPERTY_NAME}
         className="h-7 rounded-md border border-border bg-bg px-2 outline-none focus:border-accent"
@@ -1091,7 +1130,7 @@ function OptionPicker({
           else if (canCreate) create();
         }}
       />
-      <ul aria-label="Options" className="flex max-h-64 flex-col overflow-y-auto">
+      <ul aria-label={t("Options")} className="flex max-h-64 flex-col overflow-y-auto">
         {found.map((option) => (
           <li key={option.id} className="flex flex-col">
             <div className="flex items-center gap-1">
@@ -1107,7 +1146,7 @@ function OptionPicker({
               </button>
               <button
                 type="button"
-                aria-label={`Modifier ${option.name}`}
+                aria-label={t("Edit {{name}}", { name: option.name })}
                 className="grid size-7 place-items-center rounded-md text-fg-faint hover:bg-bg-hover hover:text-fg"
                 onClick={() => setEditing(editing === option.id ? null : option.id)}
               >
@@ -1122,8 +1161,8 @@ function OptionPicker({
                 />
                 <button
                   type="button"
-                  aria-label={`Supprimer l'option ${option.name}`}
-                  title="Supprimer l'option (sur toutes les pages)"
+                  aria-label={t("Delete the option {{name}}", { name: option.name })}
+                  title={t("Delete the option (on all pages)")}
                   className="grid size-7 place-items-center rounded-md text-danger hover:bg-danger/10"
                   onClick={() => deleteOption(doc, property.id, option.id)}
                 >
@@ -1141,7 +1180,7 @@ function OptionPicker({
               onClick={create}
             >
               <Plus className="size-3.5" />
-              Créer « {name} »
+              {t("Create “{{name}}”", { name })}
             </button>
           </li>
         )}
@@ -1155,7 +1194,7 @@ export function AddProperty({
   properties,
   shown,
   onAdd,
-  label = "Ajouter une propriété",
+  label = t("Add a property"),
   create: createIn = createProperty,
   workspace,
   usage,
@@ -1187,7 +1226,12 @@ export function AddProperty({
       const same = properties.byName(name);
       if (same && same.type !== type) {
         setError(
-          `« ${same.name} » existe déjà (${isKnownPropertyType(same.type) ? PROPERTY_TYPE_LABEL[same.type].toLowerCase() : same.type})`,
+          t("“{{name}}” already exists ({{type}})", {
+            name: same.name,
+            type: isKnownPropertyType(same.type)
+              ? PROPERTY_TYPE_LABEL[same.type].toLowerCase()
+              : same.type,
+          }),
         );
         return;
       }
@@ -1213,8 +1257,8 @@ export function AddProperty({
       <PopoverContent className="w-72">
         <div className="flex flex-col gap-1">
           <input
-            aria-label="Nom de la propriété"
-            placeholder="Nom de la propriété…"
+            aria-label={t("Property name")}
+            placeholder={t("Property name…")}
             value={query}
             maxLength={MAX_PROPERTY_NAME}
             className="h-7 rounded-md border border-border bg-bg px-2 outline-none focus:border-accent"
@@ -1231,7 +1275,7 @@ export function AddProperty({
           />
           {existing.length > 0 && (
             <ul
-              aria-label="Propriétés de l'espace"
+              aria-label={t("Workspace properties")}
               className="flex max-h-48 flex-col overflow-y-auto"
             >
               {existing.map((property) => (
@@ -1254,10 +1298,10 @@ export function AddProperty({
           )}
           {workspace && fromWorkspace.length > 0 && (
             <ul
-              aria-label="Propriétés de l'espace à reprendre"
+              aria-label={t("Workspace properties to take")}
               className="flex max-h-48 flex-col overflow-y-auto border-t border-border pt-1"
             >
-              <li className="px-1.5 text-[12px] text-fg-faint">Propriétés de l'espace</li>
+              <li className="px-1.5 text-[12px] text-fg-faint">{t("Workspace properties")}</li>
               {fromWorkspace.map((property) => (
                 <li key={property.id}>
                   <button
@@ -1278,8 +1322,10 @@ export function AddProperty({
           )}
           {name && (
             <div className="flex flex-col gap-1 border-t border-border pt-1">
-              <div className="text-[12px] text-fg-faint">Nouvelle propriété « {name} »</div>
-              <div className="grid grid-cols-2 gap-0.5" role="radiogroup" aria-label="Type">
+              <div className="text-[12px] text-fg-faint">
+                {t("New property “{{name}}”", { name })}
+              </div>
+              <div className="grid grid-cols-2 gap-0.5" role="radiogroup" aria-label={t("Type")}>
                 {PROPERTY_TYPES.map((t) => (
                   // biome-ignore lint/a11y/useSemanticElements: compact type picker.
                   <button
@@ -1303,7 +1349,7 @@ export function AddProperty({
                 className="h-7 rounded-md bg-accent px-2 text-accent-fg hover:opacity-90"
                 onClick={create}
               >
-                Créer
+                {t("Create")}
               </button>
               {error && <p className="text-[12px] text-danger">{error}</p>}
             </div>

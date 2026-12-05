@@ -1,4 +1,4 @@
-"""Métadonnées des pages, arborescence, dossiers, tags, corbeille."""
+"""Page metadata, tree, folders, tags, trash."""
 
 from trameo.documents.service import DocumentService, PageClaim, TagInfo, TreeProjector
 from trameo.documents.tree import (

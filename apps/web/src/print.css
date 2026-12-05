@@ -1,6 +1,6 @@
 /*
- * Version imprimable d'une page (« Exporter en PDF ») : thème clair, interface masquée,
- * contenu sur toute la largeur du papier. Les blocs ont leurs propres règles @media print.
+ * Printable version of a page ("Export as PDF"): light theme, interface hidden, content
+ * over the paper's whole width. Blocks have their own @media print rules.
  */
 
 @media print {
@@ -8,7 +8,7 @@
     margin: 18mm 16mm;
   }
 
-  /* Thème clair à l'impression, quel que soit le thème choisi à l'écran. */
+  /* Light theme when printing, whatever the theme chosen on screen. */
   :root:not([data-print]),
   :root[data-theme="dark"] {
     --tr-bg: #ffffff;
@@ -40,7 +40,7 @@
   html,
   body,
   #root {
-    /* Les hauteurs de l'écran sont dans la couche `base` : ces règles passent devant. */
+    /* The screen heights are in the `base` layer: these rules get ahead of them. */
     height: auto;
     overflow: visible;
     background: #ffffff;

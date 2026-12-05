@@ -1,4 +1,4 @@
-"""Application des migrations Alembic, avec un verrou pour qu'une seule instance migre."""
+"""Running the Alembic migrations, with a lock so that only one instance migrates."""
 
 from pathlib import Path
 
@@ -8,7 +8,7 @@ from sqlalchemy import Connection, create_engine, text
 
 MIGRATIONS_DIR = Path(__file__).parent / "migrations"
 
-# Identifiant arbitraire du verrou consultatif PostgreSQL réservé aux migrations.
+# Arbitrary id of the PostgreSQL advisory lock reserved for migrations.
 MIGRATION_LOCK_ID = 7_301_000_001
 
 # The revisions written before the first release were squashed into `0001_initial`
@@ -30,9 +30,9 @@ def alembic_config(database_url: str) -> Config:
 
 
 def upgrade_head(database_url: str) -> None:
-    """Migre la base jusqu'à la dernière révision.
+    """Migrates the database to the latest revision.
 
-    Alembic tourne en mode synchrone ; on passe par psycopg pour prendre le verrou.
+    Alembic runs synchronously; psycopg is used to take the lock.
     """
     sync_url = database_url.replace("postgresql+asyncpg://", "postgresql+psycopg://", 1)
     engine = create_engine(sync_url)

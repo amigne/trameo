@@ -1,4 +1,4 @@
-"""Client Yjs minimal (pycrdt) qui parle le protocole multiplexé de `/sync`, pour les tests."""
+"""Minimal Yjs client (pycrdt) that speaks the multiplexed protocol of `/sync`, for the tests."""
 
 import asyncio
 from collections.abc import Callable
@@ -19,7 +19,7 @@ from trameo.sync.protocol import (
 
 
 class YClient:
-    """Un appareil : un document local, synchronisé avec le serveur quand il est connecté."""
+    """A device: a local document, synced with the server when it is connected."""
 
     def __init__(
         self,
@@ -37,7 +37,7 @@ class YClient:
         self.wait = wait
         self.ws: ClientConnection | None = None
         self.synced = asyncio.Event()
-        # Raisons des refus reçus (`read`, `write`).
+        # Reasons of the refusals received (`read`, `write`).
         self.denied: list[str] = []
         self._reader: asyncio.Task[None] | None = None
         self._applying_remote = False
@@ -78,7 +78,7 @@ class YClient:
                 continue
             match frame.step:
                 case SyncStep.STEP1:
-                    # Le serveur demande ce qui lui manque : on envoie notre différence.
+                    # The server asks for what it lacks: send our difference.
                     missing = self.doc.get_update(frame.payload)
                     await self.ws.send(encode_sync(self.doc_id, SyncStep.STEP2, missing))
                     self.synced.set()
@@ -110,7 +110,7 @@ class YClient:
 
 
 async def eventually(predicate: Callable[[], bool], within: float = 5.0) -> None:
-    """Attend qu'une condition devienne vraie (propagation asynchrone)."""
+    """Waits until a condition becomes true (asynchronous propagation)."""
     async with asyncio.timeout(within):
-        while not predicate():  # noqa: ASYNC110 - scrutation volontaire dans les tests
+        while not predicate():  # noqa: ASYNC110 - deliberate polling in tests
             await asyncio.sleep(0.02)

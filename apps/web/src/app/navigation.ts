@@ -70,7 +70,7 @@ window.addEventListener("hashchange", () => {
   for (const listener of listeners) listener();
 });
 
-/** Ancre de l'adresse (sans « # », décodée), ou null. */
+/** Anchor of the address (without "#", decoded), or null. */
 export function useHash(): string | null {
   const raw = useSyncExternalStore(
     (onChange) => {

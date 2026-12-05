@@ -1,4 +1,4 @@
-/** Vue d'un dossier (son contenu), et d'un élément d'un type inconnu de cette version. */
+/** View of a folder (its content), and of an item of a kind this version does not know. */
 import {
   Button,
   Menu,
@@ -37,6 +37,7 @@ import { useEffect, useState } from "react";
 import { FolderListBar } from "./FolderListBar.tsx";
 import { Header } from "./Header.tsx";
 import { ItemList } from "./ItemList.tsx";
+import { t } from "./i18n.ts";
 import { navigate } from "./navigation.ts";
 import { IconHeader } from "./PageIcon.tsx";
 import { createAndOpen, createFolderAndOpen } from "./PageTree.tsx";
@@ -47,7 +48,7 @@ import { consumeTitleFocus } from "./ui-state.ts";
 import { pageLabel, useWorkspace } from "./workspace.tsx";
 
 function pageLabelOr(template: PageRecord | undefined): string {
-  return template ? pageLabel(template.title) : "aucun";
+  return template ? pageLabel(template.title) : t("none");
 }
 
 function useCrumbs(id: string) {
@@ -60,7 +61,7 @@ function useCrumbs(id: string) {
 function ReadOnlyNotice() {
   return (
     <div className="border-y border-border bg-bg-subtle px-4 py-1.5 text-center text-[12px] text-fg-muted">
-      Lecture seule : votre rôle dans cet espace ne permet pas de modifier les pages.
+      {t("Read only: your role in this workspace does not allow changing pages.")}
     </div>
   );
 }
@@ -102,31 +103,34 @@ export function FolderView({
           canWrite && !inTrash ? (
             <Menu>
               <MenuTrigger asChild>
-                <Button variant="ghost" size="icon" aria-label="Actions sur le dossier">
+                <Button variant="ghost" size="icon" aria-label={t("Folder actions")}>
                   <MoreHorizontal className="size-4" />
                 </Button>
               </MenuTrigger>
               <MenuContent align="end">
                 <MenuItem icon={FilePlus} onSelect={() => createAndOpen(root, folderId)}>
-                  Nouvelle page dans ce dossier
+                  {t("New page in this folder")}
                 </MenuItem>
                 <MenuItem icon={FolderPlus} onSelect={() => createFolderAndOpen(root, folderId)}>
-                  Nouveau sous-dossier
+                  {t("New subfolder")}
                 </MenuItem>
                 <MenuSeparator />
                 <MenuSub>
                   <MenuSubTrigger icon={LayoutTemplate}>
-                    Modèle des nouvelles pages :{" "}
-                    {pageLabelOr(tree.templates.find((t) => t.id === record?.defaultTemplate))}
+                    {t("Template of new pages: {{template}}", {
+                      template: pageLabelOr(
+                        tree.templates.find((t) => t.id === record?.defaultTemplate),
+                      ),
+                    })}
                   </MenuSubTrigger>
-                  <MenuSubContent aria-label="Modèle des nouvelles pages">
+                  <MenuSubContent aria-label={t("Template of new pages")}>
                     <MenuRadioGroup
                       value={record?.defaultTemplate ?? ""}
                       onValueChange={(value) =>
                         root && setDefaultTemplate(root, folderId, value === "" ? null : value)
                       }
                     >
-                      <MenuRadioItem value="">Aucun</MenuRadioItem>
+                      <MenuRadioItem value="">{t("None")}</MenuRadioItem>
                       {tree.templates.map((template) => (
                         <MenuRadioItem key={template.id} value={template.id}>
                           {pageLabel(template.title)}
@@ -137,7 +141,7 @@ export function FolderView({
                 </MenuSub>
                 <MenuSeparator />
                 <MenuItem icon={Trash2} danger onSelect={() => trashPage(root, folderId)}>
-                  Mettre à la corbeille
+                  {t("Move to the trash")}
                 </MenuItem>
               </MenuContent>
             </Menu>
@@ -147,7 +151,7 @@ export function FolderView({
       {!canWrite && <ReadOnlyNotice />}
       {inTrash && canWrite && (
         <TrashBanner
-          what="Ce dossier"
+          what={t("This folder")}
           onRestore={() => restorePage(root, folderId)}
           onPurge={() => {
             purgePage(root, folderId);
@@ -169,8 +173,8 @@ export function FolderView({
               text={text}
               autoFocus={focusTitle && editable}
               readOnly={!editable}
-              placeholder="Dossier sans titre"
-              label="Titre du dossier"
+              placeholder={t("Untitled folder")}
+              label={t("Folder title")}
               onSubmit={() => {
                 if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
               }}
@@ -178,12 +182,11 @@ export function FolderView({
           )}
           <div className="mb-4 flex flex-wrap items-center gap-2">
             <p className="text-[13px] text-fg-muted">
-              Dossier ·{" "}
+              {t("Folder ·")}{" "}
               {children.length === 0
-                ? "vide"
-                : `${children.length} élément${children.length > 1 ? "s" : ""}`}
-              {items.length !== children.length &&
-                ` · ${items.length} affiché${items.length > 1 ? "s" : ""}`}
+                ? t("empty")
+                : t("{{count}} items", { count: children.length })}
+              {items.length !== children.length && t(" · {{count}} shown", { count: items.length })}
             </p>
             {editable && children.length > 0 && (
               <FolderListBar
@@ -198,27 +201,29 @@ export function FolderView({
               <div className="ml-auto flex gap-2">
                 <Button size="sm" onClick={() => createAndOpen(root, folderId)}>
                   <FilePlus className="size-3.5" />
-                  Nouvelle page
+                  {t("New page")}
                 </Button>
                 <Button size="sm" onClick={() => createFolderAndOpen(root, folderId)}>
                   <FolderPlus className="size-3.5" />
-                  Nouveau dossier
+                  {t("New folder")}
                 </Button>
               </div>
             )}
           </div>
           {children.length === 0 ? (
-            <p className="border-t border-border pt-4 text-fg-faint">Ce dossier est vide.</p>
+            <p className="border-t border-border pt-4 text-fg-faint">
+              {t("This folder is empty.")}
+            </p>
           ) : items.length === 0 ? (
             <p className="border-t border-border pt-4 text-fg-faint">
-              Aucun élément ne remplit les filtres.
+              {t("No item meets the filters.")}
             </p>
           ) : (
             <ItemList
               items={items}
               tree={tree}
               tags={tags}
-              label={`Contenu du dossier ${label}`}
+              label={t("Content of the folder {{name}}", { name: label })}
               columns={columns}
               properties={properties}
               sort={view.sort}
@@ -233,7 +238,7 @@ export function FolderView({
   );
 }
 
-/** Élément créé par une version plus récente : on le montre et on le conserve intact. */
+/** Item created by a newer version: shown and kept intact. */
 export function UnsupportedView({
   itemId,
   onExpand,
@@ -251,7 +256,7 @@ export function UnsupportedView({
       <Header onExpand={onExpand} crumbs={crumbs} synced={synced} />
       {inTrash && canWrite && (
         <TrashBanner
-          what="Cet élément"
+          what={t("This item")}
           onRestore={() => restorePage(root, itemId)}
           onPurge={() => {
             purgePage(root, itemId);
@@ -263,13 +268,15 @@ export function UnsupportedView({
         <Puzzle className="size-10 text-fg-faint" strokeWidth={1.5} />
         <h1 className="text-[18px] font-semibold text-fg">{pageLabel(record.title)}</h1>
         <p className="max-w-md">
-          Cet élément est de type « {record.kind} », que cette version de Trameo ne sait pas
-          afficher. Il est conservé tel quel : mettez Trameo à jour pour l'ouvrir.
+          {t(
+            "This item is of type “{{kind}}”, which this version of Trameo cannot show. It is kept as it is: update Trameo to open it.",
+            { kind: record.kind },
+          )}
         </p>
         {canWrite && !inTrash && (
           <Button onClick={() => trashPage(root, itemId)}>
             <Trash2 className="size-3.5" />
-            Mettre à la corbeille
+            {t("Move to the trash")}
           </Button>
         )}
       </main>

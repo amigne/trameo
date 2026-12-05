@@ -1,4 +1,4 @@
-"""Moteur SQLAlchemy partagé par le processus."""
+"""SQLAlchemy engine shared by the process."""
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -30,10 +30,10 @@ async def lifespan_engine(url: str) -> AsyncIterator[AsyncEngine]:
 
 
 async def ping(engine: AsyncEngine) -> bool:
-    """Vérifie que la base répond. Sert à `/readyz`."""
+    """Checks that the database answers. Used by `/readyz`."""
     try:
         async with engine.connect() as conn:
             await conn.execute(text("SELECT 1"))
-    except Exception:  # toute erreur signifie « pas prêt »
+    except Exception:  # any error means "not ready"
         return False
     return True

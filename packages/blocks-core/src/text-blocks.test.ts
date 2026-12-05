@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /**
- * Blocs de texte de l'étape 8b (ADR 0009) : commandes de l'éditeur, écriture dans Yjs et
- * export Markdown du document obtenu.
+ * Text blocks of step 8b (ADR 0009): editor commands, writing into Yjs and Markdown
+ * export of the resulting document.
  */
 import { Editor } from "@tiptap/core";
 import { type BlockNode, BlockRegistry, EMPTY_UNKNOWN, editorExtensions } from "@trameo/editor";
@@ -32,14 +32,14 @@ function markdown(editor: Editor): string {
   return registry.toMarkdown(editor.getJSON() as BlockNode);
 }
 
-describe("blocs de texte enrichis", () => {
-  it("accepte les titres 4 à 6", () => {
+describe("rich text blocks", () => {
+  it("accepts headings 4 to 6", () => {
     const { editor } = mount();
     editor.commands.setContent("<h4>Quatre</h4><h6>Six</h6>");
     expect(markdown(editor)).toBe("#### Quatre\n\n###### Six\n");
   });
 
-  it("aligne paragraphes et titres, à gauche par défaut", () => {
+  it("aligns paragraphs and headings, left by default", () => {
     const { editor, doc } = mount();
     editor.commands.setContent("<h2>Titre</h2><p>Texte</p>");
     editor.chain().setTextSelection(1).setTextAlign("center").run();
@@ -50,14 +50,14 @@ describe("blocs de texte enrichis", () => {
     expect(doc.getXmlFragment("content").toString()).toContain('textAlign="center"');
     editor.chain().setTextSelection(1).unsetTextAlign().run();
     expect(editor.getJSON().content?.[0]?.attrs?.textAlign ?? null).toBeNull();
-    // Rien n'est écrit pour un bloc revenu à gauche : seul le paragraphe justifié garde l'attribut.
+    // Nothing is written for a block back to the left: only the justified paragraph keeps the attribute.
     expect(doc.getXmlFragment("content").toString()).toMatch(
       /^<heading level="2">Titre<\/heading><paragraph textAlign="justify">/,
     );
     expect(markdown(editor)).toBe("## Titre\n\nTexte\n");
   });
 
-  it("surligne, colore, met en exposant", () => {
+  it("highlights, colors, puts in superscript", () => {
     const { editor } = mount();
     editor.commands.setContent("<p>abc</p>");
     editor.chain().setTextSelection({ from: 1, to: 2 }).setHighlight("green").run();
@@ -72,7 +72,7 @@ describe("blocs de texte enrichis", () => {
     expect(markdown(editor)).toBe("<mark>a</mark>b<sup>c</sup>\n");
   });
 
-  it("insère un tableau avec en-tête, puis une ligne et une couleur de cellule", () => {
+  it("inserts a table with a header, then a row and a cell color", () => {
     const { editor } = mount();
     editor.commands.insertTable({ rows: 2, cols: 2, withHeaderRow: true });
     editor.commands.addRowAfter();
@@ -81,14 +81,14 @@ describe("blocs de texte enrichis", () => {
     expect(JSON.stringify(editor.getJSON())).toContain('"background":"blue"');
   });
 
-  it("range la sélection dans un bloc repliable", () => {
+  it("puts the selection into a toggle block", () => {
     const { editor } = mount();
     editor.commands.setContent("<p>Contenu</p>");
     editor.commands.setDetails();
     expect(markdown(editor)).toBe("<details>\n<summary></summary>\n\nContenu\n\n</details>\n");
   });
 
-  it("garde formules, notes et liens de page dans le document partagé", () => {
+  it("keeps formulas, footnotes and page links in the shared document", () => {
     const { editor, doc } = mount();
     editor.commands.setContent({
       type: "doc",
@@ -105,7 +105,7 @@ describe("blocs de texte enrichis", () => {
         { type: "mathBlock", attrs: { latex: "a+b" } },
       ],
     });
-    // Yjs écrit les noms des nœuds en minuscules dans `toString` seulement.
+    // Yjs writes node names in lowercase in `toString` only.
     const xml = doc.getXmlFragment("content").toString();
     expect(xml).toContain('<mathinline latex="x^2">');
     expect(xml).toContain('pageId="p1"');
@@ -115,7 +115,7 @@ describe("blocs de texte enrichis", () => {
     );
   });
 
-  it("enrichit encadrés, tâches et code sans perdre les anciens attributs", () => {
+  it("enriches callouts, tasks and code without losing the old attributes", () => {
     const { editor } = mount();
     editor.commands.setContent({
       type: "doc",
@@ -149,14 +149,14 @@ describe("blocs de texte enrichis", () => {
 });
 
 describe("aides", () => {
-  it("reconnaît les langages par leur nom ou un alias", () => {
+  it("recognizes languages by their name or an alias", () => {
     expect(languageOf("py")?.id).toBe("python");
     expect(languageOf(" TypeScript ")?.id).toBe("typescript");
     expect(languageOf("html")?.id).toBe("xml");
     expect(languageOf("cobol")).toBeNull();
   });
 
-  it("code le statut des tâches comme Obsidian", () => {
+  it("encodes task statuses like Obsidian", () => {
     expect(taskMarker({ checked: true, status: "cancelled" })).toBe("x");
     expect(taskMarker({ status: "doing" })).toBe("/");
     expect(taskMarker({ status: "cancelled" })).toBe("-");

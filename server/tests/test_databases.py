@@ -50,7 +50,7 @@ def test_export_csv() -> None:
         ],
     )
     assert database_csv(root, db, base).splitlines() == [
-        "Nom,Pages,Statut,Lu,Fin,Thèmes",
-        'Dune,600,Lu,Oui,2026-03-01,"désert, politique"',
-        '"Fondation, tome 1",,,Non,,',
+        "Name,Pages,Statut,Lu,Fin,Thèmes",
+        'Dune,600,Lu,Yes,2026-03-01,"désert, politique"',
+        '"Fondation, tome 1",,,No,,',
     ]

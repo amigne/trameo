@@ -1,11 +1,12 @@
 /**
- * Alignement des paragraphes et des titres : à gauche (par défaut), centré, à droite,
- * justifié. Un attribut `textAlign` sur le bloc ; absent, le texte est aligné à gauche.
- * Le Markdown n'a pas d'équivalent : l'export garde le texte sans son alignement.
+ * Alignment of paragraphs and headings: left (the default), centered, right, justified.
+ * A `textAlign` attribute on the block; missing, the text is aligned left. Markdown has
+ * no equivalent: the export keeps the text without its alignment.
  */
 import TextAlign from "@tiptap/extension-text-align";
 import type { ToolbarItem, ToolbarPanelProps } from "@trameo/editor";
 import { AlignCenter, AlignJustify, AlignLeft, AlignRight } from "lucide-react";
+import { msg, t } from "./i18n.ts";
 
 export const ALIGNMENTS = ["left", "center", "right", "justify"] as const;
 export type Alignment = (typeof ALIGNMENTS)[number];
@@ -16,16 +17,44 @@ const CHOICES: ReadonlyArray<{
   shortcut: string;
   icon: typeof AlignLeft;
 }> = [
-  { value: "left", label: "Aligner à gauche", shortcut: "Ctrl+Maj+L", icon: AlignLeft },
-  { value: "center", label: "Centrer", shortcut: "Ctrl+Maj+E", icon: AlignCenter },
-  { value: "right", label: "Aligner à droite", shortcut: "Ctrl+Maj+R", icon: AlignRight },
-  { value: "justify", label: "Justifier", shortcut: "Ctrl+Maj+J", icon: AlignJustify },
+  {
+    value: "left",
+    get label() {
+      return t("Align left");
+    },
+    shortcut: "Ctrl+Shift+L",
+    icon: AlignLeft,
+  },
+  {
+    value: "center",
+    get label() {
+      return t("Center");
+    },
+    shortcut: "Ctrl+Shift+E",
+    icon: AlignCenter,
+  },
+  {
+    value: "right",
+    get label() {
+      return t("Align right");
+    },
+    shortcut: "Ctrl+Shift+R",
+    icon: AlignRight,
+  },
+  {
+    value: "justify",
+    get label() {
+      return t("Justify");
+    },
+    shortcut: "Ctrl+Shift+J",
+    icon: AlignJustify,
+  },
 ];
 
 export const TextAlignment = TextAlign.configure({
   types: ["heading", "paragraph"],
   alignments: [...ALIGNMENTS],
-  // Aucune valeur par défaut : un paragraphe aligné à gauche n'écrit rien dans la page.
+  // No default value: a left-aligned paragraph writes nothing into the page.
   defaultAlignment: null,
 });
 
@@ -42,7 +71,7 @@ function AlignPanel({ editor, close }: ToolbarPanelProps) {
     <div
       className="trameo-bubble-row"
       role="toolbar"
-      aria-label="Alignement"
+      aria-label={t("Alignment")}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.preventDefault();
@@ -75,7 +104,7 @@ function AlignPanel({ editor, close }: ToolbarPanelProps) {
 
 export const alignToolbar: ToolbarItem = {
   id: "align",
-  title: "Alignement",
+  title: msg("Alignment"),
   icon: AlignLeft,
   isActive: (editor) => current(editor) !== "left",
   run: () => {},

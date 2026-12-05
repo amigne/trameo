@@ -1,17 +1,18 @@
 import { replaceText } from "@trameo/workspace";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as Y from "yjs";
+import { t } from "./i18n.ts";
 
 /**
- * Titre de page lié à un `Y.Text` : chaque frappe devient une modification minimale, et
- * les modifications des autres appareils arrivent sans déplacer le curseur.
+ * Page title bound to a `Y.Text`: each keystroke becomes a minimal change, and the other
+ * devices' changes arrive without moving the caret.
  */
 export function TitleInput({
   text,
   autoFocus,
   readOnly = false,
-  placeholder = "Sans titre",
-  label = "Titre de la page",
+  placeholder = t("Untitled"),
+  label = t("Page title"),
   onSubmit,
 }: {
   text: Y.Text;
@@ -19,12 +20,12 @@ export function TitleInput({
   readOnly?: boolean;
   placeholder?: string;
   label?: string;
-  /** Entrée ou flèche bas en fin de titre : on passe au contenu. */
+  /** Enter or down arrow at the end of the title: move to the content. */
   onSubmit: () => void;
 }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const [value, setValue] = useState(() => text.toString());
-  // Sélection exprimée en positions relatives Yjs, stables face aux modifications distantes.
+  // Selection expressed as Yjs relative positions, stable against remote changes.
   const selection = useRef<{ start: Y.RelativePosition; end: Y.RelativePosition } | null>(null);
   const restore = useRef<{ start: number; end: number } | null>(null);
 
@@ -79,7 +80,7 @@ export function TitleInput({
       readOnly={readOnly}
       spellCheck={!readOnly}
       onChange={(event) => {
-        // Un titre tient sur une ligne : les retours à la ligne collés deviennent des espaces.
+        // A title fits on one line: pasted line breaks become spaces.
         const next = event.target.value.replace(/[\r\n]+/g, " ");
         setValue(next);
         replaceText(text, next);

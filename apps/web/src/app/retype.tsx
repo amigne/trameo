@@ -26,6 +26,7 @@ import {
 import { Shapes } from "lucide-react";
 import { useSyncExternalStore } from "react";
 import type * as Y from "yjs";
+import { t } from "./i18n.ts";
 import { useMembers } from "./people.ts";
 import { PROPERTY_TYPE_LABEL } from "./properties.tsx";
 import { notify } from "./toasts.tsx";
@@ -46,7 +47,7 @@ function setQuestion(next: Question | null) {
 }
 
 function pages(n: number): string {
-  return n === 1 ? "1 page" : `${n} pages`;
+  return n === 1 ? t("1 page") : t("{{count}} pages", { count: n });
 }
 
 function apply(
@@ -58,9 +59,9 @@ function apply(
   const done = retype(doc, property.id, to, people);
   const label = PROPERTY_TYPE_LABEL[to].toLowerCase();
   notify(
-    `« ${property.name} » est maintenant de type ${label}` +
+    t("“{{name}}” is now of type {{type}}", { name: property.name, type: label }) +
       (done.converted > 0 ? ` : ${pages(done.converted)} converties` : "") +
-      (done.lost > 0 ? `, ${pages(done.lost)} vidées` : "") +
+      (done.lost > 0 ? t(", {{pages}} emptied", { pages: pages(done.lost) }) : "") +
       ".",
   );
 }
@@ -91,14 +92,14 @@ export function RetypeSub({ doc, property }: { doc: Y.Doc; property: PropertyRec
   if (isComputedType(property.type)) {
     return (
       <MenuItem icon={Shapes} disabled>
-        Type : {current}
+        {t("Type: {{type}}", { type: current })}
       </MenuItem>
     );
   }
   return (
     <MenuSub>
-      <MenuSubTrigger icon={Shapes}>Type : {current}</MenuSubTrigger>
-      <MenuSubContent aria-label="Type de la propriété">
+      <MenuSubTrigger icon={Shapes}>{t("Type: {{type}}", { type: current })}</MenuSubTrigger>
+      <MenuSubContent aria-label={t("Property type")}>
         <MenuRadioGroup
           value={property.type}
           onValueChange={(to) => {
@@ -134,22 +135,28 @@ export function RetypeDialog() {
     <Dialog
       open
       onOpenChange={(open) => !open && setQuestion(null)}
-      title={`Changer « ${q.property.name} » en ${label} ?`}
+      title={t("Change “{{name}}” to {{type}}?", { name: q.property.name, type: label })}
     >
       <div className="flex flex-col gap-3">
         <ul className="list-disc pl-5 text-fg-muted">
-          {q.plan.converted > 0 && <li>{pages(q.plan.converted)} : valeur convertie.</li>}
+          {q.plan.converted > 0 && (
+            <li>{t("{{pages}}: value converted.", { pages: pages(q.plan.converted) })}</li>
+          )}
           {q.plan.partial > 0 && (
-            <li>{pages(q.plan.partial)} : une partie seulement de la valeur est gardée.</li>
+            <li>
+              {t("{{pages}}: only part of the value is kept.", { pages: pages(q.plan.partial) })}
+            </li>
           )}
           {q.plan.lost > 0 && (
             <li className="text-danger">
-              {pages(q.plan.lost)} : valeur impossible à convertir, la propriété restera vide.
+              {t("{{pages}}: value impossible to convert, the property will stay empty.", {
+                pages: pages(q.plan.lost),
+              })}
             </li>
           )}
         </ul>
         <div className="flex justify-end gap-2">
-          <Button onClick={() => setQuestion(null)}>Annuler</Button>
+          <Button onClick={() => setQuestion(null)}>{t("Cancel")}</Button>
           <Button
             variant="primary"
             onClick={() => {
@@ -157,7 +164,7 @@ export function RetypeDialog() {
               setQuestion(null);
             }}
           >
-            Changer le type
+            {t("Change the type")}
           </Button>
         </div>
       </div>

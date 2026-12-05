@@ -21,28 +21,89 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { msg, t } from "./i18n.ts";
 
 /**
- * Tons d'un encadré, et leur mot-clé dans les alertes de GitHub et les encadrés d'Obsidian
- * (`> [!NOTE]`). Les cinq premiers mots-clés sont ceux de GitHub.
+ * Tones of a callout, and their keyword in GitHub alerts and Obsidian callouts
+ * (`> [!NOTE]`). The first five keywords are GitHub's.
  */
 export const CALLOUT_TONES = {
-  info: { label: "Information", alert: "NOTE", icon: Info },
-  tip: { label: "Astuce", alert: "TIP", icon: Lightbulb },
-  important: { label: "Important", alert: "IMPORTANT", icon: Flame },
-  warning: { label: "Attention", alert: "WARNING", icon: TriangleAlert },
-  danger: { label: "Danger", alert: "CAUTION", icon: OctagonAlert },
-  success: { label: "Réussite", alert: "SUCCESS", icon: CircleCheck },
-  question: { label: "Question", alert: "QUESTION", icon: CircleHelp },
-  bug: { label: "Bogue", alert: "BUG", icon: Bug },
-  example: { label: "Exemple", alert: "EXAMPLE", icon: ListTree },
-  quote: { label: "Citation", alert: "QUOTE", icon: Quote },
+  info: {
+    get label() {
+      return t("Information");
+    },
+    alert: "NOTE",
+    icon: Info,
+  },
+  tip: {
+    get label() {
+      return t("Tip");
+    },
+    alert: "TIP",
+    icon: Lightbulb,
+  },
+  important: {
+    get label() {
+      return t("Important");
+    },
+    alert: "IMPORTANT",
+    icon: Flame,
+  },
+  warning: {
+    get label() {
+      return t("Warning");
+    },
+    alert: "WARNING",
+    icon: TriangleAlert,
+  },
+  danger: {
+    get label() {
+      return t("Danger");
+    },
+    alert: "CAUTION",
+    icon: OctagonAlert,
+  },
+  success: {
+    get label() {
+      return t("Success");
+    },
+    alert: "SUCCESS",
+    icon: CircleCheck,
+  },
+  question: {
+    get label() {
+      return t("Question");
+    },
+    alert: "QUESTION",
+    icon: CircleHelp,
+  },
+  bug: {
+    get label() {
+      return t("Bug");
+    },
+    alert: "BUG",
+    icon: Bug,
+  },
+  example: {
+    get label() {
+      return t("Example");
+    },
+    alert: "EXAMPLE",
+    icon: ListTree,
+  },
+  quote: {
+    get label() {
+      return t("Quote");
+    },
+    alert: "QUOTE",
+    icon: Quote,
+  },
 } as const;
 
 export type CalloutTone = keyof typeof CALLOUT_TONES;
 const TONES = Object.keys(CALLOUT_TONES) as CalloutTone[];
 
-/** État de départ d'un encadré repliable ; null s'il ne se replie pas. */
+/** Initial state of a collapsible callout; null if it does not collapse. */
 export type CalloutFold = "open" | "closed" | null;
 
 function toneOf(value: unknown): CalloutTone {
@@ -57,18 +118,18 @@ function textOf(value: unknown): string | null {
   return typeof value === "string" && value !== "" ? value : null;
 }
 
-/** Premier caractère visible (un émoji composé compte pour un). */
+/** First visible character (a composed emoji counts as one). */
 function firstGrapheme(text: string): string {
   const trimmed = text.trim();
   if (!trimmed) return "";
-  const segmenter = new Intl.Segmenter("fr", { granularity: "grapheme" });
+  const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
   return segmenter.segment(trimmed)[Symbol.iterator]().next().value?.segment ?? "";
 }
 
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
     callout: {
-      /** Entoure les blocs sélectionnés d'un encadré. */
+      /** Wraps the selected blocks in a callout. */
       setCallout: (attrs?: { tone?: CalloutTone }) => ReturnType;
     };
   }
@@ -99,7 +160,7 @@ function CalloutMenu({
       ref={root}
       className="trameo-callout-menu"
       role="dialog"
-      aria-label="Réglages de l'encadré"
+      aria-label={t("Callout settings")}
       contentEditable={false}
       onKeyDown={(event) => {
         if (event.key === "Escape") onClose();
@@ -124,10 +185,10 @@ function CalloutMenu({
         })}
       </div>
       <label className="trameo-callout-field">
-        Émoji
+        {t("Emoji")}
         <input
           value={emoji}
-          placeholder="Icône du ton"
+          placeholder={t("Icon of the tone")}
           maxLength={16}
           onChange={(event) => {
             setEmoji(event.target.value);
@@ -145,7 +206,7 @@ function CalloutMenu({
             })
           }
         />
-        Titre
+        {t("Title")}
       </label>
       <label className="trameo-callout-check">
         <input
@@ -153,7 +214,7 @@ function CalloutMenu({
           checked={fold !== null}
           onChange={(event) => updateAttributes({ fold: event.target.checked ? "open" : null })}
         />
-        Repliable
+        {t("Collapsible")}
       </label>
       {fold !== null && (
         <label className="trameo-callout-check">
@@ -164,7 +225,7 @@ function CalloutMenu({
               updateAttributes({ fold: event.target.checked ? "closed" : "open" })
             }
           />
-          Replié à l'ouverture de la page
+          {t("Collapsed when the page opens")}
         </label>
       )}
     </div>
@@ -177,7 +238,7 @@ function CalloutView({ node, updateAttributes, editor }: NodeViewProps) {
   const emoji = textOf(node.attrs.icon);
   const title = textOf(node.attrs.title);
   const fold = foldOf(node.attrs.fold);
-  // Replier un encadré est local à cet affichage : rien n'est écrit dans la page.
+  // Collapsing a callout is local to this view: nothing is written into the page.
   const [collapsed, setCollapsed] = useState(fold === "closed");
   const [menu, setMenu] = useState(false);
   const editable = useEditable(editor);
@@ -194,10 +255,10 @@ function CalloutView({ node, updateAttributes, editor }: NodeViewProps) {
         <button
           type="button"
           className="trameo-callout-icon"
-          aria-label={editable ? `${label} : réglages de l'encadré` : label}
+          aria-label={editable ? t("{{label}}: callout settings", { label }) : label}
           aria-haspopup={editable ? "dialog" : undefined}
           aria-expanded={editable ? menu : undefined}
-          title={editable ? `${label} (cliquer pour changer)` : label}
+          title={editable ? t("{{label}} (click to change)", { label }) : label}
           disabled={!editable}
           onClick={() => setMenu((open) => !open)}
         >
@@ -222,7 +283,7 @@ function CalloutView({ node, updateAttributes, editor }: NodeViewProps) {
               <input
                 value={title ?? ""}
                 placeholder={label}
-                aria-label="Titre de l'encadré"
+                aria-label={t("Callout title")}
                 onChange={(event) =>
                   updateAttributes({ title: event.target.value === "" ? null : event.target.value })
                 }
@@ -235,7 +296,7 @@ function CalloutView({ node, updateAttributes, editor }: NodeViewProps) {
                 type="button"
                 className="trameo-callout-fold"
                 aria-expanded={!isCollapsed}
-                aria-label={isCollapsed ? "Déplier l'encadré" : "Replier l'encadré"}
+                aria-label={isCollapsed ? t("Expand the callout") : t("Collapse the callout")}
                 onClick={() => setCollapsed((c) => !c)}
               >
                 <ChevronRight size={16} strokeWidth={2} />
@@ -323,11 +384,11 @@ export const calloutBlock: BlockDefinition = {
     {
       id: "callout",
       command: "callout",
-      title: "Encadré",
-      description: "Mettre une information en valeur",
-      keywords: ["encadré", "callout", "note", "alerte", "info", "admonition"],
+      title: msg("Callout"),
+      description: msg("Highlight a piece of information"),
+      keywords: [msg("callout"), msg("note"), msg("alert"), "info", "admonition"],
       icon: MessageSquareWarning,
-      group: "Autres blocs",
+      group: msg("Other blocks"),
       run: (editor, range) => editor.chain().focus().deleteRange(range).setCallout().run(),
     },
   ],

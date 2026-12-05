@@ -1,6 +1,6 @@
-"""Alertes de sauvegarde : webhook (POST JSON) et/ou courriel (ADR 0012).
+"""Backup alerts: webhook (JSON POST) and/or email (ADR 0012).
 
-Une alerte qui ne part pas est journalisée, sans faire échouer la sauvegarde.
+An alert that fails to go out is logged, without failing the backup.
 """
 
 import asyncio
@@ -35,7 +35,7 @@ class AlertConfig:
         if self.webhook_url:
             out.append("webhook")
         if self.email and self.smtp_host:
-            out.append("courriel")
+            out.append("email")
         return out
 
 
@@ -45,7 +45,7 @@ class Notifier:
         self._transport = transport
 
     async def send(self, title: str, message: str, status: AlertStatus) -> list[str]:
-        """Envoie l'alerte sur chaque canal configuré ; renvoie ceux qui ont fonctionné."""
+        """Sends the alert on each configured channel; returns those that worked."""
         sent: list[str] = []
         if self.config.webhook_url:
             try:
@@ -57,15 +57,15 @@ class Notifier:
                     response.raise_for_status()
                 sent.append("webhook")
             except httpx.HTTPError as exc:
-                logger.error("alerte par webhook impossible : %s", exc)
+                logger.error("webhook alert failed: %s", exc)
         if self.config.email and self.config.smtp_host:
             try:
                 await asyncio.to_thread(self._mail, title, message)
-                sent.append("courriel")
+                sent.append("email")
             except (OSError, smtplib.SMTPException) as exc:
-                logger.error("alerte par courriel impossible : %s", exc)
+                logger.error("email alert failed: %s", exc)
         if not self.config.channels:
-            logger.warning("alerte sans canal configuré : %s — %s", title, message)
+            logger.warning("alert without a configured channel: %s — %s", title, message)
         return sent
 
     def _mail(self, title: str, message: str) -> None:

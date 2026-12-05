@@ -1,4 +1,4 @@
-"""Application procrastinate partagée par `api` (qui publie) et `worker` (qui exécute)."""
+"""procrastinate application shared by `api` (which publishes) and `worker` (which runs)."""
 
 import logging
 from datetime import timedelta
@@ -19,37 +19,37 @@ app = procrastinate.App(
 @app.periodic(cron="*/5 * * * *")
 @app.task(name="trameo.heartbeat", queue="maintenance")
 async def heartbeat(timestamp: int) -> None:
-    """Tâche témoin : prouve que le worker tourne. Remplacée plus tard par les vraies tâches."""
-    logger.info("worker en vie (tick %s)", timestamp)
+    """Witness job: proves the worker runs. Replaced later by the real jobs."""
+    logger.info("worker alive (tick %s)", timestamp)
 
 
 @app.periodic(cron="17 * * * *")
 @app.task(name="trameo.files_gc", queue="maintenance")
 async def files_gc(timestamp: int) -> None:
-    """Ménage des fichiers joints qu'aucune page ne contient plus (ADR 0008)."""
+    """Cleanup of the attached files that no page holds any more (ADR 0008)."""
     del timestamp
     report = await collect_file_garbage()
-    logger.info("ménage des fichiers joints : %s", report)
+    logger.info("attached files cleanup: %s", report)
 
 
 @app.periodic(cron=get_settings().backup_cron)
 @app.task(name="trameo.backup", queue="backup", queueing_lock="backup")
 async def scheduled_backup(timestamp: int) -> None:
-    """Sauvegarde planifiée, prouvée par une restauration (ADR 0012)."""
+    """Scheduled backup, proven by a restore (ADR 0012)."""
     del timestamp
     await run_backup("scheduled")
 
 
 @app.task(name="trameo.backup_now", queue="backup", queueing_lock="backup")
 async def backup_now() -> None:
-    """Sauvegarde lancée par un administrateur."""
+    """Backup started by an administrator."""
     await run_backup("manual")
 
 
 @app.periodic(cron="47 * * * *")
 @app.task(name="trameo.backup_check", queue="maintenance")
 async def backup_check(timestamp: int) -> None:
-    """Alerte si aucune sauvegarde prouvée n'est assez récente (worker arrêté, échecs…)."""
+    """Alerts if no proven backup is recent enough (worker stopped, failures…)."""
     del timestamp
     from trameo.backup import BackupService, settings_from_env
 
@@ -62,9 +62,9 @@ async def run_backup(kind: str) -> None:
     try:
         info = await BackupService(settings_from_env()).run(kind)
     except BackupBusy:
-        logger.warning("sauvegarde ignorée : une autre est en cours")
+        logger.warning("backup skipped: another one is running")
         return
-    logger.info("sauvegarde %s : %s", info.name, info.status)
+    logger.info("backup %s: %s", info.name, info.status)
 
 
 async def collect_file_garbage() -> object:
@@ -84,7 +84,7 @@ async def collect_file_garbage() -> object:
 
 
 async def ensure_schema() -> None:
-    """Installe le schéma de procrastinate s'il est absent (premier démarrage)."""
+    """Installs the procrastinate schema if it is missing (first start)."""
     conninfo = get_settings().database_url_sync
     async with await AsyncConnection.connect(conninfo, row_factory=tuple_row) as conn:
         cur = await conn.execute("SELECT to_regclass('procrastinate_jobs') IS NOT NULL")
@@ -93,4 +93,4 @@ async def ensure_schema() -> None:
             return
     async with app.open_async():
         await app.schema_manager.apply_schema_async()
-    logger.info("schéma procrastinate installé")
+    logger.info("procrastinate schema installed")

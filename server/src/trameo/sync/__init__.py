@@ -1,6 +1,7 @@
-"""Passerelle WebSocket Yjs, persistance des mises à jour, compactage, instantanés.
+"""Yjs WebSocket gateway, persistence of updates, compaction, snapshots.
 
-API publique du module : `SyncHub`, `Peer`, `DocStore`, `decode_frame`, `ProtocolError`, `Decision`.
+Public API of the module: `SyncHub`, `Peer`, `DocStore`, `decode_frame`, `ProtocolError`,
+`Decision`.
 """
 
 from trameo.sync.hub import Decision, Peer, SyncHub

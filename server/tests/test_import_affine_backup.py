@@ -187,8 +187,8 @@ def test_plan_from_a_backup(tmp_path: Path) -> None:
         assert items["Serveur"].tags == ["infra"]
         assert items["Serveur"].created_ms == 1796079928589
         assert "Ancien" not in items
-        assert any("corbeille" in w for w in plan.warnings)
-        assert any("non importé (old)" in w for w in plan.warnings)
+        assert any("AFFiNE trash" in w for w in plan.warnings)
+        assert any("not imported (old)" in w for w in plan.warnings)
 
         rendered = registry.to_markdown(items["Serveur"].content or {})
         assert rendered.startswith("## Section\n\n1. un\n\nvoir")
@@ -236,7 +236,7 @@ def test_files_over_the_limit_are_skipped(tmp_path: Path) -> None:
     finally:
         backup.close()
     assert [f.name for f in plan.files] == ["r.pdf"]
-    assert any("trop volumineux" in w for w in plan.warnings)
+    assert any("File too large" in w for w in plan.warnings)
 
 
 def test_other_sqlite_files_are_refused(tmp_path: Path) -> None:
@@ -245,7 +245,7 @@ def test_other_sqlite_files_are_refused(tmp_path: Path) -> None:
     db.execute("CREATE TABLE notes (id INTEGER)")
     db.commit()
     db.close()
-    with pytest.raises(ArchiveError, match="pas une sauvegarde"):
+    with pytest.raises(ArchiveError, match="not an AFFiNE workspace backup"):
         Backup(path)
     plain = tmp_path / "x.affine"
     plain.write_bytes(b"PK\x03\x04")
@@ -263,7 +263,7 @@ def test_a_broken_document_costs_a_warning(tmp_path: Path) -> None:
         plan, _ = backup.plan(None)
     finally:
         backup.close()
-    assert any("Notes : document illisible" in w for w in plan.warnings)
+    assert any("Notes: unreadable document" in w for w in plan.warnings)
 
 
 @pytest.mark.db
@@ -283,7 +283,7 @@ async def test_import_of_a_backup(
     services = client._transport.app.state.services  # type: ignore[attr-defined]
     root = (await services.store.load(alice.root_doc_id)).doc
     tree = {n.title: n for n in read_tree(root)}
-    folder = next(n for t, n in tree.items() if t.startswith("Import AFFiNE — Espace — "))
+    folder = next(n for t, n in tree.items() if t.startswith("AFFiNE import — Espace — "))
     assert tree["SERVICES"].parent_id == folder.id
     assert tree["Installation"].parent_id == tree["Serveur"].id
     assert [(t.name, t.color) for t in read_tags(root).tags] == [("infra", "green")]
@@ -549,13 +549,13 @@ def test_view_filters(tmp_path: Path) -> None:
         ("Créé", "empty", None),
         ("Note", "isNot", "x"),
     ]
-    prefix = "Plan : vue « Kanban View » : "
+    prefix = "Plan: View “Kanban View”: "
     warnings = [w.removeprefix(prefix) for w in plan.warnings if w.startswith(prefix)]
     assert warnings == [
-        "filtre « Note commence par » non repris",
-        "filtre sur une colonne non reprise, ignoré",
-        "filtre « Status est l'une des valeurs » non repris (plusieurs valeurs)",
-        "filtre « ou » non repris (Trameo combine les filtres par « et »)",
+        "Filter “Note starts with” not kept",
+        "Filter on a column not kept, ignored",
+        "Filter “Status is one of” not kept (several values)",
+        "“Or” filter not kept (Trameo combines filters with “and”)",
     ]
 
 
@@ -572,8 +572,8 @@ async def test_import_of_a_database(
     assert job["report"]["databases"] == 1
     # AFFiNE gives only its own user ids: a lone account is the one importing.
     assert (
-        "personnes : le seul compte de la source (AFFiNE user-1) est attribué au compte qui"
-        " importe" in job["report"]["warnings"]
+        "People: the only account of the source (AFFiNE user-1) goes to the account that"
+        " imports" in job["report"]["warnings"]
     )
 
     services = client._transport.app.state.services  # type: ignore[attr-defined]

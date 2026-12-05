@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * Un appareil qui n'a pas un module ne doit jamais effacer les blocs de ce module.
+ * A device that lacks a module must never erase that module's blocks.
  */
 import { Editor } from "@tiptap/core";
 import {
@@ -33,7 +33,7 @@ function text(value: string, attributes?: Record<string, unknown>): Y.XmlText {
   return t;
 }
 
-/** Une page écrite par un appareil qui a des modules que celui-ci n'a pas. */
+/** A page written by a device that has modules this one lacks. */
 function pageWithForeignContent(): Y.Doc {
   const doc = new Y.Doc();
   const fragment = doc.getXmlFragment("content");
@@ -63,7 +63,7 @@ function mount(doc: Y.Doc, preserve = true): Editor {
     element: document.createElement("div"),
     extensions: editorExtensions({ registry, doc, unknown }),
     enableContentCheck: preserve,
-    // Comme PageEditor : lecture seule en attendant d'être recréé avec le schéma complété.
+    // Like PageEditor: read-only until it is created again with the completed schema.
     onContentError: ({ editor: e }) => {
       e.setEditable(false, false);
       contentErrors.push(e);
@@ -77,8 +77,8 @@ function snapshot(doc: Y.Doc): string {
   return doc.getXmlFragment("content").toString();
 }
 
-describe("contenu de modules absents", () => {
-  it("détecte blocs, nœuds en ligne et marques inconnus", () => {
+describe("content of missing modules", () => {
+  it("detects unknown blocks, inline nodes and marks", () => {
     const unknown = scanUnknown(pageWithForeignContent().getXmlFragment("content"), registry.known);
     expect(unknown.nodes).toEqual([
       { name: "ha-sensor", inline: false, content: "(paragraph)*", attrs: ["entity"] },
@@ -88,13 +88,13 @@ describe("contenu de modules absents", () => {
     expect(unknown.marks).toEqual([{ name: "highlightX", attrs: ["color"] }]);
   });
 
-  it("sans protection, y-prosemirror les efface (raison d'être de preserve.ts)", () => {
+  it("without protection, y-prosemirror erases them (why preserve.ts exists)", () => {
     const doc = pageWithForeignContent();
     mount(doc, false);
     expect(snapshot(doc)).not.toContain("ha-sensor");
   });
 
-  it("les conserve intacts quand on modifie la page autour d'eux", () => {
+  it("keeps them intact when the page around them changes", () => {
     const doc = pageWithForeignContent();
     const before = snapshot(doc).replace("Avant", "Hop Avant");
     const editor = mount(doc);
@@ -104,7 +104,7 @@ describe("contenu de modules absents", () => {
     expect(doc.getXmlFragment("content").toJSON()).toContain('<highlightX color="red">');
   });
 
-  it("signale un bloc inconnu arrivé pendant l'édition, sans l'effacer", () => {
+  it("reports an unknown block that arrives while editing, without erasing it", () => {
     const doc = new Y.Doc();
     doc.getXmlFragment("content").insert(0, [paragraph(text("Seul"))]);
     const editor = mount(doc);
@@ -116,7 +116,7 @@ describe("contenu de modules absents", () => {
       (next) => seen.push(next.signature),
     );
 
-    // Un autre appareil ajoute un bloc d'un module que celui-ci n'a pas.
+    // Another device adds a block of a module this one lacks.
     const remote = new Y.Doc();
     Y.applyUpdate(remote, Y.encodeStateAsUpdate(doc));
     const sensor = new Y.XmlElement("ha-sensor");
@@ -127,12 +127,12 @@ describe("contenu de modules absents", () => {
     expect(seen).toHaveLength(1);
     expect(seen[0]).toContain("ha-sensor");
     expect(snapshot(doc)).toContain("sensor.cuisine");
-    // L'éditeur actuel passe en lecture seule en attendant d'être recréé.
+    // The current editor turns read-only until it is created again.
     expect(contentErrors).toContain(editor);
     expect(editor.isEditable).toBe(false);
     stop();
 
-    // Recréé avec le schéma complété, l'éditeur l'affiche et le garde.
+    // Created again with the completed schema, the editor shows it and keeps it.
     const next = mount(doc);
     next.commands.insertContentAt(1, "Toujours ");
     expect(snapshot(doc)).toContain("sensor.cuisine");
@@ -140,8 +140,8 @@ describe("contenu de modules absents", () => {
   });
 });
 
-describe("sortie des encadrés et citations", () => {
-  it("Entrée sur le dernier paragraphe vide sort du bloc", () => {
+describe("leaving callouts and quotes", () => {
+  it("Enter on the last empty paragraph leaves the block", () => {
     const doc = new Y.Doc();
     const editor = mount(doc);
     editor.commands.setContent({
@@ -154,9 +154,9 @@ describe("sortie des encadrés et citations", () => {
         },
       ],
     });
-    editor.commands.setTextSelection(6); // fin de « Note »
-    editor.commands.keyboardShortcut("Enter"); // nouveau paragraphe dans l'encadré
-    editor.commands.keyboardShortcut("Enter"); // vide et dernier : on sort
+    editor.commands.setTextSelection(6); // end of "Note"
+    editor.commands.keyboardShortcut("Enter"); // new paragraph in the callout
+    editor.commands.keyboardShortcut("Enter"); // empty and last: leave
     editor.commands.insertContent("Après");
     const [callout, after] = editor.getJSON().content ?? [];
     expect(callout?.type).toBe("callout");

@@ -4,7 +4,7 @@ import type { components, paths } from "./schema.ts";
 export type { components, paths };
 export type Schemas = components["schemas"];
 
-/** Client typé de l'API Trameo, généré depuis la spécification OpenAPI du serveur. */
+/** Typed client of the Trameo API, generated from the server's OpenAPI specification. */
 export function createApiClient(baseUrl = "") {
   return createClient<paths>({ baseUrl, credentials: "include" });
 }

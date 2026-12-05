@@ -2,6 +2,7 @@
  * Search results of the palette (ADR 0021): titles found in the local tree (instant, offline)
  * merged with the full-text hits of the server.
  */
+import { collator } from "@trameo/i18n";
 import type { PageRecord, TreeSnapshot } from "@trameo/workspace";
 import { pageLabel } from "./labels.ts";
 
@@ -50,7 +51,7 @@ export function localMatches(tree: TreeSnapshot, query: string, limit = 20): Pag
     }
     if (best !== null) scored.push([best, title, record]);
   }
-  scored.sort((a, b) => a[0] - b[0] || a[1].length - b[1].length || a[1].localeCompare(b[1], "fr"));
+  scored.sort((a, b) => a[0] - b[0] || a[1].length - b[1].length || collator().compare(a[1], b[1]));
   return scored.slice(0, limit).map(([, , record]) => record);
 }
 
@@ -80,7 +81,7 @@ export function linkMatches(tree: TreeSnapshot, query: string, limit = 12): Link
         : record.aliases
             .map((alias) => ({ alias, name: fold(alias), rank: rankOf(fold(alias)) }))
             .filter((a) => a.rank >= 0)
-            .sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name, "fr"));
+            .sort((a, b) => a.rank - b.rank || collator().compare(a.name, b.name));
     const titleEntry = { record, alias: null };
     const aliasEntries = aliases.map(({ alias }) => ({ record, alias }));
     const [firstAlias] = aliases;
@@ -94,7 +95,7 @@ export function linkMatches(tree: TreeSnapshot, query: string, limit = 12): Link
       });
     }
   }
-  groups.sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name, "fr"));
+  groups.sort((a, b) => a.rank - b.rank || collator().compare(a.name, b.name));
   return groups.flatMap((g) => g.matches).slice(0, limit);
 }
 

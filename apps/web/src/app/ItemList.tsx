@@ -1,10 +1,12 @@
 /**
- * Liste d'éléments de l'arbre (contenu d'un dossier, pages d'un tag).
+ * List of tree items (content of a folder, pages of a tag).
  *
- * C'est la première « vue » en table : les vues des bases de données (ADR 0007) en
- * reprendront la forme (colonnes, ligne cliquable, pastilles de tags).
+ * It is the first table "view": database views (ADR 0007) will take up its shape
+ * (columns, clickable row, tag chips).
  */
+
 import { IconGlyph } from "@trameo/editor";
+import { currentFormats, dateTimeFormat } from "@trameo/i18n";
 import { cn } from "@trameo/ui";
 import {
   CREATED_COLUMN,
@@ -19,12 +21,16 @@ import {
   type ViewSort,
 } from "@trameo/workspace";
 import { ArrowDown, ArrowUp, FileText, Folder, FolderOpen, Puzzle, Table2 } from "lucide-react";
+import { t } from "./i18n.ts";
 import { navigateToPage } from "./navigation.ts";
 import { ValueDisplay } from "./properties.tsx";
 import { TagChip } from "./tags.tsx";
 import { itemKindLabel, pageLabel } from "./workspace.tsx";
 
-const dateFormat = new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium" });
+const dateFormat = {
+  format: (date: Date | number) =>
+    dateTimeFormat(currentFormats(), { dateStyle: "medium" }).format(date),
+};
 
 export function ItemIcon({
   item,
@@ -88,7 +94,7 @@ function ColumnHeader({
         <button
           type="button"
           className="inline-flex items-center gap-1 rounded hover:text-fg"
-          title="Trier"
+          title={t("Sort")}
           onClick={() =>
             onSort(
               direction === null
@@ -114,9 +120,15 @@ function ColumnHeader({
 }
 
 const BUILT_IN_NAMES: Record<string, string> = {
-  [KIND_COLUMN]: "Type",
-  [TAGS_COLUMN]: "Tags",
-  [CREATED_COLUMN]: "Créé le",
+  get [KIND_COLUMN]() {
+    return t("Type");
+  },
+  get [TAGS_COLUMN]() {
+    return t("Tags");
+  },
+  get [CREATED_COLUMN]() {
+    return t("Created");
+  },
 };
 
 /** Name of a column of a list view: a built-in one or a workspace property. */
@@ -138,7 +150,7 @@ export function ItemList({
   items: readonly PageRecord[];
   tree: TreeSnapshot;
   tags: TagSnapshot;
-  /** Affiche le chemin de chaque élément (pages d'un tag, venues de partout). */
+  /** Shows the path of each item (pages of a tag, coming from everywhere). */
   showLocation?: boolean;
   label: string;
   /** Columns after the title: built-in ones or workspace properties (#4). */

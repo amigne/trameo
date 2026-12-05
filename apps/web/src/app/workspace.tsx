@@ -24,6 +24,7 @@ import {
 } from "react";
 import type * as Y from "yjs";
 import { api } from "./api.ts";
+import { t } from "./i18n.ts";
 import { useUser } from "./session.tsx";
 import { setStampRoot, useConnectionStatus, useDocument } from "./sync.ts";
 import { setTemplateAuthor } from "./template-author.ts";
@@ -32,10 +33,18 @@ export type WorkspaceInfo = Schemas["WorkspaceOut"];
 export type Role = WorkspaceInfo["role"];
 
 export const roleLabel: Record<Role, string> = {
-  owner: "Propriétaire",
-  editor: "Éditeur",
-  commenter: "Commentateur",
-  viewer: "Lecteur",
+  get owner() {
+    return t("Owner");
+  },
+  get editor() {
+    return t("Editor");
+  },
+  get commenter() {
+    return t("Commenter");
+  },
+  get viewer() {
+    return t("Reader");
+  },
 };
 
 export function canWrite(role: Role | undefined): boolean {
@@ -55,15 +64,15 @@ function write(key: string, value: unknown): void {
   try {
     localStorage.setItem(key, JSON.stringify(value));
   } catch {
-    // stockage indisponible (navigation privée) : on s'en passe
+    // storage unavailable (private browsing): do without
   }
 }
 
 export const workspacesKey = ["workspaces"] as const;
 
 /**
- * Les espaces du compte. La réponse du serveur est gardée sur l'appareil : l'application
- * s'ouvre hors ligne dès la deuxième visite.
+ * The account's workspaces. The server's answer is kept on the device: the application
+ * opens offline from the second visit on.
  */
 function useWorkspaces(userId: string): { workspaces: WorkspaceInfo[] | null; failed: boolean } {
   const cacheKey = `trameo.workspaces.${userId}`;
@@ -71,7 +80,7 @@ function useWorkspaces(userId: string): { workspaces: WorkspaceInfo[] | null; fa
     queryKey: workspacesKey,
     queryFn: async () => {
       const { data, error } = await api.GET("/api/v1/workspaces");
-      if (error || !data) throw new Error("espaces indisponibles");
+      if (error || !data) throw new Error("workspaces unavailable");
       return data;
     },
     retry: 3,
@@ -86,7 +95,7 @@ function useWorkspaces(userId: string): { workspaces: WorkspaceInfo[] | null; fa
 
 const EMPTY_TREE = new TreeSnapshot([]);
 
-/** Instantané de l'arbre, recalculé à chaque changement du document racine. */
+/** Snapshot of the tree, computed again on every change of the root document. */
 function useTree(doc: Y.Doc | null): TreeSnapshot {
   const store = useMemo(() => {
     let snapshot = doc ? readTree(doc) : EMPTY_TREE;
@@ -99,7 +108,7 @@ function useTree(doc: Y.Doc | null): TreeSnapshot {
           onChange();
         };
         pages.observeDeep(refresh);
-        // Le document a pu changer entre la création du magasin et l'abonnement.
+        // The document may have changed between the creation of the store and the subscription.
         refresh();
         return () => pages.unobserveDeep(refresh);
       },
@@ -111,7 +120,7 @@ function useTree(doc: Y.Doc | null): TreeSnapshot {
 
 const EMPTY_TAGS = new TagSnapshot([]);
 
-/** Instantané des tags de l'espace, recalculé à chaque changement. */
+/** Snapshot of the workspace's tags, computed again on every change. */
 function useTags(doc: Y.Doc | null): TagSnapshot {
   const store = useMemo(() => {
     let snapshot = doc ? readTags(doc) : EMPTY_TAGS;
@@ -159,21 +168,21 @@ export function useProperties(doc: Y.Doc | null): PropertySnapshot {
 
 export interface WorkspaceState {
   info: WorkspaceInfo | null;
-  /** Tous les espaces du compte, l'espace personnel d'abord. */
+  /** All the account's workspaces, the personal workspace first. */
   workspaces: WorkspaceInfo[];
   select: (workspaceId: string) => void;
-  /** Rôle permettant de modifier les pages (propriétaire ou éditeur). */
+  /** Role allowing to change pages (owner or editor). */
   canWrite: boolean;
-  /** Document Yjs racine (arborescence), null tant que l'espace est inconnu. */
+  /** Root Yjs document (tree), null while the workspace is unknown. */
   doc: Y.Doc | null;
   tree: TreeSnapshot;
   tags: TagSnapshot;
   properties: PropertySnapshot;
-  /** Arbre local chargé (IndexedDB) : on peut l'afficher. */
+  /** Local tree loaded (IndexedDB): it can be shown. */
   loaded: boolean;
-  /** Arbre confirmé par le serveur depuis la dernière connexion. */
+  /** Tree confirmed by the server since the last connection. */
   synced: boolean;
-  /** L'arbre ne changera plus sans action : chargé et synchronisé, ou hors ligne. */
+  /** The tree will no longer change without an action: loaded and synced, or offline. */
   settled: boolean;
   failed: boolean;
 }
@@ -210,7 +219,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const properties = useProperties(doc);
   const connection = useConnectionStatus();
   const refresh = useRefreshWorkspaces();
-  // Reconnexion (réseau revenu, ou droits changés par le serveur) : on relit les rôles.
+  // Reconnection (network back, or rights changed by the server): read the roles again.
   const wasOnline = useRef(true);
   useEffect(() => {
     const online = connection === "online";
@@ -251,7 +260,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   return <WorkspaceContext value={value}>{children}</WorkspaceContext>;
 }
 
-/** Relit la liste des espaces (après une création, un renommage, un départ…). */
+/** Reads the list of workspaces again (after a creation, a rename, a departure…). */
 export function useRefreshWorkspaces(): () => Promise<void> {
   const queryClient = useQueryClient();
   return useCallback(
@@ -262,18 +271,24 @@ export function useRefreshWorkspaces(): () => Promise<void> {
 
 export function useWorkspace(): WorkspaceState {
   const value = useContext(WorkspaceContext);
-  if (!value) throw new Error("useWorkspace hors de WorkspaceProvider");
+  if (!value) throw new Error("useWorkspace outside WorkspaceProvider");
   return value;
 }
 
 export { pageLabel } from "./labels.ts";
 
 export const kindLabel: Record<string, string> = {
-  page: "Page",
-  folder: "Dossier",
-  database: "Base de données",
+  get page() {
+    return t("Page");
+  },
+  get folder() {
+    return t("Folder");
+  },
+  get database() {
+    return t("Database");
+  },
 };
 
 export function itemKindLabel(kind: string): string {
-  return kindLabel[kind] ?? "Élément non pris en charge";
+  return kindLabel[kind] ?? t("Unsupported item");
 }

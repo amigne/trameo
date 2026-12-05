@@ -14,7 +14,7 @@ import {
   trashPage,
 } from "./index.ts";
 
-/** Deux appareils qui se synchronisent après avoir travaillé chacun de leur côté. */
+/** Two devices that sync after each worked on their own. */
 function exchange(a: Y.Doc, b: Y.Doc): void {
   const toB = Y.encodeStateAsUpdate(a, Y.encodeStateVector(b));
   const toA = Y.encodeStateAsUpdate(b, Y.encodeStateVector(a));
@@ -28,7 +28,7 @@ function fork(doc: Y.Doc): Y.Doc {
   return copy;
 }
 
-/** L'arbre visible sous forme lisible : « titre[enfants] ». */
+/** The visible tree in a readable form: "title[children]". */
 function shape(doc: Y.Doc, parent: string | null = null): string {
   const tree = readTree(doc);
   return tree
@@ -41,7 +41,7 @@ function shape(doc: Y.Doc, parent: string | null = null): string {
 }
 
 describe("arborescence", () => {
-  it("crée des pages dans l'ordre, à la racine et en sous-pages", () => {
+  it("creates pages in order, at the root and as subpages", () => {
     const doc = new Y.Doc();
     const a = createPage(doc, { title: "A" });
     createPage(doc, { title: "C" });
@@ -51,7 +51,7 @@ describe("arborescence", () => {
     expect(readTree(doc).ancestors(readTree(doc).children(a)[0]?.id ?? "")).toHaveLength(1);
   });
 
-  it("déplace une page et refuse de la mettre sous elle-même", () => {
+  it("moves a page and refuses to put it under itself", () => {
     const doc = new Y.Doc();
     const a = createPage(doc, { title: "A" });
     const b = createPage(doc, { title: "B" });
@@ -64,7 +64,7 @@ describe("arborescence", () => {
     expect(shape(doc)).toBe("A1,A[B]");
   });
 
-  it("casse un cycle sur le plus petit identifiant, comme le serveur", () => {
+  it("breaks a cycle on the smallest id, like the server", () => {
     const [a, b, c, d] = ["1", "2", "3", "4"].map((n) => `0000000${n}-0000-4000-8000-000000000000`);
     const parents = effectiveParents([
       { id: a as string, parent: b as string },
@@ -81,8 +81,8 @@ describe("arborescence", () => {
   });
 });
 
-describe("largeur de page", () => {
-  it("vaut « étroite » par défaut et n'écrit rien pour elle", () => {
+describe("page width", () => {
+  it('is "narrow" by default and writes nothing for it', () => {
     const doc = new Y.Doc();
     const id = createPage(doc, { title: "A" });
     const get = () => readTree(doc).get(id)?.width;
@@ -94,7 +94,7 @@ describe("largeur de page", () => {
     expect(doc.getMap<Y.Map<unknown>>("pages").get(id)?.has("width")).toBe(false);
   });
 
-  it("une valeur inconnue (version plus récente) se lit comme « étroite »", () => {
+  it('an unknown value (newer version) reads as "narrow"', () => {
     const doc = new Y.Doc();
     const id = createPage(doc, { title: "A" });
     doc.getMap<Y.Map<unknown>>("pages").get(id)?.set("width", "giant");
@@ -102,8 +102,8 @@ describe("largeur de page", () => {
   });
 });
 
-describe("modifications simultanées", () => {
-  it("deux pages créées au même endroit apparaissent toutes les deux, dans le même ordre", () => {
+describe("simultaneous changes", () => {
+  it("two pages created at the same place both appear, in the same order", () => {
     const base = new Y.Doc();
     createPage(base, { title: "Existante" });
     const a = fork(base);
@@ -113,12 +113,12 @@ describe("modifications simultanées", () => {
     exchange(a, b);
     expect(shape(a)).toBe(shape(b));
     expect(shape(a).split(",").sort()).toEqual(["Depuis A", "Depuis B", "Existante"]);
-    // On peut encore insérer entre deux clés identiques.
+    // One can still insert between two identical keys.
     createPage(a, { title: "Entre", index: 2 });
     expect(shape(a).split(",")).toHaveLength(4);
   });
 
-  it("deux déplacements croisés ne font disparaître aucune page", () => {
+  it("two crossed moves make no page disappear", () => {
     const base = new Y.Doc();
     const p = createPage(base, { title: "P" });
     const q = createPage(base, { title: "Q" });
@@ -131,7 +131,7 @@ describe("modifications simultanées", () => {
     expect(["P[Q]", "Q[P]"]).toContain(shape(a));
   });
 
-  it("une page déplacée à deux endroits différents finit à un seul", () => {
+  it("a page moved to two different places ends up in one", () => {
     const base = new Y.Doc();
     const x = createPage(base, { title: "X" });
     const y = createPage(base, { title: "Y" });
@@ -145,7 +145,7 @@ describe("modifications simultanées", () => {
     expect(["X[Page],Y", "X,Y[Page]"]).toContain(shape(a));
   });
 
-  it("deux personnes modifient le même titre à des endroits différents", () => {
+  it("two people change the same title at different places", () => {
     const base = new Y.Doc();
     const id = createPage(base, { title: "Réunion" });
     const a = fork(base);
@@ -159,7 +159,7 @@ describe("modifications simultanées", () => {
 });
 
 describe("titre", () => {
-  it("ne coupe jamais un émoji", () => {
+  it("never cuts an emoji", () => {
     const doc = new Y.Doc();
     const id = createPage(doc, { title: "A😀B" });
     const text = titleText(doc, id) as Y.Text;
@@ -171,7 +171,7 @@ describe("titre", () => {
 });
 
 describe("corbeille", () => {
-  it("masque la branche, ne liste que son sommet, puis la restaure", () => {
+  it("hides the branch, lists only its top, then restores it", () => {
     const doc = new Y.Doc();
     const a = createPage(doc, { title: "A" });
     createPage(doc, { title: "A1", parent: a });
@@ -183,20 +183,20 @@ describe("corbeille", () => {
     expect(shape(doc)).toBe("A[A1],B");
   });
 
-  it("restaure à la racine une page dont la parente est à la corbeille", () => {
+  it("restores at the root a page whose parent is in the trash", () => {
     const doc = new Y.Doc();
     const a = createPage(doc, { title: "A" });
     const a1 = createPage(doc, { title: "A1", parent: a });
     trashPage(doc, a1, 1000);
     trashPage(doc, a, 2000);
-    // A1 est sous A : seule A apparaît dans la corbeille…
+    // A1 is under A: only A appears in the trash…
     expect(readTree(doc).trash.map((p) => p.title)).toEqual(["A"]);
-    // … mais A1, ouverte directement, peut être restaurée seule.
+    // … but A1, opened directly, can be restored alone.
     restorePage(doc, a1);
     expect(shape(doc)).toBe("A1");
   });
 
-  it("supprime définitivement une branche, ou vide la corbeille", () => {
+  it("deletes a branch for good, or empties the trash", () => {
     const doc = new Y.Doc();
     const a = createPage(doc, { title: "A" });
     createPage(doc, { title: "A1", parent: a });
@@ -208,7 +208,7 @@ describe("corbeille", () => {
     expect(readTree(doc).pages.size).toBe(0);
   });
 
-  it("ignore les entrées mal formées écrites par un autre client", () => {
+  it("ignores malformed entries written by another client", () => {
     const doc = new Y.Doc();
     const pages = doc.getMap("pages");
     pages.set("pas-un-uuid", new Y.Map());

@@ -1,4 +1,4 @@
-"""Suivi des imports (ADR 0010) : état, avancement et rapport de chaque import."""
+"""Import tracking (ADR 0010): status, progress and report of each import."""
 
 from dataclasses import dataclass
 from datetime import datetime
@@ -44,6 +44,9 @@ class ImportJob(Base):
     folder_id: Mapped[UUID | None] = mapped_column(Uuid)
     report: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
     error: Mapped[str | None] = mapped_column(Text)
+    # The code of the error and its values, translated by the client (ADR 0027).
+    error_code: Mapped[str | None] = mapped_column(String(64))
+    error_params: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
@@ -63,6 +66,8 @@ class ImportInfo:
     folder_id: UUID | None
     report: dict[str, Any]
     error: str | None
+    error_code: str | None
+    error_params: dict[str, Any]
     created_at: datetime
     finished_at: datetime | None
 
@@ -102,7 +107,7 @@ class ImportJobs:
             )
         found = await self.get(job_id)
         if found is None:
-            raise RuntimeError("import introuvable juste après sa création")
+            raise RuntimeError("import missing right after its creation")
         return found
 
     async def get(self, job_id: UUID) -> ImportInfo | None:
@@ -127,14 +132,16 @@ class ImportJobs:
             await conn.execute(update(ImportJob).where(ImportJob.id == job_id).values(**values))
 
     async def interrupt_unfinished(self) -> list[UUID]:
-        """Au démarrage : un import en cours ou en attente ne reprendra pas tout seul."""
+        """At startup: an import running or waiting will not resume on its own."""
         async with self._engine.begin() as conn:
             result = await conn.execute(
                 update(ImportJob)
                 .where(ImportJob.status.in_(("pending", "running")))
                 .values(
                     status="interrupted",
-                    error="Le serveur a redémarré pendant l'import : renvoyez l'archive.",
+                    error="The server restarted during the import: send the archive again.",
+                    error_code="import_interrupted",
+                    error_params={},
                     finished_at=func.now(),
                 )
                 .returning(ImportJob.id)

@@ -1,4 +1,4 @@
-"""Service public du module documents : projection de l'arborescence et des tags en tables."""
+"""Public service of the documents module: projection of the tree and the tags into tables."""
 
 import asyncio
 import logging
@@ -44,7 +44,7 @@ class DocumentService:
     async def replace_tree(
         self, workspace_id: UUID, nodes: list[PageNode], tags: TagIndex | None = None
     ) -> None:
-        """Remplace la projection de l'arbre (et des tags, s'ils sont fournis) d'un espace.
+        """Replaces the projection of a workspace's tree (and tags, if given).
 
         Items whose id belongs to another workspace (`PageOwner`) are left out.
         """
@@ -120,7 +120,7 @@ class DocumentService:
         await conn.execute(gone)
         if rows:
             stmt = insert(Page).values(rows)
-            # Une page ne change jamais d'espace : on ne met à jour que dans le même espace.
+            # A page never changes workspace: only update within the same workspace.
             await conn.execute(
                 stmt.on_conflict_do_update(
                     index_elements=[Page.id],
@@ -165,7 +165,7 @@ class DocumentService:
                     where=Tag.workspace_id == stmt.excluded.workspace_id,
                 )
             )
-        # Seulement les pages de cet espace : un identifiant déjà pris ailleurs est ignoré.
+        # Only the pages of this workspace: an id already taken elsewhere is ignored.
         mine = set((await conn.execute(own)).scalars())
         links = [
             {"page_id": node.id, "tag_id": tag_id}
@@ -209,7 +209,7 @@ class DocumentService:
         return claimed
 
     async def list_tags(self, workspace_id: UUID) -> list[TagInfo]:
-        """Tags d'un espace, avec le nombre de pages hors corbeille qui les portent."""
+        """Tags of a workspace, with the number of pages outside the trash that carry them."""
         count = (
             select(func.count())
             .select_from(PageTag)
@@ -238,7 +238,7 @@ class DocumentService:
             return found
 
     async def all_page_ids(self) -> list[UUID]:
-        """Toutes les pages et dossiers de l'instance, corbeille comprise."""
+        """All pages and folders of the instance, trash included."""
         async with self._engine.connect() as conn:
             return list((await conn.execute(select(Page.id))).scalars())
 
@@ -247,23 +247,23 @@ class DocumentService:
             result = await conn.execute(
                 select(Page)
                 .where(Page.workspace_id == workspace_id)
-                # Clés d'ordre fractionnaire : comparaison octet par octet, pas linguistique.
+                # Fractional order keys: byte-by-byte comparison, not linguistic.
                 .order_by(Page.position.collate("C"), Page.id)
             )
             return [Page(**row._mapping) for row in result]
 
 
 class TreeProjector:
-    """Recalcule la projection d'un espace peu après chaque changement de son arbre.
+    """Computes a workspace's projection again shortly after each change of its tree.
 
-    Les rafales de mises à jour (frappe d'un titre) sont regroupées : une seule écriture
-    par espace et par fenêtre de `delay` secondes.
+    Bursts of updates (typing a title) are grouped: a single write per workspace and per
+    window of `delay` seconds.
     """
 
     def __init__(self, service: DocumentService, delay: float = 0.3) -> None:
         self._service = service
         self._delay = delay
-        # Appelé après chaque projection écrite (réévaluer les droits en attente, par exemple).
+        # Called after each projection written (to evaluate pending rights again, for example).
         self.on_projected: Callable[[UUID], Awaitable[None]] | None = None
         self._pending: dict[UUID, Doc[Any]] = {}
         self._tasks: dict[UUID, asyncio.Task[None]] = {}
@@ -279,24 +279,24 @@ class TreeProjector:
             projected = await self._project(workspace_id)
         finally:
             self._tasks.pop(workspace_id, None)
-        # Hors de la tâche enregistrée : le rappel peut appeler `flush` sans s'attendre lui-même.
+        # Outside the registered task: the callback may call `flush` without waiting for itself.
         if projected and self.on_projected is not None:
             try:
                 await self.on_projected(workspace_id)
             except Exception:
-                logger.exception("rappel après projection de l'espace %s", workspace_id)
+                logger.exception("callback after the projection of workspace %s", workspace_id)
 
     async def _project(self, workspace_id: UUID) -> bool:
         doc = self._pending.pop(workspace_id, None)
         if doc is None:
             return False
-        # Lecture synchrone : aucune mise à jour ne peut s'intercaler.
+        # Synchronous read: no update can come in between.
         nodes = read_tree(doc)
         tags = read_tags(doc)
         try:
             await self._service.replace_tree(workspace_id, nodes, tags)
         except Exception:
-            logger.exception("projection de l'arbre de l'espace %s impossible", workspace_id)
+            logger.exception("projection of the tree of workspace %s failed", workspace_id)
             return False
         return True
 
@@ -304,6 +304,6 @@ class TreeProjector:
         return workspace_id in self._tasks
 
     async def flush(self) -> None:
-        """Attend les projections en attente (arrêt du processus, tests)."""
+        """Waits for the pending projections (process shutdown, tests)."""
         while self._tasks:
             await asyncio.gather(*self._tasks.values(), return_exceptions=True)

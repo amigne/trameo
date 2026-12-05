@@ -51,6 +51,7 @@ import {
 } from "lucide-react";
 import { type ComponentType, useMemo, useState, useSyncExternalStore } from "react";
 import type * as Y from "yjs";
+import { t } from "./i18n.ts";
 import { useMembers } from "./people.ts";
 
 export const VIEW_ICON: Record<ViewType, ComponentType<{ className?: string }>> = {
@@ -62,11 +63,21 @@ export const VIEW_ICON: Record<ViewType, ComponentType<{ className?: string }>> 
 };
 
 const VIEW_LABEL: Record<ViewType, string> = {
-  table: "Tableau",
-  list: "Liste",
-  board: "Kanban",
-  gallery: "Galerie",
-  calendar: "Calendrier",
+  get table() {
+    return t("Table");
+  },
+  get list() {
+    return t("List");
+  },
+  get board() {
+    return t("Kanban");
+  },
+  get gallery() {
+    return t("Gallery");
+  },
+  get calendar() {
+    return t("Calendar");
+  },
 };
 
 /** Views of a database document, updated as they change. */
@@ -103,7 +114,7 @@ export function columnChoices(
   extra: readonly ColumnChoice[] = [],
 ): ColumnChoice[] {
   return [
-    { id: TITLE_COLUMN, name: "Nom", type: "text" },
+    { id: TITLE_COLUMN, name: t("Name"), type: "text" },
     ...extra,
     // Computed columns filter as a date or a person (ADR 0022).
     ...columns.properties.map((p) => ({ id: p.id, name: p.name, type: valueType(p.type) })),
@@ -125,20 +136,40 @@ const OPS_BY_TYPE: Record<string, readonly FilterOp[]> = {
 };
 
 const OP_LABEL: Record<FilterOp, string> = {
-  contains: "contient",
-  notContains: "ne contient pas",
-  is: "est",
-  isNot: "n'est pas",
-  empty: "est vide",
-  notEmpty: "n'est pas vide",
+  get contains() {
+    return t("contains");
+  },
+  get notContains() {
+    return t("does not contain");
+  },
+  get is() {
+    return t("is");
+  },
+  get isNot() {
+    return t("is not");
+  },
+  get empty() {
+    return t("is empty");
+  },
+  get notEmpty() {
+    return t("is not empty");
+  },
   gt: ">",
   lt: "<",
   gte: "≥",
   lte: "≤",
-  before: "avant le",
-  after: "après le",
-  checked: "est cochée",
-  unchecked: "n'est pas cochée",
+  get before() {
+    return t("before");
+  },
+  get after() {
+    return t("after");
+  },
+  get checked() {
+    return t("is checked");
+  },
+  get unchecked() {
+    return t("is not checked");
+  },
 };
 
 const NO_VALUE: readonly FilterOp[] = ["empty", "notEmpty", "checked", "unchecked"];
@@ -178,7 +209,7 @@ export function FilterRow({
   return (
     <div className="flex flex-wrap items-center gap-1" data-filter>
       <select
-        aria-label="Colonne filtrée"
+        aria-label={t("Filtered column")}
         className={selectClass}
         value={filter.property}
         onChange={(event) => {
@@ -194,7 +225,7 @@ export function FilterRow({
         ))}
       </select>
       <select
-        aria-label="Condition"
+        aria-label={t("Condition")}
         className={selectClass}
         value={filter.op}
         onChange={(event) => {
@@ -211,7 +242,7 @@ export function FilterRow({
       {!NO_VALUE.includes(filter.op) &&
         (type === "select" || type === "multiSelect" ? (
           <select
-            aria-label="Valeur"
+            aria-label={t("Value")}
             className={selectClass}
             value={String(value)}
             onChange={(event) => onChange({ ...filter, value: event.target.value })}
@@ -225,7 +256,7 @@ export function FilterRow({
           </select>
         ) : type === "tags" ? (
           <select
-            aria-label="Valeur"
+            aria-label={t("Value")}
             className={selectClass}
             value={String(value)}
             onChange={(event) => onChange({ ...filter, value: event.target.value })}
@@ -239,7 +270,7 @@ export function FilterRow({
           </select>
         ) : type === "person" ? (
           <select
-            aria-label="Valeur"
+            aria-label={t("Value")}
             className={selectClass}
             value={String(value)}
             onChange={(event) => onChange({ ...filter, value: event.target.value })}
@@ -256,7 +287,7 @@ export function FilterRow({
           </select>
         ) : (
           <input
-            aria-label="Valeur"
+            aria-label={t("Value")}
             className={cn(selectClass, "w-32")}
             type={type === "date" ? "date" : "text"}
             inputMode={type === "number" ? "decimal" : undefined}
@@ -273,7 +304,7 @@ export function FilterRow({
         ))}
       <button
         type="button"
-        aria-label="Retirer le filtre"
+        aria-label={t("Remove the filter")}
         onClick={onRemove}
         className="grid size-7 place-items-center rounded text-fg-faint hover:bg-bg-hover hover:text-fg"
       >
@@ -321,12 +352,12 @@ function FilterSettings({
   const set = (filters: ViewFilter[]) => setViewFilters(db, view.id, filters);
   return (
     <Popover>
-      <SettingButton icon={Filter} label="Filtrer" count={view.filters.length} />
+      <SettingButton icon={Filter} label={t("Filter")} count={view.filters.length} />
       <PopoverContent className="flex w-auto max-w-[calc(100vw-2rem)] flex-col gap-1.5 p-2">
         <div className="text-[12px] text-fg-faint">
           {view.filters.length === 0
-            ? "Aucun filtre : toutes les lignes sont affichées."
-            : "Lignes qui remplissent toutes ces conditions :"}
+            ? t("No filter: all rows are shown.")
+            : t("Rows that meet all these conditions:")}
         </div>
         {view.filters.map((filter, index) => (
           <FilterRow
@@ -345,7 +376,7 @@ function FilterSettings({
           onClick={() => set([...view.filters, { property: TITLE_COLUMN, op: "contains" }])}
         >
           <Plus className="size-3.5" />
-          Ajouter un filtre
+          {t("Add a filter")}
         </Button>
       </PopoverContent>
     </Popover>
@@ -366,15 +397,15 @@ function SortSettings({
   const unused = choices.filter((c) => !view.sorts.some((s) => s.property === c.id));
   return (
     <Popover>
-      <SettingButton icon={ArrowDownUp} label="Trier" count={view.sorts.length} />
+      <SettingButton icon={ArrowDownUp} label={t("Sort")} count={view.sorts.length} />
       <PopoverContent className="flex w-auto flex-col gap-1.5 p-2">
         {view.sorts.length === 0 && (
-          <div className="text-[12px] text-fg-faint">Ordre des lignes dans la base.</div>
+          <div className="text-[12px] text-fg-faint">{t("Order of the rows in the database.")}</div>
         )}
         {view.sorts.map((sort, index) => (
           <div key={sort.property} className="flex items-center gap-1" data-sort>
             <select
-              aria-label="Colonne triée"
+              aria-label={t("Sorted column")}
               className={selectClass}
               value={sort.property}
               onChange={(event) =>
@@ -394,7 +425,7 @@ function SortSettings({
                 ))}
             </select>
             <select
-              aria-label="Sens"
+              aria-label={t("Direction")}
               className={selectClass}
               value={sort.direction}
               onChange={(event) =>
@@ -405,12 +436,12 @@ function SortSettings({
                 )
               }
             >
-              <option value="asc">Croissant</option>
-              <option value="desc">Décroissant</option>
+              <option value="asc">{t("Ascending")}</option>
+              <option value="desc">{t("Descending")}</option>
             </select>
             <button
               type="button"
-              aria-label="Retirer le tri"
+              aria-label={t("Remove the sort")}
               onClick={() => set(view.sorts.filter((_, i) => i !== index))}
               className="grid size-7 place-items-center rounded text-fg-faint hover:bg-bg-hover hover:text-fg"
             >
@@ -428,7 +459,7 @@ function SortSettings({
             }
           >
             <Plus className="size-3.5" />
-            Ajouter un tri
+            {t("Add a sort")}
           </Button>
         )}
       </PopoverContent>
@@ -451,11 +482,11 @@ function ColumnSettings({
     <Popover>
       <SettingButton
         icon={Columns3}
-        label="Colonnes"
+        label={t("Columns")}
         count={columns.properties.length - shownCount}
       />
       <PopoverContent className="flex w-60 flex-col p-1">
-        <div className="px-1.5 py-1 text-[12px] text-fg-faint">Colonnes affichées</div>
+        <div className="px-1.5 py-1 text-[12px] text-fg-faint">{t("Shown columns")}</div>
         {columns.properties.map((property) => (
           <label
             key={property.id}
@@ -478,7 +509,7 @@ function ColumnSettings({
           </label>
         ))}
         {columns.properties.length === 0 && (
-          <p className="px-1.5 py-1 text-fg-faint">Aucune colonne.</p>
+          <p className="px-1.5 py-1 text-fg-faint">{t("No columns.")}</p>
         )}
       </PopoverContent>
     </Popover>
@@ -511,7 +542,7 @@ function ViewTab({
       <input
         // biome-ignore lint/a11y/noAutofocus: renaming starts from the menu
         autoFocus
-        aria-label="Nom de la vue"
+        aria-label={t("View name")}
         defaultValue={view.name}
         className="h-7 w-36 rounded-md border border-accent bg-bg px-1.5 text-[13px] outline-none"
         onBlur={(event) => {
@@ -550,16 +581,16 @@ function ViewTab({
       </MenuTrigger>
       <MenuContent>
         <MenuItem icon={Pencil} onSelect={() => setRenaming(true)}>
-          Renommer la vue
+          {t("Rename the view")}
         </MenuItem>
         <MenuItem icon={Copy} onSelect={() => onSelect(duplicateView(db, view.id))}>
-          Dupliquer la vue
+          {t("Duplicate the view")}
         </MenuItem>
         {canDelete && (
           <>
             <MenuSeparator />
             <MenuItem icon={Trash2} danger onSelect={() => deleteView(db, view.id)}>
-              Supprimer la vue
+              {t("Delete the view")}
             </MenuItem>
           </>
         )}
@@ -588,7 +619,7 @@ export function DatabaseViewBar({
 }) {
   return (
     <div className="mb-1 flex flex-wrap items-end gap-x-3 border-b border-border">
-      <div role="tablist" aria-label="Vues" className="flex flex-wrap items-end gap-0.5">
+      <div role="tablist" aria-label={t("Views")} className="flex flex-wrap items-end gap-0.5">
         {views.map((v) => (
           <ViewTab
             key={v.id}
@@ -605,8 +636,8 @@ export function DatabaseViewBar({
             <MenuTrigger asChild>
               <button
                 type="button"
-                aria-label="Ajouter une vue"
-                title="Ajouter une vue"
+                aria-label={t("Add a view")}
+                title={t("Add a view")}
                 className="mb-0.5 grid size-7 place-items-center rounded text-fg-faint hover:bg-bg-hover hover:text-fg"
               >
                 <Plus className="size-3.5" />

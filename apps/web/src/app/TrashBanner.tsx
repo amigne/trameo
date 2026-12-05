@@ -1,11 +1,12 @@
 import { Button } from "@trameo/ui";
 import { RotateCcw } from "lucide-react";
 import { useState } from "react";
+import { t } from "./i18n.ts";
 
 export function TrashBanner({
   onRestore,
   onPurge,
-  what = "Cette page",
+  what = t("This page"),
 }: {
   onRestore: () => void;
   onPurge: () => void;
@@ -17,24 +18,24 @@ export function TrashBanner({
       role="alert"
       className="flex flex-wrap items-center justify-center print:hidden gap-x-3 gap-y-2 border-y border-danger/30 bg-danger/10 px-4 py-2 text-[13px]"
     >
-      <span>{what} est dans la corbeille.</span>
+      <span>{t("{{what}} is in the trash.", { what })}</span>
       <Button size="sm" onClick={onRestore}>
         <RotateCcw className="size-3.5" />
-        Restaurer
+        {t("Restore")}
       </Button>
       {confirming ? (
         <>
-          <span className="text-fg-muted">Supprimer définitivement ?</span>
+          <span className="text-fg-muted">{t("Delete for good?")}</span>
           <Button size="sm" className="border-danger text-danger" onClick={onPurge}>
-            Oui, supprimer
+            {t("Yes, delete")}
           </Button>
           <Button size="sm" variant="ghost" onClick={() => setConfirming(false)}>
-            Annuler
+            {t("Cancel")}
           </Button>
         </>
       ) : (
         <Button size="sm" variant="ghost" onClick={() => setConfirming(true)}>
-          Supprimer définitivement
+          {t("Delete for good")}
         </Button>
       )}
     </div>

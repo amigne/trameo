@@ -1,4 +1,4 @@
-# Dépendances et environnements
+# Dependencies and environments
 node_modules/
 .venv/
 .pnpm-store/
@@ -18,16 +18,16 @@ __pycache__/
 .coverage
 htmlcov/
 
-# Configuration locale
+# Local configuration
 .env
 .env.*
 !.env.example
 
-# Données locales de dev
+# Local dev data
 /data/
 /.data/
 
-# Éditeurs et système
+# Editors and system
 .idea/
 .vscode/*
 !.vscode/extensions.json

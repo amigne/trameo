@@ -1,16 +1,16 @@
-"""Rangement des sauvegardes sur le disque (ADR 0012).
+"""Layout of the backups on disk (ADR 0012).
 
-Les fichiers font foi : l'historique se lit dans les dossiers, pas dans la base, pour qu'une
-restauration ne fasse pas « oublier » les sauvegardes faites depuis.
+Files are the reference: the history is read from the folders, not from the database, so
+that a restore does not "forget" the backups made since.
 
     backups/
-      blobs/sha256/ab/cd/<empreinte>   fichiers joints, partagés
-      <nom>/db.dump                    pg_dump au format custom
-      <nom>/manifest.json              ce que contient la sauvegarde
-      <nom>/verification.json          résultat de la preuve
-      <nom>/failure.json               erreur, si la sauvegarde a échoué
-      .running                         sauvegarde en cours (verrou)
-      state.json                       dernière alerte envoyée
+      blobs/sha256/ab/cd/<digest>      attached files, shared
+      <name>/db.dump                   pg_dump in custom format
+      <name>/manifest.json             what the backup holds
+      <name>/verification.json         result of the proof
+      <name>/failure.json              error, if the backup failed
+      .running                         backup in progress (lock)
+      state.json                       last alert sent
 """
 
 import contextlib
@@ -30,7 +30,7 @@ DUMP = "db.dump"
 MANIFEST = "manifest.json"
 VERIFICATION = "verification.json"
 FAILURE = "failure.json"
-# Un verrou plus vieux que ça vient d'un worker arrêté en pleine sauvegarde.
+# A lock older than this comes from a worker stopped in the middle of a backup.
 STALE_LOCK_SECONDS = 6 * 3600
 
 Status = Literal["ok", "failed", "running", "unverified"]
@@ -41,7 +41,7 @@ def valid_name(name: str) -> bool:
 
 
 def write_json(path: Path, value: Any) -> None:
-    """Écrit d'abord dans un fichier temporaire : un fichier JSON n'est jamais à moitié écrit."""
+    """Writes to a temporary file first: a JSON file is never half written."""
     tmp = path.with_name(f".{path.name}.tmp")
     tmp.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", "utf-8")
     os.replace(tmp, path)
@@ -57,14 +57,14 @@ def read_json(path: Path) -> dict[str, Any] | None:
 
 @dataclass(frozen=True, slots=True)
 class BackupInfo:
-    """Résumé d'une sauvegarde, pour la liste et l'interface."""
+    """Summary of a backup, for the list and the interface."""
 
     name: str
     kind: str
     created_at: str
     status: Status
     size: int
-    """Dump et fichiers joints copiés par cette sauvegarde, en octets."""
+    """Dump and attached files copied by this backup, in bytes."""
     counts: dict[str, int]
     files: int
     verified_at: str | None
@@ -84,7 +84,7 @@ class Layout:
 
     def dir(self, name: str) -> Path:
         if not valid_name(name):
-            raise ValueError(f"nom de sauvegarde invalide : {name}")
+            raise ValueError(f"invalid backup name: {name}")
         return self.root / name
 
     def new_dir(self, now: datetime) -> Path:
@@ -96,10 +96,10 @@ class Layout:
             except FileExistsError:
                 continue
             return path
-        raise RuntimeError("impossible de créer le dossier de la sauvegarde")
+        raise RuntimeError("cannot create the backup folder")
 
     def names(self) -> list[str]:
-        """Sauvegardes, la plus récente d'abord."""
+        """Backups, newest first."""
         if not self.root.is_dir():
             return []
         found = [p.name for p in self.root.iterdir() if p.is_dir() and valid_name(p.name)]
@@ -120,7 +120,7 @@ class Layout:
         return lock
 
     def acquire(self, name: str) -> bool:
-        """Prend le verrou ; faux si une autre sauvegarde tourne déjà."""
+        """Takes the lock; false if another backup is already running."""
         self.root.mkdir(parents=True, exist_ok=True)
         if self._lock.exists() and self.running() is None:
             self._lock.unlink(missing_ok=True)
@@ -133,7 +133,7 @@ class Layout:
         return True
 
     def relabel(self, name: str) -> None:
-        """Donne au verrou le nom de la sauvegarde, une fois son dossier créé."""
+        """Gives the lock the backup's name, once its folder is created."""
         lock = read_json(self._lock)
         if lock is not None:
             write_json(self._lock, {**lock, "name": name})
@@ -153,11 +153,11 @@ class Layout:
         status: Status
         error: str | None = None
         if failure is not None:
-            status, error = "failed", str(failure.get("error") or "échec")
+            status, error = "failed", str(failure.get("error") or "failed")
         elif verification is not None:
             status = "ok" if verification.get("ok") else "failed"
             if not verification.get("ok"):
-                errors = verification.get("errors") or ["preuve échouée"]
+                errors = verification.get("errors") or ["proof failed"]
                 error = "; ".join(str(e) for e in errors[:3])
         elif lock is not None and lock.get("name") == name:
             status = "running"

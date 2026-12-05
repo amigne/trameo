@@ -1,4 +1,4 @@
-"""Espaces de travail : espaces personnels et partagés."""
+"""Workspaces: personal and shared workspaces."""
 
 from trameo.workspaces.service import (
     InvalidWorkspaceName,

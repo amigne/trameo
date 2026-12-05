@@ -1,6 +1,6 @@
-"""Stockage du contenu des fichiers, rangé par empreinte SHA-256.
+"""Storage of file contents, stored by SHA-256 digest.
 
-L'interface `FileStorage` permettra d'ajouter un stockage S3 ; la V1 écrit sur disque.
+The `FileStorage` interface will allow adding S3 storage; V1 writes to disk.
 """
 
 import hashlib
@@ -18,12 +18,12 @@ CHUNK = 1024 * 1024
 
 
 class TooLarge(Exception):
-    """Le contenu dépasse la taille maximale autorisée."""
+    """The content exceeds the maximum allowed size."""
 
 
 @dataclass(frozen=True, slots=True)
 class Staged:
-    """Contenu reçu dans un fichier temporaire, avant d'être rangé à sa place."""
+    """Content received in a temporary file, before being put in its place."""
 
     path: Path
     sha256: str
@@ -44,7 +44,7 @@ class FileStorage(Protocol):
 
 
 class LocalStorage:
-    """Disque local : `sha256/ab/cd/<empreinte>`, écrit dans `tmp/` puis renommé."""
+    """Local disk: `sha256/ab/cd/<digest>`, written in `tmp/` then renamed."""
 
     def __init__(self, root: Path) -> None:
         self.root = root
@@ -77,13 +77,13 @@ class LocalStorage:
                 out.flush()
                 os.fsync(out.fileno())
         except BaseException:
-            # Écritures locales et brèves : pas de fil à part pour chaque morceau.
+            # Short local writes: no separate thread for each chunk.
             path.unlink(missing_ok=True)  # noqa: ASYNC240
             raise
         return Staged(path, digest.hexdigest(), size)
 
     def commit(self, staged: Staged) -> None:
-        """Range le contenu à sa place (le remplace s'il y était : même empreinte, même contenu)."""
+        """Puts the content in its place (replaces it if there: same digest, same content)."""
         target = self.path(staged.sha256)
         target.parent.mkdir(parents=True, exist_ok=True)
         os.replace(staged.path, target)
@@ -102,7 +102,7 @@ class LocalStorage:
                 yield path.name
 
     def clean_staging(self, older_than: float) -> int:
-        """Supprime les envois interrompus (processus arrêté en plein envoi)."""
+        """Deletes interrupted uploads (process stopped during an upload)."""
         if not self._tmp.is_dir():
             return 0
         horizon = time.time() - older_than

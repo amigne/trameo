@@ -1,11 +1,11 @@
-"""Imports (ADR 0010) : envoi d'une archive d'un autre système, ou connexion à son API,
-puis suivi de l'import.
+"""Imports (ADR 0010): upload of an archive from another system, or connection to its
+API, then progress of the import.
 
-    curl -X POST "https://notes.example.org/api/v1/workspaces/<espace>/imports?source=obsidian" \\
+    curl -X POST "https://notes.example.org/api/v1/workspaces/<ws>/imports?source=obsidian" \\
          -H "Cookie: trameo_session=…" -H "Content-Type: application/zip" \\
-         --data-binary @coffre.zip
+         --data-binary @vault.zip
 
-    curl -X POST "https://notes.example.org/api/v1/workspaces/<espace>/imports/notion" \\
+    curl -X POST "https://notes.example.org/api/v1/workspaces/<ws>/imports/notion" \\
          -H "Cookie: trameo_session=…" -H "Content-Type: application/json" \\
          -d '{"token": "ntn_…"}'
 """
@@ -18,6 +18,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field, SecretStr
 
+from trameo.api.errors import ApiError
 from trameo.api.security import CurrentUser, ServicesDep
 from trameo.api.v1.workspaces import require
 from trameo.transfer import SOURCES, ImportInfo
@@ -40,6 +41,9 @@ class ImportOut(BaseModel):
     folder_id: UUID | None
     report: dict[str, Any]
     error: str | None
+    # Stable code of the error and its values, for the client to translate (ADR 0027).
+    error_code: str | None
+    error_params: dict[str, Any]
     created_at: datetime
     finished_at: datetime | None
 
@@ -57,6 +61,8 @@ class ImportOut(BaseModel):
             folder_id=job.folder_id,
             report=job.report,
             error=job.error,
+            error_code=job.error_code,
+            error_params=job.error_params,
             created_at=job.created_at,
             finished_at=job.finished_at,
         )
@@ -67,9 +73,9 @@ class ImportOut(BaseModel):
     operation_id="startImport",
     status_code=status.HTTP_202_ACCEPTED,
     responses={
-        403: {"description": "rôle sans droit d'écriture"},
-        404: {"description": "espace inconnu"},
-        413: {"description": "archive trop volumineuse"},
+        403: {"description": "role without the write right"},
+        404: {"description": "unknown workspace"},
+        413: {"description": "archive too large"},
     },
 )
 async def start_import(
@@ -81,13 +87,13 @@ async def start_import(
     name: Annotated[str, Query(max_length=500)] = "archive",
     parent_id: UUID | None = None,
 ) -> ImportOut:
-    """Reçoit l'archive (corps brut) et lance l'import en arrière-plan. Tout arrive dans un
-    nouveau dossier, à la racine de l'espace ou sous `parent_id`."""
+    """Receives the archive (raw body) and starts the import in the background. Everything
+    lands in a new folder, at the root of the workspace or under `parent_id`."""
     await require(services, user, workspace_id, "write")
     limit = services.settings.max_import_bytes
     length = request.headers.get("content-length")
     if length is not None and length.isdigit() and int(length) > limit:
-        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, detail="archive trop volumineuse")
+        raise ApiError(status.HTTP_413_CONTENT_TOO_LARGE, "archive_too_large", "Archive too large")
     folder = services.settings.imports_dir
     await asyncio.to_thread(folder.mkdir, parents=True, exist_ok=True)
     path = folder / f"{uuid4()}.part"
@@ -97,12 +103,12 @@ async def start_import(
             async for chunk in request.stream():
                 size += len(chunk)
                 if size > limit:
-                    raise HTTPException(
-                        status.HTTP_413_CONTENT_TOO_LARGE, detail="archive trop volumineuse"
+                    raise ApiError(
+                        status.HTTP_413_CONTENT_TOO_LARGE, "archive_too_large", "Archive too large"
                     )
                 out.write(chunk)
         if size == 0:
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="archive vide")
+            raise ApiError(status.HTTP_400_BAD_REQUEST, "archive_empty", "Empty archive")
     except BaseException:
         path.unlink(missing_ok=True)
         raise
@@ -112,8 +118,8 @@ async def start_import(
 
 
 class NotionImportIn(BaseModel):
-    # Jeton d'une connexion interne Notion. Il ne sert qu'à cet import et n'est jamais
-    # enregistré ; `SecretStr` évite qu'il apparaisse dans une trace ou un journal.
+    # Token of a Notion internal connection. It only serves this import and is never
+    # stored; `SecretStr` keeps it out of tracebacks and logs.
     token: SecretStr = Field(min_length=1, max_length=500)
     parent_id: UUID | None = None
 
@@ -123,27 +129,27 @@ class NotionImportIn(BaseModel):
     operation_id="startNotionImport",
     status_code=status.HTTP_202_ACCEPTED,
     responses={
-        400: {"description": "jeton refusé par Notion"},
-        403: {"description": "rôle sans droit d'écriture"},
-        404: {"description": "espace inconnu"},
-        502: {"description": "Notion injoignable"},
+        400: {"description": "token refused by Notion"},
+        403: {"description": "role without the write right"},
+        404: {"description": "unknown workspace"},
+        502: {"description": "Notion unreachable"},
     },
 )
 async def start_notion_import(
     workspace_id: UUID, body: NotionImportIn, services: ServicesDep, user: CurrentUser
 ) -> ImportOut:
-    """Importe tout ce que la connexion Notion peut lire, dans un nouveau dossier. Le jeton
-    est vérifié tout de suite ; l'import se poursuit en arrière-plan."""
+    """Imports everything the Notion connection can read, into a new folder. The token is
+    checked at once; the import goes on in the background."""
     await require(services, user, workspace_id, "write")
     client = services.importer.notion_client(body.token.get_secret_value().strip())
     try:
         name = await client.workspace_name()
     except NotionDenied as exc:
         await client.close()
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
+        raise ApiError.of(status.HTTP_400_BAD_REQUEST, exc) from None
     except NotionError as exc:
         await client.close()
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from None
+        raise ApiError.of(status.HTTP_502_BAD_GATEWAY, exc) from None
     except BaseException:
         await client.close()
         raise
@@ -157,17 +163,17 @@ async def start_notion_import(
 @router.get(
     "/imports/{import_id}",
     operation_id="getImport",
-    responses={404: {"description": "import inconnu"}},
+    responses={404: {"description": "unknown import"}},
 )
 async def get_import(import_id: UUID, services: ServicesDep, user: CurrentUser) -> ImportOut:
-    """État d'un import : avancement, puis rapport (pages, fichiers, avertissements)."""
+    """Status of an import: progress, then report (pages, files, warnings)."""
     job = await services.imports.get(import_id)
     if job is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="import inconnu")
+        raise ApiError(status.HTTP_404_NOT_FOUND, "import_not_found", "Unknown import")
     try:
         await require(services, user, job.workspace_id, "read")
     except HTTPException as exc:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="import inconnu") from exc
+        raise ApiError(status.HTTP_404_NOT_FOUND, "import_not_found", "Unknown import") from exc
     return ImportOut.of(job)
 
 
@@ -175,7 +181,7 @@ async def get_import(import_id: UUID, services: ServicesDep, user: CurrentUser) 
 async def list_imports(
     workspace_id: UUID, services: ServicesDep, user: CurrentUser
 ) -> list[ImportOut]:
-    """Les derniers imports de l'espace, du plus récent au plus ancien."""
+    """The latest imports of the workspace, newest first."""
     await require(services, user, workspace_id, "read")
     return [ImportOut.of(job) for job in await services.imports.recent(workspace_id)]
 
@@ -188,6 +194,6 @@ class SourceOut(BaseModel):
 
 @router.get("/import-sources", operation_id="listImportSources")
 async def list_sources(user: CurrentUser) -> list[SourceOut]:
-    """Systèmes d'origine reconnus et extensions d'archive acceptées."""
+    """Known source systems and accepted archive extensions."""
     del user
     return [SourceOut(id=s.id, label=s.label, accept=list(s.accept)) for s in SOURCES.values()]

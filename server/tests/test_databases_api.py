@@ -88,18 +88,19 @@ async def test_read_add_change_and_trash_rows(
     assert [o["name"] for o in options] == ["À lire", "En cours"]
 
     # Refused values: nothing written.
-    for values, message in [
-        ({"Pages": 3}, "obligatoire"),
-        ({"Statut": "À lire", "Inconnue": 1}, "colonne inconnue"),
-        ({"Statut": "À lire", "Créé par": [admin.user_id]}, "calculée"),
-        ({"Statut": "À lire", "Auteurs": [alice.user_id]}, "pas membre"),
-        ({"Statut": "À lire", "Pages": "beaucoup"}, "nombre"),
+    for values, message, code in [
+        ({"Pages": 3}, "Missing required value", "required_missing"),
+        ({"Statut": "À lire", "Inconnue": 1}, "Unknown column", "unknown_column"),
+        ({"Statut": "À lire", "Créé par": [admin.user_id]}, "computed", "row_invalid"),
+        ({"Statut": "À lire", "Auteurs": [alice.user_id]}, "not members", "row_invalid"),
+        ({"Statut": "À lire", "Pages": "beaucoup"}, "number", "row_invalid"),
     ]:
         response = await client.post(
             f"{url}/rows", json={"title": "x", "values": values}, headers=admin.headers
         )
         assert response.status_code == 422, (values, response.text)
         assert message in response.json()["detail"]
+        assert response.json()["code"] == code
     assert len((await client.get(url, headers=admin.headers)).json()["rows"]) == 2
 
     # Change: title and one value; null empties; other cells kept; stamped.

@@ -23,6 +23,6 @@ export function applyTheme(theme: Theme): void {
   try {
     localStorage.setItem(KEY, theme);
   } catch {
-    // stockage indisponible (navigation privée) : le thème reste en mémoire
+    // storage unavailable (private browsing): the theme stays in memory
   }
 }

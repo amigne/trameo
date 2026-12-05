@@ -2,6 +2,7 @@
 import { cleanAliases, MAX_ALIAS, MAX_ALIASES } from "@trameo/workspace";
 import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { t } from "./i18n.ts";
 
 export function AliasesBar({
   aliases,
@@ -32,8 +33,8 @@ export function AliasesBar({
 
   return (
     <div className="mb-3 flex flex-wrap items-center gap-1.5 text-[12px] text-fg-muted">
-      <span className="text-fg-faint">Alias :</span>
-      <ul aria-label="Alias de la page" className="contents">
+      <span className="text-fg-faint">{t("Aliases:")}</span>
+      <ul aria-label={t("Aliases of the page")} className="contents">
         {aliases.map((alias) => (
           <li
             key={alias}
@@ -43,7 +44,7 @@ export function AliasesBar({
             {editable && (
               <button
                 type="button"
-                aria-label={`Retirer l'alias ${alias}`}
+                aria-label={t("Remove the alias {{alias}}", { alias })}
                 className="rounded text-fg-faint hover:text-fg"
                 onClick={() => onChange(aliases.filter((a) => a !== alias))}
               >
@@ -58,8 +59,8 @@ export function AliasesBar({
           ref={input}
           value={draft}
           maxLength={MAX_ALIAS}
-          aria-label="Nouvel alias"
-          placeholder={aliases.length ? "Autre alias…" : "Un autre nom pour cette page…"}
+          aria-label={t("New alias")}
+          placeholder={aliases.length ? t("Another alias…") : t("Another name for this page…")}
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter" || event.key === ",") {

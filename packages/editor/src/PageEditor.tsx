@@ -1,4 +1,5 @@
 import { type Editor, EditorContent, useEditor } from "@tiptap/react";
+import { i18n } from "@trameo/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type * as Y from "yjs";
 import { BlockHandle } from "./BlockHandle.tsx";
@@ -9,6 +10,7 @@ import type { DateHost } from "./dates.ts";
 import { EDITABLE_META } from "./editable.ts";
 import { CONTENT_FIELD, editorExtensions } from "./extensions.ts";
 import type { FileHost } from "./files.ts";
+import { t, useEditorT } from "./i18n.ts";
 import type { PageHost } from "./pages.ts";
 import type { PeopleHost } from "./people.ts";
 import { scanUnknown, type UnknownContent, watchUnknown } from "./preserve.ts";
@@ -17,30 +19,30 @@ import { SlashCommand } from "./slash.tsx";
 import type { TemplateHost } from "./templates.ts";
 
 export interface PageEditorProps {
-  /** Document Yjs de la page ; le contenu de l'éditeur vit dans son fragment `content`. */
+  /** The page's Yjs document; the editor's content lives in its `content` fragment. */
   doc: Y.Doc;
-  /** Blocs des modules installés. */
+  /** Blocks of the installed modules. */
   registry: BlockRegistry;
   placeholder?: string;
   autofocus?: boolean;
   editable?: boolean;
-  /** Fichiers joints : envoi et adresses. */
+  /** Attached files: upload and addresses. */
   files?: FileHost | null;
   /** Liens entre pages. */
   pages?: PageHost | null;
-  /** Membres de l'espace, pour les mentions. */
+  /** Members of the workspace, for mentions. */
   people?: PeopleHost | null;
-  /** Préférences du lecteur pour l'affichage des dates. */
+  /** The reader's preferences for showing dates. */
   dates?: DateHost | null;
   /** Databases shown inside the page (#17). */
   databases?: DatabaseHost | null;
   /** Templates inserted from the slash menu (#19). */
   templates?: TemplateHost | null;
-  /** Reçoit l'éditeur une fois créé (pour lui donner le focus, par exemple), puis null. */
+  /** Receives the editor once created (to give it the focus, for example), then null. */
   onEditor?: (editor: Editor | null) => void;
 }
 
-/** Contenu inconnu du schéma, mis à jour quand un bloc d'un module absent arrive. */
+/** Content unknown to the schema, updated when a block of a missing module arrives. */
 function useUnknownContent(doc: Y.Doc, registry: BlockRegistry): UnknownContent {
   const fragment = useMemo(() => doc.getXmlFragment(CONTENT_FIELD), [doc]);
   const [state, setState] = useState(() => ({
@@ -72,7 +74,7 @@ function useUnknownContent(doc: Y.Doc, registry: BlockRegistry): UnknownContent 
 export function PageEditor({
   doc,
   registry,
-  placeholder = "Commencez à écrire, ou tapez « / »…",
+  placeholder = t("Start writing, or type “/”…"),
   autofocus = false,
   editable = true,
   files = null,
@@ -83,9 +85,12 @@ export function PageEditor({
   templates = null,
   onEditor,
 }: PageEditorProps) {
+  // A new language rebuilds the editor: node views, menus and placeholders take it.
+  useEditorT();
+  const language = i18n.language;
   const unknown = useUnknownContent(doc, registry);
   const signature = unknown.signature;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: la signature suffit à décrire `unknown`.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the signature describes `unknown`; the language rebuilds the editor.
   const extensions = useMemo(
     () =>
       editorExtensions({
@@ -100,10 +105,22 @@ export function PageEditor({
         databases,
         extra: [SlashCommand.configure({ items: registry.slashItems, templates })],
       }),
-    [registry, doc, signature, placeholder, files, pages, people, dates, databases, templates],
+    [
+      registry,
+      doc,
+      signature,
+      placeholder,
+      files,
+      pages,
+      people,
+      dates,
+      databases,
+      templates,
+      language,
+    ],
   );
-  // Contenu que même le schéma complété ne sait pas afficher : on passe en lecture seule
-  // plutôt que de risquer de l'écraser.
+  // Content that even the completed schema cannot show: turn read-only rather than risk
+  // overwriting it.
   const [brokenFor, setBrokenFor] = useState<unknown>(null);
   const broken = brokenFor === extensions;
 
@@ -116,12 +133,12 @@ export function PageEditor({
         setBrokenFor(extensions);
       },
       editable: editable && !broken,
-      // Au début : le curseur à la fin ferait défiler une longue page jusqu'en bas.
+      // At the start: the caret at the end would scroll a long page to the bottom.
       autofocus: autofocus ? "start" : false,
       editorProps: {
         attributes: {
           class: "trameo-prose",
-          "aria-label": "Contenu de la page",
+          "aria-label": t("Page content"),
           spellcheck: "true",
         },
       },
@@ -150,8 +167,9 @@ export function PageEditor({
     <div className="trameo-editor">
       {broken && (
         <p className="trameo-editor-warning" role="alert">
-          Cette page contient du contenu que cette version de Trameo ne sait pas afficher. Elle
-          reste en lecture seule pour ne rien perdre.
+          {t(
+            "This page contains content this version of Trameo cannot show. It stays read-only so nothing is lost.",
+          )}
         </p>
       )}
       {editor && editable && !broken && (

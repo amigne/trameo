@@ -1,7 +1,7 @@
 /**
- * Notes de bas de page (ADR 0009) : un nœud dans le texte qui porte sa note. Les numéros
- * sont calculés à l'affichage, dans l'ordre de la page ; l'export Markdown ajoute les
- * définitions en fin de document (`ctx.footnote`).
+ * Footnotes (ADR 0009): a node in the text that carries its note. Numbers are computed
+ * when displayed, in the page's order; the Markdown export adds the definitions at the
+ * end of the document (`ctx.footnote`).
  */
 import { mergeAttributes, Node } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
@@ -11,6 +11,7 @@ import type { BlockDefinition } from "@trameo/editor";
 import { useEditable } from "@trameo/editor";
 import { Footprints } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { msg, t } from "./i18n.ts";
 
 function noteOf(value: unknown): string {
   return typeof value === "string" ? value : "";
@@ -18,7 +19,7 @@ function noteOf(value: unknown): string {
 
 const numbersKey = new PluginKey<DecorationSet>("trameoFootnoteNumbers");
 
-/** Numérote les notes dans l'ordre du document, à chaque modification. */
+/** Numbers the notes in the document's order, on every change. */
 function numbering(type: string): Plugin<DecorationSet> {
   const build = (doc: import("@tiptap/pm/model").Node) => {
     const decorations: Decoration[] = [];
@@ -74,7 +75,7 @@ function FootnoteView({ node, updateAttributes, editor, decorations }: NodeViewP
         className="trameo-footnote-ref"
         aria-label={`Note ${number}${note ? ` : ${note}` : ""}`}
         aria-expanded={open}
-        title={note || "Note vide"}
+        title={note || t("Empty note")}
         onClick={() => setOpen((o) => !o)}
       >
         {number}
@@ -86,8 +87,8 @@ function FootnoteView({ node, updateAttributes, editor, decorations }: NodeViewP
               ref={area}
               value={draft}
               rows={3}
-              placeholder="Texte de la note"
-              aria-label={`Texte de la note ${number}`}
+              placeholder={t("Note text")}
+              aria-label={t("Text of note {{number}}", { number })}
               onChange={(event) => setDraft(event.target.value)}
               onBlur={() => save(draft)}
               onKeyDown={(event) => {
@@ -105,7 +106,7 @@ function FootnoteView({ node, updateAttributes, editor, decorations }: NodeViewP
               }}
             />
           ) : (
-            <span className="trameo-footnote-text">{note || "Note vide"}</span>
+            <span className="trameo-footnote-text">{note || t("Empty note")}</span>
           )}
         </span>
       )}
@@ -152,13 +153,13 @@ export const footnote: BlockDefinition = {
     {
       id: "footnote",
       command: "footnote",
-      title: "Note de bas de page",
-      description: "Une note numérotée, en fin de page à l'export",
-      keywords: ["note", "footnote", "bas de page", "référence", "renvoi"],
+      title: msg("Footnote"),
+      description: msg("A numbered note, at the end of the page when exported"),
+      keywords: [msg("note"), msg("footnote"), msg("reference")],
       icon: Footprints,
-      group: "Autres blocs",
+      group: msg("Other blocks"),
       run: (editor, range) => {
-        // « mot /note » : l'appel de note se colle au mot, sans l'espace tapée avant « / ».
+        // "word /note": the note reference sticks to the word, without the space typed before "/".
         const before =
           range.from > 1 ? editor.state.doc.textBetween(range.from - 1, range.from) : "";
         const from = before === " " ? range.from - 1 : range.from;

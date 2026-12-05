@@ -5,9 +5,9 @@ import type { LocalPersistence } from "./client.ts";
 const PREFIX = "trameo:";
 
 /**
- * Persistance locale dans IndexedDB : le document reste disponible hors ligne.
- * Chaque compte a ses propres bases (`trameo:<compte>:<document>`), pour qu'un autre
- * compte du même navigateur ne retrouve pas ses documents.
+ * Local persistence in IndexedDB: the document stays available offline. Each account has
+ * its own databases (`trameo:<account>:<document>`), so that another account of the same
+ * browser does not find its documents.
  */
 export function indexeddbPersistence(
   account: string,
@@ -24,8 +24,8 @@ async function databaseNames(prefix: string): Promise<string[]> {
 }
 
 /**
- * Efface les copies locales de Trameo : toutes (déconnexion), ou celles d'un compte (après
- * une restauration, ADR 0019), file des fichiers à envoyer comprise.
+ * Erases Trameo's local copies: all of them (sign-out), or those of one account (after a
+ * restore, ADR 0019), queue of files to upload included.
  */
 export async function clearLocalDocuments(account?: string): Promise<void> {
   const names = await databaseNames(account ? `${PREFIX}${account}:` : PREFIX);

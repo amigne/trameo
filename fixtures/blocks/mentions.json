@@ -45,6 +45,6 @@
       }
     ]
   },
-  "markdown": "Voir avec @Ada Lovelace et @Jean\\_Dupont \\[ext\\].\n\n@Personne\n",
-  "text": "Voir avec @Ada Lovelace et @Jean_Dupont [ext].\n@Personne"
+  "markdown": "Voir avec @Ada Lovelace et @Jean\\_Dupont \\[ext\\].\n\n@Person\n",
+  "text": "Voir avec @Ada Lovelace et @Jean_Dupont [ext].\n@Person"
 }

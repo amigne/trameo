@@ -1,11 +1,11 @@
 /**
- * Export Markdown de bout en bout : le contenu est écrit au format exact de y-prosemirror
- * (comme le fait l'éditeur), relu par pycrdt sur le serveur, puis converti par les modules
- * Python. Le résultat doit être celui des cas partagés de `fixtures/blocks`.
+ * Markdown export end to end: the content is written in y-prosemirror's exact format (as
+ * the editor does), read back by pycrdt on the server, then converted by the Python
+ * modules. The result must be that of the shared cases of `fixtures/blocks`.
  *
- *   TRAMEO_SYNC_URL=ws://localhost:8000/sync TRAMEO_SESSION=<jeton> pnpm --filter @trameo/web test
+ *   TRAMEO_SYNC_URL=ws://localhost:8000/sync TRAMEO_SESSION=<token> pnpm --filter @trameo/web test
  *
- * Sans TRAMEO_SYNC_URL, ces tests sont ignorés. Les pages créées sont supprimées à la fin.
+ * Without TRAMEO_SYNC_URL, these tests are skipped. The pages created are deleted at the end.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -40,7 +40,7 @@ const fixtures = readdirSync(dir)
   .filter((name) => name.endsWith(".json"))
   .sort()
   .map((name) => [name, JSON.parse(readFileSync(join(dir, name), "utf8")) as Fixture] as const)
-  // Les blocs inconnus ne s'écrivent pas avec le schéma de l'éditeur (c'est leur principe).
+  // Unknown blocks are not written with the editor's schema (that is their point).
   .filter(([, f]) => (f.modules ?? []).every((id) => installed.has(id)) && fits(f.doc));
 
 function fits(node: BlockNode): boolean {
@@ -59,7 +59,7 @@ const client = url ? new SyncClient({ url, WebSocket: AuthWebSocket }) : null;
 afterAll(() => client?.destroy());
 
 describe.skipIf(!client)("export Markdown par le serveur", () => {
-  it("convertit le contenu écrit par y-prosemirror comme le client", async () => {
+  it("converts the content written by y-prosemirror like the client", async () => {
     if (!client) return;
     await loadGeneration();
     const workspace = await personalWorkspace();

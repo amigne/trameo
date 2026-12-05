@@ -1,6 +1,6 @@
 /** Search in the icon picker (#16). */
 
-/** Lowercase, without accents: « Café » and « cafe » match. */
+/** Lowercase, without accents: "Café" and "cafe" match. */
 export function fold(text: string): string {
   return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 }

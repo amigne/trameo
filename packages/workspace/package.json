@@ -8,9 +8,12 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "test": "vitest run"
+    "test": "vitest run",
+    "messages": "i18next-cli extract",
+    "messages:check": "i18next-cli extract --ci --dry-run && i18next-cli status fr"
   },
   "dependencies": {
+    "@trameo/i18n": "workspace:*",
     "fractional-indexing": "4.0.0",
     "lib0": "0.2.120",
     "yjs": "13.6.33"

@@ -26,6 +26,8 @@ On reconstruit ensuite les images. Le code d'un module est donc relu, compilé e
 
 **Préservation des blocs inconnus.** Avant de créer l'éditeur, on analyse le fragment Yjs de la page. Pour chaque nœud ou marque inconnus, on déclare un type « opaque » du même nom, qui garde ses attributs et son contenu : il s'affiche comme « bloc non pris en charge ici » et n'est jamais réécrit. Si un tel bloc arrive pendant l'édition, l'éditeur passe en lecture seule puis est recréé avec le schéma complété (`enableContentCheck` empêche l'effacement entre-temps). Côté serveur, la conversion d'un bloc inconnu reprend le texte de ses enfants, ou laisse un commentaire `<!-- trameo:type {attributs} -->`.
 
+**Textes affichés** ([ADR 0027](0027-internationalization.md)). Les titres, descriptions et mots-clés des entrées d'un module restent en anglais dans sa définition (marqués par `msg`) et sont traduits à l'affichage, dans l'espace de noms du module. Le module fournit ses traductions dans `TrameoModule.messages`, enregistrées à son chargement. Les commandes « / » restent en anglais dans toutes les langues.
+
 ## Conséquences
 
 - Ajouter un module demande de reconstruire les images : rien ne s'installe depuis l'interface pour l'instant.

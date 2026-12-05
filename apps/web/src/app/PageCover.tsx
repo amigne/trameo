@@ -23,6 +23,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import type * as Y from "yjs";
+import { t } from "./i18n.ts";
 
 const noop = () => {};
 const remote = { state: "remote" } as const;
@@ -55,11 +56,11 @@ function CoverChooser({
   const upload = (file: File | undefined) => {
     if (!file) return;
     if (!file.type.startsWith("image/")) {
-      setError("Choisissez une image.");
+      setError(t("Choose an image."));
       return;
     }
     if (!files?.canUpload) {
-      setError("Impossible d'ajouter un fichier ici.");
+      setError(t("Cannot add a file here."));
       return;
     }
     try {
@@ -71,7 +72,7 @@ function CoverChooser({
         position: DEFAULT_COVER_POSITION,
       });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Image refusée.");
+      setError(e instanceof Error ? e.message : t("Image refused."));
     }
   };
 
@@ -79,7 +80,7 @@ function CoverChooser({
     event.preventDefault();
     const url = address.trim();
     if (!isCoverUrl(url)) {
-      setError("Donnez une adresse d'image qui commence par https://.");
+      setError(t("Give an image address that starts with https://."));
       return;
     }
     onPick({ fileId: null, name: null, url, position: DEFAULT_COVER_POSITION });
@@ -110,23 +111,23 @@ function CoverChooser({
           className="justify-center"
         >
           <Upload className="size-3.5" />
-          Envoyer une image
+          {t("Upload an image")}
         </Button>
         <p className="text-center text-[12px] text-fg-faint">
-          ou collez-la, ou déposez-la ici. Largeur conseillée : 1500 pixels au moins.
+          {t("or paste it, or drop it here. Advised width: 1500 pixels at least.")}
         </p>
         <input
           ref={input}
           type="file"
           accept="image/*"
           hidden
-          aria-label="Image de couverture"
+          aria-label={t("Cover image")}
           onChange={(event) => upload(event.target.files?.[0])}
         />
       </div>
       <form onSubmit={submit} className="flex flex-col gap-1.5 border-t border-border pt-3">
         <label htmlFor="cover-address" className="text-[12px] text-fg-muted">
-          Ou l'adresse d'une image sur le web
+          {t("Or the address of an image on the web")}
         </label>
         <div className="flex gap-1.5">
           <input
@@ -137,7 +138,7 @@ function CoverChooser({
             className="h-8 min-w-0 flex-1 rounded-md border border-border bg-bg px-2 text-[13px] outline-none focus:border-accent"
           />
           <Button size="sm" type="submit">
-            Valider
+            {t("Confirm")}
           </Button>
         </div>
       </form>
@@ -170,10 +171,10 @@ export function AddCoverButton({
           className="flex items-center gap-1.5 rounded px-2 py-1 hover:bg-bg-hover hover:text-fg"
         >
           <ImagePlus className="size-4" />
-          Ajouter une couverture
+          {t("Add a cover")}
         </button>
       </PopoverAnchor>
-      <PopoverContent className="w-auto p-2" aria-label="Couverture de la page">
+      <PopoverContent className="w-auto p-2" aria-label={t("Page cover")}>
         <CoverChooser
           files={files}
           onPick={(cover) => {
@@ -251,13 +252,13 @@ export function CoverBanner({
           />
         ) : (
           <div className="grid size-full place-items-center text-[12px] text-fg-faint">
-            {src ? "Image de couverture indisponible" : "Image pas encore disponible"}
+            {src ? t("Cover image unavailable") : t("Image not available yet")}
           </div>
         )}
         {moving !== null && (
           <div className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 text-center">
             <span className="rounded bg-black/55 px-2 py-1 text-[12px] text-white">
-              Faites glisser l'image pour la repositionner
+              {t("Drag the image to reposition it")}
             </span>
           </div>
         )}
@@ -272,13 +273,15 @@ export function CoverBanner({
             >
               {moving === null ? (
                 <>
-                  <CoverButton onClick={() => setChooser(true)}>Changer la couverture</CoverButton>
+                  <CoverButton onClick={() => setChooser(true)}>
+                    {t("Change the cover")}
+                  </CoverButton>
                   <CoverButton onClick={() => setMoving(cover.position)}>
                     <MoveVertical className="size-3.5" />
-                    Repositionner
+                    {t("Reposition")}
                   </CoverButton>
                   <CoverButton
-                    label="Retirer la couverture"
+                    label={t("Remove the cover")}
                     onClick={() => setCover(doc, pageId, null)}
                   >
                     <Trash2 className="size-3.5" />
@@ -287,13 +290,13 @@ export function CoverBanner({
               ) : (
                 <>
                   <CoverButton
-                    label="Monter l'image"
+                    label={t("Move the image up")}
                     onClick={() => setMoving(Math.max(0, moving - 5))}
                   >
                     ↑
                   </CoverButton>
                   <CoverButton
-                    label="Descendre l'image"
+                    label={t("Move the image down")}
                     onClick={() => setMoving(Math.min(100, moving + 5))}
                   >
                     ↓
@@ -304,16 +307,16 @@ export function CoverBanner({
                       setMoving(null);
                     }}
                   >
-                    Enregistrer la position
+                    {t("Save the position")}
                   </CoverButton>
-                  <CoverButton onClick={() => setMoving(null)}>Annuler</CoverButton>
+                  <CoverButton onClick={() => setMoving(null)}>{t("Cancel")}</CoverButton>
                 </>
               )}
             </div>
           </PopoverAnchor>
         )}
       </div>
-      <PopoverContent align="end" className="w-auto p-2" aria-label="Couverture de la page">
+      <PopoverContent align="end" className="w-auto p-2" aria-label={t("Page cover")}>
         <CoverChooser
           files={files}
           onPick={(next) => {

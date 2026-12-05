@@ -1,12 +1,12 @@
-"""Salles de synchro : un document Yjs chargé en mémoire et les connexions abonnées.
+"""Sync rooms: a Yjs document loaded in memory and the subscribed connections.
 
-Le hub ne connaît ni HTTP ni les utilisateurs : la couche API lui fournit des `Peer`
-(une connexion) et une fonction d'autorisation.
+The hub knows neither HTTP nor users: the API layer gives it `Peer`s (a connection)
+and an authorization function.
 
-Un refus ne ferme pas la connexion, qui porte d'autres documents : le client reçoit un
-message `AUTH` pour ce document. Une autorisation « en attente » (page créée hors ligne,
-que l'arbre de l'espace ne contient pas encore côté serveur) est réévaluée après chaque
-mise à jour reçue, jusqu'à ce qu'elle devienne un accord ou un refus.
+A refusal does not close the connection, which carries other documents: the client gets
+an `AUTH` message for this document. A "pending" authorization (a page created offline,
+that the workspace's tree does not hold yet on the server) is evaluated again after each
+update received, until it becomes a grant or a refusal.
 """
 
 import asyncio
@@ -33,27 +33,27 @@ logger = logging.getLogger(__name__)
 
 EMPTY_UPDATE = b"\x00\x00"
 SNAPSHOT_EVERY = 200
-# Abonnements en attente par connexion, au-delà desquels on considère le client fautif.
+# Pending subscriptions per connection beyond which the client is deemed at fault.
 MAX_PENDING = 256
 
 Action = Literal["read", "write"]
 Decision = Literal["allow", "deny", "pending"]
 Authorize = Callable[[object, str, Action], Awaitable[Decision]]
-# Appelé (sans attente) après chaque mise à jour appliquée, pour les projections. The third
+# Called (without waiting) after each applied update, for the projections. The third
 # argument is the principal of the writer, or the one given for a server update (None: the
 # server itself).
 OnChange = Callable[[str, Doc[Any], object | None], None]
 
 
 class Peer(Protocol):
-    """Une connexion cliente. `send` ne bloque pas : la trame est mise en file."""
+    """A client connection. `send` does not block: the frame is queued."""
 
     principal: object
 
     def send(self, data: bytes) -> None: ...
 
     def close(self) -> None:
-        """Ferme la connexion (droits changés) : le client se reconnectera et se réautorisera."""
+        """Closes the connection (rights changed): the client reconnects and is authorized again."""
 
 
 @dataclass(eq=False)
@@ -63,7 +63,7 @@ class Room:
     last_update_id: int
     updates_since_snapshot: int
     peers: set[Peer] = field(default_factory=set)
-    # Connexions déjà prévenues qu'elles ne peuvent pas écrire ce document.
+    # Connections already told that they cannot write this document.
     read_only: set[Peer] = field(default_factory=set)
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
@@ -78,7 +78,7 @@ class SyncHub:
         self._rooms: dict[str, Room] = {}
         self._loading: dict[str, asyncio.Task[Room]] = {}
         self._peers: set[Peer] = set()
-        # Abonnements en attente : connexion -> document -> vecteur d'état du client.
+        # Pending subscriptions: connection -> document -> the client's state vector.
         self._pending: dict[Peer, dict[str, bytes]] = {}
         self._retrying = False
 
@@ -106,7 +106,7 @@ class SyncHub:
         return room
 
     def loaded_doc(self, doc_id: str) -> Doc[Any] | None:
-        """Le document s'il est en mémoire (un client y est abonné), sans le charger."""
+        """The document if it is in memory (a client is subscribed to it), without loading it."""
         room = self._rooms.get(doc_id)
         return room.doc if room is not None else None
 
@@ -114,7 +114,7 @@ class SyncHub:
         self._peers.add(peer)
 
     def revoke(self, predicate: Callable[[object], bool]) -> int:
-        """Ferme les connexions dont le principal correspond (déconnexion, droits retirés)."""
+        """Closes the connections whose principal matches (sign-out, rights removed)."""
         closed = 0
         for peer in list(self._peers):
             if predicate(peer.principal):
@@ -132,7 +132,7 @@ class SyncHub:
                 await self._on_awareness(peer, frame)
 
     async def _on_step1(self, peer: Peer, frame: SyncFrame) -> None:
-        """Abonnement : on renvoie ce qui manque au client, puis notre propre vecteur d'état."""
+        """Subscription: send the client what it lacks, then our own state vector."""
         pending = self._pending.get(peer)
         if pending is not None:
             pending.pop(frame.doc_id, None)
@@ -144,14 +144,14 @@ class SyncHub:
             case "pending":
                 waiting = self._pending.setdefault(peer, {})
                 if len(waiting) >= MAX_PENDING:
-                    raise ProtocolError("trop d'abonnements en attente")
+                    raise ProtocolError("too many pending subscriptions")
                 waiting[frame.doc_id] = frame.payload
 
     async def _join(self, peer: Peer, doc_id: str, state_vector: bytes) -> None:
         while True:
             room = await self._room(doc_id)
             async with room.lock:
-                # La salle a pu être libérée pendant l'attente du verrou : on recommence.
+                # The room may have been freed while waiting for the lock: start again.
                 if self._rooms.get(doc_id) is not room:
                     continue
                 self._subscribe(peer, room, state_vector)
@@ -161,7 +161,7 @@ class SyncHub:
         try:
             missing = room.doc.get_update(state_vector)
         except ValueError as exc:
-            raise ProtocolError("vecteur d'état invalide") from exc
+            raise ProtocolError("invalid state vector") from exc
         room.peers.add(peer)
         peer.send(encode_sync(room.doc_id, SyncStep.STEP2, missing))
         peer.send(encode_sync(room.doc_id, SyncStep.STEP1, room.doc.get_state()))
@@ -170,9 +170,9 @@ class SyncHub:
         room = self._rooms.get(frame.doc_id)
         if room is None or peer not in room.peers:
             if frame.doc_id in self._pending.get(peer, {}):
-                # Le client renverra tout à son abonnement (réponse à notre étape 1).
+                # The client will send everything again on subscribing (answer to our step 1).
                 return
-            raise ProtocolError("mise à jour sur un document non abonné")
+            raise ProtocolError("update on a document not subscribed to")
         if frame.payload == EMPTY_UPDATE:
             return
         if await self._authorize(peer.principal, frame.doc_id, "write") != "allow":
@@ -187,10 +187,10 @@ class SyncHub:
     async def apply_server_update(
         self, doc_id: str, payload: bytes, principal: object | None = None
     ) -> None:
-        """Mise à jour écrite par le serveur (import) : appliquée, enregistrée, diffusée à
-        toutes les connexions abonnées, et transmise aux projections comme les autres.
+        """Update written by the server (import): applied, stored, broadcast to all the
+        subscribed connections, and passed to the projections like the others.
 
-        Le document est chargé s'il ne l'est pas, puis libéré si personne n'y est abonné.
+        The document is loaded if it is not, then freed if nobody is subscribed to it.
         `principal` is the account the server writes for (an import), passed to `on_change`.
         """
         room = await self._room(doc_id)
@@ -212,7 +212,7 @@ class SyncHub:
             try:
                 room.doc.apply_update(frame.payload)
             except ValueError as exc:
-                raise ProtocolError("mise à jour Yjs invalide") from exc
+                raise ProtocolError("invalid Yjs update") from exc
             room.last_update_id = await self._store.append(room.doc_id, frame.payload)
             room.updates_since_snapshot += 1
             message = encode_sync(room.doc_id, SyncStep.UPDATE, frame.payload)
@@ -223,13 +223,13 @@ class SyncHub:
                 try:
                     self._on_change(room.doc_id, room.doc, principal)
                 except Exception:
-                    logger.exception("synchro : échec du rappel de changement pour %s", room.doc_id)
+                    logger.exception("sync: change callback failed for %s", room.doc_id)
             if room.updates_since_snapshot >= SNAPSHOT_EVERY:
                 await self._store.snapshot(room.doc_id, room.last_update_id, room.doc.get_update())
                 room.updates_since_snapshot = 0
 
     async def retry_pending(self) -> None:
-        """Réévalue les abonnements en attente (après un changement d'arbre, par exemple)."""
+        """Evaluates the pending subscriptions again (after a tree change, for example)."""
         if self._retrying:
             return
         self._retrying = True
@@ -261,7 +261,7 @@ class SyncHub:
                 other.send(message)
 
     async def disconnect(self, peer: Peer) -> None:
-        """Désabonne la connexion partout et libère les documents qui n'ont plus d'abonné."""
+        """Unsubscribes the connection everywhere and frees the documents nobody follows."""
         self._peers.discard(peer)
         self._pending.pop(peer, None)
         for doc_id, room in list(self._rooms.items()):

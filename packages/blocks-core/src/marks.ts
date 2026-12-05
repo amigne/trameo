@@ -17,6 +17,7 @@ import {
   Underline as UnderlineIcon,
 } from "lucide-react";
 import { highlightMark, textColorMark } from "./colors.tsx";
+import { msg } from "./i18n.ts";
 
 function delimiter(token: string): NonNullable<MarkDefinition["markdown"]> {
   return { open: () => token, close: () => token };
@@ -27,9 +28,8 @@ function tag(name: string): NonNullable<MarkDefinition["markdown"]> {
 }
 
 /**
- * L'ordre compte : c'est celui dans lequel les marques s'ouvrent en Markdown (le lien à
- * l'extérieur, le code à l'intérieur) et celui des boutons de la barre. Le serveur suit le
- * même ordre.
+ * Order matters: it is the order in which marks open in Markdown (the link outside, the
+ * code inside) and the order of the bar's buttons. The server follows the same order.
  */
 export const coreMarks: readonly MarkDefinition[] = [
   {
@@ -54,7 +54,7 @@ export const coreMarks: readonly MarkDefinition[] = [
     markdown: delimiter("**"),
     toolbar: {
       id: "bold",
-      title: "Gras",
+      title: msg("Bold"),
       icon: BoldIcon,
       shortcut: "Mod+B",
       isActive: (editor) => editor.isActive("bold"),
@@ -67,7 +67,7 @@ export const coreMarks: readonly MarkDefinition[] = [
     markdown: delimiter("*"),
     toolbar: {
       id: "italic",
-      title: "Italique",
+      title: msg("Italic"),
       icon: ItalicIcon,
       shortcut: "Mod+I",
       isActive: (editor) => editor.isActive("italic"),
@@ -80,7 +80,7 @@ export const coreMarks: readonly MarkDefinition[] = [
     markdown: { open: () => "<u>", close: () => "</u>" },
     toolbar: {
       id: "underline",
-      title: "Souligné",
+      title: msg("Underline"),
       icon: UnderlineIcon,
       shortcut: "Mod+U",
       isActive: (editor) => editor.isActive("underline"),
@@ -93,9 +93,9 @@ export const coreMarks: readonly MarkDefinition[] = [
     markdown: delimiter("~~"),
     toolbar: {
       id: "strike",
-      title: "Barré",
+      title: msg("Strikethrough"),
       icon: Strikethrough,
-      shortcut: "Mod+Maj+S",
+      shortcut: "Mod+Shift+S",
       isActive: (editor) => editor.isActive("strike"),
       run: (editor) => editor.chain().focus().toggleStrike().run(),
     },
@@ -107,7 +107,7 @@ export const coreMarks: readonly MarkDefinition[] = [
     markdown: tag("sup"),
     toolbar: {
       id: "superscript",
-      title: "Exposant",
+      title: msg("Superscript"),
       icon: SuperscriptIcon,
       shortcut: "Mod+.",
       isActive: (editor) => editor.isActive("superscript"),
@@ -120,7 +120,7 @@ export const coreMarks: readonly MarkDefinition[] = [
     markdown: tag("sub"),
     toolbar: {
       id: "subscript",
-      title: "Indice",
+      title: msg("Subscript"),
       icon: SubscriptIcon,
       shortcut: "Mod+,",
       isActive: (editor) => editor.isActive("subscript"),
@@ -133,7 +133,7 @@ export const coreMarks: readonly MarkDefinition[] = [
     markdown: { open: () => "`", close: () => "`", raw: true },
     toolbar: {
       id: "code",
-      title: "Code",
+      title: msg("Code"),
       icon: CodeIcon,
       shortcut: "Mod+E",
       isActive: (editor) => editor.isActive("code"),

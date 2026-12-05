@@ -1,4 +1,6 @@
 export type { Editor } from "@tiptap/react";
+/** Marks an English text of a module entry; translated when shown (ADR 0027). */
+export { msg, translator, useT } from "@trameo/i18n";
 export { revealAnchor } from "./anchors.ts";
 export {
   type BlockDefinition,
@@ -44,6 +46,7 @@ export {
   useDateSettings,
 } from "./dates.ts";
 export { EDITABLE_META, useEditable } from "./editable.ts";
+export { shown } from "./entries.ts";
 export { CONTENT_FIELD, editorExtensions } from "./extensions.ts";
 export {
   collectFileIds,

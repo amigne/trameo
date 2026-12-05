@@ -1,9 +1,10 @@
-/** Fenêtres des espaces : création, réglages et membres. */
+/** Workspace windows: creation, settings and members. */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Dialog, Field, FormError, Input, Select } from "@trameo/ui";
 import { LogOut, UserMinus } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { api } from "./api.ts";
+import { t } from "./i18n.ts";
 import { navigate } from "./navigation.ts";
 import { errorMessage, useUser } from "./session.tsx";
 import {
@@ -17,10 +18,18 @@ import {
 const ROLES: Role[] = ["owner", "editor", "commenter", "viewer"];
 
 const roleHint: Record<Role, string> = {
-  owner: "modifie tout et gère les membres",
-  editor: "crée et modifie les pages",
-  commenter: "lit les pages (les commentaires viendront)",
-  viewer: "lit les pages",
+  get owner() {
+    return t("changes everything and manages members");
+  },
+  get editor() {
+    return t("creates and changes pages");
+  },
+  get commenter() {
+    return t("reads pages (comments will come)");
+  },
+  get viewer() {
+    return t("reads pages");
+  },
 };
 
 export function CreateWorkspaceDialog({
@@ -51,11 +60,11 @@ export function CreateWorkspaceDialog({
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title="Nouvel espace partagé"
-      description="Un espace a ses propres pages et ses membres. Vous en serez propriétaire."
+      title={t("New shared workspace")}
+      description={t("A workspace has its own pages and members. You will own it.")}
     >
       <form className="flex flex-col gap-3" onSubmit={submit}>
-        <Field label="Nom de l'espace">
+        <Field label={t("Workspace name")}>
           {(props) => (
             <Input
               {...props}
@@ -70,7 +79,7 @@ export function CreateWorkspaceDialog({
         <FormError>{error}</FormError>
         <div>
           <Button type="submit" variant="primary">
-            Créer l'espace
+            {t("Create the workspace")}
           </Button>
         </div>
       </form>
@@ -143,7 +152,7 @@ export function WorkspaceDialog({
       params: { path: { workspace_id: workspace.id, user_id: userId } },
     });
     if (userId === user.id && !result.error) {
-      // On a quitté l'espace : retour à l'espace personnel.
+      // The workspace was left: back to the personal workspace.
       onOpenChange(false);
       await refresh();
       navigate("/");
@@ -156,18 +165,20 @@ export function WorkspaceDialog({
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title={workspace.personal ? "Espace personnel" : "Réglages de l'espace"}
+      title={workspace.personal ? t("Personal workspace") : t("Workspace settings")}
       description={
         workspace.personal
-          ? "Votre espace personnel n'est visible que par vous. Pour travailler à plusieurs, créez un espace partagé."
-          : `Votre rôle : ${roleLabel[workspace.role]}.`
+          ? t(
+              "Only you can see your personal workspace. To work with others, create a shared workspace.",
+            )
+          : t("Your role: {{role}}.", { role: roleLabel[workspace.role] })
       }
     >
       <div className="flex flex-col gap-5">
         {owner && (
           <form className="flex items-end gap-2" onSubmit={rename}>
             <div className="flex-1">
-              <Field label="Nom de l'espace">
+              <Field label={t("Workspace name")}>
                 {(props) => (
                   <Input
                     {...props}
@@ -180,7 +191,7 @@ export function WorkspaceDialog({
               </Field>
             </div>
             <Button type="submit" disabled={name.trim() === workspace.name}>
-              Renommer
+              {t("Rename")}
             </Button>
           </form>
         )}
@@ -188,7 +199,7 @@ export function WorkspaceDialog({
         {!workspace.personal && (
           <section className="flex flex-col gap-3">
             <h3 className="text-[12px] font-semibold tracking-wide text-fg-faint uppercase">
-              Membres
+              {t("Members")}
             </h3>
             {owner && (
               <form
@@ -199,13 +210,13 @@ export function WorkspaceDialog({
                 }}
               >
                 <div className="min-w-48 flex-1">
-                  <Field label="Ajouter un compte existant">
+                  <Field label={t("Add an existing account")}>
                     {(props) => (
                       <Input
                         {...props}
                         type="email"
                         required
-                        placeholder="adresse@exemple.fr"
+                        placeholder={t("address@example.com")}
                         value={email}
                         onChange={(event) => setEmail(event.target.value)}
                       />
@@ -213,7 +224,7 @@ export function WorkspaceDialog({
                   </Field>
                 </div>
                 <Select
-                  aria-label="Rôle du nouveau membre"
+                  aria-label={t("Role of the new member")}
                   className="w-auto"
                   value={role}
                   onChange={(event) => setRole(event.target.value as Role)}
@@ -225,7 +236,7 @@ export function WorkspaceDialog({
                   ))}
                 </Select>
                 <Button type="submit" variant="primary" disabled={add.isPending}>
-                  Ajouter
+                  {t("Add")}
                 </Button>
               </form>
             )}
@@ -238,13 +249,13 @@ export function WorkspaceDialog({
                     <div className="min-w-0 flex-1">
                       <p className="truncate">
                         {member.name}
-                        {self && <span className="text-fg-faint"> (vous)</span>}
+                        {self && <span className="text-fg-faint"> {t("(you)")}</span>}
                       </p>
                       <p className="truncate text-[12px] text-fg-faint">{member.email}</p>
                     </div>
                     {owner ? (
                       <Select
-                        aria-label={`Rôle de ${member.name}`}
+                        aria-label={t("Role of {{name}}", { name: member.name })}
                         title={roleHint[member.role]}
                         className="w-auto"
                         value={member.role}
@@ -265,8 +276,12 @@ export function WorkspaceDialog({
                       <Button
                         variant="ghost"
                         size="icon"
-                        aria-label={self ? "Quitter l'espace" : `Retirer ${member.name}`}
-                        title={self ? "Quitter l'espace" : "Retirer de l'espace"}
+                        aria-label={
+                          self
+                            ? t("Leave the workspace")
+                            : t("Remove {{name}}", { name: member.name })
+                        }
+                        title={self ? t("Leave the workspace") : t("Remove from the workspace")}
                         onClick={() => remove(member.user_id)}
                       >
                         {self ? <LogOut className="size-4" /> : <UserMinus className="size-4" />}
@@ -277,8 +292,10 @@ export function WorkspaceDialog({
               })}
             </ul>
             <p className="text-[12px] text-fg-faint">
-              {ROLES.map((r) => `${roleLabel[r]} : ${roleHint[r]}`).join(" · ")}. Pour inviter
-              quelqu'un qui n'a pas de compte, demandez un lien à l'administrateur.
+              {t(
+                "{{roles}}. To invite someone who has no account, ask the administrator for a link.",
+                { roles: ROLES.map((r) => `${roleLabel[r]} : ${roleHint[r]}`).join(" · ") },
+              )}
             </p>
           </section>
         )}

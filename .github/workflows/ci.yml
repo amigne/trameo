@@ -21,11 +21,11 @@ jobs:
         working-directory: server
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.0 # pas de tag majeur depuis la v8
+      - uses: astral-sh/setup-uv@v10.4.0 # no major tag since v8
         with:
           version: "0.13.10"
           enable-cache: true
-      - name: Python et dépendances
+      - name: Python and dependencies
         run: uv sync --frozen
       - name: Ruff
         run: |
@@ -33,7 +33,7 @@ jobs:
           uv run ruff format --check . ../extensions
       - name: mypy
         run: uv run mypy
-      - name: Frontières entre modules
+      - name: Boundaries between modules
         run: uv run lint-imports
       - name: Tests (PostgreSQL 19 via testcontainers)
         run: uv run pytest
@@ -48,20 +48,22 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-      - uses: astral-sh/setup-uv@v10.4.0 # pas de tag majeur depuis la v8
+      - uses: astral-sh/setup-uv@v10.4.0 # no major tag since v8
         with:
           version: "0.13.10"
           enable-cache: true
       - run: pnpm install --frozen-lockfile
-      - name: Client d'API à jour avec le serveur
+      - name: API client up to date with the server
         run: |
           (cd server && uv sync --frozen)
           pnpm api:generate
           git diff --exit-code -- packages/api-client
-      - name: Lint et formatage (Biome)
+      - name: Lint and formatting (Biome)
         run: pnpm lint
       - name: Types (tsc 7)
         run: pnpm typecheck
+      - name: Message catalogs up to date and translated (ADR 0027)
+        run: pnpm messages:check
       - name: Tests
         run: pnpm test
       - name: Build
@@ -74,13 +76,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4
-      - name: Démarrer la pile complète
+      - name: Start the full stack
         env:
           POSTGRES_PASSWORD: ci
           TRAMEO_HTTP_PORT: "8080"
           TRAMEO_HTTPS_PORT: "8443"
         run: docker compose up -d --build --wait
-      - name: Vérifier l'application et l'API derrière Caddy
+      - name: Check the application and the API behind Caddy
         run: |
           curl -fsS http://localhost:8080/ | grep -q '<div id="root">'
           curl -fsS http://localhost:8080/api/v1/instance | grep -q '"name":"Trameo"'
@@ -89,7 +91,7 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-      - name: Créer le compte administrateur avec le code du journal
+      - name: Create the administrator account with the code from the log
         env:
           POSTGRES_PASSWORD: ci
         run: |
@@ -99,11 +101,11 @@ jobs:
             -d "{\"setup_code\":\"$code\",\"email\":\"ci@exemple.fr\",\"name\":\"CI\",\"password\":\"mot de passe ci\"}" \
             http://localhost:8080/api/v1/auth/setup
           echo "TRAMEO_SESSION=$(awk '$6 == "trameo_session" { print $7 }' cookies.txt)" >> "$GITHUB_ENV"
-      - name: Compatibilité Yjs ↔ serveur et arborescence, à travers Caddy
+      - name: Yjs ↔ server compatibility and tree, through Caddy
         run: |
           pnpm install --frozen-lockfile
           TRAMEO_SYNC_URL=ws://localhost:8080/sync pnpm --filter @trameo/sync --filter @trameo/workspace --filter @trameo/web test
-      - name: Journaux en cas d'échec
+      - name: Logs on failure
         if: failure()
         env:
           POSTGRES_PASSWORD: ci

@@ -1,4 +1,4 @@
-"""Import par l'API de Notion (ADR 0010, 8c-3), contre un Notion simulé."""
+"""Import through the Notion API (ADR 0010, 8c-3), against a simulated Notion."""
 
 import asyncio
 import json
@@ -88,7 +88,7 @@ def page(
 
 
 class FakeNotion:
-    """Un espace Notion minimal : pages, blocs, une base et ses lignes, des fichiers."""
+    """A minimal Notion workspace: pages, blocks, a database and its rows, files."""
 
     def __init__(self) -> None:
         self.calls: list[str] = []
@@ -105,7 +105,7 @@ class FakeNotion:
         column_list = block("column_list", children=True)
         column_a = block("column", {"width_ratio": 0.6}, children=True)
         column_b = block("column", {"width_ratio": 0.4}, children=True)
-        # Notes de réunion : l'une n'a que des notes (convertie), l'autre une transcription.
+        # Meeting notes: one has only notes (converted), the other a transcript.
         notes = text_block("paragraph", children=True)
         transcript = text_block("paragraph", children=True)
         meeting = block(
@@ -465,14 +465,14 @@ async def _read(tmp_path: Path, fake: FakeNotion) -> Any:
         await client.close()
 
 
-async def test_lecture_d_un_espace_notion(tmp_path: Path) -> None:
+async def test_reading_a_notion_workspace(tmp_path: Path) -> None:
     fake = FakeNotion()
     plan, name = await _read(tmp_path, fake)
     assert name == "Mon Notion"
     items = {i.title: i for i in plan.items}
     assert "Jetée" not in items
-    # Arborescence : sous-page placée par le contenu (dans une colonne), base sous sa page,
-    # lignes sous la base, dans l'ordre de la base.
+    # Tree: subpage placed by the content (in a column), database under its page,
+    # rows under the database, in the database's order.
     home, sub, base = items["Accueil"], items["Sous-page"], items["Tâches"]
     assert home.parent_id is None
     assert home.icon == "📘"
@@ -532,7 +532,7 @@ async def test_lecture_d_un_espace_notion(tmp_path: Path) -> None:
     texts = json.dumps(doc, ensure_ascii=False)
     for expected in ("Contenu synchronisé", "https://example.com"):
         assert expected in texts
-    # Colonnes gardées, avec leur largeur ; la sous-page placée dans une colonne y reste.
+    # Columns kept, with their width; the subpage placed in a column stays there.
     tabs = _find(doc, "tabs")[0]
     assert [t.get("attrs") for t in tabs["content"]] == [{"title": "Plan", "icon": "🗺️"}, None]
     assert tabs["content"][1]["content"][0]["content"][0]["text"] == "Contenu B"
@@ -543,7 +543,7 @@ async def test_lecture_d_un_espace_notion(tmp_path: Path) -> None:
     assert _find(columns["content"][1], "text")[0]["text"] == "Colonne B"
     assert len(_find(doc, "tableOfContents")) == 1
 
-    # Fichiers : le fichier hébergé par Notion est téléchargé, sans le jeton.
+    # Files: the file hosted by Notion is downloaded, without the token.
     # The image block, plus two covers (#15).
     assert sorted(f.name for f in plan.files) == ["couverture.png", "gradients_2.png", "photo.png"]
     file = next(f for f in plan.files if f.name == "photo.png")
@@ -557,22 +557,22 @@ async def test_lecture_d_un_espace_notion(tmp_path: Path) -> None:
     external = [n for n in _find(doc, "text") if n.get("text") == "doc.txt"]
     assert external[0]["marks"][0]["attrs"]["href"] == "https://ailleurs.example/doc.txt"
 
-    # Bloc illisible par l'API : gardé et signalé ; bouton retiré et signalé.
+    # Block unreadable through the API: kept and reported; button removed and reported.
     assert [b["attrs"]["label"] for b in _find(doc, "importedBlock")] == [
-        "Bloc Notion « form »",
-        "Notes de réunion Notion",
+        "Notion block “form”",
+        "Notion meeting notes",
     ]
-    # Notes de réunion sans transcription : un encadré modifiable, sans le paragraphe vide.
+    # Meeting notes without a transcript: an editable callout, without the empty paragraph.
     meeting = next(c for c in _find(doc, "callout") if c["attrs"].get("title") == "Séance IS-IT")
     assert meeting["attrs"]["icon"] == "icon:calendar"
     assert [n["type"] for n in meeting["content"]] == ["heading", "bulletList"]
-    assert any("notes de réunion" in w for w in plan.warnings)
+    assert any("meeting notes" in w for w in plan.warnings)
     assert any("form" in w for w in plan.warnings)
-    assert any("boutons" in w for w in plan.warnings)
+    assert any("buttons" in w for w in plan.warnings)
     # The "form" block and the transcribed meeting; row properties are real properties.
     assert plan.imported_blocks == 2
 
-    # Sous-page longue : les 150 blocs, sur deux appels paginés.
+    # Long subpage: the 150 blocks, over two paginated calls.
     assert sub.content is not None
     assert len(sub.content["content"]) == 150
 
@@ -607,11 +607,11 @@ async def test_lecture_d_un_espace_notion(tmp_path: Path) -> None:
     ]
     assert items["Publier"].properties[2].value is True
 
-    # La limite de débit a été respectée (429 puis reprise).
+    # The rate limit was respected (429 then retry).
     assert fake.throttled
 
 
-async def test_jeton_refuse(tmp_path: Path) -> None:
+async def test_token_refused(tmp_path: Path) -> None:
     fake = FakeNotion()
     client = NotionClient("mauvais", transport=httpx.MockTransport(fake.handler))
     try:
@@ -623,7 +623,7 @@ async def test_jeton_refuse(tmp_path: Path) -> None:
         await client.close()
 
 
-def test_valeurs_des_proprietes() -> None:
+def test_property_values() -> None:
     assert property_value({"type": "number", "number": 3}) == 3
     assert property_value({"type": "select", "select": {"name": "A"}}) == "A"
     assert property_value(
@@ -640,11 +640,11 @@ def test_valeurs_des_proprietes() -> None:
     ) == [1]
 
 
-# --- De bout en bout ---------------------------------------------------------------------
+# --- End to end ---------------------------------------------------------------------------
 
 
 @pytest.mark.db
-async def test_import_notion_par_l_api(
+async def test_notion_import_through_the_api(
     client: httpx.AsyncClient, alice: Account, make_account: Any
 ) -> None:
     app = client._transport.app  # type: ignore[attr-defined]
@@ -655,7 +655,8 @@ async def test_import_notion_par_l_api(
 
     refused = await client.post(url, headers=alice.headers, json={"token": "mauvais"})
     assert refused.status_code == 400
-    assert "jeton" in refused.json()["detail"]
+    assert "token" in refused.json()["detail"]
+    assert refused.json()["code"] == "notion_denied"
 
     response = await client.post(url, headers=alice.headers, json={"token": TOKEN})
     assert response.status_code == 202, response.text
@@ -663,14 +664,14 @@ async def test_import_notion_par_l_api(
     assert response.json()["archive_name"] == "Mon Notion"
     job = await _wait(client, alice, response.json()["id"])
     assert job["status"] == "done", job
-    assert job["report"]["pages"] == 6  # the template of the « Compte rendu » button too
+    assert job["report"]["pages"] == 6  # the template of the "Compte rendu" button too
     assert job["report"]["databases"] == 1
     assert job["report"]["files"] == 3  # image and two covers
     assert TOKEN not in json.dumps(job)
 
     root = (await services.store.load(alice.root_doc_id)).doc
     tree = {n.title: n for n in read_tree(root)}
-    folder = next(n for t, n in tree.items() if t.startswith("Import Notion — Mon Notion — "))
+    folder = next(n for t, n in tree.items() if t.startswith("Notion import — Mon Notion — "))
     assert tree["Accueil"].parent_id == folder.id
     assert tree["Écrire"].parent_id == tree["Tâches"].id
     assert {t.name for t in read_tags(root).tags} == {"projet", "urgent"}
@@ -696,11 +697,11 @@ async def test_import_notion_par_l_api(
     image = _find(content, "image")[0]
     served = await client.get(f"/api/v1/files/{image['attrs']['fileId']}", headers=alice.headers)
     assert served.content == PNG
-    # Le dossier temporaire des fichiers a disparu.
+    # The temporary folder of the files is gone.
     await asyncio.sleep(0.05)
     assert not (services.settings.imports_dir / job["id"]).exists()
 
-    # Un lecteur ne peut pas lancer d'import.
+    # A reader cannot start an import.
     shared = await client.post("/api/v1/workspaces", headers=alice.headers, json={"name": "Équipe"})
     reader = await make_account(shared.json()["id"], "viewer")
     denied = await client.post(
@@ -711,7 +712,7 @@ async def test_import_notion_par_l_api(
     assert denied.status_code == 403
 
 
-async def test_couvertures_notion(tmp_path: Path) -> None:
+async def test_notion_covers(tmp_path: Path) -> None:
     fake = FakeNotion()
     plan, _ = await _read(tmp_path, fake)
     items = {i.title: i for i in plan.items}
@@ -728,7 +729,7 @@ async def test_couvertures_notion(tmp_path: Path) -> None:
     assert items["Écrire"].cover is None
 
 
-def test_icones_natives_notion() -> None:
+def test_notion_native_icons() -> None:
     assert notion_icon({"type": "emoji", "emoji": "🚀"}) == "🚀"
     assert notion_icon(
         {"type": "icon", "icon": {"name": "currency-coin", "color": "lightgray"}}
@@ -741,23 +742,23 @@ def test_icones_natives_notion() -> None:
     assert notion_icon({"type": "icon", "icon": {"name": "add", "color": "green"}}) == (
         "icon:plus:green"
     )
-    # Adresse d'une icône native, et nom déduit des mots du nom Notion.
+    # Address of a native icon, and name derived from the words of the Notion name.
     url = "https://www.notion.so/icons/pizza_blue.svg"
     assert notion_icon({"type": "external", "external": {"url": url}}) == "icon:pizza:blue"
     assert trameo_icon_name("star_circle") == "star"
     assert trameo_icon_name("book-open") == "book-open"
-    # Icône inconnue : un cercle de la même couleur, et son nom pour le rapport.
+    # Unknown icon: a circle of the same color, and its name for the report.
     unknown: list[str] = []
     icon = {"type": "icon", "icon": {"name": "zorglub", "color": "pink"}}
     assert notion_icon(icon, unknown.append) == "icon:circle:pink"
     assert unknown == ["zorglub"]
     assert notion_icon({"type": "custom_emoji", "custom_emoji": {"id": "x"}}) is None
-    # Toujours dans la colonne `icon` (32 caractères).
+    # Always within the `icon` column (32 characters).
     for name in TRAMEO_ICONS:
         assert len(f"icon:{name}:lightgray") <= 32
 
 
-def test_jeu_d_icones_identique_au_client() -> None:
+def test_icon_set_same_as_the_client() -> None:
     source = (Path(__file__).parents[2] / "packages/editor/src/icons.tsx").read_text("utf-8")
     block = source[
         source.index("export const NATIVE_ICONS") : source.index("export const ICON_COLORS")
@@ -766,7 +767,7 @@ def test_jeu_d_icones_identique_au_client() -> None:
     assert names == TRAMEO_ICONS
 
 
-def test_dates_notion() -> None:
+def test_notion_dates() -> None:
     from trameo.transfer.notion import date_node, notion_date
 
     assert notion_date("2026-09-03") == "2026-09-03"
@@ -775,7 +776,7 @@ def test_dates_notion() -> None:
     assert notion_date("2026-09-03T14:00:00.000", "Pas/Un_Fuseau") == "2026-09-03T14:00Z"
     assert notion_date("2026-02-30") is None
     assert notion_date(None) is None
-    # Fin d'un autre genre que le début : ramenée au même genre.
+    # End of another kind than the start: brought back to the same kind.
     mixed = date_node({"start": "2026-09-03", "end": "2026-09-05T10:00:00.000+00:00"})
     assert mixed == {"type": "date", "attrs": {"start": "2026-09-03", "end": "2026-09-05"}}
     assert date_node({"start": None}) is None

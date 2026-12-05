@@ -1,6 +1,6 @@
 /**
- * Copie dans le presse-papiers. `navigator.clipboard` n'existe qu'en HTTPS (ou sur
- * localhost) : une instance servie en HTTP sur le réseau local passe par l'ancienne méthode.
+ * Copy to the clipboard. `navigator.clipboard` only exists over HTTPS (or on localhost):
+ * an instance served over HTTP on the local network goes through the old method.
  */
 export async function copyText(text: string): Promise<boolean> {
   try {
@@ -9,7 +9,7 @@ export async function copyText(text: string): Promise<boolean> {
       return true;
     }
   } catch {
-    // refusé : on essaie l'ancienne méthode
+    // refused: try the old method
   }
   const area = document.createElement("textarea");
   area.value = text;

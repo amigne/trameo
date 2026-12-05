@@ -1,7 +1,7 @@
 /*
- * Jetons de design de Trameo.
- * Gris neutres, une seule couleur d'accent, thèmes clair et sombre.
- * Le thème suit le système, sauf si <html data-theme="light|dark"> le force.
+ * Trameo's design tokens.
+ * Neutral grays, a single accent color, light and dark themes.
+ * The theme follows the system, unless <html data-theme="light|dark"> forces it.
  */
 
 @import "tailwindcss";
@@ -115,7 +115,7 @@
     *,
     *::before,
     *::after {
-      /* biome-ignore lint/complexity/noImportantStyles: la préférence d'accessibilité doit l'emporter */
+      /* biome-ignore lint/complexity/noImportantStyles: the accessibility preference must win */
       transition-duration: 0ms !important;
       /* biome-ignore lint/complexity/noImportantStyles: idem */
       animation-duration: 0ms !important;

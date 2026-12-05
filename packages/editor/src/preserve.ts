@@ -1,26 +1,27 @@
 /**
- * Préservation des blocs et marques inconnus.
+ * Preservation of unknown blocks and marks.
  *
- * Un appareil peut ouvrir une page qui contient un bloc d'un module qu'il n'a pas (module
- * retiré, version plus ancienne de Trameo). Par défaut, y-prosemirror supprime du document
- * partagé tout nœud que le schéma de l'éditeur ne connaît pas, ce qui détruirait le travail
- * des autres. On analyse donc le fragment Yjs avant de créer l'éditeur, et on déclare, pour
- * chaque type inconnu, un nœud ou une marque « opaque » du même nom : affiché comme un bloc
- * non pris en charge, conservé tel quel, avec ses attributs et son contenu.
+ * A device may open a page that holds a block of a module it lacks (module removed, older
+ * version of Trameo). By default, y-prosemirror removes from the shared document any node
+ * the editor's schema does not know, which would destroy the others' work. So the Yjs
+ * fragment is analyzed before creating the editor, and for each unknown type an "opaque"
+ * node or mark of the same name is declared: shown as an unsupported block, kept as is,
+ * with its attributes and content.
  *
- * Si un bloc inconnu arrive pendant l'édition, `watchUnknown` le signale et l'éditeur est
- * recréé avec le schéma complété. En attendant, `enableContentCheck` empêche y-prosemirror
- * d'effacer ce qu'il ne sait pas afficher.
+ * If an unknown block arrives while editing, `watchUnknown` reports it and the editor is
+ * created again with the completed schema. Meanwhile, `enableContentCheck` keeps
+ * y-prosemirror from erasing what it cannot show.
  */
 import { type AnyExtension, Mark, Node } from "@tiptap/core";
 import type { Schema } from "@tiptap/pm/model";
 import * as Y from "yjs";
+import { t } from "./i18n.ts";
 
 export interface UnknownNode {
   readonly name: string;
-  /** Le nœud apparaît au milieu du texte (mention, étiquette…), et non comme un bloc. */
+  /** The node appears in the middle of the text (mention, label…), not as a block. */
   readonly inline: boolean;
-  /** Expression de contenu ProseMirror déduite des enfants rencontrés. */
+  /** ProseMirror content expression derived from the children met. */
   readonly content: string;
   readonly attrs: readonly string[];
 }
@@ -33,14 +34,14 @@ export interface UnknownMark {
 export interface UnknownContent {
   readonly nodes: readonly UnknownNode[];
   readonly marks: readonly UnknownMark[];
-  /** Change dès que le schéma doit être complété. */
+  /** Changes as soon as the schema must be completed. */
   readonly signature: string;
 }
 
 export interface KnownSchema {
   readonly nodes: ReadonlySet<string>;
   readonly marks: ReadonlySet<string>;
-  /** Nœuds dont le contenu est du texte (paragraphe, titre…). */
+  /** Nodes whose content is text (paragraph, heading…). */
   readonly textblocks: ReadonlySet<string>;
 }
 
@@ -56,7 +57,7 @@ export function knownSchema(schema: Schema): KnownSchema {
   return { nodes, marks: new Set(Object.keys(schema.marks)), textblocks };
 }
 
-/** y-prosemirror suffixe parfois le nom d'une marque (`comment--a1b2`) pour les chevauchements. */
+/** y-prosemirror sometimes suffixes a mark's name (`comment--a1b2`) for overlaps. */
 function markName(attribute: string): string {
   return attribute.split("--")[0] as string;
 }
@@ -130,9 +131,9 @@ export function scanUnknown(fragment: Y.XmlFragment, known: KnownSchema): Unknow
     .filter(([name]) => VALID_NAME.test(name))
     .sort(([a], [b]) => (a < b ? -1 : 1))
     .map(([name, c]) => {
-      // Texte et nœuds en ligne : « inline* ». Sinon, exactement les enfants rencontrés.
-      // Un nom avec tiret ne peut pas figurer dans une expression de contenu : on passe par
-      // son groupe (les nœuds opaques sont dans « block » ou « inline »).
+      // Text and inline nodes: "inline*". Otherwise, exactly the children met. A name with
+      // a dash cannot appear in a content expression: go through its group (opaque nodes
+      // are in "block" or "inline").
       const children = [
         ...new Set(
           [...c.children]
@@ -152,8 +153,8 @@ export function scanUnknown(fragment: Y.XmlFragment, known: KnownSchema): Unknow
 }
 
 /**
- * Appelle `onChange` quand un contenu inconnu apparaît dans le fragment. Seules les parties
- * modifiées sont analysées, pour que la frappe reste rapide sur une longue page.
+ * Calls `onChange` when unknown content appears in the fragment. Only the changed parts
+ * are analyzed, so that typing stays fast on a long page.
  */
 export function watchUnknown(
   fragment: Y.XmlFragment,
@@ -192,7 +193,7 @@ function label(name: string, dom: HTMLElement): void {
   dom.setAttribute("contenteditable", "false");
 }
 
-/** Nœuds et marques opaques qui gardent intact ce que l'éditeur ne sait pas afficher. */
+/** Opaque nodes and marks that keep intact what the editor cannot show. */
 export function preservingExtensions(unknown: UnknownContent): AnyExtension[] {
   const extensions: AnyExtension[] = unknown.nodes.map((spec) =>
     Node.create({
@@ -216,7 +217,7 @@ export function preservingExtensions(unknown: UnknownContent): AnyExtension[] {
           title.className = "trameo-unknown-title";
           title.textContent = spec.inline
             ? spec.name
-            : `Bloc « ${spec.name} » non pris en charge ici`;
+            : t("Block “{{name}}” not supported here", { name: spec.name });
           dom.append(title);
           const preview = node.textContent.trim();
           if (preview && !spec.inline) {
@@ -225,8 +226,7 @@ export function preservingExtensions(unknown: UnknownContent): AnyExtension[] {
             text.textContent = preview.length > 200 ? `${preview.slice(0, 200)}…` : preview;
             dom.append(text);
           }
-          dom.title =
-            "Ce bloc vient d'un module absent sur cet appareil. Il est conservé tel quel.";
+          dom.title = t("This block comes from a module missing on this device. It is kept as is.");
           return { dom, ignoreMutation: () => true };
         },
     }),

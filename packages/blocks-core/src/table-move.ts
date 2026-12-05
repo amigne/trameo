@@ -16,6 +16,7 @@ import type { Node as PMNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import { CellSelection, moveTableColumn, moveTableRow, TableMap } from "@tiptap/pm/tables";
 import type { EditorView } from "@tiptap/pm/view";
+import { t } from "./i18n.ts";
 
 export type Axis = "row" | "column";
 
@@ -220,8 +221,8 @@ function makeGrip(axis: Axis): HTMLButtonElement {
   grip.hidden = true;
   const label =
     axis === "row"
-      ? "Glisser pour déplacer la ligne · cliquer pour la sélectionner"
-      : "Glisser pour déplacer la colonne · cliquer pour la sélectionner";
+      ? t("Drag to move the row · click to select it")
+      : t("Drag to move the column · click to select it");
   grip.setAttribute("aria-label", label);
   grip.title = label;
   // The click must not take the focus away from the editor.

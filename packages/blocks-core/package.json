@@ -9,7 +9,9 @@
     "./styles.css": "./src/blocks.css"
   },
   "scripts": {
-    "test": "vitest run"
+    "test": "vitest run",
+    "messages": "i18next-cli extract",
+    "messages:check": "i18next-cli extract --ci --dry-run && i18next-cli status fr"
   },
   "dependencies": {
     "@tiptap/core": "3.35.1",
@@ -36,6 +38,7 @@
     "@tiptap/react": "3.35.1",
     "@tiptap/suggestion": "3.35.1",
     "@trameo/editor": "workspace:*",
+    "@trameo/i18n": "workspace:*",
     "highlight.js": "11.11.1",
     "katex": "0.19.1",
     "lowlight": "3.3.0",

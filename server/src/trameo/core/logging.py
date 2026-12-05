@@ -1,4 +1,4 @@
-"""Journalisation structurée en JSON sur la sortie standard."""
+"""Structured JSON logging on standard output."""
 
 import json
 import logging

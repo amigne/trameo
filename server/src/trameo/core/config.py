@@ -1,10 +1,11 @@
-"""Configuration lue dans les variables d'environnement `TRAMEO_*`."""
+"""Configuration read from the `TRAMEO_*` environment variables."""
 
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import Field, PostgresDsn
+from pydantic import Field, PostgresDsn, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PRIVATE_NETWORKS = "127.0.0.0/8,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7"
@@ -13,7 +14,7 @@ PRIVATE_NETWORKS = "127.0.0.0/8,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="TRAMEO_",
-        # .env de la racine du dépôt (cd server && uv run …), puis un éventuel .env local
+        # .env at the root of the repository (cd server && uv run …), then a local .env if any
         env_file=("../.env", ".env"),
         extra="ignore",
     )
@@ -21,22 +22,22 @@ class Settings(BaseSettings):
     env: Literal["dev", "test", "prod"] = "dev"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
-    # URL au format SQLAlchemy/asyncpg : postgresql+asyncpg://user:pass@host:5432/base
+    # URL in SQLAlchemy/asyncpg format: postgresql+asyncpg://user:pass@host:5432/database
     database_url: PostgresDsn = Field(
         default=PostgresDsn("postgresql+asyncpg://trameo:trameo@localhost:5432/trameo"),
     )
 
-    # Fichiers joints (ADR 0008) : dossier de stockage, taille maximale d'un envoi, et délai
-    # avant de supprimer un fichier qu'aucune page ne contient plus.
+    # Attached files (ADR 0008): storage folder, maximum size of an upload, and delay
+    # before deleting a file that no page holds any more.
     files_dir: Path = Path("/data/files")
     max_upload_mb: int = Field(default=100, ge=1)
     files_grace_days: int = Field(default=30, ge=0)
-    # Taille maximale d'une archive d'import (ADR 0010).
+    # Maximum size of an import archive (ADR 0010).
     max_import_mb: int = Field(default=500, ge=1)
 
-    # Sauvegarde (ADR 0012) : dossier, heure (cron, UTC), nombre de sauvegardes prouvées
-    # gardées, âge au-delà duquel on alerte, et commandes du client PostgreSQL (réglables
-    # pour les tests).
+    # Backup (ADR 0012): folder, time (cron, UTC), number of proven backups kept, age
+    # beyond which an alert goes out, and PostgreSQL client commands (adjustable for
+    # tests).
     backups_dir: Path = Path("/data/backups")
     backup_cron: str = "30 3 * * *"
     backup_keep: int = Field(default=14, ge=1)
@@ -44,7 +45,7 @@ class Settings(BaseSettings):
     pg_dump: str = "pg_dump"
     pg_restore: str = "pg_restore"
 
-    # Alertes : webhook (POST JSON) et/ou courriel.
+    # Alerts: webhook (JSON POST) and/or email.
     alert_webhook_url: str | None = None
     alert_email: str | None = None
     smtp_host: str | None = None
@@ -52,15 +53,29 @@ class Settings(BaseSettings):
     smtp_user: str | None = None
     smtp_password: str | None = None
     smtp_from: str | None = None
-    # « starttls » (port 587), « tls » (port 465) ou « none » (relais local).
+    # "starttls" (port 587), "tls" (port 465) or "none" (local relay).
     smtp_security: Literal["starttls", "tls", "none"] = "starttls"
 
-    host: str = "0.0.0.0"  # noqa: S104 - écoute dans le conteneur, seul Caddy est exposé
+    # Interface defaults (ADR 0027): the locale when the browser asks for none offered, and
+    # the zone of times for whoever has not chosen one.
+    default_locale: Literal["en-US", "en-GB", "fr-FR", "fr-CH"] = "en-US"
+    time_zone: str = "UTC"
+
+    host: str = "0.0.0.0"  # noqa: S104 - listens inside the container, only Caddy is exposed
     port: int = 8000
     # Peers whose X-Forwarded-For / X-Forwarded-Proto Uvicorn believes: comma-separated
     # addresses or CIDR ranges, or "*". Empty: loopback and private networks, where Caddy
     # runs next to the API. Caddy decides which proxies in front of it are trusted.
     forwarded_allow_ips: str = ""
+
+    @field_validator("time_zone")
+    @classmethod
+    def _zone(cls, value: str) -> str:
+        try:
+            ZoneInfo(value)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise ValueError(f"unknown time zone: {value}") from exc
+        return value
 
     @property
     def trusted_forwarders(self) -> str:
@@ -76,12 +91,12 @@ class Settings(BaseSettings):
 
     @property
     def imports_dir(self) -> Path:
-        """Archives en cours d'import, supprimées une fois l'import terminé."""
+        """Archives being imported, deleted once the import is over."""
         return self.files_dir / "imports"
 
     @property
     def database_url_sync(self) -> str:
-        """URL pour les clients psycopg (procrastinate) : sans le suffixe `+asyncpg`."""
+        """URL for psycopg clients (procrastinate): without the `+asyncpg` suffix."""
         return str(self.database_url).replace("postgresql+asyncpg://", "postgresql://", 1)
 
 

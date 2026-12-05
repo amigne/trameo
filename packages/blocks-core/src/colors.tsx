@@ -1,27 +1,46 @@
 /**
- * Couleurs nommées (ADR 0009) : le document garde un nom, le thème choisit la teinte.
- * Marques « couleur du texte » et « surlignage », et le panneau qui les applique.
+ * Named colors (ADR 0009): the document keeps a name, the theme picks the shade.
+ * "Text color" and "highlight" marks, and the panel that applies them.
  */
 import { type Editor, Mark, markInputRule, markPasteRule, mergeAttributes } from "@tiptap/core";
 import type { MarkDefinition, ToolbarPanelProps } from "@trameo/editor";
 import { Baseline, Check } from "lucide-react";
+import { msg, t } from "./i18n.ts";
 
 export const COLORS = {
-  gray: "Gris",
-  brown: "Marron",
-  orange: "Orange",
-  yellow: "Jaune",
-  green: "Vert",
-  blue: "Bleu",
-  purple: "Violet",
-  pink: "Rose",
-  red: "Rouge",
+  get gray() {
+    return t("Gray");
+  },
+  get brown() {
+    return t("Brown");
+  },
+  get orange() {
+    return t("Orange");
+  },
+  get yellow() {
+    return t("Yellow");
+  },
+  get green() {
+    return t("Green");
+  },
+  get blue() {
+    return t("Blue");
+  },
+  get purple() {
+    return t("Purple");
+  },
+  get pink() {
+    return t("Pink");
+  },
+  get red() {
+    return t("Red");
+  },
 } as const;
 
 export type ColorName = keyof typeof COLORS;
 export const COLOR_NAMES = Object.keys(COLORS) as ColorName[];
 
-/** Nom de couleur conservé tel quel (même inconnu), ou null. */
+/** Color name kept as is (even unknown), or null. */
 function colorAttr(value: unknown): string | null {
   return typeof value === "string" && /^[a-z][a-z0-9-]{0,31}$/.test(value) ? value : null;
 }
@@ -69,7 +88,7 @@ export const TextColor = Mark.create({
   },
 });
 
-/** `==texte==` (Obsidian, Joplin) surligne en jaune. */
+/** `==text==` (Obsidian, Joplin) highlights in yellow. */
 const HIGHLIGHT_INPUT = /(?:^|\s)(==(?!\s+==)((?:[^=]+))==(?!\s+==))$/;
 const HIGHLIGHT_PASTE = /(?:^|\s)(==(?!\s+==)((?:[^=]+))==(?!\s+==))/g;
 
@@ -137,7 +156,7 @@ function Swatches({
       <legend>{label}</legend>
       <div className="trameo-colors-row">
         {[null, ...COLOR_NAMES].map((color) => {
-          const name = color === null ? "Par défaut" : COLORS[color];
+          const name = color === null ? t("Default") : COLORS[color];
           const active = selected === color;
           return (
             <button
@@ -161,13 +180,13 @@ function Swatches({
   );
 }
 
-/** Panneau de la barre de mise en forme : couleur du texte et surlignage. */
+/** Panel of the formatting bar: text color and highlight. */
 export function ColorPanel({ editor, close }: ToolbarPanelProps) {
   return (
     <div
       className="trameo-colors"
       role="dialog"
-      aria-label="Couleurs"
+      aria-label={t("Colors")}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.preventDefault();
@@ -177,7 +196,7 @@ export function ColorPanel({ editor, close }: ToolbarPanelProps) {
       }}
     >
       <Swatches
-        label="Couleur du texte"
+        label={t("Text color")}
         kind="text"
         selected={current(editor, "textColor")}
         onPick={(color) => {
@@ -187,7 +206,7 @@ export function ColorPanel({ editor, close }: ToolbarPanelProps) {
         }}
       />
       <Swatches
-        label="Surlignage"
+        label={t("Highlight")}
         kind="background"
         selected={current(editor, "highlight")}
         onPick={(color) => {
@@ -203,10 +222,10 @@ export function ColorPanel({ editor, close }: ToolbarPanelProps) {
 export const textColorMark: MarkDefinition = {
   type: "textColor",
   extensions: [TextColor],
-  // Pas d'équivalent en Markdown : le texte est exporté sans sa couleur.
+  // No equivalent in Markdown: the text is exported without its color.
   toolbar: {
     id: "colors",
-    title: "Couleur et surlignage",
+    title: msg("Color and highlight"),
     icon: Baseline,
     isActive: (editor) => editor.isActive("textColor") || editor.isActive("highlight"),
     run: () => {},

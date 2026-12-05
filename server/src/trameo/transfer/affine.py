@@ -1,13 +1,13 @@
-"""Instantanés AFFiNE (« Exporter › Instantané ») vers blocs de Trameo (ADR 0010).
+"""AFFiNE snapshots ("Export › Snapshot") to Trameo blocks (ADR 0010).
 
-Un instantané est un zip : un `<titre>-<id>.snapshot.json` par document (format de
-BlockSuite, un bloc par « flavour ») et les fichiers dans `assets/<empreinte>.<ext>`.
-Bien plus fidèle que l'export Markdown d'AFFiNE, qui perd les pièces jointes.
+A snapshot is a zip: one `<title>-<id>.snapshot.json` per document (BlockSuite format,
+one block per "flavour") and the files in `assets/<digest>.<ext>`. Much more faithful
+than AFFiNE's Markdown export, which loses attachments.
 
-Reconnus : paragraphes et titres, citations, listes (puces, numérotées, tâches), code,
-séparateur, formules, encadrés, images, pièces jointes, tableaux, liens vers d'autres
-documents, marque-pages et intégrations (en lien). Les bases de données deviennent un
-tableau, les tableaux blancs un bloc importé (JSON) suivi de leurs textes.
+Recognized: paragraphs and headings, quotes, lists (bulleted, numbered, tasks), code,
+dividers, formulas, callouts, images, attachments, tables, links to other documents,
+bookmarks and embeds (as links). Databases become a table, whiteboards an imported
+block (JSON) followed by their texts.
 """
 
 import json
@@ -20,6 +20,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
+from trameo.core.i18n import tr
 from trameo.core.planned import (
     PlannedColumn,
     PlannedFilter,
@@ -43,7 +44,7 @@ from trameo.transfer.model import PlannedItem
 ORIGIN = "AFFiNE"
 SNAPSHOT_SUFFIX = ".snapshot.json"
 
-# Couleurs d'AFFiNE (variables CSS) vers les noms de Trameo.
+# AFFiNE colors (CSS variables) to Trameo names.
 _COLORS = {
     "red": "red",
     "orange": "orange",
@@ -69,7 +70,7 @@ _CALLOUT_TONES = {
     "magenta": "important",
     "grey": "quote",
 }
-# Langages de Shiki (AFFiNE) vers ceux de Trameo, quand ils diffèrent.
+# Shiki languages (AFFiNE) to Trameo's, when they differ.
 _LANGUAGES = {"shellscript": "bash", "shell": "bash", "plain text": None, "text": None}
 _EMBED_URL = re.compile(r"^affine:embed-([a-z-]+)$")
 
@@ -111,7 +112,7 @@ class Database:
 
 @dataclass(slots=True)
 class Context:
-    """Ce que le convertisseur sait de l'archive : documents et fichiers."""
+    """What the converter knows about the archive: documents and files."""
 
     page: Callable[[str], PageTarget | None]
     file: Callable[[str, str | None, str | None], FileTarget | None]
@@ -135,7 +136,7 @@ class Context:
 
 
 class Snapshot:
-    """Un document AFFiNE converti en blocs de Trameo."""
+    """An AFFiNE document converted into Trameo blocks."""
 
     def __init__(self, context: Context) -> None:
         self.c = context
@@ -195,7 +196,7 @@ class Snapshot:
                 "type": "pageLink",
                 "attrs": {"pageId": str(target.page_id), "title": target.title},
             }
-        self.c.warn(f"lien vers un document AFFiNE non importé ({page_id}) : texte conservé")
+        self.c.warn(tr("Link to an AFFiNE document not imported ({id}): text kept", id=page_id))
         label = title if isinstance(title, str) and title else f"document AFFiNE {page_id}"
         return text_node(f"[{label}]", [])
 
@@ -207,7 +208,7 @@ class Snapshot:
         for child in root.get("children") or []:
             flavour = child.get("flavour")
             if flavour == "affine:surface":
-                # Le tableau blanc vient en premier chez AFFiNE ; ici, après la page.
+                # The whiteboard comes first in AFFiNE; here, after the page.
                 boards.extend(self.surface(child))
             elif flavour == "affine:note":
                 out.extend(self.blocks(child.get("children") or []))
@@ -278,10 +279,10 @@ class Snapshot:
         if flavour == "affine:embed-ai-chat":
             return self.ai_chat(props)
         if flavour == "affine:surface-ref":
-            ref = props.get("refFlavour") or "élément"
-            return [self.c.imported("json", _json(props), f"Vue du tableau blanc ({ref})")]
-        self.c.warn(f"bloc AFFiNE non reconnu ({flavour}) : gardé en JSON", once=flavour)
-        return [self.c.imported("json", _json(block), f"Bloc AFFiNE {flavour}")]
+            ref = props.get("refFlavour") or tr("element")
+            return [self.c.imported("json", _json(props), tr("Whiteboard view ({ref})", ref=ref))]
+        self.c.warn(tr("Unknown AFFiNE block ({kind}): kept as JSON", kind=flavour), once=flavour)
+        return [self.c.imported("json", _json(block), tr("AFFiNE block {kind}", kind=flavour))]
 
     def paragraph(self, props: dict[str, Any]) -> list[Node]:
         kind = props.get("type", "text")
@@ -333,7 +334,7 @@ class Snapshot:
     def image(self, props: dict[str, Any]) -> list[Node]:
         file = self.c.file(str(props.get("sourceId", "")), None, None)
         if file is None:
-            self.c.warn("image absente de l'export : ignorée")
+            self.c.warn(tr("Image missing from the export: ignored"))
             return []
         node = media_block(file)
         if node["type"] == "image":
@@ -351,7 +352,7 @@ class Snapshot:
         mime = props.get("type") if isinstance(props.get("type"), str) else None
         file = self.c.file(str(props.get("sourceId", "")), name, mime)
         if file is None:
-            self.c.warn(f"pièce jointe absente de l'export : {name or '?'}")
+            self.c.warn(tr("Attachment missing from the export: {name}", name=name or "?"))
             return []
         return [media_block(file)]
 
@@ -409,15 +410,15 @@ class Snapshot:
                 value = (values.get(column.get("id")) or {}).get("value")
                 content.append(_cell(self._database_value(column, value)))
             table_rows.append({"type": "tableRow", "content": content})
-        title = title or "Base de données"
-        self.c.warn(
-            "base de données AFFiNE importée en tableau (vues non reprises)", once="database"
-        )
+        title = title or tr("Database")
+        self.c.warn(tr("AFFiNE database imported as a table (views not kept)"), once="database")
         definition = {"columns": columns, "views": props.get("views") or []}
         return [
             {"type": "heading", "attrs": {"level": 3}, "content": [text_node(title, [])]},
             {"type": "table", "content": table_rows},
-            self.c.imported("json", _json(definition), f"Définition de la base « {title} »"),
+            self.c.imported(
+                "json", _json(definition), tr("Definition of the database “{title}”", title=title)
+            ),
         ]
 
     def _planned_database(
@@ -432,13 +433,17 @@ class Snapshot:
         used: set[str] = set()
         for column in columns:
             kind = str(column.get("type", ""))
-            name = str(column.get("name") or "").strip() or "Sans nom"
+            name = str(column.get("name") or "").strip() or tr("Unnamed")
             if kind == "title":
                 continue
             target = _COLUMN_TYPES.get(kind)
             if target is None:
                 self.c.warn(
-                    f"colonne AFFiNE « {name} » ({kind}) non reprise : pas d'équivalent",
+                    tr(
+                        "AFFiNE column “{name}” ({kind}) not kept: no equivalent",
+                        name=name,
+                        kind=kind,
+                    ),
                     once=f"column:{kind}:{name}",
                 )
                 continue
@@ -485,14 +490,14 @@ class Snapshot:
             created = row_props.get("meta:createdAt")
             out_rows.append(
                 DatabaseRow(
-                    title=self._row_title(text) or "Sans titre",
+                    title=self._row_title(text) or tr("Untitled"),
                     created_ms=float(created) if isinstance(created, int | float) else None,
                     values=values,
                     content=content or [paragraph()],
                 )
             )
         views = [v for v in (self._view(v, names, refs) for v in props.get("views") or []) if v]
-        return Database(title or "Base de données", list(planned.values()), views, out_rows)
+        return Database(title or tr("Database"), list(planned.values()), views, out_rows)
 
     def _row_title(self, text: Any) -> str:
         parts = []
@@ -566,7 +571,9 @@ class Snapshot:
         for key, label, mime in entries:
             target = self.c.file(key, label, mime)
             if target is None:
-                self.c.warn(f"fichier introuvable dans la colonne « {name} »", once=f"files:{name}")
+                self.c.warn(
+                    tr("File not found in the column “{name}”", name=name), once=f"files:{name}"
+                )
                 continue
             items.append({"fileId": str(target.id), "name": target.name, "type": target.media_type})
         return PlannedValue(name, "files", items) if items else None
@@ -577,10 +584,15 @@ class Snapshot:
         mode = view.get("mode")
         kind = {"table": "table", "kanban": "board", "calendar": "calendar"}.get(str(mode))
         if kind is None:
-            self.c.warn(f"vue AFFiNE « {mode} » reprise en tableau", once=f"view:{mode}")
+            self.c.warn(tr("AFFiNE view “{mode}” kept as a table", mode=mode), once=f"view:{mode}")
             kind = "table"
         label = str(view.get("name") or "").strip() or "Vue"
-        filters = _Filters(refs, lambda message: self.c.warn(f"vue « {label} » : {message}"))
+        filters = _Filters(
+            refs,
+            lambda message: self.c.warn(
+                tr("View “{name}”: {warning}", name=label, warning=message)
+            ),
+        )
         if isinstance(view.get("filter"), dict):
             filters.group(view["filter"])
         sort: dict[str, Any] = view["sort"] if isinstance(view.get("sort"), dict) else {}
@@ -591,7 +603,7 @@ class Snapshot:
             if found is not None:
                 sorts.append((found.column.name, "desc" if by.get("desc") is True else "asc"))
         if sort.get("manuallySort") and not sorts:
-            self.c.warn(f"vue « {label} » : ordre manuel des lignes non repris")
+            self.c.warn(tr("View “{name}”: manual order of the rows not kept", name=label))
         hidden: list[str] = []
         widths: list[tuple[str, int]] = []
         for column in view.get("columns") or []:
@@ -642,7 +654,7 @@ class Snapshot:
         except TypeError, ValueError:
             messages = None
         if not isinstance(messages, list):
-            return [self.c.imported("json", _json(props), "Discussion IA AFFiNE")]
+            return [self.c.imported("json", _json(props), tr("AFFiNE AI chat"))]
         content: list[Node] = []
         for message in messages:
             if not isinstance(message, dict) or not isinstance(message.get("content"), str):
@@ -667,7 +679,7 @@ class Snapshot:
         ]
 
     def surface(self, block: dict[str, Any]) -> list[Node]:
-        """Tableau blanc (mode Edgeless) : gardé en JSON, suivi de ses textes."""
+        """Whiteboard (Edgeless mode): kept as JSON, followed by its texts."""
         elements = (block.get("props") or {}).get("elements") or {}
         # Backups keep BlockSuite's wrapper: {"type": "$blocksuite:internal:native$", "value"}.
         if isinstance(elements, dict) and elements.get("type") == "$blocksuite:internal:native$":
@@ -696,9 +708,9 @@ class Snapshot:
         ]
         nodes = list(placed)
         if elements:
-            label = f"Tableau blanc ({len(elements)} éléments)"
+            label = tr("Whiteboard ({count} elements)", count=len(elements))
             nodes.append(self.c.imported("json", _json(elements), label))
-            self.c.warn("tableau blanc AFFiNE gardé en JSON, avec ses textes", once="surface")
+            self.c.warn(tr("AFFiNE whiteboard kept as JSON, with its texts"), once="surface")
         if texts:
             nodes.append(
                 {
@@ -795,13 +807,17 @@ _OPTION_FILTERS = {
     "containsAll": ("contains", True),
     "doesNotContainAll": ("notContains", False),
 }
-_FILTER_LABELS = {
-    "startsWith": "commence par",
-    "endsWith": "finit par",
-    "isOneOf": "est l'une des valeurs",
-    "containsOneOf": "contient l'une des valeurs",
-    "doesNotContainAll": "ne contient pas toutes les valeurs",
-}
+
+
+def _filter_label(function: str) -> str:
+    labels = {
+        "startsWith": tr("starts with"),
+        "endsWith": tr("ends with"),
+        "isOneOf": tr("is one of"),
+        "containsOneOf": tr("contains one of"),
+        "doesNotContainAll": tr("does not contain all of"),
+    }
+    return labels.get(function, function)
 
 
 class _Filters:
@@ -818,7 +834,7 @@ class _Filters:
     def group(self, group: dict[str, Any]) -> None:
         conditions = [c for c in group.get("conditions") or [] if isinstance(c, dict)]
         if group.get("op") == "or" and len(conditions) > 1:
-            self.warn("filtre « ou » non repris (Trameo combine les filtres par « et »)")
+            self.warn(tr("“Or” filter not kept (Trameo combines filters with “and”)"))
             return
         for condition in conditions:
             if condition.get("type") == "group":
@@ -831,7 +847,7 @@ class _Filters:
         ref = self.refs.get(str(left.get("name")))
         function = str(condition.get("function") or "")
         if ref is None:
-            self.warn("filtre sur une colonne non reprise, ignoré")
+            self.warn(tr("Filter on a column not kept, ignored"))
             return
         args = [
             a.get("value")
@@ -847,15 +863,17 @@ class _Filters:
             if not names:
                 return  # AFFiNE ignores a filter without options
             if len(names) > 1 and not each:
-                label = _FILTER_LABELS.get(function, function)
-                self.warn(f"filtre « {name} {label} » non repris (plusieurs valeurs)")
+                label = _filter_label(function)
+                self.warn(
+                    tr("Filter “{name} {label}” not kept (several values)", name=name, label=label)
+                )
                 return
             self.out.extend(PlannedFilter(name, op, n) for n in names)
             return
         single = _FILTER_OPS.get(function)
         if single is None:
-            label = _FILTER_LABELS.get(function, function or "?")
-            self.warn(f"filtre « {name} {label} » non repris")
+            label = _filter_label(function or "?")
+            self.warn(tr("Filter “{name} {label}” not kept", name=name, label=label))
             return
         op = single
         if op in ("empty", "notEmpty", "checked", "unchecked"):

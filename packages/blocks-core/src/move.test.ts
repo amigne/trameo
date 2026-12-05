@@ -78,7 +78,7 @@ describe("list item handles", () => {
     expect(evaluate(editor, "paragraph", 3)).toBe(1000);
   });
 
-  it("« + » below a list item adds an item to the same list", () => {
+  it('"+" below a list item adds an item to the same list', () => {
     const { editor } = mount("<ul><li><p>un</p></li><li><p>deux</p></li></ul>");
     const first = find(editor, "listItem");
     expect(insertBelow(editor, first.node, first.pos)).toBe(true);
@@ -86,7 +86,7 @@ describe("list item handles", () => {
     expect(editor.state.selection.$from.parent.textContent).toBe("/");
   });
 
-  it("« + » below a task adds an unchecked task", () => {
+  it('"+" below a task adds an unchecked task', () => {
     const { editor } = mount(
       '<ul data-type="taskList"><li data-type="taskItem" data-checked="true"><p>fait</p></li></ul>',
     );
@@ -96,7 +96,7 @@ describe("list item handles", () => {
     expect(find(editor, "taskItem", 1).node.textContent).toBe("/");
   });
 
-  it("« + » below a paragraph still adds a paragraph", () => {
+  it('"+" below a paragraph still adds a paragraph', () => {
     const { editor } = mount("<p>texte</p>");
     const paragraph = find(editor, "paragraph");
     insertBelow(editor, paragraph.node, paragraph.pos);

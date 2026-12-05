@@ -1,10 +1,12 @@
 /**
- * Templates (ADR 0017, slice 3; #19): the "Modèles" page, pages created from a template,
+ * Templates (ADR 0017, slice 3; #19): the "Templates" page, pages created from a template,
  * a template made from a page, a template applied to a page. Attributes are copied in the
  * root document (`@trameo/workspace`); the content is copied here, document to document.
  */
+
 import { yXmlFragmentToProsemirrorJSON } from "@tiptap/y-tiptap";
 import type { BlockNode, TemplateHost } from "@trameo/editor";
+import { currentFormats, dateTimeFormat } from "@trameo/i18n";
 import {
   Button,
   Dialog,
@@ -43,6 +45,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type * as Y from "yjs";
 import { Header } from "./Header.tsx";
 import { ItemIcon } from "./ItemList.tsx";
+import { t } from "./i18n.ts";
 import { navigateToPage } from "./navigation.ts";
 import { holdDocument } from "./sync.ts";
 import { templateAuthor } from "./template-author.ts";
@@ -80,8 +83,14 @@ export async function copyContent(fromId: string, toId: string): Promise<boolean
   }
 }
 
-const dayFormat = new Intl.DateTimeFormat("fr-FR", { dateStyle: "long" });
-const timeFormat = new Intl.DateTimeFormat("fr-FR", { timeStyle: "short" });
+const dayFormat = {
+  format: (date: Date | number) =>
+    dateTimeFormat(currentFormats(), { dateStyle: "long" }).format(date),
+};
+const timeFormat = {
+  format: (date: Date | number) =>
+    dateTimeFormat(currentFormats(), { timeStyle: "short" }).format(date),
+};
 
 /** Values of the template variables now, for a page of that title. */
 export function templateVariables(title: string, now = new Date()): TemplateVariables {
@@ -197,14 +206,16 @@ export function newRow(
   const id = createRowFromTemplate(root, db, databaseId, wanted);
   void writeTemplate(root, wanted, id, "keep").catch((error: unknown) =>
     notify(
-      `Contenu du modèle non copié : ${error instanceof Error ? error.message : error}`,
+      t("Template content not copied: {{error}}", {
+        error: error instanceof Error ? error.message : error,
+      }),
       "error",
     ),
   );
   return id;
 }
 
-/** Next to « Nouvelle ligne »: row templates of the database, and its default one. */
+/** Next to "New row": row templates of the database, and its default one. */
 export function RowTemplatesMenu({
   root,
   db,
@@ -225,8 +236,8 @@ export function RowTemplatesMenu({
       <MenuTrigger asChild>
         <button
           type="button"
-          aria-label="Modèles de ligne"
-          title="Modèles de ligne"
+          aria-label={t("Row templates")}
+          title={t("Row templates")}
           className="flex h-8 items-center rounded-md px-1.5 text-fg-faint hover:bg-bg-hover hover:text-fg"
         >
           <ChevronDown className="size-3.5" />
@@ -251,19 +262,19 @@ export function RowTemplatesMenu({
             navigateToPage(id);
           }}
         >
-          Nouveau modèle de ligne
+          {t("New row template")}
         </MenuItem>
         {templates.length > 0 && (
           <>
             <MenuSeparator />
-            <MenuLabel>Modèle des nouvelles lignes</MenuLabel>
+            <MenuLabel>{t("Template of new rows")}</MenuLabel>
             <MenuRadioGroup
               value={current ?? ""}
               onValueChange={(value) =>
                 setDefaultTemplate(root, databaseId, value === "" ? null : value)
               }
             >
-              <MenuRadioItem value="">Aucun</MenuRadioItem>
+              <MenuRadioItem value="">{t("None")}</MenuRadioItem>
               {templates.map((template) => (
                 <MenuRadioItem key={template.id} value={template.id}>
                   {pageLabel(template.title)}
@@ -284,7 +295,7 @@ export async function createFromTemplateAndOpen(
   parent: string | null,
 ): Promise<void> {
   const id = createFromTemplate(root, templateId, { parent });
-  // A template title with variables names the page (« Réunion du {{date}} »).
+  // A template title with variables names the page ("Meeting of {{date}}").
   const templateTitle = readTree(root).get(templateId)?.title ?? "";
   const title = templateTitle.includes("{{") ? fillText(templateTitle, templateVariables("")) : "";
   if (title) titleText(root, id)?.insert(0, title);
@@ -293,7 +304,9 @@ export async function createFromTemplateAndOpen(
     await writeTemplate(root, templateId, id, "keep");
   } catch (error) {
     notify(
-      `Contenu du modèle non copié : ${error instanceof Error ? error.message : error}`,
+      t("Template content not copied: {{error}}", {
+        error: error instanceof Error ? error.message : error,
+      }),
       "error",
     );
   }
@@ -308,9 +321,12 @@ export async function saveAsTemplate(root: Y.Doc, pageId: string): Promise<void>
   try {
     await copyContent(pageId, id);
   } catch (error) {
-    notify(`Contenu non copié : ${error instanceof Error ? error.message : error}`, "error");
+    notify(
+      t("Content not copied: {{error}}", { error: error instanceof Error ? error.message : error }),
+      "error",
+    );
   }
-  notify(`Modèle « ${title} » créé.`);
+  notify(t("Template “{{title}}” created.", { title }));
   navigateToPage(id);
 }
 
@@ -333,8 +349,8 @@ export async function applyTemplate(
   }
   notify(
     copied
-      ? "Modèle appliqué."
-      : "Modèle appliqué aux propriétés ; le contenu de la page, déjà rempli, est gardé.",
+      ? t("Template applied.")
+      : t("Template applied to the properties; the page content, already filled, is kept."),
   );
 }
 
@@ -350,12 +366,16 @@ function TemplateItem({ template, onUse }: { template: PageRecord; onUse: () => 
         <ItemIcon item={template} className="shrink-0 text-fg-faint" />
         <span className="truncate font-medium">{pageLabel(template.title)}</span>
         <span className="ml-auto shrink-0 text-[12px] text-fg-muted">
-          {count === 0 ? "sans propriété" : count === 1 ? "1 propriété" : `${count} propriétés`}
+          {count === 0
+            ? t("no properties")
+            : count === 1
+              ? t("1 property")
+              : t("{{count}} properties", { count })}
         </span>
       </button>
       <Button size="sm" onClick={onUse}>
         <FilePlus className="size-3.5" />
-        Nouvelle page
+        {t("New page")}
       </Button>
     </>
   );
@@ -411,9 +431,9 @@ export function TemplateParentBar({
   return (
     <div className="mb-3 flex flex-wrap items-center gap-2 text-[12px] text-fg-muted print:hidden">
       <label className="flex items-center gap-1.5">
-        Hérite du modèle
+        {t("Inherits from the template")}
         <select
-          aria-label="Modèle parent"
+          aria-label={t("Parent template")}
           disabled={!editable}
           value={record.templateParent ?? ""}
           onChange={(event) =>
@@ -421,7 +441,7 @@ export function TemplateParentBar({
           }
           className="h-6 rounded-md border border-border bg-bg px-1 text-[12px] outline-none focus:border-accent"
         >
-          <option value="">aucun</option>
+          <option value="">{t("none")}</option>
           {choices.map((t) => (
             <option key={t.id} value={t.id}>
               {pageLabel(t.title)}
@@ -431,8 +451,10 @@ export function TemplateParentBar({
       </label>
       <span className="text-fg-faint">
         {parent
-          ? "Ses propriétés sont reprises ; « {{PARENT}} » seul sur une ligne reprend son contenu."
-          : "Variables : {{date}}, {{time}}, {{title}}, {{author}}."}
+          ? t("Its properties are taken; “{{macro}}” alone on a line takes its content.", {
+              macro: "{{PARENT}}",
+            })
+          : t("Variables: {{list}}.", { list: "{{date}}, {{time}}, {{title}}, {{author}}" })}
       </span>
     </div>
   );
@@ -454,10 +476,10 @@ export function TemplateStarter({
   const shown = tree.templates.slice(0, 5);
   return (
     <section
-      aria-label="Partir d'un modèle"
+      aria-label={t("Start from a template")}
       className="mt-4 flex flex-wrap items-center gap-1.5 text-[13px] text-fg-muted print:hidden"
     >
-      <span>Partir d'un modèle :</span>
+      <span>{t("Start from a template:")}</span>
       {shown.map((template) => (
         <button
           key={template.id}
@@ -480,7 +502,7 @@ export function TemplateStarter({
           className="rounded-md px-1.5 py-0.5 text-accent hover:bg-bg-hover"
           onClick={onMore}
         >
-          Tous les modèles…
+          {t("All templates…")}
         </button>
       )}
     </section>
@@ -490,19 +512,21 @@ export function TemplateStarter({
 export function TemplatesView({ onExpand }: { onExpand?: (() => void) | undefined }) {
   const { doc, tree, settled, canWrite } = useWorkspace();
   useEffect(() => {
-    document.title = "Modèles · Trameo";
+    document.title = t("Templates · Trameo");
   }, []);
   return (
     <>
       <Header
         onExpand={onExpand}
-        crumbs={[{ id: "templates", label: "Modèles" }]}
+        crumbs={[{ id: "templates", label: t("Templates") }]}
         synced={settled}
       />
       <main className="flex-1 overflow-y-auto">
         <div className="mx-auto max-w-[760px] px-6 pt-16 pb-32 sm:px-12">
           <div className="mb-2 flex flex-wrap items-center gap-3">
-            <h1 className="text-[32px] leading-tight font-semibold tracking-tight">Modèles</h1>
+            <h1 className="text-[32px] leading-tight font-semibold tracking-tight">
+              {t("Templates")}
+            </h1>
             {doc && canWrite && (
               <Button
                 size="sm"
@@ -514,22 +538,26 @@ export function TemplatesView({ onExpand }: { onExpand?: (() => void) | undefine
                 }}
               >
                 <Plus className="size-3.5" />
-                Nouveau modèle
+                {t("New template")}
               </Button>
             )}
           </div>
           <p className="mb-6 text-fg-muted">
-            Une page créée depuis un modèle en reçoit une copie : contenu, propriétés, tags, icône
-            et couverture.
+            {t(
+              "A page made from a template receives a copy: content, properties, tags, icon and cover.",
+            )}
           </p>
           {tree.templates.length === 0 ? (
             <p className="text-fg-muted">
-              Aucun modèle. Créez-en un ici, ou depuis le menu d'une page (« Enregistrer comme
-              modèle »).
+              {t("No template. Create one here, or from the menu of a page (“Save as template”).")}
             </p>
           ) : (
-            // biome-ignore lint/a11y/noRedundantRoles: Safari drops the list role of unstyled lists
-            <ul role="list" aria-label="Modèles" className="flex flex-col border-t border-border">
+            <ul
+              // biome-ignore lint/a11y/noRedundantRoles: Safari drops the list role of unstyled lists
+              role="list"
+              aria-label={t("Templates")}
+              className="flex flex-col border-t border-border"
+            >
               {templateRows(tree).map(({ template, depth }) => (
                 <li
                   key={template.id}
@@ -545,7 +573,9 @@ export function TemplatesView({ onExpand }: { onExpand?: (() => void) | undefine
                     <Button
                       size="icon"
                       variant="ghost"
-                      aria-label={`Mettre ${pageLabel(template.title)} à la corbeille`}
+                      aria-label={t("Move {{name}} to the trash", {
+                        name: pageLabel(template.title),
+                      })}
                       onClick={() => trashPage(doc, template.id)}
                     >
                       <Trash2 className="size-4" />
@@ -561,7 +591,7 @@ export function TemplatesView({ onExpand }: { onExpand?: (() => void) | undefine
   );
 }
 
-/** "Appliquer un modèle…" from the page menu. */
+/** "Apply a template…" from the page menu. */
 export function ApplyTemplateDialog({
   root,
   pageId,
@@ -581,16 +611,18 @@ export function ApplyTemplateDialog({
     <Dialog
       open
       onOpenChange={onOpenChange}
-      title="Appliquer un modèle"
-      description="Les propriétés manquantes sont ajoutées, celles de la page gardent leur valeur. Une page vide reçoit le contenu du modèle."
+      title={t("Apply a template")}
+      description={t(
+        "Missing properties are added, those of the page keep their value. An empty page receives the content of the template.",
+      )}
     >
       <fieldset className="mb-3 flex flex-col gap-1 text-[13px]">
-        <legend className="mb-1 text-fg-muted">Si la page a déjà du contenu :</legend>
+        <legend className="mb-1 text-fg-muted">{t("If the page already has content:")}</legend>
         {(
           [
-            ["append", "Ajouter le contenu du modèle à la fin"],
-            ["replace", "Remplacer le contenu de la page"],
-            ["keep", "Garder le contenu de la page (propriétés seulement)"],
+            ["append", t("Add the template content at the end")],
+            ["replace", t("Replace the page content")],
+            ["keep", t("Keep the page content (properties only)")],
           ] as const
         ).map(([value, text]) => (
           <label key={value} className="flex items-center gap-2">
@@ -606,10 +638,10 @@ export function ApplyTemplateDialog({
         ))}
       </fieldset>
       {tree.templates.length === 0 ? (
-        <p className="text-fg-muted">Aucun modèle dans cet espace.</p>
+        <p className="text-fg-muted">{t("No template in this workspace.")}</p>
       ) : (
         // biome-ignore lint/a11y/noRedundantRoles: Safari drops the list role of unstyled lists
-        <ul role="list" aria-label="Modèles" className="flex flex-col">
+        <ul role="list" aria-label={t("Templates")} className="flex flex-col">
           {tree.templates.map((template) => (
             <li key={template.id}>
               <button

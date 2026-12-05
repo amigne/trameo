@@ -1,10 +1,11 @@
 /**
- * Registre des blocs : réunit les modules installés et vérifie qu'ils ne se marchent pas
- * dessus (deux modules qui déclarent le même type de bloc, par exemple).
+ * Block registry: gathers the installed modules and checks that they do not step on each
+ * other (two modules that declare the same block type, for example).
  */
 import { type AnyExtension, getSchema } from "@tiptap/core";
 import Document from "@tiptap/extension-document";
 import Text from "@tiptap/extension-text";
+import { addMessages } from "@trameo/i18n";
 import type {
   BlockDefinition,
   BlockNode,
@@ -15,10 +16,11 @@ import type {
   ToolbarItem,
   TrameoModule,
 } from "./contract.ts";
+import { ownEntry } from "./entries.ts";
 import { MarkdownSerializer } from "./markdown.ts";
 import { type KnownSchema, knownSchema } from "./preserve.ts";
 
-/** Nœuds qui ne sont pas des blocs : la racine et le texte. */
+/** Nodes that are not blocks: the root and text. */
 const BASE_NODES = new Set(["doc", "text"]);
 
 export class BlockRegistry {
@@ -27,9 +29,9 @@ export class BlockRegistry {
   readonly marks: ReadonlyMap<string, MarkDefinition>;
   readonly slashItems: readonly SlashItem[];
   readonly toolbarItems: readonly ToolbarItem[];
-  /** Barres d'outils contextuelles, par type de bloc. */
+  /** Contextual toolbars, by block type. */
   readonly contextToolbars: ReadonlyMap<string, ContextToolbar>;
-  /** Extensions TipTap de tous les modules, racine et texte compris. */
+  /** TipTap extensions of all modules, root and text included. */
   readonly extensions: readonly AnyExtension[];
   readonly known: KnownSchema;
   readonly #markdown: MarkdownSerializer;
@@ -42,23 +44,31 @@ export class BlockRegistry {
       const owner = owners.get(type);
       if (owner !== undefined || BASE_NODES.has(type)) {
         throw new Error(
-          `Le ${kind} « ${type} » du module « ${module.id} » est déjà déclaré par « ${owner ?? "trameo"} ».`,
+          `The ${kind} "${type}" of module "${module.id}" is already declared by "${owner ?? "trameo"}".`,
         );
       }
       owners.set(type, module.id);
     };
     const ids = new Set<string>();
     for (const module of modules) {
-      if (ids.has(module.id)) throw new Error(`Module « ${module.id} » chargé deux fois.`);
+      if (ids.has(module.id)) throw new Error(`Module "${module.id}" loaded twice.`);
       ids.add(module.id);
+      if (module.messages) addMessages(module.id, module.messages);
       for (const block of module.blocks ?? []) {
-        claim("bloc", block.type, module);
+        claim("block", block.type, module);
         blocks.set(block.type, block);
+        for (const item of block.slash ?? []) ownEntry(item, module.id);
+        if (block.contextToolbar) {
+          ownEntry(block.contextToolbar, module.id);
+          for (const item of block.contextToolbar.items) ownEntry(item, module.id);
+        }
       }
       for (const mark of module.marks ?? []) {
-        claim("marque", mark.type, module);
+        claim("mark", mark.type, module);
         marks.set(mark.type, mark);
+        if (mark.toolbar) ownEntry(mark.toolbar, module.id);
       }
+      for (const item of module.toolbar ?? []) ownEntry(item, module.id);
     }
     this.modules = modules;
     this.blocks = blocks;
@@ -85,12 +95,12 @@ export class BlockRegistry {
     this.#markdown = new MarkdownSerializer(blocks, marks);
   }
 
-  /** Page entière en Markdown (même résultat que l'export du serveur). */
+  /** Whole page as Markdown (same result as the server's export). */
   toMarkdown(doc: BlockNode, options?: MarkdownOptions): string {
     return this.#markdown.document(doc, options);
   }
 
-  /** Texte brut de la page, pour la recherche. */
+  /** Plain text of the page, for search. */
   plainText(doc: BlockNode): string {
     return this.#markdown.documentText(doc);
   }

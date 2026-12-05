@@ -10,6 +10,7 @@ from fastapi import APIRouter, HTTPException, Response, status
 from pydantic import BaseModel, Field
 
 from trameo.api.bootstrap import Services
+from trameo.api.errors import ApiError
 from trameo.api.security import CurrentUser, ServicesDep
 from trameo.api.v1.pages import readable_page
 from trameo.api.v1.workspaces import require
@@ -28,9 +29,6 @@ from trameo.documents.rows import (
 from trameo.workspaces import root_doc_id
 
 router = APIRouter(prefix="/databases", tags=["databases"])
-
-NOT_A_DATABASE = "base de données introuvable"
-NOT_A_ROW = "ligne introuvable dans cette base"
 
 
 class OptionOut(BaseModel):
@@ -128,9 +126,11 @@ async def _database(services: Services, user: CurrentUser, database_id: UUID, ac
     try:
         page, _ = await readable_page(services, user, database_id)
     except HTTPException as exc:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=NOT_A_DATABASE) from exc
+        raise ApiError(
+            status.HTTP_404_NOT_FOUND, "database_not_found", "Database not found"
+        ) from exc
     if page.kind != "database":
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=NOT_A_DATABASE)
+        raise ApiError(status.HTTP_404_NOT_FOUND, "database_not_found", "Database not found")
     if action == "write":
         await require(services, user, page.workspace_id, "write")
     return page
@@ -153,14 +153,14 @@ async def _row(services: Services, page: Page, row_id: UUID) -> RowOut:
     db = await services.store.load(str(page.id))
     node = next((n for n in database_rows(root.doc, page.id) if n.id == row_id), None)
     if node is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=NOT_A_ROW)
+        raise ApiError(status.HTTP_404_NOT_FOUND, "row_not_found", "Row not found in this database")
     return RowOut.of(read_row(root.doc, db.doc, node))
 
 
 @router.get(
     "/{database_id}",
     operation_id="getDatabase",
-    responses={404: {"description": "élément inconnu, ou qui n'est pas une base de données"}},
+    responses={404: {"description": "unknown item, or not a database"}},
 )
 async def get_database(database_id: UUID, services: ServicesDep, user: CurrentUser) -> DatabaseOut:
     """Columns and rows of a database, in their order; trashed rows left out."""
@@ -184,8 +184,8 @@ async def get_database(database_id: UUID, services: ServicesDep, user: CurrentUs
     operation_id="addDatabaseRow",
     status_code=201,
     responses={
-        404: {"description": "base de données inconnue"},
-        422: {"description": "colonne inconnue, valeur invalide ou obligatoire manquante"},
+        404: {"description": "unknown database"},
+        422: {"description": "unknown column, invalid value or required value missing"},
     },
 )
 async def add_database_row(
@@ -201,7 +201,7 @@ async def add_database_row(
             root.doc, db.doc, database_id, body.title, body.values, user.user.id, members
         )
     except RowError as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
+        raise ApiError.of(status.HTTP_422_UNPROCESSABLE_CONTENT, exc) from exc
     await _apply(services, page, updates, user)
     await services.projector.flush()
     return await _row(services, page, updates.row_id)
@@ -211,8 +211,8 @@ async def add_database_row(
     "/{database_id}/rows/{row_id}",
     operation_id="updateDatabaseRow",
     responses={
-        404: {"description": "base de données ou ligne inconnue"},
-        422: {"description": "colonne inconnue, valeur invalide ou obligatoire vidée"},
+        404: {"description": "unknown database or row"},
+        422: {"description": "unknown column, invalid value or required value emptied"},
     },
 )
 async def update_database_row(
@@ -223,14 +223,14 @@ async def update_database_row(
     root = await services.store.load(root_doc_id(page.workspace_id))
     db = await services.store.load(str(database_id))
     if all(n.id != row_id for n in database_rows(root.doc, database_id)):
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=NOT_A_ROW)
+        raise ApiError(status.HTTP_404_NOT_FOUND, "row_not_found", "Row not found in this database")
     members = await _members(services, page.workspace_id)
     try:
         updates = update_row(
             root.doc, db.doc, row_id, body.title, body.values, user.user.id, members
         )
     except RowError as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
+        raise ApiError.of(status.HTTP_422_UNPROCESSABLE_CONTENT, exc) from exc
     await _apply(services, page, updates, user)
     await services.projector.flush()
     return await _row(services, page, row_id)
@@ -240,7 +240,7 @@ async def update_database_row(
     "/{database_id}/rows/{row_id}",
     operation_id="trashDatabaseRow",
     status_code=204,
-    responses={404: {"description": "base de données ou ligne inconnue"}},
+    responses={404: {"description": "unknown database or row"}},
 )
 async def trash_database_row(
     database_id: UUID, row_id: UUID, services: ServicesDep, user: CurrentUser
@@ -249,7 +249,7 @@ async def trash_database_row(
     page = await _database(services, user, database_id, "write")
     root = await services.store.load(root_doc_id(page.workspace_id))
     if all(n.id != row_id for n in database_rows(root.doc, database_id)):
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=NOT_A_ROW)
+        raise ApiError(status.HTTP_404_NOT_FOUND, "row_not_found", "Row not found in this database")
     update = trash_row(root.doc, row_id)
     if update is not None:
         await services.hub.apply_server_update(root_doc_id(page.workspace_id), update, user)

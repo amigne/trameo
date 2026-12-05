@@ -1,0 +1,93 @@
+/**
+ * Server errors in the reader's language (ADR 0027): the API sends a stable `code` and
+ * its `params` beside the English `detail`; a code this table does not know shows the
+ * English text.
+ */
+import { t } from "./i18n.ts";
+
+type Params = Record<string, unknown>;
+
+const MESSAGES: Record<string, (params: Params) => string> = {
+  // Accounts and sign-in
+  invalid_email: () => t("Invalid email address"),
+  email_required: () => t("Email address required"),
+  invalid_name: (p) => t("The name must have 1 to {{max}} characters", p),
+  email_taken: () => t("An account already exists with this address"),
+  setup_closed: () => t("The instance is already set up"),
+  bad_setup_code: () => t("Incorrect setup code"),
+  invitation_invalid: () => t("Invalid or expired invitation"),
+  invitation_not_found: () => t("Invitation not found"),
+  wrong_password: () => t("Current password is incorrect"),
+  password_too_short: (p) => t("At least {{min}} characters", p),
+  password_too_long: (p) => t("At most {{max}} characters", p),
+  too_many_attempts: () => t("Too many attempts"),
+  too_many_attempts_wait: () => t("Too many attempts, try again in a few minutes"),
+  bad_credentials: () => t("Incorrect address or password"),
+  account_not_found: () => t("Account not found"),
+  login_required: () => t("Sign-in required"),
+  admin_only: () => t("Reserved for administrators"),
+  // Workspaces and members
+  workspace_not_found: () => t("Workspace not found"),
+  shared_workspace_not_found: () => t("Shared workspace not found"),
+  role_forbidden: () => t("Action reserved for another role"),
+  last_owner: () => t("The workspace must keep at least one owner"),
+  personal_not_shared: () => t("A personal workspace cannot be shared"),
+  no_account_with_email: () =>
+    t("No account with this address: ask the administrator for an invitation"),
+  already_member: () => t("Already a member of this workspace"),
+  member_not_found: () => t("Member not found"),
+  personal_owner: () => t("You remain the owner of your personal workspace"),
+  personal_not_left: () => t("You cannot leave your personal workspace"),
+  // Pages, databases, files
+  page_not_found: () => t("Page not found"),
+  not_a_page: () => t("This item is not a page"),
+  not_a_database: () => t("This item is not a database"),
+  database_not_found: () => t("Database not found"),
+  row_not_found: () => t("Row not found in this database"),
+  file_not_found: () => t("File not found"),
+  file_too_large: () => t("File too large"),
+  file_id_taken: () => t("This identifier already refers to another file"),
+  // Backups
+  backup_running: () => t("A backup is already running"),
+  backup_requested: () => t("A backup is already requested"),
+  // Imports
+  import_not_found: () => t("Unknown import"),
+  import_interrupted: () => t("The server restarted during the import: send the archive again."),
+  import_failed: () => t("Unexpected error during the import (see the log)."),
+  workspace_gone: () => t("The workspace no longer exists"),
+  archive_empty: () => t("Empty archive"),
+  archive_too_large: () => t("Archive too large"),
+  archive_unreadable: () => t("Unreadable archive: neither zip nor tar"),
+  archive_entry_unreadable: (p) => t("Unreadable entry: {{name}}", p),
+  archive_too_many_files: (p) => t("More than {{max}} files in the archive", p),
+  archive_part_too_large: (p) => t("Part too large: {{name}}", p),
+  affine_unreadable: () => t("Unreadable AFFiNE backup"),
+  affine_file_missing: (p) => t("File missing from the AFFiNE backup: {{name}}", p),
+  affine_too_many_documents: (p) => t("More than {{max}} documents in the backup", p),
+  not_affine_backup: () =>
+    t("This file is not an AFFiNE workspace backup (Workspace settings › Storage › Full backup)"),
+  notion_denied: () => t("Notion refused the token: check it, then try again."),
+  notion_unreachable: (p) => t("Notion does not answer ({{reason}}).", p),
+  notion_rate_limited: () => t("Notion limits requests: try again later."),
+  notion_status: (p) => t("Notion answered {{status}}: {{message}}", p),
+  notion_unexpected: () => t("Unexpected answer from Notion"),
+  notion_too_many_pages: (p) => t("More than {{max}} pages: import refused", p),
+  notion_no_pages: () =>
+    t(
+      "The Notion connection can access no page: in Notion, open the pages to import, then “⋯ › Connections” and add the connection.",
+    ),
+};
+
+/** The message of a server error: translated from its code, else its English text. */
+export function serverMessage(
+  code: unknown,
+  params: unknown,
+  detail: string | null | undefined,
+): string | null {
+  const message = typeof code === "string" ? MESSAGES[code] : undefined;
+  if (message) {
+    const values = typeof params === "object" && params !== null ? (params as Params) : {};
+    return message(values);
+  }
+  return detail ?? null;
+}

@@ -1,9 +1,9 @@
-"""Base déclarative commune. Chaque module définit ses tables dans son propre `models.py`."""
+"""Shared declarative base. Each module defines its tables in its own `models.py`."""
 
 from sqlalchemy import MetaData
 from sqlalchemy.orm import DeclarativeBase
 
-# Noms de contraintes stables, nécessaires pour des migrations Alembic reproductibles.
+# Stable constraint names, needed for reproducible Alembic migrations.
 NAMING_CONVENTION = {
     "ix": "ix_%(column_0_label)s",
     "uq": "uq_%(table_name)s_%(column_0_name)s",

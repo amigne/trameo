@@ -1,8 +1,8 @@
-"""Service public du module access : qui a quel rôle sur quel espace.
+"""Public service of the access module: who has which role on which workspace.
 
-Résolution (docs/architecture.md, section 4.3) : on part de la ressource et on remonte
-jusqu'à l'espace. En V1, seuls les espaces portent des entrées et seuls les utilisateurs
-en reçoivent : la résolution se réduit à l'entrée directe de l'utilisateur sur l'espace.
+Resolution (docs/architecture.md, section 4.3): start from the resource and go up to the
+workspace. In V1, only workspaces carry entries and only users receive them: resolution
+comes down to the user's direct entry on the workspace.
 """
 
 from dataclasses import dataclass
@@ -15,16 +15,19 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from trameo.access.models import AclEntry
 from trameo.access.policy import Role
+from trameo.core.errors import UserError
 
 WORKSPACE = "workspace"
 USER = "user"
 
-# Verrou consultatif par espace : on ne retire jamais le dernier propriétaire.
+# Advisory lock per workspace: the last owner is never removed.
 _OWNER_LOCK = 0x7472_0005
 
 
-class LastOwner(Exception):
-    """L'espace doit garder au moins un propriétaire."""
+class LastOwner(UserError):
+    """The workspace must keep at least one owner."""
+
+    code = "last_owner"
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,7 +91,7 @@ class AccessService:
             return set(rows.scalars())
 
     async def grant(self, workspace_id: UUID, user_id: UUID, role: Role) -> None:
-        """Ajoute le membre, ou change son rôle. Refuse de retirer le dernier propriétaire."""
+        """Adds the member, or changes their role. Refuses to remove the last owner."""
         async with self._engine.begin() as conn:
             await conn.execute(
                 text("SELECT pg_advisory_xact_lock(:k, hashtext(:w))"),
@@ -137,4 +140,4 @@ class AccessService:
         )
         owners = set(rows.scalars())
         if owners == {user_id}:
-            raise LastOwner("l'espace doit garder au moins un propriétaire")
+            raise LastOwner("The workspace must keep at least one owner")

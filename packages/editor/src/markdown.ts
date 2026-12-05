@@ -1,8 +1,8 @@
 /**
- * Conversion générique JSON ProseMirror → Markdown et texte brut.
+ * Generic ProseMirror JSON → Markdown and plain text conversion.
  *
- * Miroir exact de `server/src/trameo/blocks/markdown.py` : toute règle modifiée ici doit
- * l'être là-bas, et les cas de `fixtures/blocks` le vérifient des deux côtés.
+ * Exact mirror of `server/src/trameo/blocks/markdown.py`: any rule changed here must be
+ * changed there too, and the cases of `fixtures/blocks` check it on both sides.
  */
 import type {
   BlockDefinition,
@@ -20,7 +20,7 @@ export function escapeMarkdown(text: string): string {
   return text.replace(INLINE_ESCAPE, "\\$&");
 }
 
-/** Empêche une ligne de texte d'être lue comme un titre, une citation ou une liste. */
+/** Keeps a line of text from being read as a heading, a quote or a list. */
 export function escapeLineStart(text: string): string {
   const match = LINE_START.exec(text);
   if (!match) return text;
@@ -41,7 +41,7 @@ export function indentLines(text: string, prefix: string, first: string = prefix
     .join("\n");
 }
 
-/** JSON stable (clés triées) : identique à `json.dumps(sort_keys=True)` côté serveur. */
+/** Stable JSON (sorted keys): identical to `json.dumps(sort_keys=True)` on the server. */
 export function stableJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
   if (value !== null && typeof value === "object") {
@@ -60,7 +60,7 @@ function sameMark(a: MarkNode, b: MarkNode): boolean {
 export class MarkdownSerializer implements MarkdownContext {
   readonly #blocks: ReadonlyMap<string, BlockDefinition>;
   readonly #marks: ReadonlyMap<string, MarkDefinition>;
-  /** Ordre d'ouverture des marques : celui de leur déclaration dans les modules. */
+  /** Opening order of marks: the order of their declaration in the modules. */
   readonly #markRank: ReadonlyMap<string, number>;
 
   constructor(
@@ -72,19 +72,19 @@ export class MarkdownSerializer implements MarkdownContext {
     this.#markRank = new Map([...marks.keys()].map((type, i) => [type, i]));
   }
 
-  /** Notes de bas de page rencontrées pendant la conversion en cours. */
+  /** Footnotes met during the current conversion. */
   #footnotes: string[] = [];
   #options: MarkdownOptions = {};
   #root: BlockNode | null = null;
 
-  /** Document en cours de conversion (le sommaire en lit les titres). */
+  /** Document being converted (the table of contents reads its headings). */
   get root(): BlockNode | null {
     return this.#root;
   }
 
   /**
-   * Document complet : blocs séparés par une ligne vide, terminé par un saut de ligne, et
-   * suivi des définitions des notes de bas de page.
+   * Full document: blocks separated by an empty line, ending with a line break, and
+   * followed by the definitions of the footnotes.
    */
   document(doc: BlockNode, options: MarkdownOptions = {}): string {
     this.#footnotes = [];
@@ -134,7 +134,7 @@ export class MarkdownSerializer implements MarkdownContext {
     return this.#fallback(node);
   }
 
-  /** Bloc sans conversion (module absent ou bloc qui n'en déclare pas). */
+  /** Block without a conversion (missing module or a block that declares none). */
   #fallback(node: BlockNode): string {
     const content = node.content ?? [];
     if (content.length === 0) {

@@ -1,7 +1,7 @@
-"""Ce qu'une source produit : un plan d'import, sans rien écrire (ADR 0010).
+"""What a source produces: an import plan, without writing anything (ADR 0010).
 
-La couche API l'écrit ensuite dans l'espace : fichiers joints, contenu des pages, puis
-une seule mise à jour de l'arbre.
+The API layer then writes it into the workspace: attached files, page content, then a
+single update of the tree.
 """
 
 from collections.abc import Callable
@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 from uuid import UUID
 
+from trameo.core.i18n import tr
 from trameo.core.planned import (
     Cover,
     PlannedCollection,
@@ -23,8 +24,8 @@ Kind = Literal["page", "folder", "database"]
 
 @dataclass(slots=True)
 class PlannedItem:
-    """Une page ou un dossier à créer. `parent_id` None : directement dans le dossier
-    d'import. Les éléments sont rangés dans l'ordre de la liste."""
+    """A page or a folder to create. `parent_id` None: directly in the import folder.
+    Items are placed in the order of the list."""
 
     id: UUID
     kind: Kind
@@ -49,7 +50,7 @@ class PlannedItem:
     journal: str | None = None
     # Page properties (ADR 0014), matched by name and type against the workspace.
     properties: list[PlannedValue] = field(default_factory=list)
-    # Contenu au format JSON ProseMirror (pages seulement).
+    # Content in ProseMirror JSON format (pages only).
     content: dict[str, Any] | None = None
     # Columns of a database (#17), in order. Its rows are the items whose parent it is;
     # their `properties` go into the database document instead of their root entry.
@@ -60,7 +61,7 @@ class PlannedItem:
 
 @dataclass(frozen=True, slots=True)
 class PlannedFile:
-    """Pièce jointe citée par une page, à envoyer avant d'écrire les pages."""
+    """Attachment cited by a page, to upload before writing the pages."""
 
     id: UUID
     name: str
@@ -82,16 +83,16 @@ class Plan:
     collections: list[PlannedCollection] = field(default_factory=list)
 
     def warn(self, message: str) -> None:
-        # Un rapport lisible : au-delà, on résume.
+        # A readable report: beyond this, summarize.
         if len(self.warnings) < 500:
             self.warnings.append(message)
         elif len(self.warnings) == 500:
-            self.warnings.append("… autres avertissements non listés.")
+            self.warnings.append(tr("… other warnings not listed."))
 
 
 @dataclass(frozen=True, slots=True)
 class Source:
     id: str
     label: str
-    # Extensions d'archive acceptées, pour l'interface.
+    # Accepted archive extensions, for the interface.
     accept: tuple[str, ...]

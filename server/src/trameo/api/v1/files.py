@@ -1,7 +1,7 @@
-"""Fichiers joints : envoi et lecture (ADR 0008).
+"""Attached files: upload and download (ADR 0008).
 
-L'identifiant est donné par le client, ce qui permet d'écrire le bloc hors ligne puis
-d'envoyer le fichier plus tard. L'envoi est rejouable.
+The id is given by the client, which lets it write the block offline and send the file
+later. Uploads can be replayed.
 """
 
 from datetime import datetime
@@ -9,18 +9,18 @@ from typing import Annotated, Final
 from urllib.parse import quote
 from uuid import UUID
 
-from fastapi import APIRouter, Header, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, Header, Query, Request, Response, status
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from trameo.api.bootstrap import can_read_file
+from trameo.api.errors import ApiError
 from trameo.api.security import CurrentUser, ServicesDep
 from trameo.api.v1.workspaces import require
 from trameo.files import AttachmentConflict, AttachmentInfo, TooLarge, is_inline
 
 router = APIRouter(tags=["files"])
 
-NOT_FOUND: Final = "fichier introuvable"
 SANDBOX: Final = (
     "default-src 'none'; img-src 'self' data:; media-src 'self'; "
     "style-src 'unsafe-inline'; sandbox; frame-ancestors 'none'"
@@ -51,10 +51,10 @@ class AttachmentOut(BaseModel):
     "/workspaces/{workspace_id}/files/{file_id}",
     operation_id="uploadFile",
     responses={
-        201: {"description": "fichier reçu"},
-        404: {"description": "espace inconnu"},
-        409: {"description": "identifiant déjà pris par un autre contenu ou un autre espace"},
-        413: {"description": "fichier trop volumineux"},
+        201: {"description": "file received"},
+        404: {"description": "unknown workspace"},
+        409: {"description": "id already taken by another content or another workspace"},
+        413: {"description": "file too large"},
     },
     openapi_extra={
         "requestBody": {
@@ -74,11 +74,11 @@ async def upload(
     content_type: Annotated[str | None, Header()] = None,
     content_length: Annotated[int | None, Header()] = None,
 ) -> AttachmentOut:
-    """Envoie le contenu d'un fichier joint, corps brut. Le même contenu renvoyé sous le même
-    identifiant répond 200."""
+    """Uploads the content of an attached file, raw body. The same content sent again under
+    the same id answers 200."""
     await require(services, user, workspace_id, "write")
     if content_length is not None and content_length > services.files.max_size:
-        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, detail="fichier trop volumineux")
+        raise ApiError(status.HTTP_413_CONTENT_TOO_LARGE, "file_too_large", "File too large")
     try:
         info, created = await services.files.upload(
             workspace_id,
@@ -89,12 +89,14 @@ async def upload(
             user_id=user.user.id,
         )
     except TooLarge as exc:
-        raise HTTPException(
-            status.HTTP_413_CONTENT_TOO_LARGE, detail="fichier trop volumineux"
+        raise ApiError(
+            status.HTTP_413_CONTENT_TOO_LARGE, "file_too_large", "File too large"
         ) from exc
     except AttachmentConflict as exc:
-        raise HTTPException(
-            status.HTTP_409_CONFLICT, detail="cet identifiant désigne déjà un autre fichier"
+        raise ApiError(
+            status.HTTP_409_CONFLICT,
+            "file_id_taken",
+            "This identifier already refers to another file",
         ) from exc
     response.status_code = status.HTTP_201_CREATED if created else status.HTTP_200_OK
     return AttachmentOut.of(info)
@@ -113,8 +115,8 @@ def content_disposition(kind: str, name: str) -> str:
     response_class=FileResponse,
     responses={
         200: {"content": {"application/octet-stream": {}}},
-        304: {"description": "inchangé"},
-        404: {"description": "fichier inconnu, inaccessible ou pas encore envoyé"},
+        304: {"description": "unchanged"},
+        404: {"description": "unknown file, not accessible or not uploaded yet"},
     },
 )
 async def get_file(
@@ -124,11 +126,11 @@ async def get_file(
     user: CurrentUser,
     download: bool = False,
 ) -> Response:
-    """Contenu d'un fichier joint. Images, son, vidéo et PDF s'affichent ; le reste se
-    télécharge. `download=true` force le téléchargement."""
+    """Content of an attached file. Images, audio, video and PDF are displayed; anything
+    else is downloaded. `download=true` forces the download."""
     info = await services.files.get(file_id)
     if info is None or not await can_read_file(services, user.user, info):
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=NOT_FOUND)
+        raise ApiError(status.HTTP_404_NOT_FOUND, "file_not_found", "File not found")
     etag = f'"{info.sha256}"'
     headers = {
         "Cache-Control": "private, max-age=31536000, immutable",
@@ -137,7 +139,7 @@ async def get_file(
     }
     pdf = info.media_type == "application/pdf"
     if pdf:
-        # Le lecteur PDF du navigateur ne s'ouvre pas dans un contexte isolé (ADR 0008).
+        # The browser's PDF viewer does not open in a sandboxed context (ADR 0008).
         headers["Content-Security-Policy"] = "frame-ancestors 'self'"
         headers["X-Frame-Options"] = "SAMEORIGIN"
     else:
@@ -146,7 +148,7 @@ async def get_file(
         return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
     path = services.files.storage.path(info.sha256)
     if not path.is_file():
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=NOT_FOUND)
+        raise ApiError(status.HTTP_404_NOT_FOUND, "file_not_found", "File not found")
     inline = is_inline(info.media_type) and not download
     headers["Content-Disposition"] = content_disposition(
         "inline" if inline else "attachment", info.name

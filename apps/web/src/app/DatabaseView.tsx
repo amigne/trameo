@@ -58,6 +58,7 @@ import {
 import { DescriptionInput } from "./DescriptionInput.tsx";
 import { useFileHost } from "./files.ts";
 import { Header } from "./Header.tsx";
+import { t } from "./i18n.ts";
 import { MoveToDialog } from "./moves.tsx";
 import { navigateToPage } from "./navigation.ts";
 import { AddCoverButton, CoverBanner } from "./PageCover.tsx";
@@ -207,9 +208,9 @@ function RowTitle({
     <input
       // biome-ignore lint/a11y/noAutofocus: a new row is named right away
       autoFocus={autoFocus}
-      aria-label="Nom de la ligne"
+      aria-label={t("Row name")}
       value={value}
-      placeholder="Sans titre"
+      placeholder={t("Untitled")}
       onFocus={() => {
         focused.current = true;
       }}
@@ -252,7 +253,7 @@ function ResizeHandle({
   return (
     <div
       aria-hidden
-      title={`Largeur de ${label}`}
+      title={t("Width of {{name}}", { name: label })}
       data-resize={label}
       className="absolute top-0 -right-1 z-10 h-full w-2 cursor-col-resize touch-none hover:bg-accent/40"
       onPointerDown={(event) => {
@@ -364,20 +365,20 @@ function DatabaseTable({
       {editable && selection.length > 0 && (
         <div
           role="toolbar"
-          aria-label="Lignes sélectionnées"
+          aria-label={t("Selected rows")}
           className="sticky left-0 mb-1 flex w-fit items-center gap-1 rounded-md bg-accent-subtle px-2 py-1 text-[12px] text-fg"
         >
           <span className="mr-2">
             {selection.length === 1
-              ? "1 ligne sélectionnée"
-              : `${selection.length} lignes sélectionnées`}
+              ? t("1 row selected")
+              : t("{{count}} rows selected", { count: selection.length })}
           </span>
           <button
             type="button"
             className="rounded px-1.5 py-0.5 hover:bg-bg-hover"
             onClick={() => setMoving(true)}
           >
-            Déplacer…
+            {t("Move…")}
           </button>
           <button
             type="button"
@@ -389,11 +390,11 @@ function DatabaseTable({
               setPicked(new Set());
             }}
           >
-            Corbeille
+            {t("Trash")}
           </button>
           <button
             type="button"
-            aria-label="Annuler la sélection"
+            aria-label={t("Cancel the selection")}
             className="grid size-5 place-items-center rounded hover:bg-bg-hover"
             onClick={() => setPicked(new Set())}
           >
@@ -410,7 +411,7 @@ function DatabaseTable({
       />
       <table
         className="group/table w-max min-w-full border-collapse text-[13px]"
-        aria-label="Lignes"
+        aria-label={t("Rows")}
       >
         <thead>
           <tr className="border-b border-border text-left text-fg-muted">
@@ -419,7 +420,7 @@ function DatabaseTable({
                 {editable && rows.length > 0 && (
                   <input
                     type="checkbox"
-                    aria-label="Sélectionner toutes les lignes"
+                    aria-label={t("Select all rows")}
                     checked={allPicked}
                     ref={(input) => {
                       if (input) input.indeterminate = selection.length > 0 && !allPicked;
@@ -434,9 +435,9 @@ function DatabaseTable({
                   />
                 )}
                 <FileText className="size-3.5 text-fg-faint" />
-                Nom
+                {t("Name")}
               </span>
-              {handle(TITLE_COLUMN, "Nom")}
+              {handle(TITLE_COLUMN, t("Name"))}
             </th>
             {visible.map((property) => (
               <th
@@ -466,7 +467,7 @@ function DatabaseTable({
                   properties={allColumns}
                   shown={shown}
                   onAdd={() => {}}
-                  label="Ajouter une colonne"
+                  label={t("Add a column")}
                   create={createColumn}
                   workspace={{
                     properties: offered,
@@ -494,7 +495,7 @@ function DatabaseTable({
                     {editable && (
                       <input
                         type="checkbox"
-                        aria-label={`Sélectionner ${pageLabel(row.title)}`}
+                        aria-label={t("Select {{name}}", { name: pageLabel(row.title) })}
                         checked={picked.has(row.id)}
                         onChange={(event) => pick(row.id, event.target.checked)}
                         className={cn(
@@ -517,19 +518,19 @@ function DatabaseTable({
                     />
                     <button
                       type="button"
-                      aria-label={`Ouvrir ${pageLabel(row.title)}`}
-                      title="Ouvrir en page"
+                      aria-label={t("Open {{name}}", { name: pageLabel(row.title) })}
+                      title={t("Open as page")}
                       onClick={() => navigateToPage(row.id)}
                       className="flex h-6 shrink-0 items-center gap-1 rounded border border-border bg-bg px-1.5 text-[11px] font-medium text-fg-muted opacity-0 transition-opacity group-hover/row:opacity-100 focus-visible:opacity-100 hover:text-fg [@media(hover:none)]:opacity-100"
                     >
                       <Maximize2 className="size-3" />
-                      Ouvrir
+                      {t("Open")}
                     </button>
                     {editable && (
                       <button
                         type="button"
-                        aria-label={`Mettre ${pageLabel(row.title)} à la corbeille`}
-                        title="Mettre à la corbeille"
+                        aria-label={t("Move {{name}} to the trash", { name: pageLabel(row.title) })}
+                        title={t("Move to the trash")}
                         onClick={() => trashPage(root, row.id)}
                         className="grid size-6 shrink-0 place-items-center rounded text-fg-faint opacity-0 transition-opacity group-hover/row:opacity-100 focus-visible:opacity-100 hover:bg-bg-hover hover:text-fg [@media(hover:none)]:opacity-100"
                       >
@@ -545,7 +546,7 @@ function DatabaseTable({
                     data-missing={property.required && !rowValues.has(property.id) ? "" : undefined}
                     title={
                       property.required && !rowValues.has(property.id)
-                        ? "Valeur obligatoire manquante"
+                        ? t("Required value missing")
                         : undefined
                     }
                     className="border-l border-border px-1 py-0.5 align-top data-[missing]:bg-danger/5 data-[missing]:shadow-[inset_0_0_0_1px_var(--color-danger)]"
@@ -570,9 +571,7 @@ function DatabaseTable({
       </table>
       {rows.length === 0 && (
         <p className="px-2 py-3 text-fg-faint">
-          {allRows.length === 0
-            ? "Aucune ligne pour l'instant."
-            : "Aucune ligne ne correspond aux filtres de cette vue."}
+          {allRows.length === 0 ? t("No rows yet.") : t("No row matches the filters of this view.")}
         </p>
       )}
       {editable && (
@@ -583,7 +582,7 @@ function DatabaseTable({
             className="flex h-8 items-center gap-1.5 rounded-md px-2 text-[13px] text-fg-faint hover:bg-bg-hover hover:text-fg"
           >
             <Plus className="size-3.5" />
-            Nouvelle ligne
+            {t("New row")}
           </button>
           <RowTemplatesMenu
             root={root}
@@ -623,7 +622,7 @@ function DatabaseBody({
   const views = useViews(db);
   const view = views.find((v) => v.id === viewId) ?? views[0] ?? null;
   if (!root || !db || !database.loaded || !view) {
-    return <p className="text-fg-faint">Chargement…</p>;
+    return <p className="text-fg-faint">{t("Loading…")}</p>;
   }
   const rows = databaseRows(tree, databaseId);
   const canEdit = editable && database.denied === null;
@@ -795,7 +794,7 @@ export function DatabaseView({
         actions={
           <Menu>
             <MenuTrigger asChild>
-              <Button variant="ghost" size="icon" aria-label="Actions sur la base">
+              <Button variant="ghost" size="icon" aria-label={t("Database actions")}>
                 <MoreHorizontal className="size-4" />
               </Button>
             </MenuTrigger>
@@ -805,20 +804,20 @@ export function DatabaseView({
                   icon={Plus}
                   onSelect={() => db && navigateToPage(newRow(root, db, databaseId))}
                 >
-                  Nouvelle ligne en page
+                  {t("New row as page")}
                 </MenuItem>
               )}
               <MenuItem
                 icon={FileSpreadsheet}
                 onSelect={() => window.location.assign(`/api/v1/pages/${databaseId}/csv`)}
               >
-                Exporter en CSV
+                {t("Export as CSV")}
               </MenuItem>
               {editable && (
                 <>
                   <MenuSeparator />
                   <MenuItem icon={Trash2} danger onSelect={() => trashPage(root, databaseId)}>
-                    Mettre à la corbeille
+                    {t("Move to the trash")}
                   </MenuItem>
                 </>
               )}
@@ -828,12 +827,12 @@ export function DatabaseView({
       />
       {!canWrite && (
         <div className="border-y border-border bg-bg-subtle px-4 py-1.5 text-center text-[12px] text-fg-muted">
-          Lecture seule : votre rôle dans cet espace ne permet pas de modifier les pages.
+          {t("Read only: your role in this workspace does not allow changing pages.")}
         </div>
       )}
       {inTrash && canWrite && (
         <TrashBanner
-          what="Cette base"
+          what={t("This database")}
           onRestore={() => restorePage(root, databaseId)}
           onPurge={() => {
             purgePage(root, databaseId);
@@ -875,8 +874,8 @@ export function DatabaseView({
               text={text}
               autoFocus={focusTitle && editable}
               readOnly={!editable}
-              placeholder="Base sans titre"
-              label="Titre de la base"
+              placeholder={t("Untitled database")}
+              label={t("Database title")}
               onSubmit={() => {
                 if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
               }}
@@ -888,8 +887,8 @@ export function DatabaseView({
             onChange={(text) => setDescription(root, databaseId, text)}
           />
           <p className="mb-3 text-[13px] text-fg-muted">
-            Base de données ·{" "}
-            {rows.length === 0 ? "vide" : `${rows.length} ligne${rows.length > 1 ? "s" : ""}`}
+            {t("Database ·")}{" "}
+            {rows.length === 0 ? t("empty") : t("{{count}} rows", { count: rows.length })}
           </p>
           <DatabaseBody
             databaseId={databaseId}

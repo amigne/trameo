@@ -12,28 +12,28 @@ async def test_healthz(client: httpx.AsyncClient) -> None:
     assert response.json() == {"status": "ok"}
 
 
-async def test_readyz_quand_la_base_repond(client: httpx.AsyncClient) -> None:
+async def test_readyz_when_the_database_answers(client: httpx.AsyncClient) -> None:
     response = await client.get("/readyz")
     assert response.status_code == 200
 
 
-async def test_instance_a_un_identifiant_stable(client: httpx.AsyncClient) -> None:
+async def test_instance_has_a_stable_id(client: httpx.AsyncClient) -> None:
     first = (await client.get("/api/v1/instance")).json()
     second = (await client.get("/api/v1/instance")).json()
     assert first["name"] == "Trameo"
     assert first["instance_id"] == second["instance_id"]
 
 
-async def test_openapi_est_servie_sous_api_v1(client: httpx.AsyncClient) -> None:
+async def test_openapi_is_served_under_api_v1(client: httpx.AsyncClient) -> None:
     spec = (await client.get("/api/v1/openapi.json")).json()
     assert "/api/v1/instance" in spec["paths"]
 
 
-async def test_migrations_idempotentes_et_extensions(migrated: str) -> None:
+async def test_migrations_are_idempotent_with_extensions(migrated: str) -> None:
     from trameo.db.migrate import upgrade_head
     from trameo.jobs.app import ensure_schema
 
-    # Une deuxième exécution ne doit rien casser.
+    # A second run must break nothing.
     upgrade_head(migrated)
     await ensure_schema()
     engine = create_async_engine(migrated)
@@ -47,14 +47,14 @@ async def test_migrations_idempotentes_et_extensions(migrated: str) -> None:
         ).scalar_one()
         server = (await conn.execute(text("SHOW server_version"))).scalar_one()
     await engine.dispose()
-    assert version == "0003_search"
+    assert version == "0004_import_error_code"
     assert {"unaccent", "pg_trgm"} <= extensions
     assert jobs_table
     assert server.startswith("19")
 
 
 @pytest.mark.parametrize("old", ["0008", "0001", "0002"])
-async def test_base_aux_anciennes_revisions_reprise(migrated: str, old: str) -> None:
+async def test_database_at_old_revisions_is_upgraded(migrated: str, old: str) -> None:
     from trameo.db.migrate import upgrade_head
 
     # A database (or a restored backup) at a head of the squashed revisions: before 0002
@@ -71,6 +71,9 @@ async def test_base_aux_anciennes_revisions_reprise(migrated: str, old: str) -> 
             "DROP TABLE page_search",
             "DROP FUNCTION trameo_fold(text)",
             "DROP TEXT SEARCH CONFIGURATION trameo_fr",
+            # Nor the error codes of imports (revision 0004_import_error_code).
+            "ALTER TABLE import_jobs DROP COLUMN error_code",
+            "ALTER TABLE import_jobs DROP COLUMN error_params",
         ):
             await conn.execute(text(statement))
         if old != "0002":
@@ -97,4 +100,4 @@ async def test_base_aux_anciennes_revisions_reprise(migrated: str, old: str) -> 
             await conn.execute(text("SELECT to_regclass('page_search') IS NOT NULL"))
         ).scalar_one()
     await engine.dispose()
-    assert (version, owners, granted, search) == ("0003_search", True, 1, True)
+    assert (version, owners, granted, search) == ("0004_import_error_code", True, 1, True)

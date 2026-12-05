@@ -1,8 +1,8 @@
-"""Lecture et écriture du contenu d'une page (fragment XML Yjs) au format JSON ProseMirror.
+"""Reading and writing the content of a page (Yjs XML fragment) as ProseMirror JSON.
 
-Le fragment suit le format de y-prosemirror : un `XmlElement` par nœud, nommé d'après son
-type, avec ses attributs ; le texte dans des `XmlText` dont chaque marque est un attribut
-de mise en forme `{nom de la marque: attributs}`.
+The fragment follows the y-prosemirror format: one `XmlElement` per node, named after its
+type, with its attributes; text in `XmlText` nodes where each mark is a formatting
+attribute `{mark name: attributes}`.
 """
 
 from collections.abc import Iterable, Mapping
@@ -11,14 +11,14 @@ from typing import Any
 from pycrdt import XmlElement, XmlFragment, XmlText
 
 type Node = Mapping[str, Any]
-"""Nœud au format JSON de ProseMirror : type, attrs, content, text, marks."""
+"""Node in ProseMirror's JSON format: type, attrs, content, text, marks."""
 
 
 def normalize(value: Any) -> Any:
-    """Valeur lue dans Yjs, rendue comparable à son équivalent JavaScript.
+    """A value read from Yjs, made comparable to its JavaScript equivalent.
 
-    yrs relit les nombres en flottants : 1 devient 1.0. On rend leur forme entière à ceux
-    qui n'ont pas de partie décimale, comme JSON.stringify.
+    yrs reads numbers back as floats: 1 becomes 1.0. Those without a fractional part get
+    their integer form back, like JSON.stringify.
     """
     if isinstance(value, float) and value.is_integer():
         return int(value)
@@ -30,7 +30,7 @@ def normalize(value: Any) -> Any:
 
 
 def _mark_name(attribute: str) -> str:
-    # y-prosemirror suffixe le nom des marques qui peuvent se chevaucher (`comment--a1b2`).
+    # y-prosemirror suffixes the name of marks that may overlap (`comment--a1b2`).
     return attribute.split("--", 1)[0]
 
 
@@ -54,7 +54,7 @@ def _text_nodes(text: XmlText) -> list[dict[str, Any]]:
 
 def _element(element: XmlElement) -> dict[str, Any]:
     node: dict[str, Any] = {"type": element.tag or ""}
-    # `__iter__` de pycrdt est annoté `Iterable` au lieu d'`Iterator` : on l'appelle directement.
+    # pycrdt's `__iter__` is typed `Iterable` instead of `Iterator`: call it directly.
     pairs: Iterable[tuple[str, Any]] = element.attributes.__iter__()
     attrs = {str(k): normalize(v) for k, v in pairs}
     if attrs:
@@ -76,16 +76,16 @@ def _children(children: Any) -> list[dict[str, Any]]:
 
 
 def fragment_to_json(fragment: XmlFragment) -> dict[str, Any]:
-    """Le document de la page, `{"type": "doc", "content": [...]}`."""
+    """The page's document, `{"type": "doc", "content": [...]}`."""
     return {"type": "doc", "content": _children(fragment.children)}
 
 
 def write_fragment(fragment: XmlFragment, doc: Node) -> None:
-    """Ajoute au fragment les blocs d'un document JSON (contenu initial, tests)."""
+    """Appends the blocks of a JSON document to the fragment (initial content, tests)."""
     pending: list[tuple[XmlText, list[Node]]] = []
     for block in doc.get("content", []):
         fragment.children.append(_build(block, pending))
-    # Le texte mis en forme ne peut s'écrire qu'une fois l'élément rattaché au document.
+    # Formatted text can only be written once the element is attached to the document.
     for text, runs in pending:
         for run in runs:
             marks = _compatible(
@@ -95,12 +95,12 @@ def write_fragment(fragment: XmlFragment, doc: Node) -> None:
 
 
 def _compatible(marks: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
-    """Marques qu'un même texte peut porter ensemble dans l'éditeur.
+    """Marks that the same text may carry together in the editor.
 
-    La marque `code` exclut toutes les autres (`excludes: "_"` de TipTap) : un document
-    qui les combine est refusé par ProseMirror, et la page passe en lecture seule. Un import
-    (code coloré de Notion, `**`gras`**` de Markdown…) peut pourtant les combiner : le code
-    reste seul, sauf s'il porte un lien, qui est alors gardé à sa place.
+    The `code` mark excludes all others (TipTap's `excludes: "_"`): a document that
+    combines them is refused by ProseMirror, and the page turns read-only. An import
+    (Notion's colored code, Markdown's `**`bold`**`…) may combine them anyway: the code
+    stays alone, unless it carries a link, which is then kept in place.
     """
     if "code" not in marks or len(marks) == 1:
         return marks

@@ -1,9 +1,9 @@
-"""Tables du module documents.
+"""Tables of the documents module.
 
-`pages`, `tags` et `page_tags` sont une projection du document Yjs racine de chaque
-espace : elles ne font pas autorité et se reconstruisent. Elles servent aux droits
-(remonter les parents jusqu'à l'espace), à la recherche et aux tâches serveur, qui n'ont
-pas à décoder les documents Yjs.
+`pages`, `tags` and `page_tags` are a projection of each workspace's root Yjs document:
+they are not authoritative and can be rebuilt. They serve rights (going up the parents
+to the workspace), search and server jobs, which do not have to decode the Yjs
+documents.
 """
 
 from datetime import datetime
@@ -22,10 +22,10 @@ class Page(Base):
     workspace_id: Mapped[UUID] = mapped_column(
         Uuid, ForeignKey("workspaces.id", ondelete="CASCADE")
     )
-    # Parent effectif (cycles cassés, parents absents ramenés à la racine), sans clé
-    # étrangère : la projection d'un arbre se remplace d'un bloc.
+    # Effective parent (broken cycles, missing parents brought back to the root), without
+    # a foreign key: a tree's projection is replaced in one go.
     parent_id: Mapped[UUID | None] = mapped_column(Uuid)
-    # `page`, `folder`, ou un type ajouté par une version plus récente.
+    # `page`, `folder`, or a type added by a newer version.
     kind: Mapped[str] = mapped_column(String(32), server_default=text("'page'"))
     position: Mapped[str] = mapped_column(String(128))
     title: Mapped[str] = mapped_column(Text)

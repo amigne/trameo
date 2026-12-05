@@ -1,7 +1,7 @@
-# Déploiement complet de Trameo, dépendances comprises.
-#   cp .env.example .env   # puis changer au moins POSTGRES_PASSWORD
+# Full deployment of Trameo, dependencies included.
+#   cp .env.example .env   # then change at least POSTGRES_PASSWORD
 #   docker compose up -d
-# Voir docs/architecture.md, section 7.
+# See docs/architecture.md, section 7.
 
 name: trameo
 
@@ -13,7 +13,9 @@ x-server-env: &server-env
   TRAMEO_MAX_UPLOAD_MB: ${TRAMEO_MAX_UPLOAD_MB:-100}
   TRAMEO_FILES_GRACE_DAYS: ${TRAMEO_FILES_GRACE_DAYS:-30}
   TRAMEO_MAX_IMPORT_MB: ${TRAMEO_MAX_IMPORT_MB:-500}
-  # Sauvegarde (ADR 0012, docs/sauvegarde.md)
+  TRAMEO_DEFAULT_LOCALE: ${TRAMEO_DEFAULT_LOCALE:-en-US}
+  TRAMEO_TIME_ZONE: ${TRAMEO_TIME_ZONE:-UTC}
+  # Backup (ADR 0012, docs/sauvegarde.md)
   TRAMEO_BACKUPS_DIR: /data/backups
   TRAMEO_BACKUP_CRON: ${TRAMEO_BACKUP_CRON:-30 3 * * *}
   TRAMEO_BACKUP_KEEP: ${TRAMEO_BACKUP_KEEP:-14}
@@ -26,7 +28,7 @@ x-server-env: &server-env
   TRAMEO_SMTP_PASSWORD: ${TRAMEO_SMTP_PASSWORD:-}
   TRAMEO_SMTP_FROM: ${TRAMEO_SMTP_FROM:-}
   TRAMEO_SMTP_SECURITY: ${TRAMEO_SMTP_SECURITY:-starttls}
-  TRAMEO_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-trameo}:${POSTGRES_PASSWORD:?définir POSTGRES_PASSWORD dans .env}@postgres:5432/${POSTGRES_DB:-trameo}
+  TRAMEO_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-trameo}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-trameo}
 
 services:
   postgres:
@@ -34,10 +36,10 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-trameo}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?définir POSTGRES_PASSWORD dans .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: ${POSTGRES_DB:-trameo}
     volumes:
-      # Depuis PostgreSQL 18, l'image range les données dans /var/lib/postgresql/<version>/
+      # Since PostgreSQL 18, the image stores data in /var/lib/postgresql/<version>/
       - pgdata:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
@@ -49,7 +51,7 @@ services:
     image: trameo-server:${TRAMEO_VERSION:-latest}
     build:
       context: ./server
-      # Modules de blocs (paquets Python des dossiers extensions/*/python).
+      # Block modules (Python packages of the extensions/*/python folders).
       additional_contexts:
         extensions: ./extensions
     restart: unless-stopped
@@ -57,7 +59,7 @@ services:
     environment: *server-env
     volumes:
       - files:/data/files
-      # Lecture seule : l'API affiche l'état des sauvegardes, le worker les fait.
+      # Read-only: the API shows the status of the backups, the worker makes them.
       - backups:/data/backups:ro
     depends_on:
       postgres:
@@ -75,7 +77,7 @@ services:
       - mirror:/data/mirror
       - backups:/data/backups
     depends_on:
-      # L'api applique les migrations au démarrage ; le worker attend qu'elle soit prête.
+      # The api applies the migrations at startup; the worker waits until it is ready.
       api:
         condition: service_healthy
 

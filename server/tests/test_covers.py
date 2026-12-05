@@ -27,7 +27,7 @@ PNG = (
 )
 
 
-def test_lecture_validee() -> None:
+def test_reading_is_validated() -> None:
     assert read_cover({"fileId": str(FILE), "name": "a.png", "position": 20}) == Cover(
         FILE, "a.png", None, 20.0
     )
@@ -45,7 +45,7 @@ def _root() -> Doc[Any]:
     return Doc()
 
 
-def test_ecrite_a_l_import_et_relevee_comme_reference() -> None:
+def test_written_on_import_and_recorded_as_reference() -> None:
     doc = _root()
     page = uuid4()
     add_items(
@@ -64,7 +64,7 @@ def test_ecrite_a_l_import_et_relevee_comme_reference() -> None:
     assert cover_ref_key(page) == cover_ref_key(page) != page
 
 
-def test_export_dans_l_en_tete_yaml() -> None:
+def test_export_in_the_yaml_front_matter() -> None:
     doc = _root()
     page = uuid4()
     add_items(
@@ -88,7 +88,7 @@ def _zip(files: dict[str, bytes | str]) -> bytes:
     return buffer.getvalue()
 
 
-def test_import_des_couvertures_obsidian_et_markdown(tmp_path: Path) -> None:
+def test_import_of_obsidian_and_markdown_covers(tmp_path: Path) -> None:
     data = _zip(
         {
             "Coffre/.obsidian/app.json": "{}",
@@ -111,7 +111,7 @@ def test_import_des_couvertures_obsidian_et_markdown(tmp_path: Path) -> None:
     assert items["Export"].cover == Cover(ciel.id, "ciel.png", None, 10.0)
     assert items["Lien"].cover == Cover(None, None, "https://example.org/montagne.jpg", 50.0)
     assert items["Absente"].cover is None
-    assert any("couverture introuvable" in w for w in plan.warnings)
+    assert any("cover image not found" in w for w in plan.warnings)
     # Cover keys are not page properties; an image not found keeps its value as one.
     assert [(i.title, [v.name for v in i.properties]) for i in plan.items if i.properties] == [
         ("Absente", ["banner"])

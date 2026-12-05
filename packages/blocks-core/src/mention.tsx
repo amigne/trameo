@@ -1,10 +1,10 @@
 /**
- * Mentions de personnes : « @ » cherche un membre de l'espace. La mention garde l'identifiant
- * du membre et son nom au moment de l'insertion ; elle affiche le nom actuel.
+ * People mentions: "@" looks for a member of the workspace. The mention keeps the member's
+ * id and their name at insertion time; it shows the current name.
  *
- * Une mention importée (Notion…) dont la personne n'a pas de compte Trameo est gardée « à
- * plat » : `userId` vide, le nom d'origine et la source (`origin`). Elle est mise en
- * évidence, avec une infobulle qui explique pourquoi elle n'est reliée à personne.
+ * An imported mention (Notion…) whose person has no Trameo account is kept "flat": an
+ * empty `userId`, the original name and the source (`origin`). It is highlighted, with a
+ * tooltip that explains why it is linked to nobody.
  */
 import { type Editor, mergeAttributes, Node, type Range } from "@tiptap/core";
 import { PluginKey } from "@tiptap/pm/state";
@@ -31,12 +31,13 @@ import {
 import { AtSign, CalendarDays, UserRound } from "lucide-react";
 import { Fragment, forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { type DateSuggestion, dateSuggestions } from "./date.tsx";
+import { msg, t } from "./i18n.ts";
 
 function textOf(value: unknown): string | null {
   return typeof value === "string" && value !== "" ? value : null;
 }
 
-/** Infobulle d'une mention, selon qu'elle est reliée à un membre ou non. */
+/** Tooltip of a mention, depending on whether it is linked to a member or not. */
 export function mentionTitle(
   label: string,
   origin: string | null,
@@ -44,16 +45,19 @@ export function mentionTitle(
 ): string | undefined {
   if (status === "unlinked") {
     return origin
-      ? `Mention importée de ${origin} : « ${label} » n'est reliée à aucun membre de Trameo.`
-      : `« ${label} » n'est relié à aucun membre de Trameo.`;
+      ? t("Mention imported from {{origin}}: “{{label}}” is not linked to any Trameo member.", {
+          origin,
+          label,
+        })
+      : t("“{{label}}” is not linked to any Trameo member.", { label });
   }
-  if (status === "absent") return `« ${label} » ne fait plus partie de cet espace.`;
+  if (status === "absent") return t("“{{label}}” is no longer part of this workspace.", { label });
   return undefined;
 }
 
 function MentionView({ node, editor, selected }: NodeViewProps) {
   const userId = textOf(node.attrs.userId);
-  const stored = textOf(node.attrs.label) ?? "Personne";
+  const stored = textOf(node.attrs.label) ?? t("Person");
   const origin = textOf(node.attrs.origin);
   const state = usePerson(editor, userId);
   const status = userId === null ? "unlinked" : state.status;
@@ -62,7 +66,7 @@ function MentionView({ node, editor, selected }: NodeViewProps) {
     <NodeViewWrapper
       as="span"
       className="trameo-mention"
-      // NodeViewWrapper impose `white-space: normal` : le nom ne doit pas être coupé.
+      // NodeViewWrapper forces `white-space: normal`: the name must not wrap.
       style={{ whiteSpace: "nowrap" }}
       data-status={status}
       data-selected={selected || undefined}
@@ -81,7 +85,7 @@ function MentionView({ node, editor, selected }: NodeViewProps) {
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
     mention: {
-      /** Remplace `range` par une mention de la personne. */
+      /** Replaces `range` with a mention of the person. */
       insertMention: (range: Range, person: PersonRef) => ReturnType;
     };
   }
@@ -105,7 +109,7 @@ const PeopleMenu = forwardRef<MenuHandle, MenuProps>(function PeopleMenu(
   const list = useRef<HTMLDivElement>(null);
   const choices = items.filter((item) => item.kind !== "empty");
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: on revient en tête à chaque recherche.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: back to the top on every search.
   useEffect(() => setActive(0), [query]);
   useEffect(() => {
     list.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: "nearest" });
@@ -135,7 +139,7 @@ const PeopleMenu = forwardRef<MenuHandle, MenuProps>(function PeopleMenu(
     const empty = items.find((item) => item.kind === "empty");
     return (
       <div className="trameo-slash trameo-slash-empty">
-        {empty?.kind === "empty" ? empty.message : "Personne"}
+        {empty?.kind === "empty" ? empty.message : t("Person")}
       </div>
     );
   }
@@ -173,17 +177,17 @@ const PeopleMenu = forwardRef<MenuHandle, MenuProps>(function PeopleMenu(
     );
   };
   const groups: Array<[string, Item["kind"]]> = [
-    ["Membres de l'espace", "person"],
-    ["Dates", "date"],
+    [t("Workspace members"), "person"],
+    [t("Dates"), "date"],
   ];
-  // L'ordre des groupes suit celui des choix (la date tapée en tête, sinon les membres).
+  // The order of the groups follows the choices' (the typed date first, otherwise the members).
   if (choices[0]?.kind === "date") groups.reverse();
   return (
     <div
       ref={list}
       className="trameo-slash"
       role="listbox"
-      aria-label="Mentionner une personne ou une date"
+      aria-label={t("Mention a person or a date")}
     >
       {groups.map(([title, kind]) =>
         choices.some((item) => item.kind === kind) ? (
@@ -206,15 +210,15 @@ function suggestions(editor: Editor, query: string): Item[] {
   const people: Item[] = host?.ready()
     ? host.search(query, 10).map((person) => ({ kind: "person", person }))
     : [];
-  // Une date tapée (« 3/9 ») passe avant les membres ; sinon les membres d'abord.
+  // A typed date ("3/9") comes before the members; otherwise the members first.
   const typed = dates[0]?.kind === "date" && dates[0].date.hint === "Date";
   const items = typed ? [...dates, ...people] : [...people, ...dates];
   if (items.length > 0) return items;
   const message = !host
-    ? `Aucune date ne correspond à « ${query} »`
+    ? t("No date matches “{{query}}”", { query })
     : !host.ready()
-      ? "Chargement des membres…"
-      : `Aucun membre ni date ne correspond à « ${query} »`;
+      ? t("Loading members…")
+      : t("No member or date matches “{{query}}”", { query });
   return [{ kind: "empty", message }];
 }
 
@@ -241,9 +245,9 @@ export const Mention = Node.create({
   renderHTML: ({ node, HTMLAttributes }) => [
     "span",
     mergeAttributes({ "data-type": "mention", class: "trameo-mention" }, HTMLAttributes),
-    `@${textOf(node.attrs.label) ?? "Personne"}`,
+    `@${textOf(node.attrs.label) ?? t("Person")}`,
   ],
-  renderText: ({ node }) => `@${textOf(node.attrs.label) ?? "Personne"}`,
+  renderText: ({ node }) => `@${textOf(node.attrs.label) ?? t("Person")}`,
   addNodeView: () => ReactNodeViewRenderer(MentionView, { as: "span" }),
   addCommands() {
     return {
@@ -308,7 +312,7 @@ export const Mention = Node.create({
 });
 
 function label(attrs: Readonly<Record<string, unknown>> | undefined): string {
-  return textOf(attrs?.label) ?? "Personne";
+  return textOf(attrs?.label) ?? t("Person");
 }
 
 export const mention: BlockDefinition = {
@@ -321,11 +325,11 @@ export const mention: BlockDefinition = {
     {
       id: "mention",
       command: "mention",
-      title: "Mentionner une personne",
-      description: "Ou tapez « @ » dans le texte",
-      keywords: ["mention", "personne", "membre", "@", "people", "utilisateur"],
+      title: msg("Mention a person"),
+      description: msg("Or type “@” in the text"),
+      keywords: [msg("mention"), msg("person"), msg("member"), msg("user"), "@"],
       icon: AtSign,
-      group: "Autres blocs",
+      group: msg("Other blocks"),
       isAvailable: (editor) => peopleHostOf(editor) !== null,
       run: (editor, range) => editor.chain().focus().deleteRange(range).insertContent("@").run(),
     },

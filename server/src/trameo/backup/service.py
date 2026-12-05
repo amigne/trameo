@@ -1,4 +1,4 @@
-"""Orchestration de la sauvegarde : faire, prouver, garder, alerter (ADR 0012)."""
+"""Orchestration of the backup: make, prove, keep, alert (ADR 0012)."""
 
 import logging
 import time
@@ -17,11 +17,13 @@ from trameo.backup.run import (
     restore_backup,
     verify_backup,
 )
+from trameo.core.config import get_settings
+from trameo.core.i18n import language_of, speaking, tr
 
 logger = logging.getLogger(__name__)
 
 HealthStatus = Literal["ok", "failed", "stale", "never"]
-# Un même problème n'est signalé qu'une fois par jour.
+# The same problem is reported only once a day.
 REALERT = timedelta(hours=24)
 
 
@@ -69,34 +71,38 @@ class BackupService:
         if last is not None and last.status == "failed":
             return Health(
                 "failed",
-                f"La sauvegarde {last.name} a échoué : {last.error}",
+                tr("Backup {name} failed: {error}", name=last.name, error=last.error),
                 last_ok,
                 last,
                 running,
             )
         if last_ok is None:
-            return Health("never", "Aucune sauvegarde prouvée pour l'instant.", None, last, running)
+            return Health("never", tr("No proven backup yet."), None, last, running)
         age = now - datetime.fromisoformat(last_ok.created_at)
         if age > self.settings.max_age:
             hours = int(age.total_seconds() // 3600)
             return Health(
                 "stale",
-                f"La dernière sauvegarde prouvée date de {hours} h ({last_ok.name}).",
+                tr(
+                    "The last proven backup is {hours} h old ({name}).",
+                    hours=hours,
+                    name=last_ok.name,
+                ),
                 last_ok,
                 last,
                 running,
             )
         return Health(
-            "ok", f"Dernière sauvegarde prouvée : {last_ok.name}.", last_ok, last, running
+            "ok", tr("Last proven backup: {name}.", name=last_ok.name), last_ok, last, running
         )
 
     # --- Actions ------------------------------------------------------------------------
 
     async def run(self, kind: str = "scheduled") -> BackupInfo:
-        """Sauvegarde, preuve, rétention, puis alerte si besoin. Une seule à la fois."""
+        """Backup, proof, retention, then an alert if needed. One at a time."""
         token = f"{kind}-{time.time()}"
         if not self.layout.acquire(token):
-            raise BackupBusy("une sauvegarde est déjà en cours")
+            raise BackupBusy("a backup is already running")
         name: str | None = None
         try:
             try:
@@ -121,8 +127,8 @@ class BackupService:
         return await restore_backup(self.settings.backup, name)
 
     def prune(self) -> list[str]:
-        """Garde les `keep` dernières sauvegardes prouvées ; retire les échecs plus anciens
-        que la dernière réussite. La dernière sauvegarde prouvée n'est jamais retirée."""
+        """Keeps the last `keep` proven backups; removes failures older than the latest
+        success. The latest proven backup is never removed."""
         backups = self.backups()
         oks = [b for b in backups if b.status == "ok"]
         removed: list[str] = []
@@ -137,15 +143,17 @@ class BackupService:
                     removed.append(backup.name)
         if removed:
             collected = collect_blobs(self.layout)
-            logger.info(
-                "sauvegardes retirées : %s ; %d fichiers joints libérés", removed, collected
-            )
+            logger.info("backups removed: %s; %d attached files freed", removed, collected)
         return removed
 
     async def check(self, now: datetime | None = None) -> str | None:
-        """Envoie une alerte si l'état n'est pas bon (une fois par jour et par problème), ou
-        quand il le redevient. Renvoie le titre de l'alerte envoyée."""
-        now = now or datetime.now(UTC)
+        """Sends an alert if the status is not good (once a day and per problem), or when it
+        becomes good again. Returns the title of the alert sent."""
+        # Alerts go to the administrator, in the instance's language (ADR 0027).
+        with speaking(language_of(get_settings().default_locale)):
+            return await self._check(now or datetime.now(UTC))
+
+    async def _check(self, now: datetime) -> str | None:
         health = self.health(now)
         state_path = self.settings.backup.root / "state.json"
         state: dict[str, Any] = read_json(state_path) or {}
@@ -156,12 +164,12 @@ class BackupService:
             recent = alerted is not None and now - datetime.fromisoformat(alerted) < REALERT
             if key == problem and recent:
                 return None
-            title = "Sauvegarde en échec" if health.status == "failed" else "Sauvegarde en retard"
+            title = tr("Backup failed") if health.status == "failed" else tr("Backup overdue")
             await self.notifier.send(title, health.message, "problem")
             self._save_state(state_path, {"problem": key, "alerted_at": now.isoformat()})
             return title
         if health.status == "ok" and problem:
-            title = "Sauvegarde rétablie"
+            title = tr("Backup restored")
             await self.notifier.send(title, health.message, "resolved")
             self._save_state(state_path, {"problem": None, "alerted_at": now.isoformat()})
             return title

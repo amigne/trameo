@@ -8,10 +8,10 @@
     "/healthz": {
       "get": {
         "tags": [
-          "santé"
+          "health"
         ],
         "summary": "Healthz",
-        "description": "Le processus répond.",
+        "description": "The process answers.",
         "operationId": "healthz_healthz_get",
         "responses": {
           "200": {
@@ -30,10 +30,10 @@
     "/readyz": {
       "get": {
         "tags": [
-          "santé"
+          "health"
         ],
         "summary": "Readyz",
-        "description": "Le processus peut servir des requêtes : la base répond.",
+        "description": "The process can serve requests: the database answers.",
         "operationId": "readyz_readyz_get",
         "responses": {
           "200": {
@@ -498,7 +498,7 @@
           "workspaces"
         ],
         "summary": "List Workspaces",
-        "description": "Les espaces de l'utilisateur : son espace personnel d'abord, puis les partagés.",
+        "description": "The user's workspaces: their personal workspace first, then the shared ones.",
         "operationId": "listWorkspaces",
         "responses": {
           "200": {
@@ -775,7 +775,7 @@
           "workspaces"
         ],
         "summary": "Remove Member",
-        "description": "Retire un membre (propriétaire), ou quitte l'espace (soi-même).",
+        "description": "Removes a member (owner), or leaves the workspace (oneself).",
         "operationId": "removeMember",
         "parameters": [
           {
@@ -869,7 +869,7 @@
           "workspaces"
         ],
         "summary": "List Tags",
-        "description": "Tags de l'espace, avec le nombre de pages hors corbeille qui les portent.",
+        "description": "Tags of the workspace, with the number of pages outside the trash that carry them.",
         "operationId": "listTags",
         "parameters": [
           {
@@ -917,7 +917,7 @@
           "pages"
         ],
         "summary": "Get Page",
-        "description": "L'espace d'une page : permet d'ouvrir un lien vers une page d'un autre espace.",
+        "description": "The workspace of a page: lets a link open a page of another workspace.",
         "operationId": "getPage",
         "parameters": [
           {
@@ -943,7 +943,7 @@
             }
           },
           "404": {
-            "description": "page inconnue"
+            "description": "unknown page"
           },
           "422": {
             "description": "Validation Error",
@@ -990,7 +990,7 @@
             }
           },
           "404": {
-            "description": "page inconnue, ou élément sans contenu (dossier)"
+            "description": "unknown page, or an item without content (folder)"
           },
           "422": {
             "description": "Validation Error",
@@ -1037,7 +1037,7 @@
             }
           },
           "404": {
-            "description": "élément inconnu, ou qui n'est pas une base de données"
+            "description": "unknown item, or not a database"
           },
           "422": {
             "description": "Validation Error",
@@ -1058,7 +1058,7 @@
           "pages"
         ],
         "summary": "Export Archive",
-        "description": "La page en Markdown et ses fichiers joints (`fichiers/`), dans un zip. Les fichiers\npas encore envoyés par leur appareil d'origine sont absents.",
+        "description": "The page as Markdown and its attached files (`fichiers/`), in a zip. Files not yet\nuploaded by their original device are missing.",
         "operationId": "exportPageArchive",
         "parameters": [
           {
@@ -1080,7 +1080,7 @@
             }
           },
           "404": {
-            "description": "page inconnue, ou élément sans contenu (dossier)"
+            "description": "unknown page, or an item without content (folder)"
           },
           "422": {
             "description": "Validation Error",
@@ -1127,7 +1127,7 @@
             }
           },
           "404": {
-            "description": "élément inconnu, ou qui n'est pas une base de données"
+            "description": "unknown item, or not a database"
           },
           "422": {
             "description": "Validation Error",
@@ -1184,10 +1184,10 @@
             }
           },
           "404": {
-            "description": "base de données inconnue"
+            "description": "unknown database"
           },
           "422": {
-            "description": "colonne inconnue, valeur invalide ou obligatoire manquante"
+            "description": "unknown column, invalid value or required value missing"
           }
         }
       }
@@ -1244,10 +1244,10 @@
             }
           },
           "404": {
-            "description": "base de données ou ligne inconnue"
+            "description": "unknown database or row"
           },
           "422": {
-            "description": "colonne inconnue, valeur invalide ou obligatoire vidée"
+            "description": "unknown column, invalid value or required value emptied"
           }
         }
       },
@@ -1285,7 +1285,7 @@
             "description": "Successful Response"
           },
           "404": {
-            "description": "base de données ou ligne inconnue"
+            "description": "unknown database or row"
           },
           "422": {
             "description": "Validation Error",
@@ -1306,7 +1306,7 @@
           "files"
         ],
         "summary": "Upload",
-        "description": "Envoie le contenu d'un fichier joint, corps brut. Le même contenu renvoyé sous le même\nidentifiant répond 200.",
+        "description": "Uploads the content of an attached file, raw body. The same content sent again under\nthe same id answers 200.",
         "operationId": "uploadFile",
         "parameters": [
           {
@@ -1384,16 +1384,16 @@
             }
           },
           "201": {
-            "description": "fichier reçu"
+            "description": "file received"
           },
           "404": {
-            "description": "espace inconnu"
+            "description": "unknown workspace"
           },
           "409": {
-            "description": "identifiant déjà pris par un autre contenu ou un autre espace"
+            "description": "id already taken by another content or another workspace"
           },
           "413": {
-            "description": "fichier trop volumineux"
+            "description": "file too large"
           },
           "422": {
             "description": "Validation Error",
@@ -1425,7 +1425,7 @@
           "files"
         ],
         "summary": "Get File",
-        "description": "Contenu d'un fichier joint. Images, son, vidéo et PDF s'affichent ; le reste se\ntélécharge. `download=true` force le téléchargement.",
+        "description": "Content of an attached file. Images, audio, video and PDF are displayed; anything\nelse is downloaded. `download=true` forces the download.",
         "operationId": "getFile",
         "parameters": [
           {
@@ -1457,10 +1457,10 @@
             }
           },
           "304": {
-            "description": "inchangé"
+            "description": "unchanged"
           },
           "404": {
-            "description": "fichier inconnu, inaccessible ou pas encore envoyé"
+            "description": "unknown file, not accessible or not uploaded yet"
           },
           "422": {
             "description": "Validation Error",
@@ -1481,7 +1481,7 @@
           "imports"
         ],
         "summary": "Start Import",
-        "description": "Reçoit l'archive (corps brut) et lance l'import en arrière-plan. Tout arrive dans un\nnouveau dossier, à la racine de l'espace ou sous `parent_id`.",
+        "description": "Receives the archive (raw body) and starts the import in the background. Everything\nlands in a new folder, at the root of the workspace or under `parent_id`.",
         "operationId": "startImport",
         "parameters": [
           {
@@ -1551,13 +1551,13 @@
             }
           },
           "403": {
-            "description": "rôle sans droit d'écriture"
+            "description": "role without the write right"
           },
           "404": {
-            "description": "espace inconnu"
+            "description": "unknown workspace"
           },
           "413": {
-            "description": "archive trop volumineuse"
+            "description": "archive too large"
           },
           "422": {
             "description": "Validation Error",
@@ -1576,7 +1576,7 @@
           "imports"
         ],
         "summary": "List Imports",
-        "description": "Les derniers imports de l'espace, du plus récent au plus ancien.",
+        "description": "The latest imports of the workspace, newest first.",
         "operationId": "listImports",
         "parameters": [
           {
@@ -1624,7 +1624,7 @@
           "imports"
         ],
         "summary": "Start Notion Import",
-        "description": "Importe tout ce que la connexion Notion peut lire, dans un nouveau dossier. Le jeton\nest vérifié tout de suite ; l'import se poursuit en arrière-plan.",
+        "description": "Imports everything the Notion connection can read, into a new folder. The token is\nchecked at once; the import goes on in the background.",
         "operationId": "startNotionImport",
         "parameters": [
           {
@@ -1660,16 +1660,16 @@
             }
           },
           "400": {
-            "description": "jeton refusé par Notion"
+            "description": "token refused by Notion"
           },
           "403": {
-            "description": "rôle sans droit d'écriture"
+            "description": "role without the write right"
           },
           "404": {
-            "description": "espace inconnu"
+            "description": "unknown workspace"
           },
           "502": {
-            "description": "Notion injoignable"
+            "description": "Notion unreachable"
           },
           "422": {
             "description": "Validation Error",
@@ -1690,7 +1690,7 @@
           "imports"
         ],
         "summary": "Get Import",
-        "description": "État d'un import : avancement, puis rapport (pages, fichiers, avertissements).",
+        "description": "Status of an import: progress, then report (pages, files, warnings).",
         "operationId": "getImport",
         "parameters": [
           {
@@ -1716,7 +1716,7 @@
             }
           },
           "404": {
-            "description": "import inconnu"
+            "description": "unknown import"
           },
           "422": {
             "description": "Validation Error",
@@ -1737,7 +1737,7 @@
           "imports"
         ],
         "summary": "List Sources",
-        "description": "Systèmes d'origine reconnus et extensions d'archive acceptées.",
+        "description": "Known source systems and accepted archive extensions.",
         "operationId": "listImportSources",
         "responses": {
           "200": {
@@ -1782,7 +1782,7 @@
           "admin"
         ],
         "summary": "Start Backup",
-        "description": "Demande une sauvegarde au worker ; l'état se suit avec `GET /admin/backups`.",
+        "description": "Asks the worker for a backup; follow its status with `GET /admin/backups`.",
         "operationId": "startBackup",
         "responses": {
           "202": {
@@ -1794,7 +1794,7 @@
             }
           },
           "409": {
-            "description": "une sauvegarde est déjà en cours ou demandée"
+            "description": "a backup is already running or requested"
           }
         }
       }
@@ -2324,6 +2324,22 @@
             ],
             "title": "Error"
           },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "error_params": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Error Params"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -2355,6 +2371,8 @@
           "folder_id",
           "report",
           "error",
+          "error_code",
+          "error_params",
           "created_at",
           "finished_at"
         ],
@@ -2387,6 +2405,14 @@
           "max_import_bytes": {
             "type": "integer",
             "title": "Max Import Bytes"
+          },
+          "default_locale": {
+            "type": "string",
+            "title": "Default Locale"
+          },
+          "time_zone": {
+            "type": "string",
+            "title": "Time Zone"
           }
         },
         "type": "object",
@@ -2396,7 +2422,9 @@
           "instance_id",
           "generation",
           "max_upload_bytes",
-          "max_import_bytes"
+          "max_import_bytes",
+          "default_locale",
+          "time_zone"
         ],
         "title": "InstanceInfo"
       },
@@ -2962,11 +2990,72 @@
               }
             ],
             "title": "Emoji Skin Tone"
+          },
+          "locale": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "en-US",
+                  "en-GB",
+                  "fr-FR",
+                  "fr-CH"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locale"
+          },
+          "time_zone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time Zone"
+          },
+          "hour_cycle": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "h23",
+                  "h12"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hour Cycle"
+          },
+          "number_format": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "1,234.5",
+                  "1.234,5",
+                  "1 234,5",
+                  "1'234.5"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number Format"
           }
         },
         "type": "object",
         "title": "PreferencesIn",
-        "description": "Champs à changer ; les autres gardent leur valeur."
+        "description": "Fields to change; the others keep their value. null resets a field to its default."
       },
       "PreferencesOut": {
         "properties": {
@@ -2987,16 +3076,80 @@
           "emoji_skin_tone": {
             "type": "integer",
             "title": "Emoji Skin Tone"
+          },
+          "locale": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "en-US",
+                  "en-GB",
+                  "fr-FR",
+                  "fr-CH"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locale"
+          },
+          "time_zone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time Zone"
+          },
+          "hour_cycle": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "h23",
+                  "h12"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hour Cycle"
+          },
+          "number_format": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "1,234.5",
+                  "1.234,5",
+                  "1 234,5",
+                  "1'234.5"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number Format"
           }
         },
         "type": "object",
         "required": [
           "date_format",
           "relative_dates",
-          "emoji_skin_tone"
+          "emoji_skin_tone",
+          "locale",
+          "time_zone",
+          "hour_cycle",
+          "number_format"
         ],
         "title": "PreferencesOut",
-        "description": "Préférences d'affichage : elles ne changent que le rendu pour ce compte."
+        "description": "Display preferences: they only change the rendering for this account."
       },
       "ProfileIn": {
         "properties": {

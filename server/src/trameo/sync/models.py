@@ -1,4 +1,4 @@
-"""Tables du module sync : mises à jour Yjs en ajout seul et instantanés compactés."""
+"""Tables of the sync module: append-only Yjs updates and compacted snapshots."""
 
 from datetime import datetime
 
@@ -9,7 +9,7 @@ from trameo.db.models import Base
 
 
 class DocUpdate(Base):
-    """Une mise à jour Yjs reçue d'un client. Jamais modifiée ni supprimée."""
+    """A Yjs update received from a client. Never changed nor deleted."""
 
     __tablename__ = "doc_updates"
 
@@ -22,7 +22,7 @@ class DocUpdate(Base):
 
 
 class DocSnapshot(Base):
-    """État complet d'un document, équivalent à toutes ses mises à jour jusqu'à `upto_update_id`."""
+    """Full state of a document, equivalent to all its updates up to `upto_update_id`."""
 
     __tablename__ = "doc_snapshots"
 

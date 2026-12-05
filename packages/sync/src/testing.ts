@@ -1,10 +1,10 @@
 /**
- * Outils des tests d'intégration (Node) : session de test et WebSocket qui la présente.
+ * Tools of the integration tests (Node): test session and a WebSocket that presents it.
  *
- *   TRAMEO_SYNC_URL=ws://localhost:8000/sync TRAMEO_SESSION=<jeton> pnpm test
+ *   TRAMEO_SYNC_URL=ws://localhost:8000/sync TRAMEO_SESSION=<token> pnpm test
  *
- * `TRAMEO_SESSION` est la valeur du cookie `trameo_session` d'un compte de test
- * (voir `.github/workflows/ci.yml`).
+ * `TRAMEO_SESSION` is the value of the `trameo_session` cookie of a test account
+ * (see `.github/workflows/ci.yml`).
  */
 import * as Y from "yjs";
 import { type OpenDocument, type SyncClient, withGeneration } from "./client.ts";
@@ -25,13 +25,13 @@ export async function loadGeneration(): Promise<void> {
 }
 
 /**
- * WebSocket de Node avec le cookie de session (le navigateur l'ajoute de lui-même) et la
- * génération de l'instance (après `loadGeneration`).
+ * Node's WebSocket with the session cookie (the browser adds it by itself) and the
+ * instance's generation (after `loadGeneration`).
  */
 export const AuthWebSocket = class extends WebSocket {
   constructor(url: string | URL) {
     const address = String(url);
-    // Node (undici) accepte des en-têtes ; les types du DOM ne le savent pas.
+    // Node (undici) accepts headers; the DOM types do not know it.
     super(address.includes("generation=") ? address : withGeneration(address, generation), {
       headers: authHeaders(),
     } as unknown as string[]);
@@ -50,16 +50,16 @@ export interface TestWorkspace {
   root_doc_id: string;
 }
 
-/** L'espace personnel du compte de test. */
+/** The test account's personal workspace. */
 export async function personalWorkspace(): Promise<TestWorkspace> {
   const [workspace] = await getJson<TestWorkspace[]>("/api/v1/workspaces");
-  if (!workspace) throw new Error("aucun espace");
+  if (!workspace) throw new Error("no workspace");
   return workspace;
 }
 
 /**
- * Déclare une page dans l'arbre d'un espace (document racine déjà ouvert) : le serveur
- * n'autorise que les documents de pages d'un espace accessible.
+ * Declares a page in a workspace's tree (root document already open): the server only
+ * authorizes page documents of an accessible workspace.
  */
 export function declarePage(root: Y.Doc, title = "test"): string {
   const id = crypto.randomUUID();

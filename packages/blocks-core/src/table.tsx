@@ -1,6 +1,6 @@
 /**
- * Tableau (ADR 0009) : cellules qui contiennent des blocs, en-tête facultatif, colonnes
- * redimensionnables, fusion de cellules et couleur de fond par nom.
+ * Table (ADR 0009): cells that hold blocks, optional header, resizable columns, merged
+ * cells and background color by name.
  */
 import type { Editor } from "@tiptap/core";
 import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
@@ -25,6 +25,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { COLOR_NAMES, COLORS } from "./colors.tsx";
+import { msg, t } from "./i18n.ts";
 import { TableEdges } from "./table-edges.ts";
 import { TableMove } from "./table-move.ts";
 
@@ -32,7 +33,7 @@ function colorAttr(value: unknown): string | null {
   return typeof value === "string" && /^[a-z][a-z0-9-]{0,31}$/.test(value) ? value : null;
 }
 
-/** Couleur de fond d'une cellule (nom, comme les autres couleurs). */
+/** Background color of a cell (a name, like the other colors). */
 const background = {
   background: {
     default: null,
@@ -61,7 +62,7 @@ function span(node: BlockNode): number {
     : 1;
 }
 
-/** Contenu d'une cellule sur une seule ligne : blocs et sauts de ligne deviennent `<br>`. */
+/** Content of a cell on a single line: blocks and line breaks become `<br>`. */
 function cellMarkdown(cell: BlockNode, ctx: MarkdownContext): string {
   return ctx
     .blocks(cell.content, "\n")
@@ -84,7 +85,7 @@ function line(cells: readonly string[]): string {
   return `| ${cells.join(" | ")} |`;
 }
 
-/** Tableau au format de GitHub ; sans ligne d'en-tête, une ligne vide la remplace. */
+/** Table in GitHub's format; without a header row, an empty row takes its place. */
 export function tableMarkdown(node: BlockNode, ctx: MarkdownContext): string {
   const rows = (node.content ?? []).filter((row) => row.type === "tableRow");
   if (rows.length === 0) return "";
@@ -110,12 +111,12 @@ function CellColorPanel({ editor, close }: ToolbarPanelProps) {
     editor.getAttributes("tableCell").background ?? editor.getAttributes("tableHeader").background,
   );
   return (
-    <div className="trameo-colors" role="dialog" aria-label="Couleur des cellules">
+    <div className="trameo-colors" role="dialog" aria-label={t("Cell color")}>
       <fieldset className="trameo-colors-group">
-        <legend>Fond des cellules</legend>
+        <legend>{t("Cell background")}</legend>
         <div className="trameo-colors-row">
           {[null, ...COLOR_NAMES].map((color) => {
-            const name = color === null ? "Par défaut" : COLORS[color];
+            const name = color === null ? t("Default") : COLORS[color];
             return (
               <button
                 key={color ?? "default"}
@@ -151,25 +152,27 @@ function item(
 }
 
 const tableTools: readonly ToolbarItem[] = [
-  item("table-row-before", "Insérer une ligne au-dessus", BetweenHorizontalStart, (e) =>
+  item("table-row-before", msg("Insert a row above"), BetweenHorizontalStart, (e) =>
     e.chain().focus().addRowBefore().run(),
   ),
-  item("table-row-after", "Insérer une ligne en dessous", BetweenHorizontalEnd, (e) =>
+  item("table-row-after", msg("Insert a row below"), BetweenHorizontalEnd, (e) =>
     e.chain().focus().addRowAfter().run(),
   ),
-  item("table-column-before", "Insérer une colonne à gauche", BetweenVerticalStart, (e) =>
+  item("table-column-before", msg("Insert a column on the left"), BetweenVerticalStart, (e) =>
     e.chain().focus().addColumnBefore().run(),
   ),
-  item("table-column-after", "Insérer une colonne à droite", BetweenVerticalEnd, (e) =>
+  item("table-column-after", msg("Insert a column on the right"), BetweenVerticalEnd, (e) =>
     e.chain().focus().addColumnAfter().run(),
   ),
-  item("table-row-delete", "Supprimer la ligne", Rows2, (e) => e.chain().focus().deleteRow().run()),
-  item("table-column-delete", "Supprimer la colonne", Columns2, (e) =>
+  item("table-row-delete", msg("Delete the row"), Rows2, (e) =>
+    e.chain().focus().deleteRow().run(),
+  ),
+  item("table-column-delete", msg("Delete the column"), Columns2, (e) =>
     e.chain().focus().deleteColumn().run(),
   ),
   item(
     "table-header-row",
-    "Ligne d'en-tête",
+    msg("Header row"),
     PanelTop,
     (e) => e.chain().focus().toggleHeaderRow().run(),
     (e) => {
@@ -182,18 +185,18 @@ const tableTools: readonly ToolbarItem[] = [
       return false;
     },
   ),
-  item("table-merge", "Fusionner ou séparer les cellules", TableCellsMerge, (e) =>
+  item("table-merge", msg("Merge or split the cells"), TableCellsMerge, (e) =>
     e.chain().focus().mergeOrSplit().run(),
   ),
   {
     id: "table-color",
-    title: "Couleur des cellules",
+    title: msg("Cell color"),
     icon: PaintBucket,
     isActive: () => false,
     run: () => {},
     panel: CellColorPanel,
   },
-  item("table-delete", "Supprimer le tableau", Trash2, (e) =>
+  item("table-delete", msg("Delete the table"), Trash2, (e) =>
     e.chain().focus().deleteTable().run(),
   ),
 ];
@@ -211,16 +214,16 @@ export const table: BlockDefinition = {
     TableMove,
   ],
   toMarkdown: tableMarkdown,
-  contextToolbar: { label: "Tableau", items: tableTools },
+  contextToolbar: { label: msg("Table"), items: tableTools },
   slash: [
     {
       id: "table",
       command: "table",
-      title: "Tableau",
-      description: "Lignes et colonnes",
-      keywords: ["tableau", "table", "grille", "colonnes"],
+      title: msg("Table"),
+      description: msg("Rows and columns"),
+      keywords: [msg("table"), msg("grid"), msg("columns")],
       icon: TableIcon,
-      group: "Autres blocs",
+      group: msg("Other blocks"),
       run: (editor, range) =>
         editor
           .chain()

@@ -1,24 +1,24 @@
 /**
- * Mentions de personnes : l'éditeur reçoit un `PeopleHost` qui connaît les membres de
- * l'espace. Les blocs le lisent dans le stockage de l'éditeur, comme le `PageHost`.
+ * People mentions: the editor receives a `PeopleHost` that knows the members of the
+ * workspace. Blocks read it from the editor's storage, like the `PageHost`.
  */
 import { type Editor, Extension } from "@tiptap/core";
 import { useSyncExternalStore } from "react";
 
 export interface PersonRef {
   readonly id: string;
-  /** Nom affiché. */
+  /** Shown name. */
   readonly name: string;
 }
 
 export interface PeopleHost {
-  /** Membres dont le nom correspond, les plus pertinents d'abord. */
+  /** Members whose name matches, the most relevant first. */
   search(query: string, limit?: number): readonly PersonRef[];
-  /** Membre de l'espace, ou null s'il n'en fait pas (ou plus) partie. */
+  /** Member of the workspace, or null if they are not (or no longer) part of it. */
   get(id: string): PersonRef | null;
-  /** Vrai une fois la liste des membres chargée (avant, « absent » ne veut rien dire). */
+  /** True once the list of members is loaded (before, "missing" means nothing). */
   ready(): boolean;
-  /** Prévient quand la liste des membres change. */
+  /** Notifies when the list of members changes. */
   subscribe(listener: () => void): () => void;
 }
 
@@ -49,7 +49,7 @@ export type PersonState =
   | { status: "member"; person: PersonRef }
   | { status: "absent" };
 
-/** Personne mentionnée, mise à jour quand elle est renommée ou quitte l'espace. */
+/** Mentioned person, updated when they are renamed or leave the workspace. */
 export function usePerson(editor: Editor, userId: string | null): PersonState {
   const host = peopleHostOf(editor);
   const key = useSyncExternalStore(

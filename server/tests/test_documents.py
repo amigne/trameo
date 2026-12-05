@@ -1,4 +1,4 @@
-"""Arborescence des pages : lecture du document racine, cycles, projection en table."""
+"""Page tree: reading the root document, cycles, projection into a table."""
 
 import asyncio
 import uuid
@@ -23,24 +23,24 @@ def ids(n: int) -> list[uuid.UUID]:
     return sorted((uuid.uuid4() for _ in range(n)), key=str)
 
 
-def test_parent_absent_ramene_a_la_racine() -> None:
+def test_missing_parent_brought_back_to_the_root() -> None:
     a, ghost = ids(2)
     assert effective_parents([node(a, ghost)]) == {a: None}
 
 
-def test_cycle_casse_sur_le_plus_petit_identifiant() -> None:
+def test_cycle_broken_on_the_smallest_id() -> None:
     a, b, c, d = ids(4)
     # a → b → c → a forment un cycle ; d est sous c.
     parents = effective_parents([node(a, b), node(b, c), node(c, a), node(d, c)])
     assert parents == {a: None, b: c, c: a, d: c}
 
 
-def test_auto_parent_est_un_cycle() -> None:
+def test_self_parent_is_a_cycle() -> None:
     (a,) = ids(1)
     assert effective_parents([node(a, a)]) == {a: None}
 
 
-def test_lecture_ignore_les_entrees_mal_formees() -> None:
+def test_reading_ignores_malformed_entries() -> None:
     doc: Doc[Any] = Doc()
     pages = doc.get("pages", type=Map)
     good = uuid.uuid4()
@@ -56,42 +56,42 @@ def test_lecture_ignore_les_entrees_mal_formees() -> None:
     assert nodes[""].icon == "x" * 32
 
 
-def test_etat_initial_lisible() -> None:
+def test_initial_state_is_readable() -> None:
     page_id, tree_update, page_update = initial_workspace(now_ms=1_700_000_000_000)
     root: Doc[Any] = Doc()
     root.apply_update(tree_update)
     [welcome] = read_tree(root)
     assert welcome.id == page_id
-    assert welcome.title == "Bienvenue"
+    assert welcome.title == "Welcome"
     assert welcome.parent_id is None
     page: Doc[Any] = Doc()
     page.apply_update(page_update)
     content = str(page.get("content", type=XmlFragment))
-    assert content.startswith("<paragraph>Trameo enregistre")
+    assert content.startswith("<paragraph>Trameo saves")
     assert '<callout tone="tip">' in content
-    assert '<taskItem checked="true"><paragraph>Ouvrir cette page' in content
+    assert '<taskItem checked="true"><paragraph>Open this page' in content
 
 
-# --- Avec la base -----------------------------------------------------------
+# --- With the database ------------------------------------------------------
 
 
 @pytest.mark.db
-async def test_espace_personnel_et_page_d_accueil(
+async def test_personal_workspace_and_welcome_page(
     client: httpx.AsyncClient, alice: Account
 ) -> None:
     [workspace] = (await client.get("/api/v1/workspaces", headers=alice.headers)).json()
-    assert workspace["name"] == "Espace de Testeur"
+    assert workspace["name"] == "Testeur's workspace"
     assert workspace["personal"] is True
     assert workspace["role"] == "owner"
     assert workspace["root_doc_id"] == f"space-{workspace['id']}"
     pages = (
         await client.get(f"/api/v1/workspaces/{workspace['id']}/pages", headers=alice.headers)
     ).json()
-    assert [p["title"] for p in pages if p["parent_id"] is None][:1] == ["Bienvenue"]
+    assert [p["title"] for p in pages if p["parent_id"] is None][:1] == ["Welcome"]
 
 
 @pytest.mark.db
-async def test_initialisation_idempotente(app: FastAPI, alice: Account) -> None:
+async def test_idempotent_initialization(app: FastAPI, alice: Account) -> None:
     services: Services = app.state.services
     before = await services.workspaces.list_all()
     root = before[-1].root_doc_id
@@ -100,18 +100,18 @@ async def test_initialisation_idempotente(app: FastAPI, alice: Account) -> None:
     await prepare_instance(services)
     assert await services.workspaces.list_all() == before
     assert await services.store.count_updates(root) == roots_before
-    # Des comptes existent : plus de code de configuration.
+    # Accounts exist: no more setup code.
     assert await services.identity.issue_setup_code() is None
 
 
 @pytest.mark.db
-async def test_espace_inconnu(client: httpx.AsyncClient, alice: Account) -> None:
+async def test_unknown_workspace(client: httpx.AsyncClient, alice: Account) -> None:
     response = await client.get(f"/api/v1/workspaces/{uuid.uuid4()}/pages", headers=alice.headers)
     assert response.status_code == 404
 
 
 @pytest.mark.db
-async def test_la_projection_suit_le_document_racine(
+async def test_the_projection_follows_the_root_document(
     server_url: str, client: httpx.AsyncClient, alice: Account
 ) -> None:
     url = f"/api/v1/workspaces/{alice.workspace_id}/pages"
@@ -131,7 +131,7 @@ async def test_la_projection_suit_le_document_racine(
             )
         await eventually_async(lambda p: child in p and p[child]["parent_id"] == parent, projected)
 
-        # Titre modifié caractère par caractère, puis mise à la corbeille.
+        # Title changed character by character, then moved to the trash.
         title = pages[child]["title"]
         title.insert(len(title), " urgentes")
         pages[parent]["trashedAt"] = 1_700_000_000_000.0
@@ -142,7 +142,7 @@ async def test_la_projection_suit_le_document_racine(
             projected,
         )
 
-        # Suppression définitive : la page disparaît de la projection.
+        # Deleted for good: the page leaves the projection.
         del pages[child]
         await eventually_async(lambda p: child not in p, projected)
 

@@ -1,7 +1,7 @@
 #!/bin/sh
-# Lance un outil du client PostgreSQL 19 (pg_dump, pg_restore) depuis l'image officielle,
-# pour les tests sur une machine sans client PostgreSQL installé. Les chemins sous /tmp
-# (dossiers temporaires de pytest) sont visibles tels quels dans le conteneur.
+# Runs a PostgreSQL 19 client tool (pg_dump, pg_restore) from the official image, for tests
+# on a machine without an installed PostgreSQL client. Paths under /tmp (pytest's temporary
+# folders) are visible as they are inside the container.
 tool="$1"
 shift
 exec docker run --rm -i --network host -u "$(id -u):$(id -g)" \

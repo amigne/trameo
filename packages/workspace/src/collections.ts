@@ -16,6 +16,7 @@
 import { generateKeyBetween } from "fractional-indexing";
 import { uuidv4 } from "lib0/random";
 import * as Y from "yjs";
+import { t } from "./i18n.ts";
 import type { PropertyRecord, PropertySnapshot, PropertyValue } from "./properties.ts";
 import { META, PAGE_ID_PATTERN, type PageRecord, SCHEMA_VERSION } from "./schema.ts";
 import type { TagSnapshot } from "./tags.ts";
@@ -75,7 +76,7 @@ export function readCollections(doc: Y.Doc): CollectionRecord[] {
     const pages = entry.get("pages");
     out.push({
       id,
-      name: typeof name === "string" && cleanName(name) ? cleanName(name) : "Sans nom",
+      name: typeof name === "string" && cleanName(name) ? cleanName(name) : t("Unnamed"),
       order: typeof order === "string" ? order : "",
       rules: readFilters(entry.get("rules")).slice(0, MAX_RULES),
       match: entry.get("match") === "any" ? "any" : "all",
@@ -127,7 +128,7 @@ export function createCollection(
       meta.set("schema", SCHEMA_VERSION);
     }
     const entry = new Y.Map<unknown>();
-    entry.set("name", cleanName(name) || "Sans nom");
+    entry.set("name", cleanName(name) || t("Unnamed"));
     entry.set("order", generateKeyBetween(lastOrder(doc), null));
     entry.set(
       "rules",

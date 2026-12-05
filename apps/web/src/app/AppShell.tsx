@@ -4,6 +4,7 @@ import { InvitationScreen, LoginScreen, SetupScreen } from "./AuthScreens.tsx";
 import { CollectionView } from "./collections.tsx";
 import { GenerationDialog } from "./generation.tsx";
 import { CenteredMessage, Header } from "./Header.tsx";
+import { t, useAppT } from "./i18n.ts";
 import { MoveDialog } from "./moves.tsx";
 import { navigateToPage, useRoute } from "./navigation.ts";
 import { createAndOpen } from "./PageTree.tsx";
@@ -22,6 +23,9 @@ import { Toaster } from "./toasts.tsx";
 import { useWorkspace, WorkspaceProvider } from "./workspace.tsx";
 
 export function AppShell() {
+  // The interface follows the language and formats from here down (ADR 0027): a change
+  // re-renders the whole tree, which reads its texts with the module-level `t`.
+  useAppT();
   return (
     <SessionProvider>
       <Gate />
@@ -30,7 +34,7 @@ export function AppShell() {
   );
 }
 
-/** Avant l'application : premier compte, connexion, ou invitation à accepter. */
+/** Before the application: first account, sign-in, or an invitation to accept. */
 function Gate() {
   const { state } = useSession();
   const route = useRoute();
@@ -39,7 +43,7 @@ function Gate() {
   }
   switch (state.kind) {
     case "loading":
-      return <CenteredMessage>Chargement…</CenteredMessage>;
+      return <CenteredMessage>{t("Loading…")}</CenteredMessage>;
     case "setup":
       return <SetupScreen />;
     case "anonymous":
@@ -57,7 +61,7 @@ function Gate() {
   }
 }
 
-/** La synchro a été refusée faute de session (expirée, fermée ailleurs) : on relit la session. */
+/** Sync was refused for lack of a session (expired, closed elsewhere): read the session again. */
 function SessionWatcher() {
   const connection = useConnectionStatus();
   const { refresh } = useSession();
@@ -131,7 +135,7 @@ function Layout() {
   );
 }
 
-/** Accueil : ouvre la première page, ou propose d'en créer une. */
+/** Home: opens the first page, or offers to create one. */
 function HomeView({ onExpand }: { onExpand?: (() => void) | undefined }) {
   const { doc, tree, settled, loaded, failed, canWrite } = useWorkspace();
   const first = tree.first();
@@ -149,15 +153,15 @@ function HomeView({ onExpand }: { onExpand?: (() => void) | undefined }) {
       <Header onExpand={onExpand} crumbs={[]} synced={settled} />
       <CenteredMessage>
         {failed ? (
-          <p>Impossible de joindre le serveur. Réessayez quand le réseau sera revenu.</p>
+          <p>{t("Cannot reach the server. Try again when the network is back.")}</p>
         ) : !loaded || !settled || first ? (
-          <p>Chargement…</p>
+          <p>{t("Loading…")}</p>
         ) : (
           <>
-            <p>Cet espace ne contient encore aucune page.</p>
+            <p>{t("This workspace has no pages yet.")}</p>
             {doc && canWrite && (
               <Button variant="primary" onClick={() => createAndOpen(doc, null)}>
-                Créer une page
+                {t("Create a page")}
               </Button>
             )}
           </>

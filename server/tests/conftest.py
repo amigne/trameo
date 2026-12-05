@@ -1,4 +1,4 @@
-"""Fixtures : un vrai PostgreSQL 19 dans un conteneur, migré, pour toute la session de tests."""
+"""Fixtures: a real PostgreSQL 19 in a container, migrated, for the whole test session."""
 
 import os
 import tempfile
@@ -24,7 +24,7 @@ def database_url() -> Iterator[str]:
         url = pg.get_connection_url()
         os.environ["TRAMEO_DATABASE_URL"] = url
         os.environ["TRAMEO_ENV"] = "test"
-        os.environ["TRAMEO_FILES_DIR"] = tempfile.mkdtemp(prefix="trameo-fichiers-")
+        os.environ["TRAMEO_FILES_DIR"] = tempfile.mkdtemp(prefix="trameo-files-")
         get_settings.cache_clear()
         yield url
 
@@ -66,7 +66,7 @@ def _generation(database_url: str) -> str:
 
 @pytest.fixture(scope="session")
 def server_url(migrated: str) -> Iterator[str]:
-    """Un vrai serveur Uvicorn dans un fil d'exécution, pour les tests WebSocket."""
+    """A real Uvicorn server in a thread, for the WebSocket tests."""
     import socket
     import threading
     import time
@@ -91,7 +91,7 @@ def server_url(migrated: str) -> Iterator[str]:
     deadline = time.monotonic() + 15
     while not server.started:
         if time.monotonic() > deadline:
-            raise RuntimeError("le serveur de test n'a pas démarré")
+            raise RuntimeError("the test server did not start")
         time.sleep(0.05)
     yield f"ws://127.0.0.1:{port}/sync?generation={_generation(migrated)}"
     server.should_exit = True
@@ -100,12 +100,12 @@ def server_url(migrated: str) -> Iterator[str]:
 
 # --- Comptes ------------------------------------------------------------------
 
-PASSWORD = "mot de passe de test"  # noqa: S105 - compte de test
+PASSWORD = "mot de passe de test"  # noqa: S105 - test account
 
 
 @dataclass
 class Account:
-    """Un compte de test et sa session (cookie)."""
+    """A test account and its session (cookie)."""
 
     token: str
     user_id: str
@@ -128,9 +128,9 @@ async def _personal(client: httpx.AsyncClient, token: str) -> dict[str, Any]:
 
 @pytest.fixture(scope="session")
 async def admin(app: FastAPI) -> AsyncIterator[Account]:
-    """Le premier compte, créé avec le code de configuration.
+    """The first account, created with the setup code.
 
-    Un espace créé « avant les comptes » existe déjà : le premier compte doit l'adopter.
+    A workspace created "before accounts" already exists: the first account must adopt it.
     """
     from trameo.api.bootstrap import Services
 
@@ -169,7 +169,7 @@ MakeAccount = Callable[..., Awaitable[Account]]
 
 @pytest.fixture
 async def make_account(app: FastAPI, admin: Account) -> MakeAccount:
-    """Crée un compte par invitation, éventuellement membre d'un espace partagé."""
+    """Creates an account through an invitation, possibly a member of a shared workspace."""
     transport = httpx.ASGITransport(app=app)
 
     async def make(workspace_id: str | None = None, role: str = "editor") -> Account:
@@ -199,7 +199,7 @@ async def alice(make_account: MakeAccount) -> Account:
 
 
 async def attach_page(database_url: str, workspace_id: str) -> str:
-    """Déclare une page dans la projection d'un espace, sans passer par son arbre Yjs."""
+    """Declares a page in a workspace's projection, without going through its Yjs tree."""
     from sqlalchemy import text
     from sqlalchemy.ext.asyncio import create_async_engine
 

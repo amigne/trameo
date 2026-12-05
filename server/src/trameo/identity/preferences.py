@@ -1,27 +1,57 @@
-"""Préférences d'affichage d'un compte : elles changent le rendu pour ce lecteur seulement,
-jamais le contenu des pages (issue #6 : chaque personne voit les dates dans son format).
+"""Display preferences of an account: they change the rendering for this reader only,
+never the content of pages (issue #6: each person sees dates in their own format).
 
-Stockées en JSON dans `users.preferences`. Une valeur inconnue ou absente prend sa valeur
-par défaut : une préférence ajoutée plus tard ne demande pas de migration.
+Stored as JSON in `users.preferences`. An unknown or missing value takes its default:
+a preference added later needs no migration.
 """
 
 from dataclasses import dataclass, replace
+from functools import cache
 from typing import Any, Literal, get_args
+from zoneinfo import available_timezones
 
 DateFormat = Literal["medium", "numeric", "iso", "long"]
-"""« 3 sept. 2026 », « 03/09/2026 », « 2026-09-03 », « jeudi 3 septembre 2026 »."""
+""""Sep 3, 2026", "03/09/2026", "2026-09-03", "Thursday, September 3, 2026"."""
 
 DATE_FORMATS: tuple[str, ...] = get_args(DateFormat)
 MAX_SKIN_TONE = 5
+
+Locale = Literal["en-US", "en-GB", "fr-FR", "fr-CH"]
+"""Regional locales of the interface (ADR 0027): the language, and the default formats."""
+LOCALES: tuple[str, ...] = get_args(Locale)
+
+HourCycle = Literal["h23", "h12"]
+HOUR_CYCLES: tuple[str, ...] = get_args(HourCycle)
+
+NumberFormat = Literal["1,234.5", "1.234,5", "1 234,5", "1'234.5"]
+"""Thousands and decimal separators chosen by the person (ADR 0027)."""
+NUMBER_FORMATS: tuple[str, ...] = get_args(NumberFormat)
+
+
+@cache
+def _zones() -> frozenset[str]:
+    return frozenset(available_timezones())
+
+
+def is_time_zone(value: object) -> bool:
+    return isinstance(value, str) and (value == "UTC" or value in _zones())
 
 
 @dataclass(frozen=True, slots=True)
 class Preferences:
     date_format: DateFormat = "medium"
     relative_dates: bool = False
-    """« aujourd'hui », « demain », « dans 3 jours » pour les dates proches."""
+    """"today", "tomorrow", "in 3 days" for nearby dates."""
     emoji_skin_tone: int = 0
     """Skin tone of the emoji picker: 0 default (yellow), 1 light … 5 dark (#16)."""
+    locale: Locale | None = None
+    """None: the browser's best match, else the instance default (ADR 0027)."""
+    time_zone: str | None = None
+    """IANA zone; None: the instance zone."""
+    hour_cycle: HourCycle | None = None
+    """None: the locale's."""
+    number_format: NumberFormat | None = None
+    """None: the locale's."""
 
     @classmethod
     def of(cls, raw: object) -> Preferences:
@@ -37,6 +67,18 @@ class Preferences:
         tone = raw.get("emoji_skin_tone")
         if isinstance(tone, int) and not isinstance(tone, bool) and 0 <= tone <= MAX_SKIN_TONE:
             prefs = replace(prefs, emoji_skin_tone=tone)
+        locale = raw.get("locale")
+        if isinstance(locale, str) and locale in LOCALES:
+            prefs = replace(prefs, locale=locale)  # type: ignore[arg-type]
+        zone = raw.get("time_zone")
+        if is_time_zone(zone):
+            prefs = replace(prefs, time_zone=zone)
+        cycle = raw.get("hour_cycle")
+        if isinstance(cycle, str) and cycle in HOUR_CYCLES:
+            prefs = replace(prefs, hour_cycle=cycle)  # type: ignore[arg-type]
+        number = raw.get("number_format")
+        if isinstance(number, str) and number in NUMBER_FORMATS:
+            prefs = replace(prefs, number_format=number)  # type: ignore[arg-type]
         return prefs
 
     def as_json(self) -> dict[str, Any]:
@@ -44,6 +86,10 @@ class Preferences:
             "date_format": self.date_format,
             "relative_dates": self.relative_dates,
             "emoji_skin_tone": self.emoji_skin_tone,
+            "locale": self.locale,
+            "time_zone": self.time_zone,
+            "hour_cycle": self.hour_cycle,
+            "number_format": self.number_format,
         }
 
 

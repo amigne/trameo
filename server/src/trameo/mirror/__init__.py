@@ -1,1 +1,1 @@
-"""Écriture du miroir Markdown/CSV sur disque."""
+"""Writing of the Markdown/CSV mirror on disk."""

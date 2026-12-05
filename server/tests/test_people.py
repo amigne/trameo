@@ -52,8 +52,8 @@ def test_people_matched_by_email_then_by_unique_name() -> None:
     values = {v.name: v.value for v in item.properties}
     assert values == {"Responsable": [str(ADA)], "Relecteur": None}
     assert plan.warnings == [
-        "propriété « Responsable » : personnes absentes de l'espace, non reprises : Bob, AFFiNE u1",
-        "propriété « Relecteur » : personnes absentes de l'espace, non reprises : Inconnu",
+        "Property “Responsable”: people missing from the workspace, not kept: Bob, AFFiNE u1",
+        "Property “Relecteur”: people missing from the workspace, not kept: Inconnu",
     ]
 
 
@@ -73,7 +73,7 @@ def test_lone_affine_account_is_the_importer() -> None:
     resolve_people(plan, MEMBERS, importer=BOB)
     assert [i.properties[0].value for i in plan.items] == [[str(BOB)], [str(BOB)]]
     assert plan.warnings == [
-        "personnes : le seul compte de la source (AFFiNE u1) est attribué au compte qui importe"
+        "People: the only account of the source (AFFiNE u1) goes to the account that imports"
     ]
     # Several accounts: not guessed (#26); nor without an importer who is a member.
     plan = _affine("u1", "u2")
@@ -123,6 +123,6 @@ def test_csv_gives_names() -> None:
     )
     people = {str(ADA): "Ada Lovelace"}
     assert database_csv(root, db, base, people).splitlines() == [
-        "Nom,Responsable",
-        'Écrire,"Ada Lovelace, Ancien membre"',
+        "Name,Responsable",
+        'Écrire,"Ada Lovelace, Former member"',
     ]

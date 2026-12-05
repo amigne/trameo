@@ -1,4 +1,4 @@
-/** Tags : pastilles, sélecteur (ajout, création) et palette de couleurs. */
+/** Tags: chips, picker (add, create) and color palette. */
 import { cn, Popover, PopoverContent, PopoverTrigger } from "@trameo/ui";
 import {
   addTag,
@@ -15,9 +15,10 @@ import {
 import { Check, Plus, Tag as TagIcon, X } from "lucide-react";
 import { type CSSProperties, type ReactNode, useId, useMemo, useState } from "react";
 import type * as Y from "yjs";
+import { t } from "./i18n.ts";
 import { navigate, tagPath } from "./navigation.ts";
 
-/** Teinte de base de chaque couleur ; fond et texte en sont dérivés pour les deux thèmes. */
+/** Base shade of each color; background and text are derived from it for both themes. */
 export const TAG_HEX: Record<TagColor, string> = {
   gray: "#8b8b86",
   red: "#e03131",
@@ -30,14 +31,30 @@ export const TAG_HEX: Record<TagColor, string> = {
 };
 
 export const TAG_COLOR_LABEL: Record<TagColor, string> = {
-  gray: "Gris",
-  red: "Rouge",
-  orange: "Orange",
-  yellow: "Jaune",
-  green: "Vert",
-  blue: "Bleu",
-  purple: "Violet",
-  pink: "Rose",
+  get gray() {
+    return t("Gray");
+  },
+  get red() {
+    return t("Red");
+  },
+  get orange() {
+    return t("Orange");
+  },
+  get yellow() {
+    return t("Yellow");
+  },
+  get green() {
+    return t("Green");
+  },
+  get blue() {
+    return t("Blue");
+  },
+  get purple() {
+    return t("Purple");
+  },
+  get pink() {
+    return t("Pink");
+  },
 };
 
 export function tagStyle(color: TagColor): CSSProperties {
@@ -58,7 +75,7 @@ export function TagDot({ color, className }: { color: TagColor; className?: stri
   );
 }
 
-/** Pastille d'un tag. Un clic ouvre la liste des pages qui le portent. */
+/** Chip of a tag. A click opens the list of the pages that carry it. */
 export function TagChip({
   tag,
   onRemove,
@@ -95,8 +112,8 @@ export function TagChip({
       {onRemove && (
         <button
           type="button"
-          aria-label={`Retirer le tag ${tag.name}`}
-          title="Retirer le tag"
+          aria-label={t("Remove the tag {{name}}", { name: tag.name })}
+          title={t("Remove the tag")}
           onClick={(event) => {
             event.stopPropagation();
             onRemove();
@@ -119,7 +136,7 @@ function fold(text: string): string {
 
 type Option = { kind: "tag"; tag: TagRecord; checked: boolean } | { kind: "create"; name: string };
 
-/** Liste filtrable des tags de l'espace, à cocher pour une page ; crée un tag au besoin. */
+/** Filterable list of the workspace's tags, to check for a page; creates a tag if needed. */
 export function TagPicker({
   doc,
   pageId,
@@ -128,7 +145,7 @@ export function TagPicker({
 }: {
   doc: Y.Doc;
   pageId: string;
-  /** Identifiants bruts portés par la page. */
+  /** Raw ids carried by the page. */
   pageTags: readonly string[];
   tags: TagSnapshot;
 }) {
@@ -167,8 +184,8 @@ export function TagPicker({
         aria-controls={listId}
         aria-autocomplete="list"
         aria-activedescendant={options.length ? `${listId}-${current}` : undefined}
-        aria-label="Rechercher ou créer un tag"
-        placeholder="Rechercher ou créer un tag…"
+        aria-label={t("Search or create a tag")}
+        placeholder={t("Search or create a tag…")}
         maxLength={MAX_TAG_NAME}
         value={query}
         onChange={(event) => {
@@ -189,14 +206,14 @@ export function TagPicker({
         id={listId}
         role="listbox"
         aria-multiselectable
-        aria-label="Tags"
+        aria-label={t("Tags")}
         className="flex max-h-64 flex-col overflow-y-auto"
       >
         {options.length === 0 && (
-          <p className="px-2 py-1.5 text-fg-faint">Aucun tag. Tapez un nom pour en créer un.</p>
+          <p className="px-2 py-1.5 text-fg-faint">{t("No tags. Type a name to create one.")}</p>
         )}
         {options.map((option, index) => (
-          // biome-ignore lint/a11y/useKeyWithClickEvents: le clavier est géré par le champ (combobox)
+          // biome-ignore lint/a11y/useKeyWithClickEvents: the keyboard is handled by the field (combobox)
           <div
             key={option.kind === "tag" ? option.tag.id : "create"}
             id={`${listId}-${index}`}
@@ -221,7 +238,7 @@ export function TagPicker({
               <>
                 <Plus className="size-3.5 shrink-0 text-fg-muted" />
                 <span className="min-w-0 flex-1 truncate">
-                  Créer « <strong className="font-medium">{option.name}</strong> »
+                  {t("Create “{{name}}”", { name: option.name })}
                 </span>
               </>
             )}
@@ -232,7 +249,7 @@ export function TagPicker({
   );
 }
 
-/** Tags d'une page, sous son titre. */
+/** Tags of a page, under its title. */
 export function TagBar({
   doc,
   pageId,
@@ -250,7 +267,7 @@ export function TagBar({
   if (!editable && resolved.length === 0) return null;
   return (
     <ul
-      aria-label="Tags de la page"
+      aria-label={t("Page tags")}
       className="mb-5 flex flex-wrap items-center gap-1.5 print:hidden"
     >
       {resolved.map((tag) => (
@@ -270,7 +287,7 @@ export function TagBar({
                 className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-[12px] text-fg-faint hover:bg-bg-hover hover:text-fg"
               >
                 {resolved.length ? <Plus className="size-3.5" /> : <TagIcon className="size-3.5" />}
-                {resolved.length ? "Tag" : "Ajouter un tag"}
+                {resolved.length ? t("Tag") : t("Add a tag")}
               </button>
             </PopoverTrigger>
             <PopoverContent>
@@ -286,7 +303,7 @@ export function TagBar({
 export function ColorPicker({
   value,
   onChange,
-  label = "Couleur",
+  label = t("Color"),
 }: {
   value: TagColor;
   onChange: (color: TagColor) => void;
@@ -295,7 +312,7 @@ export function ColorPicker({
   return (
     <div role="radiogroup" aria-label={label} className="flex items-center gap-1">
       {TAG_COLORS.map((color) => (
-        // biome-ignore lint/a11y/useSemanticElements: pastilles de couleur, pas des boutons radio natifs
+        // biome-ignore lint/a11y/useSemanticElements: color swatches, not native radio buttons
         <button
           key={color}
           type="button"

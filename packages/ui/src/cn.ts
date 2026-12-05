@@ -1,6 +1,6 @@
 import { type ClassValue, clsx } from "clsx";
 
-/** Assemble des classes CSS conditionnelles. */
+/** Joins conditional CSS classes. */
 export function cn(...values: ClassValue[]): string {
   return clsx(values);
 }

@@ -1,7 +1,7 @@
-"""Rôles et actions.
+"""Roles and actions.
 
-Un rôle est un ensemble d'actions, défini ici et nulle part ailleurs. Le reste du code ne
-teste jamais un rôle directement : il demande si une action est permise (`allows`).
+A role is a set of actions, defined here and nowhere else. The rest of the code never
+tests a role directly: it asks whether an action is allowed (`allows`).
 """
 
 from typing import Final, Literal, TypeGuard, get_args

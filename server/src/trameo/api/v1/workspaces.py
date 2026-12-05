@@ -1,17 +1,18 @@
-"""Espaces de travail, leurs membres et la projection de leur arborescence.
+"""Workspaces, their members and the projection of their tree.
 
-L'arborescence elle-même se lit et se modifie par la synchro, dans le document Yjs
-racine de l'espace (`root_doc_id`). Les pages renvoyées ici en sont une copie en lecture.
+The tree itself is read and changed through sync, in the workspace's root Yjs document
+(`root_doc_id`). The pages returned here are a read-only copy of it.
 """
 
 from datetime import datetime
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, status
 from pydantic import BaseModel, Field
 
 from trameo.access import Action, LastOwner, Role, allows
 from trameo.api.bootstrap import Services, create_workspace
+from trameo.api.errors import ApiError
 from trameo.api.security import CurrentUser, ServicesDep
 from trameo.workspaces import InvalidWorkspaceName, WorkspaceInfo
 
@@ -74,26 +75,25 @@ class TagOut(BaseModel):
     pages: int
 
 
-NOT_FOUND = "espace introuvable"
-
-
 async def require(
     services: Services, user: CurrentUser, workspace_id: UUID, action: Action
 ) -> tuple[WorkspaceInfo, Role]:
-    """L'espace et le rôle de l'utilisateur. 404 pour un non-membre : on ne révèle pas
-    l'existence d'un espace auquel on n'a pas accès."""
+    """The workspace and the user's role. 404 for a non-member: the existence of a
+    workspace one has no access to is not revealed."""
     role = await services.access.workspace_role(user.user.id, workspace_id)
     workspace = await services.workspaces.get(workspace_id) if role is not None else None
     if workspace is None or role is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=NOT_FOUND)
+        raise ApiError(status.HTTP_404_NOT_FOUND, "workspace_not_found", "Workspace not found")
     if not allows(role, action):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="action réservée à un autre rôle")
+        raise ApiError(
+            status.HTTP_403_FORBIDDEN, "role_forbidden", "Action reserved for another role"
+        )
     return workspace, role
 
 
 @router.get("", operation_id="listWorkspaces")
 async def list_workspaces(services: ServicesDep, user: CurrentUser) -> list[WorkspaceOut]:
-    """Les espaces de l'utilisateur : son espace personnel d'abord, puis les partagés."""
+    """The user's workspaces: their personal workspace first, then the shared ones."""
     memberships = await services.access.memberships_of(user.user.id)
     found = await services.workspaces.get_many([m.workspace_id for m in memberships])
     out = [
@@ -110,7 +110,7 @@ async def create(body: WorkspaceIn, services: ServicesDep, user: CurrentUser) ->
     try:
         workspace = await create_workspace(services, body.name, user.user, personal=False)
     except InvalidWorkspaceName as exc:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+        raise ApiError.of(status.HTTP_400_BAD_REQUEST, exc) from exc
     return WorkspaceOut.of(workspace, "owner")
 
 
@@ -122,9 +122,9 @@ async def rename(
     try:
         workspace = await services.workspaces.rename(workspace_id, body.name)
     except InvalidWorkspaceName as exc:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+        raise ApiError.of(status.HTTP_400_BAD_REQUEST, exc) from exc
     if workspace is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=NOT_FOUND)
+        raise ApiError(status.HTTP_404_NOT_FOUND, "workspace_not_found", "Workspace not found")
     return WorkspaceOut.of(workspace, role)
 
 
@@ -150,17 +150,22 @@ async def add_member(
 ) -> MemberOut:
     workspace, _ = await require(services, user, workspace_id, "manage")
     if workspace.personal:
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST, detail="un espace personnel ne se partage pas"
+        raise ApiError(
+            status.HTTP_400_BAD_REQUEST,
+            "personal_not_shared",
+            "A personal workspace cannot be shared",
         )
     member = await services.identity.find_by_email(body.email)
     if member is None:
-        raise HTTPException(
+        raise ApiError(
             status.HTTP_404_NOT_FOUND,
-            detail="aucun compte avec cette adresse : demandez une invitation à l'administrateur",
+            "no_account_with_email",
+            "No account with this address: ask the administrator for an invitation",
         )
     if await services.access.workspace_role(member.id, workspace_id) is not None:
-        raise HTTPException(status.HTTP_409_CONFLICT, detail="déjà membre de cet espace")
+        raise ApiError(
+            status.HTTP_409_CONFLICT, "already_member", "Already a member of this workspace"
+        )
     await services.access.grant(workspace_id, member.id, body.role)
     services.revoke_user(member.id)
     return MemberOut(user_id=member.id, name=member.name, email=member.email, role=body.role)
@@ -172,15 +177,17 @@ async def change_role(
 ) -> MemberOut:
     workspace, _ = await require(services, user, workspace_id, "manage")
     if await services.access.workspace_role(user_id, workspace_id) is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="membre introuvable")
+        raise ApiError(status.HTTP_404_NOT_FOUND, "member_not_found", "Member not found")
     if workspace.personal_owner_id == user_id and body.role != "owner":
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST, detail="on reste propriétaire de son espace personnel"
+        raise ApiError(
+            status.HTTP_400_BAD_REQUEST,
+            "personal_owner",
+            "You remain the owner of your personal workspace",
         )
     try:
         await services.access.grant(workspace_id, user_id, body.role)
     except LastOwner as exc:
-        raise HTTPException(status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+        raise ApiError.of(status.HTTP_409_CONFLICT, exc) from exc
     services.revoke_user(user_id)
     member = (await services.identity.users_by_ids([user_id]))[user_id]
     return MemberOut(user_id=user_id, name=member.name, email=member.email, role=body.role)
@@ -190,19 +197,21 @@ async def change_role(
 async def remove_member(
     workspace_id: UUID, user_id: UUID, services: ServicesDep, user: CurrentUser
 ) -> None:
-    """Retire un membre (propriétaire), ou quitte l'espace (soi-même)."""
+    """Removes a member (owner), or leaves the workspace (oneself)."""
     leaving = user_id == user.user.id
     workspace, _ = await require(services, user, workspace_id, "read" if leaving else "manage")
     if workspace.personal_owner_id == user_id:
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST, detail="on ne quitte pas son espace personnel"
+        raise ApiError(
+            status.HTTP_400_BAD_REQUEST,
+            "personal_not_left",
+            "You cannot leave your personal workspace",
         )
     try:
         removed = await services.access.revoke(workspace_id, user_id)
     except LastOwner as exc:
-        raise HTTPException(status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+        raise ApiError.of(status.HTTP_409_CONFLICT, exc) from exc
     if not removed:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="membre introuvable")
+        raise ApiError(status.HTTP_404_NOT_FOUND, "member_not_found", "Member not found")
     services.revoke_user(user_id)
 
 
@@ -228,7 +237,7 @@ async def list_pages(workspace_id: UUID, services: ServicesDep, user: CurrentUse
 
 @router.get("/{workspace_id}/tags", operation_id="listTags")
 async def list_tags(workspace_id: UUID, services: ServicesDep, user: CurrentUser) -> list[TagOut]:
-    """Tags de l'espace, avec le nombre de pages hors corbeille qui les portent."""
+    """Tags of the workspace, with the number of pages outside the trash that carry them."""
     await require(services, user, workspace_id, "read")
     return [
         TagOut(id=t.id, name=t.name, color=t.color, pages=t.pages)

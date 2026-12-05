@@ -1,8 +1,8 @@
-"""Assemblage des services au démarrage (racine de composition).
+"""Wiring of the services at startup (composition root).
 
-Les modules métier ne se connaissent pas entre eux : c'est ici qu'on les relie. Les
-opérations qui en touchent plusieurs (créer un espace avec son propriétaire et sa page
-d'accueil, accepter une invitation…) vivent donc ici aussi.
+The business modules do not know each other: they are joined here. Operations that touch
+several of them (creating a workspace with its owner and its welcome page, accepting an
+invitation…) therefore live here too.
 """
 
 import logging
@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from trameo.access import AccessService, Role, allows
 from trameo.blocks import BlockRegistry, collect_file_ids, fragment_to_json, installed_modules
 from trameo.core.config import Settings
+from trameo.core.i18n import tr
 from trameo.documents import (
     CONTENT,
     DocumentService,
@@ -39,28 +40,28 @@ from trameo.workspaces import WorkspaceInfo, WorkspaceService, parse_root_doc_id
 
 logger = logging.getLogger(__name__)
 
-# Durée pendant laquelle un rôle lu en base sert sans être relu. La synchro vérifie le
-# droit d'écriture à chaque mise à jour : sans cache, chaque frappe ferait une requête.
-# Un changement de droits fait sur ce processus vide le cache et ferme les connexions
-# concernées ; ce délai ne joue que pour les autres processus.
+# How long a role read from the database is used without reading it again. Sync checks
+# the write right on every update: without a cache, every keystroke would make a query.
+# A change of rights made in this process empties the cache and closes the connections
+# concerned; this delay only matters for the other processes.
 ROLE_TTL = 30.0
 MAX_CACHED_PAGES = 50_000
 
 
 @dataclass(slots=True)
 class DocumentAuthorizer:
-    """Décide qui peut lire ou écrire un document de synchro.
+    """Decides who may read or write a sync document.
 
-    - Document racine d'un espace (`space-<id>`) : rôle de l'utilisateur sur l'espace.
-    - Document de page (`<uuid>`) : rôle sur l'espace qui contient la page, trouvé dans la
-      projection de l'arbre, ou dans l'arbre en mémoire si la page vient d'être créée
-      (la projection suit avec un léger retard).
-    - Une page qu'aucun arbre accessible ne contient encore reste « en attente » : le
-      client l'a peut-être créée hors ligne et l'arbre qui la contient arrive.
+    - Root document of a workspace (`space-<id>`): the user's role on the workspace.
+    - Page document (`<uuid>`): the role on the workspace that holds the page, found in
+      the tree projection, or in the in-memory tree if the page was just created (the
+      projection follows with a short delay).
+    - A page that no accessible tree holds yet stays "pending": the client may have
+      created it offline, and the tree that holds it is on its way.
     - A page id is owned forever by the first workspace that held it (`PageOwner`): once
       the page is deleted for good, only that workspace's members may still open it, and
       an id reserved for nobody is refused.
-    - Tout autre document est refusé.
+    - Any other document is refused.
     """
 
     access: AccessService
@@ -90,7 +91,7 @@ class DocumentAuthorizer:
     def _remember(self, page_id: UUID, workspace_id: UUID) -> UUID:
         if len(self._pages) >= MAX_CACHED_PAGES:
             self._pages.clear()
-        # Une page ne change jamais d'espace : la correspondance se garde.
+        # A page never changes workspace: the mapping is kept.
         self._pages[page_id] = workspace_id
         return workspace_id
 
@@ -113,7 +114,7 @@ class DocumentAuthorizer:
                 root = self.hub.loaded_doc(root_doc_id(membership.workspace_id))
                 if root is not None and page_in_tree(root, page_id):
                     return membership.workspace_id
-        # L'arbre n'est plus en mémoire mais sa projection n'est peut-être pas encore écrite.
+        # The tree is no longer in memory, but its projection may not be written yet.
         if any(self.projector.pending(m.workspace_id) for m in memberships):
             await self.projector.flush()
             page = await self.documents.get_page(page_id)
@@ -164,11 +165,11 @@ class Services:
     # Full-text search (ADR 0021).
     search: SearchService
     indexer: SearchIndexer
-    # Exécution des imports (ADR 0010), créée une fois les services réunis.
+    # Import runner (ADR 0010), created once the services are gathered.
     importer: Any = None
 
     def revoke_user(self, user_id: UUID) -> None:
-        """Ses droits ont changé : on oublie le cache et on ferme ses connexions de synchro."""
+        """Their rights changed: forget the cache and close their sync connections."""
         self.authorizer.forget(user_id)
         self.hub.revoke(lambda p: isinstance(p, SessionUser) and p.user.id == user_id)
 
@@ -177,8 +178,8 @@ class Services:
 
 
 def page_file_ids(doc: Doc[Any]) -> set[UUID]:
-    """Fichiers joints cités par le contenu d'une page, ou par les valeurs des propriétés
-    fichiers des lignes d'une base de données (#24)."""
+    """Attached files cited by the content of a page, or by the values of the file
+    properties of a database's rows (#24)."""
     found = collect_file_ids(fragment_to_json(doc.get(CONTENT, type=XmlFragment)))
     return found | property_file_ids(doc)
 
@@ -278,8 +279,8 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
 async def create_workspace(
     services: Services, name: str, owner: UserInfo, *, personal: bool
 ) -> WorkspaceInfo:
-    """Crée un espace dont `owner` est propriétaire. Un espace personnel reçoit une page
-    d'accueil ; un espace partagé commence vide."""
+    """Creates a workspace owned by `owner`. A personal workspace gets a welcome page; a
+    shared workspace starts empty."""
     workspace = await services.workspaces.create(
         name, personal_owner_id=owner.id if personal else None
     )
@@ -313,8 +314,8 @@ def writer_of(principal: object | None) -> UUID | None:
 async def readable_file(
     access: AccessService, files: FileService, user_id: UUID, attachment: AttachmentInfo
 ) -> bool:
-    """Lisible si l'on peut lire son espace, ou un espace dont une page le cite avec une
-    citation accordée (ADR 0008)."""
+    """Readable if one can read its workspace, or a workspace where a page cites it with a
+    granted citation (ADR 0008)."""
     readable = {
         m.workspace_id for m in await access.memberships_of(user_id) if allows(m.role, "read")
     }
@@ -328,28 +329,28 @@ async def can_read_file(services: Services, user: UserInfo, attachment: Attachme
 
 
 def personal_name(user: UserInfo) -> str:
-    return f"Espace de {user.name}"[:200]
+    return tr("{name}'s workspace", name=user.name)[:200]
 
 
 async def adopt_or_create_personal(services: Services, admin: UserInfo) -> None:
-    """Premier compte : il devient propriétaire des espaces existants, qui n'avaient pas de
-    membres (données créées avant les comptes). Le plus ancien devient son espace personnel ;
-    s'il n'y en a aucun, on en crée un."""
+    """First account: it becomes the owner of the existing workspaces, which had no members
+    (data created before accounts). The oldest becomes its personal workspace; if there is
+    none, one is created."""
     adopted = await services.access.workspaces_with_members()
     orphans = [w for w in await services.workspaces.list_all() if w.id not in adopted]
     for workspace in orphans:
         await services.access.grant(workspace.id, admin.id, "owner")
     if orphans:
         await services.workspaces.make_personal(orphans[0].id, admin.id)
-        logger.info("%d espace(s) existant(s) confié(s) au premier compte", len(orphans))
+        logger.info("%d existing workspace(s) handed to the first account", len(orphans))
     else:
         await create_workspace(services, personal_name(admin), admin, personal=True)
     services.authorizer.forget(admin.id)
 
 
 async def prepare_instance(services: Services) -> None:
-    """Au démarrage : reprojette les arbres, et si l'instance n'a aucun compte, émet un code
-    de configuration à recopier depuis le journal pour créer le premier.
+    """At startup: projects the trees again and, if the instance has no account, issues a
+    setup code to copy from the log to create the first one.
 
     Page content that no tree holds any more and no workspace owns gets reserved for
     nobody, so that no workspace can claim its id later."""
@@ -376,8 +377,8 @@ async def prepare_instance(services: Services) -> None:
 
 def announce_setup_code(code: str) -> None:
     logger.warning(
-        "Aucun compte sur cette instance. Ouvrez Trameo dans le navigateur et saisissez "
-        "ce code de configuration pour créer le compte administrateur : %s",
+        "No account on this instance. Open Trameo in the browser and enter "
+        "this setup code to create the administrator account: %s",
         code,
     )
 

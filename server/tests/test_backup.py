@@ -1,4 +1,4 @@
-"""Sauvegarde qui se prouve (ADR 0012)."""
+"""Backup that proves itself (ADR 0012)."""
 
 import json
 import re
@@ -32,9 +32,9 @@ PG_MAJOR = 19
 
 
 def _tool(name: str) -> str:
-    """Le client PostgreSQL local s'il est installé et assez récent pour le serveur des
-    tests (PostgreSQL 19), sinon celui de l'image officielle. Les machines de CI ont un
-    client plus ancien, que pg_dump refuse face à un serveur plus récent."""
+    """The local PostgreSQL client if it is installed and recent enough for the tests'
+    server (PostgreSQL 19), otherwise the one of the official image. CI machines have an
+    older client, which pg_dump refuses against a newer server."""
     found = shutil.which(name)
     if found:
         version = subprocess.run(  # noqa: S603  (the local PostgreSQL client)
@@ -48,7 +48,7 @@ def _tool(name: str) -> str:
 
 
 class _Hook:
-    """Webhook d'alerte simulé : garde les messages reçus."""
+    """Simulated alert webhook: keeps the messages received."""
 
     def __init__(self) -> None:
         self.received: list[dict[str, Any]] = []
@@ -77,10 +77,10 @@ def _service(root: Path, dsn: str, files: Path, hook: _Hook, keep: int = 14) -> 
 
 
 @pytest.mark.db
-async def test_sauvegarde_prouvee_puis_restauree(
+async def test_backup_proven_then_restored(
     client: httpx.AsyncClient, alice: Account, migrated: str, tmp_path: Path
 ) -> None:
-    # Du contenu : deux pages et un fichier joint.
+    # Some content: two pages and an attached file.
     data = zip_bytes(
         {
             "Coffre/Accueil.md": "# Sauvegarde\n\nUne page à garder. ![[photo.png]]",
@@ -104,20 +104,20 @@ async def test_sauvegarde_prouvee_puis_restauree(
     names = {c["name"]: c for c in info.checks}
     assert set(names) == {
         "dump",
-        "fichiers joints",
-        "restauration",
-        "schéma",
-        "comptages",
+        "attached files",
+        "restore",
+        "schema",
+        "counts",
         "documents",
     }
     assert all(c["ok"] for c in info.checks), info.checks
     assert info.counts["pages"] >= 2
     assert info.files >= 1
     manifest = json.loads((root / info.name / MANIFEST).read_text())
-    assert manifest["copied"], "le premier passage copie les fichiers joints"
+    assert manifest["copied"], "the first run copies the attached files"
     for sha, _ in manifest["blobs"]:
         assert Layout(root).blob(sha).is_file()
-    # La base jetable a été supprimée.
+    # The throwaway database was deleted.
     async with await AsyncConnection.connect(dsn) as conn:
         cur = await conn.execute(
             "SELECT count(*) FROM pg_database WHERE datname LIKE 'trameo_verif_%'"
@@ -128,25 +128,25 @@ async def test_sauvegarde_prouvee_puis_restauree(
     assert service.health().status == "ok"
     assert hook.received == []
 
-    # Deuxième sauvegarde : les fichiers joints sont partagés, rien n'est recopié.
+    # Second backup: attached files are shared, nothing is copied again.
     second = await service.run("scheduled")
     assert second.status == "ok"
     second_manifest = json.loads((root / second.name / MANIFEST).read_text())
     assert second_manifest["copied"] == []
 
-    # Un fichier joint abîmé dans le dossier des sauvegardes : la preuve échoue, et alerte.
+    # A damaged attached file in the backups folder: the proof fails, and alerts.
     sha = manifest["blobs"][0][0]
     Layout(root).blob(sha).write_bytes(b"x" * manifest["blobs"][0][1])
     broken = await service.verify(second.name)
     assert broken.status == "failed"
-    assert "fichiers joints" in (broken.error or "")
-    # Le fichier abîmé est retiré du dossier des sauvegardes, pour être recopié.
+    assert "attached files" in (broken.error or "")
+    # The damaged file is removed from the backups folder, to be copied again.
     assert not Layout(root).blob(sha).exists()
     assert service.health().status == "failed"
     assert [h["status"] for h in hook.received] == ["problem"]
-    assert hook.received[0]["title"] == "Sauvegarde en échec"
-    # La sauvegarde suivante le recopie depuis l'instance : alerte de rétablissement, et la
-    # sauvegarde en échec, désormais plus ancienne qu'une sauvegarde prouvée, est retirée.
+    assert hook.received[0]["title"] == "Backup failed"
+    # The next backup copies it again from the instance: a recovery alert, and the failed
+    # backup, now older than a proven backup, is removed.
     third = await service.run("manual")
     assert third.status == "ok"
     assert json.loads((root / third.name / MANIFEST).read_text())["copied"] == [sha]
@@ -154,13 +154,13 @@ async def test_sauvegarde_prouvee_puis_restauree(
     assert (await service.verify(info.name)).status == "ok"
     assert [h["status"] for h in hook.received] == ["problem", "resolved"]
 
-    # Restauration dans une autre base (la base des tests reste intacte) et un autre dossier.
+    # Restore into another database (the tests' database stays intact) and another folder.
     target = "trameo_restaure"
     async with await AsyncConnection.connect(dsn, autocommit=True) as conn:
         await conn.execute(sql.SQL("DROP DATABASE IF EXISTS {}").format(sql.Identifier(target)))
         await conn.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(target)))
     target_dsn = make_conninfo(dsn, dbname=target)
-    files = tmp_path / "fichiers-restaures"
+    files = tmp_path / "restored-files"
     restorer = _service(root, target_dsn, files, hook)
     async with await AsyncConnection.connect(dsn) as conn:
         cur = await conn.execute("SELECT id, generation FROM instance")
@@ -180,7 +180,7 @@ async def test_sauvegarde_prouvee_puis_restauree(
     assert after[0] == before[0]
     assert after[1] != before[1]
     assert (files / "sha256" / sha[:2] / sha[2:4] / sha).read_bytes() == PNG
-    # Une seconde restauration remplace tout, sans doublon.
+    # A second restore replaces everything, without duplicates.
     await restorer.restore(third.name)
     async with await AsyncConnection.connect(target_dsn) as conn:
         cur = await conn.execute("SELECT count(*) FROM pages")
@@ -192,25 +192,25 @@ async def test_sauvegarde_prouvee_puis_restauree(
 
 
 @pytest.mark.db
-async def test_fichier_joint_absent_de_l_instance(migrated: str, tmp_path: Path) -> None:
-    """Un fichier joint attendu par la base mais absent du disque : la sauvegarde échoue."""
+async def test_attached_file_missing_from_the_instance(migrated: str, tmp_path: Path) -> None:
+    """An attached file expected by the database but missing from the disk: the backup fails."""
     settings = get_settings()
     hook = _Hook()
-    files = tmp_path / "fichiers-vides"
+    files = tmp_path / "empty-files"
     files.mkdir()
     service = _service(tmp_path / "backups", settings.database_url_sync, files, hook)
     async with await AsyncConnection.connect(settings.database_url_sync) as conn:
         cur = await conn.execute("SELECT count(*) FROM blobs")
         row = await cur.fetchone()
     if row is None or row[0] == 0:
-        pytest.skip("aucun fichier joint dans la base de test")
+        pytest.skip("no attached file in the test database")
     info = await service.run("manual")
     assert info.status == "failed"
-    assert "absent" in (info.error or "")
-    assert [h["title"] for h in hook.received] == ["Sauvegarde en échec"]
+    assert "missing" in (info.error or "")
+    assert [h["title"] for h in hook.received] == ["Backup failed"]
 
 
-# --- Sans base : état, rétention, alertes ---------------------------------------------------
+# --- Without a database: status, retention, alerts -------------------------------------------
 
 
 def _fake(root: Path, name: str, *, ok: bool | None, blobs: list[str] | None = None) -> None:
@@ -235,18 +235,18 @@ def _fake(root: Path, name: str, *, ok: bool | None, blobs: list[str] | None = N
                 "ok": ok,
                 "checked_at": created.isoformat(),
                 "checks": [],
-                "errors": [] if ok else ["comptages : x"],
+                "errors": [] if ok else ["counts: x"],
             },
         )
 
 
-async def test_etat_alertes_et_retention(tmp_path: Path) -> None:
+async def test_status_alerts_and_retention(tmp_path: Path) -> None:
     root = tmp_path / "backups"
     hook = _Hook()
     service = _service(root, "postgresql://x@localhost/x", tmp_path, hook, keep=2)
     now = datetime(2026, 12, 10, 12, tzinfo=UTC)
     assert service.health(now).status == "never"
-    assert await service.check(now) is None  # rien à signaler avant la première sauvegarde
+    assert await service.check(now) is None  # nothing to report before the first backup
 
     _fake(root, "2026-12-07T033000Z", ok=True, blobs=["a" * 64])
     _fake(root, "2026-12-08T033000Z", ok=True, blobs=["b" * 64])
@@ -257,31 +257,31 @@ async def test_etat_alertes_et_retention(tmp_path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b"x")
 
-    # Dernière tentative en échec : alerte une fois, pas deux le même jour.
+    # Latest attempt failed: alert once, not twice the same day.
     assert service.health(now).status == "failed"
-    assert await service.check(now) == "Sauvegarde en échec"
+    assert await service.check(now) == "Backup failed"
     assert await service.check(now + timedelta(hours=2)) is None
-    assert await service.check(now + timedelta(hours=25)) == "Sauvegarde en échec"
+    assert await service.check(now + timedelta(hours=25)) == "Backup failed"
 
-    # Rétention : 2 sauvegardes prouvées gardées ; l'échec, plus récent, reste ; le fichier
-    # joint que plus aucune sauvegarde n'attend est retiré.
+    # Retention: 2 proven backups kept; the failure, more recent, stays; the attached file
+    # that no backup expects any more is removed.
     removed = service.prune()
     assert removed == ["2026-12-07T033000Z"]
     assert not Layout(root).blob("a" * 64).exists()
     assert Layout(root).blob("b" * 64).exists()
 
-    # Une réussite plus récente : l'échec est retiré, et l'état redevient bon.
+    # A more recent success: the failure is removed, and the status is good again.
     _fake(root, "2026-12-10T120000Z", ok=True)
     assert service.prune() == ["2026-12-08T033000Z", "2026-12-10T033000Z"]
     assert service.health(now + timedelta(hours=1)).status == "ok"
-    assert await service.check(now + timedelta(hours=1)) == "Sauvegarde rétablie"
+    assert await service.check(now + timedelta(hours=1)) == "Backup restored"
 
-    # Trop vieille : en retard.
+    # Too old: late.
     later = now + timedelta(hours=40)
     health = service.health(later)
     assert health.status == "stale"
     assert "40 h" in health.message
-    assert await service.check(later) == "Sauvegarde en retard"
+    assert await service.check(later) == "Backup overdue"
     assert [h["status"] for h in hook.received] == [
         "problem",
         "problem",
@@ -290,7 +290,7 @@ async def test_etat_alertes_et_retention(tmp_path: Path) -> None:
     ]
 
 
-async def test_une_seule_sauvegarde_a_la_fois(tmp_path: Path) -> None:
+async def test_one_backup_at_a_time(tmp_path: Path) -> None:
     from trameo.backup import BackupBusy
 
     root = tmp_path / "backups"
@@ -305,7 +305,7 @@ async def test_une_seule_sauvegarde_a_la_fois(tmp_path: Path) -> None:
 
 
 @pytest.mark.db
-async def test_api_des_sauvegardes(
+async def test_backups_api(
     client: httpx.AsyncClient,
     admin: Account,
     alice: Account,
@@ -318,7 +318,7 @@ async def test_api_des_sauvegardes(
     monkeypatch.setenv("TRAMEO_ALERT_WEBHOOK_URL", "https://alertes.example/hook")
     get_settings.cache_clear()
     try:
-        # Réservé aux administrateurs.
+        # Reserved for administrators.
         assert (await client.get("/api/v1/admin/backups", headers=alice.headers)).status_code == 403
         response = await client.get("/api/v1/admin/backups", headers=admin.headers)
         assert response.status_code == 200, response.text
@@ -329,7 +329,7 @@ async def test_api_des_sauvegardes(
         assert [b["name"] for b in body["backups"]] == ["2026-12-09T033000Z"]
         assert body["backups"][0]["status"] == "ok"
 
-        # « Sauvegarder maintenant » : une demande à la fois.
+        # "Back up now": one request at a time.
         assert (
             await client.post("/api/v1/admin/backups", headers=alice.headers)
         ).status_code == 403
@@ -347,7 +347,7 @@ async def test_api_des_sauvegardes(
         get_settings.cache_clear()
 
 
-async def test_alerte_par_courriel(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_email_alert(monkeypatch: pytest.MonkeyPatch) -> None:
     import smtplib
 
     sent: list[Any] = []
@@ -378,15 +378,15 @@ async def test_alerte_par_courriel(monkeypatch: pytest.MonkeyPatch) -> None:
         smtp_user="trameo@exemple.fr",
         smtp_password="secret",  # noqa: S106 (test)
     )
-    assert config.channels == ["courriel"]
-    assert await Notifier(config).send("Sauvegarde en échec", "Détail", "problem") == ["courriel"]
+    assert config.channels == ["email"]
+    assert await Notifier(config).send("Backup failed", "Détail", "problem") == ["email"]
     assert sent[:3] == [
         ("connexion", "smtp.exemple.fr", 587),
         "starttls",
         ("login", "trameo@exemple.fr"),
     ]
     message = sent[3]
-    assert message["Subject"] == "[Trameo] Sauvegarde en échec"
+    assert message["Subject"] == "[Trameo] Backup failed"
     assert message["To"] == "admin@exemple.fr"
     assert message["From"] == "trameo@exemple.fr"
     assert message.get_content().strip() == "Détail"

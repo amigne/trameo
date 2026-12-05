@@ -1,6 +1,6 @@
 /**
- * Formules mathématiques (ADR 0009), en bloc et dans le texte, écrites en LaTeX.
- * KaTeX (≈ 250 Ko et ses polices) n'est téléchargé qu'à la première formule affichée.
+ * Math formulas (ADR 0009), as blocks and in the text, written in LaTeX. KaTeX (≈ 250 KB
+ * and its fonts) is only downloaded with the first formula shown.
  */
 import { InputRule, mergeAttributes, Node, nodeInputRule } from "@tiptap/core";
 import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
@@ -8,6 +8,7 @@ import type { BlockDefinition } from "@trameo/editor";
 import { useEditable } from "@trameo/editor";
 import { Radical, Sigma } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { msg, t } from "./i18n.ts";
 
 type Katex = typeof import("katex").default;
 
@@ -24,7 +25,7 @@ function loadKatex(): Promise<Katex> {
   return katexPromise;
 }
 
-/** KaTeX, une fois chargé ; le composant se redessine à son arrivée. */
+/** KaTeX, once loaded; the component redraws when it arrives. */
 function useKatex(): Katex | null {
   const [katex, setKatex] = useState<Katex | null>(katexLoaded);
   useEffect(() => {
@@ -47,7 +48,7 @@ function latexOf(value: unknown): string {
 function Rendered({ latex, display }: { latex: string; display: boolean }) {
   const katex = useKatex();
   if (latex.trim() === "") {
-    return <span className="trameo-math-empty">{display ? "Formule vide" : "formule"}</span>;
+    return <span className="trameo-math-empty">{display ? t("Empty formula") : "formule"}</span>;
   }
   if (!katex) return <code className="trameo-math-source">{latex}</code>;
   const html = katex.renderToString(latex, {
@@ -57,8 +58,8 @@ function Rendered({ latex, display }: { latex: string; display: boolean }) {
     trust: false,
     output: "htmlAndMathml",
   });
-  // KaTeX produit son propre HTML, sans script ni lien (`trust: false`).
-  // biome-ignore lint/security/noDangerouslySetInnerHtml: rendu de KaTeX, voir ci-dessus.
+  // KaTeX produces its own HTML, without scripts or links (`trust: false`).
+  // biome-ignore lint/security/noDangerouslySetInnerHtml: KaTeX rendering, see above.
   return <span className="trameo-math-render" dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
@@ -87,7 +88,7 @@ function MathEditor({
         rows={display ? 3 : 1}
         spellCheck={false}
         placeholder={display ? "\\int_0^1 x^2 \\, dx" : "E = mc^2"}
-        aria-label="Formule en LaTeX"
+        aria-label={t("LaTeX formula")}
         onChange={(event) => setValue(event.target.value)}
         onBlur={() => onSave(value)}
         onKeyDown={(event) => {
@@ -104,7 +105,7 @@ function MathEditor({
         <Rendered latex={value} display={display} />
       </span>
       <span className="trameo-math-hint">
-        {display ? "Ctrl+Entrée pour valider, Échap pour annuler" : "Entrée pour valider"}
+        {display ? t("Ctrl+Enter to confirm, Escape to cancel") : t("Enter to confirm")}
       </span>
     </span>
   );
@@ -114,7 +115,7 @@ function MathView({ node, updateAttributes, editor, selected, getPos }: NodeView
   const display = node.type.name === "mathBlock";
   const latex = latexOf(node.attrs.latex);
   const editable = useEditable(editor);
-  // Une formule tout juste insérée s'ouvre en édition.
+  // A formula just inserted opens in edit mode.
   const [editing, setEditing] = useState(editable && latex === "");
 
   const close = () => {
@@ -150,7 +151,7 @@ function MathView({ node, updateAttributes, editor, selected, getPos }: NodeView
           type="button"
           disabled={!editable}
           className="trameo-math-view"
-          title={editable ? "Modifier la formule" : latex}
+          title={editable ? t("Edit the formula") : latex}
           onClick={() => setEditing(true)}
         >
           <Rendered latex={latex} display={display} />
@@ -184,7 +185,7 @@ export const MathInline = Node.create({
   ],
   addNodeView: () => ReactNodeViewRenderer(MathView, { as: "span" }),
   addInputRules() {
-    // `$x^2$` tapé dans le texte ; « 5 $ et 6 $ » n'est pas pris pour une formule.
+    // `$x^2$` typed in the text; "5 $ and 6 $" is not taken for a formula.
     return [
       new InputRule({
         find: /(?:^|[\s(])\$([^$\s](?:[^$]*[^$\s])?)\$$/,
@@ -212,7 +213,7 @@ export const MathBlock = Node.create({
   ],
   addNodeView: () => ReactNodeViewRenderer(MathView),
   addInputRules() {
-    // `$$` puis espace en début de paragraphe.
+    // `$$` then a space at the start of a paragraph.
     return [nodeInputRule({ find: /^\$\$\s$/, type: this.type })];
   },
 });
@@ -227,11 +228,11 @@ export const mathBlock: BlockDefinition = {
     {
       id: "math-block",
       command: "math",
-      title: "Formule",
-      description: "Équation en LaTeX, sur sa propre ligne",
-      keywords: ["maths", "formule", "équation", "latex", "katex", "math"],
+      title: msg("Formula"),
+      description: msg("LaTeX equation, on its own line"),
+      keywords: [msg("math"), msg("formula"), msg("equation"), "latex", "katex"],
       icon: Sigma,
-      group: "Autres blocs",
+      group: msg("Other blocks"),
       run: (editor, range) =>
         editor
           .chain()
@@ -253,11 +254,11 @@ export const mathInline: BlockDefinition = {
     {
       id: "math-inline",
       command: "math-inline",
-      title: "Formule dans le texte",
-      description: "Équation en LaTeX au fil du texte (ou tapez $x^2$)",
-      keywords: ["maths", "formule", "équation", "latex", "katex", "math", "inline"],
+      title: msg("Inline formula"),
+      description: msg("LaTeX equation within the text (or type $x^2$)"),
+      keywords: [msg("math"), msg("formula"), msg("equation"), "latex", "katex", msg("inline")],
       icon: Radical,
-      group: "Autres blocs",
+      group: msg("Other blocks"),
       run: (editor, range) =>
         editor
           .chain()

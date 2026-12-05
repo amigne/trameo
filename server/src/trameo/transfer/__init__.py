@@ -1,4 +1,4 @@
-"""Import et export : archives d'autres systèmes converties en pages de Trameo (ADR 0010)."""
+"""Import and export: archives of other systems converted into Trameo pages (ADR 0010)."""
 
 from trameo.transfer.archive import Archive, ArchiveError
 from trameo.transfer.jobs import ImportInfo, ImportJob, ImportJobs

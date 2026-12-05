@@ -26,6 +26,7 @@ from uuid import UUID
 
 from pycrdt import Doc, Map
 
+from trameo.core.i18n import tr
 from trameo.core.planned import (  # noqa: F401  (re-exported)
     PlannedColumn,
     PlannedFilter,
@@ -79,25 +80,34 @@ PROPERTY_TYPES = (
 # Values read from the page entry, never written (ADR 0022, `computedValue` in TS).
 COMPUTED_TYPES = ("createdTime", "editedTime", "createdBy", "editedBy")
 SELECT_TYPES = ("select", "multiSelect")
-# Type names shown to people (same as the web app); TODO(#13): translate.
-TYPE_LABELS = {
-    "text": "texte",
-    "number": "nombre",
-    "checkbox": "case à cocher",
-    "date": "date",
-    "select": "sélection",
-    "multiSelect": "sélection multiple",
-    "url": "lien",
-    "email": "courriel",
-    "person": "personne",
-    "files": "fichiers",
-    "createdTime": "date de création",
-    "editedTime": "date de modification",
-    "createdBy": "créé par",
-    "editedBy": "modifié par",
-}
-# Name shown for an account that is no longer a member of the workspace (#23).
-FORMER_MEMBER = "Ancien membre"
+
+
+def type_label(kind: str) -> str:
+    """The name of a property type, in the current language (same as the web app)."""
+    labels = {
+        "text": tr("text"),
+        "number": tr("number"),
+        "checkbox": tr("checkbox"),
+        "date": tr("date"),
+        "select": tr("select"),
+        "multiSelect": tr("multi-select"),
+        "url": tr("link"),
+        "email": tr("email"),
+        "person": tr("person"),
+        "files": tr("files"),
+        "createdTime": tr("created time"),
+        "editedTime": tr("edited time"),
+        "createdBy": tr("created by"),
+        "editedBy": tr("edited by"),
+    }
+    return labels.get(kind, kind)
+
+
+def former_member() -> str:
+    """Name shown for an account that is no longer a member of the workspace (#23)."""
+    return tr("Former member")
+
+
 TAG_COLORS = ("gray", "red", "orange", "yellow", "green", "blue", "purple", "pink")
 MAX_PROPERTIES = 200
 MAX_PROPERTY_NAME = 80
@@ -374,7 +384,7 @@ def readable_value(prop: PropertyDef, value: Any, people: Mapping[str, str] | No
     """Value for an export (YAML front matter, CSV): option names instead of ids, people's
     names (`people`: account id → name; never an e-mail) instead of account ids."""
     if prop.type in ("person", "createdBy", "editedBy"):
-        return [(people or {}).get(v) or FORMER_MEMBER for v in value]
+        return [(people or {}).get(v) or former_member() for v in value]
     if prop.type == "files":
         return [item["name"] for item in value]
     if prop.type == "select":
@@ -427,7 +437,7 @@ class PropertyWriter:
             return found
         # Same name, other type: keep both, the new one named after its type.
         if cleaned.lower() in self._names:
-            cleaned = clean_property_name(f"{cleaned} ({TYPE_LABELS[kind]})")
+            cleaned = clean_property_name(f"{cleaned} ({type_label(kind)})")
             found = self._defs.get((cleaned.lower(), kind))
             if found is not None:
                 return found

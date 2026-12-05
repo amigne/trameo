@@ -1,13 +1,14 @@
-"""Sauvegardes : état et lancement, pour les administrateurs (ADR 0012).
+"""Backups: status and start, for administrators (ADR 0012).
 
-L'API lit le dossier des sauvegardes (monté en lecture seule) ; le worker les fait.
+The API reads the backups folder (mounted read-only); the worker makes them.
 """
 
 from typing import Any, Literal
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, status
 from pydantic import BaseModel
 
+from trameo.api.errors import ApiError
 from trameo.api.security import CurrentAdmin
 from trameo.backup import BackupInfo, BackupService, settings_from_env
 
@@ -38,7 +39,7 @@ class BackupConfigOut(BaseModel):
     keep: int
     max_age_hours: int
     alerts: list[str]
-    """Canaux d'alerte configurés : « webhook », « courriel »."""
+    """Configured alert channels: "webhook", "email"."""
 
 
 class BackupStateOut(BaseModel):
@@ -94,19 +95,21 @@ async def get_backups(admin: CurrentAdmin) -> BackupStateOut:
     "",
     operation_id="startBackup",
     status_code=status.HTTP_202_ACCEPTED,
-    responses={409: {"description": "une sauvegarde est déjà en cours ou demandée"}},
+    responses={409: {"description": "a backup is already running or requested"}},
 )
 async def start_backup(admin: CurrentAdmin) -> None:
-    """Demande une sauvegarde au worker ; l'état se suit avec `GET /admin/backups`."""
+    """Asks the worker for a backup; follow its status with `GET /admin/backups`."""
     del admin
     from procrastinate.exceptions import AlreadyEnqueued
 
     from trameo.jobs.app import app, backup_now
 
     if BackupService(settings_from_env()).layout.running() is not None:
-        raise HTTPException(status.HTTP_409_CONFLICT, "une sauvegarde est déjà en cours")
+        raise ApiError(status.HTTP_409_CONFLICT, "backup_running", "A backup is already running")
     try:
         async with app.open_async():
             await backup_now.defer_async()
     except AlreadyEnqueued:
-        raise HTTPException(status.HTTP_409_CONFLICT, "une sauvegarde est déjà demandée") from None
+        raise ApiError(
+            status.HTTP_409_CONFLICT, "backup_requested", "A backup is already requested"
+        ) from None

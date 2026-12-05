@@ -6,6 +6,7 @@ import { AnchorFlash } from "./anchors.ts";
 import { type DatabaseHost, DatabaseSupport } from "./databases.ts";
 import { type DateHost, DateSupport } from "./dates.ts";
 import { type FileHost, FileSupport } from "./files.ts";
+import { t } from "./i18n.ts";
 import { LinkClick } from "./links.ts";
 import { ListItemDrop } from "./list-drop.ts";
 import { type PageHost, PageSupport } from "./pages.ts";
@@ -13,7 +14,7 @@ import { type PeopleHost, PeopleSupport } from "./people.ts";
 import { preservingExtensions, type UnknownContent } from "./preserve.ts";
 import type { BlockRegistry } from "./registry.ts";
 
-/** Nom du fragment Yjs qui contient les blocs d'une page. */
+/** Name of the Yjs fragment that holds the blocks of a page. */
 export const CONTENT_FIELD = "content";
 
 export interface EditorSetup {
@@ -21,20 +22,20 @@ export interface EditorSetup {
   doc: Y.Doc;
   unknown: UnknownContent;
   placeholder?: string;
-  /** Fichiers joints : envoi et adresses (ADR 0008). Sans hôte, les blocs médias s'affichent vides. */
+  /** Attached files: upload and addresses (ADR 0008). Without a host, media blocks show empty. */
   files?: FileHost | null;
   /** Liens entre pages : recherche, titres, ouverture (ADR 0009). */
   pages?: PageHost | null;
-  /** Membres de l'espace, pour les mentions de personnes. */
+  /** Members of the workspace, for people mentions. */
   people?: PeopleHost | null;
-  /** Préférences du lecteur pour l'affichage des dates. */
+  /** The reader's preferences for showing dates. */
   dates?: DateHost | null;
   /** Databases shown inside pages (#17). */
   databases?: DatabaseHost | null;
   extra?: readonly AnyExtension[];
 }
 
-/** Toutes les extensions d'un éditeur de page, hors interface (menus, poignée). */
+/** All the extensions of a page editor, without the interface (menus, handle). */
 export function editorExtensions({
   registry,
   doc,
@@ -50,7 +51,7 @@ export function editorExtensions({
   return [
     ...registry.extensions,
     ...preservingExtensions(unknown),
-    // L'historique d'annulation est celui de Yjs, fourni par Collaboration.
+    // The undo history is Yjs's, given by Collaboration.
     Collaboration.configure({ document: doc, field: CONTENT_FIELD }),
     Dropcursor.configure({ color: "var(--tr-accent)", width: 2 }),
     ListItemDrop,
@@ -66,14 +67,14 @@ export function editorExtensions({
     Placeholder.configure({
       placeholder: ({ node, pos }) =>
         node.type.name === "heading"
-          ? "Titre"
+          ? t("Heading")
           : node.type.name === "detailsSummary"
-            ? "Titre du bloc repliable"
+            ? t("Toggle block title")
             : isCaption(node.type.spec)
-              ? "Ajouter une légende"
+              ? t("Add a caption")
               : pos === 0 && placeholder
                 ? placeholder
-                : "Tapez « / » pour insérer un bloc",
+                : t("Type “/” to insert a block"),
       showOnlyCurrent: true,
       includeChildren: false,
     }),
@@ -81,7 +82,7 @@ export function editorExtensions({
   ];
 }
 
-/** Bloc média dont le texte est une légende (image, vidéo, son). */
+/** Media block whose text is a caption (image, video, audio). */
 export function isCaption(spec: { attrs?: Record<string, unknown> | null | undefined }): boolean {
   return spec.attrs != null && "fileId" in spec.attrs;
 }

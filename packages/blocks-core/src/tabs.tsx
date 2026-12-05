@@ -1,11 +1,11 @@
 /**
- * Onglets (issue #7) : plusieurs volets dont un seul est visible à la fois. Chaque volet
- * (`tab`) a un titre, une icône facultative et des blocs.
+ * Tabs (issue #7): several panels of which only one is visible at a time. Each panel
+ * (`tab`) has a title, an optional icon and blocks.
  *
- * L'onglet ouvert n'est pas enregistré : chacun voit la page à sa façon, et le premier
- * onglet s'ouvre par défaut. Quand le curseur entre dans un volet caché (au clavier,
- * par exemple), ce volet s'ouvre. À l'impression, tous les volets sont affichés avec leur titre.
- * En Markdown, chaque volet devient un `<details>` (le premier ouvert).
+ * The open tab is not stored: each person sees the page their own way, and the first tab
+ * opens by default. When the caret enters a hidden panel (with the keyboard, for example),
+ * that panel opens. When printing, all panels are shown with their title.
+ * In Markdown, each panel becomes a `<details>` (the first one open).
  */
 import { type Editor, mergeAttributes, Node } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
@@ -27,6 +27,7 @@ import {
 } from "@trameo/editor";
 import { ArrowLeftToLine, ArrowRightToLine, FolderPlus, Plus, Rows3, Trash2 } from "lucide-react";
 import { type KeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { msg, t } from "./i18n.ts";
 
 export const MAX_TABS = 20;
 
@@ -34,7 +35,7 @@ function textOf(value: unknown): string | null {
   return typeof value === "string" && value.trim() !== "" ? value : null;
 }
 
-/** Titre affiché d'un volet : le sien, ou « Onglet n ». */
+/** Shown title of a panel: its own, or "Tab n". */
 export function tabTitle(attrs: Readonly<Record<string, unknown>> | undefined, index: number) {
   return textOf(attrs?.title)?.trim() ?? `Onglet ${index + 1}`;
 }
@@ -42,21 +43,21 @@ export function tabTitle(attrs: Readonly<Record<string, unknown>> | undefined, i
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
     tabs: {
-      /** Insère des onglets (deux volets vides) à la place du bloc courant s'il est vide. */
+      /** Inserts tabs (two empty panels) in place of the current block if it is empty. */
       insertTabs: () => ReturnType;
-      /** Ajoute un volet après celui du curseur (ou à la fin) et y place le curseur. */
+      /** Adds a panel after the caret's (or at the end) and puts the caret in it. */
       addTab: (options?: { tabsPos?: number }) => ReturnType;
-      /** Déplace le volet du curseur d'un cran. */
+      /** Moves the caret's panel by one step. */
       moveTab: (direction: -1 | 1) => ReturnType;
-      /** Supprime le volet du curseur ; le dernier volet sort des onglets. */
+      /** Deletes the caret's panel; the last panel leaves the tabs. */
       deleteTab: () => ReturnType;
-      /** Retire les onglets : chaque volet devient un titre suivi de son contenu. */
+      /** Removes the tabs: each panel becomes a heading followed by its content. */
       unwrapTabs: () => ReturnType;
     };
   }
 }
 
-/** Volet et onglets qui contiennent le curseur. */
+/** Panel and tabs that hold the caret. */
 function around(state: Editor["state"]) {
   const { $from } = state.selection;
   for (let depth = $from.depth; depth > 1; depth--) {
@@ -75,18 +76,18 @@ function around(state: Editor["state"]) {
 
 function emptyTab(editor: Editor, title: string): PMNode {
   const { tab, paragraph } = editor.schema.nodes;
-  if (!tab || !paragraph) throw new Error("Schéma sans onglets");
+  if (!tab || !paragraph) throw new Error("schema without tabs");
   return tab.create({ title }, paragraph.create());
 }
 
-/** Position du volet `index` dans les onglets placés à `tabsPos`. */
+/** Position of panel `index` in the tabs placed at `tabsPos`. */
 function tabPosition(tabs: PMNode, tabsPos: number, index: number): number {
   let pos = tabsPos + 1;
   for (let i = 0; i < index; i++) pos += tabs.child(i).nodeSize;
   return pos;
 }
 
-/** Volet : le panneau qui s'affiche ou se cache, sans toucher au document. */
+/** Panel: the pane that shows or hides, without touching the document. */
 class TabView implements NodeView {
   dom: HTMLElement;
   contentDOM: HTMLElement;
@@ -104,7 +105,7 @@ class TabView implements NodeView {
   }
 
   ignoreMutation(mutation: MutationRecord | { type: "selection"; target: globalThis.Node }) {
-    // Les onglets cachent les volets (`data-inactive`) sans changer le document.
+    // Tabs hide the panels (`data-inactive`) without changing the document.
     return mutation.type === "attributes" && mutation.target === this.dom;
   }
 }
@@ -119,8 +120,8 @@ function TabsView({ node, editor, getPos }: NodeViewProps) {
   const current = Math.min(active, count - 1);
   const editable = useEditable(editor);
 
-  // Montre le volet ouvert, cache les autres : à chaque rendu, et quand les volets arrivent
-  // dans la page (le contenu est placé après le premier rendu) ou changent de place.
+  // Shows the open panel, hides the others: on every render, and when the panels arrive in
+  // the page (the content is placed after the first render) or move.
   const apply = useRef(() => {});
   apply.current = () => {
     const holder = root.current?.querySelector(
@@ -128,11 +129,11 @@ function TabsView({ node, editor, getPos }: NodeViewProps) {
     );
     if (!holder) return;
     [...holder.children].forEach((panel, index) => {
-      // Pas l'attribut `hidden` : la version imprimable doit pouvoir montrer tous les volets.
+      // Not the `hidden` attribute: the printable version must be able to show all panels.
       const inactive = index !== current;
       if (panel.hasAttribute("data-inactive") !== inactive)
         panel.toggleAttribute("data-inactive", inactive);
-      // Titre lu par la version imprimable (CSS `attr(data-print-title)`).
+      // Title read by the printable version (CSS `attr(data-print-title)`).
       const attrs: Record<string, string> = {
         role: "tabpanel",
         id: `${id}-panel-${index}`,
@@ -154,7 +155,7 @@ function TabsView({ node, editor, getPos }: NodeViewProps) {
     return () => observer.disconnect();
   }, []);
 
-  // Le curseur entre dans un volet caché : ce volet s'ouvre.
+  // The caret enters a hidden panel: that panel opens.
   useEffect(() => {
     const follow = () => {
       const pos = getPos();
@@ -215,7 +216,7 @@ function TabsView({ node, editor, getPos }: NodeViewProps) {
   return (
     <NodeViewWrapper className="trameo-tabs" data-type="tabs" ref={root}>
       <div className="trameo-tabs-bar" contentEditable={false}>
-        <div role="tablist" aria-label="Onglets" className="trameo-tabs-list">
+        <div role="tablist" aria-label={t("Tabs")} className="trameo-tabs-list">
           {Array.from({ length: count }, (_, index) => {
             const attrs = node.child(index).attrs;
             const title = tabTitle(attrs, index);
@@ -223,13 +224,13 @@ function TabsView({ node, editor, getPos }: NodeViewProps) {
             if (renaming === index) {
               return (
                 <input
-                  // biome-ignore lint/suspicious/noArrayIndexKey: un volet n'a pas d'identifiant.
+                  // biome-ignore lint/suspicious/noArrayIndexKey: a panel has no id.
                   key={index}
                   className="trameo-tabs-rename"
-                  aria-label="Titre de l'onglet"
+                  aria-label={t("Tab title")}
                   defaultValue={textOf(attrs.title) ?? ""}
                   placeholder={`Onglet ${index + 1}`}
-                  // biome-ignore lint/a11y/noAutofocus: le champ s'ouvre pour renommer.
+                  // biome-ignore lint/a11y/noAutofocus: the field opens to rename.
                   autoFocus
                   onBlur={(event) => rename(index, event.target.value)}
                   onKeyDown={(event) => {
@@ -247,7 +248,7 @@ function TabsView({ node, editor, getPos }: NodeViewProps) {
             }
             return (
               <button
-                // biome-ignore lint/suspicious/noArrayIndexKey: un volet n'a pas d'identifiant.
+                // biome-ignore lint/suspicious/noArrayIndexKey: a panel has no id.
                 key={index}
                 ref={(el) => {
                   buttons.current[index] = el;
@@ -259,7 +260,7 @@ function TabsView({ node, editor, getPos }: NodeViewProps) {
                 aria-controls={`${id}-panel-${index}`}
                 tabIndex={index === current ? 0 : -1}
                 className="trameo-tabs-tab"
-                title={editable ? "Double-clic ou F2 pour renommer" : undefined}
+                title={editable ? t("Double-click or F2 to rename") : undefined}
                 onClick={() => open(index)}
                 onDoubleClick={() => editable && setRenaming(index)}
                 onKeyDown={(event) => onKeyDown(event, index)}
@@ -274,8 +275,8 @@ function TabsView({ node, editor, getPos }: NodeViewProps) {
           <button
             type="button"
             className="trameo-tabs-add"
-            title="Ajouter un onglet"
-            aria-label="Ajouter un onglet"
+            title={t("Add a tab")}
+            aria-label={t("Add a tab")}
             onClick={() => {
               const pos = getPos();
               if (typeof pos === "number") editor.chain().focus().addTab({ tabsPos: pos }).run();
@@ -443,19 +444,19 @@ function tool(
 }
 
 const tabTools: readonly ToolbarItem[] = [
-  tool("tab-add", "Ajouter un onglet après celui-ci", FolderPlus, (e) =>
+  tool("tab-add", msg("Add a tab after this one"), FolderPlus, (e) =>
     e.chain().focus().addTab().run(),
   ),
-  tool("tab-left", "Déplacer l'onglet vers la gauche", ArrowLeftToLine, (e) =>
+  tool("tab-left", msg("Move the tab to the left"), ArrowLeftToLine, (e) =>
     e.chain().focus().moveTab(-1).run(),
   ),
-  tool("tab-right", "Déplacer l'onglet vers la droite", ArrowRightToLine, (e) =>
+  tool("tab-right", msg("Move the tab to the right"), ArrowRightToLine, (e) =>
     e.chain().focus().moveTab(1).run(),
   ),
-  tool("tab-unwrap", "Retirer les onglets (garder le contenu)", Rows3, (e) =>
+  tool("tab-unwrap", msg("Remove the tabs (keep the content)"), Rows3, (e) =>
     e.chain().focus().unwrapTabs().run(),
   ),
-  tool("tab-delete", "Supprimer l'onglet et son contenu", Trash2, (e) =>
+  tool("tab-delete", msg("Delete the tab and its content"), Trash2, (e) =>
     e.chain().focus().deleteTab().run(),
   ),
 ];
@@ -478,16 +479,16 @@ export const tabs: BlockDefinition = {
         [tabTitle(tab.attrs, index), ...(tab.content ?? []).map((c) => ctx.text(c))].join("\n"),
       )
       .join("\n"),
-  contextToolbar: { label: "Onglets", items: tabTools },
+  contextToolbar: { label: msg("Tabs"), items: tabTools },
   slash: [
     {
       id: "tabs",
       command: "tabs",
-      title: "Onglets",
-      description: "Plusieurs volets, un seul visible à la fois",
-      keywords: ["onglets", "tabs", "volets", "panneaux", "mise en page"],
+      title: msg("Tabs"),
+      description: msg("Several panes, one visible at a time"),
+      keywords: [msg("tabs"), msg("panes"), msg("panels"), msg("layout")],
       icon: FolderPlus,
-      group: "Autres blocs",
+      group: msg("Other blocks"),
       run: (editor, range) => editor.chain().focus().deleteRange(range).insertTabs().run(),
     },
   ],

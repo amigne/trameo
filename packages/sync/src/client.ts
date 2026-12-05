@@ -1,14 +1,14 @@
 /**
- * Client de synchro : une seule connexion WebSocket pour tous les documents ouverts.
+ * Sync client: a single WebSocket connection for all the open documents.
  *
- * - Chaque document est un `Y.Doc`, modifiable même hors ligne.
- * - À chaque (re)connexion, on renvoie l'étape 1 de y-protocols pour chaque document :
- *   le serveur répond avec ce qui nous manque, puis demande ce qui lui manque.
- * - La persistance locale (IndexedDB dans le navigateur) est fournie par l'appelant.
- * - Sans session valide, le serveur ferme avec le code 4401 : on cesse de se reconnecter
- *   (statut « unauthorized ») jusqu'à un nouvel appel à `connect`.
- * - Un document refusé ne ferme pas la connexion : il reçoit un message d'accès refusé,
- *   en lecture (inaccessible) ou en écriture (lecture seule).
+ * - Each document is a `Y.Doc`, editable even offline.
+ * - On each (re)connection, step 1 of y-protocols is sent again for each document: the
+ *   server answers with what we lack, then asks for what it lacks.
+ * - Local persistence (IndexedDB in the browser) is given by the caller.
+ * - Without a valid session, the server closes with code 4401: reconnecting stops (status
+ *   "unauthorized") until a new call to `connect`.
+ * - A refused document does not close the connection: it gets an access-refused message,
+ *   for reading (not accessible) or for writing (read-only).
  */
 import * as decoding from "lib0/decoding";
 import * as encoding from "lib0/encoding";
@@ -26,28 +26,28 @@ import {
 
 export type ConnectionStatus = "connecting" | "online" | "offline" | "unauthorized" | "outdated";
 
-/** Refus du serveur : document inaccessible, ou accessible en lecture seulement. */
+/** Server refusal: document not accessible, or accessible read-only. */
 export type Denial = "read" | "write";
 
-/** Codes de fermeture de `/sync` (voir `server/src/trameo/api/sync.py`). */
+/** Close codes of `/sync` (see `server/src/trameo/api/sync.py`). */
 export const CLOSE_UNAUTHORIZED = 4401;
 /** Another restore generation (ADR 0019): the close reason holds the current one. */
 export const CLOSE_GENERATION = 4410;
 
 export interface LocalPersistence {
-  /** Résolue quand le contenu local est chargé dans le document. */
+  /** Resolved when the local content is loaded into the document. */
   readonly whenSynced: Promise<unknown>;
   destroy(): unknown;
 }
 
 export interface SyncClientOptions {
-  /** URL WebSocket, par ex. `wss://notes.exemple.fr/sync`. */
+  /** WebSocket URL, e.g. `wss://notes.example.org/sync`. */
   url: string;
-  /** Persistance locale de chaque document (IndexedDB dans le navigateur). */
+  /** Local persistence of each document (IndexedDB in the browser). */
   persistence?: (docId: string, doc: Y.Doc) => LocalPersistence;
-  /** Implémentation WebSocket (par défaut, celle de l'environnement). */
+  /** WebSocket implementation (by default, the environment's). */
   WebSocket?: typeof WebSocket;
-  /** Délais de reconnexion, en millisecondes. */
+  /** Reconnection delays, in milliseconds. */
   minReconnectDelay?: number;
   maxReconnectDelay?: number;
   /**
@@ -67,15 +67,15 @@ export interface OpenDocument {
   readonly id: string;
   readonly doc: Y.Doc;
   readonly awareness: awarenessProtocol.Awareness;
-  /** Contenu local chargé (IndexedDB) : le document peut être affiché. */
+  /** Local content loaded (IndexedDB): the document can be shown. */
   readonly whenLoaded: Promise<void>;
-  /** Vrai quand le serveur a confirmé l'état depuis la dernière connexion. */
+  /** True when the server confirmed the state since the last connection. */
   readonly synced: boolean;
   onSynced(listener: (synced: boolean) => void): () => void;
-  /** Dernier refus reçu depuis la connexion, ou null. */
+  /** Last refusal received since the connection, or null. */
   readonly denied: Denial | null;
   onDenied(listener: (denied: Denial | null) => void): () => void;
-  /** Libère le document quand plus personne ne l'utilise. */
+  /** Frees the document when nobody uses it any more. */
   release(): void;
 }
 
@@ -131,7 +131,7 @@ export class SyncClient {
     return () => this.#statusListeners.delete(listener);
   }
 
-  /** Ouvre la connexion et la maintient (reconnexion automatique). */
+  /** Opens the connection and keeps it up (automatic reconnection). */
   connect(): void {
     if (this.#destroyed || this.#ws) return;
     if (this.#reconnectTimer) clearTimeout(this.#reconnectTimer);
@@ -152,7 +152,7 @@ export class SyncClient {
     ws.onerror = () => ws.close();
   }
 
-  /** Coupe la connexion sans détruire les documents (ils restent modifiables hors ligne). */
+  /** Cuts the connection without destroying the documents (they stay editable offline). */
   disconnect(): void {
     if (this.#reconnectTimer) clearTimeout(this.#reconnectTimer);
     this.#reconnectTimer = null;
@@ -224,7 +224,7 @@ export class SyncClient {
       : Promise.resolve();
 
     const onUpdate = (update: Uint8Array, origin: unknown) => {
-      if (origin === this) return; // venue du serveur : ne pas la renvoyer
+      if (origin === this) return; // came from the server: do not send it back
       const encoder = startFrame(id, MESSAGE_SYNC);
       syncProtocol.writeUpdate(encoder, update);
       this.#send(encoder);
@@ -273,7 +273,7 @@ export class SyncClient {
   }
 
   #subscribe(entry: Entry): void {
-    // Les droits ont pu changer depuis la dernière connexion : le serveur redira s'il refuse.
+    // Rights may have changed since the last connection: the server will say again if it refuses.
     this.#setDenied(entry, null);
     const encoder = startFrame(entry.id, MESSAGE_SYNC);
     syncProtocol.writeSyncStep1(encoder, entry.doc);
@@ -299,7 +299,7 @@ export class SyncClient {
       if (encoding.length(reply) > replyStart) this.#send(reply);
       if (kind === syncProtocol.messageYjsSyncStep2) this.#setSynced(entry, true);
     } else if (messageType === MESSAGE_AUTH) {
-      // 0 = permission refusée, suivie de la raison (`read` ou `write`).
+      // 0 = permission denied, followed by the reason (`read` or `write`).
       if (decoding.readVarUint(decoder) === 0) {
         const reason = decoding.readVarString(decoder);
         this.#setDenied(entry, reason === "write" ? "write" : "read");
@@ -329,7 +329,7 @@ export class SyncClient {
       return;
     }
     if (code === CLOSE_UNAUTHORIZED) {
-      // Session absente ou expirée : inutile de réessayer sans nouvelle connexion.
+      // Session missing or expired: no point retrying without a new sign-in.
       this.#setStatus("unauthorized");
       return;
     }
@@ -344,7 +344,7 @@ export class SyncClient {
   #markAllUnsynced(): void {
     for (const entry of this.#entries.values()) {
       this.#setSynced(entry, false);
-      // Les curseurs des autres ne sont plus fiables sans connexion.
+      // The others' cursors are no longer reliable without a connection.
       const others = [...entry.awareness.getStates().keys()].filter(
         (client) => client !== entry.doc.clientID,
       );

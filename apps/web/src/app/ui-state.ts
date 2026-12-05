@@ -1,6 +1,6 @@
 /**
- * État d'interface propre à cet appareil (pas synchronisé) : branches dépliées dans
- * l'arborescence, demandes de focus.
+ * Interface state of this device (not synced): branches unfolded in the tree, focus
+ * requests.
  */
 import { useSyncExternalStore } from "react";
 
@@ -23,7 +23,7 @@ function update(next: Set<string>): void {
   try {
     localStorage.setItem(EXPANDED_KEY, JSON.stringify([...next]));
   } catch {
-    // stockage indisponible : l'état reste en mémoire
+    // storage unavailable: the state stays in memory
   }
   for (const listener of listeners) listener();
 }
@@ -51,7 +51,7 @@ export function useExpanded(): ReadonlySet<string> {
   );
 }
 
-// Une page qu'on vient de créer s'ouvre avec le focus sur son titre, pas sur le contenu.
+// A page just created opens with the focus on its title, not on the content.
 let titleFocusFor: string | null = null;
 
 export function requestTitleFocus(pageId: string): void {

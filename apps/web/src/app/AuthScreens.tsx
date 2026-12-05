@@ -1,8 +1,9 @@
-/** Écrans hors de l'application : connexion, premier compte, invitation. */
+/** Screens outside the application: sign-in, first account, invitation. */
 import { useQuery } from "@tanstack/react-query";
 import { Button, Field, FormError, Input } from "@trameo/ui";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { api } from "./api.ts";
+import { t } from "./i18n.ts";
 import { navigate } from "./navigation.ts";
 import { errorMessage, useSession } from "./session.tsx";
 
@@ -56,7 +57,7 @@ function useSubmit(action: () => Promise<{ error?: unknown } | undefined>) {
       if (location.pathname.startsWith("/invitation/")) navigate("/", { replace: true });
       await refresh();
     } catch {
-      setError("Impossible de joindre le serveur.");
+      setError(t("Cannot reach the server."));
     } finally {
       setBusy(false);
     }
@@ -67,7 +68,7 @@ function useSubmit(action: () => Promise<{ error?: unknown } | undefined>) {
 function PasswordField({
   value,
   onChange,
-  label = "Mot de passe",
+  label = t("Password"),
   autoComplete,
 }: {
   value: string;
@@ -78,7 +79,11 @@ function PasswordField({
   return (
     <Field
       label={label}
-      hint={autoComplete === "new-password" ? `Au moins ${MIN_PASSWORD} caractères.` : undefined}
+      hint={
+        autoComplete === "new-password"
+          ? t("At least {{count}} characters.", { count: MIN_PASSWORD })
+          : undefined
+      }
     >
       {(props) => (
         <Input
@@ -102,9 +107,9 @@ export function LoginScreen() {
     api.POST("/api/v1/auth/login", { body: { email, password } }),
   );
   return (
-    <AuthCard title="Connexion">
+    <AuthCard title={t("Sign-in")}>
       <form className="flex flex-col gap-3.5" onSubmit={submit}>
-        <Field label="Adresse e-mail">
+        <Field label={t("Email address")}>
           {(props) => (
             <Input
               {...props}
@@ -120,10 +125,10 @@ export function LoginScreen() {
         <PasswordField value={password} onChange={setPassword} autoComplete="current-password" />
         <FormError>{error}</FormError>
         <Button type="submit" variant="primary" disabled={busy} className="mt-1 justify-center">
-          {busy ? "Connexion…" : "Se connecter"}
+          {busy ? t("Signing in…") : t("Sign in")}
         </Button>
         <p className="text-[12px] text-fg-faint">
-          Mot de passe oublié : l'administrateur de l'instance peut le réinitialiser.
+          {t("Forgot your password: the administrator of the instance can reset it.")}
         </p>
       </form>
     </AuthCard>
@@ -140,16 +145,16 @@ export function SetupScreen() {
   );
   return (
     <AuthCard
-      title="Créer le compte administrateur"
+      title={t("Create the administrator account")}
       intro={
         <>
-          Cette instance n'a encore aucun compte. Le code de configuration figure dans le journal du
-          serveur (<code className="text-[12px]">docker compose logs api</code>).
+          {t("This instance has no account yet. The setup code is in the server log (")}
+          <code className="text-[12px]">docker compose logs api</code>).
         </>
       }
     >
       <form className="flex flex-col gap-3.5" onSubmit={submit}>
-        <Field label="Code de configuration" hint="Quatre groupes de quatre caractères.">
+        <Field label={t("Setup code")} hint={t("Four groups of four characters.")}>
           {(props) => (
             <Input
               {...props}
@@ -164,7 +169,7 @@ export function SetupScreen() {
             />
           )}
         </Field>
-        <Field label="Votre nom">
+        <Field label={t("Your name")}>
           {(props) => (
             <Input
               {...props}
@@ -175,7 +180,7 @@ export function SetupScreen() {
             />
           )}
         </Field>
-        <Field label="Adresse e-mail">
+        <Field label={t("Email address")}>
           {(props) => (
             <Input
               {...props}
@@ -190,7 +195,7 @@ export function SetupScreen() {
         <PasswordField value={password} onChange={setPassword} autoComplete="new-password" />
         <FormError>{error}</FormError>
         <Button type="submit" variant="primary" disabled={busy} className="mt-1 justify-center">
-          {busy ? "Création…" : "Créer le compte"}
+          {busy ? t("Creating…") : t("Create the account")}
         </Button>
       </form>
     </AuthCard>
@@ -205,7 +210,7 @@ export function InvitationScreen({ token }: { token: string }) {
       const { data, error } = await api.GET("/api/v1/invitations/token/{token}", {
         params: { path: { token } },
       });
-      if (error || !data) throw new Error(errorMessage(error, "Invitation invalide ou expirée."));
+      if (error || !data) throw new Error(errorMessage(error, t("Invalid or expired invitation.")));
       return data;
     },
     retry: false,
@@ -224,46 +229,52 @@ export function InvitationScreen({ token }: { token: string }) {
   if (state.kind === "user") {
     return (
       <AuthCard
-        title="Invitation"
-        intro={`Vous êtes connecté en tant que ${state.user.name}. Déconnectez-vous pour créer un autre compte avec cette invitation.`}
+        title={t("Invitation")}
+        intro={t(
+          "You are signed in as {{name}}. Sign out to create another account with this invitation.",
+          { name: state.user.name },
+        )}
       >
         <div className="flex gap-2">
-          <Button onClick={() => navigate("/", { replace: true })}>Continuer</Button>
+          <Button onClick={() => navigate("/", { replace: true })}>{t("Continue")}</Button>
           <Button
             variant="ghost"
             onClick={async () => {
               await logout();
             }}
           >
-            Se déconnecter
+            {t("Sign out")}
           </Button>
         </div>
       </AuthCard>
     );
   }
-  if (preview.isPending) return <AuthCard title="Invitation">Chargement…</AuthCard>;
+  if (preview.isPending) return <AuthCard title={t("Invitation")}>{t("Loading…")}</AuthCard>;
   if (preview.isError) {
     return (
       <AuthCard
-        title="Invitation"
-        intro="Ce lien n'est plus valable : il a déjà servi ou il a expiré."
+        title={t("Invitation")}
+        intro={t("This link is no longer valid: it has already been used or it has expired.")}
       >
-        <Button onClick={() => navigate("/", { replace: true })}>Aller à la connexion</Button>
+        <Button onClick={() => navigate("/", { replace: true })}>{t("Go to sign in")}</Button>
       </AuthCard>
     );
   }
   const { inviter_name, workspace_name } = preview.data;
   return (
     <AuthCard
-      title="Rejoindre Trameo"
+      title={t("Join Trameo")}
       intro={
         workspace_name
-          ? `${inviter_name} vous invite dans l'espace « ${workspace_name} ».`
-          : `${inviter_name} vous invite à créer un compte.`
+          ? t("{{inviter}} invites you to the workspace “{{workspace}}”.", {
+              inviter: inviter_name,
+              workspace: workspace_name,
+            })
+          : t("{{inviter}} invites you to create an account.", { inviter: inviter_name })
       }
     >
       <form className="flex flex-col gap-3.5" onSubmit={submit}>
-        <Field label="Votre nom">
+        <Field label={t("Your name")}>
           {(props) => (
             <Input
               {...props}
@@ -275,7 +286,7 @@ export function InvitationScreen({ token }: { token: string }) {
             />
           )}
         </Field>
-        <Field label="Adresse e-mail">
+        <Field label={t("Email address")}>
           {(props) => (
             <Input
               {...props}
@@ -291,7 +302,7 @@ export function InvitationScreen({ token }: { token: string }) {
         <PasswordField value={password} onChange={setPassword} autoComplete="new-password" />
         <FormError>{error}</FormError>
         <Button type="submit" variant="primary" disabled={busy} className="mt-1 justify-center">
-          {busy ? "Création…" : "Créer mon compte"}
+          {busy ? t("Creating…") : t("Create my account")}
         </Button>
       </form>
     </AuthCard>

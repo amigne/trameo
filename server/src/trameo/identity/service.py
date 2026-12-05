@@ -1,4 +1,4 @@
-"""Service public du module identity : comptes, sessions, invitations, premier compte."""
+"""Public service of the identity module: accounts, sessions, invitations, first account."""
 
 import logging
 import re
@@ -10,6 +10,7 @@ from sqlalchemy import delete, func, insert, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
+from trameo.core.errors import UserError
 from trameo.identity.credentials import (
     check_password_policy,
     hash_password,
@@ -26,13 +27,13 @@ from trameo.identity.preferences import DEFAULT_PREFERENCES, Preferences
 
 logger = logging.getLogger(__name__)
 
-# Une session sans activité pendant ce délai expire ; chaque visite la prolonge.
+# A session without activity for this long expires; each visit extends it.
 SESSION_IDLE = timedelta(days=30)
-# On n'écrit la date de dernière visite qu'une fois par période, pas à chaque requête.
+# The last-visit date is written only once per period, not on every request.
 SESSION_TOUCH = timedelta(hours=1)
 INVITATION_TTL = timedelta(days=7)
 
-# Verrou consultatif qui sérialise la création du premier compte.
+# Advisory lock that serializes the creation of the first account.
 _SETUP_LOCK = 0x7472_616D_656F_0004
 
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -40,49 +41,49 @@ MAX_EMAIL = 320
 MAX_NAME = 200
 
 
-class IdentityError(Exception):
-    """Erreur attendue, dont le message peut être montré à l'utilisateur."""
+class IdentityError(UserError):
+    """An expected error, shown to the person (ADR 0027)."""
 
 
 class InvalidEmail(IdentityError):
-    pass
+    code = "invalid_email"
 
 
 class InvalidName(IdentityError):
-    pass
+    code = "invalid_name"
 
 
 class EmailTaken(IdentityError):
-    pass
+    code = "email_taken"
 
 
 class SetupClosed(IdentityError):
-    pass
+    code = "setup_closed"
 
 
 class BadSetupCode(IdentityError):
-    pass
+    code = "bad_setup_code"
 
 
 class InvitationInvalid(IdentityError):
-    pass
+    code = "invitation_invalid"
 
 
 class WrongPassword(IdentityError):
-    pass
+    code = "wrong_password"
 
 
 def normalize_email(email: str) -> str:
     value = email.strip().lower()
     if len(value) > MAX_EMAIL or not _EMAIL.match(value):
-        raise InvalidEmail("adresse e-mail invalide")
+        raise InvalidEmail("Invalid email address")
     return value
 
 
 def normalize_name(name: str) -> str:
     value = " ".join(name.split())
     if not value or len(value) > MAX_NAME:
-        raise InvalidName(f"le nom doit compter de 1 à {MAX_NAME} caractères")
+        raise InvalidName(f"The name must have 1 to {MAX_NAME} characters", max=MAX_NAME)
     return value
 
 
@@ -97,7 +98,7 @@ class UserInfo:
 
 @dataclass(frozen=True, slots=True)
 class SessionUser:
-    """Utilisateur d'une requête, avec l'empreinte de sa session (pour la fermer)."""
+    """User of a request, with the digest of their session (to close it)."""
 
     user: UserInfo
     session: bytes
@@ -196,7 +197,7 @@ class IdentityService:
                     )
                 ).one()
         except IntegrityError as exc:
-            raise EmailTaken("un compte existe déjà avec cette adresse") from exc
+            raise EmailTaken("An account already exists with this address") from exc
         return _user(row)
 
     async def create_user(
@@ -245,7 +246,7 @@ class IdentityService:
                 ).first()
         if not await verify_password(row.password_hash if row else None, password[:1024]):
             return None
-        if row is None:  # impossible : verify_password refuse un compte inconnu
+        if row is None:  # impossible: verify_password refuses an unknown account
             return None
         if needs_rehash(row.password_hash):
             await self._store_password(row.id, password)
@@ -261,19 +262,19 @@ class IdentityService:
     async def change_password(
         self, user_id: UUID, current: str, new: str, *, keep_session: bytes | None
     ) -> None:
-        """Change le mot de passe et ferme les autres sessions du compte."""
+        """Changes the password and closes the account's other sessions."""
         check_password_policy(new)
         async with self._engine.connect() as conn:
             stored = (
                 await conn.execute(select(User.password_hash).where(User.id == user_id))
             ).scalar_one_or_none()
         if stored is None or not await verify_password(stored, current[:1024]):
-            raise WrongPassword("mot de passe actuel incorrect")
+            raise WrongPassword("Current password is incorrect")
         await self._store_password(user_id, new)
         await self.close_sessions(user_id, keep=keep_session)
 
     async def reset_password(self, email: str, new: str) -> UserInfo | None:
-        """Pour l'administrateur de la machine (`trameo reset-password`)."""
+        """For the machine's administrator (`trameo reset-password`)."""
         check_password_policy(new)
         user = await self.find_by_email(email)
         if user is None:
@@ -282,10 +283,10 @@ class IdentityService:
         await self.close_sessions(user.id)
         return user
 
-    # --- premier compte -----------------------------------------------------------
+    # --- first account -------------------------------------------------------------
 
     async def issue_setup_code(self) -> str | None:
-        """Nouveau code de configuration, ou None si l'instance a déjà des comptes."""
+        """New setup code, or None if the instance already has accounts."""
         code = new_setup_code()
         async with self._engine.begin() as conn:
             await conn.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": _SETUP_LOCK})
@@ -302,11 +303,11 @@ class IdentityService:
         async with self._engine.begin() as conn:
             await conn.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": _SETUP_LOCK})
             if (await conn.execute(select(func.count()).select_from(User))).scalar_one():
-                raise SetupClosed("l'instance est déjà configurée")
+                raise SetupClosed("The instance is already set up")
             stored = (await conn.execute(select(SetupCode.code_hash))).scalar_one_or_none()
             given = token_hash(normalize_setup_code(setup_code))
             if stored is None or not same_hash(stored, given):
-                raise BadSetupCode("code de configuration incorrect")
+                raise BadSetupCode("Incorrect setup code")
             user = await self._insert_user(conn, email, name, password, is_admin=True)
             await conn.execute(delete(SetupCode))
             return user
@@ -382,7 +383,7 @@ class IdentityService:
     ) -> tuple[InvitationInfo, str]:
         value = normalize_email(email) if email else None
         if value is not None and await self.find_by_email(value) is not None:
-            raise EmailTaken("un compte existe déjà avec cette adresse")
+            raise EmailTaken("An account already exists with this address")
         token = new_token()
         async with self._engine.begin() as conn:
             row = (
@@ -402,7 +403,7 @@ class IdentityService:
         return _invitation(row), token
 
     async def get_invitation(self, token: str) -> InvitationInfo | None:
-        """L'invitation encore valide (ni acceptée ni expirée) de ce jeton."""
+        """The still valid invitation (neither accepted nor expired) of this token."""
         if not token or len(token) > 128:
             return None
         async with self._engine.connect() as conn:
@@ -438,9 +439,9 @@ class IdentityService:
     async def accept_invitation(
         self, token: str, *, email: str | None, name: str, password: str
     ) -> tuple[UserInfo, InvitationInfo]:
-        """Crée le compte et consomme l'invitation, dans une même transaction."""
+        """Creates the account and consumes the invitation, in a single transaction."""
         if not token or len(token) > 128:
-            raise InvitationInvalid("invitation invalide ou expirée")
+            raise InvitationInvalid("Invalid or expired invitation")
         async with self._engine.begin() as conn:
             row = (
                 await conn.execute(
@@ -454,16 +455,16 @@ class IdentityService:
                 )
             ).first()
             if row is None:
-                raise InvitationInvalid("invitation invalide ou expirée")
+                raise InvitationInvalid("Invalid or expired invitation")
             invitation = _invitation(row)
             address = invitation.email or email
             if not address:
-                raise InvalidEmail("adresse e-mail requise")
+                raise InvalidEmail("Email address required", code="email_required")
             user = await self._insert_user(conn, address, name, password, is_admin=False)
             await conn.execute(
                 update(Invitation)
                 .where(Invitation.id == invitation.id)
                 .values(accepted_at=datetime.now(UTC), accepted_by=user.id)
             )
-        logger.info("invitation %s acceptée", invitation.id)
+        logger.info("invitation %s accepted", invitation.id)
         return user, invitation

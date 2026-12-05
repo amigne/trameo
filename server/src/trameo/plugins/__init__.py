@@ -1,1 +1,1 @@
-"""Registre des extensions côté serveur (exporteurs, projections)."""
+"""Registry of server-side extensions (exporters, projections)."""

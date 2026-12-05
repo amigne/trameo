@@ -1,4 +1,4 @@
-"""Informations sur l'instance, affichées par le frontend."""
+"""Information about the instance, shown by the frontend."""
 
 from uuid import UUID
 
@@ -19,6 +19,9 @@ class InstanceInfo(BaseModel):
     generation: UUID
     max_upload_bytes: int
     max_import_bytes: int
+    # Interface defaults (ADR 0027), before any personal choice.
+    default_locale: str
+    time_zone: str
 
 
 @router.get("/instance", operation_id="getInstance")
@@ -34,4 +37,6 @@ async def get_instance(request: Request) -> InstanceInfo:
         generation=generation,
         max_upload_bytes=request.app.state.services.settings.max_upload_bytes,
         max_import_bytes=request.app.state.services.settings.max_import_bytes,
+        default_locale=request.app.state.services.settings.default_locale,
+        time_zone=request.app.state.services.settings.time_zone,
     )

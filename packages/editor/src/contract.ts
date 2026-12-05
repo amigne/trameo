@@ -1,19 +1,20 @@
 /**
- * Contrat des modules de blocs.
+ * Contract of block modules.
  *
- * Les blocs de base de Trameo (`@trameo/blocks-core`) et les blocs ajoutés par des modules
- * tiers suivent exactement ce contrat : rien n'est réservé aux blocs « maison ».
+ * Trameo's core blocks (`@trameo/blocks-core`) and the blocks added by third-party modules
+ * follow exactly this contract: nothing is reserved for "built-in" blocks.
  *
- * Un module apporte des blocs (nœuds ProseMirror), des marques (gras, lien…) et leurs
- * entrées dans l'interface (menu « / », barre de mise en forme). La conversion en Markdown
- * et en texte brut travaille sur le JSON ProseMirror, sans éditeur : le serveur fait la même
- * chose en Python (`trameo.blocks`), et les cas de `fixtures/blocks` vérifient que les deux
- * côtés donnent le même résultat.
+ * A module brings blocks (ProseMirror nodes), marks (bold, link…) and their entries in the
+ * interface ("/" menu, formatting bar). Conversion to Markdown and plain text works on the
+ * ProseMirror JSON, without an editor: the server does the same in Python
+ * (`trameo.blocks`), and the cases of `fixtures/blocks` check that both sides give the same
+ * result.
  */
 import type { AnyExtension, Editor, Range } from "@tiptap/core";
+import type { Catalogs } from "@trameo/i18n";
 import type { ComponentType } from "react";
 
-/** Un nœud au format JSON de ProseMirror, tel qu'il est stocké dans le document Yjs. */
+/** A node in ProseMirror's JSON format, as stored in the Yjs document. */
 export interface BlockNode {
   readonly type: string;
   readonly attrs?: Readonly<Record<string, unknown>>;
@@ -27,34 +28,34 @@ export interface MarkNode {
   readonly attrs?: Readonly<Record<string, unknown>>;
 }
 
-/** Outils de conversion fournis aux blocs. Les mêmes existent côté serveur. */
+/** Conversion tools given to blocks. The same exist on the server. */
 export interface MarkdownContext {
-  /** Blocs enfants convertis, séparés par une ligne vide (ou par `separator`). */
+  /** Converted child blocks, separated by an empty line (or by `separator`). */
   blocks(nodes: readonly BlockNode[] | undefined, separator?: string): string;
-  /** Contenu en ligne d'un bloc de texte : texte échappé et marques. */
+  /** Inline content of a text block: escaped text and marks. */
   inline(node: BlockNode): string;
-  /** Texte brut d'un nœud et de ses descendants. */
+  /** Plain text of a node and its descendants. */
   text(node: BlockNode): string;
-  /** Préfixe chaque ligne : `first` pour la première, `prefix` pour les suivantes. */
+  /** Prefixes each line: `first` for the first one, `prefix` for the following ones. */
   indent(text: string, prefix: string, first?: string): string;
-  /** Échappe les caractères qui ont un sens en Markdown. */
+  /** Escapes the characters that have a meaning in Markdown. */
   escape(text: string): string;
   /**
-   * Note de bas de page : renvoie l'appel (`[^1]`) et ajoute la définition en fin de document.
-   * Les notes sont numérotées dans l'ordre où la conversion les rencontre.
+   * Footnote: returns the reference (`[^1]`) and adds the definition at the end of the
+   * document. Notes are numbered in the order the conversion meets them.
    */
   footnote(text: string): string;
-  /** Titre actuel d'une page de l'espace, s'il est connu (null sinon). */
+  /** Current title of a page of the workspace, if known (null otherwise). */
   pageTitle(id: string): string | null;
   /** Other names of a page (#4), or null when not known. */
   pageAliases(id: string): readonly string[] | null;
-  /** Document entier en cours de conversion (null hors d'une conversion de document). */
+  /** Whole document being converted (null outside a document conversion). */
   readonly root: BlockNode | null;
 }
 
-/** Ce que la conversion d'une page peut savoir de son espace. */
+/** What the conversion of a page may know about its workspace. */
 export interface MarkdownOptions {
-  /** Titre actuel d'une page ; sans lui, les liens gardent le titre enregistré. */
+  /** Current title of a page; without it, links keep their stored title. */
   pageTitle?(id: string): string | null | undefined;
   /** Other names of a page (#4); without it, a link chosen by an alias keeps showing it. */
   pageAliases?(id: string): readonly string[] | null | undefined;
@@ -62,7 +63,7 @@ export interface MarkdownOptions {
 
 export type IconComponent = ComponentType<{ size?: number; strokeWidth?: number }>;
 
-/** Entrée du menu « / ». */
+/** Entry of the "/" menu. */
 export interface SlashItem {
   readonly id: string;
   /**
@@ -72,86 +73,93 @@ export interface SlashItem {
   readonly command: string;
   readonly title: string;
   readonly description?: string;
-  /** Mots-clés de recherche, en plus du titre (sans tenir compte des accents). */
+  /** Search keywords, besides the title (ignoring accents). */
   readonly keywords?: readonly string[];
   readonly icon?: IconComponent;
-  /** Rubrique du menu : « Texte », « Listes », « Médias »… */
+  /** Menu section: "Text", "Lists", "Media"… */
   readonly group?: string;
-  /** Faux : l'entrée n'est pas proposée (envoi de fichiers impossible, par exemple). */
+  /** False: the entry is not offered (file uploads impossible, for example). */
   isAvailable?(editor: Editor): boolean;
-  /** Remplace `range` (le « /recherche » tapé) par le bloc. */
+  /** Replaces `range` (the typed "/search") with the block. */
   run(editor: Editor, range: Range): void;
 }
 
-/** Bouton de la barre de mise en forme qui s'affiche sur une sélection. */
+/** Button of the formatting bar shown on a selection. */
 export interface ToolbarItem {
   readonly id: string;
   readonly title: string;
   readonly icon: IconComponent;
-  /** Raccourci affiché dans l'infobulle, par exemple « Mod+B ». */
+  /** Shortcut shown in the tooltip, for example "Mod+B". */
   readonly shortcut?: string;
   isActive(editor: Editor): boolean;
-  /** Action du bouton. Ignorée si `panel` est fourni. */
+  /** Action of the button. Ignored if `panel` is given. */
   run(editor: Editor): void;
-  /** Panneau ouvert par le bouton, à la place de la rangée (choix d'une couleur…). */
+  /** Panel opened by the button, in place of the row (choice of a color…). */
   readonly panel?: ComponentType<ToolbarPanelProps>;
 }
 
 export interface ToolbarPanelProps {
   editor: Editor;
-  /** Referme le panneau et revient à la rangée de boutons. */
+  /** Closes the panel and goes back to the row of buttons. */
   close(): void;
 }
 
-/** Barre d'outils affichée tant que le curseur est dans un bloc de ce type (tableau…). */
+/** Toolbar shown while the caret is in a block of this type (table…). */
 export interface ContextToolbar {
-  /** Nom accessible de la barre, par exemple « Tableau ». */
+  /** Accessible name of the bar, for example "Table". */
   readonly label: string;
   readonly items: readonly ToolbarItem[];
 }
 
 export interface BlockDefinition {
-  /** Nom du nœud ProseMirror, stocké dans les documents. Préfixez-le pour un module tiers. */
+  /** Name of the ProseMirror node, stored in documents. Prefix it for a third-party module. */
   readonly type: string;
-  /** Version du format du bloc, pour de futures migrations. */
+  /** Version of the block's format, for future migrations. */
   readonly version: number;
-  /** Nœud TipTap et extensions associées (raccourcis, règles de saisie…). */
+  /** TipTap node and related extensions (shortcuts, input rules…). */
   readonly extensions: readonly AnyExtension[];
   readonly slash?: readonly SlashItem[];
-  /** Conversion en Markdown. Sans elle, le contenu des enfants est repris tel quel. */
+  /** Conversion to Markdown. Without it, the children's content is kept as is. */
   toMarkdown?(node: BlockNode, ctx: MarkdownContext): string;
-  /** Texte brut pour la recherche. Sans elle, le texte des descendants. */
+  /** Plain text for search. Without it, the text of the descendants. */
   plainText?(node: BlockNode, ctx: MarkdownContext): string;
-  /** Barre d'outils quand le curseur est dans ce bloc. */
+  /** Toolbar when the caret is in this block. */
   readonly contextToolbar?: ContextToolbar;
 }
 
 export interface MarkDefinition {
   readonly type: string;
   readonly extensions: readonly AnyExtension[];
-  /** Délimiteurs Markdown. Sans eux, le texte est repris sans la marque. */
+  /** Markdown delimiters. Without them, the text is kept without the mark. */
   readonly markdown?: {
     open(attrs: Readonly<Record<string, unknown>>): string;
     close(attrs: Readonly<Record<string, unknown>>): string;
-    /** Le texte à l'intérieur n'est pas échappé (code). */
+    /** The text inside is not escaped (code). */
     readonly raw?: boolean;
   };
   readonly toolbar?: ToolbarItem;
 }
 
 export interface TrameoModule {
-  /** Identifiant stable, par exemple « core » ou « progress ». */
+  /** Stable id, for example "core" or "progress". */
   readonly id: string;
   readonly name: string;
   readonly blocks?: readonly BlockDefinition[];
   readonly marks?: readonly MarkDefinition[];
-  /** Extensions sans nœud ni marque (raccourcis, comportements, attributs communs). */
+  /** Extensions without a node or mark (shortcuts, behaviors, shared attributes). */
   readonly extensions?: readonly AnyExtension[];
-  /** Boutons de la barre de mise en forme qui ne sont pas liés à une marque (alignement…). */
+  /** Formatting bar buttons not tied to a mark (alignment…). */
   readonly toolbar?: readonly ToolbarItem[];
+  /**
+   * Translations of the module's texts (ADR 0027), per language: English text → translation.
+   * Registered in the namespace named by the module id when the module loads. Titles,
+   * descriptions, keywords and groups of the module's entries stay English (marked with
+   * `msg`) and are translated when shown.
+   */
+  readonly messages?: Catalogs;
 }
 
-/** Aide au typage pour écrire un module. */
+/** Typing helper to write a module. */
 export function defineModule(module: TrameoModule): TrameoModule {
   return module;
 }

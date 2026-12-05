@@ -1,11 +1,12 @@
-"""Connexion, déconnexion, création du premier compte, compte courant."""
+"""Sign-in, sign-out, creation of the first account, current account."""
 
 from typing import Annotated
 
-from fastapi import APIRouter, Body, HTTPException, Request, Response, status
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Body, Request, Response, status
+from pydantic import BaseModel, Field, field_validator
 
 from trameo.api.bootstrap import adopt_or_create_personal
+from trameo.api.errors import ApiError
 from trameo.api.security import (
     CurrentUser,
     OptionalUser,
@@ -19,17 +20,21 @@ from trameo.identity import (
     BadSetupCode,
     DateFormat,
     EmailTaken,
+    HourCycle,
     IdentityError,
+    Locale,
+    NumberFormat,
     Preferences,
     SessionUser,
     UserInfo,
     WeakPassword,
     WrongPassword,
+    is_time_zone,
 )
 
 router = APIRouter(tags=["auth"])
 
-# 10 échecs par quart d'heure et par adresse IP.
+# 10 failures per quarter of an hour and per IP address.
 login_limiter = RateLimiter(limit=10, window=15 * 60)
 # Per targeted account, a higher limit: it slows guessing spread over many addresses, but
 # one address (stopped at 10) cannot lock someone out of their account.
@@ -37,11 +42,16 @@ account_limiter = RateLimiter(limit=50, window=15 * 60)
 
 
 class PreferencesOut(BaseModel):
-    """Préférences d'affichage : elles ne changent que le rendu pour ce compte."""
+    """Display preferences: they only change the rendering for this account."""
 
     date_format: DateFormat
     relative_dates: bool
     emoji_skin_tone: int
+    # ADR 0027; null: the default (locale's formats, instance zone, browser language).
+    locale: Locale | None
+    time_zone: str | None
+    hour_cycle: HourCycle | None
+    number_format: NumberFormat | None
 
 
 class UserOut(BaseModel):
@@ -59,17 +69,13 @@ class UserOut(BaseModel):
             email=user.email,
             name=user.name,
             is_admin=user.is_admin,
-            preferences=PreferencesOut(
-                date_format=prefs.date_format,
-                relative_dates=prefs.relative_dates,
-                emoji_skin_tone=prefs.emoji_skin_tone,
-            ),
+            preferences=PreferencesOut(**prefs.as_json()),
         )
 
 
 class SessionOut(BaseModel):
     user: UserOut | None
-    # Aucun compte n'existe encore : il faut créer le premier (code du journal).
+    # No account exists yet: the first one must be created (code from the log).
     setup_required: bool
 
 
@@ -86,11 +92,22 @@ class SetupIn(BaseModel):
 
 
 class PreferencesIn(BaseModel):
-    """Champs à changer ; les autres gardent leur valeur."""
+    """Fields to change; the others keep their value. null resets a field to its default."""
 
     date_format: DateFormat | None = None
     relative_dates: bool | None = None
     emoji_skin_tone: int | None = Field(default=None, ge=0, le=5)
+    locale: Locale | None = None
+    time_zone: str | None = Field(default=None, max_length=64)
+    hour_cycle: HourCycle | None = None
+    number_format: NumberFormat | None = None
+
+    @field_validator("time_zone")
+    @classmethod
+    def _zone(cls, value: str | None) -> str | None:
+        if value is not None and not is_time_zone(value):
+            raise ValueError("unknown time zone")
+        return value
 
 
 class ProfileIn(BaseModel):
@@ -103,9 +120,9 @@ class PasswordIn(BaseModel):
     new_password: str = Field(max_length=1024)
 
 
-def bad_request(exc: Exception) -> HTTPException:
+def bad_request(exc: IdentityError | WeakPassword) -> ApiError:
     code = status.HTTP_409_CONFLICT if isinstance(exc, EmailTaken) else 400
-    return HTTPException(code, detail=str(exc))
+    return ApiError.of(code, exc)
 
 
 @router.get("/auth/session", operation_id="getSession")
@@ -121,7 +138,7 @@ async def setup(
 ) -> UserOut:
     ip = client_ip(request)
     if login_limiter.blocked(f"ip:{ip}"):
-        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, detail="trop de tentatives")
+        raise ApiError(status.HTTP_429_TOO_MANY_REQUESTS, "too_many_attempts", "Too many attempts")
     try:
         user = await services.identity.create_first_admin(
             body.setup_code, body.email, body.name, body.password
@@ -143,16 +160,17 @@ async def login(
     ip = f"ip:{client_ip(request)}"
     account = f"email:{body.email.strip().lower()}"
     if login_limiter.blocked(ip) or account_limiter.blocked(account):
-        raise HTTPException(
+        raise ApiError(
             status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="trop de tentatives, réessayez dans quelques minutes",
+            "too_many_attempts_wait",
+            "Too many attempts, try again in a few minutes",
         )
     user = await services.identity.authenticate(body.email, body.password)
     if user is None:
         login_limiter.hit(ip)
         account_limiter.hit(account)
-        raise HTTPException(
-            status.HTTP_401_UNAUTHORIZED, detail="adresse ou mot de passe incorrect"
+        raise ApiError(
+            status.HTTP_401_UNAUTHORIZED, "bad_credentials", "Incorrect address or password"
         )
     account_limiter.reset(account)
     token = await services.identity.open_session(user.id, request.headers.get("user-agent"))
@@ -179,11 +197,11 @@ async def update_profile(body: ProfileIn, services: ServicesDep, user: CurrentUs
     except IdentityError as exc:
         raise bad_request(exc) from exc
     if updated is not None and body.preferences is not None:
-        changes = body.preferences.model_dump(exclude_none=True)
+        changes = body.preferences.model_dump(exclude_unset=True)
         merged = Preferences.of({**updated.preferences.as_json(), **changes})
         updated = await services.identity.set_preferences(user.user.id, merged)
     if updated is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="compte introuvable")
+        raise ApiError(status.HTTP_404_NOT_FOUND, "account_not_found", "Account not found")
     return UserOut.of(updated)
 
 
@@ -195,7 +213,7 @@ async def change_password(
 ) -> None:
     key = f"password:{user.user.id}"
     if login_limiter.blocked(key):
-        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, detail="trop de tentatives")
+        raise ApiError(status.HTTP_429_TOO_MANY_REQUESTS, "too_many_attempts", "Too many attempts")
     try:
         await services.identity.change_password(
             user.user.id, body.current_password, body.new_password, keep_session=user.session
@@ -204,7 +222,7 @@ async def change_password(
         if isinstance(exc, WrongPassword):
             login_limiter.hit(key)
         raise bad_request(exc) from exc
-    # Les autres appareils sont déconnectés : leurs connexions de synchro aussi.
+    # The other devices are signed out: their sync connections too.
     services.hub.revoke(
         lambda p: (
             isinstance(p, SessionUser) and p.user.id == user.user.id and p.session != user.session

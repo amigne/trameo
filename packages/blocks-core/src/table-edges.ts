@@ -1,23 +1,24 @@
 /**
- * Barres « + » au bord d'un tableau : en approchant la souris du bord droit, une barre
- * verticale ajoute une colonne à la fin ; du bord inférieur, une barre horizontale ajoute
- * une ligne. Comme dans Notion.
+ * "+" bars at the edge of a table: bringing the mouse near the right edge, a vertical bar
+ * adds a column at the end; near the bottom edge, a horizontal bar adds a row. As in
+ * Notion.
  *
- * Les barres vivent hors du DOM de ProseMirror, dans le conteneur de l'éditeur.
+ * The bars live outside ProseMirror's DOM, in the editor's container.
  */
 import { type Editor, Extension } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
+import { t } from "./i18n.ts";
 
-/** Distance (px) au bord du tableau à partir de laquelle la barre apparaît. */
+/** Distance (px) from the table's edge at which the bar appears. */
 const REACH = 28;
 const GAP = 4;
 const SIZE = 16;
 
 type Edge = "column" | "row";
 
-/** Position (dans le document) du tableau dont `element` est le DOM. */
+/** Position (in the document) of the table whose DOM is `element`. */
 function tablePos(view: EditorView, element: HTMLElement): number | null {
   try {
     const $pos = view.state.doc.resolve(view.posAtDOM(element, 0));
@@ -30,7 +31,7 @@ function tablePos(view: EditorView, element: HTMLElement): number | null {
   return null;
 }
 
-/** Ajoute une colonne (ou une ligne) après la dernière, en partant de la bonne cellule. */
+/** Adds a column (or a row) after the last one, starting from the right cell. */
 function addAtEnd(editor: Editor, pos: number, edge: Edge): void {
   const table = editor.state.doc.nodeAt(pos);
   if (table?.type.name !== "table") return;
@@ -44,7 +45,7 @@ function addAtEnd(editor: Editor, pos: number, edge: Edge): void {
   row.node.forEach((_cell, offset, index) => {
     if (index === row.node.childCount - 1) cellOffset = offset;
   });
-  // tableau +1, ligne +1 : début du contenu de la dernière cellule.
+  // table +1, row +1: start of the content of the last cell.
   const inside = pos + 1 + row.offset + 1 + cellOffset + 1;
   editor
     .chain()
@@ -65,11 +66,11 @@ function makeButton(edge: Edge): HTMLButtonElement {
   button.className = "trameo-table-edge";
   button.dataset.edge = edge;
   button.hidden = true;
-  const label = edge === "row" ? "Ajouter une ligne" : "Ajouter une colonne";
+  const label = edge === "row" ? t("Add a row") : t("Add a column");
   button.setAttribute("aria-label", label);
   button.title = label;
   button.textContent = "+";
-  // Le clic ne doit pas retirer le focus de l'éditeur.
+  // The click must not take the focus away from the editor.
   button.addEventListener("mousedown", (event) => event.preventDefault());
   return button;
 }
@@ -116,7 +117,7 @@ export const TableEdges = Extension.create({
             target = near.table;
             const r = near.table.getBoundingClientRect();
             const wrapper = near.table.closest(".tableWrapper") as HTMLElement | null;
-            // Tableau plus large que la page : la barre reste au bord visible.
+            // Table wider than the page: the bar stays at the visible edge.
             const right = Math.min(r.right, wrapper?.getBoundingClientRect().right ?? r.right);
             Object.assign(buttons.column.style, {
               left: `${right - box.left + GAP}px`,
@@ -144,7 +145,7 @@ export const TableEdges = Extension.create({
           const onRow = onClick("row");
           buttons.column.addEventListener("click", onColumn);
           buttons.row.addEventListener("click", onRow);
-          // Le bord droit du tableau est celui de l'éditeur : on suit la souris partout.
+          // The table's right edge is the editor's: follow the mouse everywhere.
           const page = view.dom.ownerDocument;
           page.addEventListener("mousemove", onMove);
           window.addEventListener("scroll", hide, true);

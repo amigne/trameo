@@ -1,9 +1,9 @@
 /**
- * Bloc de code (ADR 0009, amigne/trameo#1, #21) : coloration syntaxique, choix du langage,
- * numéros de ligne, titre et bouton « Copier », dans des onglets au-dessus du bloc.
+ * Code block (ADR 0009, amigne/trameo#1, #21): syntax highlighting, language choice, line
+ * numbers, title and a "Copy" button, in tabs above the block.
  *
- * La coloration passe par lowlight (highlight.js). Chaque grammaire est téléchargée la
- * première fois qu'un bloc l'utilise, puis les blocs sont recolorés.
+ * Highlighting goes through lowlight (highlight.js). Each grammar is downloaded the first
+ * time a block uses it, then the blocks are highlighted again.
  */
 import { textblockTypeInputRule } from "@tiptap/core";
 import CodeBlock, { backtickInputRegex, tildeInputRegex } from "@tiptap/extension-code-block";
@@ -23,6 +23,7 @@ import { createLowlight } from "lowlight";
 import { Check, ChevronDown, Code2, Copy, ListOrdered } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { copyText } from "./clipboard.ts";
+import { msg, t } from "./i18n.ts";
 
 type Loader = () => Promise<{ default: LanguageFn }>;
 
@@ -33,9 +34,15 @@ interface Language {
   readonly load?: Loader;
 }
 
-/** Langages proposés. Les noms sont ceux de highlight.js, gardés dans l'attribut `language`. */
+/** Offered languages. Names are highlight.js's, kept in the `language` attribute. */
 export const LANGUAGES: readonly Language[] = [
-  { id: "plaintext", label: "Texte brut", aliases: ["text", "txt", "plain"] },
+  {
+    id: "plaintext",
+    get label() {
+      return t("Plain text");
+    },
+    aliases: ["text", "txt", "plain"],
+  },
   {
     id: "bash",
     label: "Bash",
@@ -227,7 +234,7 @@ for (const language of LANGUAGES) {
   for (const alias of language.aliases ?? []) byName.set(alias, language);
 }
 
-/** Langage d'un attribut `language` (nom ou alias, sans tenir compte de la casse). */
+/** Language of a `language` attribute (name or alias, ignoring case). */
 export function languageOf(value: unknown): Language | null {
   return typeof value === "string" ? (byName.get(value.trim().toLowerCase()) ?? null) : null;
 }
@@ -236,7 +243,7 @@ const lowlight = createLowlight();
 const loading = new Map<string, Promise<void>>();
 const highlightKey = new PluginKey<DecorationSet>("trameoCodeHighlight");
 
-/** Charge la grammaire si besoin ; recolore les blocs une fois arrivée. */
+/** Loads the grammar if needed; highlights the blocks again once it arrives. */
 function ensureLanguage(language: Language, view: EditorView): void {
   if (!language.load || lowlight.registered(language.id) || loading.has(language.id)) return;
   const promise = language
@@ -246,7 +253,7 @@ function ensureLanguage(language: Language, view: EditorView): void {
       if (!view.isDestroyed) view.dispatch(view.state.tr.setMeta(highlightKey, "loaded"));
     })
     .catch((error) => {
-      console.warn(`coloration « ${language.id} » indisponible`, error);
+      console.warn("no highlighting for this language", error);
     });
   loading.set(language.id, promise);
 }
@@ -260,7 +267,7 @@ interface HastNode {
 
 type Span = readonly [from: number, to: number, className: string];
 
-/** Plages colorées d'un texte, relatives au début du bloc. */
+/** Highlighted ranges of a text, relative to the start of the block. */
 function spansOf(
   nodes: readonly HastNode[],
   classes: string[] = [],
@@ -279,7 +286,7 @@ function spansOf(
   return out;
 }
 
-/** Cache par nœud : un bloc inchangé (même objet ProseMirror) n'est pas recoloré. */
+/** Cache per node: an unchanged block (same ProseMirror object) is not highlighted again. */
 const cache = new WeakMap<PMNode, { language: string; spans: readonly Span[] }>();
 
 function blockSpans(node: PMNode): readonly Span[] {
@@ -356,7 +363,7 @@ function LanguagePicker({
   const [active, setActive] = useState(0);
   const root = useRef<HTMLDivElement>(null);
   const language = languageOf(value);
-  const label = language?.label ?? (typeof value === "string" && value ? value : "Texte brut");
+  const label = language?.label ?? (typeof value === "string" && value ? value : t("Plain text"));
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return LANGUAGES;
@@ -403,11 +410,11 @@ function LanguagePicker({
       {open && (
         <div className="trameo-code-menu">
           <input
-            // biome-ignore lint/a11y/noAutofocus: le menu s'ouvre pour qu'on y tape aussitôt.
+            // biome-ignore lint/a11y/noAutofocus: the menu opens so that one types in it at once.
             autoFocus
             className="trameo-code-search"
-            placeholder="Rechercher un langage"
-            aria-label="Rechercher un langage"
+            placeholder={t("Search a language")}
+            aria-label={t("Search a language")}
             value={query}
             onChange={(event) => {
               setQuery(event.target.value);
@@ -430,7 +437,7 @@ function LanguagePicker({
               }
             }}
           />
-          <div className="trameo-code-options" role="listbox" aria-label="Langages">
+          <div className="trameo-code-options" role="listbox" aria-label={t("Languages")}>
             {matches.map((l, i) => (
               <div
                 key={l.id}
@@ -447,7 +454,7 @@ function LanguagePicker({
                 {l.label}
               </div>
             ))}
-            {matches.length === 0 && <div className="trameo-code-empty">Aucun langage</div>}
+            {matches.length === 0 && <div className="trameo-code-empty">{t("No language")}</div>}
           </div>
         </div>
       )}
@@ -488,8 +495,8 @@ function CodeBlockView({ node, updateAttributes, editor }: NodeViewProps) {
               className="trameo-code-title"
               value={title ?? ""}
               size={Math.max(18, (title ?? "").length + 1)}
-              placeholder="Titre (facultatif)"
-              aria-label="Titre du bloc de code"
+              placeholder={t("Title (optional)")}
+              aria-label={t("Code block title")}
               onChange={(event) =>
                 updateAttributes({ title: event.target.value === "" ? null : event.target.value })
               }
@@ -503,7 +510,7 @@ function CodeBlockView({ node, updateAttributes, editor }: NodeViewProps) {
         className="trameo-code-tab trameo-code-tab-tools"
         contentEditable={false}
         role="toolbar"
-        aria-label="Réglages du bloc de code"
+        aria-label={t("Code block settings")}
       >
         <LanguagePicker
           value={node.attrs.language}
@@ -516,8 +523,8 @@ function CodeBlockView({ node, updateAttributes, editor }: NodeViewProps) {
             type="button"
             className="trameo-code-tool"
             aria-pressed={lineNumbers}
-            aria-label="Numéros de ligne"
-            title={lineNumbers ? "Masquer les numéros de ligne" : "Afficher les numéros de ligne"}
+            aria-label={t("Line numbers")}
+            title={lineNumbers ? t("Hide line numbers") : t("Show line numbers")}
             onClick={() => updateAttributes({ lineNumbers: !lineNumbers })}
           >
             <ListOrdered size={14} strokeWidth={2} />
@@ -526,19 +533,19 @@ function CodeBlockView({ node, updateAttributes, editor }: NodeViewProps) {
         <button
           type="button"
           className="trameo-code-tool"
-          aria-label={copied ? "Code copié" : "Copier le code"}
-          title="Copier le code"
+          aria-label={copied ? t("Code copied") : t("Copy the code")}
+          title={t("Copy the code")}
           onClick={async () => setCopied(await copyText(node.textContent))}
         >
           {copied ? <Check size={14} strokeWidth={2} /> : <Copy size={14} strokeWidth={2} />}
-          <span aria-live="polite">{copied ? "Copié" : ""}</span>
+          <span aria-live="polite">{copied ? t("Copied") : ""}</span>
         </button>
       </div>
       <div className="trameo-code-body">
         {lineNumbers && (
           <div className="trameo-code-gutter" aria-hidden contentEditable={false}>
             {Array.from({ length: lines }, (_, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: un numéro de ligne est sa position.
+              // biome-ignore lint/suspicious/noArrayIndexKey: a line number is its position.
               <span key={i}>{i + 1}</span>
             ))}
           </div>
@@ -635,11 +642,11 @@ export const codeBlock: BlockDefinition = {
     {
       id: "code",
       command: "code",
-      title: "Code",
-      description: "Bloc de code coloré",
-      keywords: ["code", "programme", "pre", "snippet"],
+      title: msg("Code"),
+      description: msg("Highlighted code block"),
+      keywords: ["code", msg("program"), "pre", "snippet"],
       icon: Code2,
-      group: "Autres blocs",
+      group: msg("Other blocks"),
       run: (editor, range) => editor.chain().focus().deleteRange(range).setCodeBlock().run(),
     },
   ],

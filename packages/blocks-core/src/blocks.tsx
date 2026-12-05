@@ -32,6 +32,7 @@ import { databaseView } from "./database.tsx";
 import { date } from "./date.tsx";
 import { ExitWrapperOnEnter } from "./exit.ts";
 import { footnote } from "./footnote.tsx";
+import { msg, t } from "./i18n.ts";
 import { importedBlock } from "./imported.tsx";
 import { mathBlocks } from "./math.tsx";
 import { FileDropPaste, mediaBlocks } from "./media.tsx";
@@ -43,15 +44,15 @@ import { taskItem, taskItemMarkdown } from "./tasks.tsx";
 import { tableOfContents } from "./toc.tsx";
 import { toggleBlocks } from "./toggle.tsx";
 
-const LISTS = "Listes";
-const TEXT = "Texte";
-const OTHER = "Autres blocs";
+const LISTS = msg("Lists");
+const TEXT = msg("Text");
+const OTHER = msg("Other blocks");
 
 function itemBody(item: BlockNode, ctx: MarkdownContext): string {
   return ctx.blocks(item.content, "\n");
 }
 
-/** Entier tronqué, ou `fallback` si la valeur n'est pas un nombre (comme `_int` côté serveur). */
+/** Truncated integer, or `fallback` if the value is not a number (like `_int` on the server). */
 function intAttr(node: BlockNode, name: string, fallback: number): number {
   const value = node.attrs?.[name];
   if (typeof value === "boolean" || value === null || value === undefined || value === "")
@@ -62,7 +63,7 @@ function intAttr(node: BlockNode, name: string, fallback: number): number {
 
 export const paragraph: BlockDefinition = {
   type: "paragraph",
-  // 2 : attribut `textAlign` (alignement), absent par défaut.
+  // 2: `textAlign` attribute (alignment), missing by default.
   version: 2,
   extensions: [Paragraph],
   toMarkdown: (node, ctx) => escapeLineStart(ctx.inline(node)),
@@ -70,9 +71,9 @@ export const paragraph: BlockDefinition = {
     {
       id: "paragraph",
       command: "text",
-      title: "Texte",
-      description: "Un simple paragraphe",
-      keywords: ["paragraphe", "texte", "text"],
+      title: msg("Text"),
+      description: msg("A plain paragraph"),
+      keywords: [msg("paragraph"), msg("text")],
       icon: Pilcrow,
       group: TEXT,
       run: (editor, range) => editor.chain().focus().deleteRange(range).setParagraph().run(),
@@ -89,17 +90,17 @@ const headingIcons = {
   6: Heading6,
 } as const;
 const headingHints = [
-  "Grand titre de section",
-  "Titre de sous-section",
-  "Petit titre",
-  "Titre de niveau 4",
-  "Titre de niveau 5",
-  "Titre de niveau 6",
+  msg("Large section heading"),
+  msg("Subsection heading"),
+  msg("Small heading"),
+  msg("Level 4 heading"),
+  msg("Level 5 heading"),
+  msg("Level 6 heading"),
 ];
 
 export const heading: BlockDefinition = {
   type: "heading",
-  // 2 : niveaux 4 à 6, attribut `textAlign`.
+  // 2: levels 4 to 6, `textAlign` attribute.
   version: 2,
   extensions: [Heading.configure({ levels: [1, 2, 3, 4, 5, 6] })],
   toMarkdown: (node, ctx) => {
@@ -109,9 +110,11 @@ export const heading: BlockDefinition = {
   slash: ([1, 2, 3, 4, 5, 6] as const).map((level) => ({
     id: `heading-${level}`,
     command: `h${level}`,
-    title: `Titre ${level}`,
+    get title() {
+      return t("Heading {{level}}", { level });
+    },
     description: headingHints[level - 1] ?? "",
-    keywords: [`h${level}`, "titre", "heading", "#".repeat(level)],
+    keywords: [`h${level}`, msg("heading"), "#".repeat(level)],
     icon: headingIcons[level],
     group: TEXT,
     run: (editor, range) => editor.chain().focus().deleteRange(range).setHeading({ level }).run(),
@@ -128,8 +131,8 @@ export const bulletList: BlockDefinition = {
     {
       id: "bullet-list",
       command: "bullet",
-      title: "Liste à puces",
-      keywords: ["liste", "puces", "ul", "bullet"],
+      title: msg("Bulleted list"),
+      keywords: [msg("list"), msg("bullets"), "ul"],
       icon: List,
       group: LISTS,
       run: (editor, range) => editor.chain().focus().deleteRange(range).toggleBulletList().run(),
@@ -154,8 +157,8 @@ export const orderedList: BlockDefinition = {
     {
       id: "ordered-list",
       command: "numbered",
-      title: "Liste numérotée",
-      keywords: ["liste", "numéros", "ol", "ordered"],
+      title: msg("Numbered list"),
+      keywords: [msg("list"), msg("numbers"), msg("ordered"), "ol"],
       icon: ListOrdered,
       group: LISTS,
       run: (editor, range) => editor.chain().focus().deleteRange(range).toggleOrderedList().run(),
@@ -180,9 +183,9 @@ export const taskList: BlockDefinition = {
     {
       id: "task-list",
       command: "todo",
-      title: "Liste de tâches",
-      description: "Des cases à cocher",
-      keywords: ["tâches", "todo", "cases", "checkbox", "task"],
+      title: msg("Task list"),
+      description: msg("Checkboxes"),
+      keywords: [msg("tasks"), "todo", msg("checkbox")],
       icon: ListChecks,
       group: LISTS,
       run: (editor, range) => editor.chain().focus().deleteRange(range).toggleTaskList().run(),
@@ -199,8 +202,8 @@ export const blockquote: BlockDefinition = {
     {
       id: "quote",
       command: "quote",
-      title: "Citation",
-      keywords: ["citation", "quote", "blockquote"],
+      title: msg("Quote"),
+      keywords: [msg("quote"), "blockquote"],
       icon: Quote,
       group: TEXT,
       run: (editor, range) => editor.chain().focus().deleteRange(range).toggleBlockquote().run(),
@@ -218,8 +221,8 @@ export const horizontalRule: BlockDefinition = {
     {
       id: "divider",
       command: "divider",
-      title: "Séparateur",
-      keywords: ["séparateur", "ligne", "hr", "divider"],
+      title: msg("Divider"),
+      keywords: [msg("divider"), msg("line"), "hr"],
       icon: Minus,
       group: OTHER,
       run: (editor, range) => editor.chain().focus().deleteRange(range).setHorizontalRule().run(),
@@ -265,8 +268,8 @@ export const coreBlocks: readonly BlockDefinition[] = [
   importedBlock,
 ];
 
-/** Raccourcis de liste (Tab, Maj+Tab, retour arrière), sortie des encadrés et citations,
- * fichiers collés ou déposés, alignement des paragraphes et des titres. */
+/** List shortcuts (Tab, Shift+Tab, Backspace), leaving callouts and quotes, pasted or
+ * dropped files, alignment of paragraphs and headings. */
 export const coreExtensions = [ListKeymap, ExitWrapperOnEnter, FileDropPaste, TextAlignment];
 
 export { Callout };

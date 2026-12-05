@@ -8,6 +8,7 @@ import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from "@tip
 import { type BlockDefinition, databaseHostOf, IconGlyph, useEditable } from "@trameo/editor";
 import { Table2 } from "lucide-react";
 import { useState } from "react";
+import { msg, t } from "./i18n.ts";
 import { pageHref } from "./pagelink.tsx";
 
 function textOf(value: unknown): string | null {
@@ -29,17 +30,17 @@ function DatabasePicker({
     <div className="trameo-database-picker">
       <div className="trameo-database-picker-title">
         <Table2 size={16} aria-hidden />
-        Vue d'une base de données
+        {t("View of a database")}
       </div>
       <input
-        aria-label="Rechercher une base"
-        placeholder="Rechercher une base…"
+        aria-label={t("Search a database")}
+        placeholder={t("Search a database…")}
         value={query}
         onChange={(event) => setQuery(event.target.value)}
         className="trameo-database-picker-input"
       />
       {/* biome-ignore lint/a11y/noRedundantRoles: Safari drops the list role of unstyled lists */}
-      <ul role="list" aria-label="Bases de l'espace">
+      <ul role="list" aria-label={t("Databases of the workspace")}>
         {found.map((db) => (
           <li key={db.id}>
             <button
@@ -52,7 +53,9 @@ function DatabasePicker({
             </button>
           </li>
         ))}
-        {found.length === 0 && <li className="trameo-database-picker-empty">Aucune base.</li>}
+        {found.length === 0 && (
+          <li className="trameo-database-picker-empty">{t("No database.")}</li>
+        )}
       </ul>
     </div>
   );
@@ -65,17 +68,17 @@ function DatabaseViewNode({ editor, node, updateAttributes, selected }: NodeView
   const editable = useEditable(editor);
   let body: React.ReactNode;
   if (!host) {
-    body = <p className="trameo-database-missing">Base de données (non affichée ici).</p>;
+    body = <p className="trameo-database-missing">{t("Database (not shown here).")}</p>;
   } else if (!databaseId) {
     body = editable ? (
       <DatabasePicker editor={editor} onPick={(id) => updateAttributes({ databaseId: id })} />
     ) : (
-      <p className="trameo-database-missing">Aucune base choisie.</p>
+      <p className="trameo-database-missing">{t("No database chosen.")}</p>
     );
   } else if (!host.get(databaseId)) {
     body = (
       <p className="trameo-database-missing">
-        Cette base n'existe plus, ou elle est dans la corbeille.
+        {t("This database no longer exists, or it is in the trash.")}
       </p>
     );
   } else {
@@ -139,7 +142,7 @@ export const databaseView: BlockDefinition = {
   toMarkdown: (node, ctx) => {
     const id = textOf(node.attrs?.databaseId);
     if (!id) return "";
-    const title = ctx.pageTitle(id) ?? "Base de données";
+    const title = ctx.pageTitle(id) ?? t("Database");
     return `[${ctx.escape(title)}](${pageHref(id, null)})`;
   },
   plainText: () => "",
@@ -147,11 +150,11 @@ export const databaseView: BlockDefinition = {
     {
       id: "database",
       command: "database",
-      title: "Base de données",
-      description: "Une nouvelle base dans cette page",
-      keywords: ["base", "tableau", "table", "données", "kanban", "notion"],
+      title: msg("Database"),
+      description: msg("A new database in this page"),
+      keywords: [msg("database"), msg("table"), msg("data"), "kanban", "notion"],
       icon: Table2,
-      group: "Autres blocs",
+      group: msg("Other blocks"),
       isAvailable: (editor) => databaseHostOf(editor)?.create !== undefined && editor.isEditable,
       run: (editor, range) => {
         const id = databaseHostOf(editor)?.create() ?? null;
@@ -167,11 +170,11 @@ export const databaseView: BlockDefinition = {
     {
       id: "linked-database",
       command: "linked-database",
-      title: "Vue d'une base",
-      description: "Une base existante de l'espace",
-      keywords: ["vue liée", "base", "lien", "linked", "view"],
+      title: msg("View of a database"),
+      description: msg("An existing database of the workspace"),
+      keywords: [msg("linked view"), msg("database"), msg("link"), msg("view")],
       icon: Table2,
-      group: "Autres blocs",
+      group: msg("Other blocks"),
       isAvailable: (editor) => databaseHostOf(editor) !== null && editor.isEditable,
       run: (editor, range) =>
         editor

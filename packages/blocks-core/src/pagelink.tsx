@@ -1,6 +1,6 @@
 /**
- * Liens vers une page (ADR 0009) : `[[` cherche une page de l'espace, `[[Page#titre` vise
- * un de ses titres. Le lien affiche le titre actuel de la page et l'ouvre au clic.
+ * Links to a page (ADR 0009): `[[` looks for a page of the workspace, `[[Page#heading`
+ * targets one of its headings. The link shows the page's current title and opens it on click.
  */
 import { type Editor, mergeAttributes, Node, type Range } from "@tiptap/core";
 import { PluginKey } from "@tiptap/pm/state";
@@ -27,12 +27,13 @@ import {
 } from "@trameo/editor";
 import { FileSymlink, FileText, Hash } from "lucide-react";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { msg, t } from "./i18n.ts";
 
 function textOf(value: unknown): string | null {
   return typeof value === "string" && value !== "" ? value : null;
 }
 
-/** Caractères qui couperaient un lien Markdown, encodés comme dans une adresse. */
+/** Characters that would cut a Markdown link, encoded as in an address. */
 function hrefPart(text: string): string {
   return text.replace(/[\s()<>]/g, (c) =>
     c === " " ? "%20" : `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`,
@@ -43,7 +44,7 @@ export function pageHref(pageId: string, anchor: string | null): string {
   return `/p/${hrefPart(pageId)}${anchor ? `#${hrefPart(anchor)}` : ""}`;
 }
 
-/** Ancre lisible : « installer-trameo » devient « installer trameo ». */
+/** Readable anchor: "install-trameo" becomes "install trameo". */
 function anchorLabel(anchor: string): string {
   return anchor.replace(/-/g, " ");
 }
@@ -78,11 +79,11 @@ function PageLinkView({ node, editor, selected }: NodeViewProps) {
         href={pageId ? pageHref(pageId, anchor) : undefined}
         title={
           missing
-            ? "Cette page n'existe plus, ou vous n'y avez pas accès"
+            ? t("This page no longer exists, or you have no access to it")
             : page?.trashed
-              ? "Page à la corbeille"
+              ? t("Page in the trash")
               : realTitle && title !== realTitle
-                ? `Page « ${realTitle} »`
+                ? t("Page “{{title}}”", { title: realTitle })
                 : undefined
         }
         onClick={(event) => {
@@ -108,7 +109,7 @@ function PageLinkView({ node, editor, selected }: NodeViewProps) {
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
     pageLink: {
-      /** Remplace `range` par un lien vers la page (et l'ancre) choisie. */
+      /** Replaces `range` with a link to the chosen page (and anchor). */
       insertPageLink: (
         range: Range,
         attrs: { pageId: string; title: string; anchor?: string | null; alias?: string | null },
@@ -136,7 +137,7 @@ const PageMenu = forwardRef<MenuHandle, MenuProps>(function PageMenu(
   const list = useRef<HTMLDivElement>(null);
   const choices = items.filter((item) => item.kind !== "empty");
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: on revient en tête à chaque recherche.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: back to the top on every search.
   useEffect(() => setActive(0), [query]);
   useEffect(() => {
     list.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: "nearest" });
@@ -166,14 +167,14 @@ const PageMenu = forwardRef<MenuHandle, MenuProps>(function PageMenu(
   if (choices.length === 0) {
     return (
       <div className="trameo-slash trameo-slash-empty">
-        {empty?.kind === "empty" ? empty.message : "Aucune page"}
+        {empty?.kind === "empty" ? empty.message : t("No page")}
       </div>
     );
   }
   return (
-    <div ref={list} className="trameo-slash" role="listbox" aria-label="Lier une page">
+    <div ref={list} className="trameo-slash" role="listbox" aria-label={t("Link a page")}>
       <div className="trameo-slash-group">
-        {choices[0]?.kind === "heading" ? "Titres de la page" : "Pages"}
+        {choices[0]?.kind === "heading" ? t("Headings of the page") : t("Pages")}
       </div>
       {choices.map((item, index) => {
         const key = item.kind === "heading" ? `${item.page.id}#${item.heading.anchor}` : "";
@@ -207,18 +208,23 @@ const PageMenu = forwardRef<MenuHandle, MenuProps>(function PageMenu(
                 <>
                   <span className="trameo-slash-title">{item.heading.text}</span>
                   <span className="trameo-slash-description">
-                    Titre {item.heading.level} · {item.page.alias ?? item.page.title}
+                    {t("Heading {{level}} ·", { level: item.heading.level })}{" "}
+                    {item.page.alias ?? item.page.title}
                   </span>
                 </>
               ) : item.kind === "page" && item.page.alias ? (
                 <>
                   <span className="trameo-slash-title">{item.page.alias}</span>
-                  <span className="trameo-slash-description">Alias de « {item.page.title} »</span>
+                  <span className="trameo-slash-description">
+                    {t("Alias of “{{title}}”", { title: item.page.title })}
+                  </span>
                 </>
               ) : item.kind === "page" ? (
                 <>
                   <span className="trameo-slash-title">{item.page.title}</span>
-                  <span className="trameo-slash-description">Tapez « # » pour viser un titre</span>
+                  <span className="trameo-slash-description">
+                    {t("Type “#” to aim at a heading")}
+                  </span>
                 </>
               ) : null}
             </span>
@@ -241,13 +247,13 @@ function fold(text: string): string {
 
 async function suggestions(editor: Editor, query: string): Promise<Item[]> {
   const host = pageHostOf(editor);
-  if (!host) return [{ kind: "empty", message: "Liens de page indisponibles ici" }];
+  if (!host) return [{ kind: "empty", message: t("Page links unavailable here") }];
   const hash = query.indexOf("#");
   if (hash < 0) {
     const pages = host.search(query, 12);
     return pages.length > 0
       ? pages.map((page) => ({ kind: "page", page }))
-      : [{ kind: "empty", message: `Aucune page ne correspond à « ${query} »` }];
+      : [{ kind: "empty", message: t("No page matches “{{query}}”", { query }) }];
   }
   const name = query.slice(0, hash);
   const wanted = fold(query.slice(hash + 1));
@@ -256,7 +262,7 @@ async function suggestions(editor: Editor, query: string): Promise<Item[]> {
     candidates.find((p) => fold(p.alias ?? p.title) === fold(name)) ??
     candidates.find((p) => !p.alias) ??
     candidates[0];
-  if (!page) return [{ kind: "empty", message: `Aucune page ne correspond à « ${name} »` }];
+  if (!page) return [{ kind: "empty", message: t("No page matches “{{query}}”", { query: name }) }];
   if (!host.headings) return [{ kind: "page", page }];
   let headings: readonly PageHeading[] = [];
   try {
@@ -267,7 +273,7 @@ async function suggestions(editor: Editor, query: string): Promise<Item[]> {
   const matches = headings.filter((h) => fold(h.text).includes(wanted)).slice(0, 20);
   return matches.length > 0
     ? matches.map((heading) => ({ kind: "heading", page, heading }))
-    : [{ kind: "empty", message: `Aucun titre ne correspond dans « ${page.title} »` }];
+    : [{ kind: "empty", message: t("No heading matches in “{{title}}”", { title: page.title }) }];
 }
 
 export const PageLink = Node.create({
@@ -302,7 +308,7 @@ export const PageLink = Node.create({
       },
       HTMLAttributes,
     ),
-    textOf(node.attrs.label) ?? textOf(node.attrs.alias) ?? textOf(node.attrs.title) ?? "Page",
+    textOf(node.attrs.label) ?? textOf(node.attrs.alias) ?? textOf(node.attrs.title) ?? t("Page"),
   ],
   addNodeView: () => ReactNodeViewRenderer(PageLinkView, { as: "span" }),
   addCommands() {
@@ -342,7 +348,7 @@ export const PageLink = Node.create({
         items: ({ query, editor }) => suggestions(editor, query),
         command: ({ editor, range, props }) => {
           if (props.kind === "empty") return;
-          // Les « ]] » tapés par habitude (Obsidian) sont absorbés.
+          // "]]" typed out of habit (Obsidian) are absorbed.
           const after = editor.state.doc.textBetween(
             range.to,
             Math.min(range.to + 2, editor.state.doc.content.size),
@@ -419,11 +425,11 @@ export const pageLink: BlockDefinition = {
     {
       id: "page-link",
       command: "page-link",
-      title: "Lien vers une page",
-      description: "Ou tapez « [[ » dans le texte",
-      keywords: ["lien", "page", "mention", "wiki", "[[", "link"],
+      title: msg("Link to a page"),
+      description: msg("Or type “[[” in the text"),
+      keywords: [msg("link"), msg("page"), msg("mention"), "wiki", "[["],
       icon: FileSymlink,
-      group: "Autres blocs",
+      group: msg("Other blocks"),
       isAvailable: (editor) => pageHostOf(editor) !== null,
       run: (editor, range) => editor.chain().focus().deleteRange(range).insertContent("[[").run(),
     },

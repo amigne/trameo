@@ -231,6 +231,7 @@ erDiagram
 
 - Les schémas Pydantic génèrent la spécification OpenAPI. `openapi-typescript` en tire les types et le client TypeScript (`packages/api-client`), régénérés à chaque build. Le contrat n'existe ainsi qu'à un seul endroit.
 - L'API est versionnée sous `/api/v1`.
+- Une erreur donne une phrase anglaise (`detail`), un code stable (`code`) et ses valeurs (`params`) ; le client traduit le code ([ADR 0027](adr/0027-internationalization.md)). Le texte que le serveur écrit pour une personne (en-têtes CSV, « Untitled », dossier d'import, alertes) passe par `tr()` dans la langue de la requête ou du compte.
 - L'authentification web passe par un cookie de session `HttpOnly` et `SameSite=Lax`. Les requêtes de modification et les connexions WebSocket d'une autre origine sont refusées (`SameOriginMiddleware`), ce qui protège du CSRF. Les clients natifs et l'API publique (phase 3) utiliseront des jetons personnels.
 
 ### 4.5 Environnement Python avec uv
@@ -280,6 +281,7 @@ interface TrameoModule {
   blocks?: BlockDefinition[];
   marks?: MarkDefinition[]; // gras, lien… avec leur bouton de barre d'outils
   extensions?: AnyExtension[]; // comportements sans nœud (raccourcis)
+  messages?: Catalogs; // traductions de ses textes, par langue (ADR 0027)
 }
 
 interface BlockDefinition {
@@ -295,6 +297,7 @@ interface BlockDefinition {
 - **Les blocs de base sont un module comme un autre** (`packages/blocks-core`) : paragraphe, titres 1 à 6, listes à puces, numérotées et de tâches (statut, échéance, personne), citation, code coloré (langage, titre, numéros de ligne), séparateur, encadré (dix tons, émoji, titre, repliable), tableau, bloc repliable, formule en bloc et dans le texte (KaTeX), note de bas de page, lien vers une page (avec ancre), mention de personne, date (affichée au format de chaque lecteur), colonnes, onglets, sommaire, image, vidéo, son, PDF et fichier ; marques gras, italique, souligné, barré, surlignage, couleur du texte, exposant, indice, code et lien ([ADR 0009](adr/0009-blocs-de-texte.md), [ADR 0011](adr/0011-colonnes-sommaire-mentions-icones.md), [ADR 0013](adr/0013-dates-et-onglets.md)).
 - **Liens entre pages** ([ADR 0009](adr/0009-blocs-de-texte.md)) : `[[` cherche une page de l'espace, `[[Page#titre` vise un de ses titres. L'application fournit au `PageEditor` un `PageHost` (recherche, titre actuel, titres d'une page, ouverture), comme le `FileHost` des fichiers. L'export Markdown donne aux liens le titre actuel des pages du même espace.
 - **Fichiers joints dans les blocs** ([ADR 0008](adr/0008-fichiers-joints.md)) : un attribut `fileId` désigne un fichier joint, quel que soit le module. L'application fournit au `PageEditor` un `FileHost` (envoyer, adresse, état d'envoi), que les blocs lisent avec `useFile`. Coller ou déposer un fichier crée le bloc adapté à son type. Le module d'exemple `extensions/progress` montre un bloc tiers complet.
+- **Langues** ([ADR 0027](adr/0027-internationalization.md)) : i18next, avec le texte anglais pour clé ; chaque paquet a ses catalogues `locales/<langue>.json` et son espace de noms, et la CI vérifie qu'ils couvrent le code. Les dates, heures et nombres passent par `FormatSettings` (langue, fuseau, cycle horaire, séparateurs choisis par chaque personne), le tri par `collator()`.
 - **Le registre** (`BlockRegistry`) réunit les modules, refuse deux déclarations du même type, et fournit au `PageEditor` les extensions, les entrées du menu « / » et les boutons de la barre de mise en forme.
 - **Installation à la compilation** : la liste des modules est dans `apps/web/src/modules.ts`, et côté serveur les paquets du groupe `modules` sont découverts par leur point d'entrée `trameo.blocks` ([ADR 0005](adr/0005-modules-de-blocs.md), guide dans [`modules.md`](modules.md)).
 - **Conversions identiques des deux côtés.** La conversion en Markdown et en texte brut travaille sur le JSON ProseMirror. Le serveur la refait en Python (`trameo.blocks`) à partir du fragment Yjs, pour l'export (`GET /api/v1/pages/{id}/markdown`), puis la recherche et le miroir. Les cas de `fixtures/blocks/*.json` sont vérifiés par les deux côtés, et un test d'intégration fait relire par le serveur un contenu écrit par `y-prosemirror`.

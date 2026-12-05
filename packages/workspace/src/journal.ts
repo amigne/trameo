@@ -9,6 +9,7 @@
  */
 import * as Y from "yjs";
 import { isDay } from "./day.ts";
+import { t } from "./i18n.ts";
 import { createFolder, createPage } from "./ops.ts";
 import { type PageRecord, pagesOf } from "./schema.ts";
 import { readTree, type TreeSnapshot } from "./tree.ts";
@@ -81,7 +82,7 @@ export function openJournal(doc: Y.Doc, day: string, title: string): string {
   doc.transact(() => {
     let home = journalHome(readTree(doc))?.id;
     if (!home) {
-      home = createFolder(doc, { title: "Journal", icon: "icon:calendar-days" });
+      home = createFolder(doc, { title: t("Journal"), icon: "icon:calendar-days" });
       (pagesOf(doc).get(home) as Y.Map<unknown>).set(JOURNAL_HOME, true);
     }
     id = createPage(doc, { parent: home, index: 0, title });

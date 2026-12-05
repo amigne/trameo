@@ -1,9 +1,9 @@
 /**
- * Blocs médias (ADR 0008) : image, vidéo, son, PDF et fichier.
+ * Media blocks (ADR 0008): image, video, audio, PDF and file.
  *
- * Chaque bloc porte l'identifiant d'un fichier joint (`fileId`) et de quoi l'afficher sans
- * le serveur (nom, type, taille). L'image, la vidéo et le son ont une légende (contenu en
- * ligne). Les adresses et l'état d'envoi viennent du `FileHost` de l'éditeur.
+ * Each block carries the id of an attached file (`fileId`) and what it needs to show it
+ * without the server (name, type, size). Image, video and audio have a caption (inline
+ * content). Addresses and upload state come from the editor's `FileHost`.
  */
 import { type Editor, Extension, mergeAttributes, Node } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
@@ -55,12 +55,13 @@ import {
   useRef,
   useState,
 } from "react";
+import { msg, t } from "./i18n.ts";
 
-const MEDIA = "Médias";
+const MEDIA = msg("Media");
 
 export type MediaKind = "image" | "video" | "audio" | "pdf" | "file";
 
-/** Images que les navigateurs savent afficher ; les autres (TIFF, HEIC…) restent des fichiers. */
+/** Images that browsers can show; the others (TIFF, HEIC…) stay files. */
 const IMAGE_TYPES = new Set([
   "image/png",
   "image/jpeg",
@@ -72,7 +73,7 @@ const IMAGE_TYPES = new Set([
   "image/x-icon",
 ]);
 
-/** Bloc adapté à un type de fichier. */
+/** Block suited to a file type. */
 export function mediaKindOf(mime: string): MediaKind {
   const type = mime.toLowerCase();
   if (IMAGE_TYPES.has(type)) return "image";
@@ -148,18 +149,18 @@ function fileText(node: BlockNode, ctx: MarkdownContext, key: "name" | "alt"): s
   return [str(node.attrs?.[key]), caption].filter(Boolean).join("\n");
 }
 
-// --- État d'un fichier ----------------------------------------------------------
+// --- State of a file ----------------------------------------------------------
 
 const RETRY_DELAYS = [2_000, 5_000, 10_000, 20_000];
 
-/** Adresse d'affichage, avec nouvel essai quand le fichier n'est pas encore sur le serveur. */
+/** Display address, with a new attempt when the file is not on the server yet. */
 function useSource(editor: Editor, fileId: string | null) {
   const file = useFile(editor, fileId);
   const [failedFor, setFailedFor] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const failed = file.url !== null && failedFor === file.url;
-  // Pas encore envoyé depuis l'appareil d'origine (souvent : l'envoi est en cours) : on
-  // réessaie vite d'abord, puis toutes les 20 secondes.
+  // Not uploaded yet from the original device (often: the upload is in progress): try
+  // again quickly at first, then every 20 seconds.
   useEffect(() => {
     if (!failed) return;
     const delay = RETRY_DELAYS[Math.min(attempt, RETRY_DELAYS.length - 1)];
@@ -190,8 +191,8 @@ function useSource(editor: Editor, fileId: string | null) {
 type Availability = "checking" | "yes" | "no";
 
 /**
- * Pour les blocs sans élément qui signale l'échec (PDF, fichier) : vérifie que le serveur a
- * le fichier en demandant son premier octet, avant de l'afficher dans un cadre.
+ * For blocks without an element that reports failure (PDF, file): checks that the server
+ * has the file by asking for its first byte, before showing it in a frame.
  */
 function useAvailable(src: string | null, onError: () => void, failed: boolean): Availability {
   const [confirmed, setConfirmed] = useState<string | null>(null);
@@ -216,8 +217,8 @@ function useAvailable(src: string | null, onError: () => void, failed: boolean):
 function statusText(status: FileStatus): string | null {
   if (status.state === "local") {
     return status.online
-      ? `Envoi… ${Math.round(status.progress * 100)} %`
-      : "En attente du réseau · gardé sur cet appareil";
+      ? t("Uploading… {{percent}}%", { percent: Math.round(status.progress * 100) })
+      : t("Waiting for the network · kept on this device");
   }
   if (status.state === "error") return status.message;
   return null;
@@ -231,7 +232,7 @@ function StatusBadge({ status, onRetry }: { status: FileStatus; onRetry: () => v
       {text}
       {status.state === "error" && (
         <button type="button" onClick={onRetry} className="trameo-media-link">
-          Réessayer
+          {t("Retry")}
         </button>
       )}
     </span>
@@ -254,17 +255,23 @@ function Unavailable({
       {icon}
       <span>
         {missing ? (
-          <>Fichier absent{name ? ` : ${name}` : ""}.</>
+          name ? (
+            t("Missing file: {{name}}.", { name })
+          ) : (
+            t("Missing file.")
+          )
         ) : (
           <>
-            {name ? <strong>{name}</strong> : "Ce fichier"} n'est pas encore disponible : il
-            apparaîtra quand l'appareil où il a été ajouté l'aura envoyé.
+            {name ? <strong>{name}</strong> : t("This file")}{" "}
+            {t(
+              "is not available yet: it will appear once the device where it was added has uploaded it.",
+            )}
           </>
         )}
       </span>
       {onRetry && (
         <button type="button" onClick={onRetry} className="trameo-media-link">
-          <RotateCw size={14} /> Réessayer
+          <RotateCw size={14} /> {t("Retry")}
         </button>
       )}
     </div>
@@ -304,15 +311,15 @@ function DownloadLink({ href, name }: { href: string | null; name: string }) {
       className="trameo-media-tool"
       href={href}
       download={name || true}
-      aria-label={`Télécharger ${name}`}
-      title="Télécharger"
+      aria-label={t("Download {{name}}", { name })}
+      title={t("Download")}
     >
       <Download size={15} />
     </a>
   );
 }
 
-/** Glisser une poignée : `onMove` reçoit le déplacement depuis le début du geste. */
+/** Dragging a handle: `onMove` receives the movement since the start of the gesture. */
 function dragHandler(
   onMove: (delta: { x: number; y: number }) => void,
   onEnd: () => void,
@@ -387,7 +394,7 @@ function ImageView({ node, editor, updateAttributes, selected }: NodeViewProps) 
         ref={frame}
         className="trameo-image-frame"
         contentEditable={false}
-        // Sans largeur choisie, une petite image garde sa taille au lieu d'être étirée.
+        // Without a chosen width, a small image keeps its size instead of being stretched.
         style={{
           width: width ? `${width}px` : naturalWidth ? `${naturalWidth}px` : undefined,
         }}
@@ -450,10 +457,10 @@ function ImageView({ node, editor, updateAttributes, selected }: NodeViewProps) 
                   value === "left" ? AlignLeft : value === "center" ? AlignCenter : AlignRight;
                 const label =
                   value === "left"
-                    ? "Aligner à gauche"
+                    ? t("Align left")
                     : value === "center"
-                      ? "Centrer"
-                      : "Aligner à droite";
+                      ? t("Center")
+                      : t("Align right");
                 return (
                   <ToolButton
                     key={value}
@@ -467,7 +474,7 @@ function ImageView({ node, editor, updateAttributes, selected }: NodeViewProps) 
               })}
             {editable && (
               <ToolButton
-                label="Texte alternatif"
+                label={t("Alternative text")}
                 active={editingAlt}
                 onClick={() => setEditingAlt((v) => !v)}
               >
@@ -480,11 +487,11 @@ function ImageView({ node, editor, updateAttributes, selected }: NodeViewProps) 
         {editingAlt && editable && (
           <input
             className="trameo-image-alt"
-            // biome-ignore lint/a11y/noAutofocus: ouvert à la demande, on y tape aussitôt
+            // biome-ignore lint/a11y/noAutofocus: opened on request, one types in it at once
             autoFocus
             value={alt}
-            placeholder="Décrire l'image pour qui ne la voit pas"
-            aria-label="Texte alternatif de l'image"
+            placeholder={t("Describe the image for those who cannot see it")}
+            aria-label={t("Image alternative text")}
             onChange={(event) => updateAttributes({ alt: event.target.value })}
             onKeyDown={(event) => {
               if (event.key === "Enter" || event.key === "Escape") {
@@ -507,7 +514,7 @@ function ImageView({ node, editor, updateAttributes, selected }: NodeViewProps) 
   );
 }
 
-// --- Vidéo et son -----------------------------------------------------------------
+// --- Video and audio -----------------------------------------------------------------
 
 function PlayerView({ node, editor, selected }: NodeViewProps) {
   const video = node.type.name === "video";
@@ -526,14 +533,14 @@ function PlayerView({ node, editor, selected }: NodeViewProps) {
           <Unavailable icon={<Icon size={18} />} name={name} missing />
         ) : source.src && !source.failed ? (
           video ? (
-            // biome-ignore lint/a11y/useMediaCaption: sous-titres non gérés pour l'instant
+            // biome-ignore lint/a11y/useMediaCaption: subtitles not handled for now
             <video src={source.src} controls preload="metadata" onError={source.onError} />
           ) : (
             <>
               <span className="trameo-player-name">
                 <Icon size={15} /> {name}
               </span>
-              {/* biome-ignore lint/a11y/useMediaCaption: enregistrement sonore sans texte */}
+              {/* biome-ignore lint/a11y/useMediaCaption: sound recording without text */}
               <audio src={source.src} controls preload="metadata" onError={source.onError} />
             </>
           )
@@ -607,8 +614,8 @@ function PdfView({ node, editor, updateAttributes, selected }: NodeViewProps) {
             href={source.url}
             target="_blank"
             rel="noopener"
-            aria-label={`Ouvrir ${name} dans un nouvel onglet`}
-            title="Ouvrir dans un nouvel onglet"
+            aria-label={t("Open {{name}} in a new tab", { name })}
+            title={t("Open in a new tab")}
           >
             <ExternalLink size={15} />
           </a>
@@ -654,7 +661,7 @@ function FileCardView({ node, editor, selected }: NodeViewProps) {
   const fileId = fileIdOf(node.attrs);
   const source = useSource(editor, fileId);
   const available = useAvailable(source.src, source.onError, source.failed);
-  const name = str(node.attrs.name) || "Fichier";
+  const name = str(node.attrs.name) || t("File");
   const size = num(node.attrs.size);
   const Icon = fileIcon(str(node.attrs.mime));
   return (
@@ -673,12 +680,12 @@ function FileCardView({ node, editor, selected }: NodeViewProps) {
           <span className="trameo-file-name">{name}</span>
         )}
         {size !== null && <span className="trameo-file-size">{formatSize(size)}</span>}
-        {!fileId && <span className="trameo-media-status">Fichier absent</span>}
+        {!fileId && <span className="trameo-media-status">{t("Missing file")}</span>}
         {fileId && available === "no" && (
           <span className="trameo-media-status">
-            Pas encore envoyé par son appareil
+            {t("Not yet uploaded by its device")}
             <button type="button" onClick={source.retry} className="trameo-media-link">
-              Réessayer
+              {t("Retry")}
             </button>
           </span>
         )}
@@ -689,7 +696,7 @@ function FileCardView({ node, editor, selected }: NodeViewProps) {
   );
 }
 
-// --- Nœuds ----------------------------------------------------------------------
+// --- Nodes ----------------------------------------------------------------------
 
 function exitCaption(name: string) {
   return ({ editor }: { editor: Editor }) => {
@@ -737,8 +744,8 @@ function captionedNode(
     addNodeView() {
       return ReactNodeViewRenderer(view);
     },
-    // Légende : Entrée en sort (au lieu de couper le bloc en deux) ; Retour arrière au début
-    // sélectionne le bloc, qu'un second Retour arrière supprime.
+    // Caption: Enter leaves it (instead of splitting the block in two); Backspace at the
+    // start selects the block, which a second Backspace deletes.
     addKeyboardShortcuts() {
       return { Enter: exitCaption(name), Backspace: selectFromCaption(name) };
     },
@@ -787,7 +794,7 @@ export const FileNode = atomNode("file", FileCardView);
 
 // --- Insertion ------------------------------------------------------------------
 
-/** Insère un bloc par fichier (à `at`, ou à la sélection). Faux sans envoi possible. */
+/** Inserts one block per file (at `at`, or at the selection). False when uploads are impossible. */
 export function insertFiles(editor: Editor, files: readonly File[], at?: number): boolean {
   const host = fileHostOf(editor);
   if (!host?.canUpload || files.length === 0) return false;
@@ -802,8 +809,8 @@ export function insertFiles(editor: Editor, files: readonly File[], at?: number)
   }
   if (nodes.length === 0) return true;
   if (at !== undefined) return editor.chain().focus().insertContentAt(at, nodes).run();
-  // Le curseur passe dans un paragraphe après les blocs : la frappe suivante ne remplace pas
-  // un bloc resté sélectionné.
+  // The caret moves into a paragraph after the blocks: the next keystroke does not replace
+  // a block left selected.
   return editor
     .chain()
     .focus()
@@ -811,7 +818,7 @@ export function insertFiles(editor: Editor, files: readonly File[], at?: number)
     .run();
 }
 
-/** Ouvre le sélecteur de fichiers du système. */
+/** Opens the system's file picker. */
 export function pickFiles(accept: string, multiple = true): Promise<File[]> {
   return new Promise((resolve) => {
     const input = document.createElement("input");
@@ -833,9 +840,9 @@ export function pickFiles(accept: string, multiple = true): Promise<File[]> {
 const filesKey = new PluginKey("trameoFileDrop");
 
 /**
- * Le presse-papiers contient-il des fichiers, et pas du contenu mis en forme ? Un gestionnaire
- * de fichiers ajoute souvent le nom ou le chemin en texte brut : on l'ignore. « Copier
- * l'image » d'un navigateur ajoute un HTML qui ne contient que cette image : on prend l'image.
+ * Does the clipboard hold files, and not formatted content? A file manager often adds the
+ * name or the path as plain text: it is ignored. A browser's "Copy image" adds HTML that
+ * only holds this image: the image is taken.
  */
 function pastedFilesOnly(data: DataTransfer | null, files: readonly File[]): boolean {
   const html = data?.getData("text/html") ?? "";
@@ -845,7 +852,7 @@ function pastedFilesOnly(data: DataTransfer | null, files: readonly File[]): boo
   return (parsed.body.textContent ?? "").trim() === "" && parsed.querySelector("img") !== null;
 }
 
-/** Coller ou déposer des fichiers dans la page crée les blocs adaptés. */
+/** Pasting or dropping files into the page creates the matching blocks. */
 export const FileDropPaste = Extension.create({
   name: "trameoFileDropPaste",
   addProseMirrorPlugins() {
@@ -878,7 +885,7 @@ export const FileDropPaste = Extension.create({
   },
 });
 
-// --- Définitions ----------------------------------------------------------------
+// --- Definitions ----------------------------------------------------------------
 
 const canUpload = (editor: Editor) => fileHostOf(editor)?.canUpload ?? false;
 
@@ -915,9 +922,9 @@ export const imageBlock: BlockDefinition = {
   slash: [
     slash(
       "image",
-      "Image",
-      "Envoyer une image",
-      ["image", "photo", "illustration", "capture"],
+      msg("Image"),
+      msg("Upload an image"),
+      [msg("image"), msg("photo"), msg("illustration"), msg("screenshot")],
       ImageIcon,
       [...IMAGE_TYPES].join(","),
     ),
@@ -931,7 +938,14 @@ export const videoBlock: BlockDefinition = {
   toMarkdown: (node, ctx) => fileLink(node, ctx, false),
   plainText: (node, ctx) => fileText(node, ctx, "name"),
   slash: [
-    slash("video", "Vidéo", "Envoyer une vidéo", ["vidéo", "film", "video"], Video, "video/*"),
+    slash(
+      "video",
+      msg("Video"),
+      msg("Upload a video"),
+      [msg("video"), msg("film")],
+      Video,
+      "video/*",
+    ),
   ],
 };
 
@@ -944,9 +958,9 @@ export const audioBlock: BlockDefinition = {
   slash: [
     slash(
       "audio",
-      "Audio",
-      "Envoyer un enregistrement",
-      ["son", "audio", "musique", "enregistrement", "podcast"],
+      msg("Audio"),
+      msg("Upload a recording"),
+      [msg("sound"), "audio", msg("music"), msg("recording"), "podcast"],
       Music,
       "audio/*",
     ),
@@ -963,8 +977,8 @@ export const pdfBlock: BlockDefinition = {
     slash(
       "pdf",
       "PDF",
-      "Afficher un document PDF",
-      ["pdf", "document"],
+      msg("Show a PDF document"),
+      ["pdf", msg("document")],
       FileText,
       "application/pdf",
     ),
@@ -980,9 +994,9 @@ export const fileBlock: BlockDefinition = {
   slash: [
     slash(
       "file",
-      "Fichier",
-      "Joindre un fichier à télécharger",
-      ["fichier", "pièce jointe", "joindre", "file", "attachment"],
+      msg("File"),
+      msg("Attach a file to download"),
+      [msg("file"), msg("attachment"), msg("attach")],
       Paperclip,
       "",
     ),

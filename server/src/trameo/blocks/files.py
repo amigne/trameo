@@ -1,7 +1,7 @@
-"""Fichiers joints dans le contenu des pages (ADR 0008).
+"""Attached files in the content of pages (ADR 0008).
 
-Convention commune à tous les modules : un attribut de nœud (ou de marque) nommé `fileId`
-désigne un fichier joint. Miroir de `packages/editor/src/files.ts`.
+A convention shared by all modules: a node (or mark) attribute named `fileId` refers to
+an attached file. Mirror of `packages/editor/src/files.ts`.
 """
 
 import re
@@ -13,8 +13,8 @@ from trameo.blocks.content import Node
 
 FILE_ATTR: Final = "fileId"
 EXPORT_DIR: Final = "fichiers"
-# Caractères remplacés par « - » dans le nom d'un fichier exporté : contrôle, espace, et
-# ce qui gênerait un chemin ou un lien Markdown.
+# Characters replaced with "-" in the name of an exported file: control characters,
+# spaces, and whatever would get in the way of a path or a Markdown link.
 _UNSAFE = re.compile(r'[\x00-\x20\x7f\\/:*?"<>|()\[\]#%]')
 
 
@@ -30,7 +30,7 @@ def file_id(attrs: Mapping[str, Any] | None) -> UUID | None:
 
 
 def collect_file_ids(node: Node) -> set[UUID]:
-    """Identifiants des fichiers joints cités par un nœud et ses descendants."""
+    """Ids of the attached files cited by a node and its descendants."""
     found: set[UUID] = set()
     stack = [node]
     while stack:
@@ -47,7 +47,7 @@ def collect_file_ids(node: Node) -> set[UUID]:
 
 
 def file_names(node: Node) -> dict[UUID, set[str]]:
-    """Noms sous lesquels les blocs citent chaque fichier joint (attribut `name`)."""
+    """Names under which blocks cite each attached file (`name` attribute)."""
     found: dict[UUID, set[str]] = {}
     stack = [node]
     while stack:
@@ -62,6 +62,6 @@ def file_names(node: Node) -> dict[UUID, set[str]]:
 
 
 def export_path(file: UUID | str, name: str) -> str:
-    """Chemin d'un fichier joint dans un export : `fichiers/<8 caractères de l'id>-<nom>`."""
+    """Path of an attached file in an export: `fichiers/<8 characters of the id>-<name>`."""
     safe = _UNSAFE.sub("-", name) or "fichier"
     return f"{EXPORT_DIR}/{str(file)[:8]}-{safe}"

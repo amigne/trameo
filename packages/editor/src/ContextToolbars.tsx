@@ -1,6 +1,6 @@
 /**
- * Barres d'outils contextuelles : tant que le curseur est dans un bloc qui en déclare une
- * (un tableau, par exemple), elle s'affiche au-dessus de ce bloc.
+ * Contextual toolbars: while the caret is in a block that declares one (a table, for
+ * example), it shows above that block.
  */
 import type { Editor } from "@tiptap/core";
 import type { EditorState } from "@tiptap/pm/state";
@@ -8,6 +8,7 @@ import { useEditorState } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
 import { useState } from "react";
 import type { ContextToolbar, ToolbarItem } from "./contract.ts";
+import { shown } from "./entries.ts";
 
 interface Found {
   type: string;
@@ -15,7 +16,7 @@ interface Found {
   pos: number;
 }
 
-/** Le bloc le plus proche du curseur qui a une barre contextuelle. */
+/** The block closest to the caret that has a contextual bar. */
 function findContext(
   state: EditorState,
   toolbars: ReadonlyMap<string, ContextToolbar>,
@@ -29,7 +30,7 @@ function findContext(
   return null;
 }
 
-/** Sélection de texte en cours : la barre de mise en forme a la priorité. */
+/** Text selection in progress: the formatting bar has priority. */
 function selectingText(state: EditorState): boolean {
   const { selection } = state;
   if (selection.empty) return false;
@@ -92,7 +93,11 @@ function ContextToolbarMenu({
       {panel?.panel ? (
         <panel.panel editor={editor} close={() => setPanel(null)} />
       ) : toolbar ? (
-        <div className="trameo-bubble-row" role="toolbar" aria-label={toolbar.label}>
+        <div
+          className="trameo-bubble-row"
+          role="toolbar"
+          aria-label={shown(toolbar, toolbar.label)}
+        >
           {toolbar.items.map((item, index) => {
             const Icon = item.icon;
             return (
@@ -100,9 +105,9 @@ function ContextToolbarMenu({
                 key={item.id}
                 type="button"
                 className="trameo-bubble-button"
-                aria-label={item.title}
+                aria-label={shown(item, item.title)}
                 aria-pressed={item.panel ? undefined : (state?.active[index] ?? false)}
-                title={item.title}
+                title={shown(item, item.title)}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => (item.panel ? setPanel(item) : item.run(editor))}
               >

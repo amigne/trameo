@@ -1,17 +1,39 @@
-/** Fenêtres du compte : profil et mot de passe, administration (comptes et invitations). */
+/** Account windows: profile and password, administration (accounts and invitations). */
+
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { DATE_FORMATS, type DateFormat, formatDateValue } from "@trameo/editor";
+import {
+  DATE_FORMATS,
+  type DateFormat,
+  formatDateValue,
+  parseDateValue,
+  todayValue,
+} from "@trameo/editor";
+import {
+  currentFormats,
+  dateTimeFormat,
+  formatNumber,
+  type HourCycle,
+  LOCALE_NAMES,
+  LOCALES,
+  NUMBER_STYLES,
+  type NumberStyle,
+  useFormats,
+} from "@trameo/i18n";
 import { Button, Dialog, Field, FormError, Input, Select } from "@trameo/ui";
 import { Check, Copy, Trash2 } from "lucide-react";
 import { type FormEvent, useRef, useState } from "react";
-import { api } from "./api.ts";
+import { api, useInstance } from "./api.ts";
 import { BackupsSection } from "./Backups.tsx";
-import { dateFormatLabel, useDateSettings } from "./dates.ts";
+import { useDateSettings } from "./dates.ts";
+import { t, useAppT } from "./i18n.ts";
 import { invitationUrl } from "./navigation.ts";
 import { errorMessage, type User, useSession, useUser } from "./session.tsx";
 import { type Role, roleLabel, useWorkspace } from "./workspace.tsx";
 
-const dateFormat = new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium" });
+const dateFormat = {
+  format: (date: Date | number) =>
+    dateTimeFormat(currentFormats(), { dateStyle: "medium" }).format(date),
+};
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -59,12 +81,17 @@ export function AccountDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title="Mon compte" description={user.email}>
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={t("My account")}
+      description={user.email}
+    >
       <div className="flex flex-col gap-5">
-        <Section title="Profil">
+        <Section title={t("Profile")}>
           <form className="flex items-end gap-2" onSubmit={saveName}>
             <div className="flex-1">
-              <Field label="Nom affiché">
+              <Field label={t("Display name")}>
                 {(props) => (
                   <Input
                     {...props}
@@ -76,15 +103,15 @@ export function AccountDialog({
               </Field>
             </div>
             <Button type="submit" disabled={name.trim() === user.name}>
-              Enregistrer
+              {t("Save")}
             </Button>
           </form>
           <FormError>{profileError}</FormError>
         </Section>
         <DisplaySection />
-        <Section title="Mot de passe">
+        <Section title={t("Password")}>
           <form className="flex flex-col gap-3" onSubmit={savePassword}>
-            <Field label="Mot de passe actuel">
+            <Field label={t("Current password")}>
               {(props) => (
                 <Input
                   {...props}
@@ -97,8 +124,8 @@ export function AccountDialog({
               )}
             </Field>
             <Field
-              label="Nouveau mot de passe"
-              hint="Au moins 8 caractères. Vos autres appareils seront déconnectés."
+              label={t("New password")}
+              hint={t("At least 8 characters. Your other devices will be signed out.")}
             >
               {(props) => (
                 <Input
@@ -115,11 +142,11 @@ export function AccountDialog({
             <FormError>{passwordError}</FormError>
             {passwordDone && (
               <p role="status" className="text-[12px] text-success">
-                Mot de passe changé.
+                {t("Password changed.")}
               </p>
             )}
             <div>
-              <Button type="submit">Changer le mot de passe</Button>
+              <Button type="submit">{t("Change password")}</Button>
             </div>
           </form>
         </Section>
@@ -128,23 +155,33 @@ export function AccountDialog({
   );
 }
 
-/** Préférences d'affichage : elles ne changent que ce que voit ce compte. */
+type Preferences = NonNullable<User["preferences"]>;
+
+/** Display preferences: they change only what this account sees (#6, ADR 0027). */
 function DisplaySection() {
+  const t = useAppT();
   const saved = useDateSettings();
+  const user = useUser();
+  const formats = useFormats();
+  const instance = useInstance().data;
   // Shown at once, before the session cache catches up (and while the server answers).
   const [pending, setPending] = useState<{ format?: DateFormat; relative?: boolean }>({});
   const settings = { ...saved, ...pending };
+  const prefs: Partial<Preferences> = user.preferences ?? {};
   const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
   const latest = useRef(0);
   type SessionData = { user: User | null; setup_required: boolean };
-  const save = async (preferences: { date_format?: DateFormat; relative_dates?: boolean }) => {
-    // Affiché tout de suite (les pages ouvertes aussi), confirmé par le serveur ensuite.
+  const save = async (preferences: Partial<Preferences>) => {
+    // Shown at once (open pages too), confirmed by the server afterwards.
     const previous = queryClient.getQueryData<SessionData>(["session"]);
     if (previous?.user) {
       queryClient.setQueryData<SessionData>(["session"], {
         ...previous,
-        user: { ...previous.user, preferences: { ...previous.user.preferences, ...preferences } },
+        user: {
+          ...previous.user,
+          preferences: { ...previous.user.preferences, ...preferences } as Preferences,
+        },
       });
     }
     setPending((prev) => ({
@@ -164,22 +201,64 @@ function DisplaySection() {
     else if (error) await queryClient.invalidateQueries({ queryKey: ["session"] });
   };
   const now = new Date();
-  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-  const example = formatDateValue(
-    {
-      kind: "date",
-      year: tomorrow.getFullYear(),
-      month: tomorrow.getMonth() + 1,
-      day: tomorrow.getDate(),
-    },
-    settings,
-    now,
-  );
+  const tomorrow = todayValue(new Date(now.getTime() + 86_400_000));
+  const tomorrowValue = parseDateValue(tomorrow);
+  const example = tomorrowValue ? formatDateValue(tomorrowValue, settings, now) : tomorrow;
+  const sample = parseDateValue("2026-09-03");
+  const zones = timeZones();
+  const timeExample = (hourCycle: HourCycle | null) =>
+    dateTimeFormat({ ...formats, hourCycle }, { timeStyle: "short" }).format(
+      Date.UTC(2026, 8, 3, 15, 30),
+    );
+  const auto = (value: string | null | undefined) => (value == null ? "" : value);
   return (
-    <Section title="Affichage">
+    <Section title={t("Display")}>
       <Field
-        label="Format des dates"
-        hint={`Les dates des pages s'affichent ainsi pour vous seulement. Demain : ${example}.`}
+        label={t("Language and region")}
+        hint={t("The region gives the default formats of dates, times and numbers.")}
+      >
+        {(props) => (
+          <Select
+            {...props}
+            value={auto(prefs.locale)}
+            onChange={(event) =>
+              void save({ locale: (event.target.value || null) as Preferences["locale"] })
+            }
+          >
+            <option value="">
+              {t("Automatic ({{name}})", { name: LOCALE_NAMES[formats.locale] })}
+            </option>
+            {LOCALES.map((locale) => (
+              <option key={locale} value={locale}>
+                {LOCALE_NAMES[locale]}
+              </option>
+            ))}
+          </Select>
+        )}
+      </Field>
+      <Field label={t("Time zone")}>
+        {(props) => (
+          <Select
+            {...props}
+            value={auto(prefs.time_zone)}
+            onChange={(event) => void save({ time_zone: event.target.value || null })}
+          >
+            <option value="">
+              {t("The instance's ({{zone}})", { zone: instance?.time_zone ?? formats.timeZone })}
+            </option>
+            {zones.map((zone) => (
+              <option key={zone} value={zone}>
+                {zone.replaceAll("_", " ")}
+              </option>
+            ))}
+          </Select>
+        )}
+      </Field>
+      <Field
+        label={t("Date format")}
+        hint={t("Dates in pages look like this for you only. Tomorrow: {{example}}.", {
+          example,
+        })}
       >
         {(props) => (
           <Select
@@ -189,7 +268,12 @@ function DisplaySection() {
           >
             {DATE_FORMATS.map((format) => (
               <option key={format} value={format}>
-                {dateFormatLabel[format]}
+                {sample
+                  ? formatDateValue(sample, { format, relative: false }, now, {
+                      ...formats,
+                      timeZone: "UTC",
+                    })
+                  : format}
               </option>
             ))}
           </Select>
@@ -201,11 +285,63 @@ function DisplaySection() {
           checked={settings.relative}
           onChange={(event) => void save({ relative_dates: event.target.checked })}
         />
-        Dates proches en toutes lettres (« aujourd'hui », « demain », « dans 3 jours »)
+        {t("Near dates in words (“today”, “tomorrow”, “in 3 days”)")}
       </label>
+      <Field label={t("Time")}>
+        {(props) => (
+          <Select
+            {...props}
+            value={auto(prefs.hour_cycle)}
+            onChange={(event) =>
+              void save({ hour_cycle: (event.target.value || null) as HourCycle | null })
+            }
+          >
+            <option value="">
+              {t("The region's ({{example}})", { example: timeExample(null) })}
+            </option>
+            <option value="h23">
+              {t("24-hour ({{example}})", { example: timeExample("h23") })}
+            </option>
+            <option value="h12">
+              {t("12-hour ({{example}})", { example: timeExample("h12") })}
+            </option>
+          </Select>
+        )}
+      </Field>
+      <Field label={t("Numbers")}>
+        {(props) => (
+          <Select
+            {...props}
+            value={auto(prefs.number_format)}
+            onChange={(event) =>
+              void save({ number_format: (event.target.value || null) as NumberStyle | null })
+            }
+          >
+            <option value="">
+              {t("The region's ({{example}})", {
+                example: formatNumber(1234.5, { ...formats, numberStyle: null }),
+              })}
+            </option>
+            {NUMBER_STYLES.map((style) => (
+              <option key={style} value={style}>
+                {formatNumber(1234.5, { ...formats, numberStyle: style })}
+              </option>
+            ))}
+          </Select>
+        )}
+      </Field>
       <FormError>{error}</FormError>
     </Section>
   );
+}
+
+/** IANA zones the browser knows, or the current one alone. */
+function timeZones(): string[] {
+  try {
+    return Intl.supportedValuesOf("timeZone");
+  } catch {
+    return [currentFormats().timeZone];
+  }
 }
 
 function CopyLink({ url }: { url: string }) {
@@ -215,7 +351,7 @@ function CopyLink({ url }: { url: string }) {
       <Input
         readOnly
         value={url}
-        aria-label="Lien d'invitation"
+        aria-label={t("Invitation link")}
         onFocus={(event) => event.currentTarget.select()}
         className="font-mono text-[12px]"
       />
@@ -226,12 +362,12 @@ function CopyLink({ url }: { url: string }) {
             setCopied(true);
             setTimeout(() => setCopied(false), 2000);
           } catch {
-            // Presse-papiers refusé (HTTP simple) : le lien reste sélectionnable.
+            // Clipboard refused (plain HTTP): the link stays selectable.
           }
         }}
       >
         {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-        {copied ? "Copié" : "Copier"}
+        {copied ? t("Copied") : t("Copy")}
       </Button>
     </div>
   );
@@ -295,15 +431,15 @@ export function AdminDialog({
         onOpenChange(value);
         if (!value) setCreated(null);
       }}
-      title="Administration"
-      description="Sauvegardes, comptes de l'instance et invitations."
+      title={t("Administration")}
+      description={t("Backups, accounts of the instance and invitations.")}
     >
       <div className="flex flex-col gap-5">
-        <Section title="Sauvegardes">
+        <Section title={t("Backups")}>
           <BackupsSection open={open} />
         </Section>
 
-        <Section title="Inviter quelqu'un">
+        <Section title={t("Invite someone")}>
           <form
             className="flex flex-col gap-3"
             onSubmit={(event) => {
@@ -312,8 +448,8 @@ export function AdminDialog({
             }}
           >
             <Field
-              label="Adresse e-mail"
-              hint="Facultative : sans adresse, le lien sert à n'importe qui."
+              label={t("Email address")}
+              hint={t("Optional: without an address, anyone can use the link.")}
             >
               {(props) => (
                 <Input
@@ -326,14 +462,14 @@ export function AdminDialog({
             </Field>
             <div className="flex gap-2">
               <div className="flex-1">
-                <Field label="Rejoindre l'espace">
+                <Field label={t("Join the workspace")}>
                   {(props) => (
                     <Select
                       {...props}
                       value={workspaceId}
                       onChange={(event) => setWorkspaceId(event.target.value)}
                     >
-                      <option value="">Aucun (espace personnel seulement)</option>
+                      <option value="">{t("None (personal workspace only)")}</option>
                       {shared.map((w) => (
                         <option key={w.id} value={w.id}>
                           {w.name}
@@ -344,7 +480,7 @@ export function AdminDialog({
                 </Field>
               </div>
               {workspaceId && (
-                <Field label="Rôle">
+                <Field label={t("Role")}>
                   {(props) => (
                     <Select
                       {...props}
@@ -364,14 +500,15 @@ export function AdminDialog({
             <FormError>{error}</FormError>
             <div>
               <Button type="submit" variant="primary" disabled={create.isPending}>
-                Créer un lien d'invitation
+                {t("Create an invitation link")}
               </Button>
             </div>
             {created && (
               <div className="flex flex-col gap-1.5 rounded-lg bg-accent-subtle p-3">
                 <p className="text-[12px] text-fg-muted">
-                  Transmettez ce lien à la personne invitée. Il sert une fois et expire dans 7 jours
-                  ; il ne sera plus affiché.
+                  {t(
+                    "Send this link to the person you invite. It works once and expires in 7 days; it will not be shown again.",
+                  )}
                 </p>
                 <CopyLink url={created} />
               </div>
@@ -379,25 +516,27 @@ export function AdminDialog({
           </form>
         </Section>
 
-        <Section title="Invitations en attente">
+        <Section title={t("Pending invitations")}>
           {invitations.data?.length ? (
             <ul className="flex flex-col divide-y divide-border">
               {invitations.data.map((invitation) => (
                 <li key={invitation.id} className="flex items-center gap-2 py-1.5">
                   <div className="min-w-0 flex-1">
-                    <p className="truncate">{invitation.email ?? "Lien ouvert"}</p>
+                    <p className="truncate">{invitation.email ?? t("Open link")}</p>
                     <p className="text-[12px] text-fg-faint">
                       {invitation.workspace_name
                         ? `${invitation.workspace_name} · ${roleLabel[invitation.role ?? "editor"]} · `
                         : ""}
-                      expire le {dateFormat.format(new Date(invitation.expires_at))}
+                      {t("expires on {{date}}", {
+                        date: dateFormat.format(new Date(invitation.expires_at)),
+                      })}
                     </p>
                   </div>
                   <Button
                     variant="ghost"
                     size="icon"
-                    aria-label="Annuler l'invitation"
-                    title="Annuler l'invitation"
+                    aria-label={t("Cancel the invitation")}
+                    title={t("Cancel the invitation")}
                     onClick={() => revoke.mutate(invitation.id)}
                   >
                     <Trash2 className="size-4" />
@@ -406,11 +545,11 @@ export function AdminDialog({
               ))}
             </ul>
           ) : (
-            <p className="text-fg-faint">Aucune.</p>
+            <p className="text-fg-faint">{t("None.")}</p>
           )}
         </Section>
 
-        <Section title="Comptes">
+        <Section title={t("Accounts")}>
           <ul className="flex flex-col divide-y divide-border">
             {(users.data ?? []).map((u) => (
               <li key={u.id} className="flex items-center gap-2 py-1.5">
@@ -418,7 +557,9 @@ export function AdminDialog({
                   <p className="truncate">{u.name}</p>
                   <p className="truncate text-[12px] text-fg-faint">{u.email}</p>
                 </div>
-                {u.is_admin && <span className="text-[12px] text-fg-muted">Administrateur</span>}
+                {u.is_admin && (
+                  <span className="text-[12px] text-fg-muted">{t("Administrator")}</span>
+                )}
               </li>
             ))}
           </ul>

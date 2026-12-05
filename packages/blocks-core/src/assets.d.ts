@@ -1,2 +1,2 @@
-/** Feuilles de style importées à la demande (KaTeX) : le bundler les injecte dans la page. */
+/** Stylesheets imported on demand (KaTeX): the bundler injects them into the page. */
 declare module "*.css" {}

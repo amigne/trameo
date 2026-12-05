@@ -16,11 +16,24 @@ import { Columns3, Filter, Plus } from "lucide-react";
 import type * as Y from "yjs";
 import { type ColumnChoice, FilterRow, SettingButton } from "./DatabaseViewBar.tsx";
 import { listColumnName } from "./ItemList.tsx";
+import { t } from "./i18n.ts";
 
 /** Built-in columns a folder rule can test, as for collections. */
 const FILTERABLE: readonly ColumnChoice[] = [
-  { id: TAGS_COLUMN, name: "Tags", type: "tags" },
-  { id: CREATED_COLUMN, name: "Créé le", type: "date" },
+  {
+    id: TAGS_COLUMN,
+    get name() {
+      return t("Tags");
+    },
+    type: "tags",
+  },
+  {
+    id: CREATED_COLUMN,
+    get name() {
+      return t("Created");
+    },
+    type: "date",
+  },
 ];
 
 export function FolderListBar({
@@ -42,11 +55,11 @@ export function FolderListBar({
   const setFilters = (filters: ViewFilter[]) => set({ filters });
   const tagChoices = tags.tags.map((t) => ({ id: t.id, name: t.name }));
   return (
-    <div className="flex items-center gap-1" role="toolbar" aria-label="Affichage du dossier">
+    <div className="flex items-center gap-1" role="toolbar" aria-label={t("Folder display")}>
       <Popover>
-        <SettingButton icon={Columns3} label="Colonnes" />
+        <SettingButton icon={Columns3} label={t("Columns")} />
         <PopoverContent className="flex max-h-80 w-60 flex-col overflow-y-auto p-1">
-          <div className="px-1.5 py-1 text-[12px] text-fg-faint">Colonnes affichées</div>
+          <div className="px-1.5 py-1 text-[12px] text-fg-faint">{t("Shown columns")}</div>
           {all.map((id) => (
             <label
               key={id}
@@ -71,12 +84,12 @@ export function FolderListBar({
         </PopoverContent>
       </Popover>
       <Popover>
-        <SettingButton icon={Filter} label="Filtrer" count={view.filters.length} />
+        <SettingButton icon={Filter} label={t("Filter")} count={view.filters.length} />
         <PopoverContent className="flex w-auto max-w-[calc(100vw-2rem)] flex-col gap-1.5 p-2">
           <div className="text-[12px] text-fg-faint">
             {view.filters.length === 0
-              ? "Aucun filtre : tous les éléments sont affichés."
-              : "Éléments qui remplissent toutes ces conditions :"}
+              ? t("No filter: all items are shown.")
+              : t("Items that meet all these conditions:")}
           </div>
           {view.filters.map((filter, index) => (
             <FilterRow
@@ -104,7 +117,7 @@ export function FolderListBar({
             }
           >
             <Plus className="size-3.5" />
-            Ajouter un filtre
+            {t("Add a filter")}
           </Button>
         </PopoverContent>
       </Popover>

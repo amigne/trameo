@@ -39,6 +39,7 @@ import { AccountDialog, AdminDialog } from "./AccountDialogs.tsx";
 import { BackupWarning } from "./Backups.tsx";
 import { collectionPath, createCollectionAndOpen, useCollections } from "./collections.tsx";
 import { ImportDialog } from "./ImportDialog.tsx";
+import { t } from "./i18n.ts";
 import { openJournalDay } from "./journal.tsx";
 import { navigate, tagPath } from "./navigation.ts";
 import {
@@ -74,9 +75,15 @@ const themeIcon: Record<Theme, ComponentType<{ className?: string }>> = {
 };
 
 const themeLabel: Record<Theme, string> = {
-  system: "Thème : système",
-  light: "Thème : clair",
-  dark: "Thème : sombre",
+  get system() {
+    return t("Theme: system");
+  },
+  get light() {
+    return t("Theme: light");
+  },
+  get dark() {
+    return t("Theme: dark");
+  },
 };
 
 export function Sidebar({
@@ -96,7 +103,7 @@ export function Sidebar({
   const trashCount = tree.trash.length;
   return (
     <nav
-      aria-label="Navigation principale"
+      aria-label={t("Main navigation")}
       className="flex h-full w-64 shrink-0 flex-col border-r border-border bg-bg-subtle print:hidden"
     >
       <div className="flex items-center gap-1 px-2 pt-2">
@@ -104,8 +111,8 @@ export function Sidebar({
         <Button
           variant="ghost"
           size="icon"
-          aria-label="Replier la barre latérale"
-          title="Replier (Ctrl+\)"
+          aria-label={t("Collapse the sidebar")}
+          title={t("Collapse (Ctrl+\\)")}
           onClick={onCollapse}
         >
           <PanelLeftClose className="size-4" />
@@ -114,28 +121,30 @@ export function Sidebar({
 
       <div className="flex flex-col gap-px px-2 pt-2">
         <NavItem icon={Search} trailing={<Kbd>Ctrl K</Kbd>} onClick={onSearch}>
-          Rechercher
+          {t("Search")}
         </NavItem>
         <NavItem icon={House} onClick={() => navigate("/")}>
-          Accueil
+          {t("Home")}
         </NavItem>
         {doc && canWrite && (
           <NavItem icon={CalendarDays} onClick={() => openJournalDay(doc)}>
-            Journal du jour
+            {t("Today's journal")}
           </NavItem>
         )}
       </div>
 
       <section className="flex min-h-0 flex-1 flex-col px-2 pt-5">
         <div className="group flex h-6 shrink-0 items-center px-2">
-          <h2 className="text-[11px] font-medium tracking-wide text-fg-faint uppercase">Pages</h2>
+          <h2 className="text-[11px] font-medium tracking-wide text-fg-faint uppercase">
+            {t("Pages")}
+          </h2>
           {doc && canWrite && (
             <span className="ml-auto flex opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label="Nouveau dossier"
-                title="Nouveau dossier"
+                aria-label={t("New folder")}
+                title={t("New folder")}
                 className="size-5"
                 onClick={() => createFolderAndOpen(doc, null)}
               >
@@ -144,8 +153,8 @@ export function Sidebar({
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label="Nouvelle page"
-                title="Nouvelle page"
+                aria-label={t("New page")}
+                title={t("New page")}
                 className="size-5"
                 onClick={() => createAndOpen(doc, null)}
               >
@@ -167,17 +176,19 @@ export function Sidebar({
               {canWrite ? (
                 <>
                   <NavItem icon={Plus} muted onClick={() => createAndOpen(doc, null)}>
-                    Nouvelle page
+                    {t("New page")}
                   </NavItem>
                   <NavItem icon={FolderPlus} muted onClick={() => createFolderAndOpen(doc, null)}>
-                    Nouveau dossier
+                    {t("New folder")}
                   </NavItem>
                   <NavItem icon={Table2} muted onClick={() => createDatabaseAndOpen(doc, null)}>
-                    Nouvelle base de données
+                    {t("New database")}
                   </NavItem>
                 </>
               ) : (
-                !tree.first() && <p className="px-2 py-1 text-[13px] text-fg-faint">Aucune page.</p>
+                !tree.first() && (
+                  <p className="px-2 py-1 text-[13px] text-fg-faint">{t("No pages.")}</p>
+                )
               )}
               <CollectionsSection
                 doc={doc}
@@ -187,14 +198,14 @@ export function Sidebar({
               <TagsSection tags={tags} tree={tree} currentTagId={currentTagId} />
             </>
           ) : (
-            <p className="px-2 py-1 text-[13px] text-fg-faint">Chargement…</p>
+            <p className="px-2 py-1 text-[13px] text-fg-faint">{t("Loading…")}</p>
           )}
         </div>
       </section>
 
       <div className="flex flex-col gap-px border-t border-border p-2">
         <NavItem icon={ListTree} active={propertiesOpen} onClick={() => navigate("/proprietes")}>
-          Propriétés
+          {t("Properties")}
         </NavItem>
         <NavItem
           icon={LayoutTemplate}
@@ -208,7 +219,7 @@ export function Sidebar({
             ) : undefined
           }
         >
-          Modèles
+          {t("Templates")}
         </NavItem>
         <NavItem
           icon={Trash2}
@@ -220,7 +231,7 @@ export function Sidebar({
             ) : undefined
           }
         >
-          Corbeille
+          {t("Trash")}
         </NavItem>
         <NavItem icon={ThemeIcon} onClick={onCycleTheme}>
           {themeLabel[theme]}
@@ -249,7 +260,7 @@ function CollectionsSection({
         id="sidebar-collections"
         className="flex h-6 items-center px-2 text-[11px] font-medium tracking-wide text-fg-faint uppercase"
       >
-        Collections
+        {t("Collections")}
       </h2>
       <ul className="flex flex-col gap-px">
         {collections.map((c) => (
@@ -266,7 +277,7 @@ function CollectionsSection({
         {canWrite && (
           <li>
             <NavItem icon={Plus} muted onClick={() => createCollectionAndOpen(doc)}>
-              Nouvelle collection
+              {t("New collection")}
             </NavItem>
           </li>
         )}
@@ -275,7 +286,7 @@ function CollectionsSection({
   );
 }
 
-/** Tags de l'espace, avec le nombre de pages (hors corbeille) qui les portent. */
+/** Tags of the workspace, with the number of pages (outside the trash) that carry them. */
 function TagsSection({
   tags,
   tree,
@@ -292,7 +303,7 @@ function TagsSection({
         id="sidebar-tags"
         className="flex h-6 items-center px-2 text-[11px] font-medium tracking-wide text-fg-faint uppercase"
       >
-        Tags
+        {t("Tags")}
       </h2>
       <ul className="flex flex-col gap-px">
         {tags.tags.map((tag) => {
@@ -337,7 +348,7 @@ function Initial({ name, className }: { name: string; className?: string }) {
   );
 }
 
-/** Nom de l'espace courant ; ouvre la liste des espaces, la création et les réglages. */
+/** Name of the current workspace; opens the list of workspaces, creation and settings. */
 function WorkspaceSwitcher() {
   const { info, workspaces, select, canWrite } = useWorkspace();
   const [dialog, setDialog] = useState<"create" | "settings" | "import" | null>(null);
@@ -348,7 +359,7 @@ function WorkspaceSwitcher() {
         <MenuTrigger asChild>
           <button
             type="button"
-            aria-label={`Espace : ${name}. Changer d'espace`}
+            aria-label={t("Workspace: {{name}}. Switch workspace", { name })}
             className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-bg-hover"
           >
             <Initial name={name} />
@@ -370,7 +381,7 @@ function WorkspaceSwitcher() {
               <Initial name={workspace.name} className="size-4 text-[10px]" />
               <span className="min-w-0 flex-1 truncate">{workspace.name}</span>
               <span className="text-[11px] text-fg-faint">
-                {workspace.personal ? "Personnel" : roleLabel[workspace.role]}
+                {workspace.personal ? t("Personal") : roleLabel[workspace.role]}
               </span>
               {workspace.id === info?.id && <Check className="size-3.5 shrink-0" />}
             </MenuItem>
@@ -381,16 +392,16 @@ function WorkspaceSwitcher() {
               icon={info.personal ? Settings : Users}
               onSelect={() => setDialog("settings")}
             >
-              {info.personal ? "À propos de cet espace" : "Membres et réglages"}
+              {info.personal ? t("About this workspace") : t("Members and settings")}
             </MenuItem>
           )}
           {info && canWrite && (
             <MenuItem icon={Import} onSelect={() => setDialog("import")}>
-              Importer des notes…
+              {t("Import notes…")}
             </MenuItem>
           )}
           <MenuItem icon={Plus} onSelect={() => setDialog("create")}>
-            Nouvel espace partagé
+            {t("New shared workspace")}
           </MenuItem>
         </MenuContent>
       </Menu>
@@ -417,7 +428,7 @@ function WorkspaceSwitcher() {
   );
 }
 
-/** Compte connecté : profil, administration, déconnexion. */
+/** Signed-in account: profile, administration, sign-out. */
 function AccountMenu() {
   const user = useUser();
   const { logout } = useSession();
@@ -429,7 +440,7 @@ function AccountMenu() {
         <MenuTrigger asChild>
           <button
             type="button"
-            aria-label={`Compte : ${user.name}`}
+            aria-label={t("Account: {{name}}", { name: user.name })}
             className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] text-fg-muted transition-colors hover:bg-bg-hover hover:text-fg"
           >
             <span
@@ -448,16 +459,16 @@ function AccountMenu() {
           </div>
           <MenuSeparator />
           <MenuItem icon={UserRound} onSelect={() => setDialog("account")}>
-            Mon compte
+            {t("My account")}
           </MenuItem>
           {user.is_admin && (
             <MenuItem icon={ShieldCheck} onSelect={() => setDialog("admin")}>
-              Administration
+              {t("Administration")}
             </MenuItem>
           )}
           <MenuSeparator />
           <MenuItem icon={LogOut} onSelect={() => void logout()}>
-            Se déconnecter
+            {t("Sign out")}
           </MenuItem>
         </MenuContent>
       </Menu>

@@ -92,7 +92,7 @@ def test_files_are_references() -> None:
 def test_exports() -> None:
     root, db, base, page = _workspace()
     assert database_csv(root, db, base).splitlines() == [
-        "Nom,Photos",
+        "Name,Photos",
         'Vélo,"vélo.png, Facture"',
     ]
     assert "Pièces:\n- fichiers/0193a000-notice.pdf\n" in front_matter(root, page)
@@ -165,7 +165,7 @@ def test_affine_image_and_attachment_columns(tmp_path: Path) -> None:
     assert by_id[photo["fileId"]].media_type == "image/png"
     assert photo["type"] == "image/png"
     assert [i["name"] for i in values["Pièces"]] == ["notice.pdf", "facture.pdf"]
-    assert any("fichier introuvable dans la colonne « Pièces »" in w for w in plan.warnings)
+    assert any("File not found in the column “Pièces”" in w for w in plan.warnings)
 
 
 def test_notion_files() -> None:

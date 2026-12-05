@@ -1,4 +1,4 @@
-"""Envoi et stockage des fichiers joints (ADR 0008)."""
+"""Upload and storage of attached files (ADR 0008)."""
 
 from trameo.files.service import (
     AttachmentConflict,

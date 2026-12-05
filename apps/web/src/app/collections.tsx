@@ -1,6 +1,6 @@
 /**
  * Collections (ADR 0020, #25): the sidebar section, the collection page (name, rules,
- * sort, pages) and the "Ajouter à une collection" sub-menu of a page.
+ * sort, pages) and the "Add to a collection" sub-menu of a page.
  */
 import {
   Button,
@@ -36,6 +36,7 @@ import type * as Y from "yjs";
 import { type ColumnChoice, columnChoices, FilterRow } from "./DatabaseViewBar.tsx";
 import { CenteredMessage, Header } from "./Header.tsx";
 import { ItemList } from "./ItemList.tsx";
+import { t } from "./i18n.ts";
 import { navigate, navigateToPage } from "./navigation.ts";
 import { useMembers } from "./people.ts";
 import { pageLabel, useProperties, useWorkspace } from "./workspace.tsx";
@@ -69,21 +70,21 @@ export function useCollections(doc: Y.Doc | null): readonly CollectionRecord[] {
 }
 
 export function createCollectionAndOpen(doc: Y.Doc) {
-  const id = createCollection(doc, "Nouvelle collection");
+  const id = createCollection(doc, t("New collection"));
   navigate(collectionPath(id));
 }
 
 // --- Page menu ----------------------------------------------------------------------
 
-/** "Ajouter à une collection" sub-menu: the manual lists the page belongs to, checked. */
+/** "Add to a collection" sub-menu: the manual lists the page belongs to, checked. */
 export function CollectionSub({ pageId }: { pageId: string }) {
   const { doc } = useWorkspace();
   const collections = useCollections(doc);
   if (!doc) return null;
   return (
     <MenuSub>
-      <MenuSubTrigger icon={Layers}>Ajouter à une collection</MenuSubTrigger>
-      <MenuSubContent aria-label="Collections">
+      <MenuSubTrigger icon={Layers}>{t("Add to a collection")}</MenuSubTrigger>
+      <MenuSubContent aria-label={t("Collections")}>
         {collections.map((c) => {
           const inside = c.pages.has(pageId);
           return (
@@ -105,11 +106,11 @@ export function CollectionSub({ pageId }: { pageId: string }) {
         <MenuItem
           icon={Plus}
           onSelect={() => {
-            const id = createCollection(doc, "Nouvelle collection", { pages: [pageId] });
+            const id = createCollection(doc, t("New collection"), { pages: [pageId] });
             navigate(collectionPath(id));
           }}
         >
-          Nouvelle collection…
+          {t("New collection…")}
         </MenuItem>
       </MenuSubContent>
     </MenuSub>
@@ -119,8 +120,20 @@ export function CollectionSub({ pageId }: { pageId: string }) {
 // --- Collection page ----------------------------------------------------------------
 
 const BUILT_IN: readonly ColumnChoice[] = [
-  { id: TAGS_COLUMN, name: "Tags", type: "tags" },
-  { id: CREATED_COLUMN, name: "Créée le", type: "date" },
+  {
+    id: TAGS_COLUMN,
+    get name() {
+      return t("Tags");
+    },
+    type: "tags",
+  },
+  {
+    id: CREATED_COLUMN,
+    get name() {
+      return t("Created");
+    },
+    type: "date",
+  },
 ];
 
 const selectClass =
@@ -144,7 +157,7 @@ export function CollectionView({
     if (collection) setName(collection.name);
   }, [collection]);
   useEffect(() => {
-    document.title = `${collection?.name ?? "Collection"} · Trameo`;
+    document.title = `${collection?.name ?? t("Collection")} · Trameo`;
   }, [collection]);
 
   if (!collection || !doc) {
@@ -154,11 +167,11 @@ export function CollectionView({
         <CenteredMessage>
           {settled ? (
             <>
-              <p>Cette collection n'existe pas, ou elle a été supprimée.</p>
-              <Button onClick={() => navigate("/")}>Retour à l'accueil</Button>
+              <p>{t("This collection does not exist, or it was deleted.")}</p>
+              <Button onClick={() => navigate("/")}>{t("Back to home")}</Button>
             </>
           ) : (
-            <p>Chargement…</p>
+            <p>{t("Loading…")}</p>
           )}
         </CenteredMessage>
       </>
@@ -176,7 +189,7 @@ export function CollectionView({
   };
   const setRules = (rules: ViewFilter[]) => setCollectionRules(doc, collection.id, rules);
   const sortChoices = columnChoices(properties, [
-    { id: CREATED_COLUMN, name: "Créée le", type: "date" },
+    { id: CREATED_COLUMN, name: t("Created"), type: "date" },
   ]);
   const tagChoices = tags.tags.map((t) => ({ id: t.id, name: t.name }));
 
@@ -184,19 +197,24 @@ export function CollectionView({
     <>
       <Header
         onExpand={onExpand}
-        crumbs={[{ id: `collection-${collection.id}`, label: `Collection : ${collection.name}` }]}
+        crumbs={[
+          {
+            id: `collection-${collection.id}`,
+            label: t("Collection: {{name}}", { name: collection.name }),
+          },
+        ]}
         synced={synced}
       />
       <main className="flex-1 overflow-y-auto">
         <div className="mx-auto max-w-[960px] px-6 pt-16 pb-32 sm:px-12">
           <div className="mb-2 flex items-center gap-2 text-[13px] text-fg-muted">
             <Layers className="size-4" />
-            Collection
+            {t("Collection")}
           </div>
           {canWrite ? (
             <form onSubmit={rename} className="mb-4">
               <input
-                aria-label="Nom de la collection"
+                aria-label={t("Collection name")}
                 value={name}
                 maxLength={MAX_COLLECTION_NAME}
                 onChange={(event) => setName(event.target.value)}
@@ -211,17 +229,17 @@ export function CollectionView({
           )}
 
           <section
-            aria-label="Règles de la collection"
+            aria-label={t("Collection rules")}
             className="mb-6 flex flex-col gap-1.5 rounded-lg border border-border p-3"
           >
             <div className="flex flex-wrap items-center gap-2 text-[13px] text-fg-muted">
               {collection.rules.length === 0 ? (
-                <span>Aucune règle : seules les pages ajoutées à la main sont listées.</span>
+                <span>{t("No rule: only the pages added by hand are listed.")}</span>
               ) : (
                 <>
-                  <span>Pages qui remplissent</span>
+                  <span>{t("Pages that meet")}</span>
                   <select
-                    aria-label="Combinaison des règles"
+                    aria-label={t("Combination of the rules")}
                     className={selectClass}
                     disabled={!canWrite}
                     value={collection.match}
@@ -229,8 +247,8 @@ export function CollectionView({
                       setCollectionMatch(doc, collection.id, event.target.value as CollectionMatch)
                     }
                   >
-                    <option value="all">toutes ces règles</option>
-                    <option value="any">au moins une de ces règles</option>
+                    <option value="all">{t("all these rules")}</option>
+                    <option value="any">{t("at least one of these rules")}</option>
                   </select>
                 </>
               )}
@@ -271,12 +289,12 @@ export function CollectionView({
                   }
                 >
                   <Plus className="size-3.5" />
-                  Ajouter une règle
+                  {t("Add a rule")}
                 </Button>
                 <label className="ml-auto flex items-center gap-1.5 text-[13px] text-fg-muted">
-                  Trier par
+                  {t("Sort by")}
                   <select
-                    aria-label="Tri de la collection"
+                    aria-label={t("Sort of the collection")}
                     className={selectClass}
                     value={collection.sort?.property ?? ""}
                     onChange={(event) => {
@@ -290,7 +308,7 @@ export function CollectionView({
                       );
                     }}
                   >
-                    <option value="">ordre de l'arbre</option>
+                    <option value="">{t("tree order")}</option>
                     {sortChoices.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name}
@@ -299,7 +317,7 @@ export function CollectionView({
                   </select>
                   {collection.sort && (
                     <select
-                      aria-label="Sens du tri"
+                      aria-label={t("Sort direction")}
                       className={selectClass}
                       value={collection.sort.direction}
                       onChange={(event) =>
@@ -309,8 +327,8 @@ export function CollectionView({
                         })
                       }
                     >
-                      <option value="asc">croissant</option>
-                      <option value="desc">décroissant</option>
+                      <option value="asc">{t("ascending")}</option>
+                      <option value="desc">{t("descending")}</option>
                     </select>
                   )}
                 </label>
@@ -319,20 +337,20 @@ export function CollectionView({
           </section>
 
           {pages.length === 0 ? (
-            <p className="border-t border-border pt-4 text-fg-faint">Aucune page.</p>
+            <p className="border-t border-border pt-4 text-fg-faint">{t("No pages.")}</p>
           ) : (
             <ItemList
               items={pages}
               tree={tree}
               tags={tags}
               showLocation
-              label={`Pages de la collection ${collection.name}`}
+              label={t("Pages of the collection {{name}}", { name: collection.name })}
             />
           )}
 
           {manual.length > 0 && (
-            <section aria-label="Ajoutées à la main" className="mt-8">
-              <h2 className="mb-2 text-[13px] font-medium text-fg-muted">Ajoutées à la main</h2>
+            <section aria-label={t("Added by hand")} className="mt-8">
+              <h2 className="mb-2 text-[13px] font-medium text-fg-muted">{t("Added by hand")}</h2>
               <ul className="flex flex-col gap-px">
                 {manual.map((page) =>
                   page ? (
@@ -347,7 +365,9 @@ export function CollectionView({
                       {canWrite && (
                         <button
                           type="button"
-                          aria-label={`Retirer ${pageLabel(page.title)} de la collection`}
+                          aria-label={t("Remove {{name}} from the collection", {
+                            name: pageLabel(page.title),
+                          })}
                           className="grid size-6 place-items-center rounded text-fg-faint hover:bg-bg-hover hover:text-fg"
                           onClick={() => removeFromCollection(doc, collection.id, page.id)}
                         >
@@ -366,7 +386,7 @@ export function CollectionView({
               {confirmDelete ? (
                 <>
                   <span className="text-[13px] text-fg-muted">
-                    Supprimer cette collection ? Ses pages restent où elles sont.
+                    {t("Delete this collection? Its pages stay where they are.")}
                   </span>
                   <Button
                     size="sm"
@@ -376,16 +396,16 @@ export function CollectionView({
                       navigate("/");
                     }}
                   >
-                    Oui, supprimer
+                    {t("Yes, delete")}
                   </Button>
                   <Button size="sm" variant="ghost" onClick={() => setConfirmDelete(false)}>
-                    Annuler
+                    {t("Cancel")}
                   </Button>
                 </>
               ) : (
                 <Button size="sm" onClick={() => setConfirmDelete(true)}>
                   <Trash2 className="size-3.5" />
-                  Supprimer la collection
+                  {t("Delete the collection")}
                 </Button>
               )}
             </div>

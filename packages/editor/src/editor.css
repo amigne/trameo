@@ -1,4 +1,4 @@
-/* Typographie de l'éditeur, alignée sur les jetons de @trameo/ui. */
+/* Editor typography, aligned on the @trameo/ui tokens. */
 
 .trameo-prose {
   outline: none;
@@ -57,7 +57,7 @@
   letter-spacing: 0.03em;
 }
 
-/* Cible d'un lien vers un titre : brièvement mise en évidence. */
+/* Target of a link to a heading: briefly highlighted. */
 .trameo-prose .trameo-anchor-target {
   animation: trameo-anchor-flash 1.6s ease-out;
 }
@@ -165,7 +165,7 @@
   border-top-color: var(--tr-text);
 }
 
-/* --- Listes de tâches ------------------------------------------------------ */
+/* --- Task lists ------------------------------------------------------ */
 
 .trameo-prose ul[data-type="taskList"] {
   list-style: none;
@@ -322,7 +322,7 @@
   color: var(--tr-text);
 }
 
-/* --- Encadrés -------------------------------------------------------------- */
+/* --- Callouts -------------------------------------------------------------- */
 
 .trameo-callout {
   display: flex;
@@ -538,7 +538,7 @@
   accent-color: var(--tr-accent);
 }
 
-/* --- Blocs de modules absents --------------------------------------------- */
+/* --- Blocks of missing modules --------------------------------------------- */
 
 .trameo-unknown {
   display: flex;
@@ -570,7 +570,7 @@
   font-size: 0.85em;
 }
 
-/* --- Menu « / » ------------------------------------------------------------ */
+/* --- "/" menu -------------------------------------------------------------- */
 
 .trameo-slash {
   z-index: 50;
@@ -653,7 +653,7 @@
   color: var(--tr-text-faint);
 }
 
-/* --- Barre de mise en forme ------------------------------------------------ */
+/* --- Formatting bar ------------------------------------------------ */
 
 /* Address of a hovered link. */
 .trameo-link-address {
@@ -764,7 +764,7 @@
   border-color: var(--tr-danger);
 }
 
-/* --- Poignée de bloc ------------------------------------------------------- */
+/* --- Block handle ------------------------------------------------------- */
 
 .trameo-handle {
   transition: opacity 120ms ease-out;
@@ -774,7 +774,7 @@
   display: flex;
   align-items: center;
   padding-right: 6px;
-  /* Aligne la poignée sur la première ligne du bloc. */
+  /* Aligns the handle on the block's first line. */
   margin-top: 2px;
 }
 
@@ -828,7 +828,7 @@ body.trameo-list-dragging .prosemirror-dropcursor-inline {
   --callout-color: var(--tr-accent);
 }
 
-/* --- Impression (export PDF par le navigateur) ----------------------------- */
+/* --- Printing (PDF export by the browser) ----------------------------- */
 
 @media print {
   .trameo-prose {
@@ -843,7 +843,7 @@ body.trameo-list-dragging .prosemirror-dropcursor-inline {
   .trameo-callout-fold,
   .trameo-callout-menu,
   .trameo-task-more {
-    /* biome-ignore lint/complexity/noImportantStyles: la poignée et les menus sont placés par un style en ligne. */
+    /* biome-ignore lint/complexity/noImportantStyles: the handle and the menus are placed by an inline style. */
     display: none !important;
   }
 

@@ -1,7 +1,8 @@
-/** Messages brefs en bas de l'écran (fichier refusé, par exemple). */
+/** Short messages at the bottom of the screen (file refused, for example). */
 import { cn } from "@trameo/ui";
 import { X } from "lucide-react";
 import { useSyncExternalStore } from "react";
+import { t } from "./i18n.ts";
 
 type Tone = "info" | "error";
 
@@ -55,7 +56,7 @@ export function Toaster() {
           <span className="flex-1">{toast.message}</span>
           <button
             type="button"
-            aria-label="Fermer le message"
+            aria-label={t("Close the message")}
             onClick={() => dismiss(toast.id)}
             className="-mr-1 grid size-5 shrink-0 place-items-center rounded text-fg-muted hover:bg-bg-hover"
           >

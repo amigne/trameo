@@ -1,8 +1,8 @@
-"""Pages : export du contenu, en Markdown seul ou en zip avec les fichiers joints.
+"""Pages: export of the content, as Markdown alone or as a zip with the attached files.
 
-Le contenu d'une page se lit et se modifie par la synchro (document Yjs de la page). Cet
-export le convertit avec les modules de blocs installés sur le serveur, de la même façon
-que le client (`fixtures/blocks`).
+The content of a page is read and changed through sync (the page's Yjs document). This
+export converts it with the block modules installed on the server, the same way as the
+client (`fixtures/blocks`).
 """
 
 import asyncio
@@ -25,10 +25,12 @@ from starlette.background import BackgroundTask
 
 from trameo.access import Role
 from trameo.api.bootstrap import Services, can_read_file
+from trameo.api.errors import ApiError
 from trameo.api.security import CurrentUser, ServicesDep
 from trameo.api.v1.workspaces import require
 from trameo.blocks import Node, escape_markdown, export_path, file_names, fragment_to_json
 from trameo.core.attributes import clean_aliases, is_day
+from trameo.core.i18n import tr
 from trameo.core.planned import DEFAULT_COVER_POSITION
 from trameo.documents import CONTENT, read_tags, read_tree
 from trameo.documents.covers import page_cover
@@ -57,17 +59,17 @@ class PageInfoOut(BaseModel):
 async def readable_page(services: Services, user: CurrentUser, page_id: UUID) -> tuple[Page, Role]:
     page = await services.documents.get_page(page_id)
     if page is None:
-        raise HTTPException(status_code=404, detail="page introuvable")
+        raise ApiError(404, "page_not_found", "Page not found")
     try:
         _, role = await require(services, user, page.workspace_id, "read")
     except HTTPException as exc:
-        raise HTTPException(status_code=404, detail="page introuvable") from exc
+        raise ApiError(404, "page_not_found", "Page not found") from exc
     return page, role
 
 
-@router.get("/{page_id}", operation_id="getPage", responses={404: {"description": "page inconnue"}})
+@router.get("/{page_id}", operation_id="getPage", responses={404: {"description": "unknown page"}})
 async def get_page(page_id: UUID, services: ServicesDep, user: CurrentUser) -> PageInfoOut:
-    """L'espace d'une page : permet d'ouvrir un lien vers une page d'un autre espace."""
+    """The workspace of a page: lets a link open a page of another workspace."""
     page, role = await readable_page(services, user, page_id)
     return PageInfoOut(
         id=page.id, workspace_id=page.workspace_id, kind=page.kind, title=page.title, role=role
@@ -79,12 +81,12 @@ async def _page_markdown(
 ) -> tuple[Page, Node, str]:
     page, _ = await readable_page(services, user, page_id)
     if page.kind != "page":
-        # Un dossier n'a pas de contenu ; l'export d'une arborescence viendra avec l'import.
-        raise HTTPException(status_code=404, detail="cet élément n'est pas une page")
+        # A folder has no content; exporting a tree will come with the import.
+        raise ApiError(404, "not_a_page", "This item is not a page")
     loaded = await services.store.load(str(page_id))
     content = fragment_to_json(loaded.doc.get(CONTENT, type=XmlFragment))
-    # Titres actuels des pages du même espace, pour les liens entre pages. Ceux d'un autre
-    # espace ne sont pas révélés : le lien garde le titre enregistré à son insertion.
+    # Current titles of the pages of the same workspace, for links between pages. Those of
+    # another workspace are not revealed: the link keeps the title stored when inserted.
     pages = await services.documents.list_pages(page.workspace_id)
     titles = {str(other.id): _title(other) for other in pages}
     root = await services.store.load(root_doc_id(page.workspace_id))
@@ -179,7 +181,7 @@ def _aliases(doc: Doc[Any], page_id: str) -> list[str]:
 
 
 def _title(page: Page) -> str:
-    return page.title.strip() or "Sans titre"
+    return page.title.strip() or tr("Untitled")
 
 
 def _filename(page: Page, extension: str) -> str:
@@ -192,7 +194,7 @@ def _filename(page: Page, extension: str) -> str:
     response_class=PlainTextResponse,
     responses={
         200: {"content": {"text/markdown": {}}},
-        404: {"description": "page inconnue, ou élément sans contenu (dossier)"},
+        404: {"description": "unknown page, or an item without content (folder)"},
     },
 )
 async def export_markdown(
@@ -209,13 +211,13 @@ async def export_markdown(
 def database_csv(
     root: Doc[Any], db: Doc[Any], database_id: UUID, people: dict[str, str] | None = None
 ) -> str:
-    """A database as CSV (#17): "Nom", then its columns in order; one line per row in
+    """A database as CSV (#17): "Name", then its columns in order; one line per row in
     the order of the database, trash excluded. Option names, dates as ISO `start/end`."""
     rows = database_rows(root, database_id)
     columns = read_properties(db)
     out = io.StringIO()
     writer = csv.writer(out)
-    writer.writerow(["Nom", *(c.name for c in columns)])
+    writer.writerow([tr("Name"), *(c.name for c in columns)])
     for row in rows:
         values = {
             prop.id: readable_value(prop, value, people)
@@ -227,7 +229,7 @@ def database_csv(
             if isinstance(value, list):
                 value = ", ".join(str(v) for v in value)
             elif isinstance(value, bool):
-                value = "Oui" if value else "Non"
+                value = tr("Yes") if value else tr("No")
             elif isinstance(value, float) and value.is_integer():
                 value = int(value)
             cells.append("" if value is None else str(value))
@@ -241,13 +243,13 @@ def database_csv(
     response_class=PlainTextResponse,
     responses={
         200: {"content": {"text/csv": {}}},
-        404: {"description": "élément inconnu, ou qui n'est pas une base de données"},
+        404: {"description": "unknown item, or not a database"},
     },
 )
 async def export_csv(page_id: UUID, services: ServicesDep, user: CurrentUser) -> PlainTextResponse:
     page, _ = await readable_page(services, user, page_id)
     if page.kind != "database":
-        raise HTTPException(status_code=404, detail="cet élément n'est pas une base de données")
+        raise ApiError(404, "not_a_database", "This item is not a database")
     root = await services.store.load(root_doc_id(page.workspace_id))
     db = await services.store.load(str(page_id))
     # BOM: spreadsheets then read the accents correctly.
@@ -266,12 +268,12 @@ async def export_csv(page_id: UUID, services: ServicesDep, user: CurrentUser) ->
     response_class=FileResponse,
     responses={
         200: {"content": {"application/zip": {}}},
-        404: {"description": "page inconnue, ou élément sans contenu (dossier)"},
+        404: {"description": "unknown page, or an item without content (folder)"},
     },
 )
 async def export_archive(page_id: UUID, services: ServicesDep, user: CurrentUser) -> FileResponse:
-    """La page en Markdown et ses fichiers joints (`fichiers/`), dans un zip. Les fichiers
-    pas encore envoyés par leur appareil d'origine sont absents."""
+    """The page as Markdown and its attached files (`fichiers/`), in a zip. Files not yet
+    uploaded by their original device are missing."""
     page, content, markdown = await _page_markdown(services, user, page_id)
     names = file_names(content)
     root = await services.store.load(root_doc_id(page.workspace_id))
@@ -313,6 +315,6 @@ def _write_zip(markdown_name: str, markdown: str, entries: dict[str, Path]) -> s
         archive.writestr(markdown_name, markdown, compress_type=zipfile.ZIP_DEFLATED)
         for arcname, source in sorted(entries.items()):
             if source.is_file():
-                # Images et vidéos sont déjà compressées.
+                # Images and videos are already compressed.
                 archive.write(source, arcname, compress_type=zipfile.ZIP_STORED)
     return name

@@ -34,13 +34,14 @@ import {
 import { useState, useSyncExternalStore } from "react";
 import type * as Y from "yjs";
 import { ItemIcon } from "./ItemList.tsx";
+import { t } from "./i18n.ts";
 import { ValueDisplay, ValueEditor } from "./properties.tsx";
 import { holdDocument } from "./sync.ts";
 import { notify } from "./toasts.tsx";
 import { pageLabel } from "./workspace.tsx";
 
 interface Question {
-  /** « Title » of the page, or "3 éléments". */
+  /** "Title" of the page, or "3 items". */
   page: string;
   /** Number of pages moving (1 for a single page). */
   count: number;
@@ -109,8 +110,8 @@ export async function movePagesWithValues(
     if (pages.length < ids.length) {
       notify(
         pages.length === 0
-          ? "Seules des pages peuvent devenir des lignes d'une base."
-          : "Seules les pages deviennent des lignes : les dossiers et les bases restent en place.",
+          ? t("Only pages can become rows of a database.")
+          : t("Only pages become rows: folders and databases stay in place."),
       );
     }
     ids = pages;
@@ -141,8 +142,8 @@ export async function movePagesWithValues(
       const answer = await ask({
         page:
           ids.length === 1
-            ? `« ${pageLabel(tree.get(ids[0] ?? "")?.title ?? "")} »`
-            : `${ids.length} éléments`,
+            ? t("“{{title}}”", { title: pageLabel(tree.get(ids[0] ?? "")?.title ?? "") })
+            : t("{{count}} items", { count: ids.length }),
         count: plans.size,
         destination: to ? pageLabel(tree.get(to)?.title ?? "") : null,
         plan: batch,
@@ -170,7 +171,10 @@ export async function movePagesWithValues(
       return true;
     }).length;
   } catch (error) {
-    notify(`Déplacement impossible : ${error instanceof Error ? error.message : error}`, "error");
+    notify(
+      t("Move impossible: {{error}}", { error: error instanceof Error ? error.message : error }),
+      "error",
+    );
     return 0;
   } finally {
     for (const document of held.values()) document?.release();
@@ -207,12 +211,12 @@ function MoveQuestions({ question: q }: { question: Question }) {
     else next.delete(id);
     return next;
   };
-  const kind = q.destination ? "colonne" : "propriété de l'espace";
+  const kind = q.destination ? t("column") : t("workspace property");
   // Several pages: how many each line concerns instead of the value of one.
   const shown = (id: string, property: PropertyRecord, value: PropertyValue) => {
     const n = q.plan.counts.get(id) ?? 1;
     return q.count > 1 ? (
-      <span>{n === 1 ? "1 page" : `${n} pages`}</span>
+      <span>{n === 1 ? t("1 page") : t("{{count}} pages", { count: n })}</span>
     ) : (
       <ValueDisplay property={property} value={value} />
     );
@@ -221,17 +225,20 @@ function MoveQuestions({ question: q }: { question: Question }) {
     <Dialog
       open
       onOpenChange={(open) => !open && q.answer(null)}
-      title={`Déplacer ${q.page}`}
+      title={t("Move {{page}}", { page: q.page })}
       description={
         q.destination
-          ? `Vers la base « ${q.destination} » : les valeurs ${q.count > 1 ? "des pages les" : "de la page la"} suivent.`
-          : `Hors de la base : les valeurs ${q.count > 1 ? "des pages les" : "de la page la"} suivent.`
+          ? t("To the database “{{database}}”: the values of the pages follow them.", {
+              database: q.destination,
+              count: q.count,
+            })
+          : t("Out of the database: the values of the pages follow them.", { count: q.count })
       }
     >
       <div className="flex flex-col gap-4">
         {q.plan.matches.length > 0 && (
-          <section aria-label="Correspondances" className="flex flex-col gap-1.5">
-            <h3 className="font-medium text-fg">Correspondances par nom</h3>
+          <section aria-label={t("Matches")} className="flex flex-col gap-1.5">
+            <h3 className="font-medium text-fg">{t("Matches by name")}</h3>
             {q.plan.matches.map((m) => (
               <label key={m.from.id} className="flex items-center gap-2">
                 <input
@@ -242,7 +249,11 @@ function MoveQuestions({ question: q }: { question: Question }) {
                   }
                 />
                 <span>
-                  « {m.from.name} » vers la {kind} « {m.to.name} »
+                  {t("“{{from}}” to the {{kind}} “{{to}}”", {
+                    from: m.from.name,
+                    kind,
+                    to: m.to.name,
+                  })}
                 </span>
                 <span className="ml-auto truncate text-fg-muted">
                   {shown(m.from.id, m.from, m.value)}
@@ -252,12 +263,12 @@ function MoveQuestions({ question: q }: { question: Question }) {
           </section>
         )}
         {q.plan.losses.length > 0 && (
-          <section aria-label="Valeurs sans équivalent" className="flex flex-col gap-2">
-            <h3 className="font-medium text-fg">Sans équivalent</h3>
+          <section aria-label={t("Values with no match")} className="flex flex-col gap-2">
+            <h3 className="font-medium text-fg">{t("No match")}</h3>
             {q.plan.losses.map((l) => (
               <fieldset key={l.property.id} className="flex flex-col gap-1">
                 <legend className="flex w-full items-center gap-2">
-                  « {l.property.name} »
+                  {t("“{{title}}”", { title: l.property.name })}
                   <span className="ml-auto truncate text-fg-muted">
                     {shown(l.property.id, l.property, l.value)}
                   </span>
@@ -269,7 +280,7 @@ function MoveQuestions({ question: q }: { question: Question }) {
                     checked={!dropped.has(l.property.id)}
                     onChange={() => setDropped((s) => toggle(s, l.property.id, false))}
                   />
-                  Créer la {kind} « {l.property.name} »
+                  {t("Create the {{kind}} “{{name}}”", { kind, name: l.property.name })}
                 </label>
                 <label className="flex items-center gap-2 pl-2 text-danger">
                   <input
@@ -278,15 +289,15 @@ function MoveQuestions({ question: q }: { question: Question }) {
                     checked={dropped.has(l.property.id)}
                     onChange={() => setDropped((s) => toggle(s, l.property.id, true))}
                   />
-                  Abandonner la valeur
+                  {t("Drop the value")}
                 </label>
               </fieldset>
             ))}
           </section>
         )}
         {q.plan.missing.length > 0 && (
-          <section aria-label="Colonnes obligatoires" className="flex flex-col gap-1.5">
-            <h3 className="font-medium text-fg">Colonnes obligatoires</h3>
+          <section aria-label={t("Required columns")} className="flex flex-col gap-1.5">
+            <h3 className="font-medium text-fg">{t("Required columns")}</h3>
             {q.plan.missing.map((column) => {
               const filled = !missing.some((m) => m.id === column.id);
               return (
@@ -297,7 +308,7 @@ function MoveQuestions({ question: q }: { question: Question }) {
                       <span className="block text-[11px] text-fg-faint">
                         {(() => {
                           const n = q.plan.missingCounts.get(column.id) ?? 1;
-                          return n === 1 ? "pour 1 page" : `pour ${n} pages`;
+                          return n === 1 ? t("for 1 page") : t("for {{count}} pages", { count: n });
                         })()}
                       </span>
                     )}
@@ -322,13 +333,13 @@ function MoveQuestions({ question: q }: { question: Question }) {
           </section>
         )}
         <div className="flex justify-end gap-2">
-          <Button onClick={() => q.answer(null)}>Annuler</Button>
+          <Button onClick={() => q.answer(null)}>{t("Cancel")}</Button>
           <Button
             variant="primary"
             disabled={missing.length > 0}
             onClick={() => q.answer(decisions)}
           >
-            Déplacer
+            {t("Move")}
           </Button>
         </div>
       </div>
@@ -404,22 +415,22 @@ export function MoveToDialog({
       onOpenChange={onOpenChange}
       title={
         pages.length === 1
-          ? `Déplacer « ${pageLabel(page.title)} »`
-          : `Déplacer ${pages.length} éléments`
+          ? t("Move “{{name}}”", { name: pageLabel(page.title) })
+          : t("Move {{count}} items", { count: pages.length })
       }
-      description="Choisissez la page, le dossier ou la base de destination."
+      description={t("Choose the destination page, folder or database.")}
     >
       <div className="flex flex-col gap-2">
         <input
           autoFocus
-          aria-label="Rechercher une destination"
-          placeholder="Rechercher…"
+          aria-label={t("Search a destination")}
+          placeholder={t("Search…")}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           className="h-8 rounded-md border border-border bg-bg px-2 outline-none focus:border-accent"
         />
         {/* biome-ignore lint/a11y/noRedundantRoles: Safari drops the list role of unstyled lists */}
-        <ul role="list" aria-label="Destinations" className="flex flex-col">
+        <ul role="list" aria-label={t("Destinations")} className="flex flex-col">
           {pages.some((p) => p.parent !== null) && wanted === "" && (
             <li>
               <button
@@ -427,7 +438,7 @@ export function MoveToDialog({
                 className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-bg-hover"
                 onClick={() => go(null)}
               >
-                Racine de l'espace
+                {t("Root of the workspace")}
               </button>
             </li>
           )}
@@ -444,7 +455,9 @@ export function MoveToDialog({
               </button>
             </li>
           ))}
-          {found.length === 0 && <li className="px-2 py-1 text-fg-faint">Aucune destination.</li>}
+          {found.length === 0 && (
+            <li className="px-2 py-1 text-fg-faint">{t("No destination.")}</li>
+          )}
         </ul>
       </div>
     </Dialog>

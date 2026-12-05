@@ -54,6 +54,7 @@ import { useDateHost } from "./dates.ts";
 import { FolderView, UnsupportedView } from "./FolderView.tsx";
 import { useFileHost } from "./files.ts";
 import { CenteredMessage, Header } from "./Header.tsx";
+import { t } from "./i18n.ts";
 import { JournalBar } from "./journal.tsx";
 import { MoveToDialog } from "./moves.tsx";
 import { navigate, navigateToPage } from "./navigation.ts";
@@ -82,7 +83,7 @@ import { pageLabel, useProperties, useWorkspace } from "./workspace.tsx";
 
 const NO_VALUES: Readonly<Record<string, unknown>> = {};
 
-/** Largeur maximale du contenu pour chaque largeur de page. */
+/** Maximum content width for each page width. */
 const widthClass: Record<PageWidth, string> = {
   narrow: "max-w-[760px]",
   wide: "max-w-[1160px]",
@@ -90,12 +91,18 @@ const widthClass: Record<PageWidth, string> = {
 };
 
 const widthLabel: Record<PageWidth, string> = {
-  narrow: "Étroite",
-  wide: "Large",
-  full: "Pleine largeur",
+  get narrow() {
+    return t("Narrow");
+  },
+  get wide() {
+    return t("Wide");
+  },
+  get full() {
+    return t("Full width");
+  },
 };
 
-/** Un élément de l'arbre : page, dossier, ou type non pris en charge par cette version. */
+/** An item of the tree: page, folder, or a kind this version does not support. */
 export function PageView({
   pageId,
   onExpand,
@@ -134,7 +141,7 @@ function PageContent({
     return out;
   }, [tree]);
   const elsewhere = usePageElsewhere(pageId, !record && workspace.settled);
-  // On n'ouvre (et ne crée) le document de la page que si l'arbre la connaît.
+  // The page's document is only opened (and created) if the tree knows the page.
   const page = useDocument(record?.kind === "page" ? pageId : null);
   // A row of a database reads its properties from the database document.
   const rowOf = record ? databaseOf(tree, pageId) : null;
@@ -162,7 +169,7 @@ function PageContent({
   const revealAlias = useRef(false);
   useAnchorScroll(editor);
   const contentEmpty = useEditorEmpty(editor);
-  // Entrée dans le titre avant que l'éditeur soit prêt : le focus lui sera donné à son arrivée.
+  // Enter in the title before the editor is ready: it gets the focus when it arrives.
   const pendingFocus = useRef(false);
   const onEditor = useCallback((next: Editor | null) => {
     editorRef.current = next;
@@ -177,14 +184,14 @@ function PageContent({
       focusEditorStart(editorRef.current);
       return;
     }
-    // Sans cela, la suite de la frappe continuerait dans le titre.
+    // Without this, the rest of the typing would go on in the title.
     pendingFocus.current = true;
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   }, []);
 
-  const label = record ? pageLabel(record.title) : "Page introuvable";
+  const label = record ? pageLabel(record.title) : t("Page not found");
   useEffect(() => {
-    document.title = `${record || workspace.settled ? label : "Chargement…"} · Trameo`;
+    document.title = `${record || workspace.settled ? label : t("Loading…")} · Trameo`;
   }, [label, record, workspace.settled]);
   usePrintTitle(label);
 
@@ -194,14 +201,14 @@ function PageContent({
         <Header onExpand={onExpand} crumbs={[]} synced={workspace.settled} />
         <CenteredMessage>
           {elsewhere === "searching" ? (
-            <p>Chargement…</p>
+            <p>{t("Loading…")}</p>
           ) : workspace.settled ? (
             <>
-              <p>Cette page n'existe pas, ou elle a été supprimée définitivement.</p>
-              <Button onClick={() => navigate("/")}>Retour à l'accueil</Button>
+              <p>{t("This page does not exist, or it was deleted for good.")}</p>
+              <Button onClick={() => navigate("/")}>{t("Back to home")}</Button>
             </>
           ) : (
-            <p>Chargement…</p>
+            <p>{t("Loading…")}</p>
           )}
         </CenteredMessage>
       </>
@@ -223,7 +230,7 @@ function PageContent({
   // A locked page keeps its content from accidental edits (#4); it can still be moved.
   const editable = canWrite && !inTrash && !record.locked;
   const crumbs = [
-    ...(isTemplate ? [{ id: "templates", label: "Modèles", href: "/modeles" }] : []),
+    ...(isTemplate ? [{ id: "templates", label: t("Templates"), href: "/modeles" }] : []),
     ...[...tree.ancestors(pageId), record].map((p) => ({ id: p.id, label: pageLabel(p.title) })),
   ];
 
@@ -236,7 +243,7 @@ function PageContent({
         actions={
           <Menu>
             <MenuTrigger asChild>
-              <Button variant="ghost" size="icon" aria-label="Actions sur la page">
+              <Button variant="ghost" size="icon" aria-label={t("Page actions")}>
                 <MoreHorizontal className="size-4" />
               </Button>
             </MenuTrigger>
@@ -251,18 +258,18 @@ function PageContent({
             >
               {canWrite && !isTemplate && (
                 <MenuItem icon={FilePlus} onSelect={() => createAndOpen(root, pageId)}>
-                  Ajouter une sous-page
+                  {t("Add a subpage")}
                 </MenuItem>
               )}
               {canWrite && !isTemplate && (
                 <MenuItem icon={FolderPlus} onSelect={() => createFolderAndOpen(root, pageId)}>
-                  Ajouter un sous-dossier
+                  {t("Add a subfolder")}
                 </MenuItem>
               )}
               {canWrite && !inTrash && (
                 <>
                   <MenuSeparator />
-                  <MenuLabel>Largeur de la page</MenuLabel>
+                  <MenuLabel>{t("Page width")}</MenuLabel>
                   <MenuRadioGroup
                     value={record.width}
                     onValueChange={(value) => {
@@ -284,7 +291,7 @@ function PageContent({
                     icon={record.locked ? LockOpen : Lock}
                     onSelect={() => setLocked(root, pageId, !record.locked)}
                   >
-                    {record.locked ? "Déverrouiller la page" : "Verrouiller la page"}
+                    {record.locked ? t("Unlock the page") : t("Lock the page")}
                   </MenuItem>
                   {editable && (
                     <MenuItem
@@ -293,7 +300,7 @@ function PageContent({
                         revealAlias.current = true;
                       }}
                     >
-                      Ajouter un alias
+                      {t("Add an alias")}
                     </MenuItem>
                   )}
                   <MenuSeparator />
@@ -305,45 +312,45 @@ function PageContent({
                   window.open(`/api/v1/pages/${pageId}/markdown`, "_blank", "noopener")
                 }
               >
-                Exporter en Markdown
+                {t("Export as Markdown")}
               </MenuItem>
               <MenuItem
                 icon={FileArchive}
                 onSelect={() => window.location.assign(`/api/v1/pages/${pageId}/archive`)}
               >
-                Exporter avec les fichiers (.zip)
+                {t("Export with the files (.zip)")}
               </MenuItem>
               <MenuItem icon={Printer} onSelect={() => window.setTimeout(() => window.print(), 0)}>
-                Exporter en PDF (impression)
+                {t("Export as PDF (print)")}
               </MenuItem>
               {!inTrash && canWrite && (
                 <>
                   <MenuSeparator />
                   {isTemplate ? (
                     <MenuItem icon={FilePlus} onSelect={startFromTemplate}>
-                      Nouvelle page depuis ce modèle
+                      {t("New page from this template")}
                     </MenuItem>
                   ) : (
                     <>
                       {!record.locked && (
                         <MenuItem icon={LayoutTemplate} onSelect={() => setApplying(true)}>
-                          Appliquer un modèle…
+                          {t("Apply a template…")}
                         </MenuItem>
                       )}
                       <MenuItem
                         icon={LayoutTemplate}
                         onSelect={() => void saveAsTemplate(root, pageId)}
                       >
-                        Enregistrer comme modèle
+                        {t("Save as template")}
                       </MenuItem>
                       <MenuItem icon={FolderInput} onSelect={() => setMoving(true)}>
-                        Déplacer vers…
+                        {t("Move to…")}
                       </MenuItem>
                       {record?.kind === "page" && <CollectionSub pageId={pageId} />}
                     </>
                   )}
                   <MenuItem icon={Trash2} danger onSelect={() => trashPage(root, pageId)}>
-                    Mettre à la corbeille
+                    {t("Move to the trash")}
                   </MenuItem>
                 </>
               )}
@@ -359,20 +366,22 @@ function PageContent({
           className="flex flex-wrap items-center justify-center gap-2 border-y border-border bg-bg-subtle px-4 py-1.5 text-[12px] text-fg-muted print:hidden"
         >
           {rowDatabase
-            ? `Modèle de ligne de « ${pageLabel(tree.get(rowDatabase)?.title ?? "")} » : les lignes créées depuis lui en reçoivent une copie.`
-            : "Modèle : les pages créées depuis lui en reçoivent une copie."}
+            ? t("Row template of “{{database}}”: rows made from it receive a copy.", {
+                database: pageLabel(tree.get(rowDatabase)?.title ?? ""),
+              })
+            : t("Template: pages made from it receive a copy.")}
           <button
             type="button"
             className="rounded-md px-1.5 py-0.5 font-medium text-accent hover:bg-bg-hover"
             onClick={startFromTemplate}
           >
-            {rowDatabase ? "Nouvelle ligne depuis ce modèle" : "Nouvelle page depuis ce modèle"}
+            {rowDatabase ? t("New row from this template") : t("New page from this template")}
           </button>
         </div>
       )}
       {!canWrite && (
         <div className="border-y border-border bg-bg-subtle px-4 py-1.5 text-center text-[12px] text-fg-muted print:hidden">
-          Lecture seule : votre rôle dans cet espace ne permet pas de modifier les pages.
+          {t("Read only: your role in this workspace does not allow changing pages.")}
         </div>
       )}
       {inTrash && canWrite && (
@@ -390,14 +399,14 @@ function PageContent({
           className="flex flex-wrap items-center justify-center gap-2 border-y border-border bg-bg-subtle px-4 py-1.5 text-[12px] text-fg-muted print:hidden"
         >
           <Lock className="size-3.5" aria-hidden />
-          Page verrouillée : son contenu ne se modifie pas par erreur.
+          {t("Locked page: its content cannot be changed by mistake.")}
           {canWrite && (
             <button
               type="button"
               className="rounded-md px-1.5 py-0.5 font-medium text-accent hover:bg-bg-hover"
               onClick={() => setLocked(root, pageId, false)}
             >
-              Déverrouiller
+              {t("Unlock")}
             </button>
           )}
         </div>
@@ -444,7 +453,7 @@ function PageContent({
           <DescriptionInput
             value={record.description}
             editable={editable}
-            label="Description de la page"
+            label={t("Page description")}
             onChange={(description) => setDescription(root, pageId, description)}
           />
           {record.journal && (
@@ -498,7 +507,9 @@ function PageContent({
             />
           )}
           {page.denied === "read" ? (
-            <p className="text-fg-muted">Vous n'avez pas accès au contenu de cette page.</p>
+            <p className="text-fg-muted">
+              {t("You do not have access to the content of this page.")}
+            </p>
           ) : page.document && page.loaded ? (
             <PageEditor
               doc={page.document.doc}
@@ -514,7 +525,7 @@ function PageContent({
               templates={templateHost}
             />
           ) : (
-            <p className="text-fg-faint">Chargement…</p>
+            <p className="text-fg-faint">{t("Loading…")}</p>
           )}
           {editable && !isTemplate && contentEmpty && page.denied === null && (
             <TemplateStarter root={root} pageId={pageId} onMore={() => setApplying(true)} />
@@ -546,8 +557,9 @@ function useEditorEmpty(editor: Editor | null): boolean {
 }
 
 /**
- * Passe du titre au début du contenu. `commands.focus` de TipTap est différé d'une image :
- * on donne le focus tout de suite, sinon la première lettre tapée tomberait dans le titre.
+ * Moves from the title to the start of the content. TipTap's `commands.focus` is deferred
+ * by one frame: the focus is given at once, otherwise the first letter typed would land in
+ * the title.
  */
 function focusEditorStart(editor: Editor): void {
   editor.view.dom.focus();
@@ -555,8 +567,8 @@ function focusEditorStart(editor: Editor): void {
 }
 
 /**
- * Page absente de l'espace courant (lien partagé, par exemple) : si elle appartient à un
- * autre espace du compte, on bascule sur celui-ci.
+ * Page missing from the current workspace (a shared link, for example): if it belongs to
+ * another workspace of the account, switch to that one.
  */
 function usePageElsewhere(pageId: string, enabled: boolean): "searching" | "none" {
   const { info, workspaces, select } = useWorkspace();

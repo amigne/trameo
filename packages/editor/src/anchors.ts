@@ -1,6 +1,6 @@
 /**
- * Arrivée sur un titre par son ancre (`/p/<id>#titre`) : défilement et mise en évidence
- * brève, par une décoration (le DOM de l'éditeur appartient à ProseMirror).
+ * Arriving on a heading through its anchor (`/p/<id>#heading`): scrolling and a brief
+ * highlight, through a decoration (the editor's DOM belongs to ProseMirror).
  */
 import { Extension } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
@@ -13,7 +13,7 @@ const FLASH_MS = 1600;
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
     trameoAnchors: {
-      /** Fait défiler jusqu'au titre dont l'ancre est donnée et le met en évidence. */
+      /** Scrolls to the heading with the given anchor and highlights it. */
       revealAnchor: (anchor: string) => ReturnType;
     };
   }
@@ -73,7 +73,7 @@ export const AnchorFlash = Extension.create({
   },
 });
 
-/** Va au titre visé par l'ancre ; faux si la page n'a pas (encore) ce titre. */
+/** Goes to the heading targeted by the anchor; false if the page does not have it (yet). */
 export function revealAnchor(editor: import("@tiptap/core").Editor, anchor: string): boolean {
   return editor.commands.revealAnchor(anchor);
 }

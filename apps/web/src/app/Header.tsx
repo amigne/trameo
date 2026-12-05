@@ -1,6 +1,7 @@
 import { Button, cn } from "@trameo/ui";
 import { ChevronRight, PanelLeftOpen } from "lucide-react";
 import type { ReactNode } from "react";
+import { t } from "./i18n.ts";
 import { navigate, navigateToPage } from "./navigation.ts";
 import { useConnectionStatus } from "./sync.ts";
 import { useWorkspace } from "./workspace.tsx";
@@ -16,7 +17,7 @@ export function CenteredMessage({ children }: { children: ReactNode }) {
 export interface Crumb {
   id: string;
   label: string;
-  /** Address of a crumb that is not a page ("Modèles"). */
+  /** Address of a crumb that is not a page ("Templates"). */
   href?: string;
 }
 
@@ -35,16 +36,11 @@ export function Header({
   return (
     <header className="flex h-11 shrink-0 items-center gap-2 px-3 print:hidden">
       {onExpand && (
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="Déplier la barre latérale"
-          onClick={onExpand}
-        >
+        <Button variant="ghost" size="icon" aria-label={t("Expand the sidebar")} onClick={onExpand}>
           <PanelLeftOpen className="size-4" />
         </Button>
       )}
-      <nav aria-label="Fil d'Ariane" className="min-w-0">
+      <nav aria-label={t("Breadcrumb")} className="min-w-0">
         <ol className="flex min-w-0 items-center gap-1 text-[13px] text-fg-muted">
           <li className="shrink-0">
             <button
@@ -86,10 +82,18 @@ export function Header({
 type Indicator = "synced" | "syncing" | "connecting" | "offline";
 
 const indicatorText: Record<Indicator, string> = {
-  synced: "Synchronisé",
-  syncing: "Synchronisation…",
-  connecting: "Connexion…",
-  offline: "Hors ligne",
+  get synced() {
+    return t("Synced");
+  },
+  get syncing() {
+    return t("Syncing…");
+  },
+  get connecting() {
+    return t("Connecting…");
+  },
+  get offline() {
+    return t("Offline");
+  },
 };
 
 function SyncStatus({ synced }: { synced: boolean }) {
@@ -108,7 +112,7 @@ function SyncStatus({ synced }: { synced: boolean }) {
       className="mr-1 inline-flex items-center gap-1.5 text-[12px] text-fg-faint"
       title={
         indicator === "offline"
-          ? "Vos modifications sont enregistrées sur cet appareil et seront envoyées au retour du réseau."
+          ? t("Your changes are saved on this device and will be sent when the network is back.")
           : undefined
       }
     >

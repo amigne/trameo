@@ -1,4 +1,4 @@
-"""Blocs : mêmes conversions que le client, sur les cas partagés de `fixtures/blocks`."""
+"""Blocks: the same conversions as the client, on the shared cases of `fixtures/blocks`."""
 
 import json
 import uuid
@@ -28,7 +28,7 @@ registry = BlockRegistry(installed_modules())
 
 
 def through_yjs(doc: dict[str, Any]) -> dict[str, Any]:
-    """Écrit le document dans un fragment Yjs, l'encode, puis le relit ailleurs."""
+    """Writes the document into a Yjs fragment, encodes it, then reads it back elsewhere."""
     source: Doc[Any] = Doc()
     write_fragment(source.get("content", type=XmlFragment), doc)
     target: Doc[Any] = Doc()
@@ -36,12 +36,12 @@ def through_yjs(doc: dict[str, Any]) -> dict[str, Any]:
     return fragment_to_json(target.get("content", type=XmlFragment))
 
 
-def test_les_cas_sont_trouves() -> None:
+def test_cases_are_found() -> None:
     assert len(CASES) > 5
 
 
 @pytest.mark.parametrize("path", CASES, ids=[p.stem for p in CASES])
-def test_cas_partage(path: Path) -> None:
+def test_shared_case(path: Path) -> None:
     case = json.loads(path.read_text("utf-8"))
     missing = set(case.get("modules", [])) - {m.id for m in registry.modules}
     if missing:
@@ -51,17 +51,17 @@ def test_cas_partage(path: Path) -> None:
     assert registry.plain_text(doc) == case["text"]
 
 
-def test_le_module_d_exemple_est_decouvert() -> None:
+def test_the_example_module_is_discovered() -> None:
     assert [m.id for m in installed_modules()] == ["core", "progress"]
 
 
-def test_deux_modules_ne_declarent_pas_le_meme_bloc() -> None:
+def test_two_modules_cannot_declare_the_same_block() -> None:
     clone = BlockModule(id="copie", name="Copie", blocks=core_module.blocks[:1])
-    with pytest.raises(DuplicateBlockError, match="déjà déclaré par « core »"):
+    with pytest.raises(DuplicateBlockError, match="is already declared by “core”"):
         BlockRegistry([core_module, clone])
 
 
-def test_nombres_relus_comme_en_javascript() -> None:
+def test_numbers_read_back_as_in_javascript() -> None:
     assert normalize({"level": 2.0, "ratio": 0.5, "list": [1.0, True]}) == {
         "level": 2,
         "ratio": 0.5,
@@ -69,7 +69,7 @@ def test_nombres_relus_comme_en_javascript() -> None:
     }
 
 
-def test_attributs_mal_formes_ne_cassent_pas_l_export() -> None:
+def test_malformed_attributes_do_not_break_the_export() -> None:
     doc = {
         "type": "doc",
         "content": [
@@ -85,8 +85,8 @@ def test_attributs_mal_formes_ne_cassent_pas_l_export() -> None:
     assert registry.to_markdown(doc) == "# T\n\n▱▱▱▱▱▱▱▱▱▱ 0 %\n"
 
 
-def test_contenu_ecrit_par_y_prosemirror() -> None:
-    """Forme exacte produite par le client : marques dans les attributs de mise en forme."""
+def test_content_written_by_y_prosemirror() -> None:
+    """Exact shape produced by the client: marks in the formatting attributes."""
     doc: Doc[Any] = Doc()
     fragment = doc.get("content", type=XmlFragment)
     text = XmlText()
@@ -95,7 +95,7 @@ def test_contenu_ecrit_par_y_prosemirror() -> None:
     text.insert(2, "b", {"bold": {}, "comment--x1": {"id": "c"}})
     [plain, bold] = fragment_to_json(fragment)["content"][0]["content"]
     assert plain == {"type": "text", "text": "a "}
-    # Yjs ne garantit pas l'ordre des attributs de mise en forme : le convertisseur les trie.
+    # Yjs does not guarantee the order of formatting attributes: the converter sorts them.
     assert sorted(bold["marks"], key=lambda m: m["type"]) == [
         {"type": "bold"},
         {"type": "comment", "attrs": {"id": "c"}},
@@ -103,7 +103,7 @@ def test_contenu_ecrit_par_y_prosemirror() -> None:
     assert registry.to_markdown(fragment_to_json(fragment)) == "a **b**\n"
 
 
-def test_notes_et_titres_de_pages_propres_a_chaque_export() -> None:
+def test_footnotes_and_page_titles_belong_to_each_export() -> None:
     page = "0b6c1f0e-3c4d-4e5f-8a9b-0c1d2e3f4a5b"
     doc = {
         "type": "doc",
@@ -120,15 +120,15 @@ def test_notes_et_titres_de_pages_propres_a_chaque_export() -> None:
     titles = {page: "Nouveau"}
     first = registry.to_markdown(doc, titles.get)
     assert first == f"[Nouveau](/p/{page})[^1]\n\n[^1]: n\n"
-    # Les notes repartent de 1, et le titre enregistré revient sans résolveur.
+    # Footnotes start again from 1, and the stored title comes back without a resolver.
     assert registry.to_markdown(doc) == f"[Ancien](/p/{page})[^1]\n\n[^1]: n\n"
 
 
-# --- Avec la base -----------------------------------------------------------
+# --- With the database ------------------------------------------------------
 
 
 @pytest.mark.db
-async def test_export_markdown_d_une_page(
+async def test_markdown_export_of_a_page(
     server_url: str, client: httpx.AsyncClient, alice: Account
 ) -> None:
     h = alice.headers
@@ -171,7 +171,7 @@ async def _sleep() -> None:
 
 
 @pytest.mark.db
-async def test_export_suit_le_titre_actuel_des_pages_liees(
+async def test_export_follows_the_current_title_of_linked_pages(
     server_url: str, client: httpx.AsyncClient, alice: Account
 ) -> None:
     h = alice.headers
@@ -200,8 +200,8 @@ async def test_export_suit_le_titre_actuel_des_pages_liees(
         del pages[target]
 
 
-def test_le_code_ne_garde_pas_d_autre_marque() -> None:
-    """ProseMirror refuse `code` avec une autre marque : l'écriture les rend compatibles."""
+def test_code_keeps_no_other_mark() -> None:
+    """ProseMirror refuses `code` with another mark: writing makes them compatible."""
     doc = Doc()
     fragment = doc.get("content", type=XmlFragment)
     color = {"type": "textColor", "attrs": {"color": "red"}}

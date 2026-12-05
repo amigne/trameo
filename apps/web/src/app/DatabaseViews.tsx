@@ -6,6 +6,7 @@
 
 import type { FileHost } from "@trameo/editor";
 import { IconGlyph } from "@trameo/editor";
+import { currentFormats, dateTimeFormat } from "@trameo/i18n";
 import { cn } from "@trameo/ui";
 import {
   type DateRange,
@@ -24,7 +25,7 @@ import { ChevronLeft, ChevronRight, FileText, Plus } from "lucide-react";
 import { type DragEvent, type ReactNode, useState } from "react";
 import type * as Y from "yjs";
 import { dayKey, daysOf, moveToDay } from "./calendar.ts";
-import { APP_LOCALE } from "./locale.ts";
+import { t } from "./i18n.ts";
 import { navigateToPage } from "./navigation.ts";
 import { useMembers } from "./people.ts";
 import { PersonChip, ValueDisplay } from "./properties.tsx";
@@ -158,7 +159,7 @@ export function ListView({ rows, visible, values, root, db, databaseId, editable
   return (
     <div>
       {/* biome-ignore lint/a11y/noRedundantRoles: Safari drops the list role of unstyled lists */}
-      <ul role="list" aria-label="Lignes" className="flex flex-col">
+      <ul role="list" aria-label={t("Rows")} className="flex flex-col">
         {rows.map((row) => {
           const rowValues = values(row.id);
           return (
@@ -183,9 +184,9 @@ export function ListView({ rows, visible, values, root, db, databaseId, editable
           );
         })}
       </ul>
-      {rows.length === 0 && <p className="px-2 py-3 text-fg-faint">Aucune ligne.</p>}
+      {rows.length === 0 && <p className="px-2 py-3 text-fg-faint">{t("No rows.")}</p>}
       {editable && (
-        <NewButton onClick={() => addAndOpen(root, db, databaseId)}>Nouvelle ligne</NewButton>
+        <NewButton onClick={() => addAndOpen(root, db, databaseId)}>{t("New row")}</NewButton>
       )}
     </div>
   );
@@ -253,8 +254,7 @@ export function BoardView(props: ViewProps) {
   if (!group) {
     return (
       <p className="px-2 py-3 text-fg-faint">
-        Le kanban regroupe les lignes par une colonne « Sélection » ou « Personne » : ajoutez-en une
-        à la base.
+        {t("The kanban groups rows by a “Select” or “Person” column: add one to the database.")}
       </p>
     );
   }
@@ -286,19 +286,24 @@ export function BoardView(props: ViewProps) {
           person: true,
         }))
       : group.options.map((o) => ({ id: o.id, name: o.name, option: o, person: false }))),
-    { id: "", name: `Sans ${group.name.toLowerCase()}`, option: null, person: false },
+    {
+      id: "",
+      name: t("No {{name}}", { name: group.name.toLowerCase() }),
+      option: null,
+      person: false,
+    },
   ];
   const laneValue = (id: string) => (id ? (byPerson ? [id] : id) : undefined);
   return (
     <div>
       <ColumnPicker
-        label="Regrouper par"
+        label={t("Group by")}
         candidates={candidates}
         chosen={group}
         editable={editable}
         onChange={(id) => setViewOption(db, view.id, "group", id)}
       />
-      <section className="flex gap-3 overflow-x-auto pb-3" aria-label="Kanban">
+      <section className="flex gap-3 overflow-x-auto pb-3" aria-label={t("Kanban")}>
         {lanes.map((lane) => {
           const cards = rows.filter((row) => laneOf(row) === lane.id);
           if (lane.option === null && cards.length === 0 && !editable) return null;
@@ -357,7 +362,7 @@ export function BoardView(props: ViewProps) {
                     )
                   }
                 >
-                  Nouvelle carte
+                  {t("New card")}
                 </NewButton>
               )}
             </section>
@@ -396,7 +401,7 @@ export function GalleryView({
   return (
     <div>
       <section
-        aria-label="Galerie"
+        aria-label={t("Gallery")}
         className="grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-3"
       >
         {rows.map((row) => {
@@ -431,9 +436,9 @@ export function GalleryView({
           );
         })}
       </section>
-      {rows.length === 0 && <p className="px-2 py-3 text-fg-faint">Aucune ligne.</p>}
+      {rows.length === 0 && <p className="px-2 py-3 text-fg-faint">{t("No rows.")}</p>}
       {editable && (
-        <NewButton onClick={() => addAndOpen(root, db, databaseId)}>Nouvelle ligne</NewButton>
+        <NewButton onClick={() => addAndOpen(root, db, databaseId)}>{t("New row")}</NewButton>
       )}
     </div>
   );
@@ -452,7 +457,7 @@ export function CalendarView(props: ViewProps) {
   if (!dateColumn) {
     return (
       <p className="px-2 py-3 text-fg-faint">
-        Le calendrier place les lignes selon une colonne « Date » : ajoutez-en une à la base.
+        {t("The calendar places rows by a “Date” column: add one to the database.")}
       </p>
     );
   }
@@ -473,18 +478,20 @@ export function CalendarView(props: ViewProps) {
     for (const day of covered) byDay.set(day, [...(byDay.get(day) ?? []), row]);
   }
   const today = dayKey(new Date());
-  const monthLabel = new Intl.DateTimeFormat(APP_LOCALE, { month: "long", year: "numeric" }).format(
-    month,
+  // Local dates of the grid, drawn in UTC so that no zone shifts them.
+  const formats = { ...currentFormats(), timeZone: "UTC" };
+  const monthLabel = dateTimeFormat(formats, { month: "long", year: "numeric" }).format(
+    Date.UTC(month.getFullYear(), month.getMonth(), 1),
   );
   const weekdays = Array.from({ length: 7 }, (_, i) =>
-    new Intl.DateTimeFormat(APP_LOCALE, { weekday: "short" }).format(new Date(2024, 0, 1 + i)),
+    dateTimeFormat(formats, { weekday: "short" }).format(Date.UTC(2024, 0, 1 + i)),
   );
   const shiftMonth = (delta: number) =>
     setMonth(new Date(month.getFullYear(), month.getMonth() + delta, 1));
   return (
     <div>
       <ColumnPicker
-        label="Date"
+        label={t("Date")}
         candidates={candidates}
         chosen={dateColumn}
         editable={editable}
@@ -497,7 +504,7 @@ export function CalendarView(props: ViewProps) {
         <div className="ml-auto flex items-center gap-1">
           <button
             type="button"
-            aria-label="Mois précédent"
+            aria-label={t("Previous month")}
             onClick={() => shiftMonth(-1)}
             className="grid size-7 place-items-center rounded hover:bg-bg-hover"
           >
@@ -511,11 +518,11 @@ export function CalendarView(props: ViewProps) {
             }}
             className="h-7 rounded px-2 text-[13px] hover:bg-bg-hover"
           >
-            Aujourd'hui
+            {t("Today")}
           </button>
           <button
             type="button"
-            aria-label="Mois suivant"
+            aria-label={t("Next month")}
             onClick={() => shiftMonth(1)}
             className="grid size-7 place-items-center rounded hover:bg-bg-hover"
           >
@@ -571,7 +578,7 @@ export function CalendarView(props: ViewProps) {
                   {editable && (
                     <button
                       type="button"
-                      aria-label={`Nouvelle ligne le ${key}`}
+                      aria-label={t("New row on {{date}}", { date: key })}
                       onClick={() =>
                         addAndOpen(root, db, databaseId, { [dateColumn.id]: { start: key } })
                       }
@@ -599,7 +606,10 @@ export function CalendarView(props: ViewProps) {
       </div>
       {undated.length > 0 && (
         <p className="mt-2 text-[12px] text-fg-faint">
-          {undated.length === 1 ? "1 ligne sans date" : `${undated.length} lignes sans date`} :{" "}
+          {undated.length === 1
+            ? t("1 row without a date")
+            : t("{{count}} rows without a date", { count: undated.length })}{" "}
+          :{" "}
           {undated.slice(0, 10).map((row, i) => (
             <span key={row.id}>
               {i > 0 && ", "}

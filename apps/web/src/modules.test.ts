@@ -1,6 +1,6 @@
 /**
- * Les modules installés convertissent les cas partagés de `fixtures/blocks` exactement
- * comme le serveur (`server/tests/test_blocks.py` lit les mêmes fichiers).
+ * The installed modules convert the shared cases of `fixtures/blocks` exactly like the
+ * server (`server/tests/test_blocks.py` reads the same files).
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -23,8 +23,8 @@ const fixtures = readdirSync(dir)
   .map((name) => [name, JSON.parse(readFileSync(join(dir, name), "utf8")) as Fixture] as const);
 const installed = new Set(modules.map((m) => m.id));
 
-describe("cas partagés client/serveur", () => {
-  it("trouve les cas", () => expect(fixtures.length).toBeGreaterThan(5));
+describe("shared client/server cases", () => {
+  it("finds the cases", () => expect(fixtures.length).toBeGreaterThan(5));
 
   for (const [name, fixture] of fixtures) {
     const missing = (fixture.modules ?? []).filter((id) => !installed.has(id));
@@ -36,15 +36,15 @@ describe("cas partagés client/serveur", () => {
 });
 
 describe("registre", () => {
-  it("refuse deux modules qui déclarent le même bloc", async () => {
+  it("refuses two modules that declare the same block", async () => {
     const { BlockRegistry } = await import("@trameo/editor");
     const [core] = modules;
     if (!core) throw new Error("module de base absent");
     const clone = { ...core, id: "copie" };
-    expect(() => new BlockRegistry([core, clone])).toThrow(/déjà déclaré par « core »/);
+    expect(() => new BlockRegistry([core, clone])).toThrow(/already declared by "core"/);
   });
 
-  it("propose les blocs de tous les modules dans le menu « / »", () => {
+  it('offers the blocks of all modules in the "/" menu', () => {
     const ids = registry.slashItems.map((item) => item.id);
     expect(ids).toContain("heading-1");
     expect(ids).toContain("callout");

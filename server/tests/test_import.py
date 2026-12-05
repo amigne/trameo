@@ -1,4 +1,4 @@
-"""Import d'archives d'autres systèmes (ADR 0010)."""
+"""Import of archives from other systems (ADR 0010)."""
 
 import asyncio
 import io
@@ -76,12 +76,12 @@ def md(text: str, *, obsidian: bool = True, links: Links | None = None) -> str:
 # --- Conversion ------------------------------------------------------------------------
 
 
-def test_ancres_comme_le_client() -> None:
+def test_anchors_like_the_client() -> None:
     assert anchor_of("Installer Trameo") == "installer-trameo"
     assert anchor_of("  Étape 2 : l'import ! ") == "étape-2--limport-"
 
 
-def test_en_tete_yaml() -> None:
+def test_yaml_front_matter() -> None:
     front, raw, body = split_front_matter("---\ntitle: T\ntags: [a, b]\n---\nCorps\n")
     assert front == {"title": "T", "tags": ["a", "b"]}
     assert raw == "title: T\ntags: [a, b]"
@@ -90,8 +90,8 @@ def test_en_tete_yaml() -> None:
     assert split_front_matter("Pas d'en-tête")[1] is None
 
 
-def test_aller_retour_des_blocs_de_base() -> None:
-    """Le Markdown exporté par Trameo se réimporte à l'identique."""
+def test_round_trip_of_core_blocks() -> None:
+    """Markdown exported by Trameo is imported back identically."""
     source = (
         "## Titre\n\nUn **gras** *italique* ~~barré~~ `code` <mark>fluo</mark> "
         "x<sup>2</sup> H<sub>2</sub>O <u>souligné</u> [lien](https://exemple.org)\n\n"
@@ -106,7 +106,7 @@ def test_aller_retour_des_blocs_de_base() -> None:
     assert md(source, obsidian=False) == source
 
 
-def test_syntaxe_obsidian() -> None:
+def test_obsidian_syntax() -> None:
     links = Links({"Autre": "Autre", "Dossier/Note": "Note"}, {"img.png"})
     out = md(
         "Voir [[Autre]], [[Autre#Mon Titre|là]], [[Dossier/Note]], [[Absente]].\n"
@@ -121,7 +121,7 @@ def test_syntaxe_obsidian() -> None:
     assert "- [?] question" in out
 
 
-def test_ce_qui_n_est_pas_reconnu_est_garde() -> None:
+def test_what_is_not_recognized_is_kept() -> None:
     result = convert(
         '<video src="v.mp4"></video>\n\nTexte <kbd>Ctrl</kbd> <abbr title="x">y</abbr>\n\n'
         "![distante](https://exemple.org/a.png)\n\n<aside>\n💡 Astuce\n\n</aside>\n",
@@ -141,13 +141,13 @@ def test_ce_qui_n_est_pas_reconnu_est_garde() -> None:
 # --- Archives --------------------------------------------------------------------------
 
 
-def test_archive_refuse_les_chemins_pieges(tmp_path: Path) -> None:
+def test_archive_refuses_booby_trapped_paths(tmp_path: Path) -> None:
     data = zip_bytes({"../evil.md": "x", "/abs.md": "x", "C:/win.md": "x", "ok/a.md": "x"})
     with archive_of(tmp_path, data) as archive:
         assert list(archive.entries) == ["ok/a.md"]
 
 
-def test_archive_notion_en_plusieurs_parties(tmp_path: Path) -> None:
+def test_notion_archive_in_several_parts(tmp_path: Path) -> None:
     inner = zip_bytes({"Page 0123456789abcdef0123456789abcdef.md": "# Page\n\nTexte"})
     data = zip_bytes({"Export-Part-1.zip": inner})
     with archive_of(tmp_path, data) as archive:
@@ -155,7 +155,7 @@ def test_archive_notion_en_plusieurs_parties(tmp_path: Path) -> None:
     assert [i.title for i in plan.items] == ["Page"]
 
 
-def test_archive_qui_n_en_est_pas_une(tmp_path: Path) -> None:
+def test_archive_that_is_not_one(tmp_path: Path) -> None:
     path = tmp_path / "x.zip"
     path.write_bytes(b"pas une archive")
     with pytest.raises(ArchiveError):
@@ -231,7 +231,7 @@ def test_plan_obsidian(tmp_path: Path) -> None:
         assert first["attrs"]["source"] == "meta:\n  a: 1"
         assert [f.name for f in plan.files] == ["photo.png"]
         assert plan.files[0].read() == PNG
-    assert plan.imported_blocks == 2  # propriétés et canevas
+    assert plan.imported_blocks == 2  # properties and canvas
 
 
 def jex_bytes(items: list[tuple[str, str]]) -> bytes:
@@ -278,7 +278,7 @@ def test_plan_joplin_jex(tmp_path: Path) -> None:
     assert [f.name for f in plan.files] == ["photo.png"]
 
 
-# --- De bout en bout ---------------------------------------------------------------------
+# --- End to end ---------------------------------------------------------------------------
 
 
 async def _wait(client: httpx.AsyncClient, account: Account, job: str) -> dict[str, Any]:
@@ -292,7 +292,7 @@ async def _wait(client: httpx.AsyncClient, account: Account, job: str) -> dict[s
 
 
 @pytest.mark.db
-async def test_import_d_un_coffre_obsidian(
+async def test_import_of_an_obsidian_vault(
     client: httpx.AsyncClient, alice: Account, make_account: Any
 ) -> None:
     data = zip_bytes(
@@ -318,7 +318,7 @@ async def test_import_d_un_coffre_obsidian(
     services = app.state.services
     root = (await services.store.load(alice.root_doc_id)).doc
     tree = {n.title: n for n in read_tree(root)}
-    folder = tree["Import Obsidian — Coffre — " + tree_date(tree)]
+    folder = tree["Obsidian import — Coffre — " + tree_date(tree)]
     assert folder.kind == "folder"
     assert str(folder.id) == job["folder_id"]
     assert tree["Notes"].parent_id == folder.id
@@ -334,11 +334,11 @@ async def test_import_d_un_coffre_obsidian(
     assert {n: p.type for n, p in props.items()} == {
         "statut": "multiSelect",
         "note": "number",
-        "note (texte)": "text",
+        "note (text)": "text",
     }
     assert [o.name for o in props["statut"].options] == ["actif", "suivi"]
     autre = [(p.name, v) for p, v in page_values(root, tree["Autre"].id)]
-    assert autre == [("statut", [props["statut"].options[0].id]), ("note (texte)", "lue")]
+    assert autre == [("statut", [props["statut"].options[0].id]), ("note (text)", "lue")]
     assert exported.text.startswith(
         "---\ntags:\n- projet\nstatut:\n- actif\n- suivi\nnote: 4\n---\n\n# Accueil\n"
     )
@@ -349,7 +349,7 @@ async def test_import_d_un_coffre_obsidian(
     assert served.status_code == 200
     assert served.content == PNG
 
-    # Un lecteur ne peut pas importer ; hors de l'espace, l'import est invisible.
+    # A reader cannot import; outside the workspace, the import is invisible.
     shared = await client.post("/api/v1/workspaces", headers=alice.headers, json={"name": "Équipe"})
     assert shared.status_code == 201, shared.text
     reader = await make_account(shared.json()["id"], "viewer")
@@ -368,17 +368,18 @@ async def test_import_d_un_coffre_obsidian(
 
 
 def tree_date(tree: dict[str, Any]) -> str:
-    name = next(t for t in tree if t.startswith("Import Obsidian"))
+    name = next(t for t in tree if t.startswith("Obsidian import"))
     return name.rsplit(" — ", 1)[1]
 
 
 @pytest.mark.db
-async def test_archive_illisible_ou_trop_grosse(client: httpx.AsyncClient, alice: Account) -> None:
+async def test_archive_unreadable_or_too_large(client: httpx.AsyncClient, alice: Account) -> None:
     url = f"/api/v1/workspaces/{alice.workspace_id}/imports?source=markdown"
     response = await client.post(url, headers=alice.headers, content=b"pas un zip")
     job = await _wait(client, alice, response.json()["id"])
     assert job["status"] == "failed"
-    assert "illisible" in job["error"]
+    assert "Unreadable" in job["error"]
+    assert job["error_code"] == "archive_unreadable"
     app = client._transport.app  # type: ignore[attr-defined]
     settings = app.state.services.settings
     previous = settings.max_import_mb
@@ -397,7 +398,7 @@ async def test_archive_illisible_ou_trop_grosse(client: httpx.AsyncClient, alice
 
 
 @pytest.mark.db
-async def test_un_client_connecte_voit_arriver_l_import(
+async def test_a_connected_client_sees_the_import_arrive(
     server_url: str, client: httpx.AsyncClient, alice: Account
 ) -> None:
     from tests.yclient import YClient
@@ -420,7 +421,7 @@ async def test_un_client_connecte_voit_arriver_l_import(
         assert len(device.doc.get("pages", type=Map)) == before + 2
 
 
-def test_dimensions_des_images() -> None:
+def test_image_dimensions() -> None:
     from trameo.transfer.images import image_size
 
     assert image_size(PNG) == (1, 1)
@@ -431,7 +432,7 @@ def test_dimensions_des_images() -> None:
 
 
 def test_plan_affine_markdown(tmp_path: Path) -> None:
-    """Export Markdown d'AFFiNE : `index.md`, titre en premier `# `, puis le contenu."""
+    """AFFiNE's Markdown export: `index.md`, title first as `# `, then the content."""
     data = zip_bytes(
         {
             "index.md": "# Test\n\n# Test\n\nThis is a test page !\n\n![](assets/a=.png)\n",
@@ -465,8 +466,8 @@ def _block(flavour: str, children: list[Any] | None = None, **props: Any) -> dic
     }
 
 
-def test_plan_affine_instantane(tmp_path: Path) -> None:
-    """Instantané AFFiNE (BlockSuite) : structure d'un vrai export d'AFFiNE 0.27."""
+def test_plan_affine_snapshot(tmp_path: Path) -> None:
+    """AFFiNE snapshot (BlockSuite): structure of a real AFFiNE 0.27 export."""
     other = {
         "type": "page",
         "meta": {"id": "DocB", "title": "Autre", "createDate": 1, "tags": []},
@@ -562,7 +563,7 @@ def test_plan_affine_instantane(tmp_path: Path) -> None:
     assert principal.created_ms == 1796079928589
     rendered = registry.to_markdown(principal.content or {})
     autre = by_title["Autre"].id
-    # La formule et les liens remplacent le caractère qui les porte dans AFFiNE.
+    # The formula and the links replace the character that carries them in AFFiNE.
     assert rendered.startswith(f"## Section\n\n**gras** rouge$x^2$[Autre](/p/{autre})")
     assert f"[Autre](/p/{autre})" in rendered
     assert "\\[document AFFiNE Absent\\]" in rendered
@@ -579,7 +580,7 @@ def test_plan_affine_instantane(tmp_path: Path) -> None:
     assert '"textColor", "attrs": {"color": "red"}' in text
     assert '"icon": "💡"' in text
     assert sorted(f.name for f in plan.files) == ["img=.png", "rapport.pdf"]
-    assert plan.imported_blocks == 2  # bloc inconnu (affine:frame) et tableau blanc
+    assert plan.imported_blocks == 2  # unknown block (affine:frame) and whiteboard
     centered = next(n for n in content["content"] if (n.get("attrs") or {}).get("textAlign"))
     assert centered["attrs"]["textAlign"] == "center"
     assert any("Absent" in w for w in plan.warnings)

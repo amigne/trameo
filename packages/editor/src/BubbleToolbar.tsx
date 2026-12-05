@@ -1,5 +1,5 @@
 /**
- * Barre de mise en forme qui apparaît sur une sélection de texte.
+ * Formatting bar that appears on a text selection.
  */
 import type { Editor } from "@tiptap/core";
 import { useEditorState } from "@tiptap/react";
@@ -7,9 +7,11 @@ import { BubbleMenu } from "@tiptap/react/menus";
 import { ExternalLink, Link2, Link2Off, Pencil } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { ToolbarItem } from "./contract.ts";
+import { shown } from "./entries.ts";
+import { t } from "./i18n.ts";
 import { closeLinkMenu, LINK_BUBBLE, linkMenuOpen, openHref } from "./links.ts";
 
-/** Adresse acceptée pour un lien ; les schémas exécutables (javascript:…) sont refusés. */
+/** Address accepted for a link; executable schemes (javascript:…) are refused. */
 export function normalizeHref(input: string): string | null {
   const value = input.trim();
   if (!value) return null;
@@ -54,8 +56,8 @@ function LinkEditor({ editor, onClose }: { editor: Editor; onClose: () => void }
         type="text"
         inputMode="url"
         value={value}
-        placeholder="Coller ou saisir un lien"
-        aria-label="Adresse du lien"
+        placeholder={t("Paste or type a link")}
+        aria-label={t("Link address")}
         aria-invalid={invalid}
         onChange={(event) => {
           setValue(event.target.value);
@@ -70,7 +72,7 @@ function LinkEditor({ editor, onClose }: { editor: Editor; onClose: () => void }
         }}
       />
       <button type="submit" className="trameo-bubble-button">
-        OK
+        {t("OK")}
       </button>
     </form>
   );
@@ -110,7 +112,7 @@ export function BubbleToolbar({
       }}
       shouldShow={({ editor: e, state: s, from, to }) => {
         if (!e.isEditable || from === to) return false;
-        if ("node" in s.selection) return false; // bloc entier sélectionné (poignée)
+        if ("node" in s.selection) return false; // whole block selected (handle)
         const parent = s.doc.resolve(from).parent;
         return (
           parent.isTextblock &&
@@ -124,18 +126,19 @@ export function BubbleToolbar({
       ) : panel?.panel ? (
         <panel.panel editor={editor} close={() => setPanel(null)} />
       ) : (
-        <div className="trameo-bubble-row" role="toolbar" aria-label="Mise en forme">
+        <div className="trameo-bubble-row" role="toolbar" aria-label={t("Formatting")}>
           {items.map((item, index) => {
             const Icon = item.icon;
+            const title = shown(item, item.title);
             const label = item.shortcut
-              ? `${item.title} (${item.shortcut.replace("Mod", "Ctrl")})`
-              : item.title;
+              ? `${title} (${item.shortcut.replace("Mod", "Ctrl")})`
+              : title;
             return (
               <button
                 key={item.id}
                 type="button"
                 className="trameo-bubble-button"
-                aria-label={item.title}
+                aria-label={title}
                 aria-pressed={state?.active[index] ?? false}
                 title={label}
                 onMouseDown={(event) => event.preventDefault()}
@@ -151,9 +154,9 @@ export function BubbleToolbar({
               <button
                 type="button"
                 className="trameo-bubble-button"
-                aria-label="Lien"
+                aria-label={t("Link")}
                 aria-pressed={state?.link ?? false}
-                title="Lien"
+                title={t("Link")}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => setEditingLink(true)}
               >
@@ -163,8 +166,8 @@ export function BubbleToolbar({
                 <button
                   type="button"
                   className="trameo-bubble-button"
-                  aria-label="Retirer le lien"
-                  title="Retirer le lien"
+                  aria-label={t("Remove the link")}
+                  title={t("Remove the link")}
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() =>
                     editor.chain().focus().extendMarkRange("link").unsetMark("link").run()
@@ -213,7 +216,7 @@ export function LinkBubble({ editor }: { editor: Editor }) {
       {editing ? (
         <LinkEditor editor={editor} onClose={() => setEditing(false)} />
       ) : (
-        <div className="trameo-bubble-row" role="toolbar" aria-label="Lien">
+        <div className="trameo-bubble-row" role="toolbar" aria-label={t("Link")}>
           <a
             href={href}
             className="trameo-link-preview"
@@ -231,8 +234,8 @@ export function LinkBubble({ editor }: { editor: Editor }) {
           <button
             type="button"
             className="trameo-bubble-button"
-            aria-label="Modifier le lien"
-            title="Modifier le lien"
+            aria-label={t("Edit the link")}
+            title={t("Edit the link")}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => setEditing(true)}
           >
@@ -241,8 +244,8 @@ export function LinkBubble({ editor }: { editor: Editor }) {
           <button
             type="button"
             className="trameo-bubble-button"
-            aria-label="Retirer le lien"
-            title="Retirer le lien"
+            aria-label={t("Remove the link")}
+            title={t("Remove the link")}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => editor.chain().focus().extendMarkRange("link").unsetMark("link").run()}
           >

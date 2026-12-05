@@ -2,8 +2,9 @@ import * as RadixDialog from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "../cn.ts";
+import { useUiT } from "../i18n.ts";
 
-/** Fenêtre modale accessible (Radix) : focus piégé, Échap pour fermer, titre annoncé. */
+/** Accessible modal window (Radix): trapped focus, Escape to close, announced title. */
 export function Dialog({
   open,
   onOpenChange,
@@ -19,6 +20,7 @@ export function Dialog({
   children: ReactNode;
   className?: string;
 }) {
+  const t = useUiT();
   return (
     <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
       <RadixDialog.Portal>
@@ -42,7 +44,7 @@ export function Dialog({
               )}
             </div>
             <RadixDialog.Close
-              aria-label="Fermer"
+              aria-label={t("Close")}
               className="-mr-2 grid size-7 shrink-0 place-items-center rounded-md text-fg-muted hover:bg-bg-hover hover:text-fg"
             >
               <X className="size-4" />

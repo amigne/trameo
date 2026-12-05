@@ -1,7 +1,8 @@
 /**
- * Tâches enrichies (ADR 0009) : statut (en cours, annulée), échéance et personne assignée.
- * `checked` reste la référence pour « fait », comme avant.
+ * Rich tasks (ADR 0009): status (in progress, cancelled), due date and assigned person.
+ * `checked` stays the reference for "done", as before.
  */
+
 import { TaskItem } from "@tiptap/extension-list";
 import {
   NodeViewContent,
@@ -16,15 +17,18 @@ import {
   formatDateValue,
   type MarkdownContext,
   parseDateValue,
+  todayValue,
   useDateSettings,
   useEditable,
 } from "@trameo/editor";
+import { currentFormats, dateTimeFormat } from "@trameo/i18n";
 import { CalendarDays, MoreHorizontal, User } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { msg, t } from "./i18n.ts";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-/** Statut connu, ou le caractère d'origine d'un statut d'Obsidian que Trameo ignore. */
+/** Known status, or the original character of an Obsidian status that Trameo ignores. */
 function statusOf(value: unknown): string | null {
   return typeof value === "string" && value !== "" && value.length <= 16 ? value : null;
 }
@@ -37,7 +41,7 @@ function nameOf(value: unknown): string | null {
   return typeof value === "string" && value.trim() !== "" ? value.trim() : null;
 }
 
-/** Caractère de la case en Markdown : `x`, `/` (en cours), `-` (annulée)… */
+/** Character of the box in Markdown: `x`, `/` (in progress), `-` (cancelled)… */
 export function taskMarker(attrs: Readonly<Record<string, unknown>> | undefined): string {
   if (attrs?.checked === true) return "x";
   const status = statusOf(attrs?.status);
@@ -51,10 +55,10 @@ export function taskMarker(attrs: Readonly<Record<string, unknown>> | undefined)
 
 type Choice = "todo" | "doing" | "done" | "cancelled";
 const CHOICES: ReadonlyArray<[Choice, string]> = [
-  ["todo", "À faire"],
-  ["doing", "En cours"],
-  ["done", "Faite"],
-  ["cancelled", "Annulée"],
+  ["todo", msg("To do")],
+  ["doing", msg("In progress")],
+  ["done", msg("Done")],
+  ["cancelled", msg("Cancelled")],
 ];
 
 function choiceOf(checked: boolean, status: string | null): Choice | null {
@@ -64,27 +68,26 @@ function choiceOf(checked: boolean, status: string | null): Choice | null {
   return null;
 }
 
-const dateFormat = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short" });
-const yearFormat = new Intl.DateTimeFormat("fr-FR", {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-});
+// A due date is a calendar day: drawn in UTC, as written.
+const dayFormat = (options: Intl.DateTimeFormatOptions) =>
+  dateTimeFormat({ ...currentFormats(), timeZone: "UTC" }, options);
 
-/** Échéance au format du lecteur ; au format par défaut, sans l'année en cours. */
+/** Due date in the reader's format; in the default format, without the current year. */
 function formatDue(due: string, settings: DateSettings): string {
   const value = parseDateValue(due);
   if (!value) return due;
   if (settings.format !== "medium" || settings.relative) return formatDateValue(value, settings);
-  const date = new Date(`${due}T00:00:00`);
-  const sameYear = date.getFullYear() === new Date().getFullYear();
-  return (sameYear ? dateFormat : yearFormat).format(date);
+  const date = new Date(`${due}T00:00:00Z`);
+  const sameYear = due.slice(0, 4) === todayValue().slice(0, 4);
+  return dayFormat(
+    sameYear
+      ? { day: "numeric", month: "short" }
+      : { day: "numeric", month: "short", year: "numeric" },
+  ).format(date);
 }
 
 function isOverdue(due: string): boolean {
-  const today = new Date();
-  const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-  return due < iso;
+  return due < todayValue();
 }
 
 function TaskMenu({
@@ -119,7 +122,7 @@ function TaskMenu({
       ref={root}
       className="trameo-task-menu"
       role="dialog"
-      aria-label="Réglages de la tâche"
+      aria-label={t("Task settings")}
       onKeyDown={(event) => {
         if (event.key === "Escape") onClose();
       }}
@@ -138,13 +141,13 @@ function TaskMenu({
               })
             }
           >
-            {label}
+            {t(label)}
           </button>
         ))}
       </div>
       <label className="trameo-task-field">
         <CalendarDays size={14} strokeWidth={2} aria-hidden />
-        <span>Échéance</span>
+        <span>{t("Due date")}</span>
         <input
           type="date"
           value={due ?? ""}
@@ -153,10 +156,10 @@ function TaskMenu({
       </label>
       <label className="trameo-task-field">
         <User size={14} strokeWidth={2} aria-hidden />
-        <span>Personne</span>
+        <span>{t("Person")}</span>
         <input
           value={name}
-          placeholder="Nom"
+          placeholder={t("Name")}
           onChange={(event) => {
             setName(event.target.value);
             update({ assignee: nameOf(event.target.value) });
@@ -175,7 +178,7 @@ function TaskItemView({ node, updateAttributes, editor }: NodeViewProps) {
   const editable = useEditable(editor);
   const [menu, setMenu] = useState(false);
   const choice = choiceOf(checked, status);
-  const text = node.textContent || "tâche vide";
+  const text = node.textContent || t("empty task");
   const dates = useDateSettings(editor);
 
   return (
@@ -189,7 +192,7 @@ function TaskItemView({ node, updateAttributes, editor }: NodeViewProps) {
           type="checkbox"
           checked={checked}
           disabled={!editable}
-          aria-label={`${checked ? "Décocher" : "Cocher"} « ${text} »`}
+          aria-label={checked ? t("Uncheck “{{text}}”", { text }) : t("Check “{{text}}”", { text })}
           ref={(input) => {
             if (input) input.indeterminate = !checked && status === "doing";
           }}
@@ -200,12 +203,12 @@ function TaskItemView({ node, updateAttributes, editor }: NodeViewProps) {
       <NodeViewContent className="trameo-task-body" />
       <span className="trameo-task-meta" contentEditable={false}>
         {choice === null && status !== null && (
-          <span className="trameo-task-chip" title="Statut importé">
+          <span className="trameo-task-chip" title={t("Imported status")}>
             [{status}]
           </span>
         )}
         {assignee && (
-          <span className="trameo-task-chip" title="Personne assignée">
+          <span className="trameo-task-chip" title={t("Assigned person")}>
             @{assignee}
           </span>
         )}
@@ -213,7 +216,7 @@ function TaskItemView({ node, updateAttributes, editor }: NodeViewProps) {
           <span
             className="trameo-task-chip"
             data-overdue={(!checked && status !== "cancelled" && isOverdue(due)) || undefined}
-            title={`Échéance : ${due}`}
+            title={t("Due date: {{due}}", { due })}
           >
             <CalendarDays size={12} strokeWidth={2} aria-hidden />
             {formatDue(due, dates)}
@@ -224,7 +227,7 @@ function TaskItemView({ node, updateAttributes, editor }: NodeViewProps) {
             <button
               type="button"
               className="trameo-task-button"
-              aria-label="Réglages de la tâche"
+              aria-label={t("Task settings")}
               aria-haspopup="dialog"
               aria-expanded={menu}
               onMouseDown={(event) => event.preventDefault()}
@@ -275,7 +278,7 @@ export const TrameoTaskItem = TaskItem.extend({
   addNodeView() {
     return ReactNodeViewRenderer(TaskItemView, {
       as: "li",
-      // Mêmes attributs que la vue d'origine de TipTap, sur l'élément de liste lui-même.
+      // Same attributes as TipTap's original view, on the list item itself.
       attrs: ({ node }) => ({
         "data-type": "taskItem",
         "data-checked": String(node.attrs.checked === true),
@@ -285,7 +288,7 @@ export const TrameoTaskItem = TaskItem.extend({
   },
 }).configure({ nested: true });
 
-/** Personne et échéance, ajoutées à la fin de la première ligne (format d'Obsidian Tasks). */
+/** Person and due date, added at the end of the first line (Obsidian Tasks format). */
 export function taskSuffix(attrs: Readonly<Record<string, unknown>> | undefined): string {
   const parts: string[] = [];
   const assignee = nameOf(attrs?.assignee);

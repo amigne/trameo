@@ -1,1 +1,1 @@
-"""Couche HTTP : routeurs FastAPI et schémas Pydantic, sans logique métier."""
+"""HTTP layer: FastAPI routers and Pydantic schemas, without business logic."""

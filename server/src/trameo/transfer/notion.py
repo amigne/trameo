@@ -1,25 +1,25 @@
-"""Import depuis Notion par son API (ADR 0010, 8c-3).
+"""Import from Notion through its API (ADR 0010, 8c-3).
 
-L'utilisateur crée une connexion interne dans Notion, la partage avec les pages à importer,
-et donne son jeton à Trameo. Le jeton ne sert qu'à cet import : il reste en mémoire le
-temps de l'import et n'est jamais écrit (ni en base, ni dans le journal).
+The user creates an internal connection in Notion, shares it with the pages to import,
+and gives its token to Trameo. The token only serves this import: it stays in memory for
+the time of the import and is never written (neither in the database nor in the log).
 
-Ce qui est lu :
-- toutes les pages et sources de données accessibles à la connexion (`POST /search`) ;
-- le contenu de chaque page, bloc par bloc (`GET /blocks/{id}/children`, récursif) ;
-- les bases de données (`GET /databases/{id}`) et leurs lignes
+What is read:
+- all the pages and data sources the connection can access (`POST /search`);
+- the content of each page, block by block (`GET /blocks/{id}/children`, recursive);
+- databases (`GET /databases/{id}`) and their rows
   (`POST /data_sources/{id}/query`).
 
-Ce qui est produit : un plan d'import (`Plan`), comme pour une archive. Une base devient
-une page qui contient un tableau de ses lignes (en attendant les bases de la phase 2), et
-ses lignes en sont les sous-pages, avec leurs propriétés en tête (bloc importé YAML).
+What is produced: an import plan (`Plan`), as for an archive. A database becomes a page
+holding a table of its rows (until the databases of phase 2), and its rows are its
+subpages, with their properties at the top (imported YAML block).
 
-Les fichiers hébergés par Notion ont une adresse valable une heure : ils sont téléchargés
-dès que leur bloc est lu, dans un dossier temporaire de l'import. Les fichiers hébergés
-ailleurs restent des liens (le serveur ne va pas chercher d'adresse arbitraire).
+Files hosted by Notion have an address valid for one hour: they are downloaded as soon
+as their block is read, into a temporary folder of the import. Files hosted elsewhere
+stay links (the server does not fetch arbitrary addresses).
 
-Version de l'API : fixée (`NOTION_VERSION`) pour que la réponse ne change pas sous nos
-pieds. Les limites de débit sont respectées (attente de `Retry-After` sur 429 et 529).
+API version: pinned (`NOTION_VERSION`) so that the response does not change under our
+feet. Rate limits are respected (waiting for `Retry-After` on 429 and 529).
 """
 
 import asyncio
@@ -42,6 +42,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import httpx
 
+from trameo.core.i18n import tr
 from trameo.core.planned import Cover, PlannedColumn, PlannedPerson, PlannedValue, is_cover_url
 from trameo.transfer.archive import MAX_ENTRIES, MAX_TOTAL, ArchiveError
 from trameo.transfer.markdown_in import FileTarget, Node, imported, media_block, paragraph
@@ -55,7 +56,7 @@ NOTION_VERSION = "2026-03-11"
 ORIGIN = "Notion"
 MAX_DEPTH = 40
 MAX_RETRIES = 6
-# Nombre de colonnes d'un bloc `columns` (comme `MIN_COLUMNS` et `MAX_COLUMNS` côté client).
+# Number of columns of a `columns` block (like `MIN_COLUMNS` and `MAX_COLUMNS` on the client).
 MIN_COLUMNS = 2
 MAX_COLUMNS = 10
 
@@ -115,19 +116,23 @@ _DASHED = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
 
 
 class NotionError(ArchiveError):
-    """Échec de l'import, avec un message destiné à l'utilisateur."""
+    """The import failed, with a message for the person."""
+
+    code = "notion_error"
 
 
 class NotionDenied(NotionError):
-    """Le jeton est refusé par Notion."""
+    """Notion refuses the token."""
+
+    code = "notion_denied"
 
 
 class _Missing(Exception):
-    """Objet absent ou non partagé avec la connexion (404, 403)."""
+    """Object missing or not shared with the connection (404, 403)."""
 
 
 def _id(value: Any) -> str | None:
-    """Identifiant Notion normalisé (avec tirets, minuscules)."""
+    """Normalized Notion id (with dashes, lowercase)."""
     if not isinstance(value, str):
         return None
     raw = value.replace("-", "").lower()
@@ -156,8 +161,8 @@ def _timestamp(value: Any) -> float | None:
         return None
 
 
-# Jeu d'icônes natives de Trameo : mêmes noms que `NATIVE_ICONS` dans
-# `packages/editor/src/icons.tsx` (un test vérifie que les deux listes concordent).
+# Trameo's set of native icons: the same names as `NATIVE_ICONS` in
+# `packages/editor/src/icons.tsx` (a test checks that both lists match).
 TRAMEO_ICONS = frozenset(
     """
     activity alarm-clock anchor archive arrow-down arrow-left arrow-right arrow-up at-sign
@@ -176,10 +181,10 @@ TRAMEO_ICONS = frozenset(
     sticky-note store sun table tag target tent terminal thumbs-up timer train tree
     trending-up triangle triangle-alert trophy truck tv upload user users utensils video
     wallet waves wrench x zap
-    """.split()  # noqa: SIM905 (liste lisible, un nom par mot)
+    """.split()  # noqa: SIM905 (readable list, one name per word)
 )
 
-# Noms d'icônes Notion qui ne se déduisent pas des noms de Trameo.
+# Notion icon names that cannot be derived from Trameo's names.
 _NOTION_ICONS = {
     "add": "plus",
     "remove": "minus",
@@ -348,7 +353,7 @@ _ICON_URL = re.compile(r"/icons/([a-z0-9_-]+?)_([a-z]+)\.svg$")
 
 
 def trameo_icon_name(notion: str) -> str | None:
-    """Icône de Trameo la plus proche d'une icône native de Notion (None : aucune)."""
+    """Trameo icon closest to a Notion native icon (None: none)."""
     name = re.sub(r"[\s_]+", "-", notion.strip().lower())
     if name in _NOTION_ICONS:
         return _NOTION_ICONS[name]
@@ -379,10 +384,10 @@ def _notion_gallery(url: str) -> bool:
 
 
 def notion_icon(icon: Any, unknown: Callable[[str], None] | None = None) -> str | None:
-    """Icône d'une page, d'une base ou d'un encadré : émoji, ou icône native (`icon:…`).
+    """Icon of a page, a database or a callout: emoji, or native icon (`icon:…`).
 
-    Une icône native sans équivalent prend une icône neutre de la même couleur ; `unknown`
-    reçoit alors son nom, pour le rapport.
+    A native icon without an equivalent gets a neutral icon of the same color; `unknown`
+    then receives its name, for the report.
     """
     if not isinstance(icon, dict):
         return None
@@ -415,11 +420,11 @@ def notion_icon(icon: Any, unknown: Callable[[str], None] | None = None) -> str 
 
 
 class NotionClient:
-    """Appels à l'API de Notion, avec reprise sur limite de débit.
+    """Calls to the Notion API, with retries on rate limits.
 
-    `transport` permet aux tests de simuler Notion. Les téléchargements de fichiers passent
-    par un second client, sans le jeton : les adresses de fichiers sont signées, et le
-    jeton n'a rien à faire chez l'hébergeur des fichiers.
+    `transport` lets tests simulate Notion. File downloads go through a second client,
+    without the token: file addresses are signed, and the token has no business at the
+    files' host.
     """
 
     def __init__(
@@ -461,25 +466,36 @@ class NotionClient:
                 if attempt < MAX_RETRIES and idempotent:
                     await self._sleep(float(min(2**attempt, 30)))
                     continue
-                raise NotionError(f"Notion ne répond pas ({type(exc).__name__}).") from exc
+                raise NotionError(
+                    f"Notion does not answer ({type(exc).__name__}).",
+                    code="notion_unreachable",
+                    reason=type(exc).__name__,
+                ) from exc
             status = response.status_code
             retry = status in (429, 529) or (idempotent and status in (500, 502, 503, 504))
             if retry and _reason(response) != "public_api_request_blocked":
                 if attempt < MAX_RETRIES:
                     await self._sleep(_delay(response, attempt))
                     continue
-                raise NotionError("Notion limite les requêtes : réessayez plus tard.")
+                raise NotionError(
+                    "Notion limits requests: try again later.", code="notion_rate_limited"
+                )
             if status == 401:
-                raise NotionDenied("Notion a refusé le jeton : vérifiez-le, puis réessayez.")
+                raise NotionDenied("Notion refused the token: check it, then try again.")
             if status in (403, 404):
                 raise _Missing(path)
             if status >= 400:
-                raise NotionError(f"Notion a répondu {status} : {_message(response)}")
+                raise NotionError(
+                    f"Notion answered {status}: {_message(response)}",
+                    code="notion_status",
+                    status=status,
+                    message=_message(response),
+                )
             data = response.json()
             if not isinstance(data, dict):
-                raise NotionError("réponse inattendue de Notion")
+                raise NotionError("Unexpected answer from Notion", code="notion_unexpected")
             return data
-        raise NotionError("Notion limite les requêtes : réessayez plus tard.")
+        raise NotionError("Notion limits requests: try again later.", code="notion_rate_limited")
 
     async def paginate(
         self, method: str, path: str, body: dict[str, Any] | None = None
@@ -502,14 +518,14 @@ class NotionClient:
                 return
 
     async def workspace_name(self) -> str | None:
-        """Vérifie le jeton ; renvoie le nom de l'espace Notion de la connexion."""
+        """Checks the token; returns the name of the connection's Notion workspace."""
         me = await self.request("GET", "users/me")
         bot = me.get("bot") or {}
         name = bot.get("workspace_name") if isinstance(bot, dict) else None
         return name if isinstance(name, str) and name.strip() else None
 
     async def download(self, url: str, target: Path, limit: int | None) -> tuple[int, str | None]:
-        """Télécharge un fichier signé ; renvoie sa taille et son type annoncé."""
+        """Downloads a signed file; returns its size and its announced type."""
         if urlsplit(url).scheme != "https":
             raise _Missing(url)
         size = 0
@@ -556,7 +572,7 @@ def _delay(response: httpx.Response, attempt: int) -> float:
 
 
 def _jitter() -> float:
-    # Étale les reprises ; rien de secret ici.
+    # Spreads the retries; nothing secret here.
     return random.random() / 4  # noqa: S311
 
 
@@ -588,14 +604,14 @@ class _Block:
 
 @dataclass(slots=True)
 class _Entry:
-    """Page, base ou ligne de base Notion, et l'élément de Trameo qui lui correspond."""
+    """Notion page, database or database row, and the Trameo item that matches it."""
 
     notion_id: str
     kind: str  # page | database | row
     item: PlannedItem
     data: dict[str, Any]
-    parent: str | None = None  # identifiant Notion du parent, s'il est importé
-    placed: bool = False  # parent connu grâce au contenu du parent (sous-page en ligne)
+    parent: str | None = None  # Notion id of the parent, if it is imported
+    placed: bool = False  # parent known from the parent's content (inline subpage)
     children: list[str] = field(default_factory=list)
 
 
@@ -603,7 +619,7 @@ Progress = Callable[[int, int], Awaitable[None]]
 
 
 class NotionReader:
-    """Construit un plan d'import à partir de tout ce que la connexion peut lire."""
+    """Builds an import plan from everything the connection can read."""
 
     def __init__(
         self,
@@ -622,7 +638,7 @@ class NotionReader:
         self.data_sources: dict[str, list[dict[str, Any]]] = {}
         self.downloaded = 0
         self.files: dict[str, FileTarget] = {}
-        # Notion « template » blocks, made Trameo templates (#19).
+        # Notion "template" blocks, made Trameo templates (#19).
         self.templates: list[PlannedItem] = []
         self._warned: set[str] = set()
 
@@ -637,7 +653,10 @@ class NotionReader:
         return notion_icon(
             value,
             lambda name: self.warn(
-                f"icône Notion « {name} » sans équivalent dans Trameo : remplacée par un cercle",
+                tr(
+                    "Notion icon “{name}” with no equivalent in Trameo: replaced by a circle",
+                    name=name,
+                ),
                 once=f"icon:{name}",
             ),
         )
@@ -647,8 +666,9 @@ class NotionReader:
         await self._discover()
         if not self.entries:
             raise NotionError(
-                "La connexion Notion n'a accès à aucune page : dans Notion, ouvrez les pages "
-                "à importer, puis « ⋯ › Connexions » et ajoutez la connexion."
+                "The Notion connection can access no page: in Notion, open the pages to "
+                "import, then “⋯ › Connections” and add the connection.",
+                code="notion_no_pages",
             )
         total = len(self.entries)
         for done, entry in enumerate(list(self.entries.values()), start=1):
@@ -659,7 +679,7 @@ class NotionReader:
         self.plan.items.extend(self.templates)
         return self.plan, name
 
-    # Découverte ------------------------------------------------------------------------
+    # Discovery -------------------------------------------------------------------------
 
     async def _discover(self) -> None:
         sources: list[dict[str, Any]] = []
@@ -672,7 +692,11 @@ class NotionReader:
             elif result.get("object") == "data_source":
                 sources.append(result)
             if len(self.entries) > MAX_ENTRIES:
-                raise NotionError(f"plus de {MAX_ENTRIES} pages : import refusé")
+                raise NotionError(
+                    f"More than {MAX_ENTRIES} pages: import refused",
+                    code="notion_too_many_pages",
+                    max=MAX_ENTRIES,
+                )
         databases: dict[str, list[dict[str, Any]]] = {}
         for source in sources:
             parent = source.get("parent") or {}
@@ -681,8 +705,8 @@ class NotionReader:
                 databases.setdefault(database, []).append(source)
         for database_id in databases:
             await self._add_database(database_id)
-        # Lignes : pages dont le parent est une source de données. Toutes ne sortent pas
-        # forcément de la recherche ; la requête de chaque source les donne toutes.
+        # Rows: pages whose parent is a data source. Not all of them necessarily come out
+        # of the search; the query of each source gives them all.
         for database_id, entry in list(self.entries.items()):
             if entry.kind != "database":
                 continue
@@ -697,7 +721,7 @@ class NotionReader:
                         if row.get("object") == "page" and not row.get("in_trash"):
                             self._add_page(row)
                 except _Missing:
-                    self.warn(f"source de données Notion illisible : {source.get('id')}")
+                    self.warn(tr("Unreadable Notion data source: {id}", id=source.get("id")))
 
     def _add_page(self, page: dict[str, Any]) -> None:
         notion_id = _id(page.get("id"))
@@ -711,7 +735,7 @@ class NotionReader:
             parent_id = _id(parent.get("database_id"))
         elif parent.get("type") == "page_id":
             parent_id = _id(parent.get("page_id"))
-        title = _page_title(page) or "Sans titre"
+        title = _page_title(page) or tr("Untitled")
         existing = self.entries.get(notion_id)
         if existing is not None:
             existing.data = page
@@ -730,11 +754,11 @@ class NotionReader:
         try:
             database = await self.client.request("GET", f"databases/{database_id}")
         except _Missing:
-            self.warn(f"base Notion illisible ({database_id}) : ses lignes restent à part")
+            self.warn(tr("Unreadable Notion database ({id}): its rows stay apart", id=database_id))
             return
         parent = database.get("parent") or {}
         parent_id = _id(parent.get("page_id")) if parent.get("type") == "page_id" else None
-        title = _plain(database.get("title")) or "Base de données"
+        title = _plain(database.get("title")) or tr("Database")
         item = PlannedItem(
             uuid.uuid4(),
             "database",
@@ -752,14 +776,14 @@ class NotionReader:
             try:
                 sources.append(await self.client.request("GET", f"data_sources/{source_id}"))
             except _Missing:
-                self.warn(f"source de données Notion illisible : {source_id}")
+                self.warn(tr("Unreadable Notion data source: {id}", id=source_id))
         self.data_sources[database_id] = sources
 
     # Contenu ---------------------------------------------------------------------------
 
     async def _children(self, block_id: str, depth: int) -> list[_Block]:
         if depth > MAX_DEPTH:
-            self.warn("blocs Notion imbriqués trop profondément : la fin est coupée", once="depth")
+            self.warn(tr("Notion blocks nested too deep: the end is cut"), once="depth")
             return []
         out: list[_Block] = []
         try:
@@ -769,7 +793,7 @@ class NotionReader:
                 block = _Block(data)
                 await self._files_of(block)
                 kind = block.type
-                # Les sous-pages et sous-bases sont lues pour elles-mêmes.
+                # Subpages and subdatabases are read for themselves.
                 if data.get("has_children") and kind not in ("child_page", "child_database"):
                     child_id = _id(data.get("id"))
                     if child_id is not None:
@@ -780,7 +804,9 @@ class NotionReader:
                         block.children = await self._children(original, depth + 1)
                 out.append(block)
         except _Missing:
-            self.warn(f"contenu Notion illisible : {block_id}", once=f"missing:{block_id}")
+            self.warn(
+                tr("Unreadable Notion content: {id}", id=block_id), once=f"missing:{block_id}"
+            )
         return out
 
     async def _content(self, entry: _Entry) -> None:
@@ -817,7 +843,7 @@ class NotionReader:
                     }
 
     async def _files_of(self, block: _Block) -> None:
-        """Télécharge tout de suite un fichier hébergé par Notion (adresse valable 1 h)."""
+        """Downloads a file hosted by Notion at once (address valid for 1 h)."""
         kind = block.type
         if kind not in ("image", "file", "pdf", "video", "audio"):
             return
@@ -839,7 +865,7 @@ class NotionReader:
         """Downloads a file into the plan, or None (warning given) when it cannot be."""
         name = name or unquote(posixpath.basename(urlsplit(url).path)) or "fichier"
         if self.downloaded >= MAX_TOTAL:
-            self.warn("fichiers Notion au-delà de la taille totale permise : ignorés", once="total")
+            self.warn(tr("Notion files beyond the allowed total size: ignored"), once="total")
             return None
         file_id = uuid.uuid4()
         target = self.files_dir / str(file_id)
@@ -848,11 +874,11 @@ class NotionReader:
         try:
             size, announced = await self.client.download(url, target, limit)
         except _TooBig:
-            self.warn(f"fichier trop volumineux, ignoré : {name}")
+            self.warn(tr("File too large, ignored: {name}", name=name))
             return None
         except _Missing:
             if not missing_ok:
-                self.warn(f"fichier Notion introuvable, ignoré : {name}")
+                self.warn(tr("Notion file not found, ignored: {name}", name=name))
             return None
         self.downloaded += size
         media_type = _media_type(name, announced)
@@ -895,7 +921,7 @@ class NotionReader:
     # Arborescence ----------------------------------------------------------------------
 
     def _arrange(self) -> None:
-        """Parents et ordre : l'ordre du contenu du parent, puis le titre."""
+        """Parents and order: the order of the parent's content, then the title."""
         for entry in self.entries.values():
             if entry.parent is not None and entry.parent not in self.entries:
                 entry.parent = None
@@ -916,7 +942,7 @@ class NotionReader:
                 ),
             )
             if parent is not None and self.entries[parent].kind == "database":
-                # Les lignes gardent l'ordre de la base.
+                # Rows keep the database's order.
                 ordered = kids.get(parent, [])
             for entry in ordered:
                 if entry.notion_id in seen:
@@ -927,7 +953,7 @@ class NotionReader:
                 visit(entry.notion_id)
 
         visit(None)
-        # Cycles (impossibles chez Notion, mais on ne perd rien) : à la racine.
+        # Cycles (impossible in Notion, but nothing is lost): at the root.
         for entry in self.entries.values():
             if entry.notion_id not in seen:
                 seen.add(entry.notion_id)
@@ -959,7 +985,7 @@ def _page_title(page: dict[str, Any]) -> str:
 
 
 class _Converter:
-    """Blocs Notion d'une page vers les blocs de Trameo (JSON ProseMirror)."""
+    """Notion blocks of a page to Trameo blocks (ProseMirror JSON)."""
 
     def __init__(self, reader: NotionReader, entry: _Entry) -> None:
         self.r = reader
@@ -1051,19 +1077,19 @@ class _Converter:
             user = mention.get("user") or {}
             name = user.get("name") if isinstance(user.get("name"), str) else None
             label = name or text.lstrip("@").strip() or "Personne"
-            # Pas de compte Trameo connu pour cette personne : mention « à plat », signalée.
+            # No known Trameo account for this person: a "flat" mention, reported.
             return {"type": "mention", "attrs": {"label": label, "origin": "Notion"}}
         if kind == "date":
             return date_node(mention.get("date"))
         if kind == "template_mention":
-            # « @Aujourd'hui » d'un modèle : remplacé par la date du jour à l'usage du modèle.
+            # A template's "@Today": replaced with the current date when the template is used.
             template = mention.get("template_mention") or {}
             if template.get("template_mention_date") in ("today", "now"):
                 return {"type": "date", "attrs": {"start": _today()}}
         return None
 
     def page_of_url(self, href: str) -> str | None:
-        """Lien vers une page Notion importée (`/abc…`, `notion.so/Titre-abc…`)."""
+        """Link to an imported Notion page (`/abc…`, `notion.so/Title-abc…`)."""
         parts = urlsplit(href)
         host = parts.netloc.lower()
         if host and not (host.endswith("notion.so") or host.endswith("notion.com")):
@@ -1149,7 +1175,10 @@ class _Converter:
             title = body.get("title") if isinstance(body.get("title"), str) else ""
             if kind == "child_database" and child is not None:
                 self.r.warn(
-                    f"vue liée ou base Notion illisible ({title or child}) : non importée",
+                    tr(
+                        "Unreadable Notion linked view or database ({name}): not imported",
+                        name=title or child,
+                    ),
                     once=f"db:{child}",
                 )
             return [paragraph([_text(title, [{"type": "italic"}])])] if title else []
@@ -1162,7 +1191,7 @@ class _Converter:
             return [self.tabs(block)] if block.children else []
         if kind == "template":
             # A template button: its content becomes a Trameo template (#19), linked here.
-            title = _plain(body.get("rich_text")).strip() or "Modèle Notion"
+            title = _plain(body.get("rich_text")).strip() or tr("Notion template")
             template = PlannedItem(
                 uuid.uuid4(),
                 "page",
@@ -1175,12 +1204,12 @@ class _Converter:
                 "type": "pageLink",
                 "attrs": {"pageId": str(template.id), "title": template.title},
             }
-            return [paragraph([_text("Modèle : ", [{"type": "italic"}]), link])]
+            return [paragraph([_text(tr("Template: "), [{"type": "italic"}]), link])]
         if kind == "table_of_contents":
             return [{"type": "tableOfContents"}]
         if kind == "breadcrumb":
             self.r.warn(
-                "fils d'Ariane Notion non repris (Trameo affiche déjà le chemin de la page)",
+                tr("Notion breadcrumbs not kept (Trameo already shows the path of the page)"),
                 once="breadcrumb",
             )
             return []
@@ -1188,20 +1217,27 @@ class _Converter:
             return self.meeting_notes(block)
         if kind == "button" or (kind == "unsupported" and body.get("block_type") == "button"):
             self.r.warn(
-                "boutons Notion non repris : leurs actions ne sont pas lisibles par l'API "
-                "(automatisations à venir, issue #9)",
+                tr(
+                    "Notion buttons not kept: the API cannot read their actions "
+                    "(automations to come, issue #9)"
+                ),
                 once="button",
             )
             return []
         if kind == "unsupported":
             what = body.get("block_type") or "inconnu"
-            self.r.warn(f"bloc Notion non lisible par l'API ({what}) : signalé", once=f"u:{what}")
-            return [self.imported("json", _json(block.data), f"Bloc Notion « {what} »")]
-        self.r.warn(f"bloc Notion non reconnu ({kind}) : gardé en JSON", once=f"k:{kind}")
-        return [self.imported("json", _json(_tree(block)), f"Bloc Notion « {kind} »")]
+            self.r.warn(
+                tr("Notion block the API cannot read ({kind}): flagged", kind=what),
+                once=f"u:{what}",
+            )
+            return [
+                self.imported("json", _json(block.data), tr("Notion block “{kind}”", kind=what))
+            ]
+        self.r.warn(tr("Unknown Notion block ({kind}): kept as JSON", kind=kind), once=f"k:{kind}")
+        return [self.imported("json", _json(_tree(block)), tr("Notion block “{kind}”", kind=kind))]
 
     def adopt(self, child: str) -> None:
-        """Sous-page placée dans le contenu : elle devient une sous-page ici."""
+        """Subpage placed in the content: it becomes a subpage here."""
         entry = self.r.entries[child]
         if child == self.entry.notion_id or entry.placed:
             return
@@ -1210,7 +1246,7 @@ class _Converter:
         self.entry.children.append(child)
 
     def tabs(self, block: _Block) -> Node:
-        """Onglets : chaque enfant est un paragraphe dont le texte est le titre du volet."""
+        """Tabs: each child is a paragraph whose text is the panel's title."""
         panes: list[Node] = []
         for pane in block.children[:MAX_TABS]:
             attrs: dict[str, Any] = {}
@@ -1226,7 +1262,7 @@ class _Converter:
             panes.append(node)
         extra = block.children[MAX_TABS:]
         if extra:
-            # Au-delà de la limite : les volets restants rejoignent le dernier, avec leur titre.
+            # Beyond the limit: the remaining panels join the last one, with their title.
             last = panes[-1]["content"]
             for pane in extra:
                 heading: Node = {"type": "heading", "attrs": {"level": 3}}
@@ -1235,7 +1271,9 @@ class _Converter:
                     heading["content"] = runs
                 last.append(heading)
                 last.extend(self.blocks(pane.children))
-            self.r.warn(f"plus de {MAX_TABS} onglets : les derniers sont regroupés", once="tabs")
+            self.r.warn(
+                tr("More than {max} tabs: the last ones are grouped", max=MAX_TABS), once="tabs"
+            )
         return {"type": "tabs", "content": panes}
 
     def details(self, marks: list[Node], summary: list[Node], children: list[_Block]) -> Node:
@@ -1278,11 +1316,11 @@ class _Converter:
         return {"type": "bulletList", "content": content}
 
     def meeting_notes(self, block: _Block) -> list[Node]:
-        """Notes de réunion IA de Notion (issue #10).
+        """Notion AI meeting notes (issue #10).
 
-        Sans résumé, transcription, enregistrement ni événement de calendrier, ce ne sont que
-        des notes : un encadré titré qui les contient, modifiables. Sinon, le bloc est gardé
-        tel quel, pour être converti quand Trameo aura un bloc équivalent.
+        Without a summary, transcript, recording or calendar event, they are only notes: a
+        titled callout that holds them, editable. Otherwise, the block is kept as is, to be
+        converted when Trameo has an equivalent block.
         """
         body = block.body
         refs = body.get("children")
@@ -1293,15 +1331,17 @@ class _Converter:
             if child.data.get("id") == notes_id:
                 notes.append(child)
             elif _has_content(child):
-                # Résumé, transcription, ou section inconnue d'une version plus récente.
+                # Summary, transcript, or unknown section of a newer version.
                 extra = True
         if extra or body.get("recording") or body.get("calendar_event"):
             self.r.warn(
-                "notes de réunion Notion avec résumé, transcription, enregistrement ou "
-                "événement : gardées telles quelles (bloc à venir, issue #10)",
+                tr(
+                    "Notion meeting notes with a summary, transcript, recording or event: "
+                    "kept as they are (block to come, issue #10)"
+                ),
                 once="meeting",
             )
-            return [self.imported("json", _json(_tree(block)), "Notes de réunion Notion")]
+            return [self.imported("json", _json(_tree(block)), tr("Notion meeting notes"))]
         title = "".join(
             r.get("plain_text", "")
             for r in body.get("title") or []
@@ -1321,19 +1361,19 @@ class _Converter:
                 "attrs": {
                     "tone": "info",
                     "icon": "icon:calendar",
-                    "title": title or "Notes de réunion",
+                    "title": title or tr("Meeting notes"),
                 },
                 "content": content or [paragraph()],
             }
         ]
 
     def columns(self, block: _Block) -> list[Node]:
-        """Colonnes Notion : de 2 à 10 colonnes gardées, avec leur largeur ; sinon à plat."""
+        """Notion columns: from 2 to 10 columns kept, with their width; otherwise flat."""
         columns = [c for c in block.children if c.type == "column"]
         if not MIN_COLUMNS <= len(columns) <= MAX_COLUMNS:
             if len(columns) > MAX_COLUMNS:
                 self.r.warn(
-                    f"plus de {MAX_COLUMNS} colonnes : contenu mis l'un après l'autre",
+                    tr("More than {max} columns: content put one after the other", max=MAX_COLUMNS),
                     once="columns",
                 )
             return self.blocks(block.children)
@@ -1343,8 +1383,8 @@ class _Converter:
             content = self.blocks(column.children) or [paragraph()]
             node: Node = {"type": "column", "content": content}
             if isinstance(ratio, int | float) and not isinstance(ratio, bool) and ratio > 0:
-                # Notion donne des fractions dont la somme vaut 1 ; Trameo, des parts
-                # relatives à la largeur moyenne (1 par défaut, non écrite).
+                # Notion gives fractions that add up to 1; Trameo, shares relative to
+                # the average width (1 by default, not written).
                 width = round(ratio * len(columns), 3)
                 if abs(width - 1) > 0.01:
                     node["attrs"] = {"width": width}
@@ -1368,7 +1408,7 @@ class _Converter:
         language = body.get("language")
         lang = _LANGUAGES.get(language, language) if isinstance(language, str) else None
         if lang == "mermaid":
-            self.r.warn("diagrammes Mermaid importés en code (bloc à venir)", once="mermaid")
+            self.r.warn(tr("Mermaid diagrams imported as code (block to come)"), once="mermaid")
         node: Node = {"type": "codeBlock", "attrs": {"language": lang}}
         text = _plain(body.get("rich_text"))
         if text:
@@ -1394,7 +1434,7 @@ class _Converter:
         if isinstance(external, str) and external:
             label = _plain(body.get("caption")) or body.get("name") or external
             self.r.warn(
-                "fichiers hébergés hors de Notion gardés en lien (non téléchargés)",
+                tr("Files hosted outside Notion kept as links (not downloaded)"),
                 once="external",
             )
             return [paragraph([_text(str(label), [{"type": "link", "attrs": {"href": external}}])])]
@@ -1430,7 +1470,7 @@ class _Converter:
             rows.append({"type": "tableRow", "content": content})
         return {"type": "table", "content": rows or [{"type": "tableRow", "content": [_cell([])]}]}
 
-    # Bases de données -------------------------------------------------------------------
+    # Databases ---------------------------------------------------------------------------
 
     def database(self) -> None:
         """A Notion database → a Trameo database (ADR 0016): its columns from the schema
@@ -1470,7 +1510,7 @@ class _Converter:
 
 
 def property_value(prop: dict[str, Any]) -> Any:
-    """Valeur d'une propriété de page Notion, en type simple (texte, nombre, liste…)."""
+    """Value of a Notion page property, as a simple type (text, number, list…)."""
     kind = prop.get("type")
     value = prop.get(kind) if isinstance(kind, str) else None
     if kind in ("title", "rich_text"):
@@ -1668,10 +1708,10 @@ def _today() -> str:
 
 
 def notion_date(value: object, time_zone: object = None) -> str | None:
-    """Date de Notion → valeur de Trameo : `AAAA-MM-JJ`, ou un instant `AAAA-MM-JJTHH:MMZ`.
+    """Notion date → Trameo value: `YYYY-MM-DD`, or an instant `YYYY-MM-DDTHH:MMZ`.
 
-    Notion écrit une heure avec son décalage (`2026-09-03T14:00:00.000+02:00`), ou sans
-    décalage avec un fuseau à part (`time_zone`)."""
+    Notion writes a time with its offset (`2026-09-03T14:00:00.000+02:00`), or without
+    an offset with a separate time zone (`time_zone`)."""
     if not isinstance(value, str) or not value:
         return None
     if re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
@@ -1694,7 +1734,7 @@ def notion_date(value: object, time_zone: object = None) -> str | None:
 
 
 def date_node(value: object) -> Node | None:
-    """Mention de date de Notion (rappels compris) → nœud `date` ; None si illisible."""
+    """Notion date mention (reminders included) → `date` node; None if unreadable."""
     if not isinstance(value, dict):
         return None
     zone = value.get("time_zone")
@@ -1704,7 +1744,7 @@ def date_node(value: object) -> Node | None:
     attrs: dict[str, Any] = {"start": start}
     end = notion_date(value.get("end"), zone)
     if end is not None:
-        # Une fin se lit comme le début : jour avec jour, instant avec instant.
+        # An end is read like the start: day with day, instant with instant.
         if ("T" in end) != ("T" in start):
             end = end[:10] if "T" not in start else None
         if end is not None:
@@ -1728,7 +1768,7 @@ def _cell(content: list[Node], header: bool = False) -> Node:
 
 
 def _has_content(block: _Block) -> bool:
-    """Vrai si le bloc ou ses descendants contiennent autre chose que des paragraphes vides."""
+    """True if the block or its descendants hold something other than empty paragraphs."""
     if block.type != "paragraph":
         return True
     if any(isinstance(r, dict) and r.get("plain_text") for r in block.body.get("rich_text") or []):

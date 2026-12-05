@@ -74,7 +74,7 @@ def test_computed_columns_in_csv() -> None:
     created = next(p for p, _ in page_values(db, y, root_entry(root, y)) if p.name == "Créé par")
     assert readable_value(created, [ALICE], people) == ["Alice"]
     assert database_csv(root, db, base, people).splitlines() == [
-        "Nom,Créé le,Modifié le,Créé par,Modifié par",
+        "Name,Créé le,Modifié le,Créé par,Modifié par",
         # Never edited: the creation.
         "X,2026-01-01T00:00:00Z,2026-01-01T00:00:00Z,Alice,Alice",
         "Y,2026-01-01T00:00:00Z,2026-06-01T12:00:00Z,Alice,Bob",

@@ -1,7 +1,7 @@
-"""Conversion générique JSON ProseMirror → Markdown et texte brut.
+"""Generic ProseMirror JSON → Markdown and plain text conversion.
 
-Miroir exact de `packages/editor/src/markdown.ts` : toute règle modifiée ici doit l'être
-là-bas, et les cas de `fixtures/blocks` le vérifient des deux côtés.
+Exact mirror of `packages/editor/src/markdown.ts`: any rule changed here must be changed
+there too, and the cases of `fixtures/blocks` check it on both sides.
 """
 
 import json
@@ -23,7 +23,7 @@ def escape_markdown(text: str) -> str:
 
 
 def escape_line_start(text: str) -> str:
-    """Empêche une ligne de texte d'être lue comme un titre, une citation ou une liste."""
+    """Keeps a line of text from being read as a heading, a quote or a list."""
     match = _LINE_START.match(text)
     if not match:
         return text
@@ -43,7 +43,7 @@ def indent_lines(text: str, prefix: str, first: str | None = None) -> str:
 
 
 def stable_json(value: Any) -> str:
-    """JSON à clés triées, identique à `stableJson` côté client."""
+    """JSON with sorted keys, identical to `stableJson` on the client."""
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
@@ -57,19 +57,19 @@ def _same_mark(a: Node, b: Node) -> bool:
 
 
 class MarkdownSerializer:
-    """Implémente le contexte de conversion (`MarkdownContext`) passé aux blocs."""
+    """Implements the conversion context (`MarkdownContext`) passed to blocks."""
 
     def __init__(
         self, blocks: Mapping[str, BlockConverter], marks: Mapping[str, MarkConverter]
     ) -> None:
         self._blocks = blocks
         self._marks = marks
-        # Ordre d'ouverture des marques : celui de leur déclaration dans les modules.
+        # Opening order of marks: the order of their declaration in the modules.
         self._rank = {name: i for i, name in enumerate(marks)}
         self._footnotes: list[str] = []
         self._page_title: Callable[[str], str | None] | None = None
         self._page_aliases: Callable[[str], list[str] | None] | None = None
-        # Document en cours de conversion (le sommaire en lit les titres).
+        # Document being converted (the table of contents reads its headings).
         self.root: Node | None = None
 
     def document(
@@ -78,7 +78,7 @@ class MarkdownSerializer:
         page_title: Callable[[str], str | None] | None = None,
         page_aliases: Callable[[str], list[str] | None] | None = None,
     ) -> str:
-        """Document complet, suivi des définitions des notes de bas de page."""
+        """Full document, followed by the definitions of the footnotes."""
         self._footnotes = []
         self._page_title = page_title
         self._page_aliases = page_aliases
@@ -121,7 +121,7 @@ class MarkdownSerializer:
         return self._fallback(node)
 
     def _fallback(self, node: Node) -> str:
-        """Bloc sans conversion (module absent ou bloc qui n'en déclare pas)."""
+        """Block without a conversion (missing module or a block that declares none)."""
         content = node.get("content") or []
         if not content:
             return f"<!-- trameo:{node.get('type', '')} {stable_json(dict(_attrs(node)))} -->"

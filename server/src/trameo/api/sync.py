@@ -1,4 +1,4 @@
-"""Point d'entrée WebSocket `/sync` : une connexion par client, plusieurs documents multiplexés."""
+"""WebSocket entry point `/sync`: one connection per client, several multiplexed documents."""
 
 import asyncio
 import contextlib
@@ -15,18 +15,18 @@ from trameo.sync import ProtocolError, SyncHub, decode_frame
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
-# Codes de fermeture (plage 4000-4999 réservée aux applications)
+# Close codes (range 4000-4999 reserved for applications)
 CLOSE_PROTOCOL_ERROR: Final = 1002
 CLOSE_UNSUPPORTED: Final = 1003
 CLOSE_UNAUTHORIZED: Final = 4401
 CLOSE_TOO_SLOW: Final = 4008
-# Droits ou session changés : le client se reconnecte et se réautorise.
+# Rights or session changed: the client reconnects and is authorized again.
 CLOSE_RIGHTS_CHANGED: Final = 4409
 # Another restore generation (ADR 0019): the reason holds the current one; the client
 # discards its local copies instead of pushing them.
 CLOSE_GENERATION: Final = 4410
 
-# Trames en attente d'envoi au-delà desquelles on juge le client trop lent.
+# Frames waiting to be sent beyond which the client is deemed too slow.
 MAX_PENDING_FRAMES: Final = 1024
 
 
@@ -43,8 +43,8 @@ class WebSocketPeer:
         try:
             self._queue.put_nowait(data)
         except asyncio.QueueFull:
-            # Perdre une trame casserait la convergence : on ferme, le client se resynchronisera.
-            logger.warning("synchro : client trop lent, connexion fermée")
+            # Losing a frame would break convergence: close, the client will sync again.
+            logger.warning("sync: client too slow, connection closed")
             self._close(CLOSE_TOO_SLOW)
 
     def close(self) -> None:
@@ -77,7 +77,7 @@ async def sync_endpoint(websocket: WebSocket) -> None:
     principal = await identity.resolve_session(websocket.cookies.get(COOKIE, ""))
     await websocket.accept()
     if principal is None:
-        # Accepter puis fermer : le navigateur voit le code, et sait qu'il faut se connecter.
+        # Accept then close: the browser sees the code, and knows it must sign in.
         await websocket.close(CLOSE_UNAUTHORIZED)
         return
     current = await _generation(websocket)
@@ -101,7 +101,7 @@ async def sync_endpoint(websocket: WebSocket) -> None:
             try:
                 await hub.handle(peer, decode_frame(data))
             except ProtocolError as exc:
-                logger.warning("synchro : trame rejetée (%s)", exc)
+                logger.warning("sync: frame rejected (%s)", exc)
                 close_code = CLOSE_PROTOCOL_ERROR
                 break
     except WebSocketDisconnect:
@@ -110,5 +110,5 @@ async def sync_endpoint(websocket: WebSocket) -> None:
         await hub.disconnect(peer)
         writer.cancel()
         if close_code is not None:
-            with contextlib.suppress(RuntimeError):  # déjà fermée
+            with contextlib.suppress(RuntimeError):  # already closed
                 await websocket.close(close_code)

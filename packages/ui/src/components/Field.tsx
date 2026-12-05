@@ -12,7 +12,7 @@ export function Select({ className, ...props }: SelectHTMLAttributes<HTMLSelectE
   return <select className={cn(control, "pr-7", className)} {...props} />;
 }
 
-/** Libellé, champ et aide, reliés pour les lecteurs d'écran. */
+/** Label, field and help, linked for screen readers. */
 export function Field({
   label,
   hint,
@@ -39,7 +39,7 @@ export function Field({
   );
 }
 
-/** Message d'erreur annoncé dès qu'il apparaît. */
+/** Error message announced as soon as it appears. */
 export function FormError({ children }: { children: ReactNode }) {
   if (!children) return null;
   return (

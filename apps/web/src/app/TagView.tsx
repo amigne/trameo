@@ -1,10 +1,11 @@
-/** Un tag : les pages qui le portent, et sa gestion (nom, couleur, suppression). */
+/** A tag: the pages that carry it, and its management (name, color, deletion). */
 import { Button } from "@trameo/ui";
 import { deleteTag, renameTag, setTagColor } from "@trameo/workspace";
 import { Tag, Trash2 } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
 import { CenteredMessage, Header } from "./Header.tsx";
 import { ItemList } from "./ItemList.tsx";
+import { t } from "./i18n.ts";
 import { navigate, tagPath } from "./navigation.ts";
 import { ColorPicker, TagDot } from "./tags.tsx";
 import { useWorkspace } from "./workspace.tsx";
@@ -22,7 +23,7 @@ export function TagView({
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  // Tag fusionné avec un homonyme : on suit celui qui fait foi.
+  // Tag merged with a namesake: follow the one that wins.
   useEffect(() => {
     if (tag && tag.id !== tagId) navigate(tagPath(tag.id), { replace: true });
   }, [tag, tagId]);
@@ -30,7 +31,7 @@ export function TagView({
     if (tag) setName(tag.name);
   }, [tag]);
   useEffect(() => {
-    document.title = `${tag ? `Tag ${tag.name}` : "Tag"} · Trameo`;
+    document.title = `${tag ? t("Tag {{name}}", { name: tag.name }) : t("Tag")} · Trameo`;
   }, [tag]);
 
   if (!tag || !doc) {
@@ -40,11 +41,11 @@ export function TagView({
         <CenteredMessage>
           {settled ? (
             <>
-              <p>Ce tag n'existe pas, ou il a été supprimé.</p>
-              <Button onClick={() => navigate("/")}>Retour à l'accueil</Button>
+              <p>{t("This tag does not exist, or it was deleted.")}</p>
+              <Button onClick={() => navigate("/")}>{t("Back to home")}</Button>
             </>
           ) : (
-            <p>Chargement…</p>
+            <p>{t("Loading…")}</p>
           )}
         </CenteredMessage>
       </>
@@ -55,7 +56,7 @@ export function TagView({
   const rename = (event?: FormEvent) => {
     event?.preventDefault();
     const result = renameTag(doc, tag.id, name);
-    if (result === "taken") setError("Un autre tag porte déjà ce nom.");
+    if (result === "taken") setError(t("Another tag already has this name."));
     else if (result === "empty") {
       setError(null);
       setName(tag.name);
@@ -66,21 +67,21 @@ export function TagView({
     <>
       <Header
         onExpand={onExpand}
-        crumbs={[{ id: `tag-${tag.id}`, label: `Tag : ${tag.name}` }]}
+        crumbs={[{ id: `tag-${tag.id}`, label: t("Tag: {{name}}", { name: tag.name }) }]}
         synced={synced}
       />
       <main className="flex-1 overflow-y-auto">
         <div className="mx-auto max-w-[960px] px-6 pt-16 pb-32 sm:px-12">
           <div className="mb-2 flex items-center gap-2 text-[13px] text-fg-muted">
             <Tag className="size-4" />
-            Tag
+            {t("Tag")}
           </div>
           <div className="mb-4 flex items-center gap-3">
             <TagDot color={tag.color} className="size-4" />
             {canWrite ? (
               <form onSubmit={rename} className="min-w-0 flex-1">
                 <input
-                  aria-label="Nom du tag"
+                  aria-label={t("Tag name")}
                   value={name}
                   maxLength={60}
                   onChange={(event) => setName(event.target.value)}
@@ -100,7 +101,7 @@ export function TagView({
           {canWrite && (
             <div className="mb-6 flex flex-wrap items-center gap-3">
               <ColorPicker
-                label="Couleur du tag"
+                label={t("Tag color")}
                 value={tag.color}
                 onChange={(color) => setTagColor(doc, tag.id, color)}
               />
@@ -109,8 +110,10 @@ export function TagView({
                   <>
                     <span className="text-[13px] text-fg-muted">
                       {pages.length
-                        ? `Supprimer ce tag et le retirer de ${pages.length} page${pages.length > 1 ? "s" : ""} ?`
-                        : "Supprimer ce tag ?"}
+                        ? t("Delete this tag and remove it from {{count}} pages?", {
+                            count: pages.length,
+                          })
+                        : t("Delete this tag?")}
                     </span>
                     <Button
                       size="sm"
@@ -120,16 +123,16 @@ export function TagView({
                         navigate("/");
                       }}
                     >
-                      Oui, supprimer
+                      {t("Yes, delete")}
                     </Button>
                     <Button size="sm" variant="ghost" onClick={() => setConfirmDelete(false)}>
-                      Annuler
+                      {t("Cancel")}
                     </Button>
                   </>
                 ) : (
                   <Button size="sm" onClick={() => setConfirmDelete(true)}>
                     <Trash2 className="size-3.5" />
-                    Supprimer le tag
+                    {t("Delete the tag")}
                   </Button>
                 )}
               </div>
@@ -137,7 +140,7 @@ export function TagView({
           )}
           {pages.length === 0 ? (
             <p className="border-t border-border pt-4 text-fg-faint">
-              Aucune page ne porte ce tag.
+              {t("No page has this tag.")}
             </p>
           ) : (
             <ItemList
@@ -145,7 +148,7 @@ export function TagView({
               tree={tree}
               tags={tags}
               showLocation
-              label={`Pages portant le tag ${tag.name}`}
+              label={t("Pages with the tag {{name}}", { name: tag.name })}
             />
           )}
         </div>

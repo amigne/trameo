@@ -8,7 +8,7 @@ export function useInstance() {
     queryKey: ["instance"],
     queryFn: async () => {
       const { data, error } = await api.GET("/api/v1/instance");
-      if (error || !data) throw new Error("instance indisponible");
+      if (error || !data) throw new Error("instance unavailable");
       return data;
     },
   });

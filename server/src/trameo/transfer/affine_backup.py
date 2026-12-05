@@ -33,6 +33,7 @@ from uuid import UUID
 
 from pycrdt import Array, Doc, Map, Text
 
+from trameo.core.i18n import tr
 from trameo.core.planned import PlannedCollection, PlannedRule, PlannedValue, date_value
 from trameo.transfer import affine
 from trameo.transfer.archive import ArchiveError
@@ -44,7 +45,6 @@ REQUIRED_TABLES = {"meta", "snapshots", "blobs"}
 MAX_DOCS = 50_000
 # Deepest block nesting followed in a page; deeper blocks are dropped with a warning.
 MAX_DEPTH = 200
-UNTITLED = "Sans titre"
 
 
 def is_backup(path: Path) -> bool:
@@ -112,7 +112,7 @@ def block_tree(blocks: Map[Any], warn: Any) -> dict[str, Any] | None:
         if block is None or block_id in seen:
             return None
         if depth > MAX_DEPTH:
-            warn("blocs trop imbriqués : ignorés")
+            warn(tr("Blocks nested too deep: ignored"))
             return None
         seen.add(block_id)
         children_ids = block.get("sys:children")
@@ -167,7 +167,7 @@ class Backup:
         try:
             self._db = sqlite3.connect(uri, uri=True, check_same_thread=False)
         except sqlite3.Error as exc:
-            raise ArchiveError("sauvegarde AFFiNE illisible") from exc
+            raise ArchiveError("Unreadable AFFiNE backup", code="affine_unreadable") from exc
         self._lock = threading.Lock()
         try:
             self._db.execute("PRAGMA trusted_schema = OFF")
@@ -178,17 +178,18 @@ class Backup:
             }
             if not tables >= REQUIRED_TABLES:
                 raise ArchiveError(
-                    "ce fichier n'est pas une sauvegarde d'espace AFFiNE "
-                    "(Réglages de l'espace › Stockage › Sauvegarde complète)"
+                    "This file is not an AFFiNE workspace backup "
+                    "(Workspace settings › Storage › Full backup)",
+                    code="not_affine_backup",
                 )
             self._has_updates = "updates" in tables
             row = self._db.execute("SELECT space_id FROM meta LIMIT 1").fetchone()
             if row is None or not isinstance(row[0], str):
-                raise ArchiveError("sauvegarde AFFiNE sans identifiant d'espace")
+                raise ArchiveError("AFFiNE backup without a workspace id", code="affine_unreadable")
             self.space_id: str = row[0]
         except sqlite3.Error as exc:
             self._db.close()
-            raise ArchiveError("sauvegarde AFFiNE illisible") from exc
+            raise ArchiveError("Unreadable AFFiNE backup", code="affine_unreadable") from exc
         except BaseException:
             self._db.close()
             raise
@@ -233,7 +234,9 @@ class Backup:
     def read_blob(self, key: str) -> bytes:
         rows = self._rows("SELECT data FROM blobs WHERE key = ?", key)
         if not rows or not isinstance(rows[0][0], bytes):
-            raise ArchiveError(f"fichier absent de la sauvegarde AFFiNE : {key}")
+            raise ArchiveError(
+                f"File missing from the AFFiNE backup: {key}", code="affine_file_missing", name=key
+            )
         return rows[0][0]
 
     def plan(self, max_file: int | None) -> tuple[Plan, str | None]:
@@ -306,7 +309,7 @@ def collection_rules(
                 rules.extend(PlannedRule("tags", "contains", n) for n in names)
                 match = "any"
             else:
-                warn(f"règle sur les tags « {method} » non reprise")
+                warn(tr("Rule on tags “{method}” not kept", method=method))
             continue
         if key == "createdAt":
             dates = [d for d in (value or "").split(",") if date_value(d)]
@@ -317,7 +320,7 @@ def collection_rules(
                 rules.append(PlannedRule("createdAt", "after", dates[0]))
                 rules.append(PlannedRule("createdAt", "before", dates[1]))
             else:
-                warn(f"règle sur la date de création « {method} » non reprise")
+                warn(tr("Rule on the creation date “{method}” not kept", method=method))
             continue
         if key == "title" and method == "match":
             if value:
@@ -327,7 +330,7 @@ def collection_rules(
         rule = _custom_rule(definition, method, value) if definition else None
         if rule is None:
             label = definition[0] if definition else key
-            warn(f"règle « {label} {method} » non reprise")
+            warn(tr("Rule “{label} {method}” not kept", label=label, method=method))
         else:
             rules.append(rule)
     return rules, match
@@ -397,14 +400,20 @@ class _Planner:
         root = self.backup.doc(self.backup.space_id)
         meta = _map(root, "meta") if root is not None else None
         if meta is None:
-            raise ArchiveError("sauvegarde AFFiNE sans liste de documents")
+            raise ArchiveError(
+                "AFFiNE backup without a list of documents", code="affine_unreadable"
+            )
         workspace = to_json(meta)
         name = _str(workspace.get("name"))
         tags = self._tag_names(workspace)
         stored = self.backup.doc_ids()
         entries = [p for p in workspace.get("pages") or [] if isinstance(p, dict)]
         if len(entries) > MAX_DOCS:
-            raise ArchiveError(f"plus de {MAX_DOCS} documents dans la sauvegarde")
+            raise ArchiveError(
+                f"More than {MAX_DOCS} documents in the backup",
+                code="affine_too_many_documents",
+                max=MAX_DOCS,
+            )
         trashed = 0
         for entry in entries:
             doc_id = _str(entry.get("id"))
@@ -414,7 +423,12 @@ class _Planner:
                 trashed += 1
                 continue
             if doc_id not in stored:
-                self.plan.warn(f"document absent de la sauvegarde : {entry.get('title') or doc_id}")
+                self.plan.warn(
+                    tr(
+                        "Document missing from the backup: {name}",
+                        name=entry.get("title") or doc_id,
+                    )
+                )
                 continue
             item = PlannedItem(uuid.uuid4(), "page", (_str(entry.get("title")) or "").strip())
             created = entry.get("createDate")
@@ -424,7 +438,9 @@ class _Planner:
             item.tags = list(dict.fromkeys(names))
             self.pages[doc_id] = item
         if trashed:
-            self.plan.warn(f"{trashed} document(s) de la corbeille d'AFFiNE non importé(s)")
+            self.plan.warn(
+                tr("{count} document(s) of the AFFiNE trash not imported", count=trashed)
+            )
         self._doc_properties()
         for doc_id, item in self.pages.items():
             self._content(doc_id, item)
@@ -468,7 +484,7 @@ class _Planner:
                 elif kind not in CUSTOM_TYPES and raw not in (None, ""):
                     skipped.add(f"{name} ({kind})")
         for label in sorted(skipped):
-            self.plan.warn(f"propriété AFFiNE {label} non reprise : pas d'équivalent")
+            self.plan.warn(tr("AFFiNE property {label} not kept: no equivalent", label=label))
 
     def _collections(self, root: Any, tags: dict[str, str]) -> None:
         """Collections of the sidebar (ADR 0020), in `setting.collections` of the root
@@ -499,7 +515,7 @@ class _Planner:
             ]
             self.plan.collections.append(PlannedCollection(name, rules, match, pages))
             for warning in dict.fromkeys(warnings):
-                self.plan.warn(f"collection « {name} » : {warning}")
+                self.plan.warn(tr("Collection “{name}”: {warning}", name=name, warning=warning))
 
     def _custom_definitions(self) -> dict[str, tuple[str, str]]:
         doc = self.backup.doc("db$docCustomPropertyInfo")
@@ -536,7 +552,7 @@ class _Planner:
 
     def _page_target(self, doc_id: str) -> PageTarget | None:
         item = self.pages.get(doc_id)
-        return PageTarget(item.id, item.title or UNTITLED) if item is not None else None
+        return PageTarget(item.id, item.title or tr("Untitled")) if item is not None else None
 
     def _file(self, key: str, name: str | None, mime: str | None) -> FileTarget | None:
         if key in self.files:
@@ -547,7 +563,7 @@ class _Planner:
             self.files[key] = None
             return None
         if self.max_file is not None and blob.size > self.max_file:
-            self.plan.warn(f"fichier trop volumineux, ignoré : {name or key}")
+            self.plan.warn(tr("File too large, ignored: {name}", name=name or key))
         else:
             media_type = mime or blob.mime or "application/octet-stream"
             if not name:
@@ -562,18 +578,18 @@ class _Planner:
         return target
 
     def _content(self, doc_id: str, item: PlannedItem) -> None:
-        label = item.title or UNTITLED
+        label = item.title or tr("Untitled")
         doc = self.backup.doc(doc_id)
         blocks = _map(doc, "blocks") if doc is not None else None
         warnings: list[str] = []
         tree = block_tree(blocks, warnings.append) if blocks is not None else None
         if tree is None:
-            self.plan.warn(f"{label} : document illisible, page vide")
-            item.title = item.title or UNTITLED
+            self.plan.warn(tr("{path}: unreadable document, empty page", path=label))
+            item.title = item.title or tr("Untitled")
             item.content = {"type": "doc", "content": [paragraph()]}
             return
         if not item.title:
-            item.title = affine._plain(tree["props"].get("title")).strip() or UNTITLED
+            item.title = affine._plain(tree["props"].get("title")).strip() or tr("Untitled")
         item.title = item.title[:500]
         self.links[doc_id] = list(dict.fromkeys(linked_docs(tree)))
 
@@ -585,7 +601,7 @@ class _Planner:
         context = affine.Context(page=self._page_target, file=self._file, database=database)
         item.content = {"type": "doc", "content": affine.Snapshot(context).document(tree)}
         for warning in dict.fromkeys([*warnings, *context.warnings]):
-            self.plan.warn(f"{item.title} : {warning}")
+            self.plan.warn(tr("{path}: {warning}", path=item.title, warning=warning))
         self.plan.imported_blocks += context.imported_blocks
 
     # Folders --------------------------------------------------------------------------
@@ -619,10 +635,7 @@ class _Planner:
         every = self._folder_nodes()
         nodes = [n for n in every if n.kind in ("folder", "doc")]
         if len(nodes) < len(every):
-            self.plan.warn(
-                "raccourcis vers des collections ou des tags rangés dans les dossiers"
-                " d'AFFiNE non repris"
-            )
+            self.plan.warn(tr("Shortcuts to collections or tags placed in AFFiNE folders not kept"))
         folders = {n.id: n for n in nodes if n.kind == "folder"}
         children: dict[str | None, list[_FolderNode]] = {}
         for node in nodes:
@@ -642,7 +655,7 @@ class _Planner:
                         continue
                     visited.add(node.id)
                     folder = PlannedItem(
-                        uuid.uuid4(), "folder", (node.data.strip() or UNTITLED)[:500]
+                        uuid.uuid4(), "folder", (node.data.strip() or tr("Untitled"))[:500]
                     )
                     folder.parent_id = parent_item
                     ordered.append(folder)
@@ -653,8 +666,10 @@ class _Planner:
                     continue
                 if node.data in placed:
                     self.plan.warn(
-                        f"{item.title} : rangé dans plusieurs dossiers d'AFFiNE, "
-                        "gardé dans le premier"
+                        tr(
+                            "{path}: placed in several AFFiNE folders, kept in the first",
+                            path=item.title,
+                        )
                     )
                     continue
                 placed.add(node.data)

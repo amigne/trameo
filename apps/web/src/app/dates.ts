@@ -1,10 +1,9 @@
 /**
- * Dates côté application : l'hôte qui donne à l'éditeur le format choisi par le compte
- * (préférences enregistrées sur le serveur, issue #6).
+ * Dates in the application: the host that gives the editor the format chosen by the
+ * account (preferences stored on the server, issue #6).
  */
 import {
   DATE_FORMATS,
-  type DateFormat,
   type DateHost,
   type DateSettings,
   DEFAULT_DATE_SETTINGS,
@@ -12,16 +11,7 @@ import {
 import { useEffect, useMemo, useRef } from "react";
 import { useUser } from "./session.tsx";
 
-export { APP_LOCALE } from "./locale.ts";
-
-export const dateFormatLabel: Record<DateFormat, string> = {
-  medium: "3 sept. 2026",
-  numeric: "03/09/2026",
-  iso: "2026-09-03",
-  long: "jeudi 3 septembre 2026",
-};
-
-/** Préférences du compte connecté (valeurs par défaut pour un compte en cache ancien). */
+/** Preferences of the signed-in account (default values for an old cached account). */
 export function useDateSettings(): DateSettings {
   const prefs = useUser().preferences;
   const format = prefs?.date_format;
@@ -35,14 +25,14 @@ export function useDateSettings(): DateSettings {
   );
 }
 
-/** L'hôte reste le même objet : un nouvel hôte recréerait l'éditeur. */
+/** The host stays the same object: a new host would create the editor again. */
 export function useDateHost(): DateHost {
   const settings = useDateSettings();
   const current = useRef(settings);
   current.current = settings;
   const listeners = useRef(new Set<() => void>());
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: on prévient les dates à chaque changement.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: dates are notified on every change.
   useEffect(() => {
     for (const listener of listeners.current) listener();
   }, [settings]);

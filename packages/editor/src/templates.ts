@@ -6,6 +6,7 @@
 import type { Editor, Range } from "@tiptap/core";
 import { LayoutTemplate } from "lucide-react";
 import type { BlockNode, SlashItem } from "./contract.ts";
+import { t } from "./i18n.ts";
 
 export interface TemplateRef {
   readonly id: string;
@@ -18,20 +19,20 @@ export interface TemplateHost {
   content(id: string): Promise<readonly BlockNode[]>;
 }
 
-/** One slash entry per template, in a « Modèles » group. */
+/** One slash entry per template, in a "Templates" group (texts in the current language). */
 export function templateSlashItems(host: TemplateHost | null): SlashItem[] {
   if (!host) return [];
   return host.list().map((template) => ({
     id: `template:${template.id}`,
     command: "template",
     title: template.title,
-    description: "Insérer le contenu de ce modèle",
-    keywords: ["modèle", "template"],
+    description: t("Insert the content of this template"),
+    keywords: [t("template"), "template"],
     icon: LayoutTemplate,
-    group: "Modèles",
+    group: t("Templates"),
     isAvailable: (editor: Editor) => editor.isEditable,
     run(editor: Editor, range: Range) {
-      // The typed « /… » goes at once; the blocks follow when read.
+      // The typed "/…" goes at once; the blocks follow when read.
       editor.chain().focus().deleteRange(range).run();
       const at = range.from;
       void host.content(template.id).then((blocks) => {

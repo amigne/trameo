@@ -1,4 +1,4 @@
-"""Lecture et écriture des documents Yjs dans PostgreSQL."""
+"""Reading and writing Yjs documents in PostgreSQL."""
 
 from dataclasses import dataclass
 from typing import Any
@@ -22,7 +22,7 @@ class DocStore:
         self._engine = engine
 
     async def load(self, doc_id: str) -> LoadedDoc:
-        """Reconstruit un document : dernier instantané, puis les mises à jour suivantes."""
+        """Rebuilds a document: the latest snapshot, then the following updates."""
         doc: Doc[Any] = Doc()
         async with self._engine.connect() as conn:
             snapshot = (

@@ -1,5 +1,5 @@
 /**
- * Menu « / » : taper « / » propose les blocs de tous les modules installés.
+ * "/" menu: typing "/" offers the blocks of all the installed modules.
  */
 import { Extension } from "@tiptap/core";
 import { PluginKey } from "@tiptap/pm/state";
@@ -11,7 +11,9 @@ import Suggestion, {
 } from "@tiptap/suggestion";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { SlashItem } from "./contract.ts";
+import { shown } from "./entries.ts";
 import { isCaption } from "./extensions.ts";
+import { t } from "./i18n.ts";
 import { type TemplateHost, templateSlashItems } from "./templates.ts";
 
 export const slashPluginKey = new PluginKey("trameoSlash");
@@ -25,7 +27,8 @@ function fold(text: string): string {
 
 /**
  * Accent-insensitive filter. The English command wins (exact, then prefix), then the
- * title (start, then a word, then anywhere), then the keywords.
+ * title (start, then a word, then anywhere), then the keywords. Titles and keywords are
+ * matched in the reader's language and in English.
  */
 export function filterSlashItems(items: readonly SlashItem[], query: string): SlashItem[] {
   const q = fold(query.trim());
@@ -33,15 +36,17 @@ export function filterSlashItems(items: readonly SlashItem[], query: string): Sl
   const scored: Array<[number, number, SlashItem]> = [];
   items.forEach((item, index) => {
     const command = item.command.toLowerCase();
-    const title = fold(item.title);
+    const titles = [...new Set([shown(item, item.title), item.title])].map(fold);
+    const keywords = (item.keywords ?? []).flatMap((k) => [shown(item, k), k]).map(fold);
     if (command === q) scored.push([0, index, item]);
     else if (command.startsWith(q)) scored.push([1, index, item]);
     // The title beats the keywords: "colonnes" offers "2 colonnes" before "Tableau"
     // (keyword "colonnes").
-    else if (title.startsWith(q)) scored.push([2, index, item]);
-    else if (title.split(/\s+/).some((word) => word.startsWith(q))) scored.push([3, index, item]);
-    else if (title.includes(q)) scored.push([4, index, item]);
-    else if ((item.keywords ?? []).some((k) => fold(k).includes(q))) scored.push([5, index, item]);
+    else if (titles.some((title) => title.startsWith(q))) scored.push([2, index, item]);
+    else if (titles.some((title) => title.split(/\s+/).some((word) => word.startsWith(q))))
+      scored.push([3, index, item]);
+    else if (titles.some((title) => title.includes(q))) scored.push([4, index, item]);
+    else if (keywords.some((k) => k.includes(q))) scored.push([5, index, item]);
   });
   return scored.sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(([, , item]) => item);
 }
@@ -59,7 +64,7 @@ const SlashMenu = forwardRef<MenuHandle, MenuProps>(function SlashMenu(
   const [active, setActive] = useState(0);
   const list = useRef<HTMLDivElement>(null);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: on revient en tête à chaque recherche.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: back to the top on every search.
   useEffect(() => setActive(0), [query]);
   useEffect(() => {
     list.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: "nearest" });
@@ -87,19 +92,21 @@ const SlashMenu = forwardRef<MenuHandle, MenuProps>(function SlashMenu(
 
   if (items.length === 0) {
     return (
-      <div className="trameo-slash trameo-slash-empty">Aucun bloc ne correspond à « {query} »</div>
+      <div className="trameo-slash trameo-slash-empty">
+        {t("No block matches “{{query}}”", { query })}
+      </div>
     );
   }
   let lastGroup: string | undefined;
   return (
-    <div ref={list} className="trameo-slash" role="listbox" aria-label="Insérer un bloc">
+    <div ref={list} className="trameo-slash" role="listbox" aria-label={t("Insert a block")}>
       {items.map((item, index) => {
         const header = item.group !== lastGroup && !query ? item.group : undefined;
         lastGroup = item.group;
         const Icon = item.icon;
         return (
           <div key={item.id} className="trameo-slash-row">
-            {header && <div className="trameo-slash-group">{header}</div>}
+            {header && <div className="trameo-slash-group">{shown(item, header)}</div>}
             <div
               role="option"
               tabIndex={-1}
@@ -116,9 +123,9 @@ const SlashMenu = forwardRef<MenuHandle, MenuProps>(function SlashMenu(
                 {Icon ? <Icon size={18} strokeWidth={1.75} /> : null}
               </span>
               <span className="trameo-slash-text">
-                <span className="trameo-slash-title">{item.title}</span>
+                <span className="trameo-slash-title">{shown(item, item.title)}</span>
                 {item.description && (
-                  <span className="trameo-slash-description">{item.description}</span>
+                  <span className="trameo-slash-description">{shown(item, item.description)}</span>
                 )}
               </span>
               <span className="trameo-slash-command" aria-hidden>
@@ -153,7 +160,7 @@ export const SlashCommand = Extension.create<SlashOptions>({
         offset: { mainAxis: 6 },
         allow: ({ state, range }) => {
           const parent = state.doc.resolve(range.from).parent;
-          // Pas de bloc dans une légende ni dans du code.
+          // No blocks in a caption or in code.
           return parent.type.spec.code !== true && !isCaption(parent.type.spec);
         },
         items: ({ query, editor }) =>

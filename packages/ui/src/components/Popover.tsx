@@ -2,10 +2,10 @@ import * as RadixPopover from "@radix-ui/react-popover";
 import type { ComponentProps } from "react";
 import { cn } from "../cn.ts";
 
-/** Fenêtre flottante accessible (Radix) : focus, Échap et clic extérieur gérés. */
+/** Accessible floating window (Radix): focus, Escape and outside click handled. */
 export const Popover = RadixPopover.Root;
 export const PopoverTrigger = RadixPopover.Trigger;
-/** Ancre la fenêtre sur un autre élément que le déclencheur (une ligne de l'arbre). */
+/** Anchors the window on another element than the trigger (a row of the tree). */
 export const PopoverAnchor = RadixPopover.Anchor;
 
 export function PopoverContent({

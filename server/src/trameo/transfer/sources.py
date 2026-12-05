@@ -1,12 +1,12 @@
-"""Sources d'import (ADR 0010) : de l'archive au plan.
+"""Import sources (ADR 0010): from the archive to the plan.
 
-- `markdown`, `affine` : un zip de fichiers Markdown, les dossiers deviennent des dossiers ;
-- `obsidian` : un coffre, avec `[[liens]]`, intégrations, tags et encadrés ;
-- `notion` : l'export « Markdown & CSV », identifiants retirés des noms, sous-pages,
-  bases de données (CSV) en tableau ;
-- `joplin` : l'export JEX (carnets, tags, ressources), ou l'export « Markdown + Front Matter ».
+- `markdown`, `affine`: a zip of Markdown files, folders become folders;
+- `obsidian`: a vault, with `[[links]]`, embeds, tags and callouts;
+- `notion`: the "Markdown & CSV" export, ids removed from the names, subpages,
+  databases (CSV) as tables;
+- `joplin`: the JEX export (notebooks, tags, resources), or the "Markdown + Front Matter" export.
 
-Tout ce qui se passe ici est synchrone et ne touche ni à la base ni aux documents.
+Everything here is synchronous and touches neither the database nor the documents.
 """
 
 import csv
@@ -29,6 +29,7 @@ from uuid import UUID
 import yaml
 
 from trameo.core.attributes import clean_aliases, is_day
+from trameo.core.i18n import tr
 from trameo.core.planned import (
     DEFAULT_COVER_POSITION,
     Cover,
@@ -59,7 +60,7 @@ SOURCES: dict[str, Source] = {
 
 NOTE_SUFFIXES = (".md", ".markdown", ".mdown", ".txt")
 IGNORED_DIRS = {".obsidian", ".trash", ".git", ".github", "node_modules", ".space", ".makemd"}
-# Clés d'en-tête reprises ailleurs (titre, tags, date) ou sans intérêt hors de l'outil.
+# Front matter keys used elsewhere (title, tags, date) or of no interest outside the tool.
 FRONT_USED = {
     "title",
     "tags",
@@ -96,7 +97,7 @@ def _fold(text: str) -> str:
 
 
 def _timestamp(value: Any) -> float | None:
-    """Date de l'en-tête (YAML ou ISO) en millisecondes."""
+    """Date of the front matter (YAML or ISO) in milliseconds."""
     if isinstance(value, datetime):
         moment = value if value.tzinfo else value.replace(tzinfo=UTC)
         return moment.timestamp() * 1000
@@ -149,7 +150,7 @@ def _tags(value: Any) -> list[str]:
 
 
 def _first_heading(doc: Node) -> str | None:
-    """Texte du premier bloc s'il est un titre de niveau 1."""
+    """Text of the first block if it is a level 1 heading."""
     content = doc.get("content") or []
     if not content or content[0].get("type") != "heading":
         return None
@@ -160,7 +161,7 @@ def _first_heading(doc: Node) -> str | None:
 
 
 def _drop_title_heading(doc: Node, title: str) -> None:
-    """Un premier titre identique au titre de la page (Notion, AFFiNE) fait doublon."""
+    """A first heading identical to the page's title (Notion, AFFiNE) is a duplicate."""
     content = doc.get("content") or []
     if not content or content[0].get("type") != "heading":
         return
@@ -180,7 +181,7 @@ class _Note:
 
 @dataclass(slots=True)
 class _Files:
-    """Pièces jointes citées, envoyées une fois même si plusieurs pages les citent."""
+    """Cited attachments, uploaded once even if several pages cite them."""
 
     archive: Archive
     plan: Plan
@@ -198,7 +199,7 @@ class _Files:
             return None
         if self.max_size is not None and entry.size > self.max_size:
             self.refused.add(entry.path)
-            self.plan.warn(f"fichier trop volumineux, ignoré : {entry.path}")
+            self.plan.warn(tr("File too large, ignored: {name}", name=entry.path))
             return None
         name = name or entry.name
         guessed = media_type or mimetypes.guess_type(name)[0] or "application/octet-stream"
@@ -209,7 +210,7 @@ class _Files:
 
 
 class _Resolver:
-    """Liens et fichiers vus depuis une page d'une arborescence de fichiers."""
+    """Links and files seen from a page of a file tree."""
 
     def __init__(self, tree: _FileTree, note: _Note) -> None:
         self.tree = tree
@@ -232,7 +233,7 @@ class _Resolver:
 
     def page(self, target: str) -> PageTarget | None:
         for path in self._candidates(target):
-            # Notion lie « Base.csv », dont on importe la version complète « Base_all.csv ».
+            # Notion links "Base.csv", whose full version "Base_all.csv" is imported.
             alternatives = (path, f"{path}.md", path.removesuffix(".csv") + "_all.csv")
             for candidate in alternatives:
                 note = self.tree.notes.get(candidate)
@@ -259,7 +260,7 @@ class _Resolver:
 
 
 class _FileTree:
-    """Une archive de fichiers Markdown : dossiers, pages, pièces jointes."""
+    """An archive of Markdown files: folders, pages, attachments."""
 
     def __init__(self, archive: Archive, source: str, plan: Plan, max_file: int | None) -> None:
         self.archive = archive
@@ -292,7 +293,7 @@ class _FileTree:
             if entry.suffix in NOTE_SUFFIXES or entry.suffix == ".canvas":
                 self._note(entry, "canvas" if entry.suffix == ".canvas" else "md")
             elif entry.suffix == ".csv" and self.source == "notion":
-                # « Base_all.csv » contient toutes les lignes : on la préfère à « Base.csv ».
+                # "Base_all.csv" holds all the rows: it is preferred to "Base.csv".
                 if (
                     not entry.path.endswith("_all.csv")
                     and entry.path[:-4] + "_all.csv" in csv_paths
@@ -307,7 +308,7 @@ class _FileTree:
 
     def _note(self, entry: Entry, kind: str) -> None:
         stem = posixpath.splitext(entry.name)[0].removesuffix("_all")
-        title = self.clean_name(stem) or "Sans titre"
+        title = self.clean_name(stem) or tr("Untitled")
         item = PlannedItem(uuid.uuid4(), "page", title)
         note = _Note(entry.path, title, item, entry, kind)
         self.notes[entry.path] = note
@@ -316,7 +317,7 @@ class _FileTree:
             self.by_name[_fold(title)].append(note)
 
     def _structure(self) -> None:
-        """Dossiers et parents ; chez Notion, un dossier « Page » sous-pages de `Page.md`."""
+        """Folders and parents; in Notion, a "Page" folder holds the subpages of `Page.md`."""
         folders: dict[str, PlannedItem] = {}
         owner_of_dir: dict[str, _Note] = {}
         if self.source == "notion":
@@ -340,7 +341,7 @@ class _FileTree:
 
         for note in self.notes.values():
             note.item.parent_id = parent_for(posixpath.dirname(note.path))
-        # Ordre : dossiers puis pages, par nom, à chaque niveau.
+        # Order: folders then pages, by name, at each level.
         items = [*folders.values(), *(n.item for n in self.notes.values())]
         items.sort(key=lambda i: (i.kind != "folder", _natural(i.title)))
         self.plan.items.extend(items)
@@ -352,10 +353,10 @@ class _FileTree:
         if note.kind == "canvas":
             note.item.content = {
                 "type": "doc",
-                "content": [imported("json", text, self.options.origin, "Canevas")],
+                "content": [imported("json", text, self.options.origin, tr("Canvas"))],
             }
             self.plan.imported_blocks += 1
-            self.plan.warn(f"canevas gardé en JSON : {note.path}")
+            self.plan.warn(tr("Canvas kept as JSON: {path}", path=note.path))
             return
         if note.kind == "csv":
             note.item.content = self._table(text, note)
@@ -396,14 +397,16 @@ class _FileTree:
                     del rest[key]
             if rest:
                 source = yaml.safe_dump(rest, allow_unicode=True, sort_keys=False).rstrip()
-                prelude.append(imported("yaml", source, self.options.origin, "Propriétés"))
+                prelude.append(imported("yaml", source, self.options.origin, tr("Properties")))
                 self.plan.imported_blocks += 1
         elif raw_front is not None:
-            prelude.append(imported("yaml", raw_front, self.options.origin, "En-tête illisible"))
+            prelude.append(
+                imported("yaml", raw_front, self.options.origin, tr("Unreadable front matter"))
+            )
             self.plan.imported_blocks += 1
         outcome = convert(body, _Resolver(self, note), self.options)
         for warning in outcome.warnings:
-            self.plan.warn(f"{note.path} : {warning}")
+            self.plan.warn(tr("{path}: {warning}", path=note.path, warning=warning))
         self.plan.imported_blocks += outcome.imported_blocks
         note.item.tags.extend(t for t in outcome.tags if t not in note.item.tags)
         if self._title_from_heading(note):
@@ -433,7 +436,13 @@ class _FileTree:
             else:
                 found = _Resolver(self, note).file(target)
                 if found is None or not found.media_type.startswith("image/"):
-                    self.plan.warn(f"{note.path} : image de couverture introuvable ({target})")
+                    self.plan.warn(
+                        tr(
+                            "{path}: cover image not found ({target})",
+                            path=note.path,
+                            target=target,
+                        )
+                    )
                     continue
                 cover = Cover(found.id, found.name, None)
             position, position_keys = _cover_position(front, keys)
@@ -442,23 +451,29 @@ class _FileTree:
         return set()
 
     def _title_from_heading(self, note: _Note) -> bool:
-        """AFFiNE nomme chaque export `index.md` ; un `README.md` porte aussi son vrai titre
-        dans son premier titre. Un titre d'en-tête YAML garde la priorité."""
+        """AFFiNE names each export `index.md`; a `README.md` also carries its real title
+        in its first heading. A title from the YAML front matter keeps priority."""
         stem = posixpath.splitext(posixpath.basename(note.path))[0].lower()
-        explicit = note.item.title != (self.clean_name(stem) or "Sans titre")
+        explicit = note.item.title != (self.clean_name(stem) or tr("Untitled"))
         return not explicit and (stem in ("index", "readme") or self.source == "affine")
 
     def _table(self, text: str, note: _Note) -> Node:
-        """Base de données Notion (CSV) : un tableau, en attendant les bases (phase 2)."""
+        """Notion database (CSV): a table, until the databases (phase 2)."""
         rows = list(csv.reader(io.StringIO(text)))
         if not rows:
             return {"type": "doc", "content": [{"type": "paragraph"}]}
         if len(rows) > MAX_TABLE_ROWS:
-            self.plan.warn(f"{note.path} : base de plus de {MAX_TABLE_ROWS} lignes gardée en CSV")
+            self.plan.warn(
+                tr(
+                    "{path}: database of more than {max} rows kept as CSV",
+                    path=note.path,
+                    max=MAX_TABLE_ROWS,
+                )
+            )
             self.plan.imported_blocks += 1
             return {
                 "type": "doc",
-                "content": [imported("csv", text, self.options.origin, "Base de données")],
+                "content": [imported("csv", text, self.options.origin, tr("Database"))],
             }
         width = max(len(r) for r in rows)
 
@@ -488,8 +503,10 @@ class _FileTree:
                     "content": [
                         {
                             "type": "text",
-                            "text": "Base de données importée en tableau. "
-                            "Ses lignes sont les sous-pages de cette page.",
+                            "text": tr(
+                                "Database imported as a table. "
+                                "Its rows are the subpages of this page."
+                            ),
                         }
                     ],
                 }
@@ -505,7 +522,7 @@ _JOPLIN_ID = re.compile(r"^:/([0-9a-f]{32})")
 
 
 def _joplin_item(text: str) -> tuple[str, dict[str, str]]:
-    """Corps et métadonnées d'un élément Joplin (métadonnées en fin de fichier)."""
+    """Body and metadata of a Joplin item (metadata at the end of the file)."""
     lines = text.rstrip("\n").split("\n")
     meta: dict[str, str] = {}
     i = len(lines) - 1
@@ -560,7 +577,7 @@ def _joplin_jex(archive: Archive, plan: Plan, max_file: int | None) -> None:
         item_id, kind = meta.get("id", ""), meta.get("type_", "")
         title, _, rest = body.partition("\n")
         if kind == "1":
-            item = PlannedItem(uuid.uuid4(), "page", title.strip() or "Sans titre")
+            item = PlannedItem(uuid.uuid4(), "page", title.strip() or tr("Untitled"))
             item.created_ms = _timestamp(meta.get("user_created_time") or meta.get("created_time"))
             notes[item_id] = item
             bodies[item_id] = rest.lstrip("\n")
@@ -590,7 +607,7 @@ def _joplin_jex(archive: Archive, plan: Plan, max_file: int | None) -> None:
     for item_id, item in notes.items():
         outcome = convert(bodies[item_id], resolver, options)
         for warning in outcome.warnings:
-            plan.warn(f"{item.title} : {warning}")
+            plan.warn(tr("{path}: {warning}", path=item.title, warning=warning))
         plan.imported_blocks += outcome.imported_blocks
         item.content = outcome.doc
     items = [*folders.values(), *notes.values()]
@@ -604,7 +621,7 @@ def _is_jex(archive: Archive) -> bool:
 
 
 def _affine_snapshots(archive: Archive, plan: Plan, max_file: int | None) -> None:
-    """Instantanés AFFiNE : un document par `.snapshot.json`, fichiers dans `assets/`."""
+    """AFFiNE snapshots: one document per `.snapshot.json`, files in `assets/`."""
     files = _Files(archive, plan, max_file)
     assets = {
         affine.asset_stem(e.path): e
@@ -618,10 +635,10 @@ def _affine_snapshots(archive: Archive, plan: Plan, max_file: int | None) -> Non
         try:
             data = json.loads(_decode(entry.read()))
         except ValueError:
-            plan.warn(f"{entry.path} : instantané illisible")
+            plan.warn(tr("{path}: unreadable snapshot", path=entry.path))
             continue
         if not isinstance(data, dict) or not isinstance(data.get("blocks"), dict):
-            plan.warn(f"{entry.path} : ce n'est pas un instantané de document AFFiNE")
+            plan.warn(tr("{path}: not a snapshot of an AFFiNE document", path=entry.path))
             continue
         raw_meta = data.get("meta")
         meta: dict[str, Any] = raw_meta if isinstance(raw_meta, dict) else {}
@@ -629,10 +646,15 @@ def _affine_snapshots(archive: Archive, plan: Plan, max_file: int | None) -> Non
         title = raw_title if isinstance(raw_title, str) else ""
         if not title.strip():
             title = affine._plain((data["blocks"].get("props") or {}).get("title"))
-        item = PlannedItem(uuid.uuid4(), "page", (title.strip() or "Sans titre")[:500])
+        item = PlannedItem(uuid.uuid4(), "page", (title.strip() or tr("Untitled"))[:500])
         item.created_ms = _timestamp(meta.get("createDate"))
         if meta.get("tags"):
-            plan.warn(f"{item.title} : tags AFFiNE non repris (l'instantané ne donne pas leur nom)")
+            plan.warn(
+                tr(
+                    "{path}: AFFiNE tags not kept (the snapshot does not give their names)",
+                    path=item.title,
+                )
+            )
         doc_id = meta.get("id") if isinstance(meta.get("id"), str) else None
         docs.append((doc_id, item, data))
     by_id = {doc_id: item for doc_id, item, _ in docs if doc_id}
@@ -656,7 +678,7 @@ def _affine_snapshots(archive: Archive, plan: Plan, max_file: int | None) -> Non
         context = affine.Context(page=page, file=file, database=database)
         item.content = {"type": "doc", "content": affine.Snapshot(context).document(data["blocks"])}
         for warning in context.warnings:
-            plan.warn(f"{item.title} : {warning}")
+            plan.warn(tr("{path}: {warning}", path=item.title, warning=warning))
         plan.imported_blocks += context.imported_blocks
     items = [item for _, item, _ in docs]
     items.sort(key=lambda i: _natural(i.title))
@@ -664,8 +686,8 @@ def _affine_snapshots(archive: Archive, plan: Plan, max_file: int | None) -> Non
 
 
 def build_plan(source: str, archive: Archive, max_file: int | None) -> tuple[Plan, str | None]:
-    """Plan d'import d'une archive. Renvoie aussi le nom de l'archive à reprendre dans le
-    titre du dossier d'import (dossier racine unique d'un coffre, par exemple)."""
+    """Import plan of an archive. Also returns the name of the archive to reuse in the
+    title of the import folder (the single root folder of a vault, for example)."""
     if source not in SOURCES:
         raise ValueError(f"source inconnue : {source}")
     plan = Plan(source)
@@ -678,7 +700,7 @@ def build_plan(source: str, archive: Archive, max_file: int | None) -> tuple[Pla
     tree = _FileTree(archive, source, plan, max_file)
     tree.build()
     if not tree.notes:
-        plan.warn("aucune page trouvée dans l'archive (fichiers .md attendus)")
+        plan.warn(tr("No page found in the archive (.md files expected)"))
     return plan, tree.root_title
 
 

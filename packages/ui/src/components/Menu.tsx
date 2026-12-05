@@ -3,7 +3,7 @@ import { Check, ChevronRight } from "lucide-react";
 import type { ComponentProps, ComponentType, ReactNode } from "react";
 import { cn } from "../cn.ts";
 
-/** Menu déroulant accessible (Radix) : clavier, focus et lecteurs d'écran gérés. */
+/** Accessible drop-down menu (Radix): keyboard, focus and screen readers handled. */
 export const Menu = DropdownMenu.Root;
 export const MenuTrigger = DropdownMenu.Trigger;
 
@@ -59,7 +59,7 @@ export function MenuSeparator() {
   return <DropdownMenu.Separator className="my-1 h-px bg-border" />;
 }
 
-/** Titre d'une rubrique du menu. */
+/** Title of a menu section. */
 export function MenuLabel({ children }: { children: ReactNode }) {
   return (
     <DropdownMenu.Label className="px-2 pt-1.5 pb-1 text-[11px] font-medium text-fg-faint">
@@ -68,7 +68,7 @@ export function MenuLabel({ children }: { children: ReactNode }) {
   );
 }
 
-/** Choix exclusif dans le menu (largeur de page…). */
+/** Exclusive choice in the menu (page width…). */
 export const MenuRadioGroup = DropdownMenu.RadioGroup;
 
 export function MenuRadioItem({

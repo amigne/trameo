@@ -11,12 +11,12 @@
 	}
 }
 
-# TRAMEO_SITE_ADDRESS : « :80 » par défaut (HTTP simple, derrière un autre proxy ou en local).
-# Avec un nom de domaine (ex. notes.exemple.fr), Caddy obtient et renouvelle le certificat TLS.
+# TRAMEO_SITE_ADDRESS: ":80" by default (plain HTTP, behind another proxy or locally).
+# With a domain name (e.g. notes.example.org), Caddy obtains and renews the TLS certificate.
 {$TRAMEO_SITE_ADDRESS::80} {
 	encode zstd gzip
 
-	# API REST et synchro WebSocket
+	# REST API and WebSocket sync
 	handle /api/* {
 		reverse_proxy api:8000
 	}
@@ -41,7 +41,7 @@
 		file_server
 	}
 
-	# « ? » : valeur par défaut, que l'API peut remplacer (un PDF s'affiche dans la page).
+	# "?": default value, which the API may replace (a PDF shows in the page).
 	header {
 		?X-Content-Type-Options nosniff
 		?Referrer-Policy strict-origin-when-cross-origin

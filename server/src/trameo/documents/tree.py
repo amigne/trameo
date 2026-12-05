@@ -1,15 +1,15 @@
-"""Arborescence et tags, tels que stockés dans le document Yjs racine d'un espace.
+"""Tree and tags, as stored in the root Yjs document of a workspace.
 
-Le schéma est partagé avec `packages/workspace/src/schema.ts` : les deux côtés doivent
-rester identiques. Le client fait autorité sur le contenu (CRDT). Le serveur ne fait que
-lire l'arbre (projection) et créer l'état initial d'un espace.
+The schema is shared with `packages/workspace/src/schema.ts`: both sides must stay
+identical. The client is authoritative over the content (CRDT). The server only reads
+the tree (projection) and creates the initial state of a workspace.
 
-    pages: Map<item_id, Map>   éléments de l'arbre (pages, dossiers…)
-      kind       str           `page`, `folder` ou un type à venir ; absent = `page`
-      parent     str | None    élément parent, None à la racine
-      order      str           clé d'ordre fractionnaire parmi les sœurs
-      title      Text          titre (fusion caractère par caractère)
-      icon       str | None    émoji, ou « icon:<nom>[:<couleur>] » (ADR 0011)
+    pages: Map<item_id, Map>   items of the tree (pages, folders…)
+      kind       str           `page`, `folder` or a future type; missing = `page`
+      parent     str | None    parent item, None at the root
+      order      str           fractional order key among siblings
+      title      Text          title (merged character by character)
+      icon       str | None    emoji, or "icon:<name>[:<color>]" (ADR 0011)
       cover      dict          cover image (#15, `covers.py`)
       description str          short text under the title (databases, #17)
       locked     True          read-only until unlocked (#4); absent = unlocked
@@ -20,20 +20,20 @@ lire l'arbre (projection) et créer l'état initial d'un espace.
       template   True          a template (ADR 0017); under a database, a row template
       templateParent str       the template it inherits from (ADR 0026)
       defaultTemplate str      folder or database: template of its new pages or rows
-      width      str           largeur d'affichage : `wide` ou `full` ; absente = `narrow`
-      trashedAt  float | None  date de mise à la corbeille, en ms depuis l'époque Unix
-      createdAt  float         date de création, en ms
-      tag:<id>   True          la page porte ce tag (une clé par tag)
+      width      str           display width: `wide` or `full`; missing = `narrow`
+      trashedAt  float | None  date moved to the trash, in ms since the Unix epoch
+      createdAt  float         creation date, in ms
+      tag:<id>   True          the page carries this tag (one key per tag)
       prop:<id>  Any           property value (ADR 0014, `properties.py`)
     tags: Map<tag_id, Map>
-      name       str           nom affiché
-      color      str           nom de couleur (`TAG_COLORS`)
-      createdAt  float         date de création, en ms
+      name       str           shown name
+      color      str           color name (`TAG_COLORS`)
+      createdAt  float         creation date, in ms
     properties: Map<property_id, Map>   workspace properties (ADR 0014)
     collections: Map<collection_id, Map>   collections (ADR 0020): name, order, rules,
                                            match, sort, pages (manual list)
     meta: Map
-      schema     float         version du schéma
+      schema     float         schema version
 """
 
 import re
@@ -49,6 +49,7 @@ from pycrdt import Doc, Map, Text, XmlFragment
 
 from trameo.blocks import write_fragment
 from trameo.core.attributes import clean_aliases, is_day
+from trameo.core.i18n import tr
 from trameo.core.planned import Cover, PlannedCollection, PlannedValue
 from trameo.documents.covers import COVER
 from trameo.documents.properties import PropertyWriter
@@ -59,10 +60,10 @@ TAGS = "tags"
 META = "meta"
 TAG_PREFIX = "tag:"
 TAG_COLORS = ("gray", "red", "orange", "yellow", "green", "blue", "purple", "pink")
-# Champ du document de page lu par l'éditeur (TipTap, extension Collaboration).
+# Field of the page document read by the editor (TipTap, Collaboration extension).
 CONTENT = "content"
 FIRST_ORDER = "a0"
-# Bornes de la projection (les valeurs viennent des clients).
+# Bounds of the projection (the values come from clients).
 MAX_ORDER = 128
 MAX_ICON = 32
 MAX_KIND = 32
@@ -79,7 +80,7 @@ class PageNode:
     icon: str | None
     trashed_at_ms: float | None
     kind: str = "page"
-    # Identifiants bruts, tels qu'écrits (voir `TagIndex.resolve`).
+    # Raw ids, as written (see `TagIndex.resolve`).
     tag_ids: tuple[UUID, ...] = ()
     # A template (ADR 0017), or a row template under a database (#19).
     template: bool = False
@@ -94,17 +95,17 @@ class TagNode:
 
 @dataclass(frozen=True, slots=True)
 class TagIndex:
-    """Tags d'un espace, homonymes fusionnés.
+    """Tags of a workspace, with namesakes merged.
 
-    Deux appareils hors ligne peuvent créer chacun un tag du même nom : le tag au plus
-    petit identifiant fait foi. Même règle que `packages/workspace/src/tags.ts`.
+    Two offline devices may each create a tag of the same name: the tag with the smallest
+    id wins. Same rule as `packages/workspace/src/tags.ts`.
     """
 
     tags: list[TagNode]
     canonical: dict[UUID, UUID] = field(default_factory=dict)
 
     def resolve(self, ids: tuple[UUID, ...]) -> list[UUID]:
-        """Tags d'une page, sans doublon ni tag supprimé."""
+        """Tags of a page, without duplicates or deleted tags."""
         found: list[UUID] = []
         for tag_id in ids:
             kept = self.canonical.get(tag_id)
@@ -141,7 +142,7 @@ def _tag_ids(entry: Map[Any]) -> tuple[UUID, ...]:
 
 
 def read_tags(doc: Doc[Any]) -> TagIndex:
-    """Lit les tags en ignorant les entrées mal formées et en fusionnant les homonymes."""
+    """Reads the tags, ignoring malformed entries and merging namesakes."""
     raw: list[TagNode] = []
     for key, entry in doc.get(TAGS, type=Map).items():
         tag_id = _uuid(key)
@@ -162,7 +163,7 @@ def read_tags(doc: Doc[Any]) -> TagIndex:
 
 
 def read_tree(doc: Doc[Any]) -> list[PageNode]:
-    """Lit l'arbre en ignorant les entrées mal formées (le document vient des clients)."""
+    """Reads the tree, ignoring malformed entries (the document comes from clients)."""
     pages = doc.get(PAGES, type=Map)
     nodes: list[PageNode] = []
     for key, entry in pages.items():
@@ -191,22 +192,22 @@ def read_tree(doc: Doc[Any]) -> list[PageNode]:
 
 
 def page_in_tree(doc: Doc[Any], page_id: UUID) -> bool:
-    """Vrai si l'arbre (document racine d'un espace) contient cette page."""
+    """True if the tree (root document of a workspace) holds this page."""
     return str(page_id) in doc.get(PAGES, type=Map)
 
 
 def effective_parents(nodes: list[PageNode]) -> dict[UUID, UUID | None]:
-    """Parent retenu pour chaque page, sans cycle ni parent absent.
+    """Parent kept for each page, without cycles or missing parents.
 
-    Deux déplacements simultanés peuvent former un cycle (A sous B pendant que B passe
-    sous A). On le casse de façon déterministe : la page du cycle au plus petit
-    identifiant remonte à la racine. Même règle que `packages/workspace/src/tree.ts`.
+    Two simultaneous moves may form a cycle (A under B while B goes under A). It is
+    broken deterministically: the page of the cycle with the smallest id goes up to the
+    root. Same rule as `packages/workspace/src/tree.ts`.
     """
     parents: dict[UUID, UUID | None] = {}
     known = {node.id for node in nodes}
     for node in nodes:
         parents[node.id] = node.parent_id if node.parent_id in known else None
-    state: dict[UUID, int] = {}  # 1 = en cours de visite, 2 = terminé
+    state: dict[UUID, int] = {}  # 1 = being visited, 2 = done
     for start in sorted(parents, key=str):
         path: list[UUID] = []
         current: UUID | None = start
@@ -223,10 +224,10 @@ def effective_parents(nodes: list[PageNode]) -> dict[UUID, UUID | None]:
 
 
 def initial_workspace(now_ms: float | None = None) -> tuple[UUID, bytes, bytes]:
-    """État initial d'un espace : une page d'accueil.
+    """Initial state of a workspace: a welcome page.
 
-    Renvoie (identifiant de la page, mise à jour du document racine, mise à jour du
-    document de la page).
+    Returns (page id, update of the root document, update of the page's
+    document).
     """
     page_id = uuid.uuid4()
     created = now_ms if now_ms is not None else time.time() * 1000
@@ -238,7 +239,7 @@ def initial_workspace(now_ms: float | None = None) -> tuple[UUID, bytes, bytes]:
             "kind": "page",
             "parent": None,
             "order": FIRST_ORDER,
-            "title": Text("Bienvenue"),
+            "title": Text(tr("Welcome")),
             "icon": "👋",
             "trashedAt": None,
             "createdAt": float(created),
@@ -246,7 +247,7 @@ def initial_workspace(now_ms: float | None = None) -> tuple[UUID, bytes, bytes]:
     )
 
     page: Doc[Any] = Doc()
-    write_fragment(page.get(CONTENT, type=XmlFragment), WELCOME)
+    write_fragment(page.get(CONTENT, type=XmlFragment), welcome())
     return page_id, root.get_update(), page.get_update()
 
 
@@ -265,54 +266,59 @@ def _task(text: str, *, checked: bool = False) -> dict[str, Any]:
     return {"type": "taskItem", "attrs": {"checked": checked}, "content": [_p(text)]}
 
 
-# Contenu de la page d'accueil, au format JSON ProseMirror (blocs de base uniquement).
-WELCOME: dict[str, Any] = {
-    "type": "doc",
-    "content": [
-        _p(
-            "Trameo enregistre vos notes sur cet appareil et les synchronise avec le serveur. "
-            "Vous pouvez écrire hors ligne : tout se fusionne au retour du réseau."
-        ),
-        {
-            "type": "callout",
-            "attrs": {"tone": "tip"},
-            "content": [
-                _p(
-                    "Tapez ",
-                    _bold("/"),
-                    " pour insérer un bloc : titre, liste, tâches, code, encadré… "
-                    "Sélectionnez du texte pour le mettre en forme.",
+def welcome() -> dict[str, Any]:
+    """The welcome page, as ProseMirror JSON (core blocks only), in the current language."""
+    return {
+        "type": "doc",
+        "content": [
+            _p(
+                tr(
+                    "Trameo saves your notes on this device and syncs them with the server. "
+                    "You can write offline: everything merges when the network is back."
                 )
-            ],
-        },
-        {
-            "type": "heading",
-            "attrs": {"level": 2},
-            "content": [{"type": "text", "text": "Pour commencer"}],
-        },
-        {
-            "type": "taskList",
-            "content": [
-                _task("Ouvrir cette page", checked=True),
-                _task("Créer une page avec le bouton + de la barre latérale"),
-                _task("Glisser un bloc par sa poignée ⋮⋮ pour le déplacer"),
-            ],
-        },
-        {
-            "type": "bulletList",
-            "content": [
-                {"type": "listItem", "content": [_p(line)]}
-                for line in (
-                    "Glissez-déposez les pages pour les ranger ou les imbriquer.",
-                    "Une page supprimée part dans la corbeille, d'où vous pouvez la restaurer.",
-                )
-            ],
-        },
-    ],
-}
+            ),
+            {
+                "type": "callout",
+                "attrs": {"tone": "tip"},
+                "content": [
+                    _p(
+                        tr("Type "),
+                        _bold("/"),
+                        tr(
+                            " to insert a block: heading, list, tasks, code, callout… "
+                            "Select text to format it."
+                        ),
+                    )
+                ],
+            },
+            {
+                "type": "heading",
+                "attrs": {"level": 2},
+                "content": [{"type": "text", "text": tr("Getting started")}],
+            },
+            {
+                "type": "taskList",
+                "content": [
+                    _task(tr("Open this page"), checked=True),
+                    _task(tr("Create a page with the + button of the sidebar")),
+                    _task(tr("Drag a block by its ⋮⋮ handle to move it")),
+                ],
+            },
+            {
+                "type": "bulletList",
+                "content": [
+                    {"type": "listItem", "content": [_p(line)]}
+                    for line in (
+                        tr("Drag and drop pages to sort or nest them."),
+                        tr("A deleted page goes to the trash, where you can restore it."),
+                    )
+                ],
+            },
+        ],
+    }
 
 
-# --- Ajout d'éléments par le serveur (import) ------------------------------------------
+# --- Items added by the server (import) -----------------------------------------------
 
 _DIGITS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 
@@ -322,7 +328,7 @@ def _integer_length(head: str) -> int:
         return ord(head) - ord("a") + 2
     if "A" <= head <= "Z":
         return ord("Z") - ord(head) + 2
-    raise ValueError(f"clé d'ordre invalide : {head!r}")
+    raise ValueError(f"invalid order key: {head!r}")
 
 
 def _increment_integer(integer: str) -> str | None:
@@ -347,8 +353,8 @@ def _increment_integer(integer: str) -> str | None:
 
 
 def order_after(key: str | None) -> str:
-    """Clé d'ordre placée après `key`, comme `generateKeyBetween(key, null)` de la
-    bibliothèque `fractional-indexing` du client."""
+    """Order key placed after `key`, like `generateKeyBetween(key, null)` of the client's
+    `fractional-indexing` library."""
     if not key:
         return FIRST_ORDER
     try:
@@ -358,14 +364,14 @@ def order_after(key: str | None) -> str:
         following = _increment_integer(integer)
     except ValueError:
         return FIRST_ORDER
-    # Au-delà de « z… », la bibliothèque ajouterait une partie fractionnaire : on repart
-    # de la clé donnée, ce qui suffit à trier après elle.
+    # Beyond "z…", the library would add a fractional part: start again from the given
+    # key, which is enough to sort after it.
     return following if following is not None else key + "V"
 
 
 @dataclass(frozen=True, slots=True)
 class NewItem:
-    """Élément à ajouter à l'arbre. `parent_id` None : sous le parent de l'ajout."""
+    """Item to add to the tree. `parent_id` None: under the parent of the addition."""
 
     id: UUID
     kind: str
@@ -396,12 +402,12 @@ def add_items(
     collections: list[PlannedCollection] | None = None,
     created_by: UUID | None = None,
 ) -> bytes:
-    """Ajoute des éléments à l'arbre d'un espace, dans l'ordre de la liste, et renvoie la
-    mise à jour correspondante (à diffuser par le hub).
+    """Adds items to a workspace's tree, in the order of the list, and returns the
+    matching update (for the hub to broadcast).
 
-    Les éléments sans parent vont sous `under` (None : à la racine), après les éléments
-    existants. Les tags sont repris par nom, et créés s'ils n'existent pas, avec leur
-    couleur dans `tag_colors` (gris sinon) ; un tag existant garde la sienne.
+    Items without a parent go under `under` (None: at the root), after the existing
+    items. Tags are matched by name, and created if they do not exist, with their color
+    from `tag_colors` (gray otherwise); an existing tag keeps its own.
     """
     colors = {tag_key(name): color for name, color in (tag_colors or {}).items()}
     before = doc.get_state()
@@ -516,7 +522,7 @@ def _write_collections(
             rules.append(out)
         last = order_after(last)
         fields: dict[str, Any] = {
-            "name": collection.name.strip()[:80] or "Sans nom",
+            "name": collection.name.strip()[:80] or tr("Unnamed"),
             "order": last,
             "rules": rules,
             "pages": Map({str(page): True for page in collection.pages}),

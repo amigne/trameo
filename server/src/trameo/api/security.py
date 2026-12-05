@@ -1,10 +1,10 @@
-"""Session par cookie, utilisateur courant, protections CSRF et limite de tentatives.
+"""Cookie session, current user, CSRF protection and attempt limits.
 
-- Le cookie `trameo_session` contient un jeton aléatoire ; la base n'en garde que
-  l'empreinte. Il est `HttpOnly`, `SameSite=Lax`, et `Secure` dès que la requête arrive
-  en HTTPS (Caddy transmet le schéma d'origine).
-- Les requêtes qui modifient quelque chose doivent venir de la même origine : un en-tête
-  `Origin` étranger est refusé. Avec `SameSite=Lax`, cela ferme la porte au CSRF.
+- The `trameo_session` cookie holds a random token; the database only keeps its digest.
+  It is `HttpOnly`, `SameSite=Lax`, and `Secure` as soon as the request arrives over
+  HTTPS (Caddy forwards the original scheme).
+- Requests that change something must come from the same origin: a foreign `Origin`
+  header is refused. With `SameSite=Lax`, this shuts the door on CSRF.
 """
 
 import ipaddress
@@ -13,16 +13,18 @@ from collections import deque
 from typing import Annotated, Final
 from urllib.parse import urlsplit
 
-from fastapi import Depends, HTTPException, Request, Response, status
+from fastapi import Depends, Request, Response, status
 from fastapi.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from trameo.api.bootstrap import Services
+from trameo.api.errors import ApiError
+from trameo.core.i18n import SOURCE_LANGUAGE, best_language, language_of, set_language
 from trameo.identity import SessionUser
 
 COOKIE: Final = "trameo_session"
-# Durée de vie du cookie dans le navigateur ; l'expiration réelle est gérée en base
-# (30 jours sans activité), et prolongée à chaque visite.
+# Lifetime of the cookie in the browser; the real expiry is handled in the database
+# (30 days without activity), and extended on every visit.
 COOKIE_MAX_AGE: Final = 400 * 24 * 3600
 
 UNSAFE_METHODS: Final = frozenset({"POST", "PUT", "PATCH", "DELETE"})
@@ -63,6 +65,10 @@ async def optional_user(request: Request) -> SessionUser | None:
         return cached
     user = await services_of(request).identity.resolve_session(token)
     request.state.session_user = user
+    # Text the server writes for this request takes the account's language (ADR 0027).
+    language = language_of(user.user.preferences.locale) if user is not None else None
+    if language is not None:
+        set_language(language)
     return user
 
 
@@ -70,13 +76,13 @@ async def current_user(
     user: Annotated[SessionUser | None, Depends(optional_user)],
 ) -> SessionUser:
     if user is None:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="connexion requise")
+        raise ApiError(status.HTTP_401_UNAUTHORIZED, "login_required", "Sign-in required")
     return user
 
 
 async def current_admin(user: Annotated[SessionUser, Depends(current_user)]) -> SessionUser:
     if not user.user.is_admin:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="réservé aux administrateurs")
+        raise ApiError(status.HTTP_403_FORBIDDEN, "admin_only", "Reserved for administrators")
     return user
 
 
@@ -86,7 +92,7 @@ OptionalUser = Annotated[SessionUser | None, Depends(optional_user)]
 
 
 def same_origin(origin: str | None, host: str | None) -> bool:
-    """Vrai sans en-tête `Origin` (client hors navigateur) ou si l'origine est l'hôte servi."""
+    """True without an `Origin` header (a client outside a browser) or for the served host."""
     if origin is None:
         return True
     if host is None or origin == "null":
@@ -95,7 +101,7 @@ def same_origin(origin: str | None, host: str | None) -> bool:
 
 
 class SameOriginMiddleware:
-    """Refuse les requêtes de modification et les WebSocket venues d'une autre origine."""
+    """Refuses change requests and WebSockets coming from another origin."""
 
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
@@ -110,18 +116,37 @@ class SameOriginMiddleware:
                     await send({"type": "websocket.close", "code": 4403})
                     return
                 response = JSONResponse(
-                    {"detail": "origine refusée"}, status_code=status.HTTP_403_FORBIDDEN
+                    {"detail": "Origin refused", "code": "origin_refused", "params": {}},
+                    status_code=status.HTTP_403_FORBIDDEN,
                 )
                 await response(scope, receive, send)
                 return
         await self.app(scope, receive, send)
 
 
-class RateLimiter:
-    """Fenêtre glissante en mémoire : `limit` échecs par clé et par `window` secondes.
+class LanguageMiddleware:
+    """Sets the language of a request (ADR 0027): the browser's, else the instance's. A
+    signed-in account then gives its own (`optional_user`)."""
 
-    Suffisant pour une instance (un processus API). Freine les essais de mots de passe
-    en série, par adresse IP et par compte visé.
+    def __init__(self, app: ASGIApp, default_locale: str) -> None:
+        self.app = app
+        self.default = language_of(default_locale) or SOURCE_LANGUAGE
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] in ("http", "websocket"):
+            accept = next(
+                (v.decode("latin-1") for k, v in scope["headers"] if k == b"accept-language"),
+                None,
+            )
+            set_language(best_language(accept) or self.default)
+        await self.app(scope, receive, send)
+
+
+class RateLimiter:
+    """Sliding window in memory: `limit` failures per key and per `window` seconds.
+
+    Enough for one instance (one API process). Slows down password guessing in series,
+    per IP address and per targeted account.
     """
 
     def __init__(self, limit: int, window: float) -> None:

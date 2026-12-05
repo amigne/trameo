@@ -14,6 +14,7 @@ import unicodedata
 from dataclasses import dataclass
 from uuid import UUID
 
+from trameo.core.i18n import tr
 from trameo.core.planned import PlannedPerson, PlannedValue
 from trameo.transfer.model import Plan
 
@@ -68,8 +69,11 @@ def resolve_people(plan: Plan, members: list[Member], importer: UUID | None = No
     if len(anonymous) == 1 and importer is not None and any(m.user_id == importer for m in members):
         sole = importer
         plan.warn(
-            f"personnes : le seul compte de la source ({next(iter(anonymous))}) est attribué"
-            " au compte qui importe"
+            tr(
+                "People: the only account of the source ({account}) goes to the account that"
+                " imports",
+                account=next(iter(anonymous)),
+            )
         )
 
     def resolve(value: PlannedValue) -> None:
@@ -92,4 +96,10 @@ def resolve_people(plan: Plan, members: list[Member], importer: UUID | None = No
             resolve(value)
     for name, people in missing.items():
         listed = ", ".join(list(people)[:10]) + (" …" if len(people) > 10 else "")
-        plan.warn(f"propriété « {name} » : personnes absentes de l'espace, non reprises : {listed}")
+        plan.warn(
+            tr(
+                "Property “{name}”: people missing from the workspace, not kept: {listed}",
+                name=name,
+                listed=listed,
+            )
+        )

@@ -1,4 +1,4 @@
-"""Blocs de base : miroir de `packages/blocks-core`."""
+"""Core blocks: mirror of `packages/blocks-core`."""
 
 import re
 import unicodedata
@@ -15,6 +15,7 @@ from trameo.blocks.registry import (
     MarkConverter,
     MarkdownContext,
 )
+from trameo.core.i18n import tr
 
 CALLOUT_ALERTS = {
     "info": "NOTE",
@@ -36,7 +37,7 @@ def _attr(node: Node, name: str, fallback: Any) -> Any:
 
 
 def _int(value: Any, fallback: int) -> int:
-    """Entier tronqué, ou `fallback` si la valeur n'est pas un nombre (comme `intAttr`)."""
+    """Truncated integer, or `fallback` if the value is not a number (like `intAttr`)."""
     if isinstance(value, bool):
         return fallback
     try:
@@ -80,7 +81,7 @@ _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
 def _task_marker(item: Node) -> str:
-    """Caractère de la case : `x`, `/` (en cours), `-` (annulée), ou un statut d'origine."""
+    """Character of the box: `x`, `/` (in progress), `-` (cancelled), or an original status."""
     if _attr(item, "checked", False) is True:
         return "x"
     status = _attr(item, "status", None)
@@ -96,7 +97,7 @@ def _task_marker(item: Node) -> str:
 
 
 def _task_suffix(item: Node) -> str:
-    """Personne et échéance, à la fin de la première ligne (format d'Obsidian Tasks)."""
+    """Person and due date, at the end of the first line (Obsidian Tasks format)."""
     parts = []
     assignee = _attr(item, "assignee", None)
     if isinstance(assignee, str) and assignee.strip():
@@ -186,7 +187,7 @@ def _line(cells: list[str]) -> str:
 
 
 def _table(node: Node, ctx: MarkdownContext) -> str:
-    """Tableau au format de GitHub ; sans ligne d'en-tête, une ligne vide la remplace."""
+    """Table in GitHub's format; without a header row, an empty row takes its place."""
     rows = [row for row in node.get("content") or [] if row.get("type") == "tableRow"]
     if not rows:
         return ""
@@ -240,7 +241,7 @@ def _href_part(text: str) -> str:
 
 
 def page_href(page_id: str, anchor: str | None) -> str:
-    """Adresse d'une page dans l'application, comme `pageHref` côté client."""
+    """Address of a page in the application, like `pageHref` on the client."""
     return f"/p/{_href_part(page_id)}" + (f"#{_href_part(anchor)}" if anchor else "")
 
 
@@ -269,7 +270,7 @@ def _database_view(node: Node, ctx: MarkdownContext) -> str:
     database_id = _text_attr(node, "databaseId")
     if not database_id:
         return ""
-    title = ctx.page_title(database_id) or "Base de données"
+    title = ctx.page_title(database_id) or tr("Database")
     return f"[{ctx.escape(title)}]({page_href(database_id, None)})"
 
 
@@ -287,7 +288,7 @@ def _imported_source(node: Node) -> str:
 
 
 def _imported(node: Node, _ctx: MarkdownContext) -> str:
-    """Bloc importé (ADR 0010) : la source telle quelle, ou dans un bloc de code."""
+    """Imported block (ADR 0010): the source as is, or in a code block."""
     fmt = _attr(node, "format", "")
     fmt = fmt if isinstance(fmt, str) else ""
     source = _imported_source(node)
@@ -346,12 +347,12 @@ def _link_close(attrs: Attrs) -> str:
 
 
 def _columns(node: Node, ctx: MarkdownContext) -> str:
-    """Colonnes : Markdown n'en a pas, leur contenu est écrit l'un après l'autre."""
+    """Columns: Markdown has none, their content is written one after the other."""
     return ctx.blocks(node.get("content"))
 
 
 def anchor_of(text: str) -> str:
-    """Ancre d'un titre, comme `anchorOf` côté client (règle de GitHub)."""
+    """Anchor of a heading, like `anchorOf` on the client (GitHub's rule)."""
     kept = (
         c
         for c in text.strip().lower()
@@ -361,14 +362,14 @@ def anchor_of(text: str) -> str:
 
 
 def _plain(node: Node) -> str:
-    """Texte des nœuds `text` seulement, comme `plain` de `headingsOf` côté client."""
+    """Text of the `text` nodes only, like `plain` of `headingsOf` on the client."""
     if isinstance(node.get("text"), str):
         return str(node["text"])
     return "".join(_plain(child) for child in node.get("content") or [])
 
 
 def headings_of(doc: Node) -> list[tuple[str, int, str]]:
-    """Titres d'un document : (texte, niveau, ancre), dans l'ordre, sans les titres vides."""
+    """Headings of a document: (text, level, anchor), in order, without empty headings."""
     out: list[tuple[str, int, str]] = []
 
     def walk(nodes: list[Node] | None) -> None:
@@ -385,7 +386,7 @@ def headings_of(doc: Node) -> list[tuple[str, int, str]]:
 
 
 def _toc(_node: Node, ctx: MarkdownContext) -> str:
-    """Sommaire : liste de liens vers les ancres, indentée à partir du titre le plus haut."""
+    """Table of contents: a list of links to the anchors, indented from the highest heading."""
     entries = headings_of(ctx.root) if ctx.root is not None else []
     if not entries:
         return ""
@@ -402,7 +403,7 @@ _DATETIME = re.compile(r"(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})Z")
 
 
 def neutral_date(value: object) -> str | None:
-    """Date enregistrée en texte neutre : `2026-09-03`, `2026-09-03 12:00 UTC` (issue #6)."""
+    """Date stored as neutral text: `2026-09-03`, `2026-09-03 12:00 UTC` (issue #6)."""
     if not isinstance(value, str):
         return None
     if _DATE.fullmatch(value):
@@ -432,13 +433,13 @@ def neutral_range(node: Node) -> str:
 
 
 def tab_title(node: Node, index: int) -> str:
-    """Titre affiché d'un volet d'onglets : le sien, ou « Onglet n » (issue #7)."""
+    """Shown title of a tab panel: its own, or "Tab n" (issue #7)."""
     title = _attr(node, "title", None)
     return title.strip() if isinstance(title, str) and title.strip() else f"Onglet {index + 1}"
 
 
 def _tabs(node: Node, ctx: MarkdownContext) -> str:
-    """Chaque volet devient un `<details>`, le premier ouvert."""
+    """Each panel becomes a `<details>`, the first one open."""
     parts = []
     for index, tab in enumerate(node.get("content") or []):
         body = ctx.blocks(tab.get("content"))
@@ -462,7 +463,7 @@ def _date_markdown(node: Node, ctx: MarkdownContext) -> str:
 
 
 def _mention_label(node: Node) -> str:
-    return _text_attr(node, "label") or "Personne"
+    return _text_attr(node, "label") or tr("Person")
 
 
 def _mention(node: Node, ctx: MarkdownContext) -> str:
@@ -471,7 +472,7 @@ def _mention(node: Node, ctx: MarkdownContext) -> str:
 
 core_module = BlockModule(
     id="core",
-    name="Blocs de base",
+    name="Core blocks",
     blocks=(
         BlockConverter("paragraph", _paragraph),
         BlockConverter("heading", _heading),
@@ -515,7 +516,7 @@ core_module = BlockModule(
         _media("pdf"),
         _media("file"),
     ),
-    # Même ordre que côté client : le lien à l'extérieur, le code à l'intérieur.
+    # Same order as on the client: the link outside, the code inside.
     marks=(
         MarkConverter("link", open=lambda _: "[", close=_link_close),
         _delimiter("bold", "**"),

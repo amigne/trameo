@@ -6,6 +6,7 @@
  * Person values (#23) convert through names: `people` gives the members of the workspace.
  */
 import * as Y from "yjs";
+import { t } from "./i18n.ts";
 import {
   addOption,
   type FileValue,
@@ -66,7 +67,7 @@ export function valueText(
   const name = (id: string) => property.options.find((o) => o.id === id)?.name ?? "";
   switch (property.type) {
     case "checkbox":
-      return value === true ? "Oui" : "Non";
+      return value === true ? t("Yes") : t("No");
     case "date": {
       const range = value as { start: string; end?: string };
       return range.end ? `${range.start}/${range.end}` : range.start;

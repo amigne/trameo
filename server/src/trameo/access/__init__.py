@@ -1,4 +1,4 @@
-"""Rôles, ACL par ressource et héritage ; contrôle « ce rôle permet-il cette action ? »."""
+"""Roles, per-resource ACLs and inheritance; the "does this role allow this action?" check."""
 
 from trameo.access.policy import ROLES, Action, Role, allows, is_role
 from trameo.access.service import AccessService, LastOwner, Membership

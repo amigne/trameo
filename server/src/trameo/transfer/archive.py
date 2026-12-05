@@ -1,12 +1,12 @@
-"""Lecture sûre d'une archive d'import (ADR 0010).
+"""Safe reading of an import archive (ADR 0010).
 
-Une archive est une donnée non fiable. Rien n'est décompressé sur le disque : chaque
-entrée est lue en mémoire, par son chemin normalisé. Les chemins piégés (`..`, chemins
-absolus, lecteurs Windows) sont refusés, et des limites bornent le nombre d'entrées, la
-taille de chacune et la taille totale décompressée.
+An archive is untrusted data. Nothing is extracted to disk: each entry is read in
+memory, by its normalized path. Booby-trapped paths (`..`, absolute paths, Windows
+drives) are refused, and limits bound the number of entries, the size of each one and
+the total uncompressed size.
 
-Formats : zip (Obsidian, Notion, AFFiNE, Joplin en Markdown) et tar (JEX de Joplin). Un
-zip qui ne contient que des zips (export Notion en plusieurs parties) est ouvert à plat.
+Formats: zip (Obsidian, Notion, AFFiNE, Joplin as Markdown) and tar (Joplin's JEX). A
+zip that only holds zips (Notion export in several parts) is opened flat.
 """
 
 import io
@@ -19,19 +19,23 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, Protocol
 
+from trameo.core.errors import UserError
+
 MAX_ENTRIES = 50_000
 MAX_TOTAL = 5 * 1024**3
 MAX_RATIO = 10
-# Un zip imbriqué est lu en mémoire : on borne sa taille.
+# A nested zip is read in memory: its size is bounded.
 MAX_NESTED = 2 * 1024**3
 
 
-class ArchiveError(ValueError):
-    """Archive illisible ou hors limites ; le message est montré à l'utilisateur."""
+class ArchiveError(UserError, ValueError):
+    """An archive unreadable or out of bounds; the message is shown to the person."""
+
+    code = "archive_invalid"
 
 
 def clean_path(name: str) -> str | None:
-    """Chemin relatif normalisé, ou None s'il sort de l'archive ou n'est pas un fichier."""
+    """Normalized relative path, or None if it leaves the archive or is not a file."""
     name = unicodedata.normalize("NFC", name.replace("\\", "/"))
     if name.endswith("/") or name.startswith("/") or (len(name) > 1 and name[1] == ":"):
         return None
@@ -76,17 +80,19 @@ class _Zip:
 
 class _Tar:
     def __init__(self, file: IO[bytes]) -> None:
-        self.tar = tarfile.open(fileobj=file, mode="r:*")  # noqa: SIM115 - fermé avec l'archive
+        self.tar = tarfile.open(fileobj=file, mode="r:*")  # noqa: SIM115 - closed with the archive
 
     def read(self, member: str) -> bytes:
         extracted = self.tar.extractfile(member)
         if extracted is None:
-            raise ArchiveError(f"entrée illisible : {member}")
+            raise ArchiveError(
+                f"Unreadable entry: {member}", code="archive_entry_unreadable", name=member
+            )
         return extracted.read()
 
 
 class Archive:
-    """Les fichiers d'une archive, par chemin. Les dossiers vides n'y figurent pas."""
+    """The files of an archive, by path. Empty folders are not in it."""
 
     def __init__(self, path: Path, archive_size: int | None = None) -> None:
         self._files: list[IO[bytes]] = []
@@ -99,7 +105,9 @@ class Archive:
             self._add(handle, prefix="")
         except (zipfile.BadZipFile, tarfile.TarError) as exc:
             self.close()
-            raise ArchiveError("archive illisible : ni zip ni tar") from exc
+            raise ArchiveError(
+                "Unreadable archive: neither zip nor tar", code="archive_unreadable"
+            ) from exc
         except Exception:
             self.close()
             raise
@@ -124,22 +132,28 @@ class Archive:
             if path is None:
                 continue
             if len(self.entries) >= MAX_ENTRIES:
-                raise ArchiveError(f"plus de {MAX_ENTRIES} fichiers dans l'archive")
+                raise ArchiveError(
+                    f"More than {MAX_ENTRIES} files in the archive",
+                    code="archive_too_many_files",
+                    max=MAX_ENTRIES,
+                )
             self._total += size
             if self._total > self._budget:
-                raise ArchiveError("archive trop volumineuse une fois décompressée")
+                raise ArchiveError("Archive too large once uncompressed", code="archive_too_large")
             full = posixpath.join(prefix, path) if prefix else path
             self.entries[full] = Entry(full, size, source, member)
 
     def _flatten_nested_zips(self) -> None:
-        """Export Notion : un zip de zips (« Part-1.zip »…). On lit chaque partie à plat."""
+        """Notion export: a zip of zips ("Part-1.zip"…). Each part is read flat."""
         if not self.entries or not all(e.suffix == ".zip" for e in self.entries.values()):
             return
         nested = list(self.entries.values())
         self.entries = {}
         for entry in nested:
             if entry.size > MAX_NESTED:
-                raise ArchiveError(f"partie trop volumineuse : {entry.name}")
+                raise ArchiveError(
+                    f"Part too large: {entry.name}", code="archive_part_too_large", name=entry.name
+                )
             buffer = io.BytesIO(entry.read())
             self._files.append(buffer)
             self._add(buffer, prefix="")

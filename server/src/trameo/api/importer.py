@@ -1,8 +1,8 @@
-"""Exécution des imports (ADR 0010) : lecture de l'archive, puis écriture dans l'espace.
+"""Import runner (ADR 0010): reading the archive, then writing into the workspace.
 
-Un seul import à la fois par instance, dans le processus de l'API (le hub de synchro y
-vit). L'écriture suit un ordre qui ne laisse jamais de lien orphelin : fichiers joints,
-contenu des pages, puis une seule mise à jour de l'arbre, diffusée aux clients connectés.
+One import at a time per instance, in the API process (where the sync hub lives). Writing
+follows an order that never leaves a dangling link: attached files, page content, then a
+single update of the tree, broadcast to the connected clients.
 """
 
 import asyncio
@@ -20,6 +20,7 @@ from pycrdt import Doc, XmlFragment
 
 from trameo.api.bootstrap import NOBODY
 from trameo.blocks import write_fragment
+from trameo.core.i18n import language_of, speaking, tr
 from trameo.documents import CONTENT, NewItem, add_items, read_tree
 from trameo.documents.properties import write_database
 from trameo.files import TooLarge
@@ -42,31 +43,15 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-MONTHS = (
-    "janv.",
-    "févr.",
-    "mars",
-    "avr.",
-    "mai",
-    "juin",
-    "juil.",
-    "août",
-    "sept.",
-    "oct.",
-    "nov.",
-    "déc.",
-)
-
-
-# Sources sans archive (connecteurs) : leur nom affiché.
+# Sources without an archive (connectors): their display name.
 CONNECTORS = {"notion-api": "Notion"}
 
 
 def folder_title(source: str, root_title: str | None, now: datetime) -> str:
-    """« Import Obsidian — Mon coffre — 30 nov. 2026 »."""
+    """“Obsidian import — My vault — 2026-11-30”, in the language of the import."""
     label = SOURCES[source].label if source in SOURCES else CONNECTORS.get(source, source)
-    when = f"{now.day} {MONTHS[now.month - 1]} {now.year}"
-    parts = [f"Import {label}", *([root_title] if root_title else []), when]
+    when = now.date().isoformat()
+    parts = [tr("{source} import", source=label), *([root_title] if root_title else []), when]
     return " — ".join(parts)[:200]
 
 
@@ -78,7 +63,7 @@ Progress = Callable[[int, int], Awaitable[None]]
 
 
 class _Task(Protocol):
-    """Ce qu'il faut lire pour un import : une archive, ou une connexion à un service."""
+    """What to read for an import: an archive, or a connection to a service."""
 
     async def plan(
         self, job: ImportInfo, max_file: int | None, progress: Progress
@@ -113,8 +98,8 @@ class _ArchiveTask:
 
 
 class _NotionTask:
-    """Import par l'API de Notion. Le jeton ne vit qu'ici, en mémoire, le temps de
-    l'import ; les fichiers téléchargés attendent dans un dossier propre à l'import."""
+    """Import through the Notion API. The token only lives here, in memory, for the time of
+    the import; the downloaded files wait in a folder of the import's own."""
 
     def __init__(self, client: NotionClient, files_dir: Path) -> None:
         self.client = client
@@ -138,7 +123,7 @@ class Importer:
         self.services = services
         self._queue: asyncio.Queue[tuple[UUID, _Task]] = asyncio.Queue()
         self._task: asyncio.Task[None] | None = None
-        # Les tests remplacent Notion par un serveur simulé.
+        # Tests replace Notion with a simulated server.
         self.notion_transport: httpx.AsyncBaseTransport | None = None
 
     def start(self) -> None:
@@ -163,7 +148,7 @@ class Importer:
         self._queue.put_nowait((job_id, _NotionTask(client, files_dir)))
 
     async def wait_idle(self) -> None:
-        """Attend que la file soit vide (tests)."""
+        """Waits until the queue is empty (tests)."""
         await self._queue.join()
 
     async def _loop(self) -> None:
@@ -174,7 +159,7 @@ class Importer:
                 if job is not None and job.status == "pending":
                     await self.run(job, task)
             except Exception:
-                logger.exception("import %s : échec inattendu", job_id)
+                logger.exception("import %s: unexpected failure", job_id)
             finally:
                 try:
                     await task.close()
@@ -184,23 +169,41 @@ class Importer:
 
     async def run(self, job: ImportInfo, task: _Task) -> None:
         jobs = self.services.imports
-        await jobs.update(job.id, status="running", phase="lecture")
+        await jobs.update(job.id, status="running", phase="reading")
         try:
-            report = await self._run(job, task)
+            # What the import writes (warnings, default titles) is in the language of the
+            # person who started it (ADR 0027).
+            with speaking(await self._language(job.user_id)):
+                report = await self._run(job, task)
         except ArchiveError as exc:
-            await jobs.update(job.id, status="failed", error=str(exc))
-            return
-        except Exception:
-            logger.exception("import %s : échec", job.id)
             await jobs.update(
                 job.id,
                 status="failed",
-                error="Erreur inattendue pendant l'import (voir le journal).",
+                error=exc.message,
+                error_code=exc.code,
+                error_params=exc.params,
+            )
+            return
+        except Exception:
+            logger.exception("import %s: failed", job.id)
+            await jobs.update(
+                job.id,
+                status="failed",
+                error="Unexpected error during the import (see the log).",
+                error_code="import_failed",
+                error_params={},
             )
             return
         await jobs.update(
             job.id, status="done", phase="", folder_id=report.pop("folder_id"), report=report
         )
+
+    async def _language(self, user_id: UUID | None) -> str | None:
+        default = language_of(self.services.settings.default_locale)
+        if user_id is None:
+            return default
+        user = (await self.services.identity.users_by_ids([user_id])).get(user_id)
+        return (language_of(user.preferences.locale) if user else None) or default
 
     async def _run(self, job: ImportInfo, task: _Task) -> dict[str, Any]:
         services = self.services
@@ -220,10 +223,10 @@ class Importer:
             if item.parent_id in database_ids:
                 rows[item.parent_id].append(item)
         total = len(plan.files) + len(pages) + len(databases) + 1
-        await services.imports.update(job.id, phase="fichiers", total=total, done=0)
+        await services.imports.update(job.id, phase="files", total=total, done=0)
         workspace = await services.workspaces.get(job.workspace_id)
         if workspace is None:
-            raise ArchiveError("l'espace n'existe plus")
+            raise ArchiveError("The workspace no longer exists", code="workspace_gone")
         resolve_people(plan, await _members(services, job.workspace_id), job.user_id)
 
         done = 0
@@ -246,7 +249,7 @@ class Importer:
                 )
                 uploaded += 1
             except TooLarge:
-                plan.warn(f"fichier trop volumineux, ignoré : {file.name}")
+                plan.warn(tr("File too large, ignored: {name}", name=file.name))
             done += 1
             if done % 20 == 0:
                 await services.imports.update(job.id, done=done)
@@ -279,7 +282,7 @@ class Importer:
             )
             done += 1
 
-        await services.imports.update(job.id, phase="arbre", done=done)
+        await services.imports.update(job.id, phase="tree", done=done)
         folder = PlannedItem(
             uuid4(), "folder", folder_title(job.source, root_title, datetime.now().astimezone())
         )
@@ -318,7 +321,7 @@ class Importer:
         )
         await services.hub.apply_server_update(workspace.root_doc_id, update, job.user_id or NOBODY)
         await services.projector.flush()
-        # Les références de fichiers relevées avant l'arbre n'avaient pas d'espace.
+        # File references found before the tree had no workspace.
         # Citations are checked against the account that started the import: an archive
         # cannot give access to a file of another workspace.
         writer = job.user_id or NOBODY
@@ -348,7 +351,7 @@ async def _members(services: Services, workspace_id: UUID) -> list[Member]:
 
 
 def _set_image_sizes(node: dict[str, Any], sizes: dict[str, tuple[int, int]]) -> None:
-    """Dimensions naturelles des images importées (voir `trameo.transfer.images`)."""
+    """Natural dimensions of the imported images (see `trameo.transfer.images`)."""
     if node.get("type") == "image":
         attrs = node.setdefault("attrs", {})
         size = sizes.get(str(attrs.get("fileId")))
@@ -359,18 +362,18 @@ def _set_image_sizes(node: dict[str, Any], sizes: dict[str, tuple[int, int]]) ->
 
 
 def _valid_parent(doc: Doc[Any], parent_id: UUID | None) -> UUID | None:
-    """L'élément choisi comme parent, s'il existe encore (sinon : la racine)."""
+    """The item chosen as parent, if it still exists (otherwise: the root)."""
     if parent_id is None:
         return None
     return parent_id if any(node.id == parent_id for node in read_tree(doc)) else None
 
 
 async def prepare_imports(services: Services) -> None:
-    """Au démarrage : les imports interrompus le sont pour de bon, et leurs archives sont
-    supprimées (on ne peut pas reprendre un import à moitié écrit sans risque de doublon)."""
+    """At startup: interrupted imports stay interrupted for good, and their archives are
+    deleted (a half-written import cannot be resumed without the risk of duplicates)."""
     interrupted = await services.imports.interrupt_unfinished()
     if interrupted:
-        logger.warning("%d import(s) interrompu(s) par le redémarrage", len(interrupted))
+        logger.warning("%d import(s) interrupted by the restart", len(interrupted))
     folder = services.settings.imports_dir
     if folder.is_dir():
         for leftover in folder.iterdir():

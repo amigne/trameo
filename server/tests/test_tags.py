@@ -1,4 +1,4 @@
-"""Dossiers et tags : lecture du document racine et projection en tables."""
+"""Folders and tags: reading the root document and projection into tables."""
 
 import uuid
 from typing import Any
@@ -17,7 +17,7 @@ def _ids(n: int) -> list[str]:
     return sorted(str(uuid.uuid4()) for _ in range(n))
 
 
-def test_type_d_element_lu_tel_quel() -> None:
+def test_item_kind_read_as_is() -> None:
     doc: Doc[Any] = Doc()
     pages = doc.get("pages", type=Map)
     old, folder, future = _ids(3)
@@ -28,7 +28,7 @@ def test_type_d_element_lu_tel_quel() -> None:
     assert kinds == {"Ancienne": "page", "Dossier": "folder", "Base": ("database" * 10)[:32]}
 
 
-def test_tags_homonymes_fusionnes_sur_le_plus_petit_identifiant() -> None:
+def test_namesake_tags_merged_on_the_smallest_id() -> None:
     doc: Doc[Any] = Doc()
     tags = doc.get("tags", type=Map)
     small, big, other = _ids(3)
@@ -51,12 +51,12 @@ def test_tags_homonymes_fusionnes_sur_le_plus_petit_identifiant() -> None:
     index = read_tags(doc)
     assert {(t.name, t.color) for t in index.tags} == {("Lecture", "gray"), ("Projet", "blue")}
     [node] = read_tree(doc)
-    # `other` vaut False : la page ne le porte pas.
+    # `other` is False: the page does not carry it.
     assert index.resolve(node.tag_ids) == [uuid.UUID(small)]
 
 
 @pytest.mark.db
-async def test_projection_des_dossiers_et_des_tags(
+async def test_projection_of_folders_and_tags(
     server_url: str, client: httpx.AsyncClient, alice: Account
 ) -> None:
     pages_url = f"/api/v1/workspaces/{alice.workspace_id}/pages"
@@ -102,7 +102,7 @@ async def test_projection_des_dossiers_et_des_tags(
             ("Urgent", "red", 1),
         ]
 
-        # Tag retiré, tag supprimé : la projection suit.
+        # Tag removed, tag deleted: the projection follows.
         with doc.transaction():
             del doc.get("pages", type=Map)[note][f"tag:{idee}"]
             del doc.get("tags", type=Map)[urgent]
@@ -113,7 +113,7 @@ async def test_projection_des_dossiers_et_des_tags(
             snapshot,
         )
 
-    # Un dossier n'a pas de contenu à exporter.
+    # A folder has no content to export.
     response = await client.get(f"/api/v1/pages/{folder}/markdown", headers=alice.headers)
     assert response.status_code == 404
     info = (await client.get(f"/api/v1/pages/{folder}", headers=alice.headers)).json()
@@ -121,7 +121,7 @@ async def test_projection_des_dossiers_et_des_tags(
 
 
 @pytest.mark.db
-async def test_tags_d_un_espace_inaccessible(
+async def test_tags_of_an_inaccessible_workspace(
     client: httpx.AsyncClient, alice: Account, admin: Account
 ) -> None:
     url = f"/api/v1/workspaces/{alice.workspace_id}/tags"

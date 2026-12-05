@@ -13,7 +13,7 @@ export interface paths {
         };
         /**
          * Healthz
-         * @description Le processus répond.
+         * @description The process answers.
          */
         get: operations["healthz_healthz_get"];
         put?: never;
@@ -33,7 +33,7 @@ export interface paths {
         };
         /**
          * Readyz
-         * @description Le processus peut servir des requêtes : la base répond.
+         * @description The process can serve requests: the database answers.
          */
         get: operations["readyz_readyz_get"];
         put?: never;
@@ -258,7 +258,7 @@ export interface paths {
         };
         /**
          * List Workspaces
-         * @description Les espaces de l'utilisateur : son espace personnel d'abord, puis les partagés.
+         * @description The user's workspaces: their personal workspace first, then the shared ones.
          */
         get: operations["listWorkspaces"];
         put?: never;
@@ -317,7 +317,7 @@ export interface paths {
         post?: never;
         /**
          * Remove Member
-         * @description Retire un membre (propriétaire), ou quitte l'espace (soi-même).
+         * @description Removes a member (owner), or leaves the workspace (oneself).
          */
         delete: operations["removeMember"];
         options?: never;
@@ -352,7 +352,7 @@ export interface paths {
         };
         /**
          * List Tags
-         * @description Tags de l'espace, avec le nombre de pages hors corbeille qui les portent.
+         * @description Tags of the workspace, with the number of pages outside the trash that carry them.
          */
         get: operations["listTags"];
         put?: never;
@@ -372,7 +372,7 @@ export interface paths {
         };
         /**
          * Get Page
-         * @description L'espace d'une page : permet d'ouvrir un lien vers une page d'un autre espace.
+         * @description The workspace of a page: lets a link open a page of another workspace.
          */
         get: operations["getPage"];
         put?: never;
@@ -426,8 +426,8 @@ export interface paths {
         };
         /**
          * Export Archive
-         * @description La page en Markdown et ses fichiers joints (`fichiers/`), dans un zip. Les fichiers
-         *     pas encore envoyés par leur appareil d'origine sont absents.
+         * @description The page as Markdown and its attached files (`fichiers/`), in a zip. Files not yet
+         *     uploaded by their original device are missing.
          */
         get: operations["exportPageArchive"];
         put?: never;
@@ -512,8 +512,8 @@ export interface paths {
         get?: never;
         /**
          * Upload
-         * @description Envoie le contenu d'un fichier joint, corps brut. Le même contenu renvoyé sous le même
-         *     identifiant répond 200.
+         * @description Uploads the content of an attached file, raw body. The same content sent again under
+         *     the same id answers 200.
          */
         put: operations["uploadFile"];
         post?: never;
@@ -532,8 +532,8 @@ export interface paths {
         };
         /**
          * Get File
-         * @description Contenu d'un fichier joint. Images, son, vidéo et PDF s'affichent ; le reste se
-         *     télécharge. `download=true` force le téléchargement.
+         * @description Content of an attached file. Images, audio, video and PDF are displayed; anything
+         *     else is downloaded. `download=true` forces the download.
          */
         get: operations["getFile"];
         put?: never;
@@ -553,14 +553,14 @@ export interface paths {
         };
         /**
          * List Imports
-         * @description Les derniers imports de l'espace, du plus récent au plus ancien.
+         * @description The latest imports of the workspace, newest first.
          */
         get: operations["listImports"];
         put?: never;
         /**
          * Start Import
-         * @description Reçoit l'archive (corps brut) et lance l'import en arrière-plan. Tout arrive dans un
-         *     nouveau dossier, à la racine de l'espace ou sous `parent_id`.
+         * @description Receives the archive (raw body) and starts the import in the background. Everything
+         *     lands in a new folder, at the root of the workspace or under `parent_id`.
          */
         post: operations["startImport"];
         delete?: never;
@@ -580,8 +580,8 @@ export interface paths {
         put?: never;
         /**
          * Start Notion Import
-         * @description Importe tout ce que la connexion Notion peut lire, dans un nouveau dossier. Le jeton
-         *     est vérifié tout de suite ; l'import se poursuit en arrière-plan.
+         * @description Imports everything the Notion connection can read, into a new folder. The token is
+         *     checked at once; the import goes on in the background.
          */
         post: operations["startNotionImport"];
         delete?: never;
@@ -599,7 +599,7 @@ export interface paths {
         };
         /**
          * Get Import
-         * @description État d'un import : avancement, puis rapport (pages, fichiers, avertissements).
+         * @description Status of an import: progress, then report (pages, files, warnings).
          */
         get: operations["getImport"];
         put?: never;
@@ -619,7 +619,7 @@ export interface paths {
         };
         /**
          * List Sources
-         * @description Systèmes d'origine reconnus et extensions d'archive acceptées.
+         * @description Known source systems and accepted archive extensions.
          */
         get: operations["listImportSources"];
         put?: never;
@@ -642,7 +642,7 @@ export interface paths {
         put?: never;
         /**
          * Start Backup
-         * @description Demande une sauvegarde au worker ; l'état se suit avec `GET /admin/backups`.
+         * @description Asks the worker for a backup; follow its status with `GET /admin/backups`.
          */
         post: operations["startBackup"];
         delete?: never;
@@ -856,6 +856,12 @@ export interface components {
             };
             /** Error */
             error: string | null;
+            /** Error Code */
+            error_code: string | null;
+            /** Error Params */
+            error_params: {
+                [key: string]: unknown;
+            };
             /**
              * Created At
              * Format: date-time
@@ -884,6 +890,10 @@ export interface components {
             max_upload_bytes: number;
             /** Max Import Bytes */
             max_import_bytes: number;
+            /** Default Locale */
+            default_locale: string;
+            /** Time Zone */
+            time_zone: string;
         };
         /** InvitationCreated */
         InvitationCreated: {
@@ -1072,7 +1082,7 @@ export interface components {
         };
         /**
          * PreferencesIn
-         * @description Champs à changer ; les autres gardent leur valeur.
+         * @description Fields to change; the others keep their value. null resets a field to its default.
          */
         PreferencesIn: {
             /** Date Format */
@@ -1081,10 +1091,18 @@ export interface components {
             relative_dates?: boolean | null;
             /** Emoji Skin Tone */
             emoji_skin_tone?: number | null;
+            /** Locale */
+            locale?: ("en-US" | "en-GB" | "fr-FR" | "fr-CH") | null;
+            /** Time Zone */
+            time_zone?: string | null;
+            /** Hour Cycle */
+            hour_cycle?: ("h23" | "h12") | null;
+            /** Number Format */
+            number_format?: ("1,234.5" | "1.234,5" | "1 234,5" | "1'234.5") | null;
         };
         /**
          * PreferencesOut
-         * @description Préférences d'affichage : elles ne changent que le rendu pour ce compte.
+         * @description Display preferences: they only change the rendering for this account.
          */
         PreferencesOut: {
             /**
@@ -1096,6 +1114,14 @@ export interface components {
             relative_dates: boolean;
             /** Emoji Skin Tone */
             emoji_skin_tone: number;
+            /** Locale */
+            locale: ("en-US" | "en-GB" | "fr-FR" | "fr-CH") | null;
+            /** Time Zone */
+            time_zone: string | null;
+            /** Hour Cycle */
+            hour_cycle: ("h23" | "h12") | null;
+            /** Number Format */
+            number_format: ("1,234.5" | "1.234,5" | "1 234,5" | "1'234.5") | null;
         };
         /** ProfileIn */
         ProfileIn: {
@@ -2007,7 +2033,7 @@ export interface operations {
                     "application/json": components["schemas"]["PageInfoOut"];
                 };
             };
-            /** @description page inconnue */
+            /** @description unknown page */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2046,7 +2072,7 @@ export interface operations {
                     "text/markdown": unknown;
                 };
             };
-            /** @description page inconnue, ou élément sans contenu (dossier) */
+            /** @description unknown page, or an item without content (folder) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2085,7 +2111,7 @@ export interface operations {
                     "text/csv": unknown;
                 };
             };
-            /** @description élément inconnu, ou qui n'est pas une base de données */
+            /** @description unknown item, or not a database */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2123,7 +2149,7 @@ export interface operations {
                     "application/zip": unknown;
                 };
             };
-            /** @description page inconnue, ou élément sans contenu (dossier) */
+            /** @description unknown page, or an item without content (folder) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2161,7 +2187,7 @@ export interface operations {
                     "application/json": components["schemas"]["DatabaseOut"];
                 };
             };
-            /** @description élément inconnu, ou qui n'est pas une base de données */
+            /** @description unknown item, or not a database */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2203,14 +2229,14 @@ export interface operations {
                     "application/json": components["schemas"]["RowOut"];
                 };
             };
-            /** @description base de données inconnue */
+            /** @description unknown database */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description colonne inconnue, valeur invalide ou obligatoire manquante */
+            /** @description unknown column, invalid value or required value missing */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2238,7 +2264,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description base de données ou ligne inconnue */
+            /** @description unknown database or row */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2281,14 +2307,14 @@ export interface operations {
                     "application/json": components["schemas"]["RowOut"];
                 };
             };
-            /** @description base de données ou ligne inconnue */
+            /** @description unknown database or row */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description colonne inconnue, valeur invalide ou obligatoire vidée */
+            /** @description unknown column, invalid value or required value emptied */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2327,28 +2353,28 @@ export interface operations {
                     "application/json": components["schemas"]["AttachmentOut"];
                 };
             };
-            /** @description fichier reçu */
+            /** @description file received */
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description espace inconnu */
+            /** @description unknown workspace */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description identifiant déjà pris par un autre contenu ou un autre espace */
+            /** @description id already taken by another content or another workspace */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description fichier trop volumineux */
+            /** @description file too large */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -2388,14 +2414,14 @@ export interface operations {
                     "application/octet-stream": unknown;
                 };
             };
-            /** @description inchangé */
+            /** @description unchanged */
             304: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description fichier inconnu, inaccessible ou pas encore envoyé */
+            /** @description unknown file, not accessible or not uploaded yet */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2468,21 +2494,21 @@ export interface operations {
                     "application/json": components["schemas"]["ImportOut"];
                 };
             };
-            /** @description rôle sans droit d'écriture */
+            /** @description role without the write right */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description espace inconnu */
+            /** @description unknown workspace */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description archive trop volumineuse */
+            /** @description archive too large */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -2524,21 +2550,21 @@ export interface operations {
                     "application/json": components["schemas"]["ImportOut"];
                 };
             };
-            /** @description jeton refusé par Notion */
+            /** @description token refused by Notion */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description rôle sans droit d'écriture */
+            /** @description role without the write right */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description espace inconnu */
+            /** @description unknown workspace */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2554,7 +2580,7 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description Notion injoignable */
+            /** @description Notion unreachable */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -2583,7 +2609,7 @@ export interface operations {
                     "application/json": components["schemas"]["ImportOut"];
                 };
             };
-            /** @description import inconnu */
+            /** @description unknown import */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2659,7 +2685,7 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description une sauvegarde est déjà en cours ou demandée */
+            /** @description a backup is already running or requested */
             409: {
                 headers: {
                     [name: string]: unknown;

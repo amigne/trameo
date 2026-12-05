@@ -9,7 +9,9 @@
     "./styles.css": "./src/editor.css"
   },
   "scripts": {
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run --passWithNoTests",
+    "messages": "i18next-cli extract",
+    "messages:check": "i18next-cli extract --ci --dry-run && i18next-cli status fr"
   },
   "dependencies": {
     "@floating-ui/dom": "1.8.0",
@@ -26,6 +28,7 @@
     "@tiptap/react": "3.35.1",
     "@tiptap/suggestion": "3.35.1",
     "@tiptap/y-tiptap": "3.3.1",
+    "@trameo/i18n": "workspace:*",
     "lucide-react": "1.83.0",
     "yjs": "13.6.33"
   },

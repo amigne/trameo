@@ -1,7 +1,7 @@
-"""Dimensions d'une image, lues dans son en-tête (PNG, GIF, JPEG, WebP), sans la décoder.
+"""Dimensions of an image, read from its header (PNG, GIF, JPEG, WebP), without decoding it.
 
-L'import les enregistre dans le bloc image : une petite image s'affiche à sa taille, même
-pour un lecteur, sans attendre qu'un éditeur ouvre la page.
+The import stores them in the image block: a small image shows at its own size, even for
+a reader, without waiting for an editor to open the page.
 """
 
 import struct
@@ -53,7 +53,7 @@ def _jpeg(data: bytes) -> tuple[int, int] | None:
             i += 2
             continue
         (length,) = struct.unpack(">H", data[i + 2 : i + 4])
-        # SOF0 à SOF15, sauf DHT (C4), JPG (C8) et DAC (CC).
+        # SOF0 to SOF15, except DHT (C4), JPG (C8) and DAC (CC).
         if 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):
             height, width = struct.unpack(">HH", data[i + 5 : i + 9])
             return _valid(width, height)

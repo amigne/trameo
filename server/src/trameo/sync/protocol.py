@@ -1,20 +1,20 @@
-"""Encodage binaire compatible lib0 (Yjs) et trames multiplexées de Trameo.
+"""lib0-compatible (Yjs) binary encoding and Trameo's multiplexed frames.
 
-Une connexion WebSocket `/sync` transporte plusieurs documents. Chaque trame binaire est :
+A `/sync` WebSocket connection carries several documents. Each binary frame is:
 
     varString(doc_id) · varUint(type) · contenu
 
-`type` et `contenu` suivent `y-protocols` :
+`type` and `content` follow `y-protocols`:
 
-- 0 SYNC : varUint(sous-type) · varUint8Array(données)
-  - 0 STEP1 : vecteur d'état du client
-  - 1 STEP2 : mises à jour manquantes
-  - 2 UPDATE : mise à jour incrémentale
-- 1 AWARENESS : varUint8Array(mise à jour d'awareness), relayée telle quelle
-- 2 AUTH (serveur vers client seulement) : varUint(0 = refusé) · varString(raison),
-  `read` (document inaccessible) ou `write` (lecture seule)
+- 0 SYNC: varUint(subtype) · varUint8Array(data)
+  - 0 STEP1: the client's state vector
+  - 1 STEP2: missing updates
+  - 2 UPDATE: incremental update
+- 1 AWARENESS: varUint8Array(awareness update), relayed as is
+- 2 AUTH (server to client only): varUint(0 = refused) · varString(reason),
+  `read` (document not accessible) or `write` (read-only)
 
-Les chaînes sont en UTF-8 et préfixées par leur longueur **en octets**, comme dans lib0.
+Strings are UTF-8 and prefixed by their length **in bytes**, as in lib0.
 """
 
 import re
@@ -26,7 +26,7 @@ DOC_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 
 class ProtocolError(ValueError):
-    """Trame illisible ou non conforme."""
+    """Unreadable or non-conforming frame."""
 
 
 class MessageType(IntEnum):
@@ -43,7 +43,7 @@ class SyncStep(IntEnum):
 
 def encode_var_uint(value: int) -> bytes:
     if value < 0:
-        raise ValueError("entier négatif")
+        raise ValueError("negative integer")
     out = bytearray()
     while value > 0x7F:
         out.append(0x80 | (value & 0x7F))
@@ -70,7 +70,7 @@ class Reader:
         shift = 0
         while True:
             if self._pos >= len(self._data):
-                raise ProtocolError("entier tronqué")
+                raise ProtocolError("truncated integer")
             byte = self._data[self._pos]
             self._pos += 1
             value |= (byte & 0x7F) << shift
@@ -84,7 +84,7 @@ class Reader:
         length = self.var_uint()
         end = self._pos + length
         if end > len(self._data):
-            raise ProtocolError("données tronquées")
+            raise ProtocolError("truncated data")
         chunk = self._data[self._pos : end]
         self._pos = end
         return chunk
@@ -93,7 +93,7 @@ class Reader:
         try:
             return self.var_bytes().decode("utf-8")
         except UnicodeDecodeError as exc:
-            raise ProtocolError("chaîne UTF-8 invalide") from exc
+            raise ProtocolError("invalid UTF-8 string") from exc
 
     def rest(self) -> bytes:
         chunk = self._data[self._pos :]
@@ -123,19 +123,19 @@ def decode_frame(data: bytes) -> Frame:
     reader = Reader(data)
     doc_id = reader.var_string()
     if not DOC_ID_PATTERN.fullmatch(doc_id):
-        raise ProtocolError("identifiant de document invalide")
+        raise ProtocolError("invalid document id")
     try:
         kind = MessageType(reader.var_uint())
     except ValueError as exc:
-        raise ProtocolError("type de message inconnu") from exc
+        raise ProtocolError("unknown message type") from exc
     if kind is MessageType.AWARENESS:
         return AwarenessFrame(doc_id, reader.var_bytes())
     if kind is MessageType.AUTH:
-        raise ProtocolError("message réservé au serveur")
+        raise ProtocolError("message reserved for the server")
     try:
         step = SyncStep(reader.var_uint())
     except ValueError as exc:
-        raise ProtocolError("étape de synchro inconnue") from exc
+        raise ProtocolError("unknown sync step") from exc
     return SyncFrame(doc_id, step, reader.var_bytes())
 
 
@@ -160,7 +160,7 @@ PERMISSION_DENIED = 0
 
 
 def encode_denied(doc_id: str, reason: str) -> bytes:
-    """Refus d'accès à un document (`y-protocols/auth`, message « permission denied »)."""
+    """Refusal of access to a document (`y-protocols/auth`, "permission denied" message)."""
     return (
         encode_var_string(doc_id)
         + encode_var_uint(MessageType.AUTH)

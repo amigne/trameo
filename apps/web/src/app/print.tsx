@@ -1,14 +1,15 @@
 /**
- * Version imprimable d'une page : « Exporter en PDF » ouvre la fenêtre d'impression du
- * navigateur (« Enregistrer au format PDF »). La feuille `print.css` masque l'interface et
- * déplie les blocs repliés ; ici, le titre de la page et ses notes de bas de page.
+ * Printable version of a page: "Export as PDF" opens the browser's print window ("Save as
+ * PDF"). The `print.css` sheet hides the interface and unfolds folded blocks; here, the
+ * page's title and its footnotes.
  */
 import type { Editor } from "@trameo/editor";
 import { useEffect, useSyncExternalStore } from "react";
+import { t } from "./i18n.ts";
 
 const NONE: readonly string[] = [];
 
-/** Notes de bas de page de l'éditeur, dans l'ordre de la page. */
+/** The editor's footnotes, in the page's order. */
 function useFootnotes(editor: Editor | null): readonly string[] {
   return useSyncExternalStore(
     (onChange) => {
@@ -40,16 +41,16 @@ function footnotesOf(editor: Editor): readonly string[] {
   return cache.notes;
 }
 
-/** Notes en fin de page, visibles seulement à l'impression. */
+/** Notes at the end of the page, only visible when printing. */
 export function PrintNotes({ editor }: { editor: Editor | null }) {
   const notes = useFootnotes(editor);
   if (notes.length === 0) return null;
   return (
-    <section className="trameo-print-notes hidden print:block" aria-label="Notes">
-      <h2>Notes</h2>
+    <section className="trameo-print-notes hidden print:block" aria-label={t("Notes")}>
+      <h2>{t("Notes")}</h2>
       <ol>
         {notes.map((note, index) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: une note est identifiée par son numéro.
+          // biome-ignore lint/suspicious/noArrayIndexKey: a note is identified by its number.
           <li key={index}>{note || "—"}</li>
         ))}
       </ol>
@@ -58,8 +59,8 @@ export function PrintNotes({ editor }: { editor: Editor | null }) {
 }
 
 /**
- * Pendant l'impression, le titre du document est celui de la page : c'est le nom que le
- * navigateur propose pour le fichier PDF.
+ * While printing, the document's title is the page's: it is the name the browser offers
+ * for the PDF file.
  */
 export function usePrintTitle(label: string): void {
   useEffect(() => {

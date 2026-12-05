@@ -10,9 +10,9 @@ export function syncUrl(): string {
 }
 
 /**
- * Une seule connexion pour toute l'application. Le client est créé dès que le compte est
- * connu (les copies locales s'affichent), mais ne se connecte qu'avec la génération de
- * restauration vérifiée (ADR 0019, `generation.tsx`).
+ * A single connection for the whole application. The client is created as soon as the
+ * account is known (local copies show), but only connects with the restore generation
+ * checked (ADR 0019, `generation.tsx`).
  */
 let client: SyncClient | null = null;
 let account: string | null = null;
@@ -69,14 +69,14 @@ export function stopSync(): void {
 
 const noop = () => {};
 
-// Le navigateur sait avant nous quand le réseau revient : on se reconnecte tout de suite.
+// The browser knows before us when the network comes back: reconnect at once.
 window.addEventListener("online", () => {
   if (client && verified && client.status !== "unauthorized" && client.status !== "outdated") {
     client.connect();
   }
 });
 
-/** Statut de la connexion ; « offline » quand la synchro est arrêtée (déconnexion). */
+/** Status of the connection; "offline" when sync is stopped (sign-out). */
 export function useConnectionStatus(): ConnectionStatus {
   return useSyncExternalStore(
     (onChange) => client?.onStatus(onChange) ?? noop,
@@ -88,16 +88,16 @@ export interface DocumentState {
   document: OpenDocument | null;
   loaded: boolean;
   synced: boolean;
-  /** Refus du serveur : page inaccessible (`read`) ou en lecture seule (`write`). */
+  /** Server refusal: page not accessible (`read`) or read-only (`write`). */
   denied: Denial | null;
 }
 
 const CLOSED: DocumentState = { document: null, loaded: false, synced: false, denied: null };
 
-/** Ouvre un document le temps que le composant est monté (aucun si `docId` est null). */
+/** Opens a document while the component is mounted (none if `docId` is null). */
 export function useDocument(docId: string | null): DocumentState {
   const [state, setState] = useState<DocumentState>(CLOSED);
-  // Au changement d'identifiant, l'état précédent survit un rendu : on ne le montre pas.
+  // When the id changes, the previous state survives one render: it is not shown.
   const visible = state.document?.id === docId ? state : CLOSED;
 
   useEffect(() => {
@@ -129,8 +129,8 @@ export function useDocument(docId: string | null): DocumentState {
 }
 
 /**
- * Ouvre un document le temps de le lire (titres d'une autre page, par exemple). Attend la
- * copie locale, et la réponse du serveur pendant `wait` ms au plus si l'on est en ligne.
+ * Opens a document long enough to read it (headings of another page, for example). Waits
+ * for the local copy, and for the server's answer for at most `wait` ms when online.
  */
 export async function readDocument<T>(
   docId: string,
@@ -146,11 +146,11 @@ export async function readDocument<T>(
 }
 
 /**
- * Ouvre un document pour y écrire hors d'un composant (déplacement vers une base, par
- * exemple) : même attente que `readDocument`. L'appelant le libère avec `release()`.
+ * Opens a document to write into it outside a component (a move into a database, for
+ * example): same wait as `readDocument`. The caller frees it with `release()`.
  */
 export async function holdDocument(docId: string, wait = 1500): Promise<OpenDocument> {
-  if (client === null) throw new Error("synchro arrêtée");
+  if (client === null) throw new Error("sync stopped");
   const document = client.open(docId);
   try {
     await document.whenLoaded;

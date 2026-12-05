@@ -1,12 +1,13 @@
 /**
  * Icon above the title of a page or folder (#16), with the hover bar that adds what the
- * page does not have yet ("Ajouter une icône", and the cover of #15).
+ * page does not have yet ("Add an icon", and the cover of #15).
  */
 import { IconGlyph } from "@trameo/editor";
 import { cn, Popover, PopoverAnchor, PopoverContent } from "@trameo/ui";
 import { SmilePlus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { IconPicker } from "./IconPicker.tsx";
+import { t } from "./i18n.ts";
 
 export function IconHeader({
   icon,
@@ -47,8 +48,8 @@ export function IconHeader({
               (editable ? (
                 <button
                   type="button"
-                  aria-label={`Changer l'icône de ${label}`}
-                  title="Changer l'icône"
+                  aria-label={t("Change the icon of {{name}}", { name: label })}
+                  title={t("Change the icon")}
                   onClick={() => setOpen(true)}
                   className="mb-3 -ml-1 grid min-h-14 min-w-14 place-items-center rounded-md p-1 text-[48px] leading-none text-fg-faint transition-colors hover:bg-bg-hover"
                 >
@@ -76,7 +77,7 @@ export function IconHeader({
                 className="flex items-center gap-1.5 rounded px-2 py-1 hover:bg-bg-hover hover:text-fg"
               >
                 <SmilePlus className="size-4" />
-                Ajouter une icône
+                {t("Add an icon")}
               </button>
             )}
             {actions}
@@ -85,7 +86,7 @@ export function IconHeader({
       </div>
       <PopoverContent
         className="w-auto p-2"
-        aria-label={`Icône de ${label}`}
+        aria-label={t("Icon of {{name}}", { name: label })}
         onKeyDown={(event) => event.stopPropagation()}
       >
         <IconPicker

@@ -51,6 +51,7 @@ import {
 import type * as Y from "yjs";
 import { IconPicker } from "./IconPicker.tsx";
 import { ItemIcon } from "./ItemList.tsx";
+import { t } from "./i18n.ts";
 import { MoveToDialog, movePagesWithValues } from "./moves.tsx";
 import { navigateToPage } from "./navigation.ts";
 import { TagPicker } from "./tags.tsx";
@@ -63,7 +64,7 @@ const INDENT = 12;
 
 type DropPosition = "before" | "inside" | "after";
 interface DropTarget {
-  id: string | null; // null = fin de la racine
+  id: string | null; // null = end of the root
   position: DropPosition;
 }
 
@@ -73,7 +74,7 @@ interface VisibleRow {
   hasChildren: boolean;
 }
 
-/** Les lignes visibles, dans l'ordre d'affichage (pour la navigation au clavier). */
+/** The visible rows, in display order (for keyboard navigation). */
 function visibleRows(tree: TreeSnapshot, expanded: ReadonlySet<string>): VisibleRow[] {
   const rows: VisibleRow[] = [];
   const walk = (parent: string | null, depth: number) => {
@@ -127,7 +128,7 @@ export function PageTree({
   tree: TreeSnapshot;
   tags: TagSnapshot;
   currentPageId: string | null;
-  /** Lecteur : on navigue, sans créer, renommer, déplacer ni supprimer. */
+  /** Reader: navigates, without creating, renaming, moving or deleting. */
   readOnly?: boolean;
 }) {
   const expanded = useExpanded();
@@ -146,7 +147,7 @@ export function PageTree({
     [picked, tree],
   );
 
-  // La page ouverte est toujours visible : on déplie ses parentes.
+  // The open page is always visible: its parents are unfolded.
   useEffect(() => {
     if (currentPageId) expandAll(tree.ancestors(currentPageId).map((p) => p.id));
   }, [currentPageId, tree]);
@@ -241,7 +242,7 @@ export function PageTree({
     event.preventDefault();
   };
 
-  // --- Glisser-déposer ------------------------------------------------------
+  // --- Drag and drop ------------------------------------------------------
 
   const canDropOn = (target: string) =>
     dragIds !== null && !dragIds.some((id) => tree.isWithin(target, id));
@@ -351,7 +352,9 @@ export function PageTree({
               event.dataTransfer.setData(DRAG_TYPE, ids.join(","));
               event.dataTransfer.setData(
                 "text/plain",
-                ids.length > 1 ? `${ids.length} éléments` : pageLabel(page.title),
+                ids.length > 1
+                  ? t("{{count}} items", { count: ids.length })
+                  : pageLabel(page.title),
               );
               event.dataTransfer.effectAllowed = "move";
               setDragIds(ids);
@@ -365,7 +368,7 @@ export function PageTree({
             onDragEnd={endDrag}
           />
           {open && (
-            // biome-ignore lint/a11y/useSemanticElements: groupe d'un arbre ARIA, pas un ensemble de champs
+            // biome-ignore lint/a11y/useSemanticElements: group of an ARIA tree, not a set of fields
             <div role="group" className="flex flex-col gap-px">
               {renderLevel(page.id, depth + 1)}
             </div>
@@ -380,16 +383,16 @@ export function PageTree({
       {selected.size > 1 && !readOnly && (
         <div
           role="toolbar"
-          aria-label="Sélection"
+          aria-label={t("Selection")}
           className="mb-1 flex items-center gap-1 rounded-md bg-accent-subtle px-2 py-1 text-[12px] text-fg"
         >
-          <span className="mr-auto">{selected.size} sélectionnés</span>
+          <span className="mr-auto">{t("{{count}} selected", { count: selected.size })}</span>
           <button
             type="button"
             className="rounded px-1.5 py-0.5 hover:bg-bg-hover"
             onClick={() => setMovingSelection(true)}
           >
-            Déplacer…
+            {t("Move…")}
           </button>
           <button
             type="button"
@@ -399,11 +402,11 @@ export function PageTree({
               clearSelection();
             }}
           >
-            Corbeille
+            {t("Trash")}
           </button>
           <button
             type="button"
-            aria-label="Annuler la sélection"
+            aria-label={t("Cancel the selection")}
             className="grid size-5 place-items-center rounded hover:bg-bg-hover"
             onClick={clearSelection}
           >
@@ -422,13 +425,13 @@ export function PageTree({
         ref={treeRef}
         role="tree"
         aria-multiselectable={!readOnly || undefined}
-        aria-label="Pages"
+        aria-label={t("Pages")}
         className="flex flex-col gap-px"
         onKeyDown={onKeyDown}
       >
         {renderLevel(null, 0)}
       </div>
-      {/* Zone de dépôt sous l'arbre : ramène une page à la racine, en dernier. */}
+      {/* Drop zone under the tree: brings a page back to the root, last. */}
       <div
         aria-hidden
         className={cn("h-4 rounded-md", drop?.id === null && dragIds && "border-t-2 border-accent")}
@@ -489,7 +492,7 @@ function TreeRow({
   onAddChild: () => void;
   onAddFolder: () => void;
   onAddDatabase: () => void;
-  /** Sélecteur de tags (pages seulement), ouvert depuis le menu. */
+  /** Tag picker (pages only), opened from the menu. */
   tagPicker: ReactNode;
   onIcon: (icon: string | null) => void;
   onRename: () => void;
@@ -511,8 +514,8 @@ function TreeRow({
   return (
     <Popover open={panel !== null} onOpenChange={(open) => !open && setPanel(null)}>
       <PopoverAnchor asChild>
-        {/* biome-ignore lint/a11y/noStaticElementInteractions: la ligne relaie au treeitem parent, focusable et piloté au clavier */}
-        {/* biome-ignore lint/a11y/useKeyWithClickEvents: le clavier est géré au niveau de l'arbre (rôle tree) */}
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: the row relays to the parent treeitem, focusable and keyboard-driven */}
+        {/* biome-ignore lint/a11y/useKeyWithClickEvents: the keyboard is handled at the tree level (tree role) */}
         <div
           draggable={!renaming && !readOnly}
           onDragStart={onDragStart}
@@ -572,7 +575,7 @@ function TreeRow({
                   <button
                     type="button"
                     tabIndex={-1}
-                    aria-label={`Actions sur ${label}`}
+                    aria-label={t("Actions on {{name}}", { name: label })}
                     onClick={(event) => event.stopPropagation()}
                     className="grid size-5 place-items-center rounded text-fg-faint hover:bg-bg-active hover:text-fg"
                   >
@@ -590,23 +593,23 @@ function TreeRow({
                 >
                   <MenuItem icon={FilePlus} onSelect={onAddChild}>
                     {database
-                      ? "Nouvelle ligne"
+                      ? t("New row")
                       : folder
-                        ? "Nouvelle page dans ce dossier"
-                        : "Ajouter une sous-page"}
+                        ? t("New page in this folder")
+                        : t("Add a subpage")}
                   </MenuItem>
                   {!database && (
                     <>
                       <MenuItem icon={FolderPlus} onSelect={onAddFolder}>
-                        {folder ? "Nouveau sous-dossier" : "Ajouter un sous-dossier"}
+                        {folder ? t("New subfolder") : t("Add a subfolder")}
                       </MenuItem>
                       <MenuItem icon={Table2} onSelect={onAddDatabase}>
-                        Ajouter une base de données
+                        {t("Add a database")}
                       </MenuItem>
                     </>
                   )}
                   <MenuItem icon={Pencil} onSelect={onRename}>
-                    Renommer
+                    {t("Rename")}
                   </MenuItem>
                   <MenuItem
                     icon={SmilePlus}
@@ -614,7 +617,7 @@ function TreeRow({
                       nextPanel.current = "icon";
                     }}
                   >
-                    {page.icon ? "Changer l'icône…" : "Ajouter une icône…"}
+                    {page.icon ? t("Change the icon…") : t("Add an icon…")}
                   </MenuItem>
                   {tagPicker && (
                     <MenuItem
@@ -623,12 +626,12 @@ function TreeRow({
                         nextPanel.current = "tags";
                       }}
                     >
-                      Tags…
+                      {t("Tags…")}
                     </MenuItem>
                   )}
                   <MenuSeparator />
                   <MenuItem icon={Trash2} danger onSelect={onTrash}>
-                    Mettre à la corbeille
+                    {t("Move to the trash")}
                   </MenuItem>
                 </MenuContent>
               </Menu>
@@ -637,17 +640,17 @@ function TreeRow({
                 tabIndex={-1}
                 aria-label={
                   database
-                    ? `Nouvelle ligne dans ${label}`
+                    ? t("New row in {{name}}", { name: label })
                     : folder
-                      ? `Nouvelle page dans ${label}`
-                      : `Ajouter une sous-page à ${label}`
+                      ? t("New page in {{name}}", { name: label })
+                      : t("Add a subpage to {{name}}", { name: label })
                 }
                 title={
                   database
-                    ? "Nouvelle ligne"
+                    ? t("New row")
                     : folder
-                      ? "Nouvelle page dans ce dossier"
-                      : "Ajouter une sous-page"
+                      ? t("New page in this folder")
+                      : t("Add a subpage")
                 }
                 onClick={(event) => {
                   event.stopPropagation();
@@ -666,7 +669,7 @@ function TreeRow({
           side="right"
           onClick={(event) => event.stopPropagation()}
           onKeyDown={(event) => event.stopPropagation()}
-          aria-label={`Tags de ${label}`}
+          aria-label={t("Tags of {{name}}", { name: label })}
         >
           {tagPicker}
         </PopoverContent>
@@ -677,7 +680,7 @@ function TreeRow({
           className="w-auto p-2"
           onClick={(event) => event.stopPropagation()}
           onKeyDown={(event) => event.stopPropagation()}
-          aria-label={`Icône de ${label}`}
+          aria-label={t("Icon of {{name}}", { name: label })}
         >
           <IconPicker
             value={page.icon}
@@ -724,8 +727,8 @@ function RenameInput({
     <input
       ref={ref}
       defaultValue={initial}
-      aria-label="Nouveau titre"
-      placeholder="Sans titre"
+      aria-label={t("New title")}
+      placeholder={t("Untitled")}
       onClick={(event) => event.stopPropagation()}
       onKeyDown={(event) => {
         event.stopPropagation();

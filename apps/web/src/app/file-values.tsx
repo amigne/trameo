@@ -17,6 +17,7 @@ import { ArrowDown, ArrowUp, ExternalLink, Paperclip, Trash2, Upload } from "luc
 import { type ClipboardEvent, type DragEvent, useRef, useState, useSyncExternalStore } from "react";
 import { useInstance } from "./api.ts";
 import { useFileHost } from "./files.ts";
+import { t } from "./i18n.ts";
 import { useWorkspace } from "./workspace.tsx";
 
 const noop = () => {};
@@ -109,7 +110,7 @@ export function FilesValue({
   const set = (next: readonly FileValue[]) => onChange(next.length ? next : undefined);
   const add = (list: Iterable<File>) => {
     if (!files?.canUpload) {
-      setError("Impossible d'ajouter un fichier ici.");
+      setError(t("Cannot add a file here."));
       return;
     }
     const added: FileValue[] = [];
@@ -125,7 +126,7 @@ export function FilesValue({
       }
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Fichier refusé.");
+      setError(e instanceof Error ? e.message : t("File refused."));
     }
     if (added.length) set([...items, ...added]);
   };
@@ -148,13 +149,13 @@ export function FilesValue({
       <PopoverTrigger asChild>
         <button
           type="button"
-          aria-label={`${property.name} : ${items.map((f) => f.name).join(", ") || "vide"}`}
+          aria-label={`${property.name} : ${items.map((f) => f.name).join(", ") || t("empty")}`}
           className="flex min-h-7 w-full flex-wrap items-center gap-1 rounded-md px-1.5 py-0.5 text-left hover:bg-bg-hover"
         >
           {items.length ? (
             <FilesDisplay items={items} />
           ) : (
-            <span className="text-fg-faint">Vide</span>
+            <span className="text-fg-faint">{t("Empty")}</span>
           )}
         </button>
       </PopoverTrigger>
@@ -173,12 +174,12 @@ export function FilesValue({
             add(event.dataTransfer.files);
           }}
         >
-          <ul aria-label="Fichiers" className="flex max-h-72 flex-col gap-1 overflow-y-auto">
+          <ul aria-label={t("Files")} className="flex max-h-72 flex-col gap-1 overflow-y-auto">
             {items.map((item, index) => (
               <li key={item.fileId ?? item.url} className="flex items-center gap-1">
                 <FileChip item={item} files={files} />
                 <input
-                  aria-label={`Nom de ${item.name}`}
+                  aria-label={t("Name of {{name}}", { name: item.name })}
                   defaultValue={item.name}
                   maxLength={MAX_FILE_NAME}
                   className="h-7 min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1.5 outline-none hover:bg-bg-hover focus:border-accent focus:bg-bg"
@@ -194,7 +195,7 @@ export function FilesValue({
                 />
                 <button
                   type="button"
-                  aria-label={`Monter ${item.name}`}
+                  aria-label={t("Move {{name}} up", { name: item.name })}
                   disabled={index === 0}
                   className="grid size-6 place-items-center rounded text-fg-muted hover:bg-bg-hover disabled:opacity-30"
                   onClick={() => move(index, -1)}
@@ -203,7 +204,7 @@ export function FilesValue({
                 </button>
                 <button
                   type="button"
-                  aria-label={`Descendre ${item.name}`}
+                  aria-label={t("Move {{name}} down", { name: item.name })}
                   disabled={index === items.length - 1}
                   className="grid size-6 place-items-center rounded text-fg-muted hover:bg-bg-hover disabled:opacity-30"
                   onClick={() => move(index, 1)}
@@ -212,7 +213,7 @@ export function FilesValue({
                 </button>
                 <button
                   type="button"
-                  aria-label={`Retirer ${item.name}`}
+                  aria-label={t("Remove {{name}}", { name: item.name })}
                   className="grid size-6 place-items-center rounded text-fg-muted hover:bg-bg-hover hover:text-danger"
                   onClick={() => set(items.filter((_, i) => i !== index))}
                 >
@@ -228,17 +229,17 @@ export function FilesValue({
             onClick={() => input.current?.click()}
           >
             <Upload className="size-3.5" />
-            Ajouter des fichiers
+            {t("Add files")}
           </button>
           <p className="text-center text-[12px] text-fg-faint">
-            ou collez-les, ou déposez-les ici.
+            {t("or paste them, or drop them here.")}
           </p>
           <input
             ref={input}
             type="file"
             multiple
             hidden
-            aria-label="Choisir des fichiers"
+            aria-label={t("Choose files")}
             onChange={(event) => {
               add(event.target.files ?? []);
               event.target.value = "";

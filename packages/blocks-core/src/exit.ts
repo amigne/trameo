@@ -1,11 +1,11 @@
 import { Extension } from "@tiptap/core";
 
-/** Blocs qui en contiennent d'autres et dont on sort comme dans Notion. */
+/** Blocks that hold others and that one leaves as in Notion. */
 const WRAPPERS = new Set(["callout", "blockquote"]);
 
 /**
- * Entrée sur le dernier paragraphe, vide, d'un encadré ou d'une citation : on sort du bloc
- * (le paragraphe passe en dessous). Sans cela, Entrée ajoute des paragraphes sans fin.
+ * Enter on the last, empty paragraph of a callout or a quote: leaves the block (the
+ * paragraph moves below). Without this, Enter adds paragraphs endlessly.
  */
 export const ExitWrapperOnEnter = Extension.create({
   name: "trameoExitWrapper",

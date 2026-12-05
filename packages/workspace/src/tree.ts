@@ -1,6 +1,7 @@
 /**
- * Lecture de l'arborescence : un instantané immuable, recalculé à chaque changement.
+ * Reading the tree: an immutable snapshot, computed again on every change.
  */
+import { collator } from "@trameo/i18n";
 import * as Y from "yjs";
 import { COVER, type PageCover, readCover } from "./covers.ts";
 import { isDay } from "./day.ts";
@@ -58,7 +59,7 @@ export function cleanAliases(values: readonly unknown[]): string[] {
   for (const value of values) {
     if (typeof value !== "string") continue;
     const alias = value.normalize("NFC").replace(/\s+/g, " ").trim().slice(0, MAX_ALIAS);
-    const key = alias.toLocaleLowerCase("fr");
+    const key = alias.toLowerCase();
     if (alias === "" || seen.has(key)) continue;
     seen.add(key);
     out.push(alias);
@@ -135,11 +136,11 @@ function readRaw(doc: Y.Doc): RawPage[] {
 }
 
 /**
- * Parent retenu pour chaque page, sans cycle ni parent absent.
+ * Parent kept for each page, without cycles or missing parents.
  *
- * Deux déplacements simultanés peuvent former un cycle (A sous B pendant que B passe sous
- * A). On le casse de façon déterministe : la page du cycle au plus petit identifiant
- * remonte à la racine. Même règle que `effective_parents` côté serveur.
+ * Two simultaneous moves may form a cycle (A under B while B goes under A). It is broken
+ * deterministically: the page of the cycle with the smallest id goes up to the root. Same
+ * rule as `effective_parents` on the server.
  */
 export function effectiveParents(
   pages: ReadonlyArray<{ id: string; parent: string | null }>,
@@ -149,7 +150,7 @@ export function effectiveParents(
   for (const page of pages) {
     parents.set(page.id, page.parent !== null && known.has(page.parent) ? page.parent : null);
   }
-  const state = new Map<string, 1 | 2>(); // 1 = en cours de visite, 2 = terminé
+  const state = new Map<string, 1 | 2>(); // 1 = being visited, 2 = done
   for (const start of [...parents.keys()].sort()) {
     const path: string[] = [];
     let current: string | null = start;
@@ -170,11 +171,11 @@ export function effectiveParents(
 
 export function compareSiblings(a: PageRecord, b: PageRecord): number {
   if (a.order !== b.order) return a.order < b.order ? -1 : 1;
-  // Deux insertions simultanées au même endroit obtiennent la même clé.
+  // Two simultaneous insertions at the same place get the same key.
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
-const collator = new Intl.Collator("fr", { sensitivity: "base", numeric: true });
+const byName = () => collator({ sensitivity: "base", numeric: true });
 
 export class TreeSnapshot {
   readonly pages: ReadonlyMap<string, PageRecord>;
@@ -204,7 +205,7 @@ export class TreeSnapshot {
         continue;
       }
       if (this.#inTrash.has(record.id)) {
-        // La corbeille ne montre que le haut de chaque branche supprimée.
+        // The trash only shows the top of each deleted branch.
         if (record.trashedAt !== null && !this.#parentInTrash(record)) trash.push(record);
         continue;
       }
@@ -215,7 +216,7 @@ export class TreeSnapshot {
     for (const siblings of this.#children.values()) siblings.sort(compareSiblings);
     this.trash = trash.sort((a, b) => (b.trashedAt ?? 0) - (a.trashedAt ?? 0));
     this.templates = templates.sort(
-      (a, b) => collator.compare(a.title, b.title) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+      (a, b) => byName().compare(a.title, b.title) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
     );
   }
 
@@ -234,11 +235,11 @@ export class TreeSnapshot {
   /** Row templates of a database (#19), by title. */
   rowTemplates(databaseId: string): readonly PageRecord[] {
     return [...(this.#rowTemplates.get(databaseId) ?? [])].sort(
-      (a, b) => collator.compare(a.title, b.title) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+      (a, b) => byName().compare(a.title, b.title) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
     );
   }
 
-  /** Pages visibles sous `parent` (null = racine), dans l'ordre. */
+  /** Visible pages under `parent` (null = root), in order. */
   children(parent: string | null): readonly PageRecord[] {
     return this.#children.get(parent) ?? [];
   }
@@ -247,12 +248,12 @@ export class TreeSnapshot {
     return this.pages.get(id);
   }
 
-  /** Vrai si la page, ou l'une de ses parentes, est à la corbeille. */
+  /** True if the page, or one of its parents, is in the trash. */
   isInTrash(id: string): boolean {
     return this.#inTrash.has(id);
   }
 
-  /** Parentes de la page, de la racine vers la page (exclue). */
+  /** Parents of the page, from the root to the page (excluded). */
   ancestors(id: string): PageRecord[] {
     const chain: PageRecord[] = [];
     let parent = this.pages.get(id)?.parent ?? null;
@@ -265,7 +266,7 @@ export class TreeSnapshot {
     return chain;
   }
 
-  /** Vrai si `id` est `ancestor` ou l'une de ses descendantes. */
+  /** True if `id` is `ancestor` or one of its descendants. */
   isWithin(id: string, ancestor: string): boolean {
     for (let cur: string | null = id; cur !== null; cur = this.pages.get(cur)?.parent ?? null) {
       if (cur === ancestor) return true;
@@ -273,7 +274,7 @@ export class TreeSnapshot {
     return false;
   }
 
-  /** La page et toutes ses descendantes, corbeille comprise. */
+  /** The page and all its descendants, trash included. */
   subtree(id: string): string[] {
     const ids = new Set<string>();
     for (const page of this.pages.values()) {
@@ -282,7 +283,7 @@ export class TreeSnapshot {
     return [...ids];
   }
 
-  /** Éléments visibles (hors corbeille) qui portent l'un de ces tags, triés par titre. */
+  /** Visible items (outside the trash) carrying one of these tags, sorted by title. */
   tagged(tagIds: ReadonlySet<string>): PageRecord[] {
     const found: PageRecord[] = [];
     for (const page of this.pages.values()) {
@@ -290,11 +291,11 @@ export class TreeSnapshot {
       if (page.tags.some((tag) => tagIds.has(tag))) found.push(page);
     }
     return found.sort(
-      (a, b) => collator.compare(a.title, b.title) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+      (a, b) => byName().compare(a.title, b.title) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
     );
   }
 
-  /** Premier élément visible, dans l'ordre de l'arbre. */
+  /** First visible item, in the tree's order. */
   first(): PageRecord | undefined {
     return this.children(null)[0];
   }

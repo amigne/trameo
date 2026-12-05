@@ -1,6 +1,6 @@
 /**
- * Poignée à gauche du bloc survolé : « + » insère un bloc en dessous et ouvre le menu « / »,
- * « ⋮⋮ » se glisse pour déplacer le bloc, ou se clique pour le sélectionner.
+ * Handle left of the hovered block: "+" inserts a block below and opens the "/" menu, "⋮⋮"
+ * is dragged to move the block, or clicked to select it.
  * Each list item has its own handle, so items can be reordered (#31).
  */
 
@@ -11,6 +11,7 @@ import type { Node as PMNode } from "@tiptap/pm/model";
 import { GripVertical, Plus } from "lucide-react";
 import { useMemo, useRef } from "react";
 import { insertBelow, NESTED_HANDLE } from "./handle.ts";
+import { t } from "./i18n.ts";
 
 interface Hovered {
   node: PMNode;
@@ -65,8 +66,8 @@ export function BlockHandle({ editor }: { editor: Editor }) {
         <button
           type="button"
           className="trameo-handle-button"
-          aria-label="Insérer un bloc en dessous"
-          title="Insérer un bloc en dessous"
+          aria-label={t("Insert a block below")}
+          title={t("Insert a block below")}
           onMouseDown={(event) => event.preventDefault()}
           onClick={insert}
         >
@@ -75,8 +76,8 @@ export function BlockHandle({ editor }: { editor: Editor }) {
         <button
           type="button"
           className="trameo-handle-button trameo-handle-grip"
-          aria-label="Glisser pour déplacer le bloc, cliquer pour le sélectionner"
-          title="Glisser pour déplacer · cliquer pour sélectionner"
+          aria-label={t("Drag to move the block, click to select it")}
+          title={t("Drag to move · click to select")}
           onClick={select}
         >
           <GripVertical size={16} strokeWidth={1.75} />

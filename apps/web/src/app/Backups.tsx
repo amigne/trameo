@@ -1,22 +1,46 @@
 /**
- * Sauvegardes (ADR 0012) : état, liste et preuve de chaque sauvegarde, lancement à la
- * demande. Réservé aux administrateurs.
+ * Backups (ADR 0012): status, list and proof of each backup, start on request. Reserved
+ * for administrators.
  */
+
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { components } from "@trameo/api-client";
+import { formatSize } from "@trameo/editor";
+import { currentFormats, dateTimeFormat } from "@trameo/i18n";
 import { Button, cn } from "@trameo/ui";
 import { CircleAlert, CircleCheck, Clock, DatabaseBackup, LoaderCircle } from "lucide-react";
 import { useState } from "react";
 import { api } from "./api.ts";
+import { t } from "./i18n.ts";
 import { errorMessage } from "./session.tsx";
 
 type BackupState = components["schemas"]["BackupStateOut"];
 type Backup = components["schemas"]["BackupOut"];
 
 const KEY = ["admin", "backups"];
-const dateTime = new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeStyle: "short" });
+const dateTime = {
+  format: (date: Date | number) =>
+    dateTimeFormat(currentFormats(), { dateStyle: "medium", timeStyle: "short" }).format(date),
+};
 
-/** État des sauvegardes ; relu toutes les 3 s tant qu'une sauvegarde tourne ou est demandée. */
+/** Status of the backups; read again every 3 s while a backup runs or is requested. */
+
+// Names of the proof's checks, as the server writes them (ADR 0012).
+const CHECKS: Record<string, () => string> = {
+  manifest: () => t("manifest"),
+  dump: () => t("dump"),
+  "attached files": () => t("attached files"),
+  restore: () => t("restore"),
+  schema: () => t("schema"),
+  counts: () => t("counts"),
+  documents: () => t("documents"),
+};
+
+const CHANNELS: Record<string, () => string> = {
+  webhook: () => t("webhook"),
+  email: () => t("email"),
+};
+
 export function useBackups(enabled: boolean, waiting = false) {
   return useQuery({
     queryKey: KEY,
@@ -31,24 +55,32 @@ export function useBackups(enabled: boolean, waiting = false) {
   });
 }
 
-function size(bytes: number): string {
-  if (bytes < 1e6) return `${Math.max(1, Math.round(bytes / 1e3))} Ko`;
-  if (bytes < 1e9) return `${(bytes / 1e6).toFixed(1).replace(".", ",")} Mo`;
-  return `${(bytes / 1e9).toFixed(2).replace(".", ",")} Go`;
-}
+/** Size of a backup, in the reader's language and separators. */
+const size = formatSize;
 
-/** Heure planifiée lisible pour les crons simples (« 30 3 * * * ») ; sinon le cron tel quel. */
+/** Readable scheduled time for simple crons ("30 3 * * *"); otherwise the cron as is. */
 function schedule(cron: string): string {
   const match = /^(\d{1,2}) (\d{1,2}) \* \* \*$/.exec(cron.trim());
-  if (!match) return `selon « ${cron} » (UTC)`;
-  return `chaque jour à ${match[2]} h ${match[1]?.padStart(2, "0")} (UTC)`;
+  if (!match) return t("on “{{cron}}” (UTC)", { cron });
+  return t("every day at {{hour}}:{{minute}} (UTC)", {
+    hour: match[2],
+    minute: match[1]?.padStart(2, "0"),
+  });
 }
 
 const statusLabel: Record<Backup["status"], string> = {
-  ok: "Prouvée",
-  failed: "Échec",
-  running: "En cours",
-  unverified: "Non prouvée",
+  get ok() {
+    return t("Proven");
+  },
+  get failed() {
+    return t("Failed");
+  },
+  get running() {
+    return t("Running");
+  },
+  get unverified() {
+    return t("Not proven");
+  },
 };
 
 function StatusIcon({ status }: { status: Backup["status"] }) {
@@ -61,7 +93,7 @@ function StatusIcon({ status }: { status: Backup["status"] }) {
 
 export function BackupsSection({ open }: { open: boolean }) {
   const queryClient = useQueryClient();
-  // Heure de la demande : on suit l'état jusqu'à ce qu'une sauvegarde plus récente finisse.
+  // Time of the request: follow the status until a more recent backup finishes.
   const [requestedAt, setRequestedAt] = useState<number | null>(null);
   const state = useBackups(open, requestedAt !== null);
   const [error, setError] = useState<string | null>(null);
@@ -89,7 +121,7 @@ export function BackupsSection({ open }: { open: boolean }) {
   if (finished && requestedAt !== null) setRequestedAt(null);
   const requested = requestedAt !== null && !finished;
   if (state.isError) return <p className="text-danger">{state.error.message}</p>;
-  if (!data) return <p className="text-fg-faint">Chargement…</p>;
+  if (!data) return <p className="text-fg-faint">{t("Loading…")}</p>;
   const busy = data.running || start.isPending;
   const alerts = data.config.alerts;
 
@@ -115,13 +147,22 @@ export function BackupsSection({ open }: { open: boolean }) {
         <div className="flex min-w-0 flex-col gap-0.5">
           <p className="font-medium">{data.message}</p>
           <p className="text-[12px] text-fg-muted">
-            Sauvegarde {schedule(data.config.cron)}, restaurée aussitôt dans une base jetable pour
-            la prouver. {data.config.keep} sauvegardes prouvées gardées.
+            {t(
+              "Backup {{schedule}}, restored at once into a throwaway database to prove it. {{keep}} proven backups kept.",
+              { schedule: schedule(data.config.cron), keep: data.config.keep },
+            )}
           </p>
           <p className="text-[12px] text-fg-muted">
             {alerts.length
-              ? `Alertes par ${alerts.join(" et ")} si une sauvegarde échoue ou a plus de ${data.config.max_age_hours} h.`
-              : "Aucune alerte configurée : définissez TRAMEO_ALERT_WEBHOOK_URL ou TRAMEO_ALERT_EMAIL (voir le guide)."}
+              ? t("Alerts by {{channels}} if a backup fails or is older than {{hours}} h.", {
+                  channels: alerts
+                    .map((channel) => CHANNELS[channel]?.() ?? channel)
+                    .join(t(" and ")),
+                  hours: data.config.max_age_hours,
+                })
+              : t(
+                  "No alert set up: define TRAMEO_ALERT_WEBHOOK_URL or TRAMEO_ALERT_EMAIL (see the guide).",
+                )}
           </p>
         </div>
       </div>
@@ -137,15 +178,15 @@ export function BackupsSection({ open }: { open: boolean }) {
           ) : (
             <DatabaseBackup className="size-4" aria-hidden />
           )}
-          {data.running ? "Sauvegarde en cours…" : "Sauvegarder maintenant"}
+          {data.running ? t("Backing up…") : t("Back up now")}
         </Button>
         <span id="backup-hint" className="text-[12px] text-fg-faint">
-          {requested && !data.running ? "Demandée : le worker la prend en charge…" : ""}
+          {requested && !data.running ? t("Requested: the worker takes it…") : ""}
         </span>
       </div>
       {error && <p className="text-danger">{error}</p>}
       {data.backups.length > 0 ? (
-        <ul className="flex flex-col divide-y divide-border" aria-label="Sauvegardes">
+        <ul className="flex flex-col divide-y divide-border" aria-label={t("Backups")}>
           {data.backups.map((backup) => {
             const isOpen = expanded === backup.name;
             return (
@@ -160,12 +201,17 @@ export function BackupsSection({ open }: { open: boolean }) {
                   <span className="min-w-0 flex-1">
                     <span className="block truncate">
                       {dateTime.format(new Date(backup.created_at))}
-                      {backup.kind === "manual" ? " · à la demande" : ""}
+                      {backup.kind === "manual" ? t(" · on demand") : ""}
                     </span>
                     <span className="block truncate text-[12px] text-fg-faint">
                       {statusLabel[backup.status]}
-                      {backup.pages !== null ? ` · ${backup.pages} pages` : ""}
-                      {` · ${backup.files} fichiers joints · ${size(backup.size)}`}
+                      {backup.pages !== null
+                        ? t(" · {{count}} pages", { count: backup.pages })
+                        : ""}
+                      {t(" · {{count}} attached files · {{size}}", {
+                        count: backup.files,
+                        size: size(backup.size),
+                      })}
                     </span>
                   </span>
                 </button>
@@ -180,18 +226,24 @@ export function BackupsSection({ open }: { open: boolean }) {
                               {check.ok ? "✓" : "✗"}
                             </span>
                             <span>
-                              <span className="font-medium">{check.name}</span> : {check.detail}
+                              <span className="font-medium">
+                                {CHECKS[check.name]?.() ?? check.name}
+                              </span>
+                              {t(": ")}
+                              {check.detail}
                             </span>
                           </li>
                         ))}
                       </ul>
                     ) : (
-                      !backup.error && <p className="text-fg-faint">Preuve pas encore faite.</p>
+                      !backup.error && <p className="text-fg-faint">{t("Not proven yet.")}</p>
                     )}
                     <p className="text-fg-faint">
-                      Nom : <code>{backup.name}</code>
+                      {t("Name:")} <code>{backup.name}</code>
                       {backup.verified_at
-                        ? ` · prouvée le ${dateTime.format(new Date(backup.verified_at))}`
+                        ? t(" · proven on {{date}}", {
+                            date: dateTime.format(new Date(backup.verified_at)),
+                          })
                         : ""}
                     </p>
                   </div>
@@ -201,13 +253,13 @@ export function BackupsSection({ open }: { open: boolean }) {
           })}
         </ul>
       ) : (
-        <p className="text-fg-faint">Aucune sauvegarde pour l'instant.</p>
+        <p className="text-fg-faint">{t("No backup yet.")}</p>
       )}
     </div>
   );
 }
 
-/** Avertissement pour les administrateurs quand la sauvegarde n'est pas en bon état. */
+/** Warning for administrators when the backup is not in a good state. */
 export function BackupWarning({ onOpen }: { onOpen: () => void }) {
   const state = useBackups(true);
   const status = state.data?.status;
@@ -221,7 +273,7 @@ export function BackupWarning({ onOpen }: { onOpen: () => void }) {
     >
       <CircleAlert className="size-4 shrink-0" aria-hidden />
       <span className="truncate">
-        {status === "failed" ? "Sauvegarde en échec" : "Sauvegarde en retard"}
+        {status === "failed" ? t("Backup failing") : t("Backup late")}
       </span>
     </button>
   );

@@ -16,9 +16,11 @@
  * fixed id `default`, so two devices changing it offline write the same entry.
  * `property` is a property id, or "title" for the row title.
  */
+import { collator } from "@trameo/i18n";
 import { generateKeyBetween } from "fractional-indexing";
 import { uuidv4 } from "lib0/random";
 import * as Y from "yjs";
+import { t } from "./i18n.ts";
 import {
   computedValue,
   isComputedType,
@@ -85,12 +87,13 @@ export function viewsOf(db: Y.Doc): Y.Map<Y.Map<unknown>> {
   return db.getMap<Y.Map<unknown>>(VIEWS);
 }
 
-const DEFAULT_NAME: Record<ViewType, string> = {
-  table: "Tableau",
-  list: "Liste",
-  board: "Kanban",
-  gallery: "Galerie",
-  calendar: "Calendrier",
+/** Name of a new view, in the language of the person who creates it (ADR 0027). */
+const DEFAULT_NAME: Record<ViewType, () => string> = {
+  table: () => t("Table"),
+  list: () => t("List"),
+  board: () => t("Board"),
+  gallery: () => t("Gallery"),
+  calendar: () => t("Calendar"),
 };
 
 function readSorts(raw: unknown): ViewSort[] {
@@ -146,7 +149,7 @@ function readView(id: string, entry: Y.Map<unknown>): ViewRecord {
   const date = entry.get("date");
   return {
     id,
-    name: typeof name === "string" && name.trim() ? name.trim().slice(0, 80) : DEFAULT_NAME[kind],
+    name: typeof name === "string" && name.trim() ? name.trim().slice(0, 80) : DEFAULT_NAME[kind](),
     type: kind,
     order: typeof order === "string" ? order : "",
     sorts: readSorts(entry.get("sorts")),
@@ -160,7 +163,9 @@ function readView(id: string, entry: Y.Map<unknown>): ViewRecord {
 
 const IMPLICIT: ViewRecord = {
   id: DEFAULT_VIEW,
-  name: DEFAULT_NAME.table,
+  get name() {
+    return DEFAULT_NAME.table();
+  },
   type: "table",
   order: "",
   sorts: [],
@@ -206,7 +211,7 @@ export function createView(db: Y.Doc, type: ViewType, name?: string): string {
     const last = readViews(db).at(-1)?.order || null;
     const entry = new Y.Map<unknown>();
     entry.set("type", type);
-    entry.set("name", (name ?? DEFAULT_NAME[type]).slice(0, 80));
+    entry.set("name", (name ?? DEFAULT_NAME[type]()).slice(0, 80));
     entry.set("order", generateKeyBetween(last, null));
     viewsOf(db).set(id, entry);
   });
@@ -229,7 +234,7 @@ export function deleteView(db: Y.Doc, id: string): void {
 export function duplicateView(db: Y.Doc, id: string): string {
   const source = readViews(db).find((v) => v.id === id);
   if (!source) throw new Error(`unknown view: ${id}`);
-  const copy = createView(db, source.type, `${source.name} (copie)`);
+  const copy = createView(db, source.type, t("{{name}} (copy)", { name: source.name }));
   db.transact(() => {
     const entry = viewEntry(db, copy);
     entry.set(
@@ -456,15 +461,15 @@ export function compareValues(
   if (type === "files") {
     const names = (v: PropertyValue) =>
       (Array.isArray(v) ? (v as readonly { name: string }[]) : []).map((f) => f.name).join(", ");
-    return names(a).localeCompare(names(b), "fr", { numeric: true, sensitivity: "base" });
+    return collator({ numeric: true, sensitivity: "base" }).compare(names(a), names(b));
   }
   if (type === "person") {
     // By names, as shown.
     const names = (v: PropertyValue) =>
       (Array.isArray(v) ? v : []).map((id: string) => personName(id)).join(", ");
-    return names(a).localeCompare(names(b), "fr", { numeric: true, sensitivity: "base" });
+    return collator({ numeric: true, sensitivity: "base" }).compare(names(a), names(b));
   }
-  return String(a).localeCompare(String(b), "fr", { numeric: true, sensitivity: "base" });
+  return collator({ numeric: true, sensitivity: "base" }).compare(String(a), String(b));
 }
 
 /** Rows of a view: filtered (all filters), then sorted (stable, tree order otherwise). */

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { t } from "./i18n.ts";
 
 /**
  * Description under the title of a page or a database (#4): saved when leaving the field
@@ -8,7 +9,7 @@ export function DescriptionInput({
   value,
   editable,
   onChange,
-  label = "Description de la base",
+  label = t("Database description"),
 }: {
   value: string;
   editable: boolean;
@@ -40,7 +41,7 @@ export function DescriptionInput({
       rows={1}
       value={draft}
       aria-label={label}
-      placeholder="Ajouter une description…"
+      placeholder={t("Add a description…")}
       onFocus={() => {
         focused.current = true;
       }}

@@ -1,12 +1,12 @@
-"""Markdown vers blocs de Trameo (JSON ProseMirror), pour l'import (ADR 0010).
+"""Markdown to Trameo blocks (ProseMirror JSON), for the import (ADR 0010).
 
-Reconnaît le Markdown de GitHub (tableaux, barré, tâches, notes, maths) et les ajouts
-d'Obsidian (`[[liens]]`, `![[intégrations]]`, encadrés `> [!type]`, `==surlignage==`,
-statuts de tâches, `📅`), les `<aside>` de Notion et les `<details>` de Joplin. Ce qui
-n'a pas d'équivalent devient un bloc importé, qui garde la source.
+Recognizes GitHub's Markdown (tables, strikethrough, tasks, footnotes, math) and Obsidian's
+additions (`[[links]]`, `![[embeds]]`, `> [!type]` callouts, `==highlight==`,
+task statuses, `📅`), Notion's `<aside>` and Joplin's `<details>`. Whatever has no
+equivalent becomes an imported block, which keeps the source.
 
-La résolution des liens et des fichiers est fournie par la source (`Resolver`) : le
-convertisseur ne connaît ni l'archive ni les identifiants.
+Resolution of links and files is given by the source (`Resolver`): the converter knows
+neither the archive nor the ids.
 """
 
 import re
@@ -22,6 +22,8 @@ from markdown_it.rules_inline import StateInline
 from markdown_it.token import Token
 from mdit_py_plugins.dollarmath import dollarmath_plugin
 from mdit_py_plugins.footnote import footnote_plugin
+
+from trameo.core.i18n import tr
 
 type Node = dict[str, Any]
 
@@ -43,21 +45,21 @@ class FileTarget:
 
 
 class Resolver(Protocol):
-    """Ce que la source sait de l'archive, pour la page en cours."""
+    """What the source knows about the archive, for the current page."""
 
     def page(self, target: str) -> PageTarget | None:
-        """Page visée par un lien (`Note`, `dossier/Note.md`, `Note%20abc.md`), sans ancre."""
+        """Page targeted by a link (`Note`, `folder/Note.md`, `Note%20abc.md`), without anchor."""
         ...
 
     def file(self, target: str) -> FileTarget | None:
-        """Fichier de l'archive visé par une image, une intégration ou un lien."""
+        """File of the archive targeted by an image, an embed or a link."""
         ...
 
 
 @dataclass(slots=True)
 class Options:
     origin: str
-    # Obsidian et Joplin affichent un retour à la ligne simple comme un saut de ligne.
+    # Obsidian and Joplin show a single line break as a line break.
     soft_break: Literal["space", "break"] = "space"
     obsidian: bool = False
 
@@ -74,7 +76,7 @@ class Outcome:
 
 
 def anchor_of(text: str) -> str:
-    """Ancre d'un titre, comme `anchorOf` côté client (règle de GitHub)."""
+    """Anchor of a heading, like `anchorOf` on the client (GitHub's rule)."""
     kept = (
         c
         for c in text.strip().lower()
@@ -87,8 +89,8 @@ _FRONT = re.compile(r"\A---[ \t]*\r?\n(.*?)\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|\Z)
 
 
 def split_front_matter(text: str) -> tuple[dict[str, Any] | None, str | None, str]:
-    """En-tête YAML : (valeurs lues, source brute, reste du texte). Un en-tête illisible
-    est rendu tel quel (source brute, sans valeurs)."""
+    """YAML front matter: (values read, raw source, rest of the text). An unreadable front
+    matter is given back as is (raw source, without values)."""
     match = _FRONT.match(text)
     if match is None:
         return None, None, text
@@ -110,7 +112,7 @@ _MEDIA = {
 
 
 def media_block(file: FileTarget, alt: str = "") -> Node:
-    """Bloc adapté au type du fichier (même règle que `mediaKindOf` côté client)."""
+    """Block suited to the file's type (same rule as `mediaKindOf` on the client)."""
     mime = file.media_type
     name = file.name.lower()
     kind = "file"
@@ -149,7 +151,7 @@ def imported(fmt: str, source: str, origin: str, label: str | None = None) -> No
     return {"type": "importedBlock", "attrs": attrs}
 
 
-# --- Règles en ligne : [[liens]], ![[intégrations]], ==surlignage== -----------------------
+# --- Inline rules: [[links]], ![[embeds]], ==highlight== ---------------------------------
 
 
 def _wikilink(state: StateInline, silent: bool) -> bool:
@@ -204,7 +206,7 @@ def _parser() -> MarkdownIt:
 
 _PARSER = _parser()
 
-# --- Encadrés, tâches, statuts ------------------------------------------------------------
+# --- Callouts, tasks, statuses ------------------------------------------------------------
 
 _CALLOUT = re.compile(r"^\[!([A-Za-z][\w-]*)\]([+-]?)[ \t]*(.*)$")
 CALLOUT_TONES = {
@@ -225,7 +227,7 @@ CALLOUT_TONES = {
     "faq": "question",
     "warning": "warning",
     "attention": "warning",
-    # « CAUTION » est le danger des alertes de GitHub, et ce que Trameo exporte.
+    # "CAUTION" is the danger of GitHub alerts, and what Trameo exports.
     "caution": "danger",
     "danger": "danger",
     "error": "danger",
@@ -280,11 +282,11 @@ class _Converter:
         self.footnotes: dict[int, str] = {}
         self.lines: list[str] = []
 
-    # Points d'entrée --------------------------------------------------------------------
+    # Entry points ------------------------------------------------------------------------
 
     def document(self, text: str) -> Outcome:
         if len(text) > MAX_TEXT:
-            self.warn("page trop longue pour être convertie : gardée en Markdown brut")
+            self.warn(tr("Page too long to convert: kept as raw Markdown"))
             self.out.doc["content"] = [self.imported("markdown", text)]
             return self.out
         self.lines = text.split("\n")
@@ -339,7 +341,7 @@ class _Converter:
 
     @staticmethod
     def _close(tokens: list[Token], start: int, end: int) -> int:
-        """Indice du jeton fermant le conteneur ouvert en `start`."""
+        """Index of the token closing the container opened at `start`."""
         level = tokens[start].level
         closing = tokens[start].type.removesuffix("_open") + "_close"
         for j in range(start + 1, end):
@@ -376,7 +378,7 @@ class _Converter:
             return [self._list(tokens, start, close)]
         if kind == "table":
             return [self._table(tokens, *inner)]
-        # Conteneur inconnu : on garde son contenu.
+        # Unknown container: keep its content.
         return self.blocks(tokens, *inner)
 
     def _paragraphs(self, token: Token) -> list[Node]:
@@ -389,8 +391,8 @@ class _Converter:
     def _split_inline(
         self, children: list[Token], split: bool = False
     ) -> tuple[list[Node], list[Node]]:
-        """Contenu en ligne, et blocs rencontrés (images, fichiers). Le texte qui suit un
-        bloc devient un paragraphe placé après lui, dans `blocks`."""
+        """Inline content, and the blocks met (images, files). The text that follows a block
+        becomes a paragraph placed after it, in `blocks`."""
         del split
         segments = _Inline(self).convert(children)
         first: list[Node] = []
@@ -447,7 +449,7 @@ class _Converter:
     def _callout_header(
         self, tokens: list[Token], start: int, end: int
     ) -> tuple[str, str | None, str | None] | None:
-        """`> [!type]+- Titre` : lit et retire l'en-tête de l'encadré (Obsidian, GitHub)."""
+        """`> [!type]+- Title`: reads and removes the callout's header (Obsidian, GitHub)."""
         inline = next((tokens[i] for i in range(start, end) if tokens[i].type == "inline"), None)
         if inline is None or not inline.children or inline.children[0].type != "text":
             return None
@@ -457,7 +459,7 @@ class _Converter:
             return None
         kind, fold_mark, title = match.group(1).lower(), match.group(2), match.group(3)
         tone = CALLOUT_TONES.get(kind, "info")
-        # Le reste de la première ligne (marques comprises) fait partie du titre.
+        # The rest of the first line (marks included) is part of the title.
         children = inline.children[1:]
         extra: list[str] = []
         while children and children[0].type not in ("softbreak", "hardbreak"):
@@ -584,8 +586,8 @@ class _Converter:
     # HTML -------------------------------------------------------------------------------
 
     def _html_block(self, tokens: list[Token], start: int, end: int) -> tuple[int, list[Node]]:
-        """Bloc HTML : `<aside>` (Notion) et `<details>` (Joplin, Trameo) sont convertis ;
-        le reste devient un bloc importé. Renvoie (jetons consommés, blocs)."""
+        """HTML block: `<aside>` (Notion) and `<details>` (Joplin, Trameo) are converted;
+        the rest becomes an imported block. Returns (tokens consumed, blocks)."""
         raw = tokens[start].content
         lowered = raw.lstrip().lower()
         for tag in ("aside", "details"):
@@ -600,8 +602,8 @@ class _Converter:
     def _gather_html(
         self, tokens: list[Token], start: int, end: int, tag: str
     ) -> tuple[int, str | None]:
-        """Source d'un élément HTML qui peut s'étendre sur plusieurs blocs Markdown (le
-        contenu d'un `<details>` est du Markdown) : relue dans les lignes d'origine."""
+        """Source of an HTML element that may span several Markdown blocks (the content of
+        a `<details>` is Markdown): read again from the original lines."""
         depth = 0
         for j in range(start, end):
             token = tokens[j]
@@ -655,7 +657,7 @@ class _Converter:
         }
 
     def _sub(self, text: str) -> Outcome:
-        """Markdown contenu dans un élément HTML, converti avec les mêmes réglages."""
+        """Markdown held in an HTML element, converted with the same settings."""
         sub = _Converter(self.resolver, self.options)
         sub.footnotes = self.footnotes
         outcome = sub.document(text)
@@ -667,7 +669,7 @@ class _Converter:
         self.out.imported_blocks += other.imported_blocks
         self.out.tags.extend(t for t in other.tags if t not in self.out.tags)
 
-    # Notes et tags ----------------------------------------------------------------------
+    # Footnotes and tags ------------------------------------------------------------------
 
     def _collect_footnotes(self, tokens: list[Token]) -> None:
         current: int | None = None
@@ -700,7 +702,7 @@ def _has_text(nodes: list[Node]) -> bool:
 
 
 def _trim(nodes: list[Node]) -> list[Node]:
-    """Retire les espaces et sauts de ligne en début et fin de paragraphe."""
+    """Removes spaces and line breaks at the start and end of a paragraph."""
     nodes = [dict(n) for n in nodes]
     while nodes and (
         nodes[0]["type"] == "hardBreak"
@@ -720,7 +722,7 @@ def _trim(nodes: list[Node]) -> list[Node]:
 
 
 def _item_body(blocks: list[Node]) -> list[Node]:
-    """Un élément de liste commence par un paragraphe (schéma de TipTap)."""
+    """A list item starts with a paragraph (TipTap's schema)."""
     if not blocks or blocks[0]["type"] != "paragraph":
         return [paragraph(), *blocks]
     return blocks
@@ -731,7 +733,7 @@ def _empty_cell() -> Node:
 
 
 def _only_html(children: list[Token]) -> bool:
-    """Paragraphe fait seulement de HTML qui n'est pas de la mise en forme (`<video>`…)."""
+    """Paragraph made only of HTML that is not formatting (`<video>`…)."""
     tags = [c for c in children if c.type == "html_inline"]
     if not tags:
         return False
@@ -768,7 +770,7 @@ def _plain(children: list[Token]) -> str:
 
 
 def _first_grapheme(text: str) -> str:
-    """Premier caractère visible, émoji composé compris (sélecteurs, ZWJ, teintes)."""
+    """First visible character, composed emoji included (selectors, ZWJ, skin tones)."""
     out = text[0]
     i = 1
     while i < len(text):
@@ -790,8 +792,8 @@ def _first_grapheme(text: str) -> str:
 
 
 class _Inline:
-    """Contenu en ligne d'un bloc : texte, marques, liens, nœuds en ligne, et blocs
-    (images, fichiers) qui couperont le paragraphe."""
+    """Inline content of a block: text, marks, links, inline nodes, and blocks (images,
+    files) that will cut the paragraph."""
 
     def __init__(self, converter: _Converter) -> None:
         self.c = converter
@@ -881,18 +883,18 @@ class _Inline:
             self.out.append(media_block(file, label))
             return
         if path:
-            self.c.warn(f"lien introuvable : {href}")
+            self.c.warn(tr("Link not found: {target}", target=href))
 
     def _image(self, token: Token) -> None:
         src = str(token.attrs.get("src", ""))
         alt = _plain(token.children or [])
         if _SCHEME.match(src) and not src.lower().startswith("file:"):
             source = f"![{alt}]({src})"
-            self.out.append(self.c.imported("markdown", source, "Image en ligne"))
+            self.out.append(self.c.imported("markdown", source, tr("Online image")))
             return
         file = self.c.resolver.file(src)
         if file is None:
-            self.c.warn(f"image introuvable dans l'archive : {src}")
+            self.c.warn(tr("Image not found in the archive: {name}", name=src))
             self.text(f"[image manquante : {alt or src}]")
             return
         self.out.append(media_block(file, alt))
@@ -910,22 +912,22 @@ class _Inline:
         if page is not None:
             heading = None
             if anchor.startswith("^"):
-                self.c.warn(f"référence de bloc non prise en charge : [[{target}]]")
+                self.c.warn(tr("Block reference not supported: [[{target}]]", target=target))
             elif anchor:
                 heading = anchor_of(anchor.split("#")[-1])
             self.out.append(_page_link(page, heading, alias))
             return
         if not name and anchor:
-            # [[#Titre]] : lien vers un titre de la même page.
+            # [[#Heading]]: link to a heading of the same page.
             self.text(alias or anchor)
             return
-        self.c.warn(f"lien introuvable : [[{target}]]")
+        self.c.warn(tr("Link not found: {target}", target=f"[[{target}]]"))
         self.text(token.content)
 
     def _html(self, raw: str) -> None:
         match = _INLINE_TAG.fullmatch(raw.strip())
         if match is None:
-            # Commentaire ou fragment : gardé comme texte.
+            # Comment or fragment: kept as text.
             self.text(raw)
             return
         closing, name, self_closing = match.group(1) == "/", match.group(2).lower(), match.group(3)
@@ -951,7 +953,7 @@ class _Inline:
         mark = _MARK_TAGS.get(name)
         if mark is None:
             if name not in ("span", "font", "small", "big", "kbd"):
-                # Balise sans équivalent : gardée telle quelle dans le texte.
+                # Tag without an equivalent: kept as is in the text.
                 self.text(raw)
             return
         if self_closing:
@@ -972,7 +974,7 @@ def _page_link(target: PageTarget, anchor: str | None, label: str) -> Node:
 
 
 def convert(text: str, resolver: Resolver, options: Options) -> Outcome:
-    """Convertit le Markdown d'une page (sans son en-tête YAML)."""
+    """Converts the Markdown of a page (without its YAML front matter)."""
     return _Converter(resolver, options).document(text)
 
 

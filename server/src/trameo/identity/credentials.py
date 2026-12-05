@@ -1,7 +1,7 @@
-"""Mots de passe (Argon2id) et jetons aléatoires.
+"""Passwords (Argon2id) and random tokens.
 
-Le hachage Argon2 prend plusieurs dizaines de millisecondes de calcul : il s'exécute dans
-un fil séparé pour ne pas bloquer la boucle d'événements.
+Argon2 hashing takes several tens of milliseconds of computation: it runs in a separate
+thread so as not to block the event loop.
 """
 
 import asyncio
@@ -12,26 +12,30 @@ import secrets
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 
-# Paramètres recommandés par la RFC 9106 (profil « mémoire réduite ») : 64 Mio, 3 passes.
+from trameo.core.errors import UserError
+
+# Parameters recommended by RFC 9106 ("low memory" profile): 64 MiB, 3 passes.
 _hasher = PasswordHasher()
 
-# Empreinte d'un mot de passe quelconque : la vérifier quand l'adresse est inconnue évite
-# de révéler, par le temps de réponse, quelles adresses ont un compte.
+# Digest of an arbitrary password: checking it when the address is unknown avoids
+# revealing, through the response time, which addresses have an account.
 _DUMMY_HASH = _hasher.hash(secrets.token_urlsafe(16))
 
 MIN_PASSWORD = 8
 MAX_PASSWORD = 256
 
 
-class WeakPassword(ValueError):
-    pass
+class WeakPassword(UserError, ValueError):
+    code = "password_too_short"
 
 
 def check_password_policy(password: str) -> None:
     if len(password) < MIN_PASSWORD:
-        raise WeakPassword(f"au moins {MIN_PASSWORD} caractères")
+        raise WeakPassword(f"At least {MIN_PASSWORD} characters", min=MIN_PASSWORD)
     if len(password) > MAX_PASSWORD:
-        raise WeakPassword(f"au plus {MAX_PASSWORD} caractères")
+        raise WeakPassword(
+            f"At most {MAX_PASSWORD} characters", code="password_too_long", max=MAX_PASSWORD
+        )
 
 
 async def hash_password(password: str) -> str:
@@ -46,7 +50,7 @@ def _verify(password_hash: str | None, password: str) -> bool:
 
 
 async def verify_password(password_hash: str | None, password: str) -> bool:
-    """Vrai si le mot de passe correspond. `None` (compte inconnu) prend le même temps."""
+    """True if the password matches. `None` (unknown account) takes the same time."""
     return await asyncio.to_thread(_verify, password_hash, password)
 
 
@@ -55,18 +59,18 @@ def needs_rehash(password_hash: str) -> bool:
 
 
 def new_token() -> str:
-    """Jeton de 256 bits, sûr dans une URL ou un cookie."""
+    """256-bit token, safe in a URL or a cookie."""
     return secrets.token_urlsafe(32)
 
 
 def token_hash(token: str) -> bytes:
-    """Empreinte stockée en base : une fuite de la base ne donne pas les jetons."""
+    """Digest stored in the database: a leak of the database does not give the tokens."""
     return hashlib.sha256(token.encode()).digest()
 
 
 def new_setup_code() -> str:
-    """Code lisible, à recopier depuis le journal : 4 groupes de 4 caractères."""
-    alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # sans 0/O ni 1/I
+    """Readable code, to copy from the log: 4 groups of 4 characters."""
+    alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # without 0/O or 1/I
     raw = "".join(secrets.choice(alphabet) for _ in range(16))
     return "-".join(raw[i : i + 4] for i in range(0, 16, 4))
 

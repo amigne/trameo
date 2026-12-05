@@ -8,7 +8,9 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "messages": "i18next-cli extract",
+    "messages:check": "i18next-cli extract --ci --dry-run && i18next-cli status fr"
   },
   "dependencies": {
     "@fontsource-variable/inter": "5.3.0",
@@ -17,6 +19,7 @@
     "@trameo/api-client": "workspace:*",
     "@trameo/blocks-core": "workspace:*",
     "@trameo/editor": "workspace:*",
+    "@trameo/i18n": "workspace:*",
     "@trameo/sync": "workspace:*",
     "@trameo/ui": "workspace:*",
     "@trameo/workspace": "workspace:*",

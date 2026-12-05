@@ -1,7 +1,7 @@
-"""Blocs des pages : lecture du contenu Yjs, conversion en Markdown et en texte brut.
+"""Page blocks: reading the Yjs content, converting it to Markdown and plain text.
 
-Module sans état ni base de données, utilisable par les autres modules (export, recherche,
-miroir). C'est aussi l'interface publique des modules de blocs tiers côté serveur.
+A module without state or database, usable by the other modules (export, search,
+mirror). It is also the public interface of third-party block modules on the server.
 """
 
 from trameo.blocks.content import Node, fragment_to_json, normalize, write_fragment

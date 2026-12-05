@@ -1,25 +1,28 @@
 /**
- * Fichiers joints dans l'éditeur (ADR 0008).
+ * Attached files in the editor (ADR 0008).
  *
- * L'éditeur ne connaît ni l'API ni le stockage du navigateur : l'application lui fournit un
- * `FileHost`, que les blocs lisent dans le stockage de l'éditeur (`fileHostOf`).
+ * The editor knows neither the API nor the browser's storage: the application gives it a
+ * `FileHost`, which blocks read from the editor's storage (`fileHostOf`).
  *
- * Convention commune à tous les modules : un attribut de nœud (ou de marque) nommé `fileId`
- * désigne un fichier joint. Le serveur s'en sert pour les références et l'export. Miroir de
+ * A convention shared by all modules: a node (or mark) attribute named `fileId` refers to an
+ * attached file. The server uses it for references and export. Mirror of
  * `server/src/trameo/blocks/files.py`.
  */
+
 import { type Editor, Extension } from "@tiptap/core";
+import { currentFormats, formatNumber } from "@trameo/i18n";
 import { useSyncExternalStore } from "react";
 import type { BlockNode } from "./contract.ts";
+import { t } from "./i18n.ts";
 
 export const FILE_ATTR = "fileId";
 export const EXPORT_DIR = "fichiers";
-// Caractères remplacés par « - » dans le nom d'un fichier exporté (même règle côté serveur).
-// biome-ignore lint/suspicious/noControlCharactersInRegex: caractères de contrôle visés exprès
+// Characters replaced with "-" in the name of an exported file (same rule on the server).
+// biome-ignore lint/suspicious/noControlCharactersInRegex: control characters targeted on purpose
 const UNSAFE = /[\x00-\x20\x7f\\/:*?"<>|()[\]#%]/g;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-/** Chemin d'un fichier joint dans un export : `fichiers/<8 caractères de l'id>-<nom>`. */
+/** Path of an attached file in an export: `fichiers/<8 characters of the id>-<name>`. */
 export function exportPath(fileId: string, name: string): string {
   const safe = name.replace(UNSAFE, "-") || "fichier";
   return `${EXPORT_DIR}/${fileId.slice(0, 8)}-${safe}`;
@@ -30,7 +33,7 @@ export function fileIdOf(attrs: Readonly<Record<string, unknown>> | undefined): 
   return typeof value === "string" && UUID.test(value) ? value : null;
 }
 
-/** Identifiants des fichiers joints cités par un nœud et ses descendants. */
+/** Ids of the attached files cited by a node and its descendants. */
 export function collectFileIds(node: BlockNode): Set<string> {
   const found = new Set<string>();
   const stack: BlockNode[] = [node];
@@ -47,7 +50,7 @@ export function collectFileIds(node: BlockNode): Set<string> {
   return found;
 }
 
-/** Ce que les blocs écrivent dans le document pour un fichier joint. */
+/** What blocks write into the document for an attached file. */
 export interface FileRecord {
   readonly fileId: string;
   readonly name: string;
@@ -56,30 +59,31 @@ export interface FileRecord {
 }
 
 export type FileStatus =
-  /** Gardé sur cet appareil, en attente d'envoi ou en cours (progression de 0 à 1). */
+  /** Kept on this device, waiting for upload or uploading (progress from 0 to 1). */
   | { readonly state: "local"; readonly progress: number; readonly online: boolean }
-  /** Sur le serveur (ou supposé l'être : envoyé depuis un autre appareil). */
+  /** On the server (or assumed to be: uploaded from another device). */
   | { readonly state: "remote" }
-  /** Envoi refusé définitivement. */
+  /** Upload refused for good. */
   | { readonly state: "error"; readonly message: string };
 
 export interface FileHost {
-  /** Faux en lecture seule : les blocs n'offrent pas d'ajouter de fichier. */
+  /** False when read-only: blocks do not offer to add a file. */
   readonly canUpload: boolean;
-  /** Taille maximale d'un fichier, en octets (null : inconnue). */
+  /** Maximum size of a file, in bytes (null: unknown). */
   readonly maxSize: number | null;
   /**
-   * Garde le fichier sur l'appareil et lance son envoi en arrière-plan. Renvoie de quoi
-   * écrire le bloc tout de suite. Lève une `Error` au message lisible si le fichier est refusé.
+   * Keeps the file on the device and starts its upload in the background. Returns what is
+   * needed to write the block at once. Throws an `Error` with a readable message if the
+   * file is refused.
    */
   add(file: File): FileRecord;
-  /** Adresse à afficher : la copie locale tant que l'envoi n'est pas fini, sinon le serveur. */
+  /** Address to show: the local copy until the upload is over, then the server. */
   url(fileId: string, options?: { download?: boolean }): string;
   status(fileId: string): FileStatus;
   subscribe(fileId: string, listener: () => void): () => void;
-  /** Relance un envoi en erreur, ou la lecture d'un fichier pas encore disponible. */
+  /** Retries a failed upload, or the reading of a file not available yet. */
   retry(fileId: string): void;
-  /** Affiche un message à l'utilisateur (fichier refusé, par exemple). */
+  /** Shows a message to the user (file refused, for example). */
   report(message: string): void;
 }
 
@@ -107,20 +111,20 @@ const NO_STATUS: FileStatus = { state: "remote" };
 const noop = () => {};
 
 export interface FileView {
-  /** Adresse à afficher, ou null sans fichier joint (ou sans hôte). */
+  /** Address to show, or null without an attached file (or without a host). */
   url: string | null;
   downloadUrl: string | null;
   status: FileStatus;
 }
 
-/** État d'un fichier joint, mis à jour pendant son envoi. */
+/** State of an attached file, updated during its upload. */
 export function useFile(editor: Editor, fileId: string | null): FileView {
   const host = fileHostOf(editor);
   const status = useSyncExternalStore(
     (listener) => (host && fileId ? host.subscribe(fileId, listener) : noop),
     () => (host && fileId ? host.status(fileId) : NO_STATUS),
   );
-  // `status` change quand la copie locale disparaît : l'adresse est relue à chaque rendu.
+  // `status` changes when the local copy goes away: the address is read again on every render.
   if (!host || !fileId) return { url: null, downloadUrl: null, status };
   return {
     url: host.url(fileId),
@@ -129,11 +133,11 @@ export function useFile(editor: Editor, fileId: string | null): FileView {
   };
 }
 
-/** Taille lisible : « 12 octets », « 3,4 Ko », « 1,2 Mo ». */
+/** Readable size: "12 bytes", "3.4 KB", "1.2 MB". */
 export function formatSize(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 0) return "";
-  if (bytes < 1024) return `${bytes} octet${bytes > 1 ? "s" : ""}`;
-  const units = ["Ko", "Mo", "Go", "To"];
+  if (bytes < 1024) return t("{{count}} bytes", { count: bytes });
+  const units = [t("KB"), t("MB"), t("GB"), t("TB")];
   let value = bytes / 1024;
   let unit = 0;
   while (value >= 1024 && unit < units.length - 1) {
@@ -141,5 +145,5 @@ export function formatSize(bytes: number): string {
     unit += 1;
   }
   const digits = value < 10 ? 1 : 0;
-  return `${new Intl.NumberFormat("fr-FR", { maximumFractionDigits: digits }).format(value)} ${units[unit]}`;
+  return `${formatNumber(value, currentFormats(), { maximumFractionDigits: digits })} ${units[unit]}`;
 }

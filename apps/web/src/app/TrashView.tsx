@@ -1,13 +1,18 @@
+import { currentFormats, dateTimeFormat } from "@trameo/i18n";
 import { Button } from "@trameo/ui";
 import { emptyTrash, type PageRecord, purgePage, restorePage } from "@trameo/workspace";
 import { RotateCcw, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Header } from "./Header.tsx";
 import { ItemIcon } from "./ItemList.tsx";
+import { t } from "./i18n.ts";
 import { navigateToPage } from "./navigation.ts";
 import { pageLabel, useWorkspace } from "./workspace.tsx";
 
-const dateFormat = new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeStyle: "short" });
+const dateFormat = {
+  format: (date: Date | number) =>
+    dateTimeFormat(currentFormats(), { dateStyle: "medium", timeStyle: "short" }).format(date),
+};
 
 export function TrashView({ onExpand }: { onExpand?: (() => void) | undefined }) {
   const { doc, tree, settled, canWrite } = useWorkspace();
@@ -15,23 +20,22 @@ export function TrashView({ onExpand }: { onExpand?: (() => void) | undefined })
   const pages = tree.trash;
 
   useEffect(() => {
-    document.title = "Corbeille · Trameo";
+    document.title = t("Trash · Trameo");
   }, []);
 
   return (
     <>
-      <Header onExpand={onExpand} crumbs={[{ id: "trash", label: "Corbeille" }]} synced={settled} />
+      <Header onExpand={onExpand} crumbs={[{ id: "trash", label: t("Trash") }]} synced={settled} />
       <main className="flex-1 overflow-y-auto">
         <div className="mx-auto max-w-[760px] px-6 pt-16 pb-32 sm:px-12">
           <div className="mb-6 flex flex-wrap items-center gap-3">
-            <h1 className="text-[32px] leading-tight font-semibold tracking-tight">Corbeille</h1>
+            <h1 className="text-[32px] leading-tight font-semibold tracking-tight">{t("Trash")}</h1>
             {doc && canWrite && pages.length > 0 && (
               <div className="ml-auto flex items-center gap-2">
                 {confirmEmpty ? (
                   <>
                     <span className="text-[13px] text-fg-muted">
-                      Supprimer définitivement{" "}
-                      {pages.length > 1 ? `ces ${pages.length} éléments` : "cet élément"} ?
+                      {t("Delete {{count}} items for good?", { count: pages.length })}
                     </span>
                     <Button
                       size="sm"
@@ -41,23 +45,23 @@ export function TrashView({ onExpand }: { onExpand?: (() => void) | undefined })
                         setConfirmEmpty(false);
                       }}
                     >
-                      Oui, vider
+                      {t("Yes, empty")}
                     </Button>
                     <Button size="sm" variant="ghost" onClick={() => setConfirmEmpty(false)}>
-                      Annuler
+                      {t("Cancel")}
                     </Button>
                   </>
                 ) : (
                   <Button size="sm" onClick={() => setConfirmEmpty(true)}>
                     <Trash2 className="size-3.5" />
-                    Vider la corbeille
+                    {t("Empty the trash")}
                   </Button>
                 )}
               </div>
             )}
           </div>
           {pages.length === 0 ? (
-            <p className="text-fg-muted">La corbeille est vide.</p>
+            <p className="text-fg-muted">{t("The trash is empty.")}</p>
           ) : (
             <ul className="flex flex-col divide-y divide-border border-y border-border">
               {pages.map((page) => (
@@ -94,7 +98,7 @@ function TrashRow({
   trashedAt: number | null;
   subpages: number;
   onOpen: () => void;
-  /** Absents pour un lecteur. */
+  /** Missing for a reader. */
   onRestore: (() => void) | undefined;
   onPurge: (() => void) | undefined;
 }) {
@@ -109,7 +113,7 @@ function TrashRow({
         <ItemIcon item={item} className="text-fg-muted" />
         <span className="truncate font-medium">{title}</span>
         <span className="shrink-0 text-[12px] text-fg-faint">
-          {subpages > 0 && `${subpages} élément${subpages > 1 ? "s" : ""} à l'intérieur · `}
+          {subpages > 0 && t("{{count}} items inside · ", { count: subpages })}
           {trashedAt !== null && dateFormat.format(trashedAt)}
         </span>
       </button>
@@ -118,20 +122,20 @@ function TrashRow({
           {confirming ? (
             <>
               <Button size="sm" className="border-danger text-danger" onClick={onPurge}>
-                Oui, supprimer
+                {t("Yes, delete")}
               </Button>
               <Button size="sm" variant="ghost" onClick={() => setConfirming(false)}>
-                Annuler
+                {t("Cancel")}
               </Button>
             </>
           ) : (
             <>
               <Button size="sm" variant="ghost" onClick={onRestore}>
                 <RotateCcw className="size-3.5" />
-                Restaurer
+                {t("Restore")}
               </Button>
               <Button size="sm" variant="ghost" onClick={() => setConfirming(true)}>
-                Supprimer définitivement
+                {t("Delete for good")}
               </Button>
             </>
           )}

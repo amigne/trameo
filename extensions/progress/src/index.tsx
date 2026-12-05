@@ -1,23 +1,28 @@
 /**
- * Module d'exemple : un bloc « barre de progression ».
+ * Example module: a "progress bar" block.
  *
- * Il montre tout ce qu'un module tiers peut apporter, avec les mêmes outils que les blocs
- * de base : un nœud TipTap, une vue React, une entrée du menu « / », la conversion en
- * Markdown et en texte brut. Son équivalent serveur est dans `python/`.
+ * It shows everything a third-party module can bring, with the same tools as the core
+ * blocks: a TipTap node, a React view, an entry of the "/" menu, conversion to Markdown
+ * and plain text. Its server counterpart is in `python/`.
  *
- * Le type du bloc commence par le nom du module (`progress…`) pour ne pas entrer en
- * collision avec les blocs d'un autre module.
+ * The block's type starts with the module's name (`progress…`) so as not to collide with
+ * another module's blocks.
  */
 import { mergeAttributes, Node } from "@tiptap/core";
 import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
-import { type BlockNode, defineModule, type MarkdownContext } from "@trameo/editor";
+import { type BlockNode, defineModule, type MarkdownContext, msg, useT } from "@trameo/editor";
 import { Gauge } from "lucide-react";
 import { useId } from "react";
+import en from "../locales/en.json" with { type: "json" };
+import fr from "../locales/fr.json" with { type: "json" };
+
+/** Messages of the module, in its own namespace (its id), ADR 0027. */
+const useProgressT = () => useT("progress");
 
 export const PROGRESS_TYPE = "progressBar";
 const SEGMENTS = 10;
 
-/** Valeur ramenée à un entier entre 0 et 100 (même règle côté serveur). */
+/** Value brought back to an integer between 0 and 100 (same rule on the server). */
 export function clampValue(value: unknown): number {
   const n = Math.trunc(Number(value));
   return Number.isFinite(n) ? Math.min(Math.max(n, 0), 100) : 0;
@@ -28,7 +33,7 @@ function labelOf(node: BlockNode): string {
   return typeof label === "string" ? label : "";
 }
 
-/** « ▰▰▰▰▱▱▱▱▱▱ 40 % — Libellé » : lisible tel quel dans un fichier Markdown. */
+/** "▰▰▰▰▱▱▱▱▱▱ 40 % — Label": readable as is in a Markdown file. */
 function toMarkdown(node: BlockNode, ctx: MarkdownContext): string {
   const value = clampValue(node.attrs?.value);
   const filled = Math.floor((value + 5) / 10);
@@ -47,6 +52,7 @@ function ProgressView({ node, updateAttributes, editor, selected }: NodeViewProp
   const value = clampValue(node.attrs.value);
   const label = typeof node.attrs.label === "string" ? node.attrs.label : "";
   const id = useId();
+  const t = useProgressT();
   const editable = editor.isEditable;
   return (
     <NodeViewWrapper className="trameo-progress" data-selected={selected || undefined}>
@@ -54,8 +60,8 @@ function ProgressView({ node, updateAttributes, editor, selected }: NodeViewProp
         <input
           className="trameo-progress-label"
           value={label}
-          placeholder="Libellé"
-          aria-label="Libellé de la progression"
+          placeholder={t("Label")}
+          aria-label={t("Progress label")}
           readOnly={!editable}
           onChange={(event) => updateAttributes({ label: event.target.value })}
         />
@@ -75,7 +81,7 @@ function ProgressView({ node, updateAttributes, editor, selected }: NodeViewProp
           max={100}
           step={5}
           value={value}
-          aria-label="Avancement"
+          aria-label={t("Progress")}
           onChange={(event) => updateAttributes({ value: clampValue(event.target.value) })}
         />
       )}
@@ -116,7 +122,8 @@ export const ProgressBar = Node.create({
 
 export const progressModule = defineModule({
   id: "progress",
-  name: "Barre de progression (exemple)",
+  name: "Progress bar (example)",
+  messages: { en, fr },
   blocks: [
     {
       type: PROGRESS_TYPE,
@@ -128,11 +135,11 @@ export const progressModule = defineModule({
         {
           id: "progress-bar",
           command: "progress",
-          title: "Barre de progression",
-          description: "Suivre l'avancement (module d'exemple)",
-          keywords: ["progression", "avancement", "pourcentage", "progress"],
+          title: msg("Progress bar"),
+          description: msg("Track progress (example module)"),
+          keywords: [msg("progress"), msg("percentage")],
           icon: Gauge,
-          group: "Modules",
+          group: msg("Modules"),
           run: (editor, range) =>
             editor
               .chain()

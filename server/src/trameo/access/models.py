@@ -1,4 +1,4 @@
-"""Tables du module access (migration 0004)."""
+"""Tables of the access module (migration 0004)."""
 
 from datetime import datetime
 from uuid import UUID
@@ -10,10 +10,10 @@ from trameo.db.models import Base
 
 
 class AclEntry(Base):
-    """Un rôle accordé à un principal (utilisateur, plus tard groupe) sur une ressource.
+    """A role granted to a principal (a user, later a group) on a resource.
 
-    V1 : seuls les espaces portent des entrées. Les pages (restrictions et partages fins)
-    et les groupes utiliseront la même table, sans migration.
+    V1: only workspaces carry entries. Pages (restrictions and fine-grained sharing) and
+    groups will use the same table, without a migration.
     """
 
     __tablename__ = "acl_entries"

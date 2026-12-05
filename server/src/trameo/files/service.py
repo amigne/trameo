@@ -1,4 +1,4 @@
-"""Service public du module files : envoi, lecture, références depuis les pages, ménage."""
+"""Public service of the files module: upload, download, references from pages, cleanup."""
 
 import asyncio
 import logging
@@ -25,7 +25,7 @@ MAX_NAME: Final = 255
 _MEDIA_TYPE = re.compile(r"^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$")
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 
-# Types affichés dans la page ; tout le reste est envoyé en téléchargement.
+# Types displayed in the page; everything else is sent as a download.
 INLINE_TYPES: Final = frozenset(
     {
         "image/png",
@@ -43,7 +43,7 @@ INLINE_PREFIXES: Final = ("audio/", "video/")
 
 
 class AttachmentConflict(Exception):
-    """Identifiant déjà pris par un autre contenu, ou par un autre espace."""
+    """Id already taken by another content, or by another workspace."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,7 +67,7 @@ class GcReport:
 
 
 def clean_name(name: str) -> str:
-    """Nom affiché : sans caractères de contrôle ni chemin, 255 caractères au plus."""
+    """Shown name: without control characters or path, 255 characters at most."""
     name = unicodedata.normalize("NFC", _CONTROL.sub("", name)).strip()
     name = name.replace("/", "-").replace("\\", "-")
     return name[:MAX_NAME] or "fichier"
@@ -85,7 +85,7 @@ def is_inline(media_type: str) -> bool:
 
 
 def _lock_key(sha256: str) -> int:
-    """Clé du verrou consultatif qui protège un contenu (8 premiers octets de l'empreinte)."""
+    """Key of the advisory lock that protects a content (first 8 bytes of the digest)."""
     value: int = struct.unpack(">q", bytes.fromhex(sha256[:16]))[0]
     return value
 
@@ -122,10 +122,10 @@ class FileService:
         chunks: AsyncIterable[bytes],
         user_id: UUID | None,
     ) -> tuple[AttachmentInfo, bool]:
-        """Reçoit un fichier joint. Renvoie l'information et `True` s'il vient d'être créé.
+        """Receives an attached file. Returns the information and `True` if it was just created.
 
-        Rejouable : le même contenu sous le même identifiant renvoie l'existant.
-        Lève `TooLarge` ou `AttachmentConflict`.
+        Can be replayed: the same content under the same id returns the existing one.
+        Raises `TooLarge` or `AttachmentConflict`.
         """
         existing = await self.get(attachment_id)
         if existing is not None and existing.workspace_id != workspace_id:
@@ -178,7 +178,7 @@ class FileService:
                 ).one()
                 if row.workspace_id != workspace_id or row.sha256 != staged.sha256:
                     raise AttachmentConflict
-            # Sous le verrou : le ménage ne peut pas effacer ce contenu en même temps.
+            # Under the lock: cleanup cannot erase this content at the same time.
             if not self.storage.exists(staged.sha256):
                 self.storage.commit(staged)
         return _info(row), inserted is not None
@@ -264,8 +264,8 @@ class FileService:
         blob_grace: timedelta = timedelta(days=1),
         now: datetime | None = None,
     ) -> GcReport:
-        """Ménage (ADR 0008) : marque les fichiers joints qu'aucune page existante ne contient,
-        supprime ceux marqués depuis plus de `grace`, puis les contenus inutilisés."""
+        """Cleanup (ADR 0008): marks the attached files that no existing page holds,
+        deletes those marked for more than `grace`, then the unused contents."""
         now = now or datetime.now(UTC)
         pages = bindparam("live", value=list(live_pages), type_=ARRAY(AttachmentRef.page_id.type))
         live = exists().where(
@@ -331,7 +331,7 @@ class FileService:
         return deleted
 
     async def _delete_stray_files(self, older_than: timedelta) -> int:
-        """Fichiers sur disque sans contenu en base (envoi interrompu après l'écriture)."""
+        """Files on disk without content in the database (upload interrupted after writing)."""
         horizon = time.time() - older_than.total_seconds()
         stored = [
             sha
@@ -369,10 +369,10 @@ class FileService:
 
 @dataclass(slots=True)
 class ReferenceProjector:
-    """Relève les fichiers joints d'une page peu après chaque modification de son contenu.
+    """Records the attached files of a page shortly after each change of its content.
 
-    Les rafales (frappe au clavier) sont regroupées : une lecture du document par page et
-    par fenêtre de `delay` secondes, et une écriture seulement si la liste a changé.
+    Bursts (typing) are grouped: one read of the document per page and per window of
+    `delay` seconds, and a write only if the list changed.
 
     A citation of a file from another workspace is granted only if every writer of the
     batch may read that file (`may_read`); `None` as a writer is the server itself.
@@ -440,10 +440,10 @@ class ReferenceProjector:
                     self._known.clear()
                 self._known[page_id] = ids
         except Exception:
-            logger.exception("relevé des fichiers joints de la page %s impossible", page_id)
+            logger.exception("recording the attached files of page %s failed", page_id)
         finally:
             self._tasks.pop(page_id, None)
-            # Modifiée pendant le relevé : on recommence.
+            # Changed during the recording: start again.
             if page_id in self._pending:
                 self._tasks[page_id] = asyncio.create_task(self._run(page_id))
 

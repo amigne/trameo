@@ -1,7 +1,7 @@
 /**
- * Sommaire : la liste des titres de la page, tenue à jour pendant la frappe. Un clic sur
- * une entrée amène au titre. Le bloc n'enregistre rien d'autre que sa place : la liste est
- * recalculée à l'affichage comme à l'export.
+ * Table of contents: the list of the page's headings, kept up to date while typing. A
+ * click on an entry goes to the heading. The block stores nothing but its place: the list
+ * is computed again when shown as on export.
  */
 import { type Editor, mergeAttributes, Node } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
@@ -15,6 +15,7 @@ import {
 } from "@trameo/editor";
 import { ListTree } from "lucide-react";
 import { useEffect, useState } from "react";
+import { msg, t } from "./i18n.ts";
 
 export interface TocEntry {
   readonly text: string;
@@ -66,19 +67,19 @@ function TocView({ editor, selected }: NodeViewProps) {
     <NodeViewWrapper
       as="nav"
       className="trameo-toc"
-      aria-label="Sommaire"
+      aria-label={t("Table of contents")}
       data-selected={selected || undefined}
       contentEditable={false}
     >
       {entries.length === 0 ? (
         <p className="trameo-toc-empty">
-          Le sommaire listera les titres de la page dès qu'elle en aura.
+          {t("The table of contents will list the headings of the page once it has some.")}
         </p>
       ) : (
         <ol className="trameo-toc-list">
           {entries.map((entry, index) => (
             <li
-              // biome-ignore lint/suspicious/noArrayIndexKey: deux titres peuvent avoir le même texte.
+              // biome-ignore lint/suspicious/noArrayIndexKey: two headings may have the same text.
               key={`${entry.anchor}-${index}`}
               style={{ paddingInlineStart: `${(entry.level - top) * 1.25}em` }}
               data-level={entry.level}
@@ -118,8 +119,8 @@ export const TableOfContents = Node.create({
 });
 
 /**
- * Sommaire en Markdown : liste à puces de liens vers les ancres, indentée par niveau à
- * partir du titre le plus haut. Un document sans titre ne donne rien.
+ * Table of contents in Markdown: a bulleted list of links to the anchors, indented by
+ * level from the highest heading. A document without headings gives nothing.
  */
 export function tocMarkdown(doc: BlockNode, ctx: MarkdownContext): string {
   const entries = headingsOf(doc);
@@ -134,19 +135,19 @@ export const tableOfContents: BlockDefinition = {
   type: "tableOfContents",
   version: 1,
   extensions: [TableOfContents],
-  // La conversion n'a que le nœud : le document entier lui est passé par `ctx.root`.
+  // The conversion only has the node: the whole document is passed to it through `ctx.root`.
   toMarkdown: (_node, ctx) => (ctx.root ? tocMarkdown(ctx.root, ctx) : ""),
   plainText: () => "",
   slash: [
     {
       id: "table-of-contents",
       command: "toc",
-      title: "Sommaire",
-      description: "La liste des titres de la page",
-      keywords: ["sommaire", "table des matières", "toc", "titres", "plan", "index"],
+      title: msg("Table of contents"),
+      description: msg("The list of the headings of the page"),
+      keywords: [msg("table of contents"), "toc", msg("headings"), msg("outline"), msg("index")],
       icon: ListTree,
-      group: "Autres blocs",
-      // Un paragraphe vide après le sommaire, pour continuer à écrire en dessous.
+      group: msg("Other blocks"),
+      // An empty paragraph after the table of contents, to go on writing below.
       run: (editor, range) =>
         editor
           .chain()

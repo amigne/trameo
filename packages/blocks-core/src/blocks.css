@@ -1,4 +1,4 @@
-/* Blocs médias (image, vidéo, son, PDF, fichier). Jetons de @trameo/ui. */
+/* Media blocks (image, video, audio, PDF, file). Tokens from @trameo/ui. */
 
 .trameo-media {
   position: relative;
@@ -13,7 +13,7 @@
   text-align: center;
 }
 
-/* Légende vide : visible seulement à l'édition, et seulement quand on y est. */
+/* Empty caption: only visible while editing, and only when the caret is in it. */
 .trameo-prose:not([contenteditable="true"]) .trameo-media-caption[data-empty] {
   display: none;
 }
@@ -170,7 +170,7 @@
   border-color: var(--tr-accent);
 }
 
-/* --- Vidéo et son ------------------------------------------------------------ */
+/* --- Video and audio ------------------------------------------------------------ */
 
 .trameo-player-frame {
   position: relative;
@@ -211,7 +211,7 @@
   width: 100%;
 }
 
-/* --- PDF et fichier ------------------------------------------------------------ */
+/* --- PDF and file ------------------------------------------------------------ */
 
 .trameo-pdf,
 .trameo-file {
@@ -280,7 +280,7 @@ a.trameo-file-name:hover {
   background: var(--tr-bg-hover);
 }
 
-/* Pendant un redimensionnement : le PDF ne capte pas le pointeur. */
+/* While resizing: the PDF does not catch the pointer. */
 body.trameo-resizing iframe {
   pointer-events: none;
 }
@@ -289,7 +289,7 @@ body.trameo-resizing {
   user-select: none;
 }
 
-/* --- États (en dernier : sélecteurs les plus précis) -------------------------- */
+/* --- States (last: the most specific selectors) -------------------------- */
 
 .trameo-media[data-selected] .trameo-image-frame,
 .trameo-media[data-selected] .trameo-player-frame,
@@ -329,7 +329,7 @@ body.trameo-resizing {
   align-self: flex-start;
 }
 
-/* --- Couleurs nommées (ADR 0009) ------------------------------------------- */
+/* --- Named colors (ADR 0009) ------------------------------------------- */
 
 :root {
   --trc-gray: #787774;
@@ -450,7 +450,7 @@ body.trameo-resizing {
   line-height: 0;
 }
 
-/* --- Bloc de code ---------------------------------------------------------- */
+/* --- Code block ---------------------------------------------------------- */
 
 .trameo-code {
   position: relative;
@@ -1048,7 +1048,7 @@ body.trameo-resizing {
   color: var(--tr-text-faint);
 }
 
-/* --- Notes de bas de page -------------------------------------------------- */
+/* --- Footnotes -------------------------------------------------- */
 
 .trameo-footnote {
   position: relative;
@@ -1123,7 +1123,7 @@ body.trameo-resizing {
   white-space: pre-wrap;
 }
 
-/* --- Liens vers une page --------------------------------------------------- */
+/* --- Links to a page --------------------------------------------------- */
 
 .trameo-page-link a {
   display: inline;
@@ -1168,7 +1168,7 @@ body.trameo-resizing {
   background: var(--tr-accent-subtle);
 }
 
-/* Barres « + » au bord d'un tableau (ajouter une colonne, une ligne). */
+/* "+" bars at the edge of a table (add a column, a row). */
 .trameo-table-edge {
   position: absolute;
   z-index: 5;
@@ -1230,7 +1230,7 @@ body.trameo-resizing {
   pointer-events: none;
 }
 
-/* --- Impression (export PDF par le navigateur) ----------------------------- */
+/* --- Printing (PDF export by the browser) ----------------------------- */
 
 /* --- Colonnes --------------------------------------------------------------- */
 
@@ -1325,7 +1325,7 @@ body.trameo-resizing {
   font-size: 0.9em;
 }
 
-/* --- Mentions de personnes -------------------------------------------------- */
+/* --- People mentions -------------------------------------------------- */
 
 .trameo-mention {
   padding: 1px 3px;
@@ -1343,7 +1343,7 @@ body.trameo-resizing {
   color: var(--tr-text-muted);
 }
 
-/* Mention importée qui ne désigne aucun membre : mise en évidence, avec sa source. */
+/* Imported mention that refers to no member: highlighted, with its source. */
 .trameo-mention[data-status="unlinked"] {
   border: 1px dashed color-mix(in srgb, var(--trc-orange) 70%, var(--tr-bg));
   background: color-mix(in srgb, var(--trc-orange) 12%, var(--tr-bg));
@@ -1564,7 +1564,7 @@ body.trameo-resizing {
 }
 
 @media print {
-  /* Les outils d'édition disparaissent. */
+  /* Editing tools go away. */
   .trameo-tabs-bar,
   .trameo-date-popover,
   .trameo-details > button,
@@ -1579,7 +1579,7 @@ body.trameo-resizing {
   .trameo-image-handle,
   .trameo-pdf-handle,
   .trameo-math-editor {
-    /* biome-ignore lint/complexity/noImportantStyles: certains outils sont placés par un style en ligne. */
+    /* biome-ignore lint/complexity/noImportantStyles: some tools are placed by an inline style. */
     display: none !important;
   }
 
@@ -1587,7 +1587,7 @@ body.trameo-resizing {
     display: none;
   }
 
-  /* Onglets : tous les volets, l'un après l'autre, chacun avec son titre. */
+  /* Tabs: all the panels, one after the other, each with its title. */
   .trameo-tab::before {
     content: attr(data-print-title);
     display: block;
@@ -1597,7 +1597,7 @@ body.trameo-resizing {
     font-weight: 600;
   }
 
-  /* Le papier ne défile pas : le code revient à la ligne. */
+  /* Paper does not scroll: code wraps. */
   .trameo-prose .trameo-code pre,
   .trameo-code[data-line-numbers] pre {
     white-space: pre-wrap;
@@ -1626,9 +1626,9 @@ body.trameo-resizing {
     padding: 0;
   }
 
-  /* Sur papier, un trait très pâle disparaît selon le zoom ou l'imprimante. */
-  /* `position: relative` (pour la poignée de largeur) laisse le fond d'une cellule
-     recouvrir la bordure voisine dans le PDF de Chromium. */
+  /* On paper, a very pale line disappears depending on the zoom or the printer. */
+  /* `position: relative` (for the width handle) lets a cell's background
+     cover the neighboring border in Chromium's PDF. */
   .trameo-prose td,
   .trameo-prose th {
     position: static;
@@ -1637,19 +1637,19 @@ body.trameo-resizing {
 }
 
 /*
- * Un bloc repliable fermé est masqué par l'attribut `hidden`, que le reset de Tailwind
- * cache avec `!important` dans la couche `base` : on le déplie dans cette même couche.
+ * A closed toggle block is hidden by the `hidden` attribute, which Tailwind's reset hides
+ * with `!important` in the `base` layer: it is unfolded in that same layer.
  */
 @layer base {
   @media print {
     .trameo-details [data-type="detailsContent"][hidden] {
-      /* biome-ignore lint/complexity/noImportantStyles: seule façon de passer devant le reset. */
+      /* biome-ignore lint/complexity/noImportantStyles: the only way to get ahead of the reset. */
       display: block !important;
     }
   }
 }
 
-/* --- Bloc importé (ADR 0010) ----------------------------------------------- */
+/* --- Imported block (ADR 0010) ----------------------------------------------- */
 
 .trameo-imported {
   margin: 0.6em 0;
@@ -1747,7 +1747,7 @@ body.trameo-resizing {
   }
 }
 
-/* Texte justifié : coupure des mots, pour éviter les grands espaces entre eux. */
+/* Justified text: hyphenation, to avoid large gaps between words. */
 .trameo-prose [style*="text-align: justify"] {
   hyphens: auto;
 }

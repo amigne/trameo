@@ -1,4 +1,4 @@
-"""Fichiers joints : envoi, lecture, références depuis les pages, ménage, export (ADR 0008)."""
+"""Attached files: upload, download, references from pages, cleanup, export (ADR 0008)."""
 
 import io
 import uuid
@@ -20,10 +20,10 @@ from trameo.files import clean_media_type, clean_name, is_inline
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
 
 
-# --- Sans base ------------------------------------------------------------------
+# --- Without a database ---------------------------------------------------------
 
 
-def test_chemin_d_export_identique_au_client() -> None:
+def test_export_path_same_as_the_client() -> None:
     file_id = "0f1e2d3c-4b5a-4968-8776-a5b4c3d2e1f0"
     assert export_path(file_id, "Photo de vacances (1).jpg") == (
         "fichiers/0f1e2d3c-Photo-de-vacances--1-.jpg"
@@ -33,7 +33,7 @@ def test_chemin_d_export_identique_au_client() -> None:
     assert export_path(file_id, "Été.pdf") == "fichiers/0f1e2d3c-Été.pdf"
 
 
-def test_releve_des_fichiers_cites() -> None:
+def test_recording_of_cited_files() -> None:
     a, b = str(uuid.uuid4()), str(uuid.uuid4())
     doc = {
         "type": "doc",
@@ -56,7 +56,7 @@ def test_releve_des_fichiers_cites() -> None:
     assert collect_file_ids(doc) == {uuid.UUID(a), uuid.UUID(b)}
 
 
-def test_noms_et_types_nettoyes() -> None:
+def test_names_and_types_cleaned() -> None:
     assert clean_name("  ../secret\x00.txt ") == "..-secret.txt"
     assert clean_name("") == "fichier"
     assert clean_name("é" * 300) == "é" * 255
@@ -69,13 +69,13 @@ def test_noms_et_types_nettoyes() -> None:
         assert not is_inline(media)
 
 
-def test_nom_de_fichier_dans_l_en_tete() -> None:
+def test_file_name_in_the_header() -> None:
     assert content_disposition("inline", 'Été "1".png') == (
         "inline; filename=\"_t_ _1_.png\"; filename*=UTF-8''%C3%89t%C3%A9%20%221%22.png"
     )
 
 
-# --- Avec base ------------------------------------------------------------------
+# --- With a database ------------------------------------------------------------
 
 
 def _url(account: Account, file_id: str, name: str = "image.png") -> str:
@@ -104,7 +104,7 @@ def _services(app: FastAPI) -> Services:
 
 
 @pytest.mark.db
-async def test_envoi_rejouable_et_conflits(
+async def test_replayable_upload_and_conflicts(
     client: httpx.AsyncClient, alice: Account, make_account: MakeAccount
 ) -> None:
     file_id = str(uuid.uuid4())
@@ -114,23 +114,23 @@ async def test_envoi_rejouable_et_conflits(
     assert body["name"] == "image.png"
     assert body["media_type"] == "image/png"
     assert body["size"] == len(PNG)
-    # Rejoué après une coupure : même réponse, sans doublon.
+    # Replayed after a cut: same answer, without duplicates.
     again = await _upload(client, alice, file_id=file_id)
     assert again.status_code == 200
     assert again.json()["id"] == file_id
-    # Autre contenu sous le même identifiant : refusé.
+    # Another content under the same id: refused.
     other = await _upload(client, alice, content=b"autre", file_id=file_id)
     assert other.status_code == 409
-    # Même identifiant dans un autre espace : refusé.
+    # Same id in another workspace: refused.
     bob = await make_account()
     assert (await _upload(client, bob, file_id=file_id)).status_code == 409
-    # L'espace d'un autre : on ne révèle pas son existence.
+    # Someone else's workspace: its existence is not revealed.
     response = await client.put(_url(alice, str(uuid.uuid4())), headers=bob.headers, content=PNG)
     assert response.status_code == 404
 
 
 @pytest.mark.db
-async def test_lecteur_ne_peut_pas_envoyer(
+async def test_reader_cannot_upload(
     client: httpx.AsyncClient, admin: Account, make_account: MakeAccount
 ) -> None:
     shared = await client.post("/api/v1/workspaces", headers=admin.headers, json={"name": "P"})
@@ -144,11 +144,11 @@ async def test_lecteur_ne_peut_pas_envoyer(
 
 
 @pytest.mark.db
-async def test_taille_maximale(app: FastAPI, client: httpx.AsyncClient, alice: Account) -> None:
+async def test_maximum_size(app: FastAPI, client: httpx.AsyncClient, alice: Account) -> None:
     files = _services(app).files
     files.max_size, previous = 10, files.max_size
     try:
-        # Annoncée d'avance, puis découverte en cours de lecture (envoi par morceaux).
+        # Announced in advance, then found out while reading (chunked upload).
         assert (await _upload(client, alice, content=b"x" * 11)).status_code == 413
 
         async def chunks() -> Any:
@@ -167,7 +167,7 @@ async def test_taille_maximale(app: FastAPI, client: httpx.AsyncClient, alice: A
 
 
 @pytest.mark.db
-async def test_lecture_et_en_tetes_de_securite(
+async def test_download_and_security_headers(
     client: httpx.AsyncClient, alice: Account, make_account: MakeAccount
 ) -> None:
     image = (await _upload(client, alice)).json()["id"]
@@ -178,23 +178,23 @@ async def test_lecture_et_en_tetes_de_securite(
     assert response.headers["x-content-type-options"] == "nosniff"
     assert "sandbox" in response.headers["content-security-policy"]
     assert response.headers["content-disposition"].startswith("inline;")
-    # Téléchargement forcé.
+    # Forced download.
     forced = await client.get(f"/api/v1/files/{image}?download=true", headers=alice.headers)
     assert forced.headers["content-disposition"].startswith("attachment;")
-    # Cache : le contenu d'un identifiant ne change jamais.
+    # Cache: the content of an id never changes.
     etag = response.headers["etag"]
     cached = await client.get(
         f"/api/v1/files/{image}", headers={**alice.headers, "If-None-Match": etag}
     )
     assert cached.status_code == 304
-    # Lecture partielle (vidéos).
+    # Partial read (videos).
     part = await client.get(
         f"/api/v1/files/{image}", headers={**alice.headers, "Range": "bytes=0-3"}
     )
     assert part.status_code == 206
     assert part.content == PNG[:4]
 
-    # Une page HTML ne s'affiche jamais : téléchargement, et isolée si on l'ouvre.
+    # An HTML page is never displayed: download, and sandboxed if opened.
     html = (
         await _upload(client, alice, b"<script>alert(1)</script>", "text/html", "x.html")
     ).json()["id"]
@@ -202,13 +202,13 @@ async def test_lecture_et_en_tetes_de_securite(
     assert response.headers["content-disposition"].startswith("attachment;")
     assert "sandbox" in response.headers["content-security-policy"]
 
-    # Le PDF s'affiche dans Trameo seulement, sans bac à sable (lecteur du navigateur).
+    # The PDF is displayed in Trameo only, without a sandbox (the browser's viewer).
     pdf = (await _upload(client, alice, b"%PDF-1.7", "application/pdf", "d.pdf")).json()["id"]
     response = await client.get(f"/api/v1/files/{pdf}", headers=alice.headers)
     assert response.headers["content-security-policy"] == "frame-ancestors 'self'"
     assert response.headers["x-frame-options"] == "SAMEORIGIN"
 
-    # Un autre compte ne le voit pas.
+    # Another account does not see it.
     bob = await make_account()
     assert (await client.get(f"/api/v1/files/{image}", headers=bob.headers)).status_code == 404
     assert (
@@ -223,7 +223,7 @@ def _page_doc(*blocks: dict[str, Any]) -> Doc[Any]:
 
 
 @pytest.mark.db
-async def test_fichier_copie_dans_un_autre_espace_reste_lisible(
+async def test_file_copied_into_another_workspace_stays_readable(
     app: FastAPI,
     client: httpx.AsyncClient,
     migrated: str,
@@ -234,7 +234,7 @@ async def test_fichier_copie_dans_un_autre_espace_reste_lisible(
     image = (await _upload(client, alice)).json()["id"]
     bob = await make_account()
     assert (await client.get(f"/api/v1/files/{image}", headers=bob.headers)).status_code == 404
-    # Alice colle le bloc dans une page de Bob (espace partagé, par exemple).
+    # Alice pastes the block into one of Bob's pages (a shared workspace, for example).
     page = await attach_page(migrated, bob.workspace_id)
     doc = _page_doc({"type": "image", "attrs": {"fileId": image, "name": "image.png"}})
     assert page_file_ids(doc) == {uuid.UUID(image)}
@@ -310,14 +310,14 @@ async def test_a_batch_with_one_unauthorized_writer_grants_nothing(
 
 
 @pytest.mark.db
-async def test_menage_apres_le_delai(
+async def test_cleanup_after_the_delay(
     app: FastAPI, client: httpx.AsyncClient, migrated: str, alice: Account
 ) -> None:
     services = _services(app)
     files = services.files
     kept = (await _upload(client, alice, content=b"garde")).json()["id"]
     dropped = (await _upload(client, alice, content=b"jete")).json()["id"]
-    shared = (await _upload(client, alice, content=b"garde")).json()["id"]  # même contenu
+    shared = (await _upload(client, alice, content=b"garde")).json()["id"]  # same content
     page = uuid.UUID(await attach_page(migrated, alice.workspace_id))
     await files.replace_refs(page, uuid.UUID(alice.workspace_id), {uuid.UUID(kept)})
     live = await services.documents.all_page_ids()
@@ -325,9 +325,9 @@ async def test_menage_apres_le_delai(
     now = datetime.now(UTC)
 
     await files.collect_garbage(live, grace=timedelta(days=30), blob_grace=timedelta(0), now=now)
-    assert await files.get(uuid.UUID(dropped)) is not None  # marqué, pas encore supprimé
+    assert await files.get(uuid.UUID(dropped)) is not None  # marked, not deleted yet
 
-    # La page revient à lui (annulation) : la marque disparaît.
+    # The page comes back to it (undo): the mark goes away.
     await files.replace_refs(
         page, uuid.UUID(alice.workspace_id), {uuid.UUID(kept), uuid.UUID(dropped)}
     )
@@ -337,7 +337,7 @@ async def test_menage_apres_le_delai(
     await files.collect_garbage(live, grace=timedelta(days=30), blob_grace=timedelta(0), now=later)
     assert await files.get(uuid.UUID(dropped)) is not None
 
-    # 30 jours après la nouvelle marque : supprimé, contenu compris.
+    # 30 days after the new mark: deleted, content included.
     dropped_sha = (await files.get(uuid.UUID(dropped))).sha256  # type: ignore[union-attr]
     report = await files.collect_garbage(
         live, grace=timedelta(days=30), blob_grace=timedelta(0), now=later + timedelta(days=31)
@@ -346,12 +346,12 @@ async def test_menage_apres_le_delai(
     assert await files.get(uuid.UUID(dropped)) is None
     assert not files.storage.exists(dropped_sha)
     assert await files.get(uuid.UUID(kept)) is not None
-    # `shared` n'était dans aucune page : supprimé, mais son contenu sert encore à `kept`.
+    # `shared` was in no page: deleted, but its content still serves `kept`.
     assert await files.get(uuid.UUID(shared)) is None
     kept_sha = (await files.get(uuid.UUID(kept))).sha256  # type: ignore[union-attr]
     assert files.storage.exists(kept_sha)
 
-    # Une page supprimée définitivement ne protège plus ses fichiers.
+    # A page deleted for good no longer protects its files.
     report = await files.collect_garbage(
         [], grace=timedelta(0), blob_grace=timedelta(0), now=later + timedelta(days=32)
     )
@@ -360,12 +360,12 @@ async def test_menage_apres_le_delai(
 
 
 @pytest.mark.db
-async def test_export_zip_avec_les_fichiers(
+async def test_zip_export_with_the_files(
     app: FastAPI, client: httpx.AsyncClient, migrated: str, alice: Account
 ) -> None:
     services = _services(app)
     image = (await _upload(client, alice, name="Été (1).png")).json()["id"]
-    missing = str(uuid.uuid4())  # cité, mais pas encore envoyé
+    missing = str(uuid.uuid4())  # cited, but not uploaded yet
     page = await attach_page(migrated, alice.workspace_id)
     doc = _page_doc(
         {

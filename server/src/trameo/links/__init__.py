@@ -1,1 +1,1 @@
-"""Extraction et requêtes des liens entre pages."""
+"""Extraction and queries of the links between pages."""

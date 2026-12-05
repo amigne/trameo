@@ -1,4 +1,4 @@
-"""Sondes de santé pour Docker et Caddy."""
+"""Health probes for Docker and Caddy."""
 
 from typing import Literal
 
@@ -7,7 +7,7 @@ from pydantic import BaseModel
 
 from trameo.db.engine import ping
 
-router = APIRouter(tags=["santé"])
+router = APIRouter(tags=["health"])
 
 
 class Health(BaseModel):
@@ -16,13 +16,13 @@ class Health(BaseModel):
 
 @router.get("/healthz")
 async def healthz() -> Health:
-    """Le processus répond."""
+    """The process answers."""
     return Health(status="ok")
 
 
 @router.get("/readyz", responses={503: {"model": Health}})
 async def readyz(request: Request, response: Response) -> Health:
-    """Le processus peut servir des requêtes : la base répond."""
+    """The process can serve requests: the database answers."""
     if await ping(request.app.state.engine):
         return Health(status="ok")
     response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE

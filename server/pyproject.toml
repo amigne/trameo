@@ -1,7 +1,7 @@
 [project]
 name = "trameo"
 version = "0.1.0"
-description = "Serveur de Trameo : API, synchro Yjs et tâches de fond"
+description = "Trameo server: API, Yjs sync and background jobs"
 readme = "README.md"
 license = "BSD-3-Clause"
 authors = [{ name = "Yann Gauteron" }]
@@ -31,8 +31,8 @@ requires = ["uv_build>=0.13.10,<0.14.0"]
 build-backend = "uv_build"
 
 [dependency-groups]
-# Modules de blocs installés avec le serveur (voir docs/modules.md). Ils sont découverts
-# par leur point d'entrée `trameo.blocks` : les ajouter ici suffit.
+# Block modules installed with the server (see docs/modules.md). They are discovered
+# through their `trameo.blocks` entry point: adding them here is enough.
 modules = ["trameo-block-progress"]
 dev = [
     "import-linter>=2.17",
@@ -58,7 +58,7 @@ target-version = "py315"
 
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "B", "UP", "SIM", "RUF", "ASYNC", "S", "PT"]
-ignore = ["RUF001", "RUF002", "RUF003"] # accents français dans les chaînes et commentaires
+ignore = ["RUF001", "RUF002", "RUF003"] # accented text in strings and comments
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101"]
@@ -79,14 +79,14 @@ testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "session"
 asyncio_default_test_loop_scope = "session"
-markers = ["db: test qui démarre un PostgreSQL 19 dans un conteneur"]
+markers = ["db: test that starts a PostgreSQL 19 in a container"]
 
-# Frontières entre modules (ADR 0002)
+# Boundaries between modules (ADR 0002)
 [tool.importlinter]
 root_package = "trameo"
 
 [[tool.importlinter.contracts]]
-name = "core, db et blocks ne dépendent d'aucun module métier"
+name = "core, db and blocks depend on no business module"
 type = "forbidden"
 source_modules = ["trameo.core", "trameo.db", "trameo.blocks"]
 forbidden_modules = [
@@ -107,7 +107,7 @@ forbidden_modules = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "les modules métier sont indépendants entre eux et de l'API"
+name = "business modules are independent of each other and of the API"
 type = "independence"
 modules = [
     "trameo.identity",
@@ -125,7 +125,7 @@ modules = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "les modules métier n'importent pas la couche API"
+name = "business modules do not import the API layer"
 type = "forbidden"
 source_modules = [
     "trameo.identity",

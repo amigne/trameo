@@ -1,4 +1,4 @@
-"""Synchro de bout en bout : vrai serveur, vraie base, clients Yjs (pycrdt)."""
+"""End-to-end sync: real server, real database, Yjs clients (pycrdt)."""
 
 import asyncio
 import uuid
@@ -30,7 +30,7 @@ async def count_rows(database_url: str, table: str, doc_id: str) -> int:
     return value
 
 
-async def test_deux_clients_convergent(server_url: str, migrated: str, alice: Account) -> None:
+async def test_two_clients_converge(server_url: str, migrated: str, alice: Account) -> None:
     doc_id = await attach_page(migrated, alice.workspace_id)
     h = alice.headers
     async with (
@@ -43,31 +43,29 @@ async def test_deux_clients_convergent(server_url: str, migrated: str, alice: Ac
         await eventually(lambda: str(alice_dev.text) == "Bonjour à tous")
 
 
-async def test_contenu_persiste_apres_deconnexion(
+async def test_content_persists_after_disconnection(
     server_url: str, migrated: str, alice: Account
 ) -> None:
     doc_id = await attach_page(migrated, alice.workspace_id)
     h = alice.headers
     async with YClient(server_url, doc_id, headers=h) as device:
         device.text.insert(0, "Écrit puis fermé")
-        await asyncio.sleep(0.3)  # laisse le serveur enregistrer
-    # Plus personne n'est abonné : le serveur a libéré le document, il le relit en base.
+        await asyncio.sleep(0.3)  # let the server store it
+    # Nobody is subscribed any more: the server freed the document and reads it back.
     async with YClient(server_url, doc_id, headers=h) as carol:
         await eventually(lambda: str(carol.text) == "Écrit puis fermé")
     assert await count_rows(migrated, "doc_updates", doc_id) >= 1
 
 
-async def test_modifications_hors_ligne_fusionnees(
-    server_url: str, migrated: str, alice: Account
-) -> None:
-    """Deux appareils modifient la même page sans réseau, puis se reconnectent."""
+async def test_offline_changes_merged(server_url: str, migrated: str, alice: Account) -> None:
+    """Two devices change the same page without network, then reconnect."""
     doc_id = await attach_page(migrated, alice.workspace_id)
     h = alice.headers
     async with YClient(server_url, doc_id, headers=h) as device:
         device.text.insert(0, "Liste :")
-        await asyncio.sleep(0.3)  # laisse le serveur enregistrer
+        await asyncio.sleep(0.3)  # let the server store it
 
-    # Chacun repart de l'état synchronisé, puis travaille hors ligne.
+    # Each starts from the synced state, then works offline.
     base = Doc()
     async with YClient(server_url, doc_id, base, headers=h) as tmp:
         await eventually(lambda: str(tmp.text) == "Liste :")
@@ -88,7 +86,7 @@ async def test_modifications_hors_ligne_fusionnees(
         await eventually(lambda: str(a.text) == expected and str(b.text) == expected)
 
 
-async def test_instantane_puis_rechargement(server_url: str, migrated: str, alice: Account) -> None:
+async def test_snapshot_then_reload(server_url: str, migrated: str, alice: Account) -> None:
     doc_id = await attach_page(migrated, alice.workspace_id)
     h = alice.headers
     async with YClient(server_url, doc_id, headers=h) as device:
@@ -105,10 +103,10 @@ async def eventually_async_rows(database_url: str, doc_id: str) -> None:
         if await count_rows(database_url, "doc_snapshots", doc_id) >= 1:
             return
         await asyncio.sleep(0.05)
-    raise AssertionError("aucun instantané écrit")
+    raise AssertionError("no snapshot written")
 
 
-async def test_trame_invalide_ferme_la_connexion(server_url: str, alice: Account) -> None:
+async def test_invalid_frame_closes_the_connection(server_url: str, alice: Account) -> None:
     async with connect(server_url, additional_headers=alice.headers) as ws:
         await ws.send(encode_var_string("page") + b"\x07")
         with pytest.raises(ConnectionClosed) as info:
@@ -117,7 +115,7 @@ async def test_trame_invalide_ferme_la_connexion(server_url: str, alice: Account
     assert info.value.rcvd.code == 1002
 
 
-async def test_mise_a_jour_sans_abonnement_refusee(
+async def test_update_without_subscription_is_refused(
     server_url: str, migrated: str, alice: Account
 ) -> None:
     doc = Doc()
@@ -131,14 +129,12 @@ async def test_mise_a_jour_sans_abonnement_refusee(
     assert info.value.rcvd.code == 1002
 
 
-async def test_mise_a_jour_corrompue_refusee(
-    server_url: str, migrated: str, alice: Account
-) -> None:
+async def test_corrupted_update_is_refused(server_url: str, migrated: str, alice: Account) -> None:
     doc_id = await attach_page(migrated, alice.workspace_id)
     async with connect(server_url, additional_headers=alice.headers) as ws:
         await ws.send(encode_sync(doc_id, SyncStep.STEP1, Doc().get_state()))
         await ws.recv()  # STEP2
-        await ws.recv()  # STEP1 du serveur
+        await ws.recv()  # the server's STEP1
         await ws.send(encode_sync(doc_id, SyncStep.UPDATE, b"\x01\x02garbage"))
         with pytest.raises(ConnectionClosed) as info:
             await ws.recv()
@@ -155,14 +151,14 @@ async def closed_code(ws: object) -> int | None:
     return info.value.rcvd.code if info.value.rcvd is not None else None
 
 
-async def test_connexion_sans_session_refusee(server_url: str) -> None:
+async def test_connection_without_session_is_refused(server_url: str) -> None:
     async with connect(server_url) as ws:
         assert await closed_code(ws) == 4401
     async with connect(server_url, additional_headers={"Cookie": "trameo_session=faux"}) as ws:
         assert await closed_code(ws) == 4401
 
 
-async def test_autre_generation_refusee_avant_toute_trame(server_url: str, alice: Account) -> None:
+async def test_other_generation_refused_before_any_frame(server_url: str, alice: Account) -> None:
     # ADR 0019: a device of an earlier timeline (or an old client) pushes nothing.
     base, current = server_url.split("?generation=")
     for url in (base, f"{base}?generation=00000000-0000-0000-0000-000000000000"):
@@ -176,14 +172,14 @@ async def test_autre_generation_refusee_avant_toute_trame(server_url: str, alice
         assert await closed_code(ws) == 1002
 
 
-async def test_origine_etrangere_refusee(server_url: str, alice: Account) -> None:
+async def test_foreign_origin_is_refused(server_url: str, alice: Account) -> None:
     headers = {**alice.headers, "Origin": "https://pirate.exemple"}
     with pytest.raises(Exception, match="403"):
         async with connect(server_url, additional_headers=headers):
             pass
 
 
-async def test_espace_d_un_autre_refuse_sans_fermer(
+async def test_another_users_workspace_refused_without_closing(
     server_url: str, migrated: str, alice: Account, make_account: MakeAccount
 ) -> None:
     bob = await make_account()
@@ -191,7 +187,7 @@ async def test_espace_d_un_autre_refuse_sans_fermer(
     mine = await attach_page(migrated, alice.workspace_id)
     async with YClient(server_url, bob.root_doc_id, headers=alice.headers, wait=False) as root:
         await eventually(lambda: root.denied == ["read"])
-        # La connexion reste ouverte et sert les documents autorisés.
+        # The connection stays open and serves the authorized documents.
         assert root.ws is not None
         await root.ws.send(encode_sync(foreign_page, SyncStep.STEP1, Doc().get_state()))
         await root.ws.send(encode_sync(mine, SyncStep.STEP1, Doc().get_state()))
@@ -200,7 +196,7 @@ async def test_espace_d_un_autre_refuse_sans_fermer(
         await eventually(lambda: legacy.denied == ["read"])
 
 
-async def test_lecteur_ne_peut_pas_ecrire(
+async def test_reader_cannot_write(
     server_url: str, migrated: str, admin: Account, make_account: MakeAccount, client: object
 ) -> None:
     import httpx
@@ -222,8 +218,8 @@ async def test_lecteur_ne_peut_pas_ecrire(
             assert str(owner.text) == "Texte du propriétaire"
 
 
-async def test_page_creee_hors_ligne_attend_son_arbre(server_url: str, alice: Account) -> None:
-    """La page arrive avant l'arbre qui la contient : l'abonnement attend, puis aboutit."""
+async def test_page_created_offline_waits_for_its_tree(server_url: str, alice: Account) -> None:
+    """The page arrives before the tree that holds it: the subscription waits, then succeeds."""
     page_id = str(uuid.uuid4())
     h = alice.headers
     async with YClient(server_url, page_id, headers=h, wait=False) as page:
@@ -240,12 +236,12 @@ async def test_page_creee_hors_ligne_attend_son_arbre(server_url: str, alice: Ac
         await eventually(lambda: str(again.text) == "Écrit hors ligne")
 
 
-async def test_retrait_d_un_membre_ferme_sa_synchro(
+async def test_removing_a_member_closes_their_sync(
     server_url: str, migrated: str, admin: Account, make_account: MakeAccount
 ) -> None:
     import httpx
 
-    # On passe par le même processus que la synchro : c'est lui qui ferme les connexions.
+    # Go through the same process as sync: it is the one that closes the connections.
     base = server_url.replace("ws://", "http://").split("/sync")[0]
     async with httpx.AsyncClient(base_url=base, headers=admin.headers) as http:
         shared = await http.post("/api/v1/workspaces", json={"name": "Équipe"})
@@ -260,7 +256,7 @@ async def test_retrait_d_un_membre_ferme_sa_synchro(
             assert removed.status_code == 204
             await asyncio.wait_for(device.ws.wait_closed(), timeout=5)
             assert device.ws.close_code == 4409
-        # À la reconnexion, la page est refusée.
+        # On reconnection, the page is refused.
         async with YClient(server_url, page, headers=member.headers, wait=False) as again:
             await eventually(lambda: again.denied == ["read"])
 

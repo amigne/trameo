@@ -54,10 +54,10 @@ def test_rules() -> None:
         PlannedRule("Validé", "unchecked", None, "checkbox"),
     ]
     assert warnings == [
-        "règle « Lien is » non reprise",
-        "règle « favorite is » non reprise",
-        "règle sur les tags « include-any-of » non reprise",
-        "règle « updatedAt last-7-days » non reprise",
+        "Rule “Lien is” not kept",
+        "Rule “favorite is” not kept",
+        "Rule on tags “include-any-of” not kept",
+        "Rule “updatedAt last-7-days” not kept",
     ]
     # A single "any of" filter: the collection matches any rule.
     rules, match = collection_rules([_f("tags", "include-any-of", "t1,t2")], TAGS, {}, print)

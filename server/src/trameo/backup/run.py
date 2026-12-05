@@ -1,4 +1,4 @@
-"""Faire une sauvegarde, puis la prouver en la restaurant (ADR 0012)."""
+"""Making a backup, then proving it by restoring it (ADR 0012)."""
 
 import asyncio
 import contextlib
@@ -36,7 +36,7 @@ from trameo.blocks import fragment_to_json
 logger = logging.getLogger(__name__)
 
 FORMAT = 1
-# Tables comptées au moment du dump, puis dans la base restaurée.
+# Tables counted at dump time, then in the restored database.
 TABLES = (
     "users",
     "workspaces",
@@ -65,7 +65,7 @@ class BackupError(RuntimeError):
 @dataclass(frozen=True, slots=True)
 class BackupConfig:
     dsn: str
-    """Connexion psycopg à la base de l'instance (`postgresql://…`)."""
+    """psycopg connection to the instance's database (`postgresql://…`)."""
     root: Path
     files_dir: Path
     pg_dump: str = "pg_dump"
@@ -76,8 +76,8 @@ class BackupConfig:
 
 
 def _pg_env(dsn: str) -> tuple[dict[str, str], str]:
-    """Variables `PG*` pour les outils PostgreSQL (le mot de passe hors de la ligne de
-    commande, invisible dans `ps`), et le nom de la base."""
+    """`PG*` variables for the PostgreSQL tools (the password out of the command line,
+    invisible in `ps`), and the database name."""
     params = conninfo_to_dict(dsn)
     env = dict(os.environ)
     for key, var in (("host", "PGHOST"), ("port", "PGPORT"), ("user", "PGUSER")):
@@ -99,7 +99,7 @@ async def _run(command: str, args: Sequence[str], env: dict[str, str]) -> None:
     out, err = await proc.communicate()
     if proc.returncode != 0:
         detail = (err or out).decode("utf-8", "replace").strip().splitlines()[-5:]
-        raise BackupError(f"{Path(shlex.split(command)[0]).name} a échoué : {' / '.join(detail)}")
+        raise BackupError(f"{Path(shlex.split(command)[0]).name} failed: {' / '.join(detail)}")
 
 
 def _sha256(path: Path) -> str:
@@ -111,7 +111,7 @@ def _sha256(path: Path) -> str:
 
 
 def _copy_hashed(source: Path, target: Path) -> str:
-    """Copie `source` vers `target` (via un fichier temporaire) et renvoie son empreinte."""
+    """Copies `source` to `target` (through a temporary file) and returns its digest."""
     target.parent.mkdir(parents=True, exist_ok=True)
     tmp = target.with_name(f".{target.name}.{secrets.token_hex(4)}.tmp")
     digest = hashlib.sha256()
@@ -151,8 +151,8 @@ async def _counts(conn: AsyncConnection[Any]) -> dict[str, int]:
 
 
 async def create_backup(config: BackupConfig, kind: str, now: datetime | None = None) -> str:
-    """Écrit une sauvegarde complète et renvoie son nom. En cas d'échec, le dossier garde un
-    `failure.json` et l'erreur est relevée."""
+    """Writes a full backup and returns its name. On failure, the folder keeps a
+    `failure.json` and the error is raised."""
     layout = Layout(config.root)
     started = time.monotonic()
     created = (now or datetime.now(UTC)).astimezone(UTC)
@@ -172,7 +172,7 @@ async def create_backup(config: BackupConfig, kind: str, now: datetime | None = 
         )
         raise
     logger.info(
-        "sauvegarde %s écrite : %s octets de dump, %d fichiers copiés",
+        "backup %s written: %s bytes of dump, %d files copied",
         folder.name,
         manifest["dump_size"],
         len(copied),
@@ -184,7 +184,7 @@ async def _dump(config: BackupConfig, folder: Path, created: datetime) -> dict[s
     env, dbname = _pg_env(config.dsn)
     target = folder / DUMP
     async with await AsyncConnection.connect(config.dsn) as conn, conn.transaction():
-        # Une seule image : comptages, fichiers attendus et dump voient le même état.
+        # A single snapshot: counts, expected files and dump see the same state.
         await conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
         snapshot = await _scalar(conn, "SELECT pg_export_snapshot()")
         schema = None
@@ -224,8 +224,8 @@ async def _dump(config: BackupConfig, folder: Path, created: datetime) -> dict[s
 def _copy_blobs(
     config: BackupConfig, layout: Layout, manifest: dict[str, Any]
 ) -> tuple[list[str], int]:
-    """Copie les fichiers joints que le dossier des sauvegardes n'a pas encore. L'empreinte
-    est vérifiée pendant la copie : un fichier abîmé sur l'instance fait échouer."""
+    """Copies the attached files the backups folder does not have yet. The digest is
+    checked during the copy: a damaged file on the instance makes it fail."""
     copied: list[str] = []
     size = 0
     missing: list[str] = []
@@ -247,10 +247,10 @@ def _copy_blobs(
     if missing or damaged:
         parts = []
         if missing:
-            parts.append(f"{len(missing)} fichier(s) joint(s) absent(s) de l'instance")
+            parts.append(f"{len(missing)} attached file(s) missing from the instance")
         if damaged:
-            parts.append(f"{len(damaged)} fichier(s) joint(s) abîmé(s) sur l'instance")
-        raise BackupError(", ".join(parts) + f" (par ex. {(missing or damaged)[0]})")
+            parts.append(f"{len(damaged)} attached file(s) damaged on the instance")
+        raise BackupError(", ".join(parts) + f" (e.g. {(missing or damaged)[0]})")
     return copied, size
 
 
@@ -269,20 +269,20 @@ class _Checks:
 
 
 async def verify_backup(config: BackupConfig, name: str) -> dict[str, Any]:
-    """Restaure la sauvegarde dans une base jetable et la contrôle ; écrit et renvoie le
-    résultat (`ok`, `checks`, `errors`)."""
+    """Restores the backup into a throwaway database and checks it; writes and returns the
+    result (`ok`, `checks`, `errors`)."""
     layout = Layout(config.root)
     folder = layout.dir(name)
     started = time.monotonic()
     checks = _Checks([], [])
     manifest = read_json(folder / MANIFEST)
     if manifest is None:
-        checks.add("manifeste", False, "absent ou illisible")
+        checks.add("manifest", False, "missing or unreadable")
     else:
         try:
             await _verify(config, layout, folder, manifest, checks)
         except Exception as exc:
-            logger.exception("preuve de la sauvegarde %s", name)
+            logger.exception("proof of backup %s", name)
             checks.add("restauration", False, str(exc))
     result = {
         "ok": not checks.errors,
@@ -292,7 +292,7 @@ async def verify_backup(config: BackupConfig, name: str) -> dict[str, Any]:
         "errors": checks.errors,
     }
     write_json(folder / VERIFICATION, result)
-    logger.info("preuve de la sauvegarde %s : %s", name, "réussie" if result["ok"] else "ÉCHEC")
+    logger.info("proof of backup %s: %s", name, "passed" if result["ok"] else "FAILED")
     return result
 
 
@@ -305,13 +305,13 @@ async def _verify(
 ) -> None:
     dump = folder / DUMP
     if not dump.is_file():
-        checks.add("dump", False, "fichier absent")
+        checks.add("dump", False, "file missing")
         return
     digest = await asyncio.to_thread(_sha256, dump)
     checks.add(
         "dump",
         digest == manifest.get("dump_sha256"),
-        "empreinte conforme" if digest == manifest.get("dump_sha256") else "empreinte différente",
+        "digest matches" if digest == manifest.get("dump_sha256") else "digest differs",
     )
     if checks.errors:
         return
@@ -334,7 +334,7 @@ async def _verify(
                 ],
                 env,
             )
-            checks.add("restauration", True, f"dump restauré dans une base jetable ({scratch})")
+            checks.add("restore", True, f"dump restored into a throwaway database ({scratch})")
             dsn = make_conninfo(config.dsn, dbname=scratch)
             async with await AsyncConnection.connect(dsn) as conn:
                 await _check_database(conn, manifest, checks)
@@ -353,18 +353,18 @@ async def _check_database(
     if await _scalar(conn, "SELECT to_regclass('public.alembic_version') IS NOT NULL"):
         schema = await _scalar(conn, "SELECT version_num FROM alembic_version")
     checks.add(
-        "schéma",
+        "schema",
         schema == manifest.get("schema_version"),
         f"version {schema}"
         if schema == manifest.get("schema_version")
-        else f"{schema} au lieu de {manifest.get('schema_version')}",
+        else f"{schema} instead of {manifest.get('schema_version')}",
     )
     expected: dict[str, int] = manifest.get("counts") or {}
     counts = await _counts(conn)
     diff = [f"{t} {counts.get(t)} ≠ {n}" for t, n in expected.items() if counts.get(t) != n]
-    labels = {"users": "comptes", "workspaces": "espaces", "pages": "pages", "blobs": "fichiers"}
+    labels = {"users": "accounts", "workspaces": "workspaces", "pages": "pages", "blobs": "files"}
     summary = ", ".join(f"{expected[t]} {label}" for t, label in labels.items() if t in expected)
-    checks.add("comptages", not diff, "; ".join(diff) if diff else f"identiques ({summary})")
+    checks.add("counts", not diff, "; ".join(diff) if diff else f"identical ({summary})")
 
     cur = await conn.execute(
         "SELECT doc_id FROM doc_updates UNION SELECT doc_id FROM doc_snapshots"
@@ -390,9 +390,9 @@ async def _check_database(
     checks.add(
         "documents",
         not broken,
-        f"{len(sample)} sur {len(doc_ids)} relus"
+        f"{len(sample)} of {len(doc_ids)} read again"
         if not broken
-        else f"{len(broken)} illisibles : {', '.join(broken[:3])}",
+        else f"{len(broken)} unreadable: {', '.join(broken[:3])}",
     )
 
 
@@ -405,7 +405,7 @@ def _is_uuid(value: str) -> bool:
 
 
 async def _load_doc(conn: AsyncConnection[Any], doc_id: str) -> Doc[Any]:
-    """Comme `DocStore.load` : dernier instantané, puis les mises à jour suivantes."""
+    """Like `DocStore.load`: the latest snapshot, then the following updates."""
     doc: Doc[Any] = Doc()
     cur = await conn.execute(
         "SELECT upto_update_id, state FROM doc_snapshots WHERE doc_id = %s "
@@ -437,38 +437,38 @@ def _check_blobs(layout: Layout, manifest: dict[str, Any], checks: _Checks) -> N
     older = [sha for sha, _ in blobs if sha not in copied]
     rehash = list(copied) + random.sample(older, min(BLOB_SAMPLE, len(older)))
     damaged = [sha for sha in rehash if sha not in missing and _sha256(layout.blob(sha)) != sha]
-    # Un fichier abîmé est retiré : la sauvegarde suivante le recopie depuis l'instance.
+    # A damaged file is removed: the next backup copies it again from the instance.
     for sha in damaged:
         layout.blob(sha).unlink(missing_ok=True)
     problems = []
     if missing:
-        problems.append(f"{len(missing)} absent(s)")
+        problems.append(f"{len(missing)} missing")
     if damaged:
-        problems.append(f"{len(damaged)} abîmé(s), retiré(s) pour être recopié(s)")
+        problems.append(f"{len(damaged)} damaged, removed to be copied again")
     checks.add(
-        "fichiers joints",
+        "attached files",
         not problems,
         ", ".join(problems)
         if problems
-        else f"{len(blobs)} présents, {len(rehash)} empreintes recalculées",
+        else f"{len(blobs)} present, {len(rehash)} digests computed again",
     )
 
 
-# --- Restauration ---------------------------------------------------------------------------
+# --- Restore -----------------------------------------------------------------------------
 
 
 async def restore_backup(config: BackupConfig, name: str) -> dict[str, int]:
-    """Remplace la base et complète les fichiers joints de l'instance par la sauvegarde.
+    """Replaces the database and completes the instance's attached files from the backup.
 
-    À lancer API et worker arrêtés. Vérifie d'abord le dump et les fichiers attendus."""
+    To run with the API and the worker stopped. Checks the dump and the expected files first."""
     layout = Layout(config.root)
     folder = layout.dir(name)
     manifest = read_json(folder / MANIFEST)
     if manifest is None:
-        raise BackupError("manifeste absent ou illisible")
+        raise BackupError("manifest missing or unreadable")
     dump = folder / DUMP
     if not dump.is_file() or await asyncio.to_thread(_sha256, dump) != manifest.get("dump_sha256"):
-        raise BackupError("dump absent ou abîmé")
+        raise BackupError("dump missing or damaged")
     checks = _Checks([], [])
     await asyncio.to_thread(_check_blobs, layout, manifest, checks)
     if checks.errors:
@@ -476,7 +476,7 @@ async def restore_backup(config: BackupConfig, name: str) -> dict[str, int]:
 
     env, dbname = _pg_env(config.dsn)
     async with await AsyncConnection.connect(config.dsn, autocommit=True) as conn:
-        # Un schéma vide : la restauration ne mélange rien avec l'état actuel.
+        # An empty schema: the restore mixes nothing with the current state.
         await conn.execute("DROP SCHEMA IF EXISTS public CASCADE")
         await conn.execute("CREATE SCHEMA public")
     await _run(
@@ -512,7 +512,7 @@ def _restore_blobs(config: BackupConfig, layout: Layout, manifest: dict[str, Any
     return count
 
 
-# --- Ménage ---------------------------------------------------------------------------------
+# --- Cleanup ---------------------------------------------------------------------------------
 
 
 def remove_backup(layout: Layout, name: str) -> None:
@@ -520,7 +520,7 @@ def remove_backup(layout: Layout, name: str) -> None:
 
 
 def collect_blobs(layout: Layout) -> int:
-    """Retire les fichiers joints qu'aucune sauvegarde gardée n'attend plus."""
+    """Removes the attached files that no kept backup expects any more."""
     wanted: set[str] = set()
     for name in layout.names():
         manifest = read_json(layout.dir(name) / MANIFEST) or {}

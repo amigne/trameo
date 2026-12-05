@@ -15,6 +15,7 @@ from uuid import UUID, uuid4
 
 from pycrdt import Doc, Map, Text
 
+from trameo.core.errors import UserError
 from trameo.documents.properties import (
     COMPUTED_TYPES,
     MAX_MULTI,
@@ -40,8 +41,10 @@ from trameo.documents.tree import (
 MAX_TITLE = 500
 
 
-class RowError(ValueError):
+class RowError(UserError, ValueError):
     """A value or a row the API refuses, with a message for the caller."""
+
+    code = "row_invalid"
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,18 +111,18 @@ def find_column(columns: list[PropertyDef], key: str) -> PropertyDef:
     for column in columns:
         if column.name.casefold() == folded:
             return column
-    raise RowError(f"colonne inconnue : {key}")
+    raise RowError(f"Unknown column: {key}", code="unknown_column", column=key)
 
 
 def _option(writer: PropertyWriter, column: PropertyDef, raw: object) -> str:
     """An option by id or by name; a new name adds the option, like Notion's API."""
     if not isinstance(raw, str) or not raw.strip():
-        raise RowError(f"« {column.name} » : un nom d'option est attendu")
+        raise RowError(f"{column.name}: an option name is expected", column=column.name)
     if any(o.id == raw for o in column.options):
         return raw
     option_id = writer.option(column.id, raw, None)
     if option_id is None:
-        raise RowError(f"« {column.name} » : trop d'options")
+        raise RowError(f"{column.name}: too many options", column=column.name)
     return option_id
 
 
@@ -132,57 +135,59 @@ def stored_value(
     kind = column.type
     name = column.name
     if kind in COMPUTED_TYPES:
-        raise RowError(f"« {name} » est calculée : elle ne s'écrit pas")
+        raise RowError(f"{name} is computed: it cannot be written", column=name)
     if kind in ("text", "url", "email"):
         if not isinstance(raw, str):
-            raise RowError(f"« {name} » : un texte est attendu")
+            raise RowError(f"{name}: a text is expected", column=name)
         return raw[:MAX_TEXT_VALUE] if raw.strip() else None
     if kind == "number":
         if isinstance(raw, bool) or not isinstance(raw, int | float) or not math.isfinite(raw):
-            raise RowError(f"« {name} » : un nombre est attendu")
+            raise RowError(f"{name}: a number is expected", column=name)
         return raw
     if kind == "checkbox":
         if not isinstance(raw, bool):
-            raise RowError(f"« {name} » : true ou false est attendu")
+            raise RowError(f"{name}: true or false is expected", column=name)
         return raw
     if kind == "date":
         value = {"start": raw} if isinstance(raw, str) else raw
         normalized = normalize_value(column, value)
         if normalized is None:
             raise RowError(
-                f"« {name} » : une date AAAA-MM-JJ, AAAA-MM-JJTHH:MMZ "
-                "ou {start, end} est attendue"
+                f"{name}: a date YYYY-MM-DD, YYYY-MM-DDTHH:MMZ or {{start, end}} is expected",
+                column=name,
             )
         return normalized
     if kind == "select":
         return _option(writer, column, raw)
     if kind == "multiSelect":
         if not isinstance(raw, list):
-            raise RowError(f"« {name} » : une liste d'options est attendue")
+            raise RowError(f"{name}: a list of options is expected", column=name)
         ids = list(dict.fromkeys(_option(writer, column, v) for v in raw))
         return ids[:MAX_MULTI] or None
     if kind == "person":
         if not isinstance(raw, list) or not all(isinstance(v, str) for v in raw):
-            raise RowError(f"« {name} » : une liste d'identifiants de membres est attendue")
+            raise RowError(f"{name}: a list of member ids is expected", column=name)
         ids = list(dict.fromkeys(raw))
         unknown = [v for v in ids if v not in members]
         if unknown:
-            raise RowError(f"« {name} » : pas membre de l'espace : {', '.join(unknown)}")
+            raise RowError(
+                f"{name}: not members of the workspace: {', '.join(unknown)}", column=name
+            )
         if column.single and len(ids) > 1:
-            raise RowError(f"« {name} » : une seule personne")
+            raise RowError(f"{name}: a single person", column=name)
         return ids[:MAX_MULTI] or None
     if kind == "files":
         if not isinstance(raw, list):
-            raise RowError(f"« {name} » : une liste de liens {{url, name}} est attendue")
+            raise RowError(f"{name}: a list of links {{url, name}} is expected", column=name)
         items = []
         for value in raw:
             # Files of the workspace are sent by their device (ADR 0008): links only here.
             item = file_item(value) if isinstance(value, dict) and "fileId" not in value else None
             if item is None:
-                raise RowError(f"« {name} » : seuls des liens {{url, name}} s'écrivent ici")
+                raise RowError(f"{name}: only links {{url, name}} can be written here", column=name)
             items.append(item)
         return items[:MAX_MULTI] or None
-    raise RowError(f"« {name} » : type non pris en charge ({kind})")
+    raise RowError(f"{name}: unsupported type ({kind})", column=name)
 
 
 def _write_values(
@@ -205,11 +210,11 @@ def _write_values(
             if c.required and next((v for col, v in stored if col.id == c.id), None) is None
         ]
         if missing:
-            raise RowError(f"valeur obligatoire manquante : {', '.join(missing)}")
+            raise RowError(f"Missing required value: {', '.join(missing)}", code="required_missing")
     else:
         emptied = [c.name for c, v in stored if c.required and v is None]
         if emptied:
-            raise RowError(f"valeur obligatoire : {', '.join(emptied)}")
+            raise RowError(f"Required value: {', '.join(emptied)}", code="required_value")
     entry = rows.get(str(row_id))
     if not isinstance(entry, Map):
         entry = Map()
@@ -275,7 +280,7 @@ def update_row(
     """Changes the title and the given values (null empties a cell); stamps the row."""
     entry = root_entry(root, row_id)
     if entry is None:
-        raise RowError("ligne introuvable")
+        raise RowError("Row not found", code="row_not_found")
     db_update = None
     if values:
         db_update = _changes(
@@ -304,7 +309,7 @@ def trash_row(root: Doc[Any], row_id: UUID) -> bytes | None:
     """Puts a row in the trash (restored from the trash like any page)."""
     entry = root_entry(root, row_id)
     if entry is None:
-        raise RowError("ligne introuvable")
+        raise RowError("Row not found", code="row_not_found")
 
     def change() -> None:
         entry["trashedAt"] = float(time.time() * 1000)

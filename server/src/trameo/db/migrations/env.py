@@ -1,4 +1,4 @@
-"""Environnement Alembic. La connexion est fournie par `trameo.db.migrate`."""
+"""Alembic environment. The connection is given by `trameo.db.migrate`."""
 
 from alembic import context
 from sqlalchemy import Connection, create_engine
@@ -19,7 +19,7 @@ existing = config.attributes.get("connection")
 if existing is not None:
     run(existing)
 else:
-    # Utilisation directe d'Alembic (par ex. `alembic revision --autogenerate`).
+    # Direct use of Alembic (e.g. `alembic revision --autogenerate`).
     engine = create_engine(config.get_main_option("sqlalchemy.url") or "")
     with engine.connect() as conn:
         run(conn)

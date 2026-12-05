@@ -1,10 +1,10 @@
 /**
- * Arborescence de bout en bout : le client JS lit l'espace initialisé par le serveur
- * Python, le modifie, et la projection PostgreSQL suit.
+ * Tree end to end: the JS client reads the workspace initialized by the Python server,
+ * changes it, and the PostgreSQL projection follows.
  *
- *   TRAMEO_SYNC_URL=ws://localhost:8000/sync TRAMEO_SESSION=<jeton> pnpm --filter @trameo/workspace test
+ *   TRAMEO_SYNC_URL=ws://localhost:8000/sync TRAMEO_SESSION=<token> pnpm --filter @trameo/workspace test
  *
- * Sans TRAMEO_SYNC_URL, ces tests sont ignorés. Les pages créées sont supprimées à la fin.
+ * Without TRAMEO_SYNC_URL, these tests are skipped. The pages created are deleted at the end.
  */
 import { SyncClient } from "@trameo/sync";
 import { AuthWebSocket, getJson, loadGeneration, syncUrl as url } from "@trameo/sync/testing";
@@ -37,7 +37,7 @@ afterEach(() => {
 });
 
 describe.skipIf(!url)("arborescence avec le serveur", () => {
-  it("lit l'espace initial, le modifie, et la projection suit", async () => {
+  it("reads the initial workspace, changes it, and the projection follows", async () => {
     const [workspace] = await getJson<Workspace[]>("/api/v1/workspaces");
     if (!workspace) throw new Error("aucun espace");
     expect(workspace.root_doc_id).toBe(`space-${workspace.id}`);
@@ -49,7 +49,7 @@ describe.skipIf(!url)("arborescence avec le serveur", () => {
     const root = client.open(workspace.root_doc_id);
     await until(() => root.synced);
 
-    // La page d'accueil écrite par pycrdt se lit côté Yjs, types compris.
+    // The welcome page written by pycrdt reads on the Yjs side, types included.
     const welcome = [...readTree(root.doc).pages.values()].find((p) => p.title === "Bienvenue");
     expect(welcome?.icon).toBe("👋");
     expect(typeof welcome?.createdAt).toBe("number");

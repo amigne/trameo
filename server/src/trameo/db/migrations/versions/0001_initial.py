@@ -73,7 +73,7 @@ def upgrade() -> None:
         """
         CREATE FUNCTION doc_updates_append_only() RETURNS trigger LANGUAGE plpgsql AS $$
         BEGIN
-          RAISE EXCEPTION 'doc_updates est en ajout seul';
+          RAISE EXCEPTION 'doc_updates is append-only';
         END $$;
         CREATE TRIGGER doc_updates_append_only BEFORE UPDATE ON doc_updates
           FOR EACH ROW EXECUTE FUNCTION doc_updates_append_only();

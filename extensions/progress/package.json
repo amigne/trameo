@@ -2,12 +2,16 @@
   "name": "trameo-block-progress",
   "version": "0.1.0",
   "private": true,
-  "description": "Module d'exemple pour Trameo : un bloc « barre de progression »",
+  "description": "Example module for Trameo: a \"progress bar\" block",
   "type": "module",
   "license": "BSD-3-Clause",
   "exports": {
     ".": "./src/index.tsx",
     "./styles.css": "./src/progress.css"
+  },
+  "scripts": {
+    "messages": "i18next-cli extract",
+    "messages:check": "i18next-cli extract --ci --dry-run && i18next-cli status fr"
   },
   "peerDependencies": {
     "@trameo/editor": "workspace:*",

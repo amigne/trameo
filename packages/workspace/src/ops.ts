@@ -1,6 +1,6 @@
 /**
- * Modifications de l'arborescence. Chacune tient dans une transaction Yjs : un seul
- * message de synchro, et les autres appareils ne voient jamais d'état intermédiaire.
+ * Changes of the tree. Each fits in a Yjs transaction: a single sync message, and the
+ * other devices never see an intermediate state.
  */
 import { generateKeyBetween } from "fractional-indexing";
 import { uuidv4 } from "lib0/random";
@@ -17,12 +17,12 @@ import {
 } from "./schema.ts";
 import { cleanAliases, readTree, type TreeSnapshot } from "./tree.ts";
 
-/** Clé d'ordre pour une insertion à la position `index` parmi `siblings` (déjà triées). */
+/** Order key for an insertion at position `index` among `siblings` (already sorted). */
 export function orderAt(siblings: readonly PageRecord[], index: number): string {
   const at = Math.max(0, Math.min(index, siblings.length));
   const before = siblings[at - 1]?.order ?? null;
-  // Des sœurs peuvent partager une clé (insertions simultanées) : on vise la suivante
-  // strictement plus grande.
+  // Siblings may share a key (simultaneous insertions): target the next one strictly
+  // greater.
   let after: string | null = null;
   for (let i = at; i < siblings.length; i++) {
     const key = siblings[i]?.order ?? null;
@@ -34,7 +34,7 @@ export function orderAt(siblings: readonly PageRecord[], index: number): string 
   try {
     return generateKeyBetween(before, after);
   } catch {
-    // Clé invalide écrite par un autre client : on se place après la plus grande valide.
+    // Invalid key written by another client: go after the greatest valid one.
     return generateKeyBetween(lastValidKey(siblings), null);
   }
 }
@@ -47,7 +47,7 @@ function lastValidKey(siblings: readonly PageRecord[]): string | null {
       generateKeyBetween(key, null);
       return key;
     } catch {
-      // clé illisible, on continue
+      // unreadable key, go on
     }
   }
   return null;
@@ -60,10 +60,10 @@ function entry(doc: Y.Doc, id: string): PageEntry {
 }
 
 export interface CreatePageOptions {
-  /** `page` par défaut. */
+  /** `page` by default. */
   kind?: KnownKind;
   parent?: string | null;
-  /** Position parmi les sœurs visibles ; à la fin par défaut. */
+  /** Position among the visible siblings; at the end by default. */
   index?: number;
   title?: string;
   icon?: string | null;
@@ -99,11 +99,11 @@ export function createFolder(doc: Y.Doc, options: Omit<CreatePageOptions, "kind"
 
 export interface MoveTarget {
   parent: string | null;
-  /** Position parmi les sœurs visibles de la destination, la page déplacée exclue. */
+  /** Position among the visible siblings of the destination, the moved page excluded. */
   index: number;
 }
 
-/** Déplace une page. Refuse (renvoie false) de la placer sous elle-même. */
+/** Moves a page. Refuses (returns false) to put it under itself. */
 export function movePage(doc: Y.Doc, id: string, target: MoveTarget): boolean {
   const tree = readTree(doc);
   if (!tree.get(id)) return false;
@@ -175,8 +175,8 @@ export function trashPage(doc: Y.Doc, id: string, now = Date.now()): void {
 }
 
 /**
- * Sort une page de la corbeille, avec ses sous-pages. Si sa parente n'existe plus ou est
- * elle-même à la corbeille, la page revient à la racine, en dernier.
+ * Takes a page out of the trash, with its subpages. If its parent no longer exists or is
+ * itself in the trash, the page comes back to the root, last.
  */
 export function restorePage(doc: Y.Doc, id: string): void {
   const tree = readTree(doc);
@@ -195,7 +195,7 @@ export function restorePage(doc: Y.Doc, id: string): void {
   });
 }
 
-/** Supprime définitivement une page et ses sous-pages de l'arborescence. */
+/** Deletes a page and its subpages from the tree for good. */
 export function purgePage(doc: Y.Doc, id: string): string[] {
   const removed = readTree(doc).subtree(id);
   doc.transact(() => {
@@ -229,7 +229,7 @@ export function setDescription(doc: Y.Doc, id: string, text: string): void {
   });
 }
 
-/** Largeur d'affichage. `narrow`, la valeur par défaut, retire la clé. */
+/** Display width. `narrow`, the default, removes the key. */
 export function setPageWidth(doc: Y.Doc, id: string, width: PageWidth): void {
   doc.transact(() => {
     const page = entry(doc, id);
@@ -238,7 +238,7 @@ export function setPageWidth(doc: Y.Doc, id: string, width: PageWidth): void {
   });
 }
 
-/** Le `Y.Text` du titre, à lier à un champ de saisie. */
+/** The title's `Y.Text`, to bind to an input field. */
 export function titleText(doc: Y.Doc, id: string): Y.Text | null {
   const title = pagesOf(doc).get(id)?.get("title");
   return title instanceof Y.Text ? title : null;
@@ -249,9 +249,8 @@ function isHighSurrogate(code: number): boolean {
 }
 
 /**
- * Remplace le contenu d'un `Y.Text` par `next` en ne touchant que la partie modifiée :
- * deux personnes qui éditent le même titre à des endroits différents voient leurs
- * modifications fusionnées.
+ * Replaces the content of a `Y.Text` with `next` touching only the changed part: two
+ * people editing the same title at different places see their changes merged.
  */
 export function replaceText(text: Y.Text, next: string): void {
   const prev = text.toString();
@@ -259,7 +258,7 @@ export function replaceText(text: Y.Text, next: string): void {
   let start = 0;
   const max = Math.min(prev.length, next.length);
   while (start < max && prev[start] === next[start]) start++;
-  // Ne jamais couper un caractère codé sur deux unités UTF-16 (émoji).
+  // Never cut a character encoded on two UTF-16 units (emoji).
   if (start > 0 && isHighSurrogate(prev.charCodeAt(start - 1))) start--;
   let endPrev = prev.length;
   let endNext = next.length;

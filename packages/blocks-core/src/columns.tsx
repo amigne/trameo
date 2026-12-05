@@ -1,9 +1,9 @@
 /**
- * Colonnes : de deux à dix colonnes côte à côte, chacune contenant des blocs. La largeur
- * d'une colonne est une part relative (`width`, 1 par défaut) réglée en tirant la poignée
- * entre deux colonnes. Sur un écran étroit, les colonnes s'empilent.
+ * Columns: two to ten columns side by side, each holding blocks. The width of a column
+ * is a relative share (`width`, 1 by default) set by dragging the handle between two
+ * columns. On a narrow screen, the columns stack.
  *
- * En Markdown, qui n'a pas de colonnes, leur contenu est écrit l'un après l'autre.
+ * In Markdown, which has no columns, their content is written one after the other.
  */
 import { type Editor, mergeAttributes, Node } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
@@ -20,13 +20,14 @@ import {
   SquareSplitHorizontal,
   Trash2,
 } from "lucide-react";
+import { msg, t } from "./i18n.ts";
 
 export const MIN_COLUMNS = 2;
 export const MAX_COLUMNS = 10;
-/** Part minimale d'une colonne, relative à la largeur moyenne. */
+/** Minimum share of a column, relative to the average width. */
 const MIN_WIDTH = 0.2;
 
-/** Part relative valide (nombre fini et positif), ou 1. */
+/** Valid relative share (finite and positive number), or 1. */
 export function widthOf(value: unknown): number {
   const n = typeof value === "number" ? value : typeof value === "string" ? Number(value) : NaN;
   return Number.isFinite(n) && n > 0 ? Math.min(Math.max(n, MIN_WIDTH), 50) : 1;
@@ -39,21 +40,21 @@ function round(n: number): number {
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
     columns: {
-      /** Insère `count` colonnes vides à la place du bloc courant (s'il est vide) ou après. */
+      /** Inserts `count` empty columns in place of the current block (if empty) or after it. */
       insertColumns: (count: number) => ReturnType;
-      /** Ajoute une colonne vide à gauche ou à droite de celle du curseur. */
+      /** Adds an empty column to the left or right of the caret's column. */
       addColumn: (side: "before" | "after") => ReturnType;
-      /** Supprime la colonne du curseur ; sous deux colonnes, le contenu sort des colonnes. */
+      /** Deletes the caret's column; below two columns, the content leaves the columns. */
       deleteColumnBlock: () => ReturnType;
-      /** Remet toutes les colonnes à la même largeur. */
+      /** Gives all the columns the same width again. */
       equalizeColumns: () => ReturnType;
-      /** Retire les colonnes : leur contenu est remis à la suite, dans l'ordre. */
+      /** Removes the columns: their content is put back one after the other, in order. */
       unwrapColumns: () => ReturnType;
     };
   }
 }
 
-/** Colonne et groupe de colonnes qui contiennent le curseur. */
+/** Column and group of columns that hold the caret. */
 function around(editor: Editor | { state: Editor["state"] }) {
   const { $from } = editor.state.selection;
   for (let depth = $from.depth; depth > 1; depth--) {
@@ -91,7 +92,7 @@ class ColumnView implements NodeView {
     this.#handle.className = "trameo-column-resize";
     this.#handle.contentEditable = "false";
     this.#handle.setAttribute("aria-hidden", "true");
-    this.#handle.title = "Tirer pour changer la largeur";
+    this.#handle.title = t("Drag to change the width");
     this.#handle.addEventListener("pointerdown", this.#startResize);
     this.dom.append(this.contentDOM, this.#handle);
     this.#apply();
@@ -165,7 +166,7 @@ class ColumnView implements NodeView {
 
   ignoreMutation(mutation: MutationRecord | { type: "selection"; target: globalThis.Node }) {
     if (mutation.type === "selection") return false;
-    // Les changements de style (largeur pendant le glissement) ne touchent pas au document.
+    // Style changes (width while dragging) do not touch the document.
     return !this.contentDOM.contains(mutation.target) || mutation.type === "attributes";
   }
 
@@ -213,7 +214,7 @@ export const Column = Node.create({
 
 function emptyColumn(editor: Editor, width: number | null = null): PMNode {
   const { column, paragraph } = editor.schema.nodes;
-  if (!column || !paragraph) throw new Error("Schéma sans colonnes");
+  if (!column || !paragraph) throw new Error("schema without columns");
   return column.create({ width }, paragraph.create());
 }
 
@@ -251,7 +252,7 @@ export const Columns = Node.create({
           if (!dispatch) return true;
           if (replace) tr.replaceWith(start, start + block.nodeSize, node);
           else tr.insert(at, node);
-          // Curseur dans le premier paragraphe de la première colonne.
+          // Caret in the first paragraph of the first column.
           tr.setSelection(TextSelection.near(tr.doc.resolve(at + 3)));
           tr.scrollIntoView();
           return true;
@@ -279,7 +280,7 @@ export const Columns = Node.create({
             tr.setSelection(TextSelection.near(tr.doc.resolve(target)));
             return true;
           }
-          // Deux colonnes : celle qui reste sort des colonnes.
+          // Two columns: the one left leaves the columns.
           const kept = place.columns.child(place.index === 0 ? 1 : 0);
           tr.replaceWith(place.columnsPos, place.columnsPos + place.columns.nodeSize, kept.content);
           tr.setSelection(TextSelection.near(tr.doc.resolve(place.columnsPos + 1)));
@@ -328,24 +329,24 @@ function tool(
 }
 
 const columnTools: readonly ToolbarItem[] = [
-  tool("column-before", "Ajouter une colonne à gauche", BetweenVerticalStart, (e) =>
+  tool("column-before", msg("Add a column on the left"), BetweenVerticalStart, (e) =>
     e.chain().focus().addColumn("before").run(),
   ),
-  tool("column-after", "Ajouter une colonne à droite", BetweenVerticalEnd, (e) =>
+  tool("column-after", msg("Add a column on the right"), BetweenVerticalEnd, (e) =>
     e.chain().focus().addColumn("after").run(),
   ),
-  tool("column-equal", "Largeurs égales", SquareSplitHorizontal, (e) =>
+  tool("column-equal", msg("Equal widths"), SquareSplitHorizontal, (e) =>
     e.chain().focus().equalizeColumns().run(),
   ),
-  tool("column-unwrap", "Retirer les colonnes (garder le contenu)", Rows3, (e) =>
+  tool("column-unwrap", msg("Remove the columns (keep the content)"), Rows3, (e) =>
     e.chain().focus().unwrapColumns().run(),
   ),
-  tool("column-delete", "Supprimer la colonne et son contenu", Trash2, (e) =>
+  tool("column-delete", msg("Delete the column and its content"), Trash2, (e) =>
     e.chain().focus().deleteColumnBlock().run(),
   ),
 ];
 
-/** Le bloc courant peut-il recevoir des colonnes ? Pas de colonnes dans des colonnes. */
+/** Can the current block receive columns? No columns inside columns. */
 function canInsert(editor: Editor): boolean {
   return around(editor) === null;
 }
@@ -357,15 +358,17 @@ export const columns: BlockDefinition = {
   version: 1,
   extensions: [Columns],
   toMarkdown: (node, ctx) => ctx.blocks(node.content),
-  contextToolbar: { label: "Colonnes", items: columnTools },
+  contextToolbar: { label: msg("Columns"), items: columnTools },
   slash: ([2, 3, 4] as const).map((n) => ({
     id: `columns-${n}`,
     command: `columns${n}`,
-    title: `${n} colonnes`,
-    description: "Des blocs côte à côte",
-    keywords: ["colonnes", "columns", "côte à côte", "mise en page", "layout", String(n)],
+    get title() {
+      return t("{{n}} columns", { n });
+    },
+    description: msg("Blocks side by side"),
+    keywords: [msg("columns"), msg("side by side"), msg("layout"), String(n)],
     icon: icons[n],
-    group: "Autres blocs",
+    group: msg("Other blocks"),
     isAvailable: canInsert,
     run: (editor, range) => editor.chain().focus().deleteRange(range).insertColumns(n).run(),
   })),

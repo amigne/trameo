@@ -4,8 +4,10 @@
  * pushes nothing: it checks what the restored server lacks, offers it for download, deletes
  * its local copies and reloads them from the server.
  */
+
 import { yXmlFragmentToProsemirrorJSON } from "@tiptap/y-tiptap";
 import type { BlockNode } from "@trameo/editor";
+import { currentFormats, dateTimeFormat } from "@trameo/i18n";
 import { clearLocalDocuments, localDocumentIds } from "@trameo/sync/indexeddb";
 import { type LocalDocument, probeLocalDocuments } from "@trameo/sync/probe";
 import { Button, Dialog } from "@trameo/ui";
@@ -15,6 +17,7 @@ import * as Y from "yjs";
 import { registry } from "../modules.ts";
 import { api } from "./api.ts";
 import { pendingFileNames, startFiles, stopFiles } from "./files.ts";
+import { t } from "./i18n.ts";
 import { connectSync, stopSync, syncUrl } from "./sync.ts";
 import { pageLabel } from "./workspace.tsx";
 
@@ -136,7 +139,7 @@ function describe(doc: LocalDocument, all: readonly TreeSnapshot[]) {
     const record = tree.get(doc.id);
     if (record) return { title: pageLabel(record.title), kind: record.kind };
   }
-  if (isRoot(doc.doc)) return { title: "Arborescence d'un espace", kind: "root" };
+  if (isRoot(doc.doc)) return { title: t("Tree of a workspace"), kind: "root" };
   return { title: `Document ${doc.id}`, kind: "unknown" };
 }
 
@@ -161,27 +164,31 @@ export function lostChangesMarkdown(
     return null;
   };
   const parts = [
-    "# Modifications absentes de l'instance restaurée",
+    `# ${t("Changes missing from the restored instance")}`,
     "",
-    `Exportées le ${new Date().toLocaleString("fr-FR")}, avant d'effacer les copies locales de cet appareil.`,
+    t("Exported on {{date}}, before erasing the local copies of this device.", {
+      date: dateTimeFormat(currentFormats(), { dateStyle: "medium", timeStyle: "short" }).format(
+        new Date(),
+      ),
+    }),
   ];
   for (const doc of lost) {
     const { title: name, kind } = describe(doc, all);
     parts.push("", "---", "", `## ${name}`, "");
     if (kind === DATABASE_KIND) {
-      parts.push("_Base de données modifiée : colonnes et valeurs non exportées._");
+      parts.push(t("_Database changed: columns and values not exported._"));
     } else if (kind === "root") {
-      parts.push("_Arborescence modifiée (titres, tags, propriétés) : non exportée._");
+      parts.push(t("_Tree changed (titles, tags, properties): not exported._"));
     } else {
       const json = yXmlFragmentToProsemirrorJSON(doc.doc.getXmlFragment("content")) as BlockNode;
       parts.push(
         registry.toMarkdown(json, { pageTitle: title, pageAliases: aliases }).trim() ||
-          "_Page vide._",
+          t("_Empty page._"),
       );
     }
   }
   if (files.length > 0) {
-    parts.push("", "---", "", "## Fichiers qui n'avaient pas été envoyés", "");
+    parts.push("", "---", "", `## ${t("Files that had not been uploaded")}`, "");
     for (const name of files) parts.push(`- ${name}`);
   }
   return `${parts.join("\n")}\n`;
@@ -240,14 +247,18 @@ export function GenerationDialog() {
     <Dialog
       open
       onOpenChange={() => {}}
-      title="L'instance a été restaurée"
-      description="Cet appareil garde des modifications absentes de la sauvegarde restaurée. Elles ne seront pas renvoyées : téléchargez-les si vous voulez les garder."
+      title={t("The instance was restored")}
+      description={t(
+        "This device holds changes missing from the restored backup. They will not be sent again: download them if you want to keep them.",
+      )}
     >
       <div className="flex flex-col gap-3">
         {names.length > 0 && (
-          <section aria-label="Pages modifiées">
+          <section aria-label={t("Changed pages")}>
             <h3 className="mb-1 font-medium text-fg">
-              {names.length === 1 ? "1 page modifiée" : `${names.length} pages modifiées`}
+              {names.length === 1
+                ? t("1 changed page")
+                : t("{{count}} changed pages", { count: names.length })}
             </h3>
             <ul className="max-h-48 list-disc overflow-y-auto pl-5 text-fg-muted">
               {names.map((name, index) => (
@@ -258,11 +269,11 @@ export function GenerationDialog() {
           </section>
         )}
         {q.files.length > 0 && (
-          <section aria-label="Fichiers non envoyés">
+          <section aria-label={t("Files not sent")}>
             <h3 className="mb-1 font-medium text-fg">
               {q.files.length === 1
-                ? "1 fichier pas encore envoyé"
-                : `${q.files.length} fichiers pas encore envoyés`}
+                ? t("1 file not sent yet")
+                : t("{{count}} files not sent yet", { count: q.files.length })}
             </h3>
             <ul className="max-h-32 list-disc overflow-y-auto pl-5 text-fg-muted">
               {q.files.map((name, index) => (
@@ -279,10 +290,10 @@ export function GenerationDialog() {
               setSaved(true);
             }}
           >
-            Télécharger (Markdown)
+            {t("Download (Markdown)")}
           </Button>
           <Button variant="primary" onClick={q.done}>
-            {saved ? "Continuer" : "Continuer sans télécharger"}
+            {saved ? t("Continue") : t("Continue without downloading")}
           </Button>
         </div>
       </div>

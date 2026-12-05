@@ -1,10 +1,10 @@
 /**
- * Icônes de page et d'encadré : un émoji, ou une icône du jeu de Trameo avec une couleur.
+ * Page and callout icons: an emoji, or an icon from Trameo's set with a color.
  *
- * Une icône native est enregistrée comme `icon:<nom>` ou `icon:<nom>:<couleur>` (32
- * caractères au plus, comme l'émoji). Les noms viennent de Lucide, sous licence ISC ; les
- * couleurs sont les couleurs nommées de Trameo, plus `lightgray`. Un nom inconnu (icône
- * ajoutée par une version plus récente) s'affiche avec une icône neutre, sans être perdu.
+ * A native icon is stored as `icon:<name>` or `icon:<name>:<color>` (32 characters at
+ * most, like the emoji). Names come from Lucide, under the ISC license; colors are
+ * Trameo's named colors, plus `lightgray`. An unknown name (an icon added by a newer
+ * version) shows with a neutral icon, without being lost.
  */
 import {
   Activity,
@@ -181,7 +181,7 @@ import {
   Zap,
 } from "lucide-react";
 
-/** Jeu d'icônes natives : nom enregistré → dessin. Ne jamais renommer une entrée. */
+/** Set of native icons: stored name → drawing. Never rename an entry. */
 export const NATIVE_ICONS: Readonly<Record<string, LucideIcon>> = {
   activity: Activity,
   "alarm-clock": AlarmClock,
@@ -376,7 +376,7 @@ export type ParsedIcon =
 
 const NATIVE = /^icon:([a-z0-9-]{1,24})(?::([a-z]{1,12}))?$/;
 
-/** Lit une icône enregistrée ; null pour une valeur vide. */
+/** Reads a stored icon; null for an empty value. */
 export function parseIcon(value: string | null | undefined): ParsedIcon | null {
   if (!value) return null;
   const match = NATIVE.exec(value);
@@ -387,12 +387,12 @@ export function parseIcon(value: string | null | undefined): ParsedIcon | null {
   return { kind: "native", name: match[1] as string, color };
 }
 
-/** Valeur à enregistrer pour une icône native (le gris par défaut n'est pas écrit). */
+/** Value to store for a native icon (the default gray is not written). */
 export function nativeIcon(name: string, color: IconColor = "gray"): string {
   return color === "gray" ? `icon:${name}` : `icon:${name}:${color}`;
 }
 
-/** Couleur CSS d'une icône native (variables des couleurs nommées). */
+/** CSS color of a native icon (variables of the named colors). */
 export function iconColor(color: IconColor): string {
   return color === "lightgray"
     ? "color-mix(in srgb, var(--trc-gray, currentColor) 55%, var(--tr-bg, transparent))"
@@ -400,8 +400,8 @@ export function iconColor(color: IconColor): string {
 }
 
 /**
- * Icône de page, d'encadré ou de lien : l'émoji tel quel, ou le dessin de l'icône native à
- * la taille demandée (en pixels).
+ * Icon of a page, a callout or a link: the emoji as is, or the drawing of the native icon
+ * at the requested size (in pixels).
  */
 export function IconGlyph({
   icon,

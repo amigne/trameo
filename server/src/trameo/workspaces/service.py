@@ -1,4 +1,4 @@
-"""Service public du module workspaces."""
+"""Public service of the workspaces module."""
 
 import re
 from dataclasses import dataclass
@@ -7,19 +7,20 @@ from uuid import UUID
 from sqlalchemy import insert, select, update
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from trameo.core.errors import UserError
 from trameo.workspaces.models import Workspace
 
 MAX_NAME = 200
 
-# Identifiant du document Yjs racine d'un espace (arborescence des pages).
+# Id of the root Yjs document of a workspace (tree of the pages).
 _ROOT_PREFIX = "space-"
 _ROOT_PATTERN = re.compile(
     r"^space-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$"
 )
 
 
-class InvalidWorkspaceName(ValueError):
-    pass
+class InvalidWorkspaceName(UserError, ValueError):
+    code = "invalid_name"
 
 
 def root_doc_id(workspace_id: UUID) -> str:
@@ -27,7 +28,7 @@ def root_doc_id(workspace_id: UUID) -> str:
 
 
 def parse_root_doc_id(doc_id: str) -> UUID | None:
-    """L'espace dont `doc_id` est le document racine, ou None si c'en est un autre."""
+    """The workspace whose root document is `doc_id`, or None if it is another one."""
     match = _ROOT_PATTERN.match(doc_id)
     return UUID(match.group(1)) if match else None
 
@@ -35,7 +36,7 @@ def parse_root_doc_id(doc_id: str) -> UUID | None:
 def normalize_workspace_name(name: str) -> str:
     value = " ".join(name.split())
     if not value or len(value) > MAX_NAME:
-        raise InvalidWorkspaceName(f"le nom doit compter de 1 à {MAX_NAME} caractères")
+        raise InvalidWorkspaceName(f"The name must have 1 to {MAX_NAME} characters", max=MAX_NAME)
     return value
 
 

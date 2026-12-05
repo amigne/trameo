@@ -1,1 +1,1 @@
-"""Configuration, journalisation et briques transverses, sans dépendance métier."""
+"""Configuration, logging and cross-cutting pieces, without business dependencies."""

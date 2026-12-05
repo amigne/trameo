@@ -37,8 +37,8 @@ function tagNames(doc: Y.Doc, pageId: string): string[] {
   return tags.resolve(readTree(doc).get(pageId)?.tags ?? []).map((t) => t.name);
 }
 
-describe("dossiers et types d'éléments", () => {
-  it("un dossier contient des pages et des dossiers", () => {
+describe("folders and item kinds", () => {
+  it("a folder holds pages and folders", () => {
     const doc = new Y.Doc();
     const folder = createFolder(doc, { title: "Projets" });
     const sub = createFolder(doc, { parent: folder, title: "Archives" });
@@ -49,14 +49,14 @@ describe("dossiers et types d'éléments", () => {
     expect(tree.ancestors(page).map((p) => p.title)).toEqual(["Projets", "Archives"]);
   });
 
-  it("une entrée sans `kind` (schéma 1) reste une page", () => {
+  it("an entry without `kind` (schema 1) stays a page", () => {
     const doc = new Y.Doc();
     const id = createPage(doc, { title: "Ancienne" });
     pagesOf(doc).get(id)?.delete("kind");
     expect(readTree(doc).get(id)?.kind).toBe("page");
   });
 
-  it("un type inconnu est conservé intact à travers déplacement, corbeille et restauration", () => {
+  it("an unknown kind is kept intact through move, trash and restore", () => {
     const doc = new Y.Doc();
     const folder = createFolder(doc, { title: "Dossier" });
     const id = createPage(doc, { title: "Base" });
@@ -76,7 +76,7 @@ describe("dossiers et types d'éléments", () => {
 });
 
 describe("tags", () => {
-  it("crée, attribue et retire un tag", () => {
+  it("creates, assigns and removes a tag", () => {
     const doc = new Y.Doc();
     const page = createPage(doc, { title: "Note" });
     const tag = createTag(doc, "  Urgent  ");
@@ -91,7 +91,7 @@ describe("tags", () => {
     expect(tagNames(doc, page)).toEqual([]);
   });
 
-  it("un nom déjà pris, à la casse près, renvoie le tag existant", () => {
+  it("a name already taken, ignoring case, returns the existing tag", () => {
     const doc = new Y.Doc();
     const tag = createTag(doc, "Projet");
     expect(createTag(doc, "projet")).toBe(tag);
@@ -99,7 +99,7 @@ describe("tags", () => {
     expect(readTags(doc).tags).toHaveLength(1);
   });
 
-  it("donne des couleurs différentes aux premiers tags", () => {
+  it("gives different colors to the first tags", () => {
     const doc = new Y.Doc();
     const colors = ["a", "b", "c"].map((name) => {
       const id = createTag(doc, name);
@@ -109,7 +109,7 @@ describe("tags", () => {
     expect(colors.every((c) => c && TAG_COLORS.includes(c))).toBe(true);
   });
 
-  it("deux appareils qui taguent la même page hors ligne gardent les deux tags", () => {
+  it("two devices tagging the same page offline keep both tags", () => {
     const a = new Y.Doc();
     const page = createPage(a, { title: "Note" });
     const urgent = createTag(a, "Urgent");
@@ -122,7 +122,7 @@ describe("tags", () => {
     expect(tagNames(b, page)).toEqual(["Idée", "Urgent"]);
   });
 
-  it("deux tags homonymes créés hors ligne sont fusionnés, de la même façon partout", () => {
+  it("two namesake tags created offline are merged, the same way everywhere", () => {
     const a = new Y.Doc();
     const p1 = createPage(a, { title: "Un" });
     const p2 = createPage(a, { title: "Deux" });
@@ -141,14 +141,14 @@ describe("tags", () => {
       const tagged = readTree(doc).tagged(tags.aliases(ta));
       expect(tagged.map((p) => p.title)).toEqual(["Deux", "Un"]);
     }
-    // Retirer le tag fusionné l'enlève aussi sous son autre identifiant.
+    // Removing the merged tag also removes it under its other id.
     removeTag(a, p2, ta);
     expect(tagNames(a, p2)).toEqual([]);
     toggleTag(a, p2, tb, []);
     expect(tagNames(a, p2)).toEqual([ta < tb ? "Lecture" : "lecture"]);
   });
 
-  it("renomme et recolore ; refuse un nom pris", () => {
+  it("renames and recolors; refuses a taken name", () => {
     const doc = new Y.Doc();
     const tag = createTag(doc, "Brouillon");
     createTag(doc, "Final");
@@ -159,7 +159,7 @@ describe("tags", () => {
     expect(readTags(doc).get(tag)).toMatchObject({ name: "À relire", color: "green" });
   });
 
-  it("supprimer un tag le retire de toutes les pages", () => {
+  it("deleting a tag removes it from all pages", () => {
     const doc = new Y.Doc();
     const p1 = createPage(doc, { title: "Un" });
     const p2 = createPage(doc, { title: "Deux" });
@@ -172,7 +172,7 @@ describe("tags", () => {
     expect(readTree(doc).get(p2)?.tags).toEqual([]);
   });
 
-  it("un tag supprimé ailleurs pendant qu'on l'attribue hors ligne est ignoré", () => {
+  it("a tag deleted elsewhere while assigned offline is ignored", () => {
     const a = new Y.Doc();
     const page = createPage(a, { title: "Note" });
     const tag = createTag(a, "Éphémère");
@@ -184,7 +184,7 @@ describe("tags", () => {
     expect(readTags(b).tags).toHaveLength(0);
   });
 
-  it("les pages à la corbeille n'apparaissent pas dans un tag", () => {
+  it("pages in the trash do not appear in a tag", () => {
     const doc = new Y.Doc();
     const folder = createFolder(doc, { title: "Dossier" });
     const page = createPage(doc, { parent: folder, title: "Note" });

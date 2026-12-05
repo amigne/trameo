@@ -1,4 +1,4 @@
-"""API publique versionnée, servie sous `/api/v1`."""
+"""Public versioned API, served under `/api/v1`."""
 
 from fastapi import APIRouter
 

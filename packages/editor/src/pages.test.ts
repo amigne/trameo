@@ -3,13 +3,13 @@ import { MarkdownSerializer } from "./markdown.ts";
 import { anchorOf, headingsOf, linkText } from "./pages.ts";
 
 describe("ancres", () => {
-  it("suivent la règle de GitHub, accents compris", () => {
+  it("follow GitHub's rule, accents included", () => {
     expect(anchorOf("Installer Trameo")).toBe("installer-trameo");
     expect(anchorOf("  Étape 2 : l'import ! ")).toBe("étape-2--limport-");
     expect(anchorOf("snake_case et tirets-courts")).toBe("snake_case-et-tirets-courts");
   });
 
-  it("relèvent les titres d'un document, même imbriqués", () => {
+  it("find the headings of a document, even nested", () => {
     const doc = {
       content: [
         {
@@ -36,7 +36,7 @@ describe("ancres", () => {
   });
 });
 
-describe("conversion d'une page", () => {
+describe("conversion of a page", () => {
   const serializer = new MarkdownSerializer(
     new Map([
       [
@@ -82,7 +82,7 @@ describe("conversion d'une page", () => {
     ],
   };
 
-  it("numérote les notes à partir de 1 à chaque conversion", () => {
+  it("numbers the footnotes from 1 on each conversion", () => {
     const options = { pageTitle: (id: string) => (id === "p1" ? "Titre" : null) };
     expect(serializer.document(doc, options)).toBe("Titre[^1]\n\n[^1]: a\n");
     expect(serializer.document(doc)).toBe("?[^1]\n\n[^1]: a\n");

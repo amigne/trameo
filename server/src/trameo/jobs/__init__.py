@@ -1,1 +1,1 @@
-"""File de tâches de fond dans PostgreSQL (procrastinate) et tâches planifiées."""
+"""Background job queue in PostgreSQL (procrastinate) and scheduled jobs."""

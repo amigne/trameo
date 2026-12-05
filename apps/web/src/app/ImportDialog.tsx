@@ -1,6 +1,6 @@
 /**
- * Import depuis un autre système (ADR 0010) : choix de la source, envoi de l'archive,
- * suivi de l'import et rapport. Tout arrive dans un nouveau dossier de l'espace.
+ * Import from another system (ADR 0010): choice of the source, upload of the archive,
+ * progress of the import and report. Everything lands in a new folder of the workspace.
  */
 import type { Schemas } from "@trameo/api-client";
 import { formatSize } from "@trameo/editor";
@@ -15,11 +15,14 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api, useInstance } from "./api.ts";
+import { serverMessage } from "./errors.ts";
+import { t } from "./i18n.ts";
 import { navigateToPage } from "./navigation.ts";
+import { errorMessage } from "./session.tsx";
 
 type ImportJob = Schemas["ImportOut"];
 type SourceId = "obsidian" | "notion" | "joplin" | "affine" | "markdown";
-/** Notion s'importe aussi par son API, avec le jeton d'une connexion interne. */
+/** Notion also imports through its API, with the token of an internal connection. */
 type Method = "archive" | "api";
 
 export const GUIDE_URL = "https://github.com/amigne/trameo/blob/main/docs/import.md";
@@ -36,46 +39,64 @@ const SOURCES: readonly [SourceInfo, ...SourceInfo[]] = [
     id: "obsidian",
     label: "Obsidian",
     accept: ".zip",
-    how: "Compressez le dossier du coffre en .zip (clic droit sur le dossier, « Compresser »).",
+    get how() {
+      return t("Compress the vault folder into a .zip (right-click on the folder, “Compress”).");
+    },
   },
   {
     id: "notion",
     label: "Notion",
     accept: ".zip",
-    how: "Paramètres › Espace de travail › Exporter tout le contenu, format « Markdown & CSV ».",
+    get how() {
+      return t("Settings › Workspace › Export all workspace content, format “Markdown & CSV”.");
+    },
   },
   {
     id: "joplin",
     label: "Joplin",
     accept: ".jex,.zip,.tar",
-    how: "Fichier › Exporter tout › « JEX - Joplin Export File ».",
+    get how() {
+      return t("File › Export all › “JEX - Joplin Export File”.");
+    },
   },
   {
     id: "affine",
     label: "AFFiNE",
     accept: ".affine,.zip",
-    how: "Application de bureau : réglages de l'espace › Stockage et exportation › Sauvegarde complète. Le .affine s'importe tel quel (dossiers, tags, fichiers).",
+    get how() {
+      return t(
+        "Desktop app: workspace settings › Storage and export › Full backup. The .affine imports as it is (folders, tags, files).",
+      );
+    },
   },
   {
     id: "markdown",
     label: "Markdown",
     accept: ".zip",
-    how: "Un .zip de fichiers .md ; les dossiers deviennent des dossiers, les images suivent.",
+    get how() {
+      return t("A .zip of .md files; folders become folders, images follow.");
+    },
   },
 ];
 
 const NOTION_INTEGRATIONS = "https://app.notion.com/developers/connections";
 
 const PHASES: Record<string, string> = {
-  lecture: "Lecture de l'archive",
-  fichiers: "Envoi des pièces jointes",
-  pages: "Écriture des pages",
-  arbre: "Ajout à l'arborescence",
+  get reading() {
+    return t("Reading the archive");
+  },
+  get files() {
+    return t("Sending attachments");
+  },
+  get pages() {
+    return t("Writing pages");
+  },
+  get tree() {
+    return t("Adding to the tree");
+  },
 };
 
-function formatMb(bytes: number): string {
-  return `${Math.round(bytes / 1024 / 1024)} Mo`;
-}
+const formatMb = formatSize;
 
 type Stage =
   | { kind: "choose" }
@@ -98,12 +119,22 @@ function send(
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable && event.total > 0) onProgress(event.loaded / event.total);
     };
-    xhr.onerror = () => reject(new Error("Envoi interrompu : vérifiez la connexion au serveur."));
+    xhr.onerror = () =>
+      reject(new Error(t("Upload interrupted: check the connection to the server.")));
     xhr.onload = () => {
       if (xhr.status === 202) resolve(JSON.parse(xhr.responseText) as ImportJob);
-      else if (xhr.status === 413) reject(new Error("Archive trop volumineuse pour ce serveur."));
-      else if (xhr.status === 403) reject(new Error("Votre rôle ne permet pas d'importer ici."));
-      else reject(new Error(`Le serveur a refusé l'archive (${xhr.status}).`));
+      else if (xhr.status === 413) reject(new Error(t("Archive too large for this server.")));
+      else if (xhr.status === 403) reject(new Error(t("Your role does not allow importing here.")));
+      else {
+        const fallback = t("The server refused the archive ({{status}}).", { status: xhr.status });
+        let body: unknown = null;
+        try {
+          body = JSON.parse(xhr.responseText);
+        } catch {
+          // not JSON: the fallback says the status
+        }
+        reject(new Error(errorMessage(body, fallback)));
+      }
     };
     xhr.send(file);
   });
@@ -133,7 +164,7 @@ export function ImportDialog({
     stage.kind === "upload" ||
     (stage.kind === "job" && (stage.job.status === "pending" || stage.job.status === "running"));
 
-  // Suivi de l'import : l'état est relu chaque seconde jusqu'à la fin.
+  // Progress of the import: the status is read again every second until the end.
   useEffect(() => {
     if (!jobId || !running) return;
     let active = true;
@@ -160,7 +191,7 @@ export function ImportDialog({
     const secret = token.trim();
     if (!secret) return;
     setStage({ kind: "connect" });
-    // Le jeton ne reste pas dans la fenêtre : il ne sert qu'à cet import.
+    // The token does not stay in the window: it only serves this import.
     setToken("");
     const { data, error, response } = await api.POST(
       "/api/v1/workspaces/{workspace_id}/imports/notion",
@@ -170,15 +201,15 @@ export function ImportDialog({
       setStage({ kind: "job", job: data });
       return;
     }
-    const detail = (error as { detail?: unknown } | undefined)?.detail;
     setStage({
       kind: "error",
       message:
         response.status === 403
-          ? "Votre rôle ne permet pas d'importer ici."
-          : typeof detail === "string"
-            ? detail
-            : `Le serveur a refusé l'import (${response.status}).`,
+          ? t("Your role does not allow importing here.")
+          : errorMessage(
+              error,
+              t("The server refused the import ({{status}}).", { status: response.status }),
+            ),
     });
   };
 
@@ -191,7 +222,7 @@ export function ImportDialog({
     if (maxSize !== null && file.size > maxSize) {
       setStage({
         kind: "error",
-        message: `Archive trop volumineuse : ${formatMb(maxSize)} au plus.`,
+        message: t("Archive too large: {{size}} at most.", { size: formatMb(maxSize) }),
       });
       return;
     }
@@ -210,18 +241,18 @@ export function ImportDialog({
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        // L'import continue sur le serveur même si la fenêtre se ferme.
+        // The import goes on on the server even if the window closes.
         if (!next && !running) reset();
         onOpenChange(next);
       }}
-      title="Importer des notes"
-      description="Les pages arrivent dans un nouveau dossier de cet espace. Rien n'est remplacé."
+      title={t("Import notes")}
+      description={t("Pages arrive in a new folder of this workspace. Nothing is replaced.")}
       className="w-[min(560px,calc(100vw-2rem))]"
     >
       {stage.kind === "choose" || stage.kind === "error" ? (
         <div className="flex flex-col gap-4">
           <fieldset>
-            <legend className="mb-2 font-medium text-fg">Depuis</legend>
+            <legend className="mb-2 font-medium text-fg">{t("From")}</legend>
             <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-5">
               {SOURCES.map((s) => (
                 <label
@@ -247,11 +278,11 @@ export function ImportDialog({
             </div>
             {source === "notion" && (
               <fieldset className="mt-3 flex gap-1.5">
-                <legend className="sr-only">Méthode d'import</legend>
+                <legend className="sr-only">{t("Import method")}</legend>
                 {(
                   [
-                    ["api", "Connexion à Notion"],
-                    ["archive", "Archive d'export"],
+                    ["api", t("Notion connection")],
+                    ["archive", t("Export archive")],
                   ] as const
                 ).map(([value, label]) => (
                   <button
@@ -280,7 +311,7 @@ export function ImportDialog({
                   rel="noreferrer"
                   className="text-accent underline"
                 >
-                  Guide d'import
+                  {t("Import guide")}
                 </a>
               </p>
             )}
@@ -289,25 +320,26 @@ export function ImportDialog({
             <div className="flex flex-col gap-2">
               <ol className="list-decimal pl-5 text-fg-muted">
                 <li>
-                  Dans{" "}
+                  {t("In")}{" "}
                   <a
                     href={NOTION_INTEGRATIONS}
                     target="_blank"
                     rel="noreferrer"
                     className="text-accent underline"
                   >
-                    le portail développeur de Notion
+                    {t("Notion's developer portal")}
                   </a>
-                  , « New connection », méthode « API token », puis « Create connection ».
+                  {t(", “New connection”, method “API token”, then “Create connection”.")}
                 </li>
                 <li>
-                  Onglet « Content access » › « Edit access » : choisissez les pages à importer.
-                  Leurs sous-pages et leurs bases suivent.
+                  {t(
+                    "“Content access” tab › “Edit access”: choose the pages to import. Their subpages and databases follow.",
+                  )}
                 </li>
-                <li>Onglet « Configuration » : copiez le jeton (« ntn_… ») ici.</li>
+                <li>{t("“Configuration” tab: copy the token (“ntn_…”) here.")}</li>
               </ol>
               <label className="flex flex-col gap-1">
-                <span className="font-medium text-fg">Jeton de la connexion</span>
+                <span className="font-medium text-fg">{t("Connection token")}</span>
                 <span className="relative">
                   <KeyRound className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-fg-faint" />
                   <input
@@ -325,15 +357,16 @@ export function ImportDialog({
                 </span>
               </label>
               <p className="text-fg-faint">
-                Le jeton sert à cet import seulement : Trameo ne l'enregistre pas. Vous pouvez
-                supprimer la connexion dans Notion une fois l'import terminé.{" "}
+                {t(
+                  "The token serves this import only: Trameo does not keep it. You can delete the connection in Notion once the import is done.",
+                )}{" "}
                 <a
                   href={GUIDE_URL}
                   target="_blank"
                   rel="noreferrer"
                   className="text-accent underline"
                 >
-                  Guide d'import
+                  {t("Import guide")}
                 </a>
               </p>
             </div>
@@ -343,7 +376,7 @@ export function ImportDialog({
                 ref={input}
                 type="file"
                 accept={current.accept}
-                aria-label="Archive à importer"
+                aria-label={t("Archive to import")}
                 className="sr-only"
                 onChange={(event) => setFile(event.target.files?.[0] ?? null)}
               />
@@ -355,12 +388,12 @@ export function ImportDialog({
                 <FileArchive className="size-5 shrink-0 text-fg-muted" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium text-fg">
-                    {file ? file.name : "Choisir l'archive…"}
+                    {file ? file.name : t("Choose the archive…")}
                   </span>
                   <span className="block text-fg-faint">
                     {file
                       ? formatSize(file.size)
-                      : `${current.accept.replaceAll(",", ", ")}${maxSize ? ` · ${formatMb(maxSize)} au plus` : ""}`}
+                      : `${current.accept.replaceAll(",", ", ")}${maxSize ? t(" · {{size}} at most", { size: formatMb(maxSize) }) : ""}`}
                   </span>
                 </span>
               </button>
@@ -373,18 +406,18 @@ export function ImportDialog({
           )}
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => onOpenChange(false)}>
-              Annuler
+              {t("Cancel")}
             </Button>
             <Button onClick={start} disabled={viaApi ? !token.trim() : !file}>
               <Upload className="size-3.5" />
-              Importer
+              {t("Import")}
             </Button>
           </div>
         </div>
       ) : stage.kind === "upload" ? (
-        <Progress label="Envoi de l'archive" ratio={stage.progress} />
+        <Progress label={t("Uploading the archive")} ratio={stage.progress} />
       ) : stage.kind === "connect" ? (
-        <Progress label="Connexion à Notion" ratio={null} />
+        <Progress label={t("Notion connection")} ratio={null} />
       ) : (
         <JobView
           job={stage.job}
@@ -424,14 +457,10 @@ function Progress({ label, ratio }: { label: string; ratio: number | null }) {
         />
       </div>
       <p className="text-fg-faint">
-        L'import continue sur le serveur si vous fermez cette fenêtre.
+        {t("The import goes on on the server if you close this window.")}
       </p>
     </div>
   );
-}
-
-function plural(count: number, one: string, many: string): string {
-  return `${count} ${count > 1 ? many : one}`;
 }
 
 function JobView({
@@ -444,10 +473,12 @@ function JobView({
   onAgain: () => void;
 }) {
   if (job.status === "pending" || job.status === "running") {
-    const reading = job.source === "notion-api" && job.phase === "lecture";
+    const reading = job.source === "notion-api" && job.phase === "reading";
     const label = reading
-      ? `Lecture des pages Notion${job.total > 0 ? ` (${job.done} sur ${job.total})` : "…"}`
-      : (PHASES[job.phase] ?? "En attente");
+      ? job.total > 0
+        ? t("Reading Notion pages ({{done}} of {{total}})", { done: job.done, total: job.total })
+        : t("Reading Notion pages…")
+      : (PHASES[job.phase] ?? t("Waiting"));
     return <Progress label={label} ratio={job.total > 0 ? job.done / job.total : null} />;
   }
   if (job.status !== "done") {
@@ -455,10 +486,10 @@ function JobView({
       <div className="flex flex-col gap-3">
         <p role="alert" className="flex items-start gap-2 text-danger">
           <TriangleAlert className="mt-0.5 size-4 shrink-0" />
-          {job.error ?? "L'import a échoué."}
+          {serverMessage(job.error_code, job.error_params, job.error) ?? t("The import failed.")}
         </p>
         <div className="flex justify-end">
-          <Button onClick={onAgain}>Recommencer</Button>
+          <Button onClick={onAgain}>{t("Start again")}</Button>
         </div>
       </div>
     );
@@ -477,33 +508,34 @@ function JobView({
     <div className="flex flex-col gap-3">
       <p className="flex items-center gap-2 font-medium text-fg">
         <CheckCircle2 className="size-4 text-success" />
-        Import terminé
+        {t("Import done")}
       </p>
       <ul className="list-disc pl-5 text-fg-muted">
-        <li>{plural(report.pages ?? 0, "page", "pages")}</li>
-        <li>{plural(report.folders ?? 0, "dossier", "dossiers")}</li>
+        <li>{t("{{count}} pages", { count: report.pages ?? 0 })}</li>
+        <li>{t("{{count}} folders", { count: report.folders ?? 0 })}</li>
         {(report.databases ?? 0) > 0 && (
-          <li>{plural(report.databases ?? 0, "base de données", "bases de données")}</li>
+          <li>{t("{{count}} databases", { count: report.databases ?? 0 })}</li>
         )}
-        <li>{plural(report.files ?? 0, "fichier joint", "fichiers joints")}</li>
+        <li>{t("{{count}} attached files", { count: report.files ?? 0 })}</li>
         {(report.tags?.length ?? 0) > 0 && (
-          <li>{plural(report.tags?.length ?? 0, "tag", "tags")}</li>
+          <li>{t("{{count}} tags", { count: report.tags?.length ?? 0 })}</li>
         )}
         {(report.imported_blocks ?? 0) > 0 && (
           <li>
-            {plural(report.imported_blocks ?? 0, "bloc importé", "blocs importés")} (contenu gardé
-            tel quel, à convertir à la main si besoin)
+            {t("{{count}} imported blocks (content kept as it is, to convert by hand if needed)", {
+              count: report.imported_blocks ?? 0,
+            })}
           </li>
         )}
       </ul>
       {warnings.length > 0 && (
         <details className="rounded-md border border-border bg-bg-subtle px-3 py-2">
           <summary className="cursor-pointer font-medium text-fg">
-            {plural(warnings.length, "avertissement", "avertissements")}
+            {t("{{count}} warnings", { count: warnings.length })}
           </summary>
           <ul className="mt-2 max-h-48 list-disc overflow-y-auto pl-5 text-fg-muted">
             {warnings.map((warning, index) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: liste figée, sans réordonnancement.
+              // biome-ignore lint/suspicious/noArrayIndexKey: fixed list, never reordered.
               <li key={index}>{warning}</li>
             ))}
           </ul>
@@ -511,12 +543,12 @@ function JobView({
       )}
       <div className="flex justify-end gap-2">
         <Button variant="ghost" onClick={onAgain}>
-          Importer autre chose
+          {t("Import something else")}
         </Button>
         {job.folder_id && (
           <Button onClick={() => job.folder_id && onOpen(job.folder_id)}>
             <FolderOpen className="size-3.5" />
-            Ouvrir le dossier
+            {t("Open the folder")}
           </Button>
         )}
       </div>

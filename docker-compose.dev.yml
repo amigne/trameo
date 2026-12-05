@@ -1,11 +1,11 @@
-# Surcharges pour le développement : la base et l'API deviennent joignables depuis l'hôte.
+# Overrides for development: the database and the API become reachable from the host.
 #
-# Seulement la base en conteneur, le reste en local (rechargement à chaud) :
+# Only the database in a container, the rest locally (hot reload):
 #   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres
-#   cd server && uv run trameo serve --reload --migrate   # API sur :8000
-#   pnpm dev                                             # frontend sur :5173
+#   cd server && uv run trameo serve --reload --migrate   # API on :8000
+#   pnpm dev                                             # frontend on :5173
 #
-# Toute la pile en conteneurs :
+# The whole stack in containers:
 #   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
 
 services:
