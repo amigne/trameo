@@ -6,6 +6,7 @@ from trameo.api.v1 import (
     auth,
     backups,
     databases,
+    deleted_workspaces,
     exports,
     files,
     imports,
@@ -23,6 +24,7 @@ router.include_router(auth.router)
 router.include_router(invitations.router)
 router.include_router(users.router)
 router.include_router(workspaces.router)
+router.include_router(deleted_workspaces.router)
 router.include_router(pages.router)
 router.include_router(databases.router)
 router.include_router(files.router)

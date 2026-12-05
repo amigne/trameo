@@ -14,7 +14,7 @@ from uuid import UUID
 from pycrdt import Doc, XmlFragment
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from trameo.access import AccessService, Role, allows
+from trameo.access import AccessService, Membership, Role, allows
 from trameo.blocks import (
     BlockRegistry,
     LoadSynced,
@@ -324,6 +324,35 @@ async def create_workspace(
     return workspace
 
 
+async def delete_workspace(services: Services, workspace: WorkspaceInfo, by: UserInfo) -> bool:
+    """Deletes a shared workspace (#42): its members lose access at once, and their open
+    connections close. An administrator may restore it until it is erased."""
+    if not await services.workspaces.mark_deleted(workspace.id, by.id):
+        return False
+    for user_id in await services.access.suspend(workspace.id):
+        services.revoke_user(user_id)
+    return True
+
+
+async def restore_workspace(
+    services: Services, workspace_id: UUID, admin: UserInfo
+) -> WorkspaceInfo | None:
+    """Gives a deleted workspace back to its members whose account still exists. If none
+    of them is an owner any more, the administrator who restores it becomes one."""
+    workspace = await services.workspaces.restore(workspace_id)
+    if workspace is None:
+        return None
+    suspended = await services.access.suspended_members(workspace_id)
+    existing = await services.identity.users_by_ids([m.user_id for m in suspended])
+    members = await services.access.resume(workspace_id, existing.keys())
+    if not any(m.role == "owner" for m in members):
+        await services.access.grant(workspace_id, admin.id, "owner")
+        members.append(Membership(workspace_id, admin.id, "owner"))
+    for member in members:
+        services.revoke_user(member.user_id)
+    return workspace
+
+
 # Writer of a server update made for nobody in particular: may read no file.
 NOBODY = UUID(int=0)
 
@@ -369,7 +398,7 @@ async def prepare_instance(services: Services) -> None:
 
     Page content that no tree holds any more and no workspace owns gets reserved for
     nobody, so that no workspace can claim its id later."""
-    for workspace in await services.workspaces.list_all():
+    for workspace in await services.workspaces.list_all(include_deleted=True):
         loaded = await services.store.load(workspace.root_doc_id)
         await services.documents.replace_tree(
             workspace.id, projected_nodes(loaded.doc), read_tags(loaded.doc)
@@ -405,10 +434,12 @@ __all__ = [
     "build_services",
     "can_read_file",
     "create_workspace",
+    "delete_workspace",
     "page_file_ids",
     "personal_name",
     "prepare_instance",
     "readable_file",
+    "restore_workspace",
     "synced_loader",
     "writer_of",
 ]

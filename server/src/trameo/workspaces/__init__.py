@@ -1,6 +1,7 @@
 """Workspaces: personal and shared workspaces."""
 
 from trameo.workspaces.service import (
+    DeletedWorkspace,
     InvalidWorkspaceName,
     WorkspaceInfo,
     WorkspaceService,
@@ -9,6 +10,7 @@ from trameo.workspaces.service import (
 )
 
 __all__ = [
+    "DeletedWorkspace",
     "InvalidWorkspaceName",
     "WorkspaceInfo",
     "WorkspaceService",

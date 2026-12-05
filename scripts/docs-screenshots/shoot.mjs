@@ -148,7 +148,7 @@ async function prepare(api, lang, t, page) {
     );
   }
   const byTitle = async (title) => (await pages()).find((p) => p.title === title)?.id;
-  return { content, workspace, databaseId, byTitle };
+  return { content, workspace, databaseId, byTitle, api };
 }
 
 // --- Screenshots ------------------------------------------------------------------
@@ -234,6 +234,35 @@ async function shoot(page, lang, t, data) {
   await save("search");
   await page.keyboard.press("Escape");
 
+  // Deleting a shared workspace: the confirmation, name typed (then cancelled).
+  const workspaceName = data.workspace.name;
+  await page
+    .getByRole("button", {
+      name: t("Workspace: {{name}}. Switch workspace", { name: workspaceName }),
+    })
+    .click();
+  await page.getByRole("menuitem", { name: t("Members and settings") }).click();
+  const settings = page.getByRole("dialog", { name: t("Workspace settings") });
+  await settings.getByRole("button", { name: t("Delete the workspace…") }).click();
+  await settings.getByLabel(t("Type the name of the workspace to confirm")).fill(workspaceName);
+  await settings
+    .getByRole("button", { name: t("Delete the workspace"), exact: true })
+    .scrollIntoViewIfNeeded();
+  await page.evaluate(() => document.activeElement?.blur());
+  await save("delete-workspace");
+  await settings.getByRole("button", { name: t("Cancel") }).click();
+  await page.keyboard.press("Escape");
+
+  // A workspace deleted by its owner, for the administration screenshot.
+  const old = await ok(
+    await data.api.post("/api/v1/workspaces", {
+      data: { name: "Porto 2025" },
+    }),
+    "old workspace",
+  );
+  const deleted = await data.api.delete(`/api/v1/workspaces/${old.id}`);
+  if (!deleted.ok()) throw new Error(`delete workspace: ${deleted.status()}`);
+
   // Administration: the accounts of the instance and the actions on one of them.
   await page.getByRole("button", { name: t("Account: {{name}}", { name: "Ana" }) }).click();
   await page.getByRole("menuitem", { name: t("Administration") }).click();
@@ -247,6 +276,12 @@ async function shoot(page, lang, t, data) {
   await page.evaluate(() => document.activeElement?.blur());
   await save("admin-accounts");
   await dialog.getByRole("button", { name: t("Cancel") }).click();
+
+  // Deleted workspaces, restorable from the administration.
+  const restore = dialog.getByRole("button", { name: t("Restore {{name}}", { name: old.name }) });
+  await restore.scrollIntoViewIfNeeded();
+  await save("admin-deleted-workspaces");
+  await restore.click();
   await page.keyboard.press("Escape");
 }
 

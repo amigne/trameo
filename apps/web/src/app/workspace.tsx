@@ -25,6 +25,7 @@ import {
 import type * as Y from "yjs";
 import { api } from "./api.ts";
 import { t } from "./i18n.ts";
+import { forgetLocalWorkspace, lostWorkspaces } from "./local-workspaces.ts";
 import { useUser } from "./session.tsx";
 import { setStampRoot, useConnectionStatus, useDocument } from "./sync.ts";
 import { setTemplateAuthor } from "./template-author.ts";
@@ -93,8 +94,12 @@ function useWorkspaces(userId: string): { workspaces: WorkspaceInfo[] | null; fa
     retry: 3,
   });
   useEffect(() => {
-    if (query.data) write(cacheKey, query.data);
-  }, [query.data, cacheKey]);
+    if (!query.data) return;
+    const before = read<WorkspaceInfo[]>(cacheKey);
+    write(cacheKey, query.data);
+    // Workspaces deleted, or left: their local copies go too (#42).
+    for (const root of lostWorkspaces(before, query.data)) void forgetLocalWorkspace(userId, root);
+  }, [query.data, cacheKey, userId]);
   const cached = useMemo(() => read<WorkspaceInfo[]>(cacheKey), [cacheKey]);
   const workspaces = query.data ?? cached;
   return { workspaces, failed: query.isError && !workspaces };

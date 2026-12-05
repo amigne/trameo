@@ -41,6 +41,8 @@ const MESSAGES: Record<string, (params: Params) => string> = {
   member_not_found: () => t("Member not found"),
   personal_owner: () => t("You remain the owner of your personal workspace"),
   personal_not_left: () => t("You cannot leave your personal workspace"),
+  personal_not_deleted: () => t("A personal workspace cannot be deleted"),
+  deleted_workspace_not_found: () => t("Deleted workspace not found"),
   // Pages, databases, files
   page_not_found: () => t("Page not found"),
   not_a_page: () => t("This item is not a page"),

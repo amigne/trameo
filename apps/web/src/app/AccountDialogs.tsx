@@ -1,4 +1,4 @@
-/** Account windows: profile and password, administration (accounts and invitations). */
+/** Account windows: profile and password, administration (accounts, invitations, deleted workspaces). */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -26,6 +26,7 @@ import { AccountsSection } from "./AccountAdmin.tsx";
 import { api, useInstance } from "./api.ts";
 import { BackupsSection } from "./Backups.tsx";
 import { CopyField } from "./CopyField.tsx";
+import { DeletedWorkspacesSection } from "./DeletedWorkspaces.tsx";
 import { useDateSettings } from "./dates.ts";
 import { t, useAppT } from "./i18n.ts";
 import { invitationUrl } from "./navigation.ts";
@@ -400,7 +401,7 @@ export function AdminDialog({
         if (!value) setCreated(null);
       }}
       title={t("Administration")}
-      description={t("Backups, accounts of the instance and invitations.")}
+      description={t("Backups, accounts of the instance, invitations and deleted workspaces.")}
     >
       <div className="flex flex-col gap-5">
         <Section title={t("Backups")}>
@@ -523,6 +524,10 @@ export function AdminDialog({
 
         <Section title={t("Accounts")}>
           <AccountsSection open={open} />
+        </Section>
+
+        <Section title={t("Deleted workspaces")}>
+          <DeletedWorkspacesSection open={open} />
         </Section>
       </div>
     </Dialog>

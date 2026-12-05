@@ -47,7 +47,7 @@ async def test_migrations_are_idempotent_with_extensions(migrated: str) -> None:
         ).scalar_one()
         server = (await conn.execute(text("SHOW server_version"))).scalar_one()
     await engine.dispose()
-    assert version == "0007_disabled_accounts"
+    assert version == "0008_deleted_workspaces"
     assert {"unaccent", "pg_trgm"} <= extensions
     assert jobs_table
     assert server.startswith("19")
@@ -78,6 +78,9 @@ async def test_database_at_old_revisions_is_upgraded(migrated: str, old: str) ->
             "DROP TABLE export_jobs",
             # Nor the disabled accounts (revision 0007_disabled_accounts).
             "ALTER TABLE users DROP COLUMN disabled_at",
+            # Nor the deleted workspaces (revision 0008_deleted_workspaces).
+            "ALTER TABLE workspaces DROP COLUMN deleted_by",
+            "ALTER TABLE workspaces DROP COLUMN deleted_at",
         ):
             await conn.execute(text(statement))
         if old != "0002":
@@ -104,4 +107,4 @@ async def test_database_at_old_revisions_is_upgraded(migrated: str, old: str) ->
             await conn.execute(text("SELECT to_regclass('page_search') IS NOT NULL"))
         ).scalar_one()
     await engine.dispose()
-    assert (version, owners, granted, search) == ("0007_disabled_accounts", True, 1, True)
+    assert (version, owners, granted, search) == ("0008_deleted_workspaces", True, 1, True)

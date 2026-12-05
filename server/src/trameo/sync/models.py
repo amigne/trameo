@@ -9,7 +9,7 @@ from trameo.db.models import Base
 
 
 class DocUpdate(Base):
-    """A Yjs update received from a client. Never changed nor deleted."""
+    """A Yjs update received from a client. Never changed; deleted only with its workspace."""
 
     __tablename__ = "doc_updates"
 

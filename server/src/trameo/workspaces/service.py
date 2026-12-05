@@ -2,9 +2,10 @@
 
 import re
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import insert, select, update
+from sqlalchemy import delete, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from trameo.core.errors import UserError
@@ -55,7 +56,17 @@ class WorkspaceInfo:
         return self.personal_owner_id is not None
 
 
+@dataclass(frozen=True, slots=True)
+class DeletedWorkspace:
+    id: UUID
+    name: str
+    deleted_at: datetime
+    deleted_by: UUID | None
+
+
 _COLUMNS = (Workspace.id, Workspace.name, Workspace.personal_owner_id)
+# Deleted workspaces (#42) are hidden from every reading but those that name them.
+_LIVE = Workspace.deleted_at.is_(None)
 
 
 def _info(row: object) -> WorkspaceInfo:
@@ -66,17 +77,17 @@ class WorkspaceService:
     def __init__(self, engine: AsyncEngine) -> None:
         self._engine = engine
 
-    async def list_all(self) -> list[WorkspaceInfo]:
+    async def list_all(self, *, include_deleted: bool = False) -> list[WorkspaceInfo]:
+        query = select(*_COLUMNS).order_by(Workspace.created_at, Workspace.id)
+        if not include_deleted:
+            query = query.where(_LIVE)
         async with self._engine.connect() as conn:
-            rows = await conn.execute(
-                select(*_COLUMNS).order_by(Workspace.created_at, Workspace.id)
-            )
-            return [_info(row) for row in rows]
+            return [_info(row) for row in await conn.execute(query)]
 
     async def get(self, workspace_id: UUID) -> WorkspaceInfo | None:
         async with self._engine.connect() as conn:
             row = (
-                await conn.execute(select(*_COLUMNS).where(Workspace.id == workspace_id))
+                await conn.execute(select(*_COLUMNS).where(Workspace.id == workspace_id, _LIVE))
             ).first()
             return None if row is None else _info(row)
 
@@ -84,7 +95,7 @@ class WorkspaceService:
         if not ids:
             return {}
         async with self._engine.connect() as conn:
-            rows = await conn.execute(select(*_COLUMNS).where(Workspace.id.in_(ids)))
+            rows = await conn.execute(select(*_COLUMNS).where(Workspace.id.in_(ids), _LIVE))
             return {row.id: _info(row) for row in rows}
 
     async def personal_of(self, user_id: UUID) -> WorkspaceInfo | None:
@@ -112,7 +123,7 @@ class WorkspaceService:
             row = (
                 await conn.execute(
                     update(Workspace)
-                    .where(Workspace.id == workspace_id)
+                    .where(Workspace.id == workspace_id, _LIVE)
                     .values(name=value)
                     .returning(*_COLUMNS)
                 )
@@ -133,3 +144,54 @@ class WorkspaceService:
             await conn.execute(
                 update(Workspace).where(Workspace.id == workspace_id).values(personal_owner_id=None)
             )
+
+    async def mark_deleted(self, workspace_id: UUID, by: UUID) -> bool:
+        """Deletes a shared workspace (#42); it stays restorable until `remove`."""
+        async with self._engine.begin() as conn:
+            result = await conn.execute(
+                update(Workspace)
+                .where(
+                    Workspace.id == workspace_id,
+                    Workspace.personal_owner_id.is_(None),
+                    _LIVE,
+                )
+                .values(deleted_at=datetime.now(UTC), deleted_by=by)
+            )
+            return bool(result.rowcount)
+
+    async def restore(self, workspace_id: UUID) -> WorkspaceInfo | None:
+        async with self._engine.begin() as conn:
+            row = (
+                await conn.execute(
+                    update(Workspace)
+                    .where(Workspace.id == workspace_id, Workspace.deleted_at.is_not(None))
+                    .values(deleted_at=None, deleted_by=None)
+                    .returning(*_COLUMNS)
+                )
+            ).first()
+            return None if row is None else _info(row)
+
+    async def deleted(self, *, before: datetime | None = None) -> list[DeletedWorkspace]:
+        """Deleted workspaces, most recent first; only those deleted before `before`."""
+        query = (
+            select(Workspace.id, Workspace.name, Workspace.deleted_at, Workspace.deleted_by)
+            .where(Workspace.deleted_at.is_not(None))
+            .order_by(Workspace.deleted_at.desc(), Workspace.id)
+        )
+        if before is not None:
+            query = query.where(Workspace.deleted_at < before)
+        async with self._engine.connect() as conn:
+            return [
+                DeletedWorkspace(row.id, row.name, row.deleted_at, row.deleted_by)
+                for row in await conn.execute(query)
+            ]
+
+    async def remove(self, workspace_id: UUID) -> bool:
+        """Erases a deleted workspace for good, with its pages, tags and files."""
+        async with self._engine.begin() as conn:
+            result = await conn.execute(
+                delete(Workspace).where(
+                    Workspace.id == workspace_id, Workspace.deleted_at.is_not(None)
+                )
+            )
+            return bool(result.rowcount)

@@ -23,13 +23,8 @@ async function databaseNames(prefix: string): Promise<string[]> {
     .filter((name): name is string => !!name?.startsWith(prefix));
 }
 
-/**
- * Erases Trameo's local copies: all of them (sign-out), or those of one account (after a
- * restore, ADR 0019), queue of files to upload included.
- */
-export async function clearLocalDocuments(account?: string): Promise<void> {
-  const names = await databaseNames(account ? `${PREFIX}${account}:` : PREFIX);
-  await Promise.all(
+function deleteDatabases(names: string[]): Promise<void> {
+  return Promise.all(
     names.map(
       (name) =>
         new Promise<void>((resolve) => {
@@ -37,7 +32,21 @@ export async function clearLocalDocuments(account?: string): Promise<void> {
           request.onsuccess = request.onerror = request.onblocked = () => resolve();
         }),
     ),
-  );
+  ).then(() => undefined);
+}
+
+/**
+ * Erases Trameo's local copies: all of them (sign-out), or those of one account (after a
+ * restore, ADR 0019), queue of files to upload included.
+ */
+export async function clearLocalDocuments(account?: string): Promise<void> {
+  await deleteDatabases(await databaseNames(account ? `${PREFIX}${account}:` : PREFIX));
+}
+
+/** Erases the local copies of some documents of an account (a workspace it lost, #42). */
+export async function deleteLocalDocuments(account: string, docIds: string[]): Promise<void> {
+  if (typeof indexedDB === "undefined") return;
+  await deleteDatabases(docIds.map((id) => `${PREFIX}${account}:${id}`));
 }
 
 /** Other local bases of an account, which are not Yjs documents. */

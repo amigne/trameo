@@ -31,9 +31,21 @@ Tout membre peut **Quitter l'espace**.
 
 Pour inviter quelqu'un qui n'a pas encore de compte, demandez à l'administrateur du serveur un lien d'invitation vers cet espace ([Administration](administration.md#inviter-quelquun)).
 
+## Supprimer un espace partagé
+
+Un propriétaire peut supprimer un espace partagé : dans **Membres et réglages**, cliquez sur **Supprimer l'espace…**, saisissez le nom de l'espace dans **Saisissez le nom de l'espace pour confirmer**, puis cliquez sur **Supprimer l'espace**.
+
+![Confirmation de la suppression d'un espace partagé](images/delete-workspace.png)
+
+Tous les membres perdent aussitôt l'accès à l'espace et à ses pages. Il disparaît de leur liste d'espaces, et ses pages sont retirées de leurs appareils, même ceux qui sont ouverts. L'administrateur du serveur peut encore le restaurer pendant 30 jours ([Administration](administration.md#espaces-supprimés)) ; ensuite, il est effacé définitivement avec ses pages et ses fichiers.
+
+Il en va de même sur vos appareils quand vous quittez un espace ou en êtes retiré : il disparaît de la liste, avec ses pages.
+
 ## Limitations
 
-- Un espace personnel ne peut pas être partagé, et vous ne pouvez pas le quitter.
+- Un espace personnel ne peut être ni partagé, ni supprimé, ni quitté.
 - Un espace doit garder au moins un propriétaire.
+- Les membres ne sont pas prévenus de la suppression d'un espace : il disparaît simplement.
+- Les modifications faites hors ligne dans un espace supprimé entre-temps sont perdues.
 - Les lecteurs voient les pages en lecture seule, et ne peuvent pas modifier l'arbre.
 - Le rôle **Commentateur** n'est plus proposé tant que les commentaires n'existent pas. Un membre qui l'a déjà le garde et a les mêmes droits qu'un lecteur.

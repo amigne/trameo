@@ -32,6 +32,8 @@ class Settings(BaseSettings):
     files_dir: Path = Path("/data/files")
     max_upload_mb: int = Field(default=100, ge=1)
     files_grace_days: int = Field(default=30, ge=0)
+    # Delay during which an administrator may restore a deleted workspace (#42).
+    workspaces_grace_days: int = Field(default=30, ge=0)
     # Maximum size of an import archive (ADR 0010).
     max_import_mb: int = Field(default=500, ge=1)
 

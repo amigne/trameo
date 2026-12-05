@@ -31,9 +31,21 @@ Any member can **Leave the workspace**.
 
 To invite someone who has no account yet, ask the administrator of the server for an invitation link to this workspace ([Administration](administration.md#inviting-someone)).
 
+## Deleting a shared workspace
+
+An owner can delete a shared workspace: in **Members and settings**, click **Delete the workspace…**, type the name of the workspace in **Type the name of the workspace to confirm**, then click **Delete the workspace**.
+
+![Confirming the deletion of a shared workspace](images/delete-workspace.png)
+
+Every member loses access to the workspace and its pages at once. It disappears from their list of workspaces, and its pages are removed from their devices, even those that are open. The administrator of the server can still restore it for 30 days ([Administration](administration.md#deleted-workspaces)); after that, it is erased for good with its pages and files.
+
+The same happens on your devices when you leave a workspace or are removed from it: it disappears from the list, with its pages.
+
 ## Limitations
 
-- A personal workspace cannot be shared, and you cannot leave it.
+- A personal workspace cannot be shared, deleted or left.
 - A workspace must keep at least one owner.
+- Members are not told when a workspace is deleted: it just disappears.
+- Changes made offline in a workspace that was deleted meanwhile are lost.
 - Readers see pages read-only, and cannot change the tree.
 - The **Commenter** role is no longer offered until comments exist. A member who already has it keeps it and has the same rights as a reader.
