@@ -64,6 +64,8 @@ jobs:
         run: pnpm typecheck
       - name: Message catalogs up to date and translated (ADR 0027)
         run: pnpm messages:check
+      - name: User documentation aligned across languages and with the UI (#46)
+        run: pnpm docs:check
       - name: Tests
         run: pnpm test
       - name: Build
