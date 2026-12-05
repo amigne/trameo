@@ -50,7 +50,9 @@ describe.skipIf(!url)("tree with the server", () => {
     await until(() => root.synced);
 
     // The welcome page written by pycrdt (titled in the account language) reads on the Yjs side, types included.
-    const welcome = [...readTree(root.doc).pages.values()].find((p) => ["Welcome", "Bienvenue"].includes(p.title));
+    const welcome = [...readTree(root.doc).pages.values()].find((p) =>
+      ["Welcome", "Bienvenue"].includes(p.title),
+    );
     expect(welcome?.icon).toBe("👋");
     expect(typeof welcome?.createdAt).toBe("number");
 
