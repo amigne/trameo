@@ -1,4 +1,4 @@
-"""Invitations (account creation) and user administration.
+"""Invitations (account creation).
 
 Only an administrator invites: an invitation link creates an account, with its personal
 workspace, and can make it join a shared workspace with a given role. A workspace owner
@@ -77,12 +77,6 @@ async def _out(services: ServicesDep, invitation: InvitationInfo) -> InvitationO
         created_at=invitation.created_at,
         expires_at=invitation.expires_at,
     )
-
-
-@router.get("/users", operation_id="listUsers", tags=["admin"])
-async def list_users(services: ServicesDep, admin: CurrentAdmin) -> list[UserOut]:
-    del admin
-    return [UserOut.of(user) for user in await services.identity.list_users()]
 
 
 @router.get("/invitations", operation_id="listInvitations")

@@ -1,7 +1,6 @@
 /** Account windows: profile and password, administration (accounts and invitations). */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { copyText } from "@trameo/blocks-core";
 import {
   DATE_FORMATS,
   type DateFormat,
@@ -21,10 +20,12 @@ import {
   useFormats,
 } from "@trameo/i18n";
 import { Button, Dialog, Field, FormError, Input, Select } from "@trameo/ui";
-import { Check, Copy, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { type FormEvent, useRef, useState } from "react";
+import { AccountsSection } from "./AccountAdmin.tsx";
 import { api, useInstance } from "./api.ts";
 import { BackupsSection } from "./Backups.tsx";
+import { CopyField } from "./CopyField.tsx";
 import { useDateSettings } from "./dates.ts";
 import { t, useAppT } from "./i18n.ts";
 import { invitationUrl } from "./navigation.ts";
@@ -345,46 +346,6 @@ function timeZones(): string[] {
   }
 }
 
-function CopyLink({ url }: { url: string }) {
-  const [copied, setCopied] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const field = useRef<HTMLInputElement>(null);
-  return (
-    <div className="flex flex-col gap-1.5">
-      <div className="flex items-center gap-2">
-        <Input
-          ref={field}
-          readOnly
-          value={url}
-          aria-label={t("Invitation link")}
-          onFocus={(event) => event.currentTarget.select()}
-          className="font-mono text-[12px]"
-        />
-        <Button
-          onClick={async () => {
-            if (await copyText(url)) {
-              setFailed(false);
-              setCopied(true);
-              setTimeout(() => setCopied(false), 2000);
-            } else {
-              // Both methods refused: the link is selected for the usual shortcut.
-              setFailed(true);
-              field.current?.focus();
-              field.current?.select();
-            }
-          }}
-        >
-          {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-          {copied ? t("Copied") : t("Copy")}
-        </Button>
-      </div>
-      <FormError>
-        {failed ? t("Copy failed: select the link and press Ctrl+C (⌘C).") : null}
-      </FormError>
-    </div>
-  );
-}
-
 export function AdminDialog({
   open,
   onOpenChange,
@@ -395,11 +356,6 @@ export function AdminDialog({
   const queryClient = useQueryClient();
   const { workspaces } = useWorkspace();
   const shared = workspaces.filter((w) => !w.personal && w.role === "owner");
-  const users = useQuery({
-    queryKey: ["admin", "users"],
-    enabled: open,
-    queryFn: async () => (await api.GET("/api/v1/users")).data ?? [],
-  });
   const invitations = useQuery({
     queryKey: ["admin", "invitations"],
     enabled: open,
@@ -522,7 +478,11 @@ export function AdminDialog({
                     "Send this link to the person you invite. It works once and expires in 7 days; it will not be shown again.",
                   )}
                 </p>
-                <CopyLink url={created} />
+                <CopyField
+                  value={created}
+                  label={t("Invitation link")}
+                  failedMessage={t("Copy failed: select the link and press Ctrl+C (⌘C).")}
+                />
               </div>
             )}
           </form>
@@ -562,19 +522,7 @@ export function AdminDialog({
         </Section>
 
         <Section title={t("Accounts")}>
-          <ul className="flex flex-col divide-y divide-border">
-            {(users.data ?? []).map((u) => (
-              <li key={u.id} className="flex items-center gap-2 py-1.5">
-                <div className="min-w-0 flex-1">
-                  <p className="truncate">{u.name}</p>
-                  <p className="truncate text-[12px] text-fg-faint">{u.email}</p>
-                </div>
-                {u.is_admin && (
-                  <span className="text-[12px] text-fg-muted">{t("Administrator")}</span>
-                )}
-              </li>
-            ))}
-          </ul>
+          <AccountsSection open={open} />
         </Section>
       </div>
     </Dialog>

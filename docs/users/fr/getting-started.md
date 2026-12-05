@@ -4,7 +4,7 @@
 
 Ouvrez l'adresse de votre serveur Trameo dans un navigateur. Sur l'écran **Connexion**, saisissez votre **Adresse e-mail** et votre **Mot de passe**, puis cliquez sur **Se connecter**.
 
-Si vous avez oublié votre mot de passe, demandez à l'administrateur de votre serveur Trameo : il peut le réinitialiser.
+Si vous avez oublié votre mot de passe, demandez à l'administrateur de votre serveur Trameo : il peut le réinitialiser. Si l'écran de connexion indique que votre compte est désactivé, adressez-vous aussi à lui.
 
 ### Créer son compte depuis une invitation
 

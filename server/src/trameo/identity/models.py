@@ -1,4 +1,4 @@
-"""Tables of the identity module (migrations 0004 and 0008)."""
+"""Tables of the identity module."""
 
 from datetime import datetime
 from typing import Any
@@ -21,6 +21,8 @@ class User(Base):
     is_admin: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     # Display preferences (date format…): see `trameo.identity.preferences`.
     preferences: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+    # Set while an administrator has disabled the account (migration 0007).
+    disabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

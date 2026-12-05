@@ -173,6 +173,13 @@ async def login(
             status.HTTP_401_UNAUTHORIZED, "bad_credentials", "Incorrect address or password"
         )
     account_limiter.reset(account)
+    if user.disabled:
+        # Said only to whoever knows the password.
+        raise ApiError(
+            status.HTTP_403_FORBIDDEN,
+            "account_disabled",
+            "This account is disabled: contact the administrator",
+        )
     token = await services.identity.open_session(user.id, request.headers.get("user-agent"))
     set_session_cookie(request, response, token)
     return UserOut.of(user)

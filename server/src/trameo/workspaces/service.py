@@ -126,3 +126,10 @@ class WorkspaceService:
                 .where(Workspace.id == workspace_id)
                 .values(personal_owner_id=user_id)
             )
+
+    async def make_shared(self, workspace_id: UUID) -> None:
+        """A personal workspace whose account is deleted becomes a shared one (#39)."""
+        async with self._engine.begin() as conn:
+            await conn.execute(
+                update(Workspace).where(Workspace.id == workspace_id).values(personal_owner_id=None)
+            )
