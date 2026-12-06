@@ -48,15 +48,16 @@ export const roleLabel: Record<Role, string> = {
   },
 };
 
-/**
- * Roles offered when adding or inviting a member. "commenter" is left out until
- * comments exist (#38): it would only grant what "viewer" grants. Members who
- * already have it keep it and behave as readers.
- */
-export const OFFERED_ROLES: Role[] = ["owner", "editor", "viewer"];
+/** Roles offered when adding or inviting a member. */
+export const OFFERED_ROLES: Role[] = ["owner", "editor", "commenter", "viewer"];
 
 export function canWrite(role: Role | undefined): boolean {
   return role === "owner" || role === "editor";
+}
+
+/** Role allowing to comment on pages (ADR 0031). */
+export function canComment(role: Role | undefined): boolean {
+  return canWrite(role) || role === "commenter";
 }
 
 function read<T>(key: string): T | null {
@@ -185,6 +186,10 @@ export interface WorkspaceState {
   select: (workspaceId: string) => void;
   /** Role allowing to change pages (owner or editor). */
   canWrite: boolean;
+  /** Role allowing to comment on pages (owner, editor or commenter). */
+  canComment: boolean;
+  /** Role allowing to manage the workspace (owner): deletes any comment. */
+  canManage: boolean;
   /** Root Yjs document (tree), null while the workspace is unknown. */
   doc: Y.Doc | null;
   tree: TreeSnapshot;
@@ -245,6 +250,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       workspaces: list,
       select,
       canWrite: canWrite(info?.role) && root.denied === null,
+      canComment: canComment(info?.role) && root.denied !== "read",
+      canManage: info?.role === "owner" && root.denied === null,
       doc,
       tree,
       tags,

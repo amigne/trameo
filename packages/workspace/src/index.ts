@@ -22,6 +22,27 @@ export {
   TAGS_COLUMN,
 } from "./collections.ts";
 export {
+  addReply,
+  addThread,
+  bodyFromText,
+  type CommentAnchor,
+  type CommentBody,
+  type CommentNode,
+  type CommentRecord,
+  commentsDocId,
+  commentText,
+  deleteComment,
+  deleteThread,
+  editComment,
+  isCommentsDocId,
+  isEmptyBody,
+  MAX_QUOTE,
+  mentionedIn,
+  readThreads,
+  setResolved,
+  type ThreadRecord,
+} from "./comments.ts";
+export {
   COVER,
   DEFAULT_COVER_POSITION,
   isCoverUrl,

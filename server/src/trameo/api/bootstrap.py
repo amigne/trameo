@@ -24,6 +24,12 @@ from trameo.blocks import (
     fragment_to_json,
     installed_modules,
 )
+from trameo.comments import (
+    CommentProjector,
+    CommentService,
+    parse_comments_doc_id,
+    refusal,
+)
 from trameo.core.config import Settings
 from trameo.core.i18n import tr
 from trameo.documents import (
@@ -70,6 +76,8 @@ class DocumentAuthorizer:
     - A page id is owned forever by the first workspace that held it (`PageOwner`): once
       the page is deleted for good, only that workspace's members may still open it, and
       an id reserved for nobody is refused.
+    - Comments of a page (`comments-<uuid>`, ADR 0031): read with the page, written with
+      the `comment` right; `check` then verifies what each update changes.
     - Any other document is refused.
     """
 
@@ -135,14 +143,20 @@ class DocumentAuthorizer:
         if not isinstance(principal, SessionUser):
             return "deny"
         user = principal.user
+        needed: Literal["read", "comment", "write"] = action
         workspace_id = parse_root_doc_id(doc_id)
         if workspace_id is None:
-            try:
-                page_id = UUID(doc_id)
-            except ValueError:
-                return "deny"
-            if str(page_id) != doc_id:
-                return "deny"
+            page_id = parse_comments_doc_id(doc_id)
+            if page_id is not None:
+                if action == "write":
+                    needed = "comment"
+            else:
+                try:
+                    page_id = UUID(doc_id)
+                except ValueError:
+                    return "deny"
+                if str(page_id) != doc_id:
+                    return "deny"
             found = await self._page_workspace(user, page_id)
             if found is False:
                 return "deny"
@@ -150,7 +164,24 @@ class DocumentAuthorizer:
                 return "pending"
             workspace_id = found
         role = await self.role(user.id, workspace_id)
-        return "allow" if allows(role, action) else "deny"
+        return "allow" if allows(role, needed) else "deny"
+
+    async def check(self, principal: object, doc_id: str, doc: Doc[Any], update: bytes) -> bool:
+        """What a connection's update changes (ADR 0031): only comments documents are
+        checked; the write right was granted just before."""
+        page_id = parse_comments_doc_id(doc_id)
+        if page_id is None:
+            return True
+        if not isinstance(principal, SessionUser):
+            return False
+        workspace_id = await self._page_workspace(principal.user, page_id)
+        if not workspace_id:
+            return False
+        role = await self.role(principal.user.id, workspace_id)
+        reason = refusal(doc, update, str(principal.user.id), allows(role, "manage"))
+        if reason is not None:
+            logger.warning("comments of page %s: update refused (%s)", page_id, reason)
+        return reason is None
 
 
 @dataclass(slots=True)
@@ -174,6 +205,9 @@ class Services:
     # Full-text search (ADR 0021).
     search: SearchService
     indexer: SearchIndexer
+    # Comments and notifications (ADR 0031).
+    comments: CommentService
+    comment_projector: CommentProjector
     # Import runner (ADR 0010), created once the services are gathered.
     importer: Any = None
 
@@ -256,8 +290,22 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
         root_doc_id=root_doc_id,
     )
     indexer = SearchIndexer(search, texts, people, workspace_of, load_doc)
+    comments = CommentService(engine)
+
+    async def page_readers(page_id: UUID) -> set[str] | None:
+        workspace_id = await workspace_of(page_id)
+        if workspace_id is None:
+            return None
+        members = await access.members(workspace_id)
+        return {str(m.user_id) for m in members if allows(m.role, "read")}
+
+    comment_projector = CommentProjector(comments, page_readers)
 
     def on_change(doc_id: str, doc: Doc[Any], principal: object | None) -> None:
+        commented = parse_comments_doc_id(doc_id)
+        if commented is not None:
+            comment_projector.notify(commented, doc)
+            return
         writer = writer_of(principal)
         workspace_id = parse_root_doc_id(doc_id)
         if workspace_id is not None:
@@ -274,7 +322,7 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
         references.notify(page_id, doc, writer)
         indexer.notify_page(page_id, doc)
 
-    hub = SyncHub(store, authorizer, on_change)
+    hub = SyncHub(store, authorizer, on_change, authorizer.check)
     authorizer.hub = hub
 
     async def on_projected(workspace_id: UUID) -> None:
@@ -301,6 +349,8 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
         imports=ImportJobs(engine),
         search=search,
         indexer=indexer,
+        comments=comments,
+        comment_projector=comment_projector,
     )
 
 

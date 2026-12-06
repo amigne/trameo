@@ -1,4 +1,4 @@
-export type { Editor } from "@tiptap/react";
+export type { Editor, JSONContent } from "@tiptap/react";
 /** Marks an English text of a module entry; translated when shown (ADR 0027). */
 export { msg, translator, useT } from "@trameo/i18n";
 export { revealAnchor } from "./anchors.ts";
@@ -11,6 +11,17 @@ export {
   findBlock,
   newBlockId,
 } from "./block-ids.ts";
+export { CommentComposer, type CommentComposerProps } from "./CommentComposer.tsx";
+export {
+  type AnchoredThread,
+  anchorRange,
+  type CommentHost,
+  CommentSupport,
+  commentHostOf,
+  commentsKey,
+  type PassageAnchor,
+  selectionAnchor,
+} from "./comments.ts";
 export {
   type BlockDefinition,
   type BlockNode,

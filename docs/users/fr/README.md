@@ -18,6 +18,7 @@ L'interface et ce guide existent en anglais et en français. Pour changer la lan
 - [Modèles](templates.md) : pages créées depuis un modèle, variables, héritage.
 - [Bases de données](databases.md) : lignes, colonnes, vues (tableau, liste, kanban, galerie, calendrier), filtres et tris, modèles de lignes.
 - [Recherche](search.md).
+- [Commentaires](comments.md) : discussions sur une page ou un passage, mentions et notifications.
 - [Espaces et partage](workspaces-and-sharing.md) : espaces, membres et rôles.
 - [Importer des notes](import.md) depuis d'autres applications, et [exporter](export.md) en Markdown, PDF et CSV.
 - [Hors ligne et synchronisation](offline-and-sync.md).

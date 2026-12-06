@@ -18,6 +18,7 @@ The interface and this guide exist in English and in French. To change the langu
 - [Templates](templates.md): pages made from a template, variables, inheritance.
 - [Databases](databases.md): rows, columns, views (table, list, kanban, gallery, calendar), filters and sorts, row templates.
 - [Search](search.md).
+- [Comments](comments.md): discussions on a page or a passage, mentions and notifications.
 - [Workspaces and sharing](workspaces-and-sharing.md): workspaces, members and roles.
 - [Importing notes](import.md) from other applications, and [exporting](export.md) to Markdown, PDF and CSV.
 - [Offline work and synchronization](offline-and-sync.md).

@@ -871,3 +871,111 @@ body.trameo-list-dragging .prosemirror-dropcursor-inline {
     break-after: avoid;
   }
 }
+
+/* Comments (ADR 0031): highlighted passages, the composer of a comment. */
+.trameo-comment {
+  background: color-mix(in srgb, var(--trc-yellow, #e9b308) 22%, transparent);
+  border-bottom: 2px solid color-mix(in srgb, var(--trc-yellow, #e9b308) 60%, transparent);
+  cursor: pointer;
+}
+
+.trameo-comment.trameo-comment-active {
+  background: color-mix(in srgb, var(--trc-yellow, #e9b308) 45%, transparent);
+}
+
+.trameo-comment-block {
+  outline: 2px solid color-mix(in srgb, var(--trc-yellow, #e9b308) 60%, transparent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+@media print {
+  .trameo-comment {
+    background: none;
+    border-bottom: none;
+  }
+  .trameo-comment-block {
+    outline: none;
+  }
+}
+
+.trameo-bubble-labelled {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  padding: 0 8px;
+}
+
+.trameo-comment-composer {
+  border: 1px solid var(--tr-border);
+  border-radius: 8px;
+  background: var(--tr-bg);
+}
+
+.trameo-comment-composer:focus-within {
+  border-color: var(--tr-accent);
+}
+
+.trameo-comment-input {
+  min-height: 2.5em;
+  max-height: 16em;
+  overflow-y: auto;
+  padding: 6px 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  outline: none;
+}
+
+.trameo-comment-p {
+  margin: 0;
+}
+
+.trameo-comment-p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: var(--tr-text-faint);
+  pointer-events: none;
+}
+
+.trameo-comment-input .trameo-mention {
+  color: var(--tr-accent);
+  font-weight: 500;
+}
+
+.trameo-comment-composer-actions {
+  display: flex;
+  gap: 4px;
+  justify-content: flex-end;
+  padding: 0 6px 6px;
+}
+
+.trameo-comment-button {
+  height: 26px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--tr-text-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.trameo-comment-button:hover {
+  background: var(--tr-bg-hover);
+}
+
+.trameo-comment-button-primary {
+  background: var(--tr-accent);
+  color: var(--tr-accent-text);
+}
+
+.trameo-comment-button-primary:hover {
+  background: var(--tr-accent-hover);
+}
+
+.trameo-comment-button-primary:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
