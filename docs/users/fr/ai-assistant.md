@@ -1,6 +1,6 @@
 # Assistant IA
 
-Interrogez un modèle d'IA sur la page que vous lisez et ses sous-pages : les résumer, y retrouver une information, préparer la suite. L'assistant peut aussi écrire une nouvelle page pour vous, que vous relisez avant de la garder. Il fonctionne avec une clé d'API d'un fournisseur (Anthropic, OpenAI, Google Gemini, Mistral, DeepSeek) ou avec un modèle auto-hébergé.
+Interrogez un modèle d'IA sur la page que vous lisez et ses sous-pages : les résumer, y retrouver une information, préparer la suite. L'assistant peut aussi écrire une nouvelle page, retravailler votre texte ou dessiner une image, que vous relisez avant de la garder. Il fonctionne avec une clé d'API d'un fournisseur (Anthropic, OpenAI, Google Gemini, Mistral, DeepSeek) ou avec un modèle auto-hébergé.
 
 ![L'assistant répond à une question sur une page](images/assistant.png)
 
@@ -62,6 +62,24 @@ Si le passage change avant que vous acceptiez, ici ou sur un autre appareil, la 
 
 Modifier du texte demande le droit de modifier les pages de l'espace, et une clé que vous pouvez y utiliser.
 
+## Générer une image
+
+L'assistant peut dessiner une image d'après une description et la placer dans la page.
+
+1. Placez le curseur là où l'image doit aller, tapez `/ai-image` et choisissez **Générer une image avec l'assistant**.
+2. Décrivez l'image, choisissez son format (**Carré**, **Paysage** ou **Portrait**), puis cliquez sur **Générer** (ou appuyez sur <kbd>Ctrl</kbd> + <kbd>Entrée</kbd>).
+
+L'image s'affiche à l'endroit du curseur, comme proposition. Vous seul la voyez.
+
+![Une image proposée par l'assistant, en attente d'acceptation](images/ai-image.png)
+
+- **Accepter** place l'image dans la page, comme un bloc image ordinaire : vous pouvez la redimensionner, l'aligner ou la supprimer comme toute autre.
+- **Rejeter** l'abandonne.
+
+Seules les clés d'un fournisseur qui propose un modèle de génération d'images sont utilisables : OpenAI, Google Gemini, ou un modèle d'images auto-hébergé. Les modèles d'images d'une clé sont proposés dans le menu à côté de **Générer** ; le choix est mémorisé sur cet appareil.
+
+Générer une image demande le droit de modifier les pages de l'espace, et une telle clé.
+
 ## Clés
 
 L'assistant a besoin d'une clé. Il en existe trois sortes :
@@ -89,7 +107,7 @@ Une clé n'est plus jamais affichée une fois ajoutée : seuls ses quatre dernie
 - **Qui peut l'utiliser** (clés de l'espace et de l'instance) : les rôles autorisés à l'utiliser.
 - **Lister à nouveau les modèles**, quand le fournisseur propose de nouveaux modèles.
 - **Remplacer la clé**, par exemple quand le fournisseur vous en a donné une nouvelle.
-- **Consommation** : les requêtes et les jetons des 30 derniers jours, par personne pour une clé de l'espace ou de l'instance.
+- **Consommation** : les requêtes, les jetons et les images des 30 derniers jours, par personne pour une clé de l'espace ou de l'instance.
 - **Supprimer la clé**.
 
 La consommation de toutes les clés que vous avez utilisées, quel que soit celui qui les a ajoutées, figure dans **Mon compte** › **Assistant IA**.
@@ -109,6 +127,7 @@ Les réglages de l'instance sont dans **Administration** › **Assistant IA** :
 - **Modèle préféré de l'assistant** : le modèle utilisé quand une clé y donne accès.
 - **Modèle préféré pour écrire des pages** : de même pour l'écriture de pages ; vide, le modèle préféré de l'assistant est utilisé.
 - **Modèle préféré pour modifier du texte** : de même pour la modification de texte ; vide, le modèle préféré de l'assistant est utilisé.
+- **Modèle préféré pour les images** : le modèle utilisé pour les images quand une clé y donne accès ; vide, le premier modèle d'images de la clé.
 - Les modèles autorisés de chaque fournisseur, séparés par des virgules : laissez vide pour les autoriser tous.
 - **Conserver les conversations de l'assistant (mois)** : 0 les garde pour toujours.
 - **Clés de l'instance** : les clés que vous offrez à toute l'instance.
@@ -119,6 +138,8 @@ Les réglages de l'instance sont dans **Administration** › **Assistant IA** :
 - L'assistant ne lit que la page où vous êtes et ses sous-pages, ni le reste de l'espace, ni les fichiers et images joints.
 - L'assistant modifie seulement du texte, des listes et des tableaux : un passage qui contient des fichiers, des images, des bases de données, des blocs synchronisés ou des mentions est refusé.
 - Les couleurs et surlignages du texte d'un passage modifié ne sont pas conservés.
+- Les modèles d'images sont reconnus à leur nom : un modèle auto-hébergé dont le nom ne dit pas qu'il dessine n'est pas proposé pour les images.
+- Anthropic, Mistral et DeepSeek ne génèrent pas d'images.
 - Une proposition est perdue si vous quittez la page avant de l'accepter.
 - Une clé ne peut plus être affichée une fois ajoutée : remplacez-la si vous l'avez perdue.
 - L'assistant est indisponible tant que l'administrateur du serveur ne l'a pas configuré.

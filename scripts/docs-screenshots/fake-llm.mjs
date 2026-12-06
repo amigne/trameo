@@ -1,10 +1,12 @@
 /**
- * A stand-in for an OpenAI-compatible model, for the screenshots of the assistant (#77, #78):
- * it lists one model and streams a fixed answer, a fixed page when asked to write one, or a
- * fixed rewrite of the trip's first paragraph when asked to edit, in the expected language.
+ * A stand-in for an OpenAI-compatible model, for the screenshots of the assistant (#77-#80):
+ * it lists a chat model and an image model, and streams a fixed answer, a fixed page when
+ * asked to write one, or a fixed rewrite of the trip's first paragraph when asked to edit,
+ * in the expected language. Images are a drawing of a tram in Lisbon, made here.
  * It runs next to the disposable Trameo of `run.sh`, never on a real instance.
  */
 import { createServer } from "node:http";
+import { crc32, deflateSync } from "node:zlib";
 
 const PORT = Number(process.env.PORT ?? 8080);
 
@@ -55,6 +57,92 @@ const EDITS = {
   ],
 };
 
+/** A tram on a street of Lisbon, by the river at sunset: an RGB PNG of `width` × `height`. */
+function drawing(width, height) {
+  const pixels = Buffer.alloc(width * height * 3);
+  const put = (x, y, [r, g, b]) => {
+    if (x < 0 || y < 0 || x >= width || y >= height) return;
+    const i = (Math.floor(y) * width + Math.floor(x)) * 3;
+    pixels[i] = r;
+    pixels[i + 1] = g;
+    pixels[i + 2] = b;
+  };
+  const rect = (x0, y0, x1, y1, color) => {
+    for (let y = Math.max(0, Math.floor(y0)); y < Math.min(height, y1); y++)
+      for (let x = Math.max(0, Math.floor(x0)); x < Math.min(width, x1); x++) put(x, y, color);
+  };
+  const disc = (cx, cy, radius, color) => {
+    for (let y = cy - radius; y <= cy + radius; y++)
+      for (let x = cx - radius; x <= cx + radius; x++)
+        if ((x - cx) ** 2 + (y - cy) ** 2 <= radius ** 2) put(x, y, color);
+  };
+  const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
+  const W = width / 768;
+  // Sky, from blue to peach, and the sun.
+  for (let y = 0; y < height; y++)
+    rect(0, y, width, y + 1, mix([126, 178, 221], [252, 205, 162], y / (height * 0.62)));
+  disc(560 * W, 120 * W, 46 * W, [255, 236, 179]);
+  // The river and the far bank.
+  rect(0, 250 * W, width, 300 * W, [92, 146, 186]);
+  rect(0, 240 * W, width, 252 * W, [166, 154, 160]);
+  // Houses climbing the hill: pastel fronts, tiled roofs, windows.
+  const fronts = [
+    [244, 196, 160],
+    [250, 226, 150],
+    [173, 207, 214],
+    [236, 164, 150],
+    [214, 196, 232],
+    [248, 240, 228],
+  ];
+  let x = 0;
+  for (let i = 0; x < width; i++) {
+    const w = (70 + ((i * 37) % 40)) * W;
+    const top = (150 + ((i * 53) % 70) - Math.sin((x / width) * Math.PI) * 50) * W;
+    rect(x, top, x + w - 2 * W, 330 * W, fronts[i % fronts.length]);
+    rect(x - 3 * W, top - 12 * W, x + w + W, top, [191, 98, 70]);
+    for (let wy = top + 16 * W; wy < 300 * W; wy += 34 * W)
+      for (let wx = x + 12 * W; wx < x + w - 22 * W; wx += 26 * W)
+        rect(wx, wy, wx + 12 * W, wy + 18 * W, [96, 120, 150]);
+    x += w;
+  }
+  // The street, its rails, and the yellow tram.
+  rect(0, 330 * W, width, height, [190, 178, 166]);
+  for (let y = 330 * W; y < height; y += 18 * W) rect(0, y, width, y + 2 * W, [172, 160, 150]);
+  rect(0, 420 * W, width, 425 * W, [120, 112, 108]);
+  rect(0, 440 * W, width, 445 * W, [120, 112, 108]);
+  const tx = 190 * W;
+  rect(tx, 300 * W, tx + 330 * W, 420 * W, [245, 196, 40]);
+  rect(tx, 300 * W, tx + 330 * W, 312 * W, [250, 244, 230]);
+  rect(tx, 392 * W, tx + 330 * W, 404 * W, [250, 244, 230]);
+  for (let wx = tx + 18 * W; wx < tx + 310 * W; wx += 52 * W)
+    rect(wx, 322 * W, wx + 38 * W, 360 * W, [70, 92, 120]);
+  rect(tx + 160 * W, 250 * W, tx + 163 * W, 300 * W, [80, 80, 80]);
+  disc(tx + 60 * W, 424 * W, 16 * W, [60, 60, 64]);
+  disc(tx + 270 * W, 424 * W, 16 * W, [60, 60, 64]);
+  // PNG: one filter byte per row, then the pixels.
+  const rows = Buffer.alloc((width * 3 + 1) * height);
+  for (let y = 0; y < height; y++)
+    pixels.copy(rows, y * (width * 3 + 1) + 1, y * width * 3, (y + 1) * width * 3);
+  const chunk = (kind, data) => {
+    const head = Buffer.alloc(8);
+    head.writeUInt32BE(data.length, 0);
+    head.write(kind, 4, "latin1");
+    const tail = Buffer.alloc(4);
+    tail.writeUInt32BE(crc32(Buffer.concat([head.subarray(4), data])) >>> 0, 0);
+    return Buffer.concat([head, data, tail]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header.set([8, 2, 0, 0, 0], 8);
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", header),
+    chunk("IDAT", deflateSync(rows)),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
 function body(request) {
   return new Promise((resolve) => {
     const parts = [];
@@ -66,7 +154,19 @@ function body(request) {
 createServer(async (request, response) => {
   if (request.method === "GET" && request.url === "/v1/models") {
     response.writeHead(200, { "content-type": "application/json" });
-    response.end(JSON.stringify({ data: [{ id: "qwen3:8b" }] }));
+    response.end(JSON.stringify({ data: [{ id: "qwen3:8b" }, { id: "flux-schnell" }] }));
+    return;
+  }
+  if (request.method === "POST" && request.url === "/v1/images/generations") {
+    const sent = JSON.parse(await body(request));
+    const [width, height] = String(sent.size ?? "1536x1024")
+      .split("x")
+      .map(Number);
+    // Drawn at half size: enough for a page, and quick.
+    const image = drawing(Math.round(width / 2), Math.round(height / 2));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(JSON.stringify({ data: [{ b64_json: image.toString("base64") }] }));
     return;
   }
   if (request.method === "POST" && request.url === "/v1/chat/completions") {

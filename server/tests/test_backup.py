@@ -1,5 +1,6 @@
 """Backup that proves itself (ADR 0012)."""
 
+import hashlib
 import json
 import re
 import shutil
@@ -135,8 +136,10 @@ async def test_backup_proven_then_restored(
     assert second_manifest["copied"] == []
 
     # A damaged attached file in the backups folder: the proof fails, and alerts.
-    sha = manifest["blobs"][0][0]
-    Layout(root).blob(sha).write_bytes(b"x" * manifest["blobs"][0][1])
+    # Its own file: other tests may have left theirs in the database.
+    sha = hashlib.sha256(PNG).hexdigest()
+    size = next(size for digest, size in manifest["blobs"] if digest == sha)
+    Layout(root).blob(sha).write_bytes(b"x" * size)
     broken = await service.verify(second.name)
     assert broken.status == "failed"
     assert "attached files" in (broken.error or "")

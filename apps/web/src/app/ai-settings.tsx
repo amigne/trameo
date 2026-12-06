@@ -75,6 +75,7 @@ function UsageList({ keyId }: { keyId: string }) {
               input: tokens(line.input_tokens),
               output: tokens(line.output_tokens),
             })}
+            {line.images ? t(" · {{count}} images", { count: line.images }) : null}
           </span>
         </li>
       ))}
@@ -479,8 +480,9 @@ export function AiAccountSection() {
     (sum, line) => ({
       requests: sum.requests + line.requests,
       tokens: sum.tokens + line.input_tokens + line.output_tokens,
+      images: sum.images + (line.images ?? 0),
     }),
-    { requests: 0, tokens: 0 },
+    { requests: 0, tokens: 0, images: 0 },
   );
   return (
     <div className="flex flex-col gap-3">
@@ -502,6 +504,7 @@ export function AiAccountSection() {
           count: total.requests,
           tokens: tokens(total.tokens),
         })}
+        {total.images ? ` ${t("{{count}} images generated.", { count: total.images })}` : null}
       </p>
       <h4 className="text-[13px] font-medium">{levelName("personal")}</h4>
       <p className="text-[12px] text-fg-faint">
@@ -692,7 +695,7 @@ export function AiAdminSection({ open }: { open: boolean }) {
 
       <div className="flex flex-col gap-2">
         <span className="text-[13px] font-medium">{t("Models")}</span>
-        {(["chat", "write", "edit"] as const).map((feature) => (
+        {(["chat", "write", "edit", "image"] as const).map((feature) => (
           <Field
             key={feature}
             label={
@@ -700,12 +703,18 @@ export function AiAdminSection({ open }: { open: boolean }) {
                 ? t("Preferred model of the assistant")
                 : feature === "write"
                   ? t("Preferred model for writing pages")
-                  : t("Preferred model for editing text")
+                  : feature === "edit"
+                    ? t("Preferred model for editing text")
+                    : t("Preferred model for images")
             }
             hint={
               feature === "chat"
                 ? t("provider:model, such as anthropic:claude-sonnet. Used when a key has it.")
-                : t("Empty: the preferred model of the assistant.")
+                : feature === "image"
+                  ? t(
+                      "provider:model, such as openai:gpt-image-1. Empty: the key's first image model.",
+                    )
+                  : t("Empty: the preferred model of the assistant.")
             }
           >
             {(props) => (

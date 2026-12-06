@@ -23,6 +23,7 @@ import { Markdown } from "./ai-markdown.tsx";
 import type { ChatEvent } from "./ai-stream.ts";
 import { api } from "./api.ts";
 import { reasonText } from "./errors.ts";
+import { serverUrl } from "./files.ts";
 import { t } from "./i18n.ts";
 import { useUser } from "./session.tsx";
 import { useConnectionStatus } from "./sync.ts";
@@ -54,11 +55,14 @@ export function useWriteStatus(workspaceId: string | null, pageId: string, enabl
 /** What a proposal is asked from: a page to write, or text to edit. */
 export type ProposalRequest =
   | { path: "/api/v1/ai/write"; body: Schemas["WriteIn"] }
-  | { path: "/api/v1/ai/edit"; body: Schemas["EditIn"] };
+  | { path: "/api/v1/ai/edit"; body: Schemas["EditIn"] }
+  | { path: "/api/v1/ai/image"; body: Schemas["ImageIn"] };
 
 export interface Proposal {
   /** The request it comes from: a later request replaces it. */
   run: number;
+  /** An image to generate rather than text. */
+  image: boolean;
   status: "writing" | "ready" | "failed";
   markdown: string;
   blocks: unknown[] | null;
@@ -83,6 +87,7 @@ export function useWriter() {
     const run = runs.current;
     setProposal({
       run,
+      image: request.path === "/api/v1/ai/image",
       status: "writing",
       markdown: "",
       blocks: null,
@@ -104,6 +109,8 @@ export function useWriter() {
         }
       };
       if (request.path === "/api/v1/ai/edit") {
+        await streamAi(request.path, request.body, current.signal, emit);
+      } else if (request.path === "/api/v1/ai/image") {
         await streamAi(request.path, request.body, current.signal, emit);
       } else {
         await streamAi(request.path, request.body, current.signal, emit);
@@ -361,7 +368,9 @@ export function ProposalView({
         <span className="font-medium">{t("Proposal of the assistant")}</span>
         {proposal.model && <span className="truncate text-fg-faint">· {proposal.model}</span>}
       </div>
-      {proposal.markdown ? (
+      {proposal.image ? (
+        <ImagePreview proposal={proposal} />
+      ) : proposal.markdown ? (
         <div className="trameo-proposal text-fg">
           <Markdown source={proposal.markdown} />
         </div>
@@ -415,5 +424,28 @@ export function ProposalView({
         )}
       </div>
     </section>
+  );
+}
+
+/** The image of a proposal, once the server has stored it; a placeholder meanwhile. */
+function ImagePreview({ proposal }: { proposal: Proposal }) {
+  const block = proposal.blocks?.[0] as
+    | { type?: string; attrs?: { fileId?: string; alt?: string } }
+    | undefined;
+  const fileId = block?.type === "image" ? block.attrs?.fileId : undefined;
+  if (fileId) {
+    return (
+      <img
+        src={serverUrl(fileId)}
+        alt={block?.attrs?.alt ?? ""}
+        className="max-h-[420px] max-w-full self-start rounded-md border border-border object-contain"
+      />
+    );
+  }
+  if (proposal.status !== "writing") return null;
+  return (
+    <div className="flex aspect-[3/2] max-h-[240px] w-full max-w-[360px] animate-pulse items-center justify-center rounded-md border border-dashed border-accent/40 text-[13px] text-fg-faint">
+      {t("Drawing the image…")}
+    </div>
   );
 }

@@ -1,10 +1,13 @@
 """AI providers and chatbot (ADR 0032, #77): encryption of the keys, the guard on custom
 endpoints, the provider adapters, the prompts and the API (keys at three levels, settings,
-chat, history, usage)."""
+chat, history, usage), writing, editing and images (#78-#80)."""
 
+import base64
 import ipaddress
 import json
 import os
+import struct
+import zlib
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -37,7 +40,14 @@ from trameo.ai import (
 )
 from trameo.ai.crypto import Sealed, hint, master_id, parse_master_key
 from trameo.ai.network import AddressPolicy, GuardedTransport, client_for, public
-from trameo.ai.providers import Endpoint, list_models, stream_chat
+from trameo.ai.providers import (
+    Endpoint,
+    ModelInfo,
+    generate_image,
+    image_capable,
+    list_models,
+    stream_chat,
+)
 
 KEY = "sk-test-0123456789abcd"
 
@@ -343,7 +353,7 @@ def test_settings_ignore_bad_values() -> None:
             "order": ["global", "personal", "workspace"],
             "retention_months": -1,
             "allowed_models": {"openai": ["gpt-x"], "unknown": ["y"]},
-            "default_models": {"chat": "openai:gpt-x", "image": "z"},
+            "default_models": {"chat": "openai:gpt-x", "video": "z"},
         }
     )
     assert settings.order == ("global", "personal", "workspace")
@@ -359,6 +369,143 @@ def test_settings_ignore_bad_values() -> None:
 # --- API ----------------------------------------------------------------------------------
 
 
+def png(width: int = 2, height: int = 1) -> bytes:
+    """A valid PNG, grey."""
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return (
+            struct.pack(">I", len(data))
+            + kind
+            + data
+            + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+        )
+
+    rows = b"".join(b"\x00" + b"\x80" * width for _ in range(height))
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(rows))
+        + chunk(b"IEND", b"")
+    )
+
+
+PNG_B64 = base64.b64encode(png()).decode()
+
+
+def test_image_models_are_told_by_their_name() -> None:
+    assert image_capable("openai", "gpt-image-1")
+    assert image_capable("openai", "dall-e-3")
+    assert not image_capable("openai", "gpt-4o")
+    assert image_capable("gemini", "imagen-4.0-generate-001")
+    assert image_capable("gemini", "gemini-2.5-flash-image")
+    assert not image_capable("gemini", "gemini-2.5-pro")
+    assert image_capable("custom", "flux-schnell")
+    assert not image_capable("anthropic", "claude-image")
+    assert not image_capable("mistral", "pixtral-image")
+    # A list stored before images: told from the name; a stored value wins.
+    old = ModelInfo.of({"id": "dall-e-3", "context": 1}, "openai")
+    assert old is not None
+    assert old.image
+    stored = ModelInfo.of({"id": "dall-e-3", "image": False}, "openai")
+    assert stored is not None
+    assert not stored.image
+
+
+async def test_self_hosted_image_models_do_not_chat() -> None:
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"data": [{"id": "flux-schnell"}, {"id": "qwen3:8b"}]})
+
+    models = {m.id: m for m in await list_models(_endpoint("custom", handler))}
+    assert (models["flux-schnell"].chat, models["flux-schnell"].image) == (False, True)
+    assert (models["qwen3:8b"].chat, models["qwen3:8b"].image) == (True, False)
+
+
+async def test_openai_images() -> None:
+    seen: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/v1/images/generations"
+        seen.append(json.loads(request.content))
+        return httpx.Response(
+            200,
+            json={
+                "data": [{"b64_json": PNG_B64}],
+                "usage": {"input_tokens": 9, "output_tokens": 4},
+            },
+        )
+
+    endpoint = _endpoint("openai", handler, "https://api.test/v1")
+    image = await generate_image(endpoint, "gpt-image-1", "A tram", "landscape")
+    assert image.media_type == "image/png"
+    assert image.data == png()
+    assert (image.usage.input_tokens, image.usage.output_tokens, image.usage.images) == (9, 4, 1)
+    # The GPT image models refuse `response_format`; DALL-E needs it, with its own sizes.
+    assert seen[0]["size"] == "1536x1024"
+    assert "response_format" not in seen[0]
+    await generate_image(endpoint, "dall-e-3", "A tram", "portrait")
+    assert seen[1]["size"] == "1024x1792"
+    assert seen[1]["response_format"] == "b64_json"
+
+
+async def test_bad_images_are_refused() -> None:
+    answers = iter(
+        [
+            {"data": [{"b64_json": base64.b64encode(b"<html>not an image</html>").decode()}]},
+            {"data": [{"url": "https://cdn.test/image.png"}]},
+            {"data": [{"b64_json": "%%%"}]},
+        ]
+    )
+    endpoint = _endpoint(
+        "openai", lambda _: httpx.Response(200, json=next(answers)), "https://api.test/v1"
+    )
+    for _ in range(3):
+        with pytest.raises(ProviderError) as caught:
+            await generate_image(endpoint, "gpt-image-1", "A tram")
+        assert caught.value.reason == "bad_answer"
+    anthropic = _endpoint("anthropic", lambda _: httpx.Response(500))
+    with pytest.raises(ProviderError) as refused:
+        await generate_image(anthropic, "claude", "A tram")
+    assert refused.value.reason == "not_supported"
+
+
+async def test_gemini_images() -> None:
+    seen: list[tuple[str, dict[str, Any]]] = []
+    refusal = {"candidates": [{"content": {"parts": [{"text": "I cannot draw that."}]}}]}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        seen.append((request.url.path, body))
+        if request.url.path.endswith(":predict"):
+            return httpx.Response(
+                200, json={"predictions": [{"bytesBase64Encoded": PNG_B64, "mimeType": "x"}]}
+            )
+        if "refuse" in body["contents"][0]["parts"][0]["text"]:
+            return httpx.Response(200, json=refusal)
+        parts = [{"text": "Here it is"}, {"inlineData": {"mimeType": "image/png", "data": PNG_B64}}]
+        return httpx.Response(
+            200,
+            json={
+                "candidates": [{"content": {"parts": parts}}],
+                "usageMetadata": {"promptTokenCount": 7, "candidatesTokenCount": 1290},
+            },
+        )
+
+    endpoint = _endpoint("gemini", handler)
+    imagen = await generate_image(endpoint, "imagen-4.0-generate-001", "A tram", "landscape")
+    assert imagen.media_type == "image/png"
+    assert seen[0][0] == "/v1beta/models/imagen-4.0-generate-001:predict"
+    assert seen[0][1]["parameters"]["aspectRatio"] == "4:3"
+    flash = await generate_image(endpoint, "gemini-2.5-flash-image", "A tram")
+    assert flash.usage.output_tokens == 1290
+    assert flash.usage.images == 1
+    # Square: no image options, which older models refuse.
+    assert "imageConfig" not in seen[1][1]["generationConfig"]
+    with pytest.raises(ProviderError) as refused:
+        await generate_image(endpoint, "gemini-2.5-flash-image", "refuse this", "portrait")
+    assert refused.value.reason == "no_image"
+    assert seen[2][1]["generationConfig"]["imageConfig"] == {"aspectRatio": "2:3"}
+
+
 @dataclass
 class FakeProvider:
     """An OpenAI-compatible provider answering every key, recording the chat requests."""
@@ -367,12 +514,19 @@ class FakeProvider:
     chats: list[dict[str, Any]] = field(default_factory=list)
     fail_models: bool = False
     fail_chat: int | None = None
+    # Models that generate images, listed after the chat models.
+    image_models: list[str] = field(default_factory=list)
+    images: list[dict[str, Any]] = field(default_factory=list)
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         if request.url.path.endswith("/models"):
             if self.fail_models:
                 return httpx.Response(401)
-            return httpx.Response(200, json={"data": [{"id": "model-a"}, {"id": "model-b"}]})
+            names = ["model-a", "model-b", *self.image_models]
+            return httpx.Response(200, json={"data": [{"id": name} for name in names]})
+        if request.url.path.endswith("/images/generations"):
+            self.images.append(json.loads(request.content))
+            return httpx.Response(200, json={"data": [{"b64_json": PNG_B64}]})
         self.chats.append({"url": str(request.url), "body": json.loads(request.content)})
         if self.fail_chat is not None:
             return httpx.Response(self.fail_chat)
@@ -1069,3 +1223,97 @@ async def test_edit_a_passage(
     assert forbidden.status_code == 403
     usage = (await client.get("/api/v1/ai/usage", headers=alice.headers)).json()
     assert sum(line["requests"] for line in usage) == 2
+
+
+async def _image(client: httpx.AsyncClient, account: Account, **body: Any) -> list[tuple[str, Any]]:
+    response = await client.post("/api/v1/ai/image", headers=account.headers, json=body)
+    assert response.status_code == 200, response.text
+    return [
+        (b.split("\n", 1)[0].removeprefix("event: "), json.loads(b.split("\n", 1)[1][6:]))
+        for b in response.text.strip().split("\n\n")
+        if not b.startswith(":")
+    ]
+
+
+@pytest.mark.db
+async def test_generate_an_image_into_a_workspace_file(
+    client: httpx.AsyncClient, fake: FakeProvider, alice: Account, make_account: MakeAccount
+) -> None:
+    workspace, (projet, _, _) = await _team(client, alice)
+    viewer = await make_account(workspace, "viewer")
+    # A key without image models: images are unavailable, chat is not.
+    await _add(client, alice)
+    params = {"workspace_id": workspace}
+    status = await client.get("/api/v1/ai/image", headers=alice.headers, params=params)
+    assert status.json()["reason"] == "no_key"
+
+    fake.image_models = ["gpt-image-1"]
+    added = (await _add(client, alice, label="Images")).json()
+    status = (await client.get("/api/v1/ai/image", headers=alice.headers, params=params)).json()
+    assert status["available"] is True
+    assert [k["id"] for k in status["keys"]] == [added["id"]]
+    assert [m["id"] for m in status["keys"][0]["models"]] == ["gpt-image-1"]
+    assert status["keys"][0]["model"] == "gpt-image-1"
+    chat = await client.get("/api/v1/ai/chat", headers=alice.headers, params=params)
+    assert "gpt-image-1" not in [m["id"] for k in chat.json()["keys"] for m in k["models"]]
+
+    events = await _image(
+        client,
+        alice,
+        workspace_id=workspace,
+        page_id=str(projet),
+        prompt="Un tram jaune à Lisbonne",
+        shape="landscape",
+    )
+    assert [name for name, _ in events] == ["meta", "done"]
+    assert events[0][1]["model"] == "gpt-image-1"
+    (block,) = events[-1][1]["blocks"]
+    assert block["type"] == "image"
+    attrs = block["attrs"]
+    assert attrs["mime"] == "image/png"
+    assert attrs["name"] == "Un tram jaune à Lisbonne.png"
+    assert attrs["alt"] == "Un tram jaune à Lisbonne"
+    assert attrs["size"] == len(png())
+    assert fake.images[-1]["size"] == "1536x1024"
+    stored = await client.get(f"/api/v1/files/{attrs['fileId']}", headers=alice.headers)
+    assert stored.status_code == 200
+    assert stored.content == png()
+
+    usage = (await client.get("/api/v1/ai/usage", headers=alice.headers)).json()
+    assert [line["images"] for line in usage] == [1]
+
+    # Another model than an image one is refused; a reader cannot generate.
+    body = {"workspace_id": workspace, "page_id": str(projet), "prompt": "Un tram"}
+    wrong = await client.post(
+        "/api/v1/ai/image", headers=alice.headers, json={**body, "model": "model-a"}
+    )
+    assert wrong.status_code == 422
+    assert wrong.json()["code"] == "ai_unknown_model"
+    reader = await client.get("/api/v1/ai/image", headers=viewer.headers, params=params)
+    assert reader.json()["reason"] == "read_only"
+    forbidden = await client.post("/api/v1/ai/image", headers=viewer.headers, json=body)
+    assert forbidden.status_code == 403
+
+
+@pytest.mark.db
+async def test_image_provider_errors_are_reported(
+    client: httpx.AsyncClient, fake: FakeProvider, alice: Account
+) -> None:
+    workspace, (projet, _, _) = await _team(client, alice)
+    fake.image_models = ["gpt-image-1"]
+    await _add(client, alice)
+    original = fake.__call__
+
+    def refuse_images(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/images/generations"):
+            return httpx.Response(429)
+        return original(request)
+
+    services = client._transport.app.state.services  # type: ignore[attr-defined]
+    services.ai.transport = httpx.MockTransport(refuse_images)
+    events = await _image(
+        client, alice, workspace_id=workspace, page_id=str(projet), prompt="Un tram"
+    )
+    assert events[-1] == ("error", {"reason": "rate_limited"})
+    usage = (await client.get("/api/v1/ai/usage", headers=alice.headers)).json()
+    assert usage == []

@@ -140,6 +140,7 @@ export {
   type EditScope,
   type EditTarget,
   editTarget,
+  imageTarget,
   type ProposalStatus,
   proposalTarget,
   showProposal,

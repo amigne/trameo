@@ -138,7 +138,7 @@ class AiUsage(Base):
     level: Mapped[str] = mapped_column(String(16))
     provider: Mapped[str] = mapped_column(String(16))
     model: Mapped[str] = mapped_column(String(200))
-    # `chat` for now; `write`, `edit`, `image` later.
+    # `chat`, `write`, `edit` or `image`.
     feature: Mapped[str] = mapped_column(String(16))
     input_tokens: Mapped[int] = mapped_column(Integer, server_default="0")
     output_tokens: Mapped[int] = mapped_column(Integer, server_default="0")

@@ -29,10 +29,13 @@ from trameo.ai.network import AddressPolicy, client_for
 from trameo.ai.providers import (
     PRESETS,
     Endpoint,
+    GeneratedImage,
     Message,
     ModelInfo,
     Provider,
+    Shape,
     StreamEvent,
+    generate_image,
     list_models,
     stream_chat,
 )
@@ -67,7 +70,17 @@ class KeyInfo:
         return self.base_url is not None
 
     def chat_models(self, settings: AiSettings) -> list[ModelInfo]:
-        return [m for m in self.models if m.chat and settings.model_allowed(self.provider, m.id)]
+        return self.models_for(settings, "chat")
+
+    def models_for(self, settings: AiSettings, feature: Feature) -> list[ModelInfo]:
+        """The allowed models of this key that can do a feature: images need a model that
+        generates them, text features one that chats."""
+        return [
+            m
+            for m in self.models
+            if (m.image if feature == "image" else m.chat)
+            and settings.model_allowed(self.provider, m.id)
+        ]
 
     def pick_model(
         self, settings: AiSettings, wanted: str | None = None, feature: Feature = "chat"
@@ -75,11 +88,13 @@ class KeyInfo:
         """The model for a feature: the one asked for, else the instance default of the
         feature if this key has it (writing and editing fall back on the chat's), else the key's
         default, else its first."""
-        models = self.chat_models(settings)
+        models = self.models_for(settings, feature)
         by_id = {m.id: m for m in models}
         if wanted is not None:
             return by_id.get(wanted)
-        preferred = settings.default_models.get(feature) or settings.default_models.get("chat", "")
+        preferred = settings.default_models.get(feature) or (
+            "" if feature == "image" else settings.default_models.get("chat", "")
+        )
         provider, _, model = preferred.partition(":")
         if provider == self.provider and model in by_id:
             return by_id[model]
@@ -115,6 +130,7 @@ class UsageLine:
     requests: int
     input_tokens: int
     output_tokens: int
+    images: int = 0
 
 
 class AiUnavailable(Exception):
@@ -189,7 +205,11 @@ class AiService:
         readable = row.secret is None or (
             self._box is not None and row.master_id is not None and self._box.knows(row.master_id)
         )
-        models = tuple(m for m in (ModelInfo.of(raw) for raw in row.models or []) if m)
+        models = tuple(
+            m
+            for m in (ModelInfo.of(raw, row.provider) for raw in row.models or [])  # type: ignore[arg-type]
+            if m
+        )
         return KeyInfo(
             id=row.id,
             level=row.level,  # type: ignore[arg-type]
@@ -396,17 +416,24 @@ class AiService:
         return True
 
     async def usable_keys(
-        self, user_id: UUID, workspace_id: UUID, role: str, settings: AiSettings
+        self,
+        user_id: UUID,
+        workspace_id: UUID,
+        role: str,
+        settings: AiSettings,
+        feature: Feature = "chat",
     ) -> list[KeyInfo]:
-        """The keys this person may use in this workspace, in the order of the levels set by
-        the administrator."""
+        """The keys this person may use in this workspace for a feature, in the order of the
+        levels set by the administrator."""
         found: dict[str, list[KeyInfo]] = {
             "personal": await self.personal_keys(user_id),
             "workspace": [k for k in await self.workspace_keys(workspace_id) if role in k.roles],
             "global": [k for k in await self.global_keys() if role in k.roles],
         }
         ordered = [key for level in settings.order for key in found[level]]
-        return [k for k in ordered if self.key_allowed(k, settings) and k.chat_models(settings)]
+        return [
+            k for k in ordered if self.key_allowed(k, settings) and k.models_for(settings, feature)
+        ]
 
     # --- Chat -----------------------------------------------------------------------------
 
@@ -425,6 +452,16 @@ class AiService:
                 self.endpoint(key, secret, settings, client), model, system, messages
             ):
                 yield event
+
+    async def generate(
+        self, key: KeyInfo, model: str, prompt: str, shape: Shape, settings: AiSettings
+    ) -> GeneratedImage:
+        secret = await self.key_secret(key.id)
+        policy = self.policy(key.level, key.base_url, settings)
+        async with client_for(policy, self.transport) as client:
+            return await generate_image(
+                self.endpoint(key, secret, settings, client), model, prompt, shape
+            )
 
     async def start_conversation(
         self, user_id: UUID, workspace_id: UUID, page_id: UUID | None, question: str
@@ -545,6 +582,7 @@ class AiService:
         input_tokens: int,
         output_tokens: int,
         estimated: bool,
+        images: int = 0,
     ) -> None:
         async with self._engine.begin() as conn:
             await conn.execute(
@@ -558,6 +596,7 @@ class AiService:
                     feature=feature,
                     input_tokens=input_tokens,
                     output_tokens=output_tokens,
+                    images=images,
                     estimated=estimated,
                 )
             )
@@ -573,6 +612,7 @@ class AiService:
                 func.count(),
                 func.coalesce(func.sum(AiUsage.input_tokens), 0),
                 func.coalesce(func.sum(AiUsage.output_tokens), 0),
+                func.coalesce(func.sum(AiUsage.images), 0),
             )
             .where(AiUsage.created_at >= since)
             .group_by(AiUsage.user_id)
@@ -585,7 +625,7 @@ class AiService:
             query = query.where(AiUsage.user_id == user_id)
         async with self._engine.connect() as conn:
             rows = await conn.execute(query)
-            return [UsageLine(r[0], int(r[1]), int(r[2]), int(r[3])) for r in rows]
+            return [UsageLine(r[0], int(r[1]), int(r[2]), int(r[3]), int(r[4])) for r in rows]
 
 
 def _conversation(row: Any) -> ConversationInfo:

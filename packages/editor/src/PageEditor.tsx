@@ -16,7 +16,7 @@ import { t, useEditorT } from "./i18n.ts";
 import type { PageHost } from "./pages.ts";
 import type { PeopleHost } from "./people.ts";
 import { scanUnknown, type UnknownContent, watchUnknown } from "./preserve.ts";
-import { type EditHost, editSlashItem, editToolbarItem } from "./proposals.ts";
+import { type EditHost, editSlashItem, editToolbarItem, imageSlashItem } from "./proposals.ts";
 import type { BlockRegistry } from "./registry.ts";
 import { SlashCommand } from "./slash.tsx";
 import type { SyncedHost } from "./synced.ts";
@@ -128,7 +128,7 @@ export function PageEditor({
         extra: [
           SlashCommand.configure({
             items: assistant
-              ? [...registry.slashItems, editSlashItem(assistant)]
+              ? [...registry.slashItems, editSlashItem(assistant), imageSlashItem(assistant)]
               : registry.slashItems,
             templates,
           }),

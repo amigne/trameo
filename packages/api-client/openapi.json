@@ -3579,6 +3579,89 @@
         }
       }
     },
+    "/api/v1/ai/image": {
+      "get": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Image Status",
+        "description": "Whether the person can have images generated here, and with which keys: only models\nthat generate images are offered.",
+        "operationId": "aiImageStatus",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WriteStatusOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Image",
+        "description": "Generates an image as a proposal. Server-sent events: `meta` (key, model), comments\nwhile the provider draws, then `done` (the image block to insert, its file already\nstored in the workspace) or `error` (reason). Nothing is written to the page.",
+        "operationId": "aiImage",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImageIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "text/event-stream": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/ai/conversations": {
       "get": {
         "tags": [
@@ -4856,6 +4939,68 @@
         ],
         "title": "Health"
       },
+      "ImageIn": {
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Workspace Id"
+          },
+          "page_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Page Id",
+            "description": "The page the image is for."
+          },
+          "prompt": {
+            "type": "string",
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Prompt"
+          },
+          "shape": {
+            "type": "string",
+            "enum": [
+              "square",
+              "landscape",
+              "portrait"
+            ],
+            "title": "Shape",
+            "default": "square"
+          },
+          "key_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key Id"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          }
+        },
+        "type": "object",
+        "required": [
+          "workspace_id",
+          "page_id",
+          "prompt"
+        ],
+        "title": "ImageIn"
+      },
       "ImportOut": {
         "properties": {
           "id": {
@@ -5793,6 +5938,12 @@
           "chat": {
             "type": "boolean",
             "title": "Chat"
+          },
+          "image": {
+            "type": "boolean",
+            "title": "Image",
+            "description": "Generates images.",
+            "default": false
           }
         },
         "type": "object",
@@ -6856,7 +7007,8 @@
               "enum": [
                 "chat",
                 "write",
-                "edit"
+                "edit",
+                "image"
               ]
             },
             "type": "object",
@@ -7191,6 +7343,11 @@
           "output_tokens": {
             "type": "integer",
             "title": "Output Tokens"
+          },
+          "images": {
+            "type": "integer",
+            "title": "Images",
+            "default": 0
           }
         },
         "type": "object",

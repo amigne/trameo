@@ -1,6 +1,6 @@
 # AI assistant
 
-Ask an AI model about the page you are reading and its subpages: summarize them, find a piece of information, prepare what comes next. The assistant can also write a new page for you, which you review before keeping it. It works with an API key from a provider (Anthropic, OpenAI, Google Gemini, Mistral, DeepSeek) or with a self-hosted model.
+Ask an AI model about the page you are reading and its subpages: summarize them, find a piece of information, prepare what comes next. The assistant can also write a new page, rework your text or draw an image, which you review before keeping it. It works with an API key from a provider (Anthropic, OpenAI, Google Gemini, Mistral, DeepSeek) or with a self-hosted model.
 
 ![The assistant answering a question about a page](images/assistant.png)
 
@@ -62,6 +62,24 @@ If the passage changes before you accept, here or on another device, the proposa
 
 Editing text needs the right to change pages in the workspace, and a key you may use there.
 
+## Generating an image
+
+The assistant can draw an image from a description and put it in the page.
+
+1. Place the caret where the image should go, type `/ai-image` and choose **Generate an image with the assistant**.
+2. Describe the image, choose its shape (**Square**, **Landscape** or **Portrait**), then click **Generate** (or press <kbd>Ctrl</kbd> + <kbd>Enter</kbd>).
+
+The image appears where the caret was, as a proposal. Only you see it.
+
+![An image proposed by the assistant, waiting to be accepted](images/ai-image.png)
+
+- **Accept** puts the image into the page, as an ordinary image block: you can resize it, align it or delete it like any other.
+- **Reject** drops it.
+
+Only keys whose provider offers a model that generates images can be used: OpenAI, Google Gemini, or a self-hosted image model. The image models of a key are offered in the menu next to **Generate**; the choice is remembered on this device.
+
+Generating an image needs the right to change pages in the workspace, and such a key.
+
 ## Keys
 
 The assistant needs a key. There are three kinds:
@@ -89,7 +107,7 @@ A key is never shown again once added: only its last four characters are. Each k
 - **Who may use it** (workspace and instance keys): the roles allowed to use it.
 - **List the models again**, when the provider offers new models.
 - **Replace the key**, for example when the provider gave you a new one.
-- **Usage**: the requests and tokens of the last 30 days, per person for a workspace or instance key.
+- **Usage**: the requests, tokens and images of the last 30 days, per person for a workspace or instance key.
 - **Delete the key**.
 
 The usage of all the keys you used, whoever added them, is shown in **My account** › **AI assistant**.
@@ -109,6 +127,7 @@ The settings of the instance are in **Administration** › **AI assistant**:
 - **Preferred model of the assistant**: the model used when a key gives access to it.
 - **Preferred model for writing pages**: the same for writing pages; empty, the preferred model of the assistant is used.
 - **Preferred model for editing text**: the same for editing text; empty, the preferred model of the assistant is used.
+- **Preferred model for images**: the model used for images when a key has it; empty, the first image model of the key.
 - The allowed models of each provider, separated by commas: leave empty to allow all of them.
 - **Keep the assistant conversations (months)**: 0 keeps them forever.
 - **Instance keys**: the keys you offer to the whole instance.
@@ -119,6 +138,8 @@ The settings of the instance are in **Administration** › **AI assistant**:
 - The assistant only reads the page you are on and its subpages, not the rest of the workspace, nor the attached files and images.
 - The assistant edits text, lists and tables only: a passage holding files, images, databases, synced blocks or mentions is refused.
 - Text colours and highlights of an edited passage are not kept.
+- Image models are recognised by their name: a self-hosted model whose name does not say it draws images is not offered for images.
+- Anthropic, Mistral and DeepSeek do not generate images.
 - A proposal is lost if you leave the page before accepting it.
 - A key cannot be shown again once added: replace it if you lost it.
 - The assistant is unavailable until the administrator of the server has set it up.
