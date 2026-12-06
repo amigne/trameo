@@ -41,6 +41,8 @@ export interface PageEditorProps {
   templates?: TemplateHost | null;
   /** Synced blocks (ADR 0028). */
   synced?: SyncedHost | null;
+  /** Copies the link of a block of the page, given its identifier (#61). */
+  copyBlockLink?: ((blockId: string) => void) | null;
   /** Label of the editable area, for assistive technologies. */
   label?: string;
   /** Receives the editor once created (to give it the focus, for example), then null. */
@@ -89,6 +91,7 @@ export function PageEditor({
   databases = null,
   templates = null,
   synced = null,
+  copyBlockLink = null,
   label,
   onEditor,
 }: PageEditorProps) {
@@ -184,7 +187,11 @@ export function PageEditor({
       {editor && editable && !broken && (
         <>
           <BlockHandle editor={editor} />
-          <BubbleToolbar editor={editor} items={registry.toolbarItems} />
+          <BubbleToolbar
+            editor={editor}
+            items={registry.toolbarItems}
+            copyBlockLink={copyBlockLink}
+          />
           <LinkBubble editor={editor} />
           <ContextToolbars editor={editor} toolbars={registry.contextToolbars} />
         </>

@@ -744,6 +744,7 @@
   "The instance's ({{zone}})": "The instance's ({{zone}})",
   "The kanban groups rows by a “Select” or “Person” column: add one to the database.": "The kanban groups rows by a “Select” or “Person” column: add one to the database.",
   "The link could not be copied.": "The link could not be copied.",
+  "The linked block is no longer in this page.": "The linked block is no longer in this page.",
   "The name must have 1 to {{max}} characters": "The name must have 1 to {{max}} characters",
   "The Notion connection can access no page: in Notion, open the pages to import, then “⋯ › Connections” and add the connection.": "The Notion connection can access no page: in Notion, open the pages to import, then “⋯ › Connections” and add the connection.",
   "The region gives the default formats of dates, times and numbers.": "The region gives the default formats of dates, times and numbers.",

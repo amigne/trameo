@@ -3,6 +3,15 @@ export type { Editor } from "@tiptap/react";
 export { msg, translator, useT } from "@trameo/i18n";
 export { revealAnchor } from "./anchors.ts";
 export {
+  BLOCK_ID_ATTR,
+  BlockIds,
+  canHaveBlockId,
+  duplicateIds,
+  ensureBlockId,
+  findBlock,
+  newBlockId,
+} from "./block-ids.ts";
+export {
   type BlockDefinition,
   type BlockNode,
   type ContextToolbar,

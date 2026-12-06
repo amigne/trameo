@@ -3,6 +3,7 @@ import Collaboration from "@tiptap/extension-collaboration";
 import { Dropcursor, Gapcursor, Placeholder, TrailingNode } from "@tiptap/extensions";
 import type * as Y from "yjs";
 import { AnchorFlash } from "./anchors.ts";
+import { BlockIds } from "./block-ids.ts";
 import { type DatabaseHost, DatabaseSupport } from "./databases.ts";
 import { type DateHost, DateSupport } from "./dates.ts";
 import { type FileHost, FileSupport } from "./files.ts";
@@ -67,6 +68,7 @@ export function editorExtensions({
     DateSupport.configure({ host: dates }),
     DatabaseSupport.configure({ host: databases }),
     SyncedSupport.configure({ host: synced }),
+    BlockIds,
     AnchorFlash,
     LinkClick,
     Placeholder.configure({

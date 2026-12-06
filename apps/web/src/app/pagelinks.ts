@@ -12,9 +12,11 @@ import {
 import type { TreeSnapshot } from "@trameo/workspace";
 import { useEffect, useMemo, useRef } from "react";
 import * as Y from "yjs";
+import { t } from "./i18n.ts";
 import { navigateToPage, useHash } from "./navigation.ts";
 import { linkMatches } from "./search-results.ts";
 import { readDocument } from "./sync.ts";
+import { notify } from "./toasts.tsx";
 import { pageLabel, useWorkspace } from "./workspace.tsx";
 
 function textOf(node: Y.XmlElement | Y.XmlText | Y.XmlHook): string {
@@ -95,7 +97,11 @@ export function usePageHost(): PageHost | null {
   }, [doc]);
 }
 
-/** Scrolls the editor to the heading targeted by the address's anchor, and highlights it. */
+/**
+ * Scrolls the editor to the block or heading targeted by the address's anchor, and
+ * highlights it. When the page does not have it, the page stays at the top and a message
+ * says so.
+ */
 export function useAnchorScroll(editor: Editor | null): void {
   const hash = useHash();
   useEffect(() => {
@@ -106,6 +112,7 @@ export function useAnchorScroll(editor: Editor | null): void {
       if (editor.isDestroyed || revealAnchor(editor, hash)) return;
       // The content may arrive from the server just after opening.
       if (attempts++ < 10) timer = window.setTimeout(find, 300);
+      else notify(t("The linked block is no longer in this page."));
     };
     find();
     return () => window.clearTimeout(timer);

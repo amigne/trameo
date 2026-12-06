@@ -175,6 +175,10 @@ function PageContent({
   // Revealed once the menu has closed, or it would take the focus back from the field.
   const revealAlias = useRef(false);
   useAnchorScroll(editor);
+  const copyBlockLink = useCallback(
+    (blockId: string) => void copyPageLink(pageId, blockId),
+    [pageId],
+  );
   const contentEmpty = useEditorEmpty(editor);
   // Enter in the title before the editor is ready: it gets the focus when it arrives.
   const pendingFocus = useRef(false);
@@ -546,6 +550,7 @@ function PageContent({
               databases={databases}
               templates={templateHost}
               synced={synced}
+              copyBlockLink={copyBlockLink}
             />
           ) : (
             <p className="text-fg-faint">{t("Loading…")}</p>

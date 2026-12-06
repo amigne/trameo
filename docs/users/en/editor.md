@@ -19,7 +19,7 @@ The blocks are grouped by kind: text, lists, media, other blocks. Each block is 
 Hover a block: two buttons appear on its left.
 
 - “+” (**Insert a block below**) adds an empty block below and opens the “/” menu.
-- “⋮⋮” (**Drag to move the block, click to select it**): drag it to move the block elsewhere in the page, or click it to select the whole block. A selected block can be copied (<kbd>Ctrl</kbd> + <kbd>C</kbd>), cut or deleted; the bar that appears over it offers **Turn into synced block**.
+- “⋮⋮” (**Drag to move the block, click to select it**): drag it to move the block elsewhere in the page, or click it to select the whole block. A selected block can be copied (<kbd>Ctrl</kbd> + <kbd>C</kbd>), cut or deleted; the bar that appears over it offers **Turn into synced block** and **Copy link to block**.
 
 Each item of a list has its own handle, so items can be reordered.
 
