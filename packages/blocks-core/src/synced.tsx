@@ -20,6 +20,7 @@ import {
 } from "@trameo/editor";
 import { Copy, FileText, MapPin, RefreshCw, Unlink } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { copyHtml } from "./clipboard.ts";
 import { msg, t } from "./i18n.ts";
 
 function textOf(value: unknown): string | null {
@@ -104,19 +105,13 @@ function SyncedBlockNode({ editor, node, getPos, selected }: NodeViewProps) {
     const at = range();
     if (!at) return;
     const { dom, text } = editor.view.serializeForClipboard(editor.state.doc.slice(at.from, at.to));
-    try {
-      await navigator.clipboard.write([
-        new ClipboardItem({
-          "text/html": new Blob([dom.innerHTML], { type: "text/html" }),
-          "text/plain": new Blob([text || t("Synced block")], { type: "text/plain" }),
-        }),
-      ]);
+    if (await copyHtml(dom.innerHTML, text || t("Synced block"))) {
       if (alive.current) setNotice(t("Copied: paste it anywhere to show this block there too."));
-    } catch {
-      // Clipboard refused: the block stays selected, for the usual copy shortcut.
-      editor.chain().focus().setNodeSelection(at.from).run();
-      if (alive.current) setNotice(t("Press Ctrl+C (⌘C) to copy the selected block."));
+      return;
     }
+    // Clipboard refused: the block stays selected, for the usual copy shortcut.
+    editor.chain().focus().setNodeSelection(at.from).run();
+    if (alive.current) setNotice(t("Press Ctrl+C (⌘C) to copy the selected block."));
   };
 
   const showLocations = () => {
