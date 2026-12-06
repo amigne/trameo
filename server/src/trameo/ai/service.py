@@ -1,0 +1,601 @@
+"""Keys, settings, chat history and usage of AI (ADR 0032).
+
+This module knows nothing of workspaces, roles or pages: the API layer gives it the role
+of the person and the content to send.
+"""
+
+import uuid
+from collections.abc import AsyncIterator, Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from typing import Any
+from uuid import UUID
+
+import httpx
+from sqlalchemy import delete, func, select, update
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
+
+from trameo.ai.crypto import KeyBox, Sealed, Unreadable, hint
+from trameo.ai.models import (
+    AiConversation,
+    AiKey,
+    AiMessage,
+    AiSettingsRow,
+    AiUsage,
+    AiWorkspaceSettings,
+)
+from trameo.ai.network import AddressPolicy, client_for
+from trameo.ai.providers import (
+    PRESETS,
+    Endpoint,
+    Message,
+    ModelInfo,
+    Provider,
+    StreamEvent,
+    list_models,
+    stream_chat,
+)
+from trameo.ai.settings import AiSettings, Level
+
+SETTINGS_ROW = 1
+MAX_LABEL = 100
+TITLE_LENGTH = 80
+
+
+@dataclass(frozen=True, slots=True)
+class KeyInfo:
+    """A key as shown: never its secret."""
+
+    id: UUID
+    level: Level
+    workspace_id: UUID | None
+    owner_id: UUID | None
+    provider: Provider
+    label: str
+    base_url: str | None
+    hint: str
+    has_secret: bool
+    readable: bool
+    roles: tuple[str, ...]
+    models: tuple[ModelInfo, ...]
+    default_model: str | None
+    created_at: datetime
+
+    @property
+    def custom_url(self) -> bool:
+        return self.base_url is not None
+
+    def chat_models(self, settings: AiSettings) -> list[ModelInfo]:
+        return [m for m in self.models if m.chat and settings.model_allowed(self.provider, m.id)]
+
+    def pick_model(self, settings: AiSettings, wanted: str | None = None) -> ModelInfo | None:
+        """The model for a chat: the one asked for, else the instance default if this key
+        has it, else the key's default, else its first."""
+        models = self.chat_models(settings)
+        by_id = {m.id: m for m in models}
+        if wanted is not None:
+            return by_id.get(wanted)
+        preferred = settings.default_models.get("chat", "")
+        provider, _, model = preferred.partition(":")
+        if provider == self.provider and model in by_id:
+            return by_id[model]
+        if self.default_model in by_id:
+            return by_id[self.default_model]
+        return models[0] if models else None
+
+
+@dataclass(frozen=True, slots=True)
+class ConversationInfo:
+    id: UUID
+    workspace_id: UUID
+    page_id: UUID | None
+    title: str
+    created_at: datetime
+    updated_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class MessageInfo:
+    id: int
+    role: str
+    content: str
+    pages: tuple[UUID, ...]
+    model: str | None
+    error: str | None
+    created_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class UsageLine:
+    user_id: UUID | None
+    requests: int
+    input_tokens: int
+    output_tokens: int
+
+
+class AiUnavailable(Exception):
+    """No master key: keys can be neither stored nor read."""
+
+
+def _context(row: AiKey) -> str:
+    """Associated data of a key's ciphertext: its identity."""
+    return f"{row.id}|{row.level}|{row.workspace_id or ''}|{row.owner_id or ''}"
+
+
+class AiService:
+    def __init__(
+        self,
+        engine: AsyncEngine,
+        box: KeyBox | None,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
+        self._engine = engine
+        self._box = box
+        # Replaces the network in tests.
+        self.transport = transport
+
+    @property
+    def available(self) -> bool:
+        return self._box is not None
+
+    # --- Settings -------------------------------------------------------------------------
+
+    async def settings(self) -> AiSettings:
+        async with self._engine.connect() as conn:
+            raw = await conn.scalar(
+                select(AiSettingsRow.value).where(AiSettingsRow.id == SETTINGS_ROW)
+            )
+        return AiSettings.of(raw)
+
+    async def save_settings(self, settings: AiSettings) -> None:
+        value = settings.as_json()
+        async with self._engine.begin() as conn:
+            await conn.execute(
+                insert(AiSettingsRow)
+                .values(id=SETTINGS_ROW, value=value)
+                .on_conflict_do_update(
+                    index_elements=[AiSettingsRow.id],
+                    set_={"value": value, "updated_at": func.now()},
+                )
+            )
+
+    async def workspace_disabled(self, workspace_id: UUID) -> bool:
+        async with self._engine.connect() as conn:
+            found = await conn.scalar(
+                select(AiWorkspaceSettings.disabled).where(
+                    AiWorkspaceSettings.workspace_id == workspace_id
+                )
+            )
+        return bool(found)
+
+    async def set_workspace_disabled(self, workspace_id: UUID, disabled: bool, by: UUID) -> None:
+        async with self._engine.begin() as conn:
+            await conn.execute(
+                insert(AiWorkspaceSettings)
+                .values(workspace_id=workspace_id, disabled=disabled, updated_by=by)
+                .on_conflict_do_update(
+                    index_elements=[AiWorkspaceSettings.workspace_id],
+                    set_={"disabled": disabled, "updated_by": by, "updated_at": func.now()},
+                )
+            )
+
+    # --- Keys -----------------------------------------------------------------------------
+
+    def _info(self, row: AiKey) -> KeyInfo:
+        readable = row.secret is None or (
+            self._box is not None and row.master_id is not None and self._box.knows(row.master_id)
+        )
+        models = tuple(m for m in (ModelInfo.of(raw) for raw in row.models or []) if m)
+        return KeyInfo(
+            id=row.id,
+            level=row.level,  # type: ignore[arg-type]
+            workspace_id=row.workspace_id,
+            owner_id=row.owner_id,
+            provider=row.provider,  # type: ignore[arg-type]
+            label=row.label,
+            base_url=row.base_url,
+            hint=row.hint,
+            has_secret=row.secret is not None,
+            readable=readable,
+            roles=tuple(row.roles or ()),
+            models=models,
+            default_model=row.default_model,
+            created_at=row.created_at,
+        )
+
+    async def _rows(self, *conditions: Any) -> list[AiKey]:
+        async with AsyncSession(self._engine) as session:
+            result = await session.scalars(
+                select(AiKey).where(*conditions).order_by(AiKey.created_at, AiKey.id)
+            )
+            return list(result)
+
+    async def get_key(self, key_id: UUID) -> KeyInfo | None:
+        rows = await self._rows(AiKey.id == key_id)
+        return self._info(rows[0]) if rows else None
+
+    async def global_keys(self) -> list[KeyInfo]:
+        return [self._info(r) for r in await self._rows(AiKey.level == "global")]
+
+    async def workspace_keys(
+        self, workspace_id: UUID, owner_id: UUID | None = None
+    ) -> list[KeyInfo]:
+        """The keys of a workspace; with `owner_id`, those that account added."""
+        conditions = [AiKey.level == "workspace", AiKey.workspace_id == workspace_id]
+        if owner_id is not None:
+            conditions.append(AiKey.owner_id == owner_id)
+        return [self._info(r) for r in await self._rows(*conditions)]
+
+    async def personal_keys(self, user_id: UUID) -> list[KeyInfo]:
+        rows = await self._rows(AiKey.level == "personal", AiKey.owner_id == user_id)
+        return [self._info(r) for r in rows]
+
+    async def key_owners(self, levels: Sequence[Level]) -> set[UUID]:
+        """Accounts that added a key of these levels."""
+        async with self._engine.connect() as conn:
+            found = await conn.scalars(
+                select(AiKey.owner_id).where(AiKey.level.in_(levels)).distinct()
+            )
+        return {owner for owner in found if owner is not None}
+
+    def _secret(self, row: AiKey) -> str | None:
+        if row.secret is None:
+            return None
+        if self._box is None or row.master_id is None:
+            raise Unreadable(row.master_id or "")
+        return self._box.open(Sealed(row.master_id, row.secret), _context(row))
+
+    def endpoint(
+        self,
+        key: KeyInfo,
+        secret: str | None,
+        settings: AiSettings,
+        client: httpx.AsyncClient,
+    ) -> Endpoint:
+        base = key.base_url or PRESETS[key.provider].base_url or ""
+        return Endpoint(key.provider, base, secret, client)
+
+    def policy(self, level: Level, base_url: str | None, settings: AiSettings) -> AddressPolicy:
+        """Administrator URLs and the providers' own are called as is; custom URLs of owners
+        and people may not reach the server's network (ADR 0032)."""
+        if level == "global" or base_url is None:
+            return AddressPolicy(open=True)
+        return AddressPolicy.restricted(settings.allowed_networks)
+
+    async def probe(
+        self,
+        provider: Provider,
+        base_url: str | None,
+        secret: str | None,
+        level: Level,
+        settings: AiSettings,
+    ) -> list[ModelInfo]:
+        """The models a key gives access to: proves the key and the URL work."""
+        base = base_url or PRESETS[provider].base_url or ""
+        async with client_for(self.policy(level, base_url, settings), self.transport) as client:
+            return await list_models(Endpoint(provider, base, secret, client))
+
+    async def add_key(
+        self,
+        *,
+        level: Level,
+        workspace_id: UUID | None,
+        owner_id: UUID,
+        provider: Provider,
+        label: str,
+        base_url: str | None,
+        secret: str | None,
+        roles: Sequence[str],
+        models: Sequence[ModelInfo],
+        default_model: str | None,
+    ) -> KeyInfo:
+        if self._box is None:
+            raise AiUnavailable
+        row = AiKey(
+            id=uuid.uuid4(),
+            level=level,
+            workspace_id=workspace_id,
+            owner_id=owner_id,
+            provider=provider,
+            label=label.strip()[:MAX_LABEL] or PRESETS[provider].label,
+            base_url=base_url,
+            roles=list(roles),
+            models=[m.as_json() for m in models],
+            default_model=default_model,
+        )
+        if secret:
+            sealed = self._box.seal(secret.strip(), _context(row))
+            row.secret, row.master_id, row.hint = sealed.data, sealed.master_id, hint(secret)
+        async with AsyncSession(self._engine, expire_on_commit=False) as session:
+            session.add(row)
+            await session.commit()
+            await session.refresh(row)
+        return self._info(row)
+
+    async def update_key(
+        self,
+        key_id: UUID,
+        *,
+        label: str | None = None,
+        roles: Sequence[str] | None = None,
+        default_model: str | None = None,
+        clear_default: bool = False,
+        secret: str | None = None,
+        models: Sequence[ModelInfo] | None = None,
+    ) -> KeyInfo | None:
+        async with AsyncSession(self._engine, expire_on_commit=False) as session:
+            row = await session.get(AiKey, key_id)
+            if row is None:
+                return None
+            if label is not None:
+                row.label = label.strip()[:MAX_LABEL] or row.label
+            if roles is not None:
+                row.roles = list(roles)
+            if default_model is not None or clear_default:
+                row.default_model = default_model
+            if models is not None:
+                row.models = [m.as_json() for m in models]
+            if secret:
+                if self._box is None:
+                    raise AiUnavailable
+                sealed = self._box.seal(secret.strip(), _context(row))
+                row.secret, row.master_id, row.hint = sealed.data, sealed.master_id, hint(secret)
+            row.updated_at = datetime.now(UTC)
+            await session.commit()
+            await session.refresh(row)
+            return self._info(row)
+
+    async def delete_key(self, key_id: UUID) -> bool:
+        async with self._engine.begin() as conn:
+            result = await conn.execute(delete(AiKey).where(AiKey.id == key_id))
+        return bool(result.rowcount)
+
+    async def key_secret(self, key_id: UUID) -> str | None:
+        rows = await self._rows(AiKey.id == key_id)
+        if not rows:
+            raise LookupError(key_id)
+        return self._secret(rows[0])
+
+    async def rotate(self) -> tuple[int, int]:
+        """Encrypts every key again with the current master key: (re-encrypted, unreadable)."""
+        if self._box is None:
+            raise AiUnavailable
+        done = failed = 0
+        async with AsyncSession(self._engine) as session:
+            rows = list(await session.scalars(select(AiKey).where(AiKey.secret.is_not(None))))
+            for row in rows:
+                if row.master_id == self._box.current_id:
+                    continue
+                try:
+                    secret = self._secret(row)
+                except Unreadable:
+                    failed += 1
+                    continue
+                if secret is None:
+                    continue
+                sealed = self._box.seal(secret, _context(row))
+                row.secret, row.master_id = sealed.data, sealed.master_id
+                done += 1
+            await session.commit()
+        return done, failed
+
+    # --- Choosing a key -------------------------------------------------------------------
+
+    def key_allowed(self, key: KeyInfo, settings: AiSettings) -> bool:
+        """A custom endpoint whose right the administrator withdrew is not used."""
+        if not key.readable or not key.custom_url:
+            return key.readable
+        if key.level == "workspace":
+            return settings.owners_custom_urls
+        if key.level == "personal":
+            return settings.people_custom_urls
+        return True
+
+    async def usable_keys(
+        self, user_id: UUID, workspace_id: UUID, role: str, settings: AiSettings
+    ) -> list[KeyInfo]:
+        """The keys this person may use in this workspace, in the order of the levels set by
+        the administrator."""
+        found: dict[str, list[KeyInfo]] = {
+            "personal": await self.personal_keys(user_id),
+            "workspace": [k for k in await self.workspace_keys(workspace_id) if role in k.roles],
+            "global": [k for k in await self.global_keys() if role in k.roles],
+        }
+        ordered = [key for level in settings.order for key in found[level]]
+        return [k for k in ordered if self.key_allowed(k, settings) and k.chat_models(settings)]
+
+    # --- Chat -----------------------------------------------------------------------------
+
+    async def stream(
+        self,
+        key: KeyInfo,
+        model: str,
+        system: str,
+        messages: list[Message],
+        settings: AiSettings,
+    ) -> AsyncIterator[StreamEvent]:
+        secret = await self.key_secret(key.id)
+        policy = self.policy(key.level, key.base_url, settings)
+        async with client_for(policy, self.transport) as client:
+            async for event in stream_chat(
+                self.endpoint(key, secret, settings, client), model, system, messages
+            ):
+                yield event
+
+    async def start_conversation(
+        self, user_id: UUID, workspace_id: UUID, page_id: UUID | None, question: str
+    ) -> ConversationInfo:
+        title = " ".join(question.split())
+        if len(title) > TITLE_LENGTH:
+            title = title[: TITLE_LENGTH - 1] + "…"
+        row = AiConversation(
+            id=uuid.uuid4(),
+            user_id=user_id,
+            workspace_id=workspace_id,
+            page_id=page_id,
+            title=title,
+        )
+        async with AsyncSession(self._engine, expire_on_commit=False) as session:
+            session.add(row)
+            await session.commit()
+            await session.refresh(row)
+        return _conversation(row)
+
+    async def conversation(self, user_id: UUID, conversation_id: UUID) -> ConversationInfo | None:
+        """A conversation of this account; another's is never found."""
+        async with self._engine.connect() as conn:
+            row = (
+                await conn.execute(
+                    select(AiConversation).where(
+                        AiConversation.id == conversation_id, AiConversation.user_id == user_id
+                    )
+                )
+            ).first()
+        return _conversation(row) if row is not None else None
+
+    async def conversations(self, user_id: UUID, workspace_id: UUID) -> list[ConversationInfo]:
+        async with self._engine.connect() as conn:
+            rows = await conn.execute(
+                select(AiConversation)
+                .where(
+                    AiConversation.user_id == user_id, AiConversation.workspace_id == workspace_id
+                )
+                .order_by(AiConversation.updated_at.desc())
+                .limit(200)
+            )
+            return [_conversation(r) for r in rows]
+
+    async def messages(self, conversation_id: UUID) -> list[MessageInfo]:
+        async with self._engine.connect() as conn:
+            rows = await conn.execute(
+                select(AiMessage)
+                .where(AiMessage.conversation_id == conversation_id)
+                .order_by(AiMessage.id)
+            )
+            return [
+                MessageInfo(
+                    r.id, r.role, r.content, tuple(r.pages or ()), r.model, r.error, r.created_at
+                )
+                for r in rows
+            ]
+
+    async def add_message(
+        self,
+        conversation_id: UUID,
+        role: str,
+        content: str,
+        *,
+        pages: Sequence[UUID] = (),
+        model: str | None = None,
+        error: str | None = None,
+    ) -> None:
+        async with self._engine.begin() as conn:
+            await conn.execute(
+                insert(AiMessage).values(
+                    conversation_id=conversation_id,
+                    role=role,
+                    content=content,
+                    pages=list(pages),
+                    model=model,
+                    error=error,
+                )
+            )
+            await conn.execute(
+                update(AiConversation)
+                .where(AiConversation.id == conversation_id)
+                .values(updated_at=func.now())
+            )
+
+    async def delete_conversation(self, user_id: UUID, conversation_id: UUID) -> bool:
+        async with self._engine.begin() as conn:
+            result = await conn.execute(
+                delete(AiConversation).where(
+                    AiConversation.id == conversation_id, AiConversation.user_id == user_id
+                )
+            )
+        return bool(result.rowcount)
+
+    async def purge(self, months: int, now: datetime | None = None) -> int:
+        """Removes the messages older than the retention, then the empty conversations."""
+        if months <= 0:
+            return 0
+        horizon = (now or datetime.now(UTC)) - timedelta(days=months * 30)
+        async with self._engine.begin() as conn:
+            result = await conn.execute(delete(AiMessage).where(AiMessage.created_at < horizon))
+            empty = select(AiMessage.id).where(AiMessage.conversation_id == AiConversation.id)
+            await conn.execute(
+                delete(AiConversation).where(~empty.exists(), AiConversation.updated_at < horizon)
+            )
+        return result.rowcount or 0
+
+    # --- Usage ----------------------------------------------------------------------------
+
+    async def record_usage(
+        self,
+        *,
+        user_id: UUID,
+        workspace_id: UUID,
+        key: KeyInfo,
+        model: str,
+        feature: str,
+        input_tokens: int,
+        output_tokens: int,
+        estimated: bool,
+    ) -> None:
+        async with self._engine.begin() as conn:
+            await conn.execute(
+                insert(AiUsage).values(
+                    user_id=user_id,
+                    workspace_id=workspace_id,
+                    key_id=key.id,
+                    level=key.level,
+                    provider=key.provider,
+                    model=model,
+                    feature=feature,
+                    input_tokens=input_tokens,
+                    output_tokens=output_tokens,
+                    estimated=estimated,
+                )
+            )
+
+    async def usage(
+        self, *, key_ids: Sequence[UUID] | None = None, user_id: UUID | None = None, days: int = 30
+    ) -> list[UsageLine]:
+        """Tokens per person over the last `days`: of some keys, or of one person."""
+        since = datetime.now(UTC) - timedelta(days=days)
+        query = (
+            select(
+                AiUsage.user_id,
+                func.count(),
+                func.coalesce(func.sum(AiUsage.input_tokens), 0),
+                func.coalesce(func.sum(AiUsage.output_tokens), 0),
+            )
+            .where(AiUsage.created_at >= since)
+            .group_by(AiUsage.user_id)
+        )
+        if key_ids is not None:
+            if not key_ids:
+                return []
+            query = query.where(AiUsage.key_id.in_(key_ids))
+        if user_id is not None:
+            query = query.where(AiUsage.user_id == user_id)
+        async with self._engine.connect() as conn:
+            rows = await conn.execute(query)
+            return [UsageLine(r[0], int(r[1]), int(r[2]), int(r[3])) for r in rows]
+
+
+def _conversation(row: Any) -> ConversationInfo:
+    return ConversationInfo(
+        row.id, row.workspace_id, row.page_id, row.title, row.created_at, row.updated_at
+    )
+
+
+__all__ = [
+    "AiService",
+    "AiUnavailable",
+    "ConversationInfo",
+    "KeyInfo",
+    "MessageInfo",
+    "UsageLine",
+]

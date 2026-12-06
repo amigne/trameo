@@ -52,6 +52,8 @@ class PreferencesOut(BaseModel):
     time_zone: str | None
     hour_cycle: HourCycle | None
     number_format: NumberFormat | None
+    # Confirm each AI request instead of a discreet indicator (ADR 0032).
+    ai_confirm: bool
 
 
 class UserOut(BaseModel):
@@ -101,6 +103,7 @@ class PreferencesIn(BaseModel):
     time_zone: str | None = Field(default=None, max_length=64)
     hour_cycle: HourCycle | None = None
     number_format: NumberFormat | None = None
+    ai_confirm: bool | None = None
 
     @field_validator("time_zone")
     @classmethod

@@ -88,7 +88,51 @@ const MESSAGES: Record<string, (params: Params) => string> = {
     t(
       "The Notion connection can access no page: in Notion, open the pages to import, then “⋯ › Connections” and add the connection.",
     ),
+  // AI (ADR 0032)
+  ai_unavailable: () => t("AI is not set up on this server."),
+  ai_no_master_key: () => t("AI is not set up on this server."),
+  ai_instance_disabled: () => t("An administrator turned AI off."),
+  ai_workspace_disabled: () => t("AI is turned off in this workspace."),
+  ai_no_key: () => t("No AI key can be used here."),
+  ai_key_not_found: () => t("AI key not found"),
+  ai_provider_refused: (p) => reasonText(String(p.reason ?? "")),
+  ai_address_blocked: () =>
+    t("This address is on a private network: an administrator must allow it."),
+  ai_custom_url_forbidden: () => t("An administrator does not allow custom URLs here."),
+  ai_url_required: () => t("A URL is required for a self-hosted model."),
+  ai_bad_url: () => t("Invalid URL: give an http or https address."),
+  ai_secret_required: () => t("An API key is required."),
+  ai_unknown_model: () => t("Unknown model"),
+  ai_key_unreadable: () => t("This key can no longer be read: enter it again."),
+  ai_conversation_not_found: () => t("Conversation not found"),
+  ai_bad_order: () => t("Each level of keys must appear once."),
+  ai_bad_network: () => t("Invalid host or network"),
+  workspace_required: () => t("Workspace required"),
 };
+
+/** Why an answer stopped, in the reader's words. */
+export function reasonText(reason: string): string {
+  switch (reason) {
+    case "key_refused":
+      return t("The provider refused the key.");
+    case "rate_limited":
+      return t("The provider limits requests for now: try again in a moment.");
+    case "provider_unavailable":
+    case "unreachable":
+    case "timeout":
+      return t("The provider cannot be reached for now.");
+    case "address_blocked":
+      return t("This address is on a private network: an administrator must allow it.");
+    case "key_unreadable":
+      return t("This key can no longer be read: enter it again.");
+    case "not_found":
+      return t("The provider does not know this model.");
+    case "stopped":
+      return t("Stopped.");
+    default:
+      return reason.includes(" ") ? reason : t("The provider could not answer.");
+  }
+}
 
 /** The message of a server error: translated from its code, else its English text. */
 export function serverMessage(

@@ -36,10 +36,11 @@ FRESH: Final = timedelta(days=7)
 class NotificationInfo:
     id: int
     kind: str
-    page_id: UUID
-    thread_id: str
-    comment_id: str
-    actor_id: str
+    # None for a notification about no page (`ai_key_order`, ADR 0032).
+    page_id: UUID | None
+    thread_id: str | None
+    comment_id: str | None
+    actor_id: str | None
     text: str
     created_at: datetime
     read_at: datetime | None
@@ -186,6 +187,23 @@ class CommentService:
                 .limit(limit)
             )
             return [NotificationInfo(**row._asdict()) for row in rows]
+
+    async def notify(self, user_ids: Collection[UUID], kind: str, actor_id: UUID | None) -> None:
+        """A notification about no page, to each of these accounts (ADR 0032)."""
+        if not user_ids:
+            return
+        async with self._engine.begin() as conn:
+            await conn.execute(
+                insert(Notification),
+                [
+                    {
+                        "user_id": user_id,
+                        "kind": kind,
+                        "actor_id": str(actor_id) if actor_id is not None else None,
+                    }
+                    for user_id in user_ids
+                ],
+            )
 
     async def mark_read(self, user_id: UUID, ids: Collection[int] | None = None) -> int:
         """Marks notifications read: those given, or all of them."""

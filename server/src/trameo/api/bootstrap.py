@@ -15,6 +15,7 @@ from pycrdt import Doc, XmlFragment
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from trameo.access import AccessService, Membership, Role, allows
+from trameo.ai import AiService, KeyBox
 from trameo.blocks import (
     BlockRegistry,
     LoadSynced,
@@ -208,6 +209,8 @@ class Services:
     # Comments and notifications (ADR 0031).
     comments: CommentService
     comment_projector: CommentProjector
+    # AI providers and chatbot (ADR 0032).
+    ai: AiService
     # Import runner (ADR 0010), created once the services are gathered.
     importer: Any = None
 
@@ -351,6 +354,15 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
         indexer=indexer,
         comments=comments,
         comment_projector=comment_projector,
+        ai=AiService(engine, ai_box(settings)),
+    )
+
+
+def ai_box(settings: Settings) -> KeyBox | None:
+    """The master key of the API keys; None (AI unavailable) without one."""
+    return KeyBox.from_settings(
+        settings.ai_key.get_secret_value() if settings.ai_key else None,
+        settings.ai_key_previous.get_secret_value() if settings.ai_key_previous else None,
     )
 
 
@@ -481,6 +493,7 @@ __all__ = [
     "DocumentAuthorizer",
     "Services",
     "adopt_or_create_personal",
+    "ai_box",
     "build_services",
     "can_read_file",
     "create_workspace",

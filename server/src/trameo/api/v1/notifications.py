@@ -1,5 +1,8 @@
 """Notifications of the signed-in account (ADR 0031): mentioned in a comment, reply in a
-thread one is in. Those of pages the account can no longer read are left out."""
+thread one is in. Those of pages the account can no longer read are left out.
+
+`ai_key_order` (ADR 0032) concerns no page: an administrator changed the order in which the
+levels of AI keys are used."""
 
 from datetime import datetime
 from typing import Literal
@@ -18,13 +21,13 @@ EXCERPT = 200
 
 class NotificationOut(BaseModel):
     id: int
-    kind: Literal["mention", "reply"]
-    workspace_id: UUID
-    page_id: UUID
+    kind: Literal["mention", "reply", "ai_key_order"]
+    workspace_id: UUID | None
+    page_id: UUID | None
     page_title: str
-    thread_id: str
-    comment_id: str
-    actor_id: str
+    thread_id: str | None
+    comment_id: str | None
+    actor_id: str | None
     actor_name: str | None = Field(description="Name of the comment's author, if known.")
     excerpt: str
     created_at: datetime
@@ -45,7 +48,7 @@ async def list_notifications(services: ServicesDep, user: CurrentUser) -> Notifi
     """The latest notifications, the most recent first, and how many are unread."""
     found = await services.comments.notifications(user.user.id)
     pages = {}
-    for page_id in {n.page_id for n in found}:
+    for page_id in {n.page_id for n in found if n.page_id is not None}:
         page = await services.documents.get_page(page_id)
         if page is not None and page.trashed_at is None:
             pages[page_id] = page
@@ -54,20 +57,38 @@ async def list_notifications(services: ServicesDep, user: CurrentUser) -> Notifi
     ids = []
     for n in found:
         try:
-            ids.append(UUID(n.actor_id))
+            ids.append(UUID(n.actor_id or ""))
         except ValueError:
             continue
     for actor_id, info in (await services.identity.users_by_ids(ids)).items():
         actors[actor_id] = (info.name or "").strip() or info.email
     items: list[NotificationOut] = []
     for n in found:
-        page = pages.get(n.page_id)
-        if page is None or not allows(roles.get(page.workspace_id), "read"):
-            continue
         try:
-            actor_name = actors.get(UUID(n.actor_id))
+            actor_name = actors.get(UUID(n.actor_id or ""))
         except ValueError:
             actor_name = None
+        if n.kind == "ai_key_order":
+            items.append(
+                NotificationOut(
+                    id=n.id,
+                    kind="ai_key_order",
+                    workspace_id=None,
+                    page_id=None,
+                    page_title="",
+                    thread_id=None,
+                    comment_id=None,
+                    actor_id=n.actor_id,
+                    actor_name=actor_name,
+                    excerpt="",
+                    created_at=n.created_at,
+                    read=n.read_at is not None,
+                )
+            )
+            continue
+        page = pages.get(n.page_id) if n.page_id is not None else None
+        if page is None or not allows(roles.get(page.workspace_id), "read"):
+            continue
         excerpt = " ".join(n.text.split())
         items.append(
             NotificationOut(

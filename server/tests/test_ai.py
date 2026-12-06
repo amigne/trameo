@@ -1,0 +1,883 @@
+"""AI providers and chatbot (ADR 0032, #77): encryption of the keys, the guard on custom
+endpoints, the provider adapters, the prompts and the API (keys at three levels, settings,
+chat, history, usage)."""
+
+import ipaddress
+import json
+import os
+from collections.abc import AsyncIterator
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from typing import Any
+from uuid import UUID, uuid4
+
+import httpx
+import pytest
+from fastapi import FastAPI
+from sqlalchemy import text
+
+from tests.conftest import Account, MakeAccount
+from tests.test_import import _wait, zip_bytes
+from trameo.ai import (
+    AiService,
+    AiSettings,
+    BlockedAddress,
+    ContextPage,
+    Delta,
+    Done,
+    InvalidUrl,
+    KeyBox,
+    Message,
+    ProviderError,
+    Unreadable,
+    check_url,
+    fit_history,
+    fit_pages,
+    system_prompt,
+)
+from trameo.ai.crypto import Sealed, hint, master_id, parse_master_key
+from trameo.ai.network import AddressPolicy, GuardedTransport, client_for, public
+from trameo.ai.providers import Endpoint, list_models, stream_chat
+
+KEY = "sk-test-0123456789abcd"
+
+# --- Encryption ---------------------------------------------------------------------------
+
+
+def test_keys_are_sealed_to_their_row() -> None:
+    box = KeyBox(os.urandom(32))
+    sealed = box.seal(KEY, "row-1")
+    assert KEY.encode() not in sealed.data
+    assert box.open(sealed, "row-1") == KEY
+    with pytest.raises(Unreadable):
+        box.open(sealed, "row-2")
+    with pytest.raises(Unreadable):
+        box.open(Sealed(sealed.master_id, sealed.data[:-1] + b"x"), "row-1")
+
+
+def test_previous_master_key_still_reads() -> None:
+    old, new = os.urandom(32), os.urandom(32)
+    sealed = KeyBox(old).seal(KEY, "row")
+    rotated = KeyBox(new, old)
+    assert rotated.open(sealed, "row") == KEY
+    assert rotated.seal(KEY, "row").master_id == master_id(new)
+    with pytest.raises(Unreadable):
+        KeyBox(new).open(sealed, "row")
+
+
+def test_master_key_must_be_32_bytes() -> None:
+    assert KeyBox.from_settings(None) is None
+    assert KeyBox.from_settings("  ") is None
+    with pytest.raises(ValueError, match="32 bytes"):
+        parse_master_key("c2hvcnQ=")
+    with pytest.raises(ValueError, match="base64"):
+        parse_master_key("not base64 !")
+
+
+def test_hint_shows_the_end_of_long_keys_only() -> None:
+    assert hint(KEY) == "abcd"
+    assert hint("short") == ""
+
+
+# --- Network guard ------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("address", "expected"),
+    [
+        ("8.8.8.8", True),
+        ("2001:4860:4860::8888", True),
+        ("127.0.0.1", False),
+        ("10.1.2.3", False),
+        ("192.168.1.1", False),
+        ("169.254.169.254", False),
+        ("100.64.0.9", False),
+        ("::1", False),
+        ("fd00::1", False),
+        ("::ffff:127.0.0.1", False),
+        ("224.0.0.1", False),
+    ],
+)
+def test_public_addresses(address: str, expected: bool) -> None:
+    assert public(ipaddress.ip_address(address)) is expected
+
+
+def test_allowed_networks_and_hosts() -> None:
+    policy = AddressPolicy.restricted(["192.168.10.0/24", "ollama.lan", ""])
+    assert policy.allows(ipaddress.ip_address("192.168.10.5"))
+    assert not policy.allows(ipaddress.ip_address("192.168.11.5"))
+    assert policy.host_allowed("Ollama.LAN.")
+    assert not policy.host_allowed("other.lan")
+
+
+def test_urls_are_checked() -> None:
+    assert check_url(" https://llm.example.com/v1/ ") == "https://llm.example.com/v1"
+    for bad in ("ftp://x", "https://user:pw@x", "https://x/?a=1", "javascript:alert(1)", "x"):
+        with pytest.raises(InvalidUrl):
+            check_url(bad)
+
+
+async def test_guarded_transport_refuses_the_local_network() -> None:
+    async with client_for(AddressPolicy.restricted([])) as client:
+        assert isinstance(client._transport, GuardedTransport)
+        for url in ("http://127.0.0.1:9/v1/models", "http://localhost:9/", "http://[::1]:9/"):
+            with pytest.raises(BlockedAddress):
+                await client.get(url)
+
+
+async def test_allowed_network_reaches_the_local_network() -> None:
+    async with client_for(AddressPolicy.restricted(["127.0.0.0/8"])) as client:
+        # Allowed, so the connection is attempted: nothing listens on port 9.
+        with pytest.raises(httpx.ConnectError):
+            await client.get("http://127.0.0.1:9/")
+
+
+# --- Providers ----------------------------------------------------------------------------
+
+
+def _sse(*events: tuple[str | None, Any]) -> bytes:
+    out = []
+    for name, data in events:
+        head = f"event: {name}\n" if name else ""
+        body = data if isinstance(data, str) else json.dumps(data)
+        out.append(f"{head}data: {body}\n\n")
+    return "".join(out).encode()
+
+
+async def _collect(endpoint: Endpoint, model: str = "m") -> tuple[str, Any]:
+    text_parts: list[str] = []
+    usage = None
+    async for event in stream_chat(endpoint, model, "system", [Message("user", "hello")]):
+        if isinstance(event, Delta):
+            text_parts.append(event.text)
+        else:
+            assert isinstance(event, Done)
+            usage = event.usage
+    return "".join(text_parts), usage
+
+
+def _endpoint(provider: Any, handler: Any, base: str = "https://api.test") -> Endpoint:
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    return Endpoint(provider, base, KEY, client)
+
+
+async def test_anthropic_stream_and_models() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if request.method == "GET":
+            return httpx.Response(
+                200,
+                json={"data": [{"id": "claude-x", "display_name": "Claude X"}]},
+            )
+        body = _sse(
+            (
+                "message_start",
+                {"type": "message_start", "message": {"usage": {"input_tokens": 12}}},
+            ),
+            (
+                "content_block_delta",
+                {"type": "content_block_delta", "delta": {"type": "text_delta", "text": "Bon"}},
+            ),
+            (
+                "content_block_delta",
+                {"type": "content_block_delta", "delta": {"type": "text_delta", "text": "jour"}},
+            ),
+            ("message_delta", {"type": "message_delta", "usage": {"output_tokens": 3}}),
+            ("message_stop", {"type": "message_stop"}),
+        )
+        return httpx.Response(200, content=body, headers={"content-type": "text/event-stream"})
+
+    endpoint = _endpoint("anthropic", handler)
+    [model] = await list_models(endpoint)
+    assert (model.id, model.label, model.context) == ("claude-x", "Claude X", 200_000)
+    answer, usage = await _collect(endpoint)
+    assert answer == "Bonjour"
+    assert (usage.input_tokens, usage.output_tokens, usage.estimated) == (12, 3, False)
+    sent = json.loads(seen[-1].content)
+    assert sent["system"] == "system"
+    assert sent["messages"] == [{"role": "user", "content": "hello"}]
+    assert seen[-1].headers["x-api-key"] == KEY
+
+
+async def test_openai_compatible_stream_estimates_missing_usage() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if request.method == "GET":
+            return httpx.Response(
+                200,
+                json={"data": [{"id": "mistral-large"}, {"id": "mistral-embed"}]},
+            )
+        body = _sse(
+            (None, {"choices": [{"delta": {"content": "Hel"}}]}),
+            (None, {"choices": [{"delta": {"content": "lo"}}]}),
+            (None, "[DONE]"),
+        )
+        return httpx.Response(200, content=body)
+
+    endpoint = _endpoint("mistral", handler, "https://api.mistral.ai/v1")
+    models = await list_models(endpoint)
+    assert [(m.id, m.chat) for m in models] == [("mistral-embed", False), ("mistral-large", True)]
+    answer, usage = await _collect(endpoint)
+    assert answer == "Hello"
+    assert usage.estimated
+    assert usage.output_tokens == 1
+    sent = json.loads(seen[-1].content)
+    # Mistral does not get the option it may refuse.
+    assert "stream_options" not in sent
+    assert sent["messages"][0] == {"role": "system", "content": "system"}
+    assert seen[-1].headers["authorization"] == f"Bearer {KEY}"
+
+
+async def test_openai_usage_and_errors() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/models"):
+            return httpx.Response(401, text="<html>internal page</html>")
+        body = _sse(
+            (None, {"choices": [{"delta": {"content": "ok"}}]}),
+            (None, {"choices": [], "usage": {"prompt_tokens": 7, "completion_tokens": 1}}),
+            (None, "[DONE]"),
+        )
+        return httpx.Response(200, content=body)
+
+    endpoint = _endpoint("openai", handler, "https://api.openai.com/v1")
+    with pytest.raises(ProviderError) as refused:
+        await list_models(endpoint)
+    assert refused.value.reason == "key_refused"
+    assert "internal" not in str(refused.value)
+    answer, usage = await _collect(endpoint)
+    assert answer == "ok"
+    assert (usage.input_tokens, usage.output_tokens, usage.estimated) == (7, 1, False)
+
+
+async def test_gemini_stream_and_models() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if request.method == "GET":
+            return httpx.Response(
+                200,
+                json={
+                    "models": [
+                        {
+                            "name": "models/gemini-x",
+                            "displayName": "Gemini X",
+                            "inputTokenLimit": 32_000,
+                            "supportedGenerationMethods": ["generateContent"],
+                        },
+                        {
+                            "name": "models/text-embedding",
+                            "supportedGenerationMethods": ["embedContent"],
+                        },
+                    ]
+                },
+            )
+        body = _sse(
+            (None, {"candidates": [{"content": {"parts": [{"text": "Sa"}]}}]}),
+            (
+                None,
+                {
+                    "candidates": [{"content": {"parts": [{"text": "lut"}]}}],
+                    "usageMetadata": {"promptTokenCount": 5, "candidatesTokenCount": 2},
+                },
+            ),
+        )
+        return httpx.Response(200, content=body)
+
+    endpoint = _endpoint("gemini", handler)
+    models = await list_models(endpoint)
+    assert [(m.id, m.context, m.chat) for m in models] == [
+        ("gemini-x", 32_000, True),
+        ("text-embedding", 1_000_000, False),
+    ]
+    answer, usage = await _collect(endpoint, "gemini-x")
+    assert answer == "Salut"
+    assert (usage.input_tokens, usage.output_tokens) == (5, 2)
+    assert seen[-1].url.path == "/v1beta/models/gemini-x:streamGenerateContent"
+    assert seen[-1].headers["x-goog-api-key"] == KEY
+
+
+# --- Prompts ------------------------------------------------------------------------------
+
+
+def test_pages_are_cut_to_fit() -> None:
+    pages = [ContextPage(uuid4(), f"P{i}", "x" * 3000) for i in range(3)]
+    context = fit_pages(pages, context_tokens=3000)  # 6000 characters for the pages
+    assert [p.title for p in context.pages] == ["P0", "P1"]
+    assert context.truncated
+    assert fit_pages(pages[:1], 100_000).truncated is False
+
+
+def test_history_alternates_and_ends_with_the_question() -> None:
+    history = [
+        Message("assistant", "orphan answer"),
+        Message("user", "q1"),
+        Message("assistant", ""),
+        Message("user", "q2"),
+        Message("assistant", "a2"),
+    ]
+    messages = fit_history(history, "q3", 100_000)
+    assert [(m.role, m.content) for m in messages] == [
+        ("user", "q1\n\nq2"),
+        ("assistant", "a2"),
+        ("user", "q3"),
+    ]
+
+
+def test_system_prompt_names_the_language_and_the_pages() -> None:
+    page = ContextPage(uuid4(), 'Plan "B"', "# Plan\n\nText")
+    prompt = system_prompt("fr", fit_pages([page], 10_000), "Équipe")
+    assert "Answer in French" in prompt
+    assert 'title="Plan &quot;B&quot;"' in prompt
+    assert "Équipe" in prompt
+    assert "No page is shared" in system_prompt("en", fit_pages([], 10), "W")
+
+
+def test_settings_ignore_bad_values() -> None:
+    settings = AiSettings.of(
+        {
+            "order": ["global", "personal", "workspace"],
+            "retention_months": -1,
+            "allowed_models": {"openai": ["gpt-x"], "unknown": ["y"]},
+            "default_models": {"chat": "openai:gpt-x", "image": "z"},
+        }
+    )
+    assert settings.order == ("global", "personal", "workspace")
+    assert settings.retention_months == 12
+    assert settings.allowed_models == {"openai": ("gpt-x",)}
+    assert settings.default_models == {"chat": "openai:gpt-x"}
+    assert settings.model_allowed("openai", "gpt-x")
+    assert not settings.model_allowed("openai", "gpt-y")
+    assert settings.model_allowed("anthropic", "anything")
+    assert AiSettings.of({"order": ["global", "global", "personal"]}).order[0] == "personal"
+
+
+# --- API ----------------------------------------------------------------------------------
+
+
+@dataclass
+class FakeProvider:
+    """An OpenAI-compatible provider answering every key, recording the chat requests."""
+
+    answer: list[str] = field(default_factory=lambda: ["Voici ", "la réponse."])
+    chats: list[dict[str, Any]] = field(default_factory=list)
+    fail_models: bool = False
+    fail_chat: int | None = None
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/models"):
+            if self.fail_models:
+                return httpx.Response(401)
+            return httpx.Response(200, json={"data": [{"id": "model-a"}, {"id": "model-b"}]})
+        self.chats.append({"url": str(request.url), "body": json.loads(request.content)})
+        if self.fail_chat is not None:
+            return httpx.Response(self.fail_chat)
+        events = [(None, {"choices": [{"delta": {"content": part}}]}) for part in self.answer]
+        events.append(
+            (None, {"choices": [], "usage": {"prompt_tokens": 40, "completion_tokens": 4}})
+        )
+        events.append((None, "[DONE]"))
+        return httpx.Response(200, content=_sse(*events))
+
+
+@pytest.fixture
+async def fake(app: FastAPI) -> AsyncIterator[FakeProvider]:
+    services = app.state.services
+    previous = services.ai
+    provider = FakeProvider()
+    services.ai = AiService(services.engine, KeyBox(os.urandom(32)), httpx.MockTransport(provider))
+    yield provider
+    services.ai = previous
+    async with services.engine.begin() as conn:
+        await conn.execute(text("DELETE FROM ai_keys"))
+        await conn.execute(text("DELETE FROM ai_settings"))
+        await conn.execute(text("DELETE FROM ai_workspace_settings"))
+
+
+async def _add(client: httpx.AsyncClient, account: Account, **body: Any) -> httpx.Response:
+    payload = {"provider": "openai", "secret": KEY, "level": "personal", **body}
+    return await client.post("/api/v1/ai/keys", headers=account.headers, json=payload)
+
+
+async def _team(client: httpx.AsyncClient, owner: Account) -> tuple[str, list[UUID]]:
+    """A shared workspace with a page and its child page, imported from Markdown."""
+    created = await client.post("/api/v1/workspaces", headers=owner.headers, json={"name": "Team"})
+    workspace = created.json()["id"]
+    imported = await client.post(
+        f"/api/v1/workspaces/{workspace}/imports?source=markdown",
+        headers=owner.headers,
+        content=zip_bytes(
+            {
+                "Notes/Projet.md": "Le budget est de **42** francs.",
+                "Notes/Projet/Tâche.md": "Une tâche secrète.",
+                "Notes/Autre.md": "Sans rapport.",
+            }
+        ),
+    )
+    assert (await _wait(client, owner, imported.json()["id"]))["status"] == "done"
+    services = client._transport.app.state.services  # type: ignore[attr-defined]
+    pages = {p.title: p.id for p in await services.documents.list_pages(UUID(workspace))}
+    return workspace, [pages["Projet"], pages["Tâche"], pages["Autre"]]
+
+
+async def _chat(client: httpx.AsyncClient, account: Account, **body: Any) -> list[tuple[str, Any]]:
+    response = await client.post("/api/v1/ai/chat", headers=account.headers, json=body)
+    assert response.status_code == 200, response.text
+    assert response.headers["content-type"].startswith("text/event-stream")
+    events = []
+    for block in response.text.strip().split("\n\n"):
+        name, data = block.split("\n", 1)
+        events.append((name.removeprefix("event: "), json.loads(data.removeprefix("data: "))))
+    return events
+
+
+@pytest.mark.db
+async def test_ai_unavailable_without_master_key(client: httpx.AsyncClient, alice: Account) -> None:
+    meta = await client.get("/api/v1/ai", headers=alice.headers)
+    assert meta.json()["available"] is False
+    assert {p["id"] for p in meta.json()["providers"]} == {
+        "anthropic",
+        "openai",
+        "gemini",
+        "mistral",
+        "deepseek",
+        "custom",
+    }
+    refused = await _add(client, alice)
+    assert refused.status_code == 409
+    assert refused.json()["code"] == "ai_unavailable"
+    status = await client.get(
+        "/api/v1/ai/chat", headers=alice.headers, params={"workspace_id": alice.workspace_id}
+    )
+    assert status.json() == {
+        "available": False,
+        "reason": "no_master_key",
+        "keys": [],
+        "pages": [],
+    }
+
+
+@pytest.mark.db
+async def test_personal_key_is_never_shown_and_only_to_its_owner(
+    client: httpx.AsyncClient, fake: FakeProvider, alice: Account, make_account: MakeAccount
+) -> None:
+    bob = await make_account()
+    added = await _add(client, alice, label="Mine", default_model="model-b")
+    assert added.status_code == 201, added.text
+    key = added.json()
+    assert KEY not in added.text
+    assert key["hint"] == "abcd"
+    assert key["default_model"] == "model-b"
+    assert [m["id"] for m in key["models"]] == ["model-a", "model-b"]
+    async with client._transport.app.state.services.engine.connect() as conn:  # type: ignore[attr-defined]
+        stored = (await conn.execute(text("SELECT secret FROM ai_keys"))).scalar_one()
+    assert KEY.encode() not in stored
+
+    mine = await client.get("/api/v1/ai/keys?level=personal", headers=alice.headers)
+    assert [k["id"] for k in mine.json()] == [key["id"]]
+    assert (await client.get("/api/v1/ai/keys?level=personal", headers=bob.headers)).json() == []
+    for method, url in (
+        ("PATCH", f"/api/v1/ai/keys/{key['id']}"),
+        ("DELETE", f"/api/v1/ai/keys/{key['id']}"),
+        ("GET", f"/api/v1/ai/keys/{key['id']}/usage"),
+    ):
+        response = await client.request(method, url, headers=bob.headers, json={})
+        assert response.status_code == 404, (method, url)
+    # Not even an administrator sees it.
+    admin_view = await client.get("/api/v1/ai/keys?level=global", headers=bob.headers)
+    assert admin_view.status_code == 403
+
+    renamed = await client.patch(
+        f"/api/v1/ai/keys/{key['id']}", headers=alice.headers, json={"label": "Renamed"}
+    )
+    assert renamed.json()["label"] == "Renamed"
+    assert renamed.json()["default_model"] == "model-b"
+    bad_model = await client.patch(
+        f"/api/v1/ai/keys/{key['id']}", headers=alice.headers, json={"default_model": "nope"}
+    )
+    assert bad_model.status_code == 422
+    assert (
+        await client.delete(f"/api/v1/ai/keys/{key['id']}", headers=alice.headers)
+    ).status_code == 204
+
+
+@pytest.mark.db
+async def test_key_refused_by_the_provider_is_not_stored(
+    client: httpx.AsyncClient, fake: FakeProvider, alice: Account
+) -> None:
+    fake.fail_models = True
+    refused = await _add(client, alice)
+    assert refused.status_code == 422
+    assert refused.json()["code"] == "ai_provider_refused"
+    assert refused.json()["params"] == {"reason": "key_refused"}
+    assert (await client.get("/api/v1/ai/keys?level=personal", headers=alice.headers)).json() == []
+    missing = await _add(client, alice, secret="")
+    assert missing.json()["code"] == "ai_secret_required"
+
+
+@pytest.mark.db
+async def test_custom_endpoints(
+    client: httpx.AsyncClient, fake: FakeProvider, alice: Account, admin: Account
+) -> None:
+    no_url = await _add(client, alice, provider="custom", secret=None)
+    assert no_url.json()["code"] == "ai_url_required"
+    bad = await _add(client, alice, provider="custom", base_url="ftp://x", secret=None)
+    assert bad.json()["code"] == "ai_bad_url"
+    added = await _add(
+        client, alice, provider="custom", base_url="https://llm.example.com/v1/", secret=None
+    )
+    assert added.status_code == 201, added.text
+    assert added.json()["base_url"] == "https://llm.example.com/v1"
+    assert added.json()["has_secret"] is False
+
+    # The administrator withdraws the right: the key stays but is no longer used.
+    settings = (await client.get("/api/v1/admin/ai/settings", headers=admin.headers)).json()
+    settings["people_custom_urls"] = False
+    saved = await client.put("/api/v1/admin/ai/settings", headers=admin.headers, json=settings)
+    assert saved.status_code == 200, saved.text
+    [key] = (await client.get("/api/v1/ai/keys?level=personal", headers=alice.headers)).json()
+    assert key["usable"] is False
+    forbidden = await _add(
+        client, alice, provider="custom", base_url="https://other.example.com", secret=None
+    )
+    assert forbidden.status_code == 403
+    assert forbidden.json()["code"] == "ai_custom_url_forbidden"
+    status = await client.get(
+        "/api/v1/ai/chat", headers=alice.headers, params={"workspace_id": alice.workspace_id}
+    )
+    assert status.json()["reason"] == "no_key"
+
+
+@pytest.mark.db
+async def test_custom_endpoint_on_the_local_network_is_refused(
+    client: httpx.AsyncClient, app: FastAPI, alice: Account
+) -> None:
+    services = app.state.services
+    previous = services.ai
+    # The real network: the guard must refuse before any connection.
+    services.ai = AiService(services.engine, KeyBox(os.urandom(32)))
+    try:
+        refused = await _add(
+            client, alice, provider="custom", base_url="http://127.0.0.1:11434/v1", secret=None
+        )
+    finally:
+        services.ai = previous
+    assert refused.status_code == 422
+    assert refused.json()["code"] == "ai_address_blocked"
+
+
+@pytest.mark.db
+async def test_chat_with_page_context_history_and_usage(
+    client: httpx.AsyncClient, fake: FakeProvider, alice: Account, make_account: MakeAccount
+) -> None:
+    workspace, (projet, tache, autre) = await _team(client, alice)
+    bob = await make_account(workspace, "viewer")
+    await _add(client, alice, label="Mine")
+
+    status = await client.get(
+        "/api/v1/ai/chat",
+        headers=alice.headers,
+        params={"workspace_id": workspace, "page_id": str(projet)},
+    )
+    body = status.json()
+    assert body["available"] is True
+    assert [p["title"] for p in body["pages"]] == ["Projet", "Tâche"]
+    [key] = body["keys"]
+    assert key["level"] == "personal"
+    assert key["model"] == "model-a"
+
+    events = await _chat(
+        client,
+        alice,
+        workspace_id=workspace,
+        page_id=str(projet),
+        message="Quel est le budget ?",
+    )
+    names = [name for name, _ in events]
+    assert names[0] == "meta"
+    assert names[-1] == "done"
+    meta = events[0][1]
+    assert [p["title"] for p in meta["pages"]] == ["Projet", "Tâche"]
+    assert "".join(d["text"] for n, d in events if n == "delta") == "Voici la réponse."
+    assert events[-1][1] == {"input_tokens": 40, "output_tokens": 4}
+    sent = fake.chats[-1]["body"]
+    system = sent["messages"][0]["content"]
+    assert "42" in system
+    assert "Une tâche secrète" in system
+    assert "Sans rapport" not in system
+    assert sent["messages"][1:] == [{"role": "user", "content": "Quel est le budget ?"}]
+
+    # The conversation continues with its history.
+    conversation = meta["conversation_id"]
+    await _chat(
+        client,
+        alice,
+        workspace_id=workspace,
+        page_id=str(autre),
+        conversation_id=conversation,
+        message="Et ensuite ?",
+    )
+    sent = fake.chats[-1]["body"]
+    assert [m["role"] for m in sent["messages"][1:]] == ["user", "assistant", "user"]
+    assert "Sans rapport" in sent["messages"][0]["content"]
+
+    listed = await client.get(
+        "/api/v1/ai/conversations", headers=alice.headers, params={"workspace_id": workspace}
+    )
+    assert [c["title"] for c in listed.json()] == ["Quel est le budget ?"]
+    detail = await client.get(f"/api/v1/ai/conversations/{conversation}", headers=alice.headers)
+    messages = detail.json()["messages"]
+    assert [m["role"] for m in messages] == ["user", "assistant", "user", "assistant"]
+    assert messages[0]["pages"] == [str(projet), str(tache)]
+    # Nobody else reads it, nor continues it.
+    assert (
+        await client.get(f"/api/v1/ai/conversations/{conversation}", headers=bob.headers)
+    ).status_code == 404
+    assert (
+        await client.get(
+            "/api/v1/ai/conversations", headers=bob.headers, params={"workspace_id": workspace}
+        )
+    ).json() == []
+
+    usage = await client.get("/api/v1/ai/usage", headers=alice.headers)
+    [line] = usage.json()
+    assert (line["requests"], line["input_tokens"], line["output_tokens"]) == (2, 80, 8)
+
+    assert (
+        await client.delete(f"/api/v1/ai/conversations/{conversation}", headers=alice.headers)
+    ).status_code == 204
+    assert (
+        await client.get(f"/api/v1/ai/conversations/{conversation}", headers=alice.headers)
+    ).status_code == 404
+
+
+@pytest.mark.db
+async def test_provider_error_is_kept_in_the_history(
+    client: httpx.AsyncClient, fake: FakeProvider, alice: Account
+) -> None:
+    await _add(client, alice)
+    fake.fail_chat = 429
+    events = await _chat(client, alice, workspace_id=alice.workspace_id, message="Bonjour")
+    assert events[-1] == ("error", {"reason": "rate_limited"})
+    conversation = events[0][1]["conversation_id"]
+    detail = await client.get(f"/api/v1/ai/conversations/{conversation}", headers=alice.headers)
+    assert detail.json()["messages"][-1]["error"] == "rate_limited"
+
+
+@pytest.mark.db
+async def test_workspace_key_levels_roles_and_order(
+    client: httpx.AsyncClient,
+    fake: FakeProvider,
+    alice: Account,
+    admin: Account,
+    make_account: MakeAccount,
+) -> None:
+    workspace, (projet, _, _) = await _team(client, alice)
+    editor = await make_account(workspace, "editor")
+    viewer = await make_account(workspace, "viewer")
+
+    # Only an owner adds a workspace key, and only they see it.
+    refused = await _add(client, editor, level="workspace", workspace_id=workspace)
+    assert refused.status_code == 403
+    team_key = await _add(client, alice, level="workspace", workspace_id=workspace, label="Team")
+    assert team_key.status_code == 201
+    assert team_key.json()["roles"] == ["owner", "editor"]
+    listed = await client.get(
+        "/api/v1/ai/keys",
+        headers=alice.headers,
+        params={"level": "workspace", "workspace_id": workspace},
+    )
+    assert [k["label"] for k in listed.json()] == ["Team"]
+
+    async def keys_of(account: Account) -> list[str]:
+        response = await client.get(
+            "/api/v1/ai/chat",
+            headers=account.headers,
+            params={"workspace_id": workspace, "page_id": str(projet)},
+        )
+        return [f"{k['level']}:{k['label']}" for k in response.json()["keys"]]
+
+    assert await keys_of(editor) == ["workspace:Team"]
+    assert await keys_of(viewer) == []
+
+    # A global key for every role, and a personal key of the editor.
+    global_key = await _add(
+        client,
+        admin,
+        level="global",
+        label="Instance",
+        roles=["owner", "editor", "commenter", "viewer"],
+    )
+    assert global_key.status_code == 201
+    assert (await _add(client, editor, label="Own")).status_code == 201
+    assert await keys_of(viewer) == ["global:Instance"]
+    assert await keys_of(editor) == ["personal:Own", "workspace:Team", "global:Instance"]
+
+    # The administrator changes the order: those who added a key are told.
+    settings = (await client.get("/api/v1/admin/ai/settings", headers=admin.headers)).json()
+    settings["order"] = ["global", "workspace", "personal"]
+    await client.put("/api/v1/admin/ai/settings", headers=admin.headers, json=settings)
+    assert await keys_of(editor) == ["global:Instance", "workspace:Team", "personal:Own"]
+    for account, told in ((alice, True), (editor, True), (viewer, False)):
+        notes = (await client.get("/api/v1/notifications", headers=account.headers)).json()
+        kinds = [n["kind"] for n in notes["items"]]
+        assert ("ai_key_order" in kinds) is told
+
+    # The owner turns AI off in the workspace, for every level.
+    off = await client.put(
+        f"/api/v1/ai/workspaces/{workspace}/settings",
+        headers=alice.headers,
+        json={"disabled": True},
+    )
+    assert off.json() == {"disabled": True}
+    assert (
+        await client.put(
+            f"/api/v1/ai/workspaces/{workspace}/settings",
+            headers=editor.headers,
+            json={"disabled": False},
+        )
+    ).status_code == 403
+    status = await client.get(
+        "/api/v1/ai/chat", headers=editor.headers, params={"workspace_id": workspace}
+    )
+    assert status.json()["reason"] == "workspace_disabled"
+    chat = await client.post(
+        "/api/v1/ai/chat",
+        headers=editor.headers,
+        json={"workspace_id": workspace, "message": "hi"},
+    )
+    assert chat.status_code == 409
+    # Elsewhere, the editor's personal key still works.
+    elsewhere = await client.get(
+        "/api/v1/ai/chat", headers=editor.headers, params={"workspace_id": editor.workspace_id}
+    )
+    assert elsewhere.json()["available"] is True
+
+    # Usage of the workspace key, per person, for its owner only.
+    await client.put(
+        f"/api/v1/ai/workspaces/{workspace}/settings",
+        headers=alice.headers,
+        json={"disabled": False},
+    )
+    await _chat(
+        client,
+        editor,
+        workspace_id=workspace,
+        key_id=team_key.json()["id"],
+        message="hello",
+    )
+    usage = await client.get(
+        f"/api/v1/ai/keys/{team_key.json()['id']}/usage", headers=alice.headers
+    )
+    assert [(u["user_id"], u["output_tokens"]) for u in usage.json()] == [(editor.user_id, 4)]
+    assert (
+        await client.get(f"/api/v1/ai/keys/{team_key.json()['id']}/usage", headers=editor.headers)
+    ).status_code == 404
+
+    # The administrator turns AI off for the instance.
+    settings["enabled"] = False
+    await client.put("/api/v1/admin/ai/settings", headers=admin.headers, json=settings)
+    status = await client.get(
+        "/api/v1/ai/chat", headers=editor.headers, params={"workspace_id": editor.workspace_id}
+    )
+    assert status.json()["reason"] == "instance_disabled"
+
+
+@pytest.mark.db
+async def test_allowed_models_and_defaults(
+    client: httpx.AsyncClient, fake: FakeProvider, alice: Account, admin: Account
+) -> None:
+    await _add(client, alice)
+    settings = (await client.get("/api/v1/admin/ai/settings", headers=admin.headers)).json()
+    settings["default_models"] = {"chat": "openai:model-b"}
+    await client.put("/api/v1/admin/ai/settings", headers=admin.headers, json=settings)
+
+    async def chat_key() -> dict[str, Any]:
+        response = await client.get(
+            "/api/v1/ai/chat", headers=alice.headers, params={"workspace_id": alice.workspace_id}
+        )
+        return dict(response.json()["keys"][0])
+
+    assert (await chat_key())["model"] == "model-b"
+    settings["allowed_models"] = {"openai": ["model-a"]}
+    await client.put("/api/v1/admin/ai/settings", headers=admin.headers, json=settings)
+    key = await chat_key()
+    assert [m["id"] for m in key["models"]] == ["model-a"]
+    assert key["model"] == "model-a"
+    refused = await client.post(
+        "/api/v1/ai/chat",
+        headers=alice.headers,
+        json={"workspace_id": alice.workspace_id, "message": "hi", "model": "model-b"},
+    )
+    assert refused.status_code == 422
+    assert (await client.get("/api/v1/admin/ai/settings", headers=alice.headers)).status_code == 403
+
+
+@pytest.mark.db
+async def test_unreadable_keys_and_rotation(app: FastAPI, alice: Account) -> None:
+    services = app.state.services
+    old, new = os.urandom(32), os.urandom(32)
+    first = AiService(services.engine, KeyBox(old))
+    key = await first.add_key(
+        level="personal",
+        workspace_id=None,
+        owner_id=UUID(alice.user_id),
+        provider="openai",
+        label="",
+        base_url=None,
+        secret=KEY,
+        roles=[],
+        models=[],
+        default_model=None,
+    )
+    try:
+        assert key.label == "OpenAI (ChatGPT)"
+        lost = AiService(services.engine, KeyBox(new))
+        assert (await lost.get_key(key.id)).readable is False  # type: ignore[union-attr]
+        with pytest.raises(Unreadable):
+            await lost.key_secret(key.id)
+        rotating = AiService(services.engine, KeyBox(new, old))
+        assert await rotating.rotate() == (1, 0)
+        assert await lost.key_secret(key.id) == KEY
+    finally:
+        await first.delete_key(key.id)
+
+
+@pytest.mark.db
+async def test_retention_removes_old_messages(app: FastAPI, alice: Account) -> None:
+    services = app.state.services
+    ai = AiService(services.engine, None)
+    workspace = UUID(alice.workspace_id)
+    old = await ai.start_conversation(UUID(alice.user_id), workspace, None, "old")
+    recent = await ai.start_conversation(UUID(alice.user_id), workspace, None, "recent")
+    await ai.add_message(old.id, "user", "old")
+    await ai.add_message(recent.id, "user", "recent")
+    async with services.engine.begin() as conn:
+        long_ago = datetime.now(UTC) - timedelta(days=400)
+        await conn.execute(
+            text("UPDATE ai_messages SET created_at = :t WHERE conversation_id = :c"),
+            {"t": long_ago, "c": old.id},
+        )
+        await conn.execute(
+            text("UPDATE ai_conversations SET updated_at = :t WHERE id = :c"),
+            {"t": long_ago, "c": old.id},
+        )
+    assert await ai.purge(0) == 0
+    assert await ai.purge(12) == 1
+    assert await ai.conversation(UUID(alice.user_id), old.id) is None
+    assert await ai.conversation(UUID(alice.user_id), recent.id) is not None
+    await ai.delete_conversation(UUID(alice.user_id), recent.id)
+
+
+@pytest.mark.db
+async def test_confirmation_preference(client: httpx.AsyncClient, alice: Account) -> None:
+    me = await client.get("/api/v1/auth/session", headers=alice.headers)
+    assert me.json()["user"]["preferences"]["ai_confirm"] is False
+    changed = await client.patch(
+        "/api/v1/me", headers=alice.headers, json={"preferences": {"ai_confirm": True}}
+    )
+    assert changed.json()["preferences"]["ai_confirm"] is True

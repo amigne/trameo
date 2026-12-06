@@ -52,6 +52,22 @@ async def workspaces_gc(timestamp: int) -> None:
         logger.info("deleted workspaces erased: %s", erased)
 
 
+@app.periodic(cron="41 2 * * *")
+@app.task(name="trameo.ai_retention", queue="maintenance")
+async def ai_retention(timestamp: int) -> None:
+    """Removes chat messages older than the retention set by the administrator (ADR 0032)."""
+    del timestamp
+    from trameo.ai import AiService
+    from trameo.db.engine import lifespan_engine
+
+    settings = get_settings()
+    async with lifespan_engine(str(settings.database_url)) as engine:
+        service = AiService(engine, None)
+        removed = await service.purge((await service.settings()).retention_months)
+    if removed:
+        logger.info("AI chat messages past their retention removed: %d", removed)
+
+
 @app.periodic(cron=get_settings().backup_cron)
 @app.task(name="trameo.backup", queue="backup", queueing_lock="backup")
 async def scheduled_backup(timestamp: int) -> None:

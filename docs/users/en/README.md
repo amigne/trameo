@@ -19,10 +19,11 @@ The interface and this guide exist in English and in French. To change the langu
 - [Databases](databases.md): rows, columns, views (table, list, kanban, gallery, calendar), filters and sorts, row templates.
 - [Search](search.md).
 - [Comments](comments.md): discussions on a page or a passage, mentions and notifications.
+- [AI assistant](ai-assistant.md): questions to an AI model about a page and its subpages, API keys.
 - [Workspaces and sharing](workspaces-and-sharing.md): workspaces, members and roles.
 - [Importing notes](import.md) from other applications, and [exporting](export.md) to Markdown, PDF and CSV.
 - [Offline work and synchronization](offline-and-sync.md).
-- [Administration](administration.md): invitations, accounts and backups, for the administrator of the server.
+- [Administration](administration.md): invitations, accounts, backups and AI, for the administrator of the server.
 - [Keyboard shortcuts](shortcuts.md).
 - [Tutorial](tutorial/README.md): a progressive tour of Trameo, lesson by lesson.
 

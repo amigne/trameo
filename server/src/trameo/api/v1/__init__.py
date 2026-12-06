@@ -3,6 +3,7 @@
 from fastapi import APIRouter
 
 from trameo.api.v1 import (
+    ai,
     auth,
     backups,
     comments,
@@ -38,3 +39,4 @@ router.include_router(imports.router)
 router.include_router(exports.router)
 router.include_router(backups.router)
 router.include_router(search.router)
+router.include_router(ai.router)

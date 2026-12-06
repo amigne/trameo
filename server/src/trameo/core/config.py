@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import Field, PostgresDsn, field_validator
+from pydantic import Field, PostgresDsn, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PRIVATE_NETWORKS = "127.0.0.0/8,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7"
@@ -62,6 +62,12 @@ class Settings(BaseSettings):
     # the zone of times for whoever has not chosen one.
     default_locale: Literal["en-US", "en-GB", "fr-FR", "fr-CH"] = "en-US"
     time_zone: str = "UTC"
+
+    # AI providers (ADR 0032): master key that encrypts the API keys (32 random bytes in
+    # base64, `trameo generate-ai-key`), and the previous one while keys are re-encrypted
+    # (`trameo rotate-ai-key`). Without it, AI is unavailable.
+    ai_key: SecretStr | None = None
+    ai_key_previous: SecretStr | None = None
 
     host: str = "0.0.0.0"  # noqa: S104 - listens inside the container, only Caddy is exposed
     port: int = 8000

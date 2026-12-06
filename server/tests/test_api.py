@@ -47,7 +47,7 @@ async def test_migrations_are_idempotent_with_extensions(migrated: str) -> None:
         ).scalar_one()
         server = (await conn.execute(text("SHOW server_version"))).scalar_one()
     await engine.dispose()
-    assert version == "0004_comments"
+    assert version == "0005_ai"
     assert {"unaccent", "pg_trgm"} <= extensions
     assert jobs_table
     assert server.startswith("19")
@@ -81,7 +81,14 @@ async def test_database_at_old_revisions_is_upgraded(migrated: str, old: str) ->
             # and the deleted workspaces.
             "ALTER TABLE workspaces DROP COLUMN deleted_by",
             "ALTER TABLE workspaces DROP COLUMN deleted_at",
-            # Nor what 0004_comments adds.
+            # Nor what 0005_ai adds,
+            "DROP TABLE ai_usage",
+            "DROP TABLE ai_messages",
+            "DROP TABLE ai_conversations",
+            "DROP TABLE ai_keys",
+            "DROP TABLE ai_workspace_settings",
+            "DROP TABLE ai_settings",
+            # nor what 0004_comments adds.
             "DROP TABLE notifications",
             "DROP TABLE comment_index",
         ):
@@ -110,7 +117,7 @@ async def test_database_at_old_revisions_is_upgraded(migrated: str, old: str) ->
             await conn.execute(text("SELECT to_regclass('page_search') IS NOT NULL"))
         ).scalar_one()
     await engine.dispose()
-    assert (version, owners, granted, search) == ("0004_comments", True, 1, True)
+    assert (version, owners, granted, search) == ("0005_ai", True, 1, True)
 
 
 async def test_database_at_squashed_search_and_admin_head_is_taken_over(migrated: str) -> None:
@@ -123,11 +130,20 @@ async def test_database_at_squashed_search_and_admin_head_is_taken_over(migrated
         await conn.execute(
             text("UPDATE alembic_version SET version_num = '0008_deleted_workspaces'")
         )
-        # The squashed revisions did not have what 0004_comments adds.
-        await conn.execute(text("DROP TABLE notifications"))
-        await conn.execute(text("DROP TABLE comment_index"))
+        # The squashed revisions did not have what 0004_comments and 0005_ai add.
+        for table in (
+            "ai_usage",
+            "ai_messages",
+            "ai_conversations",
+            "ai_keys",
+            "ai_workspace_settings",
+            "ai_settings",
+            "notifications",
+            "comment_index",
+        ):
+            await conn.execute(text(f"DROP TABLE {table}"))
     upgrade_head(migrated)
     async with engine.connect() as conn:
         version = (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one()
     await engine.dispose()
-    assert version == "0004_comments"
+    assert version == "0005_ai"

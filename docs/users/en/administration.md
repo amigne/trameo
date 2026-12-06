@@ -51,6 +51,10 @@ You cannot disable, reset the password of or delete your own account from here. 
 
 When the last backup failed or is late, a warning (**Backup failing** or **Backup late**) appears above your name in the sidebar; click it to open **Administration**.
 
+## AI assistant
+
+**AI assistant** turns the assistant on or off for the whole instance and sets its keys, the models allowed and how long conversations are kept: see [AI assistant](ai-assistant.md#for-the-administrator).
+
 ## Limitations
 
 - A deleted workspace cannot be restored once it is erased, nor erased before its date.
