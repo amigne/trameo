@@ -1,6 +1,6 @@
 # Bases de données
 
-Une base de données est un tableau de pages : chaque ligne est une page, avec son propre contenu, et les colonnes sont ses propriétés. Une base peut s'afficher en tableau, en liste, en kanban, en galerie ou en calendrier.
+Une base de données est un tableau de pages : chaque ligne est une page, avec son propre contenu, et les colonnes sont ses propriétés. Une base peut s'afficher en tableau, en liste, en kanban, en galerie, en calendrier ou fiche par fiche.
 
 ## Créer une base de données
 
@@ -45,7 +45,7 @@ Cliquez sur le nom d'une colonne pour ouvrir son menu :
 
 ## Vues
 
-Les onglets au-dessus des lignes sont les vues de la base. Chaque vue a son type, ses filtres, ses tris et ses colonnes affichées. Cliquez sur **Ajouter une vue** (« + ») et choisissez son type : **Tableau**, **Liste**, **Kanban**, **Galerie** ou **Calendrier**.
+Les onglets au-dessus des lignes sont les vues de la base. Chaque vue a son type, ses filtres, ses tris et ses colonnes affichées. Cliquez sur **Ajouter une vue** (« + ») et choisissez son type : **Tableau**, **Liste**, **Kanban**, **Galerie**, **Calendrier** ou **Fiche**.
 
 Cliquez sur l'onglet de la vue actuelle pour **Renommer la vue**, **Dupliquer la vue** ou **Supprimer la vue**. La dernière vue ouverte se rouvre la fois suivante sur cet appareil.
 
@@ -78,6 +78,17 @@ Une carte par ligne, avec la couverture de sa page, ou à défaut la première i
 ### Calendrier
 
 Les lignes placées sur les jours d'un mois, selon une colonne **Date** (choisie dans **Date**). **Mois précédent**, **Mois suivant** et **Aujourd'hui** déplacent dans le temps. Faites glisser une ligne sur un autre jour pour changer sa date ; le « + » d'un jour ajoute une ligne à ce jour. Les lignes sans date sont comptées sous le calendrier.
+
+### Fiche
+
+Une ligne à la fois, sous forme de formulaire : son nom, puis ses colonnes affichées, avec les valeurs modifiables sur place. <kbd>Tab</kbd> passe au champ suivant, <kbd>Maj</kbd> + <kbd>Tab</kbd> au précédent.
+
+- **Première fiche**, **Fiche précédente**, **Fiche suivante** et **Dernière fiche** passent d'une ligne à l'autre, dans l'ordre de la vue ; la position (« 3 / 12 ») s'affiche entre ces boutons.
+- Saisissez un numéro dans la position pour aller directement à cette fiche.
+- **Ouvrir en page** ouvre la ligne affichée. Quand la page a du contenu, un aperçu s'affiche sous la fiche.
+- **Nouvelle ligne** ajoute une ligne et l'affiche, prête à être nommée.
+
+![Une base affichée fiche par fiche](images/database-record.png)
 
 ## Modèles de lignes
 
@@ -114,4 +125,5 @@ La copie, intitulée « <nom> (copie) », se place juste après l'original et s'
 - Les colonnes ne peuvent pas être réordonnées.
 - Un kanban ne regroupe les lignes que par une colonne sélection ou personne ; une ligne avec plusieurs personnes va dans le couloir de la première.
 - Le calendrier a besoin d'une colonne date.
+- Dans une fiche, l'aperçu de la page est en lecture seule et n'affiche pas les bases de données qu'elle contient.
 - L'export CSV contient les valeurs des lignes, pas leur contenu.

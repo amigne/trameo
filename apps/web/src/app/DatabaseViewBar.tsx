@@ -41,6 +41,7 @@ import {
   Copy,
   Filter,
   GalleryVerticalEnd,
+  IdCard,
   KanbanSquare,
   List,
   Pencil,
@@ -60,6 +61,7 @@ export const VIEW_ICON: Record<ViewType, ComponentType<{ className?: string }>> 
   board: KanbanSquare,
   gallery: GalleryVerticalEnd,
   calendar: CalendarDays,
+  record: IdCard,
 };
 
 const VIEW_LABEL: Record<ViewType, string> = {
@@ -77,6 +79,9 @@ const VIEW_LABEL: Record<ViewType, string> = {
   },
   get calendar() {
     return t("Calendar");
+  },
+  get record() {
+    return t("Record");
   },
 };
 

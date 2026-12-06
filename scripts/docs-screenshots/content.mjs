@@ -14,6 +14,11 @@ const CONTENT = {
       { title: "Fado evening", status: "To book", day: "2027-05-13", cost: 40 },
       { title: "Sintra day trip", status: "Idea", day: "2027-05-14", cost: 18 },
     ],
+    // Content of the second row, shown under its record.
+    recordNotes: [
+      "Book online to skip the queue.",
+      "Allow two hours; the shark tank is the highlight.",
+    ],
     search: "fado",
     files: {
       "Trip to Lisbon.md": `---
@@ -86,6 +91,10 @@ Website: https://www.visitlisboa.com
       { title: "Océanarium", status: "À réserver", day: "2027-05-12", cost: 25 },
       { title: "Soirée fado", status: "À réserver", day: "2027-05-13", cost: 40 },
       { title: "Journée à Sintra", status: "Idée", day: "2027-05-14", cost: 18 },
+    ],
+    recordNotes: [
+      "Réserver en ligne pour éviter la file.",
+      "Prévoir deux heures ; le grand aquarium vaut le détour.",
     ],
     search: "fado",
     files: {

@@ -58,6 +58,7 @@ import {
   CalendarView,
   GalleryView,
   ListView,
+  RecordView,
   type ViewProps,
 } from "./DatabaseViews.tsx";
 import { DescriptionInput } from "./DescriptionInput.tsx";
@@ -78,8 +79,15 @@ import { newRow, RowTemplatesMenu } from "./templates.tsx";
 import { consumeTitleFocus } from "./ui-state.ts";
 import { pageLabel, useProperties, useWorkspace } from "./workspace.tsx";
 
-/** View types this version shows (the others come with slice 4). */
-const VIEW_TYPES_SHOWN: readonly ViewType[] = ["table", "list", "board", "gallery", "calendar"];
+/** View types this version shows. */
+const VIEW_TYPES_SHOWN: readonly ViewType[] = [
+  "table",
+  "list",
+  "board",
+  "gallery",
+  "calendar",
+  "record",
+];
 
 /** A view other than the table, with the rows of the view and its shown columns. */
 function OtherView({
@@ -93,6 +101,12 @@ function OtherView({
   values: RowValues;
 }) {
   const members = useMembers();
+  // Rows added here stay shown even when the filters of the view would hide them.
+  const [added, setAdded] = useState<ReadonlySet<string>>(new Set());
+  // Until the view or its filters change: then they apply to every row.
+  const filterKey = `${view.id}:${JSON.stringify(view.filters)}`;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset when the filters change.
+  useEffect(() => setAdded(new Set()), [filterKey]);
   const read = useMemo(() => {
     const cache = new Map<string, ReturnType<PropertySnapshot["values"]>>();
     const byId = new Map(rows.map((row) => [row.id, row]));
@@ -106,8 +120,8 @@ function OtherView({
     };
   }, [columns, values, rows]);
   const shownRows = useMemo(
-    () => applyView(rows, read, columns, view, undefined, members.name),
-    [rows, read, columns, view, members],
+    () => applyView(rows, read, columns, view, added, members.name),
+    [rows, read, columns, view, added, members],
   );
   const hidden = new Set(view.hidden);
   const props: ViewProps = {
@@ -117,6 +131,7 @@ function OtherView({
     rows: shownRows,
     values: read,
     visible: columns.properties.filter((p) => !hidden.has(p.id)),
+    onRowAdded: (id) => setAdded((prev) => new Set([...prev, id])),
   };
   switch (view.type) {
     case "list":
@@ -127,6 +142,9 @@ function OtherView({
       return <GalleryView {...props} />;
     case "calendar":
       return <CalendarView {...props} />;
+    case "record":
+      // A fresh position for each view.
+      return <RecordView key={view.id} {...props} />;
     default:
       return null;
   }

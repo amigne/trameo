@@ -149,4 +149,16 @@ describe("database views", () => {
     deleteView(db, DEFAULT_VIEW); // the last view stays
     expect(readViews(db)).toHaveLength(1);
   });
+
+  it("creates a record view that keeps the view settings (#71)", () => {
+    const { db, pages, status, done, shown } = setup();
+    const record = createView(db, "record");
+    setViewHidden(db, record, [pages]);
+    setViewFilters(db, record, [{ property: status, op: "is", value: done }]);
+    const view = readViews(db).find((v) => v.id === record);
+    expect(view).toMatchObject({ type: "record", name: "Record", hidden: [pages] });
+    expect(shown(view)).toEqual(["Dune", "Fondation"]);
+    const copy = duplicateView(db, record);
+    expect(readViews(db).find((v) => v.id === copy)?.type).toBe("record");
+  });
 });

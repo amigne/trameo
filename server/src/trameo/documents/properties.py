@@ -562,7 +562,8 @@ def write_database(
         _write_views(doc, views or [], ids, lambda f: _filter(writer, ids, types, f))
 
 
-VIEW_TYPES = ("table", "list", "board", "gallery", "calendar")
+# Mirror of `VIEW_TYPES` in `packages/workspace/src/views.ts`.
+VIEW_TYPES = ("table", "list", "board", "gallery", "calendar", "record")
 # Mirror of `FILTER_OPS` in `packages/workspace/src/views.ts`.
 FILTER_OPS = (
     "contains",
