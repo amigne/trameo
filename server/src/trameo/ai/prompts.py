@@ -1,6 +1,7 @@
-"""Prompts of the chatbot (ADR 0032), in English and versioned with the code.
+"""Prompts of the chatbot and of page writing (ADR 0032), in English and versioned with
+the code.
 
-The context is the current page and its child pages, as Markdown, cut to fit the model:
+The context is a page and its child pages, as Markdown, cut to fit the model:
 the pages come first in tree order, and a page that no longer fits is cut, then left out.
 """
 
@@ -71,6 +72,35 @@ def system_prompt(language: str, context: Context, workspace: str) -> str:
             )
     else:
         parts.append("No page is shared with you for this question.")
+    return "\n\n".join(parts)
+
+
+def write_prompt(language: str, context: Context, workspace: str, title: str) -> str:
+    """The prompt for writing a new page: the answer is the page itself, in Markdown."""
+    name = LANGUAGES.get(language, "English")
+    parts = [
+        "You are the writing assistant of Trameo, a notes application. You write a new page "
+        f"of the workspace “{workspace}” from the person's request.",
+        f"Write in {name}, unless the person asks for another language or writes in one.",
+        "Answer with the content of the page only, in Markdown: no introduction, no comment "
+        "about what you wrote, no code fence around it. Do not repeat the title of the page "
+        "as a first heading: start with the content. Use headings, lists, task lists "
+        "(`- [ ]`), tables and quotes where they help.",
+        "The person reviews your proposal and decides whether to keep it.",
+    ]
+    if title.strip():
+        parts.append(f"The page is titled “{title.strip()}”.")
+    if context.truncated:
+        parts.append("Some pages below were cut or left out to fit.")
+    if context.pages:
+        parts.append(
+            "The pages below give the context: the parent page of the new page first, then "
+            "its other child pages. Use them when the request is about them."
+        )
+        for page in context.pages:
+            parts.append(
+                f'<page id="{page.id}" title="{_attr(page.title)}">\n{page.markdown}\n</page>'
+            )
     return "\n\n".join(parts)
 
 

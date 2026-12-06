@@ -5,6 +5,9 @@
   and last four characters.
 - The chatbot reads the current page and its child pages itself, with the rights of the
   person, and streams the answer as server-sent events.
+- Writing a page streams Markdown the same way, then sends it as Trameo blocks: the
+  person's editor inserts them if they accept (ADR 0032, proposals). The server never
+  writes the page.
 """
 
 import json
@@ -30,6 +33,7 @@ from trameo.ai import (
     BlockedAddress,
     ContextPage,
     Delta,
+    Feature,
     InvalidUrl,
     KeyInfo,
     Level,
@@ -42,8 +46,9 @@ from trameo.ai import (
     fit_history,
     fit_pages,
     system_prompt,
+    write_prompt,
 )
-from trameo.ai.providers import estimate_tokens
+from trameo.ai.providers import Usage, estimate_tokens
 from trameo.api.bootstrap import Services
 from trameo.api.errors import ApiError
 from trameo.api.security import CurrentAdmin, CurrentUser, ServicesDep
@@ -55,6 +60,9 @@ from trameo.documents import CONTENT
 from trameo.documents.models import Page
 from trameo.documents.properties import root_entry
 from trameo.identity import SessionUser
+from trameo.transfer.markdown_in import Options as MarkdownOptions
+from trameo.transfer.markdown_in import PageTarget
+from trameo.transfer.markdown_in import convert as markdown_to_blocks
 from trameo.workspaces import root_doc_id
 
 logger = logging.getLogger(__name__)
@@ -64,7 +72,6 @@ router = APIRouter(tags=["ai"])
 DEFAULT_ROLES: tuple[Role, ...] = ("owner", "editor")
 MAX_QUESTION = 20_000
 MAX_CONTEXT_PAGES = 200
-FEATURE = "chat"
 
 
 # --- Schemas ------------------------------------------------------------------------------
@@ -160,7 +167,7 @@ class SettingsIn(BaseModel):
     people_custom_urls: bool
     allowed_networks: list[str] = Field(default_factory=list, max_length=50)
     allowed_models: dict[Provider, list[str]] = Field(default_factory=dict)
-    default_models: dict[Literal["chat"], str] = Field(default_factory=dict)
+    default_models: dict[Feature, str] = Field(default_factory=dict)
     retention_months: int = Field(ge=0, le=1200)
 
 
@@ -202,6 +209,27 @@ class ChatIn(BaseModel):
     message: str = Field(min_length=1, max_length=MAX_QUESTION)
     key_id: UUID | None = None
     model: str | None = Field(default=None, max_length=200)
+
+
+class WriteIn(BaseModel):
+    workspace_id: UUID
+    page_id: UUID = Field(description="The page to write, empty or new.")
+    prompt: str = Field(min_length=1, max_length=MAX_QUESTION)
+    key_id: UUID | None = None
+    model: str | None = Field(default=None, max_length=200)
+    context: bool = Field(
+        default=True, description="Send the parent page and its other child pages."
+    )
+
+
+class WriteStatusOut(BaseModel):
+    available: bool
+    reason: (
+        Literal["no_master_key", "instance_disabled", "workspace_disabled", "no_key", "read_only"]
+        | None
+    ) = None
+    keys: list[ChatKeyOut]
+    pages: list[ContextPageOut] = Field(description="The pages sent when context is on.")
 
 
 class ConversationOut(BaseModel):
@@ -690,6 +718,55 @@ def _event(name: str, data: dict[str, Any]) -> bytes:
     return f"event: {name}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n".encode()
 
 
+async def _finish(
+    services: Services,
+    *,
+    user: SessionUser,
+    workspace_id: UUID,
+    key: KeyInfo,
+    model: str,
+    feature: Feature,
+    sent: list[str],
+    text: str,
+    usage: Usage | None,
+    error: str | None,
+    started: float,
+) -> tuple[int, int]:
+    """Records the usage of a request (estimated when the provider gave none, or when the
+    person stopped it) and logs it, without its content. Returns the tokens."""
+    if usage is None and (text or error == "stopped"):
+        in_tokens = sum(estimate_tokens(part) for part in sent)
+        out_tokens, estimated = estimate_tokens(text), True
+    elif usage is not None:
+        in_tokens, out_tokens, estimated = usage.input_tokens, usage.output_tokens, usage.estimated
+    else:
+        in_tokens = out_tokens = 0
+        estimated = False
+    if in_tokens or out_tokens:
+        await services.ai.record_usage(
+            user_id=user.user.id,
+            workspace_id=workspace_id,
+            key=key,
+            model=model,
+            feature=feature,
+            input_tokens=in_tokens,
+            output_tokens=out_tokens,
+            estimated=estimated,
+        )
+    logger.info(
+        "AI %s: %s key, provider %s, model %s, %d+%d tokens, %.1fs, %s",
+        feature,
+        key.level,
+        key.provider,
+        model,
+        in_tokens,
+        out_tokens,
+        time.monotonic() - started,
+        error or "ok",
+    )
+    return in_tokens, out_tokens
+
+
 @router.post(
     "/ai/chat",
     operation_id="aiChat",
@@ -770,36 +847,18 @@ async def chat(body: ChatIn, services: ServicesDep, user: CurrentUser) -> Stream
                     await services.ai.add_message(
                         conversation.id, "assistant", text, model=model.id, error=error
                     )
-                if usage is None and (text or error == "stopped"):
-                    input_tokens = sum(estimate_tokens(m.content) for m in messages)
-                    input_tokens += estimate_tokens(system)
-                    in_tokens, out_tokens, estimated = input_tokens, estimate_tokens(text), True
-                elif usage is not None:
-                    in_tokens, out_tokens = usage.input_tokens, usage.output_tokens
-                    estimated = usage.estimated
-                else:
-                    in_tokens = out_tokens = 0
-                    estimated = False
-                if in_tokens or out_tokens:
-                    await services.ai.record_usage(
-                        user_id=user.user.id,
-                        workspace_id=body.workspace_id,
-                        key=key,
-                        model=model.id,
-                        feature=FEATURE,
-                        input_tokens=in_tokens,
-                        output_tokens=out_tokens,
-                        estimated=estimated,
-                    )
-                logger.info(
-                    "AI chat: %s key, provider %s, model %s, %d+%d tokens, %.1fs, %s",
-                    key.level,
-                    key.provider,
-                    model.id,
-                    in_tokens,
-                    out_tokens,
-                    time.monotonic() - started,
-                    error or "ok",
+                in_tokens, out_tokens = await _finish(
+                    services,
+                    user=user,
+                    workspace_id=body.workspace_id,
+                    key=key,
+                    model=model.id,
+                    feature="chat",
+                    sent=[system, *(m.content for m in messages)],
+                    text=text,
+                    usage=usage,
+                    error=error,
+                    started=started,
                 )
         if error is not None:
             yield _event("error", {"reason": error})
@@ -808,6 +867,195 @@ async def chat(body: ChatIn, services: ServicesDep, user: CurrentUser) -> Stream
                 "done",
                 {"input_tokens": in_tokens, "output_tokens": out_tokens},
             )
+
+    return StreamingResponse(
+        events(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+# --- Writing a page -----------------------------------------------------------------------
+
+
+async def _write_target(services: Services, workspace_id: UUID, page_id: UUID) -> Page:
+    page = await services.documents.get_page(page_id)
+    if page is None or page.workspace_id != workspace_id or page.kind != "page":
+        raise ApiError(404, "page_not_found", "Page not found")
+    return page
+
+
+async def _write_context(services: Services, page: Page) -> list[Page]:
+    """The parent page of the page to write and its other child pages."""
+    if page.parent_id is None:
+        return []
+    parent = await services.documents.get_page(page.parent_id)
+    return [p for p in await _context_pages(services, parent) if p.id != page.id]
+
+
+class _TitleResolver:
+    """`[[Title]]` links of the answer, to the pages of the workspace with that title."""
+
+    def __init__(self, pages: list[Page]) -> None:
+        self._by_title: dict[str, Page] = {}
+        for page in pages:
+            if page.trashed_at is None and page.title.strip():
+                self._by_title.setdefault(page.title.strip().casefold(), page)
+
+    def page(self, target: str) -> PageTarget | None:
+        found = self._by_title.get(target.strip().casefold())
+        return PageTarget(found.id, found.title.strip()) if found else None
+
+    def file(self, target: str) -> None:
+        return None
+
+
+def answer_blocks(text: str, pages: list[Page]) -> list[Node]:
+    """The blocks of a written page, from its Markdown (the converter of the import)."""
+    body = text.strip()
+    # A model may wrap the whole page in a code fence despite the prompt.
+    fence = body.split("\n", 1)
+    if len(fence) == 2 and fence[0].strip() in ("```", "```markdown", "```md"):
+        body = fence[1].removesuffix("```").rstrip()
+    outcome = markdown_to_blocks(body, _TitleResolver(pages), MarkdownOptions(origin="ai"))
+    content: list[Node] = outcome.doc.get("content", [])
+    return content
+
+
+async def _write_state(
+    services: Services, user: SessionUser, workspace_id: UUID
+) -> tuple[AiSettings, list[KeyInfo], str | None]:
+    settings, role, keys, reason = await _chat_state(services, user, workspace_id)
+    # The role first: a reader would not write even with a key.
+    if reason in (None, "no_key") and not allows(role, "write"):
+        return settings, [], "read_only"
+    return settings, keys, reason
+
+
+@router.get("/ai/write", operation_id="aiWriteStatus")
+async def write_status(
+    services: ServicesDep,
+    user: CurrentUser,
+    workspace_id: Annotated[UUID, Query()],
+    page_id: Annotated[UUID, Query()],
+) -> WriteStatusOut:
+    """Whether the person can have this page written here, with which keys, and which pages
+    the context would send."""
+    settings, keys, reason = await _write_state(services, user, workspace_id)
+    page = await _write_target(services, workspace_id, page_id)
+    pages = await _write_context(services, page) if reason is None else []
+    return WriteStatusOut(
+        available=reason is None,
+        reason=reason,  # type: ignore[arg-type]
+        keys=[
+            ChatKeyOut(
+                id=k.id,
+                label=k.label,
+                provider=k.provider,
+                level=k.level,
+                models=[_model_out(m) for m in k.chat_models(settings)],
+                model=(chosen.id if (chosen := k.pick_model(settings, None, "write")) else None),
+            )
+            for k in keys
+        ],
+        pages=[ContextPageOut(id=p.id, title=p.title.strip() or tr("Untitled")) for p in pages],
+    )
+
+
+@router.post(
+    "/ai/write",
+    operation_id="aiWrite",
+    responses={200: {"content": {"text/event-stream": {}}}},
+)
+async def write(body: WriteIn, services: ServicesDep, user: CurrentUser) -> StreamingResponse:
+    """Writes a page as a proposal. Server-sent events: `meta` (key, model, pages sent),
+    `delta` (Markdown), then `done` (tokens and the blocks to insert) or `error` (reason).
+    Nothing is written to the page: the person's editor inserts the blocks if they accept."""
+    settings, keys, reason = await _write_state(services, user, body.workspace_id)
+    if reason is not None:
+        code = "role_forbidden" if reason == "read_only" else f"ai_{reason}"
+        raise ApiError(
+            status.HTTP_403_FORBIDDEN if reason == "read_only" else status.HTTP_409_CONFLICT,
+            code,
+            "AI is unavailable here",
+        )
+    key = keys[0] if body.key_id is None else next((k for k in keys if k.id == body.key_id), None)
+    if key is None:
+        raise _key_not_found()
+    model = key.pick_model(settings, body.model, "write")
+    if model is None:
+        raise ApiError(422, "ai_unknown_model", "Unknown model", {"model": body.model or ""})
+    page = await _write_target(services, body.workspace_id, body.page_id)
+    pages = await _write_context(services, page) if body.context else []
+    context = fit_pages(await _markdown(services, page, pages) if pages else [], model.context)
+    workspace = await services.workspaces.get(body.workspace_id)
+    language = language_of(user.user.preferences.locale) or current_language()
+    system = write_prompt(language, context, workspace.name if workspace else "", page.title)
+    messages = [Message("user", body.prompt)]
+    sent = [p.id for p in context.pages]
+    titles = {p.id: p.title for p in context.pages}
+    every = await services.documents.list_pages(body.workspace_id)
+
+    async def events() -> AsyncIterator[bytes]:
+        started = time.monotonic()
+        written: list[str] = []
+        usage = None
+        error: str | None = None
+        yield _event(
+            "meta",
+            {
+                "key_id": str(key.id),
+                "model": model.id,
+                "pages": [{"id": str(i), "title": titles[i]} for i in sent],
+                "truncated": context.truncated,
+            },
+        )
+        try:
+            async for event in services.ai.stream(key, model.id, system, messages, settings):
+                if isinstance(event, Delta):
+                    written.append(event.text)
+                    yield _event("delta", {"text": event.text})
+                else:
+                    usage = event.usage
+        except ProviderError as exc:
+            error = exc.reason
+        except BlockedAddress:
+            error = "address_blocked"
+        except Unreadable:
+            error = "key_unreadable"
+        except BaseException:
+            error = "stopped"
+            raise
+        finally:
+            with anyio.CancelScope(shield=True):
+                in_tokens, out_tokens = await _finish(
+                    services,
+                    user=user,
+                    workspace_id=body.workspace_id,
+                    key=key,
+                    model=model.id,
+                    feature="write",
+                    sent=[system, body.prompt],
+                    text="".join(written),
+                    usage=usage,
+                    error=error,
+                    started=started,
+                )
+        if error is not None:
+            yield _event("error", {"reason": error})
+            return
+        text = "".join(written)
+        if not text.strip():
+            yield _event("error", {"reason": "bad_answer"})
+            return
+        yield _event(
+            "done",
+            {
+                "input_tokens": in_tokens,
+                "output_tokens": out_tokens,
+                "blocks": answer_blocks(text, every),
+            },
+        )
 
     return StreamingResponse(
         events(),

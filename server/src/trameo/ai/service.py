@@ -36,7 +36,7 @@ from trameo.ai.providers import (
     list_models,
     stream_chat,
 )
-from trameo.ai.settings import AiSettings, Level
+from trameo.ai.settings import AiSettings, Feature, Level
 
 SETTINGS_ROW = 1
 MAX_LABEL = 100
@@ -69,14 +69,17 @@ class KeyInfo:
     def chat_models(self, settings: AiSettings) -> list[ModelInfo]:
         return [m for m in self.models if m.chat and settings.model_allowed(self.provider, m.id)]
 
-    def pick_model(self, settings: AiSettings, wanted: str | None = None) -> ModelInfo | None:
-        """The model for a chat: the one asked for, else the instance default if this key
-        has it, else the key's default, else its first."""
+    def pick_model(
+        self, settings: AiSettings, wanted: str | None = None, feature: Feature = "chat"
+    ) -> ModelInfo | None:
+        """The model for a feature: the one asked for, else the instance default of the
+        feature if this key has it (writing falls back on the chat's), else the key's
+        default, else its first."""
         models = self.chat_models(settings)
         by_id = {m.id: m for m in models}
         if wanted is not None:
             return by_id.get(wanted)
-        preferred = settings.default_models.get("chat", "")
+        preferred = settings.default_models.get(feature) or settings.default_models.get("chat", "")
         provider, _, model = preferred.partition(":")
         if provider == self.provider and model in by_id:
             return by_id[model]

@@ -46,12 +46,14 @@ export interface ChatMessage {
   pending?: boolean;
 }
 
-async function streamChat(
-  body: Schemas["ChatIn"],
+/** Posts a request whose answer streams as server-sent events (chat, writing). */
+export async function streamAi<Path extends "/api/v1/ai/chat" | "/api/v1/ai/write">(
+  path: Path,
+  body: Path extends "/api/v1/ai/chat" ? Schemas["ChatIn"] : Schemas["WriteIn"],
   signal: AbortSignal,
   emit: (event: ChatEvent) => void,
 ): Promise<void> {
-  const response = await fetch("/api/v1/ai/chat", {
+  const response = await fetch(path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -81,7 +83,7 @@ async function streamChat(
 
 const CHOICE_KEY = "trameo.ai.chat";
 
-function readChoice(): { key: string; model: string } | null {
+export function readChoice(): { key: string; model: string } | null {
   try {
     const raw = localStorage.getItem(CHOICE_KEY);
     return raw ? (JSON.parse(raw) as { key: string; model: string }) : null;
@@ -90,7 +92,7 @@ function readChoice(): { key: string; model: string } | null {
   }
 }
 
-function saveChoice(choice: { key: string; model: string }): void {
+export function saveChoice(choice: { key: string; model: string }): void {
   try {
     localStorage.setItem(CHOICE_KEY, JSON.stringify(choice));
   } catch {
@@ -98,7 +100,7 @@ function saveChoice(choice: { key: string; model: string }): void {
   }
 }
 
-function levelLabel(level: ChatKey["level"]): string {
+export function levelLabel(level: ChatKey["level"]): string {
   return level === "personal"
     ? t("Personal key")
     : level === "workspace"
@@ -121,7 +123,7 @@ export function useChatStatus(workspaceId: string | null, pageId: string | null,
   });
 }
 
-function unavailableText(reason: ChatStatus["reason"]): string {
+export function unavailableText(reason: ChatStatus["reason"] | "read_only"): string {
   switch (reason) {
     case "no_master_key":
       return t("AI is not set up on this server.");
@@ -129,6 +131,8 @@ function unavailableText(reason: ChatStatus["reason"]): string {
       return t("An administrator turned AI off.");
     case "workspace_disabled":
       return t("AI is turned off in this workspace.");
+    case "read_only":
+      return t("Read only: your role in this workspace does not allow changing pages.");
     default:
       return t(
         "No AI key can be used here. Add your own key in My account, or ask the owner of the workspace or an administrator.",
@@ -226,7 +230,8 @@ export function AssistantPanel({
     const update = (change: (message: ChatMessage) => ChatMessage) =>
       setMessages((list) => list.map((m) => (m.id === answerId ? change(m) : m)));
     try {
-      await streamChat(
+      await streamAi(
+        "/api/v1/ai/chat",
         {
           workspace_id: workspaceId,
           page_id: pageId,
@@ -238,7 +243,7 @@ export function AssistantPanel({
         controller.signal,
         (event) => {
           if (event.kind === "meta") {
-            setConversation(event.conversation_id);
+            setConversation(event.conversation_id ?? null);
             setMessages((list) =>
               list.map((m, i) => (i === list.length - 2 ? { ...m, pages: event.pages } : m)),
             );
@@ -468,7 +473,7 @@ function Bubble({ message }: { message: ChatMessage }) {
   );
 }
 
-function PageList({ pages }: { pages: { id: string; title: string }[] }) {
+export function PageList({ pages }: { pages: { id: string; title: string }[] }) {
   if (!pages.length) return <p className="text-fg-muted">{t("No page: only the question.")}</p>;
   return (
     <ul className="flex max-h-60 flex-col gap-1 overflow-y-auto">
@@ -483,7 +488,7 @@ function PageList({ pages }: { pages: { id: string; title: string }[] }) {
 }
 
 /** The discreet indicator of what a question sends. */
-function ContextLine({ pages }: { pages: { id: string; title: string }[] }) {
+export function ContextLine({ pages }: { pages: { id: string; title: string }[] }) {
   const [open, setOpen] = useState(false);
   const first = pages[0]?.title;
   const label = !first
@@ -511,7 +516,7 @@ function ContextLine({ pages }: { pages: { id: string; title: string }[] }) {
   );
 }
 
-function KeyPicker({
+export function KeyPicker({
   keys,
   keyId,
   model,

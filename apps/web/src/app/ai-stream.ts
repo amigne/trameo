@@ -1,16 +1,23 @@
-/** The server-sent events of the assistant's answers (ADR 0032). */
+/** The server-sent events of the assistant's answers and written pages (ADR 0032). */
 
 export type ChatEvent =
   | {
       kind: "meta";
-      conversation_id: string;
+      /** Chat only. */
+      conversation_id?: string;
       key_id: string;
       model: string;
       pages: { id: string; title: string }[];
       truncated: boolean;
     }
   | { kind: "delta"; text: string }
-  | { kind: "done"; input_tokens: number; output_tokens: number }
+  | {
+      kind: "done";
+      input_tokens: number;
+      output_tokens: number;
+      /** A written page: the blocks to insert (ProseMirror JSON). */
+      blocks?: unknown[];
+    }
   | { kind: "error"; reason: string };
 
 /** Splits a stream of server-sent events into events; returns what is left unfinished. */

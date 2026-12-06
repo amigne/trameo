@@ -681,8 +681,9 @@ async function commentsScene(lang, t, data, out, page) {
 }
 
 /**
- * The assistant (#77): an instance key on the stand-in model of `run.sh`, a question on the
- * trip and its answer, then the AI section of My account with the form to add a key.
+ * The assistant (#77, #78): an instance key on the stand-in model of `run.sh`, a question on
+ * the trip and its answer, a subpage written by the assistant and accepted, then the AI
+ * section of My account with the form to add a key.
  */
 async function assistantScene(lang, t, data, out, page) {
   const url = process.env.FAKE_LLM_URL;
@@ -719,6 +720,35 @@ async function assistantScene(lang, t, data, out, page) {
   await page.evaluate(() => document.activeElement?.blur());
   await saveShot(page, out, lang, "assistant");
   await panel.getByRole("button", { name: t("Close the assistant") }).click();
+
+  // A subpage written by the assistant: the proposal, then accepted into the page.
+  const tripRow = page.getByRole("treeitem", { name: tripTitle }).first();
+  await tripRow.getByText(tripTitle, { exact: true }).first().hover();
+  await tripRow
+    .getByRole("button", { name: t("Actions on {{name}}", { name: tripTitle }) })
+    .first()
+    .click();
+  await page.getByRole("menuitem", { name: t("Write a subpage with the assistant…") }).click();
+  const writeDialog = page.getByRole("dialog", { name: t("Write this page with the assistant") });
+  const prompt = writeDialog.getByLabel(t("What the page should contain"));
+  await prompt.waitFor();
+  await prompt.fill(
+    lang === "fr" ? "Une liste d'affaires pour Lisbonne" : "A packing list for Lisbon",
+  );
+  await writeDialog.getByRole("button", { name: t("Write"), exact: true }).click();
+  const proposal = page.getByRole("region", { name: t("Proposal of the assistant") });
+  const accept = proposal.getByRole("button", { name: t("Accept") });
+  await accept.waitFor();
+  const title = page.getByRole("textbox", { name: t("Page title") });
+  await title.fill(lang === "fr" ? "Liste d'affaires" : "Packing list");
+  await page.evaluate(() => document.activeElement?.blur());
+  await saveShot(page, out, lang, "ai-write");
+  await accept.click();
+  await proposal.waitFor({ state: "detached" });
+  const sunscreen = lang === "fr" ? "Crème solaire" : "Sunscreen";
+  await page.locator(".ProseMirror").first().getByText(sunscreen).waitFor();
+  const tasks = await page.locator(".ProseMirror li[data-type='taskItem']").count();
+  if (tasks < 7) throw new Error(`accepted proposal: ${tasks} tasks in the page`);
 
   await page.getByRole("button", { name: t("Account: {{name}}", { name: "Ana" }) }).click();
   await page.getByRole("menuitem", { name: t("My account") }).click();

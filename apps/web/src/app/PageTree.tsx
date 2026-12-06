@@ -35,6 +35,7 @@ import {
   Pencil,
   Plus,
   SmilePlus,
+  Sparkles,
   Table2,
   Tag,
   Trash2,
@@ -52,6 +53,7 @@ import {
   useState,
 } from "react";
 import type * as Y from "yjs";
+import { useAiMeta } from "./ai-settings.tsx";
 import { copyPageLink } from "./copy-link.ts";
 import { duplicateAndOpen } from "./duplicate.ts";
 import { IconPicker } from "./IconPicker.tsx";
@@ -61,7 +63,13 @@ import { MoveToDialog, movePagesWithValues } from "./moves.tsx";
 import { navigateToPage } from "./navigation.ts";
 import { TagPicker } from "./tags.tsx";
 import { createFromTemplateAndOpen } from "./templates.tsx";
-import { expandAll, requestTitleFocus, setExpanded, useExpanded } from "./ui-state.ts";
+import {
+  expandAll,
+  requestTitleFocus,
+  requestWriter,
+  setExpanded,
+  useExpanded,
+} from "./ui-state.ts";
 import { pageLabel } from "./workspace.tsx";
 
 const DRAG_TYPE = "application/x-trameo-page";
@@ -108,6 +116,14 @@ export function createAndOpen(doc: Y.Doc, parent: string | null): void {
   navigateToPage(id);
 }
 
+/** A new subpage, opened with the prompt of the assistant (#78). */
+export function createAndWrite(doc: Y.Doc, parent: string): void {
+  const id = createPage(doc, { parent });
+  setExpanded(parent, true);
+  requestWriter(id);
+  navigateToPage(id);
+}
+
 export function createDatabaseAndOpen(doc: Y.Doc, parent: string | null): void {
   const id = createDatabase(doc, { parent });
   if (parent !== null) setExpanded(parent, true);
@@ -137,6 +153,8 @@ export function PageTree({
   readOnly?: boolean;
 }) {
   const expanded = useExpanded();
+  const meta = useAiMeta();
+  const aiOn = !readOnly && meta.data?.available === true && meta.data.enabled;
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   // Pages being dragged: the selection when the dragged row is in it, else that row.
@@ -332,6 +350,9 @@ export function PageTree({
             onToggle={() => setExpanded(page.id, !open)}
             onClick={(event) => onRowClick(page, event)}
             onAddChild={() => createAndOpen(doc, page.id)}
+            onAddWritten={
+              aiOn && page.kind !== "database" ? () => createAndWrite(doc, page.id) : null
+            }
             onAddFolder={() => createFolderAndOpen(doc, page.id)}
             onAddDatabase={() => createDatabaseAndOpen(doc, page.id)}
             tagPicker={
@@ -481,6 +502,7 @@ function TreeRow({
   onToggle,
   onClick,
   onAddChild,
+  onAddWritten,
   onAddFolder,
   onAddDatabase,
   tagPicker,
@@ -509,6 +531,8 @@ function TreeRow({
   onToggle: () => void;
   onClick: (event: MouseEvent) => void;
   onAddChild: () => void;
+  /** A subpage written by the assistant, when AI is on. */
+  onAddWritten: (() => void) | null;
   onAddFolder: () => void;
   onAddDatabase: () => void;
   /** Tag picker (pages only), opened from the menu. */
@@ -623,6 +647,11 @@ function TreeRow({
                             ? t("New page in this folder")
                             : t("Add a subpage")}
                       </MenuItem>
+                      {onAddWritten && (
+                        <MenuItem icon={Sparkles} onSelect={onAddWritten}>
+                          {t("Write a subpage with the assistant…")}
+                        </MenuItem>
+                      )}
                       {!database && (
                         <>
                           <MenuItem icon={FolderPlus} onSelect={onAddFolder}>

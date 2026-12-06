@@ -1,8 +1,8 @@
-"""AI providers (ADR 0032): keys at three levels, provider adapters, chatbot."""
+"""AI providers (ADR 0032): keys at three levels, provider adapters, chatbot, writing."""
 
 from trameo.ai.crypto import KeyBox, MasterKeyError, Unreadable, generate_master_key
 from trameo.ai.network import BlockedAddress, InvalidUrl, check_url
-from trameo.ai.prompts import ContextPage, fit_history, fit_pages, system_prompt
+from trameo.ai.prompts import ContextPage, fit_history, fit_pages, system_prompt, write_prompt
 from trameo.ai.providers import (
     PRESETS,
     PROVIDERS,
@@ -21,7 +21,7 @@ from trameo.ai.service import (
     MessageInfo,
     UsageLine,
 )
-from trameo.ai.settings import FEATURES, LEVELS, AiSettings, Level
+from trameo.ai.settings import FEATURES, LEVELS, AiSettings, Feature, Level
 
 __all__ = [
     "FEATURES",
@@ -36,6 +36,7 @@ __all__ = [
     "ConversationInfo",
     "Delta",
     "Done",
+    "Feature",
     "InvalidUrl",
     "KeyBox",
     "KeyInfo",
@@ -53,4 +54,5 @@ __all__ = [
     "fit_pages",
     "generate_master_key",
     "system_prompt",
+    "write_prompt",
 ]

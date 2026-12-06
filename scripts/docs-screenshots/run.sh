@@ -24,6 +24,11 @@ compose() {
   docker compose -p "$PROJECT" --env-file "$ENV_DIR/.env" -f "$ROOT/docker-compose.yml" "$@"
 }
 cleanup() {
+  status=$?
+  if [ "$status" -ne 0 ]; then
+    echo "Failed: the end of the server log follows." >&2
+    compose logs --tail 60 api worker >&2 || true
+  fi
   docker rm -f "$PROJECT-llm" >/dev/null 2>&1 || true
   compose down -v --remove-orphans >/dev/null 2>&1 || true
   rm -rf "$ENV_DIR"

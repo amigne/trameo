@@ -64,6 +64,19 @@ export function consumeTitleFocus(pageId: string): boolean {
   return true;
 }
 
+// A subpage created to be written by the assistant opens with its prompt (#78).
+let writerFor: string | null = null;
+
+export function requestWriter(pageId: string): void {
+  writerFor = pageId;
+}
+
+export function consumeWriter(pageId: string): boolean {
+  if (writerFor !== pageId) return false;
+  writerFor = null;
+  return true;
+}
+
 // A notification opens its page with the thread shown in the comments panel (ADR 0031).
 let threadFor: { pageId: string; threadId: string } | null = null;
 

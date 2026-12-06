@@ -9,6 +9,11 @@
   caret-color: var(--tr-accent);
 }
 
+/* A proposal of the assistant below an empty page (#78): it follows the title closely. */
+.trameo-proposing .trameo-prose {
+  min-height: 0;
+}
+
 .trameo-prose > * + * {
   margin-top: 0.35em;
 }

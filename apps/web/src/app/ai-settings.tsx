@@ -22,7 +22,7 @@ type Settings = Schemas["SettingsOut"];
 const ROLES: Role[] = ["owner", "editor", "commenter", "viewer"];
 const PROVIDERS: Provider[] = ["anthropic", "openai", "gemini", "mistral", "deepseek", "custom"];
 
-function useAiMeta() {
+export function useAiMeta() {
   return useQuery({
     queryKey: ["ai", "meta"],
     queryFn: async () => (await api.GET("/api/v1/ai")).data ?? null,
@@ -692,23 +692,36 @@ export function AiAdminSection({ open }: { open: boolean }) {
 
       <div className="flex flex-col gap-2">
         <span className="text-[13px] font-medium">{t("Models")}</span>
-        <Field
-          label={t("Preferred model of the assistant")}
-          hint={t("provider:model, such as anthropic:claude-sonnet. Used when a key has it.")}
-        >
-          {(props) => (
-            <Input
-              {...props}
-              defaultValue={data.default_models.chat ?? ""}
-              key={data.default_models.chat ?? ""}
-              onBlur={(event) => {
-                const value = event.target.value.trim();
-                const default_models = value ? { chat: value } : {};
-                void save({ default_models });
-              }}
-            />
-          )}
-        </Field>
+        {(["chat", "write"] as const).map((feature) => (
+          <Field
+            key={feature}
+            label={
+              feature === "chat"
+                ? t("Preferred model of the assistant")
+                : t("Preferred model for writing pages")
+            }
+            hint={
+              feature === "chat"
+                ? t("provider:model, such as anthropic:claude-sonnet. Used when a key has it.")
+                : t("Empty: the preferred model of the assistant.")
+            }
+          >
+            {(props) => (
+              <Input
+                {...props}
+                defaultValue={data.default_models[feature] ?? ""}
+                key={data.default_models[feature] ?? ""}
+                onBlur={(event) => {
+                  const value = event.target.value.trim();
+                  const default_models = { ...data.default_models };
+                  if (value) default_models[feature] = value;
+                  else delete default_models[feature];
+                  void save({ default_models });
+                }}
+              />
+            )}
+          </Field>
+        ))}
         <p className="text-[12px] text-fg-faint">
           {t("Allowed models per provider, separated by commas. Empty: all of them.")}
         </p>

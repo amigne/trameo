@@ -15,6 +15,8 @@ export type MdBlock =
   | { kind: "table"; head: string[]; rows: string[][] };
 
 const LIST_ITEM = /^\s*(?:[-*+]|(\d+)[.)])\s+(.*)$/;
+/** A task of a list: `[ ] text` or `[x] text`. */
+const TASK = /^\[([ xX])\]\s+(.*)$/;
 
 function cells(line: string): string[] {
   return line
@@ -205,10 +207,26 @@ export function Markdown({ source }: { source: string }) {
                 key={key}
                 className={`flex flex-col gap-1 pl-5 ${block.ordered ? "list-decimal" : "list-disc"}`}
               >
-                {block.items.map((item, i) => (
-                  // biome-ignore lint/suspicious/noArrayIndexKey: items of a static text.
-                  <li key={i}>{renderInline(item, `${key}-${i}`)}</li>
-                ))}
+                {block.items.map((item, i) => {
+                  const task = TASK.exec(item);
+                  return task ? (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: items of a static text.
+                    <li key={i} className="flex list-none items-baseline gap-1.5 -ml-5">
+                      <input
+                        type="checkbox"
+                        checked={task[1] !== " "}
+                        disabled
+                        readOnly
+                        className="translate-y-px"
+                        aria-hidden
+                      />
+                      <span>{renderInline(task[2] ?? "", `${key}-${i}`)}</span>
+                    </li>
+                  ) : (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: items of a static text.
+                    <li key={i}>{renderInline(item, `${key}-${i}`)}</li>
+                  );
+                })}
               </Tag>
             );
           }
