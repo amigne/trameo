@@ -96,6 +96,10 @@ export interface ToolbarItem {
   run(editor: Editor): void;
   /** Panel opened by the button, in place of the row (choice of a color…). */
   readonly panel?: ComponentType<ToolbarPanelProps>;
+  /** Also offered when whole blocks are selected (block handle), not only on text. */
+  readonly blocks?: boolean;
+  /** False: the button is not shown for this selection. */
+  isAvailable?(editor: Editor): boolean;
 }
 
 export interface ToolbarPanelProps {

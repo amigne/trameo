@@ -5,7 +5,7 @@
  * itself is not drawn again.
  */
 import type { JSONContent } from "@tiptap/core";
-import { yXmlFragmentToProsemirrorJSON } from "@tiptap/y-tiptap";
+import { prosemirrorJSONToYXmlFragment, yXmlFragmentToProsemirrorJSON } from "@tiptap/y-tiptap";
 import {
   CONTENT_FIELD,
   databaseHostOf,
@@ -20,7 +20,7 @@ import {
   syncedHostOf,
   templateHostOf,
 } from "@trameo/editor";
-import { createSynced, isSynced } from "@trameo/workspace";
+import { createSynced, isSynced, syncedOf } from "@trameo/workspace";
 import { useMemo, useRef, useState } from "react";
 import { registry } from "../modules.ts";
 import { api } from "./api.ts";
@@ -28,7 +28,8 @@ import { t } from "./i18n.ts";
 import { pageLabel } from "./labels.ts";
 import { navigateToPage } from "./navigation.ts";
 import { useSession } from "./session.tsx";
-import { readDocument, useDocument } from "./sync.ts";
+import { holdDocument, readDocument, useDocument } from "./sync.ts";
+import { notify } from "./toasts.tsx";
 import { useWorkspace } from "./workspace.tsx";
 
 /** Contents just created here: their editor takes the focus once. */
@@ -85,6 +86,30 @@ export function useSyncedHost(canCreate: boolean): SyncedHost | null {
         const id = createSynced(root, userId);
         fresh.add(id);
         return id;
+      },
+      async createFrom(blocks, schema) {
+        if (!create.current) return null;
+        const id = createSynced(root, userId);
+        try {
+          const held = await holdDocument(id);
+          try {
+            held.doc.transact(() => {
+              prosemirrorJSONToYXmlFragment(
+                schema,
+                { type: "doc", content: blocks },
+                held.doc.getXmlFragment(CONTENT_FIELD),
+              );
+            });
+          } finally {
+            held.release();
+          }
+          return id;
+        } catch {
+          // Nothing shows it: the entry goes, the blocks stay in the page.
+          syncedOf(root).delete(id);
+          notify(t("The synced block could not be created."), "error");
+          return null;
+        }
       },
       known: (syncId) => isSynced(root, syncId),
       async locations(syncId) {

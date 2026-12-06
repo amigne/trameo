@@ -148,6 +148,12 @@ Un **Bloc synchronisé** (`/synced`) affiche le même contenu à plusieurs endro
 - **Afficher les autres emplacements** liste les endroits où le bloc apparaît ; cliquez sur l'un d'eux pour ouvrir la page.
 - **Détacher cette copie** transforme cette copie en blocs ordinaires ; les autres emplacements restent synchronisés.
 
+Pour transformer des blocs existants en bloc synchronisé, sélectionnez-les (du texte du premier au texte du dernier, ou un bloc avec sa poignée « ⋮⋮ »), puis cliquez sur **Transformer en bloc synchronisé** dans la barre qui apparaît. Les blocs passent dans un nouveau bloc synchronisé, au même endroit. <kbd>Ctrl</kbd> + <kbd>Z</kbd> les remet comme avant.
+
+![« Transformer en bloc synchronisé » dans la barre au-dessus d'un titre et de sa liste](images/turn-into-synced.png)
+
+![Le bloc synchronisé obtenu, avec sa barre d'outils](images/synced-block.png)
+
 ## Vues d'une base de données
 
 **Base de données** (`/database`) crée une nouvelle base dans la page ; **Vue d'une base de données** (`/linked-database`) affiche une base existante de l'espace. Les deux sont décrites dans [Bases de données](databases.md#une-base-dans-une-page).

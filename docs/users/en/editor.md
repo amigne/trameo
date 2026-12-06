@@ -19,7 +19,7 @@ The blocks are grouped by kind: text, lists, media, other blocks. Each block is 
 Hover a block: two buttons appear on its left.
 
 - “+” (**Insert a block below**) adds an empty block below and opens the “/” menu.
-- “⋮⋮” (**Drag to move the block, click to select it**): drag it to move the block elsewhere in the page, or click it to select the whole block. A selected block can be copied (<kbd>Ctrl</kbd> + <kbd>C</kbd>), cut or deleted.
+- “⋮⋮” (**Drag to move the block, click to select it**): drag it to move the block elsewhere in the page, or click it to select the whole block. A selected block can be copied (<kbd>Ctrl</kbd> + <kbd>C</kbd>), cut or deleted; the bar that appears over it offers **Turn into synced block**.
 
 Each item of a list has its own handle, so items can be reordered.
 
@@ -29,21 +29,23 @@ Select text: the formatting bar appears.
 
 ![The formatting bar over a selected word](images/formatting-toolbar.png)
 
-| Button                  | Shortcut                                          |
-| ----------------------- | ------------------------------------------------- |
-| **Bold**                | <kbd>Ctrl</kbd> + <kbd>B</kbd>                    |
-| **Italic**              | <kbd>Ctrl</kbd> + <kbd>I</kbd>                    |
-| **Underline**           | <kbd>Ctrl</kbd> + <kbd>U</kbd>                    |
-| **Strikethrough**       | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>S</kbd> |
-| **Superscript**         | <kbd>Ctrl</kbd> + <kbd>.</kbd>                    |
-| **Subscript**           | <kbd>Ctrl</kbd> + <kbd>,</kbd>                    |
-| **Code**                | <kbd>Ctrl</kbd> + <kbd>E</kbd>                    |
-| **Link**                |                                                   |
-| **Color and highlight** |                                                   |
-| **Alignment**           |                                                   |
+| Button                     | Shortcut                                          |
+| -------------------------- | ------------------------------------------------- |
+| **Bold**                   | <kbd>Ctrl</kbd> + <kbd>B</kbd>                    |
+| **Italic**                 | <kbd>Ctrl</kbd> + <kbd>I</kbd>                    |
+| **Underline**              | <kbd>Ctrl</kbd> + <kbd>U</kbd>                    |
+| **Strikethrough**          | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>S</kbd> |
+| **Superscript**            | <kbd>Ctrl</kbd> + <kbd>.</kbd>                    |
+| **Subscript**              | <kbd>Ctrl</kbd> + <kbd>,</kbd>                    |
+| **Code**                   | <kbd>Ctrl</kbd> + <kbd>E</kbd>                    |
+| **Link**                   |                                                   |
+| **Color and highlight**    |                                                   |
+| **Alignment**              |                                                   |
+| **Turn into synced block** |                                                   |
 
 - **Color and highlight** offers a **Text color** and a **Highlight** color: gray, brown, orange, yellow, green, blue, purple, pink or red. **Default** removes the color. Colors adapt to the light and dark themes.
 - **Alignment** aligns paragraphs and headings: **Align left** (<kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>L</kbd>), **Center** (<kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>E</kbd>), **Align right** (<kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>R</kbd>) or **Justify** (<kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>J</kbd>).
+- **Turn into synced block** puts the blocks the selection touches into a new synced block (see [Synced blocks](blocks.md#synced-blocks)).
 
 On a Mac, use <kbd>⌘</kbd> instead of <kbd>Ctrl</kbd>.
 

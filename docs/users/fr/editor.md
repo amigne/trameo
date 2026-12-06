@@ -19,7 +19,7 @@ Les blocs sont regroupés par genre : texte, listes, médias, autres blocs. Chaq
 Survolez un bloc : deux boutons apparaissent à sa gauche.
 
 - « + » (**Insérer un bloc en dessous**) ajoute un bloc vide en dessous et ouvre le menu « / ».
-- « ⋮⋮ » (**Glisser pour déplacer le bloc, cliquer pour le sélectionner**) : faites-le glisser pour déplacer le bloc ailleurs dans la page, ou cliquez dessus pour sélectionner le bloc entier. Un bloc sélectionné peut être copié (<kbd>Ctrl</kbd> + <kbd>C</kbd>), coupé ou supprimé.
+- « ⋮⋮ » (**Glisser pour déplacer le bloc, cliquer pour le sélectionner**) : faites-le glisser pour déplacer le bloc ailleurs dans la page, ou cliquez dessus pour sélectionner le bloc entier. Un bloc sélectionné peut être copié (<kbd>Ctrl</kbd> + <kbd>C</kbd>), coupé ou supprimé ; la barre qui apparaît au-dessus propose **Transformer en bloc synchronisé**.
 
 Chaque élément d'une liste a sa propre poignée : les éléments peuvent donc être réordonnés.
 
@@ -29,21 +29,23 @@ Sélectionnez du texte : la barre de mise en forme apparaît.
 
 ![La barre de mise en forme au-dessus d'un mot sélectionné](images/formatting-toolbar.png)
 
-| Bouton                    | Raccourci                                       |
-| ------------------------- | ----------------------------------------------- |
-| **Gras**                  | <kbd>Ctrl</kbd> + <kbd>B</kbd>                  |
-| **Italique**              | <kbd>Ctrl</kbd> + <kbd>I</kbd>                  |
-| **Souligné**              | <kbd>Ctrl</kbd> + <kbd>U</kbd>                  |
-| **Barré**                 | <kbd>Ctrl</kbd> + <kbd>Maj</kbd> + <kbd>S</kbd> |
-| **Exposant**              | <kbd>Ctrl</kbd> + <kbd>.</kbd>                  |
-| **Indice**                | <kbd>Ctrl</kbd> + <kbd>,</kbd>                  |
-| **Code**                  | <kbd>Ctrl</kbd> + <kbd>E</kbd>                  |
-| **Lien**                  |                                                 |
-| **Couleur et surlignage** |                                                 |
-| **Alignement**            |                                                 |
+| Bouton                              | Raccourci                                       |
+| ----------------------------------- | ----------------------------------------------- |
+| **Gras**                            | <kbd>Ctrl</kbd> + <kbd>B</kbd>                  |
+| **Italique**                        | <kbd>Ctrl</kbd> + <kbd>I</kbd>                  |
+| **Souligné**                        | <kbd>Ctrl</kbd> + <kbd>U</kbd>                  |
+| **Barré**                           | <kbd>Ctrl</kbd> + <kbd>Maj</kbd> + <kbd>S</kbd> |
+| **Exposant**                        | <kbd>Ctrl</kbd> + <kbd>.</kbd>                  |
+| **Indice**                          | <kbd>Ctrl</kbd> + <kbd>,</kbd>                  |
+| **Code**                            | <kbd>Ctrl</kbd> + <kbd>E</kbd>                  |
+| **Lien**                            |                                                 |
+| **Couleur et surlignage**           |                                                 |
+| **Alignement**                      |                                                 |
+| **Transformer en bloc synchronisé** |                                                 |
 
 - **Couleur et surlignage** propose une **Couleur du texte** et une couleur de **Surlignage** : gris, marron, orange, jaune, vert, bleu, violet, rose ou rouge. **Par défaut** retire la couleur. Les couleurs s'adaptent aux thèmes clair et sombre.
 - **Alignement** aligne les paragraphes et les titres : **Aligner à gauche** (<kbd>Ctrl</kbd> + <kbd>Maj</kbd> + <kbd>L</kbd>), **Centrer** (<kbd>Ctrl</kbd> + <kbd>Maj</kbd> + <kbd>E</kbd>), **Aligner à droite** (<kbd>Ctrl</kbd> + <kbd>Maj</kbd> + <kbd>R</kbd>) ou **Justifier** (<kbd>Ctrl</kbd> + <kbd>Maj</kbd> + <kbd>J</kbd>).
+- **Transformer en bloc synchronisé** place les blocs touchés par la sélection dans un nouveau bloc synchronisé (voir [Blocs synchronisés](blocks.md#blocs-synchronisés)).
 
 Sur Mac, utilisez <kbd>⌘</kbd> au lieu de <kbd>Ctrl</kbd>.
 

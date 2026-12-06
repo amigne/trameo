@@ -5,6 +5,9 @@
  * one of them inside the block (`Embed`).
  */
 import { type Editor, Extension, type JSONContent } from "@tiptap/core";
+import type { Fragment, NodeRange, Schema } from "@tiptap/pm/model";
+import type { EditorState } from "@tiptap/pm/state";
+import { NodeSelection } from "@tiptap/pm/state";
 import type { ComponentType } from "react";
 
 export const SYNCED_BLOCK = "syncedBlock";
@@ -36,6 +39,11 @@ export interface SyncedHost {
   readonly ancestors: readonly string[];
   /** A new synced content of the workspace; its id. Null when it cannot be created. */
   create(): string | null;
+  /**
+   * A new synced content holding `blocks` (#34); its id once the blocks are written, null
+   * when it cannot be created.
+   */
+  createFrom?(blocks: JSONContent[], schema: Schema): Promise<string | null>;
   /** True if the synced content belongs to the workspace of the page. */
   known(syncId: string): boolean;
   /** Pages showing the synced content (the current one included); needs the network. */
@@ -79,4 +87,60 @@ export function collectSyncedIds(node: JSONContent): string[] {
   };
   walk(node);
   return found;
+}
+
+/**
+ * Whole blocks covered by the selection, in a parent that accepts a synced block in their
+ * place (#34): list items give their list, cells their table, columns their layout. Null
+ * when there is nothing to turn into a synced block (a synced block alone, for example).
+ */
+export function syncedRange(state: EditorState): { from: number; to: number } | null {
+  const type = state.schema.nodes[SYNCED_BLOCK];
+  if (!type) return null;
+  const { selection, doc } = state;
+  let range: NodeRange | null = selection.$from.blockRange(selection.$to);
+  while (range) {
+    if (range.parent.canReplaceWith(range.startIndex, range.endIndex, type)) {
+      const lone =
+        range.endIndex - range.startIndex === 1 &&
+        range.parent.child(range.startIndex).type === type;
+      return lone ? null : { from: range.start, to: range.end };
+    }
+    if (range.depth === 0) return null;
+    range = doc
+      .resolve(range.$from.before(range.depth))
+      .blockRange(doc.resolve(range.$to.after(range.depth)));
+  }
+  return null;
+}
+
+/** True if the selection can become a synced block in this editor. */
+export function canTurnIntoSynced(editor: Editor): boolean {
+  const host = syncedHostOf(editor);
+  return editor.isEditable && host?.createFrom !== undefined && syncedRange(editor.state) !== null;
+}
+
+/**
+ * "Turn into synced block" (#34): writes the selected blocks into a new synced content,
+ * then replaces them with one synced block showing it, in one step of the page's undo
+ * history. If the blocks changed meanwhile (a collaborator), the page is left as it is.
+ */
+export async function turnIntoSynced(editor: Editor): Promise<boolean> {
+  const host = syncedHostOf(editor);
+  const at = syncedRange(editor.state);
+  if (!host?.createFrom || !editor.isEditable || !at) return false;
+  const blocks: Fragment = editor.state.doc.slice(at.from, at.to).content;
+  const syncId = await host.createFrom(blocks.toJSON() as JSONContent[], editor.schema);
+  if (!syncId || editor.isDestroyed) return false;
+  const { state } = editor;
+  if (at.to > state.doc.content.size || !state.doc.slice(at.from, at.to).content.eq(blocks)) {
+    return false;
+  }
+  const node = state.schema.nodes[SYNCED_BLOCK]?.create({ [SYNC_ATTR]: syncId });
+  if (!node) return false;
+  const tr = state.tr.replaceWith(at.from, at.to, node);
+  tr.setSelection(NodeSelection.create(tr.doc, at.from)).scrollIntoView();
+  editor.view.dispatch(tr);
+  editor.commands.focus();
+  return true;
 }

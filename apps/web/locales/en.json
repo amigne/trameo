@@ -751,6 +751,7 @@
   "The server refused the archive ({{status}}).": "The server refused the archive ({{status}}).",
   "The server refused the import ({{status}}).": "The server refused the import ({{status}}).",
   "The server restarted during the import: send the archive again.": "The server restarted during the import: send the archive again.",
+  "The synced block could not be created.": "The synced block could not be created.",
   "The token serves this import only: Trameo does not keep it. You can delete the connection in Notion once the import is done.": "The token serves this import only: Trameo does not keep it. You can delete the connection in Notion once the import is done.",
   "The trash is empty.": "The trash is empty.",
   "The workspace must keep at least one owner": "The workspace must keep at least one owner",

@@ -78,6 +78,12 @@ function LinkEditor({ editor, onClose }: { editor: Editor; onClose: () => void }
   );
 }
 
+/** True if the button is shown for this selection (text, or whole blocks). */
+function offered(item: ToolbarItem, editor: Editor, blocks: boolean): boolean {
+  if (blocks && !item.blocks) return false;
+  return item.isAvailable?.(editor) ?? true;
+}
+
 export function BubbleToolbar({
   editor,
   items,
@@ -90,12 +96,21 @@ export function BubbleToolbar({
   const hasLink = editor.schema.marks.link !== undefined;
   const state = useEditorState({
     editor,
-    selector: ({ editor: e }) => ({
-      active: items.map((item) => item.isActive(e)),
-      link: hasLink && e.isActive("link"),
-    }),
+    selector: ({ editor: e }) => {
+      const blocks = "node" in e.state.selection;
+      return {
+        blocks,
+        shown: items.map((item) => offered(item, e, blocks)),
+        active: items.map((item) => item.isActive(e)),
+        link: hasLink && !blocks && e.isActive("link"),
+      };
+    },
     equalityFn: (a, b) =>
-      b !== null && a.link === b.link && a.active.every((v, i) => v === b.active[i]),
+      b !== null &&
+      a.blocks === b.blocks &&
+      a.link === b.link &&
+      a.shown.every((v, i) => v === b.shown[i]) &&
+      a.active.every((v, i) => v === b.active[i]),
   });
 
   return (
@@ -112,7 +127,8 @@ export function BubbleToolbar({
       }}
       shouldShow={({ editor: e, state: s, from, to }) => {
         if (!e.isEditable || from === to) return false;
-        if ("node" in s.selection) return false; // whole block selected (handle)
+        // Whole block selected (handle): only the actions on blocks.
+        if ("node" in s.selection) return items.some((item) => offered(item, e, true));
         const parent = s.doc.resolve(from).parent;
         return (
           parent.isTextblock &&
@@ -128,6 +144,7 @@ export function BubbleToolbar({
       ) : (
         <div className="trameo-bubble-row" role="toolbar" aria-label={t("Formatting")}>
           {items.map((item, index) => {
+            if (!(state?.shown[index] ?? offered(item, editor, false))) return null;
             const Icon = item.icon;
             const title = shown(item, item.title);
             const label = item.shortcut
@@ -148,7 +165,7 @@ export function BubbleToolbar({
               </button>
             );
           })}
-          {hasLink && (
+          {hasLink && !state?.blocks && (
             <>
               <span className="trameo-bubble-separator" />
               <button

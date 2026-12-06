@@ -205,6 +205,48 @@ async function shoot(page, lang, t, data) {
   await save("formatting-toolbar");
   await page.keyboard.press("Escape");
 
+  // "Turn into synced block" on the "Ideas" heading and its list, then undone.
+  const ideas = editor.locator("h2").first();
+  const ideasTitle = (await ideas.textContent()) ?? "";
+  await ideas.click();
+  await page.keyboard.press("Home");
+  for (let i = 0; i < 3; i++) await page.keyboard.press("Shift+ArrowDown");
+  await page.keyboard.press("Shift+End");
+  const turn = page.getByRole("button", { name: t("Turn into synced block") });
+  await turn.waitFor();
+  await turn.hover();
+  await settle(page);
+  await page.screenshot({ path: join(out, "turn-into-synced.png") });
+  console.log(`  ${lang}/images/turn-into-synced.png`);
+  await turn.click();
+  const synced = editor.locator(".trameo-synced").first();
+  await synced.locator(".ProseMirror h2", { hasText: ideasTitle }).waitFor();
+  if (
+    (await synced.locator(".ProseMirror li").count()) !== 3 ||
+    (await synced.locator(".ProseMirror h2").count()) !== 1
+  ) {
+    throw new Error("the synced block does not hold the heading and its list");
+  }
+  // Its toolbar shows on hover.
+  await synced.hover();
+  await settle(page);
+  // The bar sits above the block: the picture takes it too.
+  const box = await synced.boundingBox();
+  if (!box) throw new Error("synced block not shown");
+  await page.screenshot({
+    path: join(out, "synced-block.png"),
+    clip: { x: box.x - 16, y: box.y - 44, width: box.width + 32, height: box.height + 60 },
+  });
+  console.log(`  ${lang}/images/synced-block.png`);
+  await page.keyboard.press("Control+z");
+  await until("undo", async () => (await editor.locator(".trameo-synced").count()) === 0);
+  await editor.locator(":scope > h2", { hasText: ideasTitle }).waitFor();
+  // A block selected with its handle offers it too.
+  await editor.locator(":scope > h2", { hasText: ideasTitle }).hover();
+  await page.getByRole("button", { name: t("Drag to move the block, click to select it") }).click();
+  await turn.waitFor();
+  await page.keyboard.press("Escape");
+
   // Properties of a page.
   await page.goto(`${BASE}/p/${city}`);
   await page.getByRole("region", { name: t("Properties") }).waitFor();

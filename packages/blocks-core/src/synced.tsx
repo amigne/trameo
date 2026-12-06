@@ -8,11 +8,14 @@ import { mergeAttributes, Node } from "@tiptap/core";
 import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
 import {
   type BlockDefinition,
+  canTurnIntoSynced,
   IconGlyph,
   SYNC_ATTR,
   SYNCED_BLOCK,
   type SyncedLocation,
   syncedHostOf,
+  type ToolbarItem,
+  turnIntoSynced,
   useEditable,
 } from "@trameo/editor";
 import { Copy, FileText, MapPin, RefreshCw, Unlink } from "lucide-react";
@@ -279,4 +282,15 @@ export const syncedBlock: BlockDefinition = {
       },
     },
   ],
+};
+
+/** "Turn into synced block" (#34), on selected text or on blocks selected with the handle. */
+export const turnIntoSyncedToolbar: ToolbarItem = {
+  id: "turn-into-synced",
+  title: msg("Turn into synced block"),
+  icon: RefreshCw,
+  blocks: true,
+  isActive: () => false,
+  isAvailable: canTurnIntoSynced,
+  run: (editor) => void turnIntoSynced(editor),
 };
