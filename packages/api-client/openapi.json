@@ -3403,6 +3403,99 @@
         }
       }
     },
+    "/api/v1/ai/write": {
+      "get": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Write Status",
+        "description": "Whether the person can have this page written here, with which keys, and which pages\nthe context would send.",
+        "operationId": "aiWriteStatus",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "page_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Page Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WriteStatusOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Write",
+        "description": "Writes a page as a proposal. Server-sent events: `meta` (key, model, pages sent),\n`delta` (Markdown), then `done` (tokens and the blocks to insert) or `error` (reason).\nNothing is written to the page: the person's editor inserts the blocks if they accept.",
+        "operationId": "aiWrite",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WriteIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "text/event-stream": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/ai/conversations": {
       "get": {
         "tags": [
@@ -6579,7 +6672,10 @@
               "type": "string"
             },
             "propertyNames": {
-              "const": "chat"
+              "enum": [
+                "chat",
+                "write"
+              ]
             },
             "type": "object",
             "title": "Default Models"
@@ -7095,6 +7191,112 @@
           "disabled"
         ],
         "title": "WorkspaceSettingsOut"
+      },
+      "WriteIn": {
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Workspace Id"
+          },
+          "page_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Page Id",
+            "description": "The page to write, empty or new."
+          },
+          "prompt": {
+            "type": "string",
+            "maxLength": 20000,
+            "minLength": 1,
+            "title": "Prompt"
+          },
+          "key_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key Id"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "context": {
+            "type": "boolean",
+            "title": "Context",
+            "description": "Send the parent page and its other child pages.",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "workspace_id",
+          "page_id",
+          "prompt"
+        ],
+        "title": "WriteIn"
+      },
+      "WriteStatusOut": {
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "no_master_key",
+                  "instance_disabled",
+                  "workspace_disabled",
+                  "no_key",
+                  "read_only"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "keys": {
+            "items": {
+              "$ref": "#/components/schemas/ChatKeyOut"
+            },
+            "type": "array",
+            "title": "Keys"
+          },
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/ContextPageOut"
+            },
+            "type": "array",
+            "title": "Pages",
+            "description": "The pages sent when context is on."
+          }
+        },
+        "type": "object",
+        "required": [
+          "available",
+          "keys",
+          "pages"
+        ],
+        "title": "WriteStatusOut"
       }
     }
   }

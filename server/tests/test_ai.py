@@ -881,3 +881,123 @@ async def test_confirmation_preference(client: httpx.AsyncClient, alice: Account
         "/api/v1/me", headers=alice.headers, json={"preferences": {"ai_confirm": True}}
     )
     assert changed.json()["preferences"]["ai_confirm"] is True
+
+
+async def _write(client: httpx.AsyncClient, account: Account, **body: Any) -> list[tuple[str, Any]]:
+    response = await client.post("/api/v1/ai/write", headers=account.headers, json=body)
+    assert response.status_code == 200, response.text
+    events = []
+    for block in response.text.strip().split("\n\n"):
+        name, data = block.split("\n", 1)
+        events.append((name.removeprefix("event: "), json.loads(data.removeprefix("data: "))))
+    return events
+
+
+def _types(nodes: list[dict[str, Any]]) -> list[str]:
+    found: list[str] = []
+    for node in nodes:
+        found.append(node["type"])
+        found.extend(_types(node.get("content", [])))
+    return found
+
+
+@pytest.mark.db
+async def test_write_a_page_as_blocks(
+    client: httpx.AsyncClient, fake: FakeProvider, alice: Account, make_account: MakeAccount
+) -> None:
+    workspace, (_, tache, autre) = await _team(client, alice)
+    viewer = await make_account(workspace, "viewer")
+    await _add(client, alice)
+    fake.answer = [
+        "```markdown\n## Plan\n\n",
+        "- [ ] Relire le budget\n- [x] Voir [[Autre]]\n\n",
+        "Un **paragraphe**.\n```",
+    ]
+
+    status = await client.get(
+        "/api/v1/ai/write",
+        headers=alice.headers,
+        params={"workspace_id": workspace, "page_id": str(tache)},
+    )
+    body = status.json()
+    assert body["available"] is True
+    # The context of a page to write: its parent page, and the parent's other child pages.
+    assert [p["title"] for p in body["pages"]] == ["Projet"]
+
+    events = await _write(
+        client, alice, workspace_id=workspace, page_id=str(tache), prompt="Un plan d'action"
+    )
+    assert events[0][0] == "meta"
+    assert [p["title"] for p in events[0][1]["pages"]] == ["Projet"]
+    name, done = events[-1]
+    assert name == "done"
+    assert (done["input_tokens"], done["output_tokens"]) == (40, 4)
+    types = _types(done["blocks"])
+    assert types[0] == "heading"
+    assert {"taskList", "taskItem", "pageLink", "paragraph"} <= set(types)
+    assert "codeBlock" not in types
+    links = [n for n in json.dumps(done["blocks"]).split('"pageId": "')[1:]]
+    assert any(link.startswith(str(autre)) for link in links)
+    sent = fake.chats[-1]["body"]["messages"]
+    assert "Le budget est de" in sent[0]["content"]
+    assert "Tâche" in sent[0]["content"]  # the title of the page to write
+    assert sent[1] == {"role": "user", "content": "Un plan d'action"}
+
+    # Without context, no page is sent.
+    await _write(
+        client,
+        alice,
+        workspace_id=workspace,
+        page_id=str(tache),
+        prompt="Autre chose",
+        context=False,
+    )
+    assert "Le budget est de" not in fake.chats[-1]["body"]["messages"][0]["content"]
+
+    # Nothing was written to the page: the person's editor inserts the blocks.
+    services = client._transport.app.state.services  # type: ignore[attr-defined]
+    page = await services.documents.get_page(tache)
+    assert page is not None
+
+    usage = (await client.get("/api/v1/ai/usage", headers=alice.headers)).json()
+    assert sum(line["requests"] for line in usage) == 2
+
+    # Someone who cannot write gets no proposal.
+    refused = await client.get(
+        "/api/v1/ai/write",
+        headers=viewer.headers,
+        params={"workspace_id": workspace, "page_id": str(tache)},
+    )
+    assert refused.json()["reason"] == "read_only"
+    forbidden = await client.post(
+        "/api/v1/ai/write",
+        headers=viewer.headers,
+        json={"workspace_id": workspace, "page_id": str(tache), "prompt": "x"},
+    )
+    assert forbidden.status_code == 403
+    missing = await client.get(
+        "/api/v1/ai/write",
+        headers=alice.headers,
+        params={"workspace_id": workspace, "page_id": str(uuid4())},
+    )
+    assert missing.status_code == 404
+
+
+@pytest.mark.db
+async def test_write_has_its_own_default_model(
+    client: httpx.AsyncClient, fake: FakeProvider, alice: Account, admin: Account
+) -> None:
+    workspace, (_, tache, _) = await _team(client, alice)
+    await _add(client, alice)
+    settings = (await client.get("/api/v1/admin/ai/settings", headers=admin.headers)).json()
+    settings["default_models"] = {"chat": "openai:model-a", "write": "openai:model-b"}
+    await client.put("/api/v1/admin/ai/settings", headers=admin.headers, json=settings)
+    params = {"workspace_id": workspace, "page_id": str(tache)}
+    chat = await client.get("/api/v1/ai/chat", headers=alice.headers, params=params)
+    write = await client.get("/api/v1/ai/write", headers=alice.headers, params=params)
+    assert chat.json()["keys"][0]["model"] == "model-a"
+    assert write.json()["keys"][0]["model"] == "model-b"
+    fake.answer = ["   "]
+    events = await _write(client, alice, workspace_id=workspace, page_id=str(tache), prompt="x")
+    assert events[-1] == ("error", {"reason": "bad_answer"})
+    assert fake.chats[-1]["body"]["model"] == "model-b"

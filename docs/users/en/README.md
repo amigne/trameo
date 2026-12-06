@@ -19,7 +19,7 @@ The interface and this guide exist in English and in French. To change the langu
 - [Databases](databases.md): rows, columns, views (table, list, kanban, gallery, calendar), filters and sorts, row templates.
 - [Search](search.md).
 - [Comments](comments.md): discussions on a page or a passage, mentions and notifications.
-- [AI assistant](ai-assistant.md): questions to an AI model about a page and its subpages, API keys.
+- [AI assistant](ai-assistant.md): questions to an AI model about a page and its subpages, pages written by the assistant, API keys.
 - [Workspaces and sharing](workspaces-and-sharing.md): workspaces, members and roles.
 - [Importing notes](import.md) from other applications, and [exporting](export.md) to Markdown, PDF and CSV.
 - [Offline work and synchronization](offline-and-sync.md).

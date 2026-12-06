@@ -1,6 +1,6 @@
 # AI assistant
 
-Ask an AI model about the page you are reading and its subpages: summarize them, find a piece of information, prepare what comes next. The assistant works with an API key from a provider (Anthropic, OpenAI, Google Gemini, Mistral, DeepSeek) or with a self-hosted model.
+Ask an AI model about the page you are reading and its subpages: summarize them, find a piece of information, prepare what comes next. The assistant can also write a new page for you, which you review before keeping it. It works with an API key from a provider (Anthropic, OpenAI, Google Gemini, Mistral, DeepSeek) or with a self-hosted model.
 
 ![The assistant answering a question about a page](images/assistant.png)
 
@@ -23,6 +23,24 @@ To check each request before it leaves, tick **Confirm each request to the assis
 Each question and its answer are kept in a conversation that only you can read, not even the owner of the workspace or the administrator. The menu at the top of the panel lists your conversations in this workspace and opens an earlier one; **New conversation** starts a fresh one, and **Delete this conversation** erases it.
 
 Conversations are erased after a time set by the administrator (12 months unless they changed it).
+
+## Writing a page
+
+The assistant can write a page from a request: an outline, a draft, a list, a summary of other pages.
+
+- On an empty page, click **Write with the assistant…** below the title.
+- In the sidebar, open the menu of a page and choose **Write a subpage with the assistant…**: a new subpage opens with the request.
+
+Describe what the page should contain, then click **Write** (or press <kbd>Ctrl</kbd> + <kbd>Enter</kbd>). When the page has a parent page, **Use the parent page and its subpages** sends them along, so that the assistant can build on them; untick it to send only your request.
+
+The proposal appears below the title as it is written, highlighted; **Stop** interrupts it. Only you see it.
+
+![A page proposed by the assistant, waiting to be accepted](images/ai-write.png)
+
+- **Accept** puts the proposal into the page, as real blocks: headings, lists, tasks, tables. It is your own edit, which you can undo like any other, and you remain responsible for the content.
+- **Reject** drops it, and the page stays as it was.
+
+Writing a page needs the right to change pages in the workspace, and a key you may use there.
 
 ## Keys
 
@@ -69,6 +87,7 @@ The settings of the instance are in **Administration** › **AI assistant**:
 - **Workspace owners may give a URL** and **Each person may give a URL for their own key**: whether self-hosted models and other custom addresses are allowed for workspace keys and for personal keys.
 - **Private addresses they may reach**: the addresses of your network that these custom URLs may use, one per line; other private addresses are refused.
 - **Preferred model of the assistant**: the model used when a key gives access to it.
+- **Preferred model for writing pages**: the same for writing pages; empty, the preferred model of the assistant is used.
 - The allowed models of each provider, separated by commas: leave empty to allow all of them.
 - **Keep the assistant conversations (months)**: 0 keeps them forever.
 - **Instance keys**: the keys you offer to the whole instance.
@@ -77,6 +96,7 @@ The settings of the instance are in **Administration** › **AI assistant**:
 
 - The assistant needs the network, and the provider or the self-hosted model must be reachable from the Trameo server.
 - The assistant only reads the page you are on and its subpages, not the rest of the workspace, nor the attached files and images.
-- The assistant answers questions; it does not change pages.
+- The assistant writes new or empty pages only; it does not change what a page already contains.
+- A proposal is lost if you leave the page before accepting it.
 - A key cannot be shown again once added: replace it if you lost it.
 - The assistant is unavailable until the administrator of the server has set it up.

@@ -1,6 +1,6 @@
 # Assistant IA
 
-Interrogez un modèle d'IA sur la page que vous lisez et ses sous-pages : les résumer, y retrouver une information, préparer la suite. L'assistant fonctionne avec une clé d'API d'un fournisseur (Anthropic, OpenAI, Google Gemini, Mistral, DeepSeek) ou avec un modèle auto-hébergé.
+Interrogez un modèle d'IA sur la page que vous lisez et ses sous-pages : les résumer, y retrouver une information, préparer la suite. L'assistant peut aussi écrire une nouvelle page pour vous, que vous relisez avant de la garder. Il fonctionne avec une clé d'API d'un fournisseur (Anthropic, OpenAI, Google Gemini, Mistral, DeepSeek) ou avec un modèle auto-hébergé.
 
 ![L'assistant répond à une question sur une page](images/assistant.png)
 
@@ -23,6 +23,24 @@ Pour vérifier chaque requête avant son départ, cochez **Confirmer chaque requ
 Chaque question et sa réponse sont gardées dans une conversation que vous seul pouvez lire, ni le propriétaire de l'espace ni l'administrateur. Le menu en haut du panneau liste vos conversations dans cet espace et rouvre une conversation précédente ; **Nouvelle conversation** en commence une autre, et **Supprimer cette conversation** l'efface.
 
 Les conversations sont effacées après une durée fixée par l'administrateur (12 mois s'il ne l'a pas changée).
+
+## Écrire une page
+
+L'assistant peut écrire une page à partir d'une demande : un plan, un brouillon, une liste, un résumé d'autres pages.
+
+- Sur une page vide, cliquez sur **Écrire avec l'assistant…** sous le titre.
+- Dans la barre latérale, ouvrez le menu d'une page et choisissez **Écrire une sous-page avec l'assistant…** : une nouvelle sous-page s'ouvre avec la demande.
+
+Décrivez ce que la page doit contenir, puis cliquez sur **Écrire** (ou appuyez sur <kbd>Ctrl</kbd> + <kbd>Entrée</kbd>). Quand la page a une page parente, **Utiliser la page parente et ses sous-pages** les envoie aussi, pour que l'assistant s'en serve ; décochez-la pour n'envoyer que votre demande.
+
+La proposition s'affiche sous le titre au fil de son écriture, mise en évidence ; **Arrêter** l'interrompt. Vous seul la voyez.
+
+![Une page proposée par l'assistant, en attente d'acceptation](images/ai-write.png)
+
+- **Accepter** place la proposition dans la page, en vrais blocs : titres, listes, tâches, tableaux. C'est votre propre modification, que vous pouvez annuler comme toute autre, et vous restez responsable du contenu.
+- **Rejeter** l'abandonne, et la page reste telle quelle.
+
+Écrire une page demande le droit de modifier les pages de l'espace, et une clé que vous pouvez y utiliser.
 
 ## Clés
 
@@ -69,6 +87,7 @@ Les réglages de l'instance sont dans **Administration** › **Assistant IA** :
 - **Les propriétaires d'espace peuvent donner une URL** et **Chaque personne peut donner une URL pour sa propre clé** : si les modèles auto-hébergés et autres adresses personnalisées sont permis pour les clés de l'espace et pour les clés personnelles.
 - **Adresses privées autorisées** : les adresses de votre réseau que ces URL personnalisées peuvent utiliser, une par ligne ; les autres adresses privées sont refusées.
 - **Modèle préféré de l'assistant** : le modèle utilisé quand une clé y donne accès.
+- **Modèle préféré pour écrire des pages** : de même pour l'écriture de pages ; vide, le modèle préféré de l'assistant est utilisé.
 - Les modèles autorisés de chaque fournisseur, séparés par des virgules : laissez vide pour les autoriser tous.
 - **Conserver les conversations de l'assistant (mois)** : 0 les garde pour toujours.
 - **Clés de l'instance** : les clés que vous offrez à toute l'instance.
@@ -77,6 +96,7 @@ Les réglages de l'instance sont dans **Administration** › **Assistant IA** :
 
 - L'assistant a besoin du réseau, et le fournisseur ou le modèle auto-hébergé doit être joignable depuis le serveur Trameo.
 - L'assistant ne lit que la page où vous êtes et ses sous-pages, ni le reste de l'espace, ni les fichiers et images joints.
-- L'assistant répond aux questions ; il ne modifie pas les pages.
+- L'assistant écrit seulement des pages nouvelles ou vides ; il ne modifie pas ce qu'une page contient déjà.
+- Une proposition est perdue si vous quittez la page avant de l'accepter.
 - Une clé ne peut plus être affichée une fois ajoutée : remplacez-la si vous l'avez perdue.
 - L'assistant est indisponible tant que l'administrateur du serveur ne l'a pas configuré.

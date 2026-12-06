@@ -52,6 +52,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { registry } from "../modules.ts";
 import { AliasesBar } from "./AliasesBar.tsx";
 import { AssistantPanel } from "./ai.tsx";
+import { insertBlocks, ProposalView, useWriter, WriteDialog, WriteStarter } from "./ai-write.tsx";
 import { api, useInstance } from "./api.ts";
 import { CollectionSub } from "./collections.tsx";
 import {
@@ -95,7 +96,12 @@ import {
   TemplateStarter,
   useTemplateHost,
 } from "./templates.tsx";
-import { consumeThreadRequest, consumeTitleFocus, onThreadRequest } from "./ui-state.ts";
+import {
+  consumeThreadRequest,
+  consumeTitleFocus,
+  consumeWriter,
+  onThreadRequest,
+} from "./ui-state.ts";
 import { pageLabel, useProperties, useWorkspace } from "./workspace.tsx";
 
 const NO_VALUES: Readonly<Record<string, unknown>> = {};
@@ -268,6 +274,8 @@ function PageContent({
     window.setTimeout(() => revealThread(editor, thread), 100);
   }, [toReveal, editor, comments.threads]);
   const contentEmpty = useEditorEmpty(editor);
+  const writer = useWriter();
+  const [writing, setWriting] = useState(() => consumeWriter(pageId));
   // Enter in the title before the editor is ready: it gets the focus when it arrives.
   const pendingFocus = useRef(false);
   const onEditor = useCallback((next: Editor | null) => {
@@ -662,27 +670,68 @@ function PageContent({
                 {t("You do not have access to the content of this page.")}
               </p>
             ) : page.document && page.loaded ? (
-              <PageEditor
-                doc={page.document.doc}
-                registry={registry}
-                editable={editable && page.denied === null}
-                autofocus={!focusTitle && editable}
-                onEditor={onEditor}
-                files={files}
-                pages={pages}
-                people={people}
-                dates={dates}
-                databases={databases}
-                templates={templateHost}
-                synced={synced}
-                comments={commentHost}
-                copyBlockLink={copyBlockLink}
-              />
+              // While a proposal is shown, the empty editor takes no room above it.
+              <div className={writer.proposal ? "trameo-proposing" : undefined}>
+                <PageEditor
+                  doc={page.document.doc}
+                  registry={registry}
+                  editable={editable && page.denied === null}
+                  autofocus={!focusTitle && editable}
+                  onEditor={onEditor}
+                  files={files}
+                  pages={pages}
+                  people={people}
+                  dates={dates}
+                  databases={databases}
+                  templates={templateHost}
+                  synced={synced}
+                  comments={commentHost}
+                  copyBlockLink={copyBlockLink}
+                />
+              </div>
             ) : (
               <p className="text-fg-faint">{t("Loading…")}</p>
             )}
-            {editable && !isTemplate && contentEmpty && page.denied === null && (
-              <TemplateStarter root={root} pageId={pageId} onMore={() => setApplying(true)} />
+            {editable &&
+              contentEmpty &&
+              page.denied === null &&
+              !writer.proposal &&
+              workspace.info &&
+              record.kind === "page" && (
+                <WriteStarter
+                  workspaceId={workspace.info.id}
+                  pageId={pageId}
+                  onWrite={() => setWriting(true)}
+                />
+              )}
+            {editable &&
+              !isTemplate &&
+              contentEmpty &&
+              page.denied === null &&
+              !writer.proposal && (
+                <TemplateStarter root={root} pageId={pageId} onMore={() => setApplying(true)} />
+              )}
+            {writer.proposal && (
+              <ProposalView
+                proposal={writer.proposal}
+                onStop={writer.stop}
+                onReject={writer.clear}
+                onAccept={() => {
+                  const blocks = writer.proposal?.blocks;
+                  if (!editor || !blocks || !editable) return;
+                  if (insertBlocks(editor, blocks)) writer.clear();
+                  else writer.fail("insert_failed");
+                }}
+              />
+            )}
+            {workspace.info && editable && (
+              <WriteDialog
+                open={writing}
+                onOpenChange={setWriting}
+                workspaceId={workspace.info.id}
+                pageId={pageId}
+                onStart={(body) => void writer.start(body)}
+              />
             )}
             <PrintNotes editor={editor} />
           </div>

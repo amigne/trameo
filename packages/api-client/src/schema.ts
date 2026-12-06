@@ -1178,6 +1178,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ai/write": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Write Status
+         * @description Whether the person can have this page written here, with which keys, and which pages
+         *     the context would send.
+         */
+        get: operations["aiWriteStatus"];
+        put?: never;
+        /**
+         * Write
+         * @description Writes a page as a proposal. Server-sent events: `meta` (key, model, pages sent),
+         *     `delta` (Markdown), then `done` (tokens and the blocks to insert) or `error` (reason).
+         *     Nothing is written to the page: the person's editor inserts the blocks if they accept.
+         */
+        post: operations["aiWrite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ai/conversations": {
         parameters: {
             query?: never;
@@ -2490,6 +2517,46 @@ export interface components {
         WorkspaceSettingsOut: {
             /** Disabled */
             disabled: boolean;
+        };
+        /** WriteIn */
+        WriteIn: {
+            /**
+             * Workspace Id
+             * Format: uuid
+             */
+            workspace_id: string;
+            /**
+             * Page Id
+             * Format: uuid
+             * @description The page to write, empty or new.
+             */
+            page_id: string;
+            /** Prompt */
+            prompt: string;
+            /** Key Id */
+            key_id?: string | null;
+            /** Model */
+            model?: string | null;
+            /**
+             * Context
+             * @description Send the parent page and its other child pages.
+             * @default true
+             */
+            context: boolean;
+        };
+        /** WriteStatusOut */
+        WriteStatusOut: {
+            /** Available */
+            available: boolean;
+            /** Reason */
+            reason?: ("no_master_key" | "instance_disabled" | "workspace_disabled" | "no_key" | "read_only") | null;
+            /** Keys */
+            keys: components["schemas"]["ChatKeyOut"][];
+            /**
+             * Pages
+             * @description The pages sent when context is on.
+             */
+            pages: components["schemas"]["ContextPageOut"][];
         };
     };
     responses: never;
@@ -5043,6 +5110,72 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ChatIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                    "text/event-stream": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    aiWriteStatus: {
+        parameters: {
+            query: {
+                workspace_id: string;
+                page_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WriteStatusOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    aiWrite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WriteIn"];
             };
         };
         responses: {

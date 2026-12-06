@@ -1,6 +1,7 @@
 /**
- * A stand-in for an OpenAI-compatible model, for the screenshots of the assistant (#77):
- * it lists one model and streams a fixed answer, in the language the prompt asks for.
+ * A stand-in for an OpenAI-compatible model, for the screenshots of the assistant (#77, #78):
+ * it lists one model and streams a fixed answer, or a fixed page when asked to write one, in
+ * the language the prompt asks for.
  * It runs next to the disposable Trameo of `run.sh`, never on a real instance.
  */
 import { createServer } from "node:http";
@@ -24,6 +25,25 @@ const ANSWERS = {
   ],
 };
 
+const PAGES = {
+  en: [
+    "## Documents\n\n",
+    "- [ ] Passports, valid until June\n- [ ] Flight tickets\n- [ ] Booking of the hotel\n\n",
+    "## Clothes\n\n",
+    "- [ ] Comfortable shoes for the hills of Alfama\n- [ ] A light jacket for the evenings\n\n",
+    "## Other\n\n",
+    "- [ ] Sunscreen\n- [ ] Phone charger and adapter\n",
+  ],
+  fr: [
+    "## Documents\n\n",
+    "- [ ] Passeports, valides jusqu'en juin\n- [ ] Billets d'avion\n- [ ] Réservation de l'hôtel\n\n",
+    "## Vêtements\n\n",
+    "- [ ] Chaussures confortables pour les collines de l'Alfama\n- [ ] Une veste légère pour le soir\n\n",
+    "## Divers\n\n",
+    "- [ ] Crème solaire\n- [ ] Chargeur de téléphone et adaptateur\n",
+  ],
+};
+
 function body(request) {
   return new Promise((resolve) => {
     const parts = [];
@@ -41,7 +61,9 @@ createServer(async (request, response) => {
   if (request.method === "POST" && request.url === "/v1/chat/completions") {
     const sent = JSON.parse(await body(request));
     const system = sent.messages?.[0]?.content ?? "";
-    const parts = system.includes("Answer in French") ? ANSWERS.fr : ANSWERS.en;
+    const writing = system.includes("writing assistant");
+    const french = system.includes("in French");
+    const parts = (writing ? PAGES : ANSWERS)[french ? "fr" : "en"];
     response.writeHead(200, { "content-type": "text/event-stream" });
     for (const part of parts) {
       response.write(`data: ${JSON.stringify({ choices: [{ delta: { content: part } }] })}\n\n`);
