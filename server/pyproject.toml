@@ -104,6 +104,7 @@ forbidden_modules = [
     "trameo.backup",
     "trameo.plugins",
     "trameo.jobs",
+    "trameo.comments",
 ]
 
 [[tool.importlinter.contracts]]
@@ -122,6 +123,7 @@ modules = [
     "trameo.mirror",
     "trameo.backup",
     "trameo.plugins",
+    "trameo.comments",
 ]
 
 [[tool.importlinter.contracts]]
@@ -141,5 +143,6 @@ source_modules = [
     "trameo.backup",
     "trameo.plugins",
     "trameo.jobs",
+    "trameo.comments",
 ]
 forbidden_modules = ["trameo.api"]

@@ -4,6 +4,7 @@ import { Dropcursor, Gapcursor, Placeholder, TrailingNode } from "@tiptap/extens
 import type * as Y from "yjs";
 import { AnchorFlash } from "./anchors.ts";
 import { BlockIds } from "./block-ids.ts";
+import { type CommentHost, CommentSupport } from "./comments.ts";
 import { type DatabaseHost, DatabaseSupport } from "./databases.ts";
 import { type DateHost, DateSupport } from "./dates.ts";
 import { type FileHost, FileSupport } from "./files.ts";
@@ -36,6 +37,8 @@ export interface EditorSetup {
   databases?: DatabaseHost | null;
   /** Synced blocks (ADR 0028). */
   synced?: SyncedHost | null;
+  /** Comments on passages (ADR 0031). */
+  comments?: CommentHost | null;
   extra?: readonly AnyExtension[];
 }
 
@@ -51,6 +54,7 @@ export function editorExtensions({
   dates = null,
   databases = null,
   synced = null,
+  comments = null,
   extra = [],
 }: EditorSetup): AnyExtension[] {
   return [
@@ -69,6 +73,7 @@ export function editorExtensions({
     DatabaseSupport.configure({ host: databases }),
     SyncedSupport.configure({ host: synced }),
     BlockIds,
+    CommentSupport.configure({ host: comments }),
     AnchorFlash,
     LinkClick,
     Placeholder.configure({

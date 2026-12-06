@@ -18,7 +18,10 @@ Dans le menu de l'espace, choisissez **Membres et réglages** (**À propos de ce
 | ---------------- | -------------------------------- |
 | **Propriétaire** | modifie tout et gère les membres |
 | **Éditeur**      | crée et modifie les pages        |
+| **Commentateur** | lit et commente les pages        |
 | **Lecteur**      | lit les pages                    |
+
+Les commentaires sont décrits dans [Commentaires](comments.md).
 
 Un propriétaire peut :
 
@@ -47,5 +50,4 @@ Il en va de même sur vos appareils quand vous quittez un espace ou en êtes ret
 - Un espace doit garder au moins un propriétaire.
 - Les membres ne sont pas prévenus de la suppression d'un espace : il disparaît simplement.
 - Les modifications faites hors ligne dans un espace supprimé entre-temps sont perdues.
-- Les lecteurs voient les pages en lecture seule, et ne peuvent pas modifier l'arbre.
-- Le rôle **Commentateur** n'est plus proposé tant que les commentaires n'existent pas. Un membre qui l'a déjà le garde et a les mêmes droits qu'un lecteur.
+- Les commentateurs et les lecteurs voient les pages en lecture seule, et ne peuvent pas modifier l'arbre.

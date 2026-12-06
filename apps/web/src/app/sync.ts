@@ -1,6 +1,6 @@
 import { type ConnectionStatus, type Denial, type OpenDocument, SyncClient } from "@trameo/sync";
 import { indexeddbPersistence } from "@trameo/sync/indexeddb";
-import { stampTransaction } from "@trameo/workspace";
+import { isCommentsDocId, stampTransaction } from "@trameo/workspace";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type * as Y from "yjs";
 
@@ -39,7 +39,7 @@ export function startSync(accountId: string): SyncClient {
     persistence: indexeddbPersistence(accountId),
     onGeneration: (current) => onGeneration?.(current),
     onLocalTransaction: (docId, doc, transaction) => {
-      if (!stampRoot) return;
+      if (!stampRoot || isCommentsDocId(docId)) return;
       try {
         stampTransaction(stampRoot, accountId, docId, doc, transaction);
       } catch (error) {

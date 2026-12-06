@@ -25,7 +25,7 @@ const roleHint: Record<Role, string> = {
     return t("creates and changes pages");
   },
   get commenter() {
-    return t("reads pages (comments will come)");
+    return t("reads and comments on pages");
   },
   get viewer() {
     return t("reads pages");

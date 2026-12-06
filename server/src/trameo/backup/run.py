@@ -15,7 +15,6 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
-from uuid import UUID
 
 from psycopg import AsyncConnection, sql
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
@@ -54,6 +53,8 @@ TABLES = (
     "import_jobs",
 )
 MAX_DOCS = 1000
+# Id prefix of a workspace's root document (`trameo.workspaces.root_doc_id`).
+ROOT_PREFIX = "space-"
 BLOB_SAMPLE = 50
 _CHUNK = 1024 * 1024
 
@@ -372,12 +373,14 @@ async def _check_database(
     doc_ids = [str(row[0]) for row in await cur.fetchall()]
     cur = await conn.execute("SELECT id::text FROM pages WHERE kind = 'page'")
     pages = {str(row[0]) for row in await cur.fetchall()}
-    roots = [d for d in doc_ids if not _is_uuid(d)]
-    others = [d for d in doc_ids if _is_uuid(d)]
+    # The root documents (`space-<id>`) are all read again; pages, comments (ADR 0031) and
+    # the other documents by sample.
+    roots = [d for d in doc_ids if d.startswith(ROOT_PREFIX)]
+    others = [d for d in doc_ids if not d.startswith(ROOT_PREFIX)]
     sample = roots + (
         others
         if len(roots) + len(others) <= MAX_DOCS
-        else random.sample(others, MAX_DOCS - len(roots))
+        else random.sample(others, max(0, MAX_DOCS - len(roots)))
     )
     broken: list[str] = []
     for doc_id in sample:
@@ -394,14 +397,6 @@ async def _check_database(
         if not broken
         else f"{len(broken)} unreadable: {', '.join(broken[:3])}",
     )
-
-
-def _is_uuid(value: str) -> bool:
-    try:
-        UUID(value)
-    except ValueError:
-        return False
-    return True
 
 
 async def _load_doc(conn: AsyncConnection[Any], doc_id: str) -> Doc[Any]:

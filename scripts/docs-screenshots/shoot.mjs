@@ -408,6 +408,7 @@ async function shoot(page, lang, t, data) {
   await page.keyboard.press("Escape");
 
   await journalScene(lang, t, data, out);
+  await commentsScene(lang, t, data, out, page);
 
   // Deleting one's own account: a member of the workspace, password typed (not confirmed).
   const email = `diana.${lang}@example.com`;
@@ -554,6 +555,135 @@ async function journalScene(lang, t, data, out) {
   } finally {
     await context.close();
   }
+}
+
+/** Selects `text` in the page's content, like a reader dragging over it. */
+async function selectText(page, text) {
+  await page.evaluate((wanted) => {
+    const root = document.querySelector(".ProseMirror");
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      const index = node.data.indexOf(wanted);
+      if (index < 0) continue;
+      const range = document.createRange();
+      range.setStart(node, index);
+      range.setEnd(node, index + wanted.length);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      return;
+    }
+    throw new Error(`text not found: ${wanted}`);
+  }, text);
+}
+
+/**
+ * Comments (#57): Bruno, a commenter, comments a passage and mentions Ana; Ana gets the
+ * notification, opens the thread and replies.
+ */
+async function commentsScene(lang, t, data, out, page) {
+  const { content } = data;
+  const tripTitle = lang === "fr" ? "Voyage à Lisbonne" : "Trip to Lisbon";
+  const trip = await data.byTitle(tripTitle);
+  await ok(
+    await data.api.post(`/api/v1/workspaces/${data.workspace.id}/members`, {
+      data: { email: "bruno@example.com", role: "commenter" },
+    }),
+    "commenter",
+  );
+  const context = await data.browser.newContext({
+    baseURL: BASE,
+    viewport: VIEWPORT,
+    deviceScaleFactor: 1,
+    colorScheme: "light",
+    reducedMotion: "reduce",
+    timezoneId: "Europe/Lisbon",
+  });
+  try {
+    await ok(
+      await context.request.post("/api/v1/auth/login", {
+        data: { email: "bruno@example.com", password: "docs-screenshots-46" },
+      }),
+      "login",
+    );
+    await ok(
+      await context.request.patch("/api/v1/me", {
+        data: { preferences: { locale: LOCALES[lang] } },
+      }),
+      "locale",
+    );
+    const bruno = await context.newPage();
+    await bruno.goto(`${BASE}/`);
+    const session = await ok(await context.request.get("/api/v1/auth/session"), "session");
+    await bruno.evaluate(
+      ([key, id]) => localStorage.setItem(key, JSON.stringify(id)),
+      [`trameo.workspace.${session.user.id}`, data.workspace.id],
+    );
+    await bruno.goto(`${BASE}/p/${trip}`);
+    await bruno.locator(".ProseMirror").first().waitFor();
+    await bruno.getByText(content.comment.passage).first().waitFor();
+    await selectText(bruno, content.comment.passage);
+    const comment = bruno.getByRole("button", { name: t("Comment"), exact: true });
+    await comment.waitFor();
+    await comment.hover();
+    await settle(bruno);
+    await bruno.screenshot({ path: join(out, "comment-selection.png") });
+    console.log(`  ${lang}/images/comment-selection.png`);
+    await comment.click();
+    const panel = bruno.getByRole("complementary", { name: t("Comments") });
+    const input = panel.getByLabel(t("Comment on this passage…"));
+    await input.waitFor();
+    await input.click();
+    await bruno.keyboard.type(content.comment.text);
+    await bruno.keyboard.type("@An");
+    await bruno.getByRole("option", { name: "Ana" }).click();
+    await bruno.keyboard.press("Control+Enter");
+    await panel.getByText(content.comment.text.trim()).waitFor();
+    await bruno.locator(".trameo-comment").first().waitFor();
+  } finally {
+    await context.close();
+  }
+
+  // Ana is told, opens the thread from the notification and replies.
+  await page.goto(`${BASE}/p/${trip}`);
+  await page.locator(".ProseMirror").first().waitFor();
+  const bell = page.getByRole("button", { name: t("Notifications") });
+  await until("notification", async () => {
+    await page.reload();
+    await bell.waitFor();
+    return (await bell.getByText("1", { exact: true }).count()) > 0;
+  });
+  await bell.click();
+  const sentence = t("{{name}} mentioned you in “{{page}}”", {
+    name: "Bruno Costa",
+    page: tripTitle,
+  });
+  const item = page.getByRole("button", { name: sentence });
+  await item.waitFor();
+  await page.mouse.move(VIEWPORT.width - 10, VIEWPORT.height - 10);
+  await settle(page);
+  await page.screenshot({ path: join(out, "notifications.png") });
+  console.log(`  ${lang}/images/notifications.png`);
+  await item.click();
+  const panel = page.getByRole("complementary", { name: t("Comments") });
+  const reply = panel.getByLabel(t("Reply…"));
+  await reply.waitFor();
+  await reply.click();
+  await page.keyboard.type(content.comment.reply);
+  await page.keyboard.press("Control+Enter");
+  await panel.getByText(content.comment.reply).waitFor();
+  await page.evaluate(() => document.activeElement?.blur());
+  await saveShot(page, out, lang, "comments");
+  // The panel stays closed for the other scenes.
+  await panel.getByRole("button", { name: t("Close the comments") }).click();
+}
+
+async function saveShot(page, out, lang, name) {
+  await page.mouse.move(VIEWPORT.width - 10, VIEWPORT.height - 10);
+  await settle(page);
+  await page.screenshot({ path: join(out, `${name}.png`) });
+  console.log(`  ${lang}/images/${name}.png`);
 }
 
 // Other accounts, for the administration screenshot: one administrator, one disabled.

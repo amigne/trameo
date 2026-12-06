@@ -63,3 +63,27 @@ export function consumeTitleFocus(pageId: string): boolean {
   titleFocusFor = null;
   return true;
 }
+
+// A notification opens its page with the thread shown in the comments panel (ADR 0031).
+let threadFor: { pageId: string; threadId: string } | null = null;
+
+const threadListeners = new Set<() => void>();
+
+export function requestThread(pageId: string, threadId: string): void {
+  threadFor = { pageId, threadId };
+  // The page may be open already: it takes the request at once.
+  for (const listener of threadListeners) listener();
+}
+
+/** Notifies the open page of a new request. */
+export function onThreadRequest(listener: () => void): () => void {
+  threadListeners.add(listener);
+  return () => threadListeners.delete(listener);
+}
+
+export function consumeThreadRequest(pageId: string): string | null {
+  if (threadFor?.pageId !== pageId) return null;
+  const { threadId } = threadFor;
+  threadFor = null;
+  return threadId;
+}

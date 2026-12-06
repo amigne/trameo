@@ -44,6 +44,7 @@ import { ImportDialog } from "./ImportDialog.tsx";
 import { t } from "./i18n.ts";
 import { openJournalDay } from "./journal.tsx";
 import { navigate, tagPath } from "./navigation.ts";
+import { NotificationsButton } from "./notifications.tsx";
 import {
   createAndOpen,
   createDatabaseAndOpen,
@@ -128,6 +129,7 @@ export function Sidebar({
         <NavItem icon={House} onClick={() => navigate("/")}>
           {t("Home")}
         </NavItem>
+        <NotificationsButton />
         {doc && canWrite && (
           <NavItem icon={CalendarDays} onClick={() => void openJournalDay(doc)}>
             {t("Today's journal")}

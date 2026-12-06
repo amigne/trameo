@@ -41,6 +41,7 @@ import {
   Link,
   Lock,
   LockOpen,
+  MessageSquare,
   MoreHorizontal,
   Printer,
   Tags,
@@ -51,6 +52,14 @@ import { registry } from "../modules.ts";
 import { AliasesBar } from "./AliasesBar.tsx";
 import { api, useInstance } from "./api.ts";
 import { CollectionSub } from "./collections.tsx";
+import {
+  CommentsPanel,
+  type CommentUi,
+  openThreadCount,
+  revealThread,
+  useCommentHost,
+  usePageComments,
+} from "./comments.tsx";
 import { copyPageLink } from "./copy-link.ts";
 import { DatabaseView, useDatabaseHost, useRowValues } from "./DatabaseView.tsx";
 import { DescriptionInput } from "./DescriptionInput.tsx";
@@ -84,10 +93,29 @@ import {
   TemplateStarter,
   useTemplateHost,
 } from "./templates.tsx";
-import { consumeTitleFocus } from "./ui-state.ts";
+import { consumeThreadRequest, consumeTitleFocus, onThreadRequest } from "./ui-state.ts";
 import { pageLabel, useProperties, useWorkspace } from "./workspace.tsx";
 
 const NO_VALUES: Readonly<Record<string, unknown>> = {};
+
+const PANEL_KEY = "trameo.comments.open";
+
+/** Whether the comments panel was left open on this device. */
+function panelPreference(): boolean {
+  try {
+    return localStorage.getItem(PANEL_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function savePanelPreference(open: boolean): void {
+  try {
+    localStorage.setItem(PANEL_KEY, open ? "1" : "0");
+  } catch {
+    // storage unavailable: the panel is closed next time
+  }
+}
 
 /** Maximum content width for each page width. */
 const widthClass: Record<PageWidth, string> = {
@@ -136,7 +164,7 @@ function PageContent({
   onExpand?: (() => void) | undefined;
 }) {
   const workspace = useWorkspace();
-  const { doc: root, tree, tags, properties, canWrite } = workspace;
+  const { doc: root, tree, tags, properties, canWrite, canComment, canManage } = workspace;
   const record = tree.get(pageId);
   // Uses of each property, to offer the most used first (ADR 0017).
   const usage = useMemo(() => {
@@ -179,6 +207,47 @@ function PageContent({
     (blockId: string) => void copyPageLink(pageId, blockId),
     [pageId],
   );
+  // Comments (ADR 0031): the panel, the thread shown, the passage being commented.
+  const comments = usePageComments(record?.kind === "page" ? pageId : null);
+  const [requested] = useState(() => consumeThreadRequest(pageId));
+  const [panelOpen, setPanelOpen] = useState(() => requested !== null || panelPreference());
+  const [commentUi, setCommentUi] = useState<CommentUi>({ active: requested, draft: null });
+  const mayComment = canComment && !(record && tree.isInTrash(pageId));
+  const showPanel = useCallback((open: boolean) => {
+    setPanelOpen(open);
+    savePanelPreference(open);
+    if (!open) setCommentUi({ active: null, draft: null });
+  }, []);
+  const commentHost = useCommentHost(comments.threads, commentUi, mayComment, {
+    start: (anchor) => {
+      setCommentUi({ active: null, draft: anchor });
+      showPanel(true);
+    },
+    open: (threadId) => {
+      setCommentUi((ui) => ({ ...ui, active: threadId }));
+      showPanel(true);
+    },
+  });
+  // From a notification: the thread's passage, once the page and its comments are shown.
+  const [toReveal, setToReveal] = useState(requested);
+  useEffect(
+    () =>
+      onThreadRequest(() => {
+        const threadId = consumeThreadRequest(pageId);
+        if (!threadId) return;
+        setCommentUi({ active: threadId, draft: null });
+        showPanel(true);
+        setToReveal(threadId);
+      }),
+    [pageId, showPanel],
+  );
+  useEffect(() => {
+    if (!toReveal || !editor) return;
+    const thread = comments.threads.find((t) => t.id === toReveal);
+    if (!thread) return;
+    setToReveal(null);
+    window.setTimeout(() => revealThread(editor, thread), 100);
+  }, [toReveal, editor, comments.threads]);
   const contentEmpty = useEditorEmpty(editor);
   // Enter in the title before the editor is ready: it gets the focus when it arrives.
   const pendingFocus = useRef(false);
@@ -252,136 +321,157 @@ function PageContent({
         crumbs={crumbs}
         synced={page.synced && workspace.synced}
         actions={
-          <Menu>
-            <MenuTrigger asChild>
-              <Button variant="ghost" size="icon" aria-label={t("Page actions")}>
-                <MoreHorizontal className="size-4" />
-              </Button>
-            </MenuTrigger>
-            <MenuContent
-              align="end"
-              onCloseAutoFocus={(event) => {
-                if (!revealAlias.current) return;
-                revealAlias.current = false;
-                event.preventDefault();
-                setAddingAlias(true);
-              }}
+          <>
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label={t("Comments")}
+              aria-pressed={panelOpen}
+              title={t("Comments")}
+              onClick={() => showPanel(!panelOpen)}
+              className={cn("gap-1.5 px-2", panelOpen && "bg-bg-active")}
             >
-              {canWrite && !isTemplate && (
-                <MenuItem icon={FilePlus} onSelect={() => createAndOpen(root, pageId)}>
-                  {t("Add a subpage")}
-                </MenuItem>
+              <MessageSquare className="size-4" />
+              {openThreadCount(comments.threads) > 0 && (
+                <span className="text-[12px] tabular-nums">
+                  {openThreadCount(comments.threads)}
+                </span>
               )}
-              {canWrite && !isTemplate && (
-                <MenuItem icon={FolderPlus} onSelect={() => createFolderAndOpen(root, pageId)}>
-                  {t("Add a subfolder")}
-                </MenuItem>
-              )}
-              {canWrite && !inTrash && (
-                <>
-                  <MenuSeparator />
-                  <MenuLabel>{t("Page width")}</MenuLabel>
-                  <MenuRadioGroup
-                    value={record.width}
-                    onValueChange={(value) => {
-                      if (isPageWidth(value)) setPageWidth(root, pageId, value);
-                    }}
-                  >
-                    {PAGE_WIDTHS.map((width) => (
-                      <MenuRadioItem key={width} value={width}>
-                        {widthLabel[width]}
-                      </MenuRadioItem>
-                    ))}
-                  </MenuRadioGroup>
-                  <MenuSeparator />
-                </>
-              )}
-              {canWrite && !inTrash && (
-                <>
-                  <MenuItem
-                    icon={record.locked ? LockOpen : Lock}
-                    onSelect={() => setLocked(root, pageId, !record.locked)}
-                  >
-                    {record.locked ? t("Unlock the page") : t("Lock the page")}
+            </Button>
+            <Menu>
+              <MenuTrigger asChild>
+                <Button variant="ghost" size="icon" aria-label={t("Page actions")}>
+                  <MoreHorizontal className="size-4" />
+                </Button>
+              </MenuTrigger>
+              <MenuContent
+                align="end"
+                onCloseAutoFocus={(event) => {
+                  if (!revealAlias.current) return;
+                  revealAlias.current = false;
+                  event.preventDefault();
+                  setAddingAlias(true);
+                }}
+              >
+                {canWrite && !isTemplate && (
+                  <MenuItem icon={FilePlus} onSelect={() => createAndOpen(root, pageId)}>
+                    {t("Add a subpage")}
                   </MenuItem>
-                  {editable && (
-                    <MenuItem
-                      icon={Tags}
-                      onSelect={() => {
-                        revealAlias.current = true;
+                )}
+                {canWrite && !isTemplate && (
+                  <MenuItem icon={FolderPlus} onSelect={() => createFolderAndOpen(root, pageId)}>
+                    {t("Add a subfolder")}
+                  </MenuItem>
+                )}
+                {canWrite && !inTrash && (
+                  <>
+                    <MenuSeparator />
+                    <MenuLabel>{t("Page width")}</MenuLabel>
+                    <MenuRadioGroup
+                      value={record.width}
+                      onValueChange={(value) => {
+                        if (isPageWidth(value)) setPageWidth(root, pageId, value);
                       }}
                     >
-                      {t("Add an alias")}
-                    </MenuItem>
-                  )}
-                  <MenuSeparator />
-                </>
-              )}
-              <MenuItem icon={Link} onSelect={() => void copyPageLink(pageId)}>
-                {t("Copy link")}
-              </MenuItem>
-              <MenuSeparator />
-              <MenuItem
-                icon={FileDown}
-                onSelect={() =>
-                  window.open(`/api/v1/pages/${pageId}/markdown`, "_blank", "noopener")
-                }
-              >
-                {t("Export as Markdown")}
-              </MenuItem>
-              <MenuItem
-                icon={FileArchive}
-                onSelect={() => window.location.assign(`/api/v1/pages/${pageId}/archive`)}
-              >
-                {t("Export with the files (.zip)")}
-              </MenuItem>
-              <MenuItem icon={Printer} onSelect={() => window.setTimeout(() => window.print(), 0)}>
-                {t("Export as PDF (print)")}
-              </MenuItem>
-              {!inTrash && canWrite && (
-                <>
-                  <MenuSeparator />
-                  {isTemplate ? (
-                    <MenuItem icon={FilePlus} onSelect={startFromTemplate}>
-                      {t("New page from this template")}
-                    </MenuItem>
-                  ) : (
-                    <>
-                      {!record.locked && (
-                        <MenuItem icon={LayoutTemplate} onSelect={() => setApplying(true)}>
-                          {t("Apply a template…")}
-                        </MenuItem>
-                      )}
-                      <MenuItem
-                        icon={LayoutTemplate}
-                        onSelect={() => void saveAsTemplate(root, pageId)}
-                      >
-                        {t("Save as template")}
-                      </MenuItem>
-                      <MenuItem icon={FolderInput} onSelect={() => setMoving(true)}>
-                        {t("Move to…")}
-                      </MenuItem>
-                      {record?.kind === "page" && <CollectionSub pageId={pageId} />}
-                    </>
-                  )}
-                  <MenuItem icon={Copy} onSelect={() => void duplicateAndOpen(root, pageId)}>
-                    {t("Duplicate")}
-                  </MenuItem>
-                  {tree.children(pageId).length > 0 && (
+                      {PAGE_WIDTHS.map((width) => (
+                        <MenuRadioItem key={width} value={width}>
+                          {widthLabel[width]}
+                        </MenuRadioItem>
+                      ))}
+                    </MenuRadioGroup>
+                    <MenuSeparator />
+                  </>
+                )}
+                {canWrite && !inTrash && (
+                  <>
                     <MenuItem
-                      icon={CopyPlus}
-                      onSelect={() => void duplicateAndOpen(root, pageId, true)}
+                      icon={record.locked ? LockOpen : Lock}
+                      onSelect={() => setLocked(root, pageId, !record.locked)}
                     >
-                      {t("Duplicate with subpages")}
+                      {record.locked ? t("Unlock the page") : t("Lock the page")}
                     </MenuItem>
-                  )}
-                  <MenuItem icon={Trash2} danger onSelect={() => trashPage(root, pageId)}>
-                    {t("Move to the trash")}
-                  </MenuItem>
-                </>
-              )}
-            </MenuContent>
-          </Menu>
+                    {editable && (
+                      <MenuItem
+                        icon={Tags}
+                        onSelect={() => {
+                          revealAlias.current = true;
+                        }}
+                      >
+                        {t("Add an alias")}
+                      </MenuItem>
+                    )}
+                    <MenuSeparator />
+                  </>
+                )}
+                <MenuItem icon={Link} onSelect={() => void copyPageLink(pageId)}>
+                  {t("Copy link")}
+                </MenuItem>
+                <MenuSeparator />
+                <MenuItem
+                  icon={FileDown}
+                  onSelect={() =>
+                    window.open(`/api/v1/pages/${pageId}/markdown`, "_blank", "noopener")
+                  }
+                >
+                  {t("Export as Markdown")}
+                </MenuItem>
+                <MenuItem
+                  icon={FileArchive}
+                  onSelect={() => window.location.assign(`/api/v1/pages/${pageId}/archive`)}
+                >
+                  {t("Export with the files (.zip)")}
+                </MenuItem>
+                <MenuItem
+                  icon={Printer}
+                  onSelect={() => window.setTimeout(() => window.print(), 0)}
+                >
+                  {t("Export as PDF (print)")}
+                </MenuItem>
+                {!inTrash && canWrite && (
+                  <>
+                    <MenuSeparator />
+                    {isTemplate ? (
+                      <MenuItem icon={FilePlus} onSelect={startFromTemplate}>
+                        {t("New page from this template")}
+                      </MenuItem>
+                    ) : (
+                      <>
+                        {!record.locked && (
+                          <MenuItem icon={LayoutTemplate} onSelect={() => setApplying(true)}>
+                            {t("Apply a template…")}
+                          </MenuItem>
+                        )}
+                        <MenuItem
+                          icon={LayoutTemplate}
+                          onSelect={() => void saveAsTemplate(root, pageId)}
+                        >
+                          {t("Save as template")}
+                        </MenuItem>
+                        <MenuItem icon={FolderInput} onSelect={() => setMoving(true)}>
+                          {t("Move to…")}
+                        </MenuItem>
+                        {record?.kind === "page" && <CollectionSub pageId={pageId} />}
+                      </>
+                    )}
+                    <MenuItem icon={Copy} onSelect={() => void duplicateAndOpen(root, pageId)}>
+                      {t("Duplicate")}
+                    </MenuItem>
+                    {tree.children(pageId).length > 0 && (
+                      <MenuItem
+                        icon={CopyPlus}
+                        onSelect={() => void duplicateAndOpen(root, pageId, true)}
+                      >
+                        {t("Duplicate with subpages")}
+                      </MenuItem>
+                    )}
+                    <MenuItem icon={Trash2} danger onSelect={() => trashPage(root, pageId)}>
+                      {t("Move to the trash")}
+                    </MenuItem>
+                  </>
+                )}
+              </MenuContent>
+            </Menu>
+          </>
         }
       />
       <MoveToDialog root={root} pageIds={[pageId]} open={moving} onOpenChange={setMoving} />
@@ -407,7 +497,9 @@ function PageContent({
       )}
       {!canWrite && (
         <div className="border-y border-border bg-bg-subtle px-4 py-1.5 text-center text-[12px] text-fg-muted print:hidden">
-          {t("Read only: your role in this workspace does not allow changing pages.")}
+          {canComment
+            ? t("Read only: you can comment on pages, select some text to comment on it.")
+            : t("Read only: your role in this workspace does not allow changing pages.")}
         </div>
       )}
       {inTrash && canWrite && (
@@ -437,130 +529,146 @@ function PageContent({
           )}
         </div>
       )}
-      <main className="flex-1 overflow-y-auto print:overflow-visible">
-        {record.cover && (
-          <CoverBanner
-            doc={root}
-            pageId={pageId}
-            cover={record.cover}
-            files={files}
-            editable={editable}
+      <div className="flex min-h-0 flex-1 print:block">
+        <main className="min-w-0 flex-1 overflow-y-auto print:overflow-visible">
+          {record.cover && (
+            <CoverBanner
+              doc={root}
+              pageId={pageId}
+              cover={record.cover}
+              files={files}
+              editable={editable}
+            />
+          )}
+          <div
+            data-page-width={record.width}
+            className={cn(
+              "mx-auto px-6 pb-32 sm:px-12 print:max-w-none print:p-0",
+              record.cover ? (record.icon ? "pt-0" : "pt-8") : "pt-16",
+              widthClass[record.width],
+            )}
+          >
+            <IconHeader
+              icon={record.icon}
+              editable={editable}
+              onChange={(icon) => setIcon(root, pageId, icon)}
+              label={label}
+              overlap={record.cover !== null}
+              actions={
+                !record.cover && editable ? (
+                  <AddCoverButton doc={root} pageId={pageId} files={files} />
+                ) : undefined
+              }
+            />
+            <h1 className="trameo-print-title hidden print:block">{label}</h1>
+            {text && (
+              <TitleInput
+                text={text}
+                autoFocus={focusTitle && editable}
+                readOnly={!editable}
+                onSubmit={enterContent}
+              />
+            )}
+            <DescriptionInput
+              value={record.description}
+              editable={editable}
+              label={t("Page description")}
+              onChange={(description) => setDescription(root, pageId, description)}
+            />
+            {record.journal && (
+              <JournalBar
+                doc={root}
+                tree={tree}
+                pageId={pageId}
+                day={record.journal}
+                editable={editable}
+              />
+            )}
+            {isTemplate && !rowDatabase && (
+              <TemplateParentBar root={root} templateId={pageId} editable={editable} />
+            )}
+            <AliasesBar
+              aliases={record.aliases}
+              editable={editable}
+              adding={addingAlias}
+              onAddingChange={setAddingAlias}
+              onChange={(aliases) => setAliases(root, pageId, aliases)}
+            />
+            <TagBar
+              doc={root}
+              pageId={pageId}
+              pageTags={record.tags}
+              tags={tags}
+              editable={editable}
+            />
+            {rowOf ? (
+              // A database row: its properties are the columns of the database (#4).
+              row.document && row.loaded ? (
+                <PropertiesPanel
+                  doc={row.document.doc}
+                  pageId={pageId}
+                  raw={rowValues.get(pageId) ?? NO_VALUES}
+                  page={record}
+                  properties={columns}
+                  editable={editable && row.denied === null}
+                  prepare={() => row.document && ensureRow(row.document.doc, pageId)}
+                />
+              ) : null
+            ) : (
+              <PropertiesPanel
+                doc={root}
+                pageId={pageId}
+                raw={record.props}
+                page={record}
+                properties={properties}
+                editable={editable}
+                usage={usage}
+              />
+            )}
+            {page.denied === "read" ? (
+              <p className="text-fg-muted">
+                {t("You do not have access to the content of this page.")}
+              </p>
+            ) : page.document && page.loaded ? (
+              <PageEditor
+                doc={page.document.doc}
+                registry={registry}
+                editable={editable && page.denied === null}
+                autofocus={!focusTitle && editable}
+                onEditor={onEditor}
+                files={files}
+                pages={pages}
+                people={people}
+                dates={dates}
+                databases={databases}
+                templates={templateHost}
+                synced={synced}
+                comments={commentHost}
+                copyBlockLink={copyBlockLink}
+              />
+            ) : (
+              <p className="text-fg-faint">{t("Loading…")}</p>
+            )}
+            {editable && !isTemplate && contentEmpty && page.denied === null && (
+              <TemplateStarter root={root} pageId={pageId} onMore={() => setApplying(true)} />
+            )}
+            <PrintNotes editor={editor} />
+          </div>
+        </main>
+        {panelOpen && (
+          <CommentsPanel
+            comments={comments}
+            editor={editor}
+            people={people}
+            canComment={mayComment}
+            canManage={canManage}
+            ui={commentUi}
+            onActive={(active) => setCommentUi((ui) => ({ ...ui, active }))}
+            onDraft={(draft) => setCommentUi((ui) => ({ ...ui, draft }))}
+            onClose={() => showPanel(false)}
           />
         )}
-        <div
-          data-page-width={record.width}
-          className={cn(
-            "mx-auto px-6 pb-32 sm:px-12 print:max-w-none print:p-0",
-            record.cover ? (record.icon ? "pt-0" : "pt-8") : "pt-16",
-            widthClass[record.width],
-          )}
-        >
-          <IconHeader
-            icon={record.icon}
-            editable={editable}
-            onChange={(icon) => setIcon(root, pageId, icon)}
-            label={label}
-            overlap={record.cover !== null}
-            actions={
-              !record.cover && editable ? (
-                <AddCoverButton doc={root} pageId={pageId} files={files} />
-              ) : undefined
-            }
-          />
-          <h1 className="trameo-print-title hidden print:block">{label}</h1>
-          {text && (
-            <TitleInput
-              text={text}
-              autoFocus={focusTitle && editable}
-              readOnly={!editable}
-              onSubmit={enterContent}
-            />
-          )}
-          <DescriptionInput
-            value={record.description}
-            editable={editable}
-            label={t("Page description")}
-            onChange={(description) => setDescription(root, pageId, description)}
-          />
-          {record.journal && (
-            <JournalBar
-              doc={root}
-              tree={tree}
-              pageId={pageId}
-              day={record.journal}
-              editable={editable}
-            />
-          )}
-          {isTemplate && !rowDatabase && (
-            <TemplateParentBar root={root} templateId={pageId} editable={editable} />
-          )}
-          <AliasesBar
-            aliases={record.aliases}
-            editable={editable}
-            adding={addingAlias}
-            onAddingChange={setAddingAlias}
-            onChange={(aliases) => setAliases(root, pageId, aliases)}
-          />
-          <TagBar
-            doc={root}
-            pageId={pageId}
-            pageTags={record.tags}
-            tags={tags}
-            editable={editable}
-          />
-          {rowOf ? (
-            // A database row: its properties are the columns of the database (#4).
-            row.document && row.loaded ? (
-              <PropertiesPanel
-                doc={row.document.doc}
-                pageId={pageId}
-                raw={rowValues.get(pageId) ?? NO_VALUES}
-                page={record}
-                properties={columns}
-                editable={editable && row.denied === null}
-                prepare={() => row.document && ensureRow(row.document.doc, pageId)}
-              />
-            ) : null
-          ) : (
-            <PropertiesPanel
-              doc={root}
-              pageId={pageId}
-              raw={record.props}
-              page={record}
-              properties={properties}
-              editable={editable}
-              usage={usage}
-            />
-          )}
-          {page.denied === "read" ? (
-            <p className="text-fg-muted">
-              {t("You do not have access to the content of this page.")}
-            </p>
-          ) : page.document && page.loaded ? (
-            <PageEditor
-              doc={page.document.doc}
-              registry={registry}
-              editable={editable && page.denied === null}
-              autofocus={!focusTitle && editable}
-              onEditor={onEditor}
-              files={files}
-              pages={pages}
-              people={people}
-              dates={dates}
-              databases={databases}
-              templates={templateHost}
-              synced={synced}
-              copyBlockLink={copyBlockLink}
-            />
-          ) : (
-            <p className="text-fg-faint">{t("Loading…")}</p>
-          )}
-          {editable && !isTemplate && contentEmpty && page.denied === null && (
-            <TemplateStarter root={root} pageId={pageId} onMore={() => setApplying(true)} />
-          )}
-          <PrintNotes editor={editor} />
-        </div>
-      </main>
+      </div>
     </>
   );
 }

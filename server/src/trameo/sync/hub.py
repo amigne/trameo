@@ -43,6 +43,10 @@ Authorize = Callable[[object, str, Action], Awaitable[Decision]]
 # argument is the principal of the writer, or the one given for a server update (None: the
 # server itself).
 OnChange = Callable[[str, Doc[Any], object | None], None]
+# Checks the content of an update a connection may write, before it is applied (comments,
+# ADR 0031): (principal, document id, document as it is, update) -> accepted. The document
+# must be left untouched.
+Check = Callable[[object, str, Doc[Any], bytes], Awaitable[bool]]
 
 
 class Peer(Protocol):
@@ -70,11 +74,16 @@ class Room:
 
 class SyncHub:
     def __init__(
-        self, store: DocStore, authorize: Authorize, on_change: OnChange | None = None
+        self,
+        store: DocStore,
+        authorize: Authorize,
+        on_change: OnChange | None = None,
+        check: Check | None = None,
     ) -> None:
         self._store = store
         self._authorize = authorize
         self._on_change = on_change
+        self._check = check
         self._rooms: dict[str, Room] = {}
         self._loading: dict[str, asyncio.Task[Room]] = {}
         self._peers: set[Peer] = set()
@@ -175,12 +184,13 @@ class SyncHub:
             raise ProtocolError("update on a document not subscribed to")
         if frame.payload == EMPTY_UPDATE:
             return
-        if await self._authorize(peer.principal, frame.doc_id, "write") != "allow":
+        if await self._authorize(peer.principal, frame.doc_id, "write") != "allow" or not (
+            await self._apply(peer, room, frame.payload)
+        ):
             if peer not in room.read_only:
                 room.read_only.add(peer)
                 peer.send(encode_denied(frame.doc_id, "write"))
             return
-        await self._apply(peer, room, frame.payload)
         if self._pending:
             await self.retry_pending()
 
@@ -204,11 +214,20 @@ class SyncHub:
 
     async def _apply(
         self, peer: Peer | None, room: Room, payload: bytes, principal: object | None = None
-    ) -> None:
+    ) -> bool:
+        """Applies, stores and broadcasts an update. False if a connection's update is
+        refused by the content check (nothing is applied)."""
         if peer is not None:
             principal = peer.principal
         frame = SyncFrame(room.doc_id, SyncStep.UPDATE, payload)
         async with room.lock:
+            if (
+                peer is not None
+                and self._check is not None
+                and not await self._check(peer.principal, room.doc_id, room.doc, payload)
+            ):
+                logger.warning("sync: update of %s refused by the content check", room.doc_id)
+                return False
             try:
                 room.doc.apply_update(frame.payload)
             except ValueError as exc:
@@ -227,6 +246,7 @@ class SyncHub:
             if room.updates_since_snapshot >= SNAPSHOT_EVERY:
                 await self._store.snapshot(room.doc_id, room.last_update_id, room.doc.get_update())
                 room.updates_since_snapshot = 0
+        return True
 
     async def retry_pending(self) -> None:
         """Evaluates the pending subscriptions again (after a tree change, for example)."""

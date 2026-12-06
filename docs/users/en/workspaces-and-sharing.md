@@ -14,11 +14,14 @@ In the same menu, choose **New shared workspace**, type the **Workspace name**, 
 
 In the menu of the workspace, choose **Members and settings** (**About this workspace** for your personal workspace).
 
-| Role       | What the member can do                 |
-| ---------- | -------------------------------------- |
-| **Owner**  | changes everything and manages members |
-| **Editor** | creates and changes pages              |
-| **Reader** | reads pages                            |
+| Role          | What the member can do                 |
+| ------------- | -------------------------------------- |
+| **Owner**     | changes everything and manages members |
+| **Editor**    | creates and changes pages              |
+| **Commenter** | reads and comments on pages            |
+| **Reader**    | reads pages                            |
+
+Commenting is described in [Comments](comments.md).
 
 An owner can:
 
@@ -47,5 +50,4 @@ The same happens on your devices when you leave a workspace or are removed from 
 - A workspace must keep at least one owner.
 - Members are not told when a workspace is deleted: it just disappears.
 - Changes made offline in a workspace that was deleted meanwhile are lost.
-- Readers see pages read-only, and cannot change the tree.
-- The **Commenter** role is no longer offered until comments exist. A member who already has it keeps it and has the same rights as a reader.
+- Commenters and readers see pages read-only, and cannot change the tree.

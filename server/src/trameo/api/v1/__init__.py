@@ -5,6 +5,7 @@ from fastapi import APIRouter
 from trameo.api.v1 import (
     auth,
     backups,
+    comments,
     databases,
     deleted_workspaces,
     exports,
@@ -13,6 +14,7 @@ from trameo.api.v1 import (
     invitations,
     me,
     meta,
+    notifications,
     pages,
     search,
     users,
@@ -28,6 +30,8 @@ router.include_router(users.router)
 router.include_router(workspaces.router)
 router.include_router(deleted_workspaces.router)
 router.include_router(pages.router)
+router.include_router(comments.router)
+router.include_router(notifications.router)
 router.include_router(databases.router)
 router.include_router(files.router)
 router.include_router(imports.router)

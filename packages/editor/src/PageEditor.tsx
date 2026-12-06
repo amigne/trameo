@@ -4,7 +4,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type * as Y from "yjs";
 import { BlockHandle } from "./BlockHandle.tsx";
 import { BubbleToolbar, LinkBubble } from "./BubbleToolbar.tsx";
+import { CommentBubble } from "./CommentBubble.tsx";
 import { ContextToolbars } from "./ContextToolbars.tsx";
+import { type CommentHost, commentToolbarItem } from "./comments.ts";
 import type { DatabaseHost } from "./databases.ts";
 import type { DateHost } from "./dates.ts";
 import { EDITABLE_META } from "./editable.ts";
@@ -43,6 +45,8 @@ export interface PageEditorProps {
   synced?: SyncedHost | null;
   /** Copies the link of a block of the page, given its identifier (#61). */
   copyBlockLink?: ((blockId: string) => void) | null;
+  /** Comments on passages (ADR 0031). */
+  comments?: CommentHost | null;
   /** Label of the editable area, for assistive technologies. */
   label?: string;
   /** Receives the editor once created (to give it the focus, for example), then null. */
@@ -92,6 +96,7 @@ export function PageEditor({
   templates = null,
   synced = null,
   copyBlockLink = null,
+  comments = null,
   label,
   onEditor,
 }: PageEditorProps) {
@@ -114,6 +119,7 @@ export function PageEditor({
         dates,
         databases,
         synced,
+        comments,
         extra: [SlashCommand.configure({ items: registry.slashItems, templates })],
       }),
     [
@@ -127,9 +133,15 @@ export function PageEditor({
       dates,
       databases,
       synced,
+      comments,
       templates,
       language,
     ],
+  );
+  const toolbarItems = useMemo(
+    () =>
+      comments ? [...registry.toolbarItems, commentToolbarItem(comments)] : registry.toolbarItems,
+    [registry, comments],
   );
   // Content that even the completed schema cannot show: turn read-only rather than risk
   // overwriting it.
@@ -187,15 +199,12 @@ export function PageEditor({
       {editor && editable && !broken && (
         <>
           <BlockHandle editor={editor} />
-          <BubbleToolbar
-            editor={editor}
-            items={registry.toolbarItems}
-            copyBlockLink={copyBlockLink}
-          />
+          <BubbleToolbar editor={editor} items={toolbarItems} copyBlockLink={copyBlockLink} />
           <LinkBubble editor={editor} />
           <ContextToolbars editor={editor} toolbars={registry.contextToolbars} />
         </>
       )}
+      {editor && !editable && comments && <CommentBubble editor={editor} host={comments} />}
       <EditorContent editor={editor} />
     </div>
   );

@@ -41,6 +41,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 await services.references.flush()
                 await services.covers.flush()
                 await services.indexer.flush()
+                await services.comment_projector.flush()
 
     app = FastAPI(
         title="Trameo",

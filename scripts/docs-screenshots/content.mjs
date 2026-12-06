@@ -20,6 +20,11 @@ const CONTENT = {
       "Allow two hours; the shark tank is the highlight.",
     ],
     search: "fado",
+    comment: {
+      passage: "a fado evening",
+      text: "Shall we book it for Thursday? ",
+      reply: "Yes, I'll book two seats.",
+    },
     daily: {
       title: "Day in Lisbon",
       sections: [
@@ -105,6 +110,11 @@ Website: https://www.visitlisboa.com
       "Prévoir deux heures ; le grand aquarium vaut le détour.",
     ],
     search: "fado",
+    comment: {
+      passage: "une soirée fado",
+      text: "On la réserve pour jeudi ? ",
+      reply: "Oui, je réserve deux places.",
+    },
     daily: {
       title: "Journée à Lisbonne",
       sections: [

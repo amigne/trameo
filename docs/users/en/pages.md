@@ -147,5 +147,5 @@ Open **Trash** at the bottom of the sidebar to see every deleted item:
 - An item deleted for good cannot be brought back.
 - Folders cannot be duplicated.
 - Without a network connection, a duplicate only gets the content of the pages already opened on this device; a message says when some content could not be copied.
-- If your role in a workspace only allows reading, pages are read-only: the message “Read only: your role in this workspace does not allow changing pages.” is shown, and the tree cannot be changed.
+- If your role in a workspace only allows reading, pages are read-only: the message “Read only: your role in this workspace does not allow changing pages.” is shown, and the tree cannot be changed. Commenters see pages read-only too, and can [comment](comments.md) on them.
 - Search an icon by its English name, whatever the language of the interface.

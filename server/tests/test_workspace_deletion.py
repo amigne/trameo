@@ -184,6 +184,12 @@ async def test_a_deleted_workspace_is_erased_after_the_delay(
     )
     await services.store.append(page_id, b"\x00\x00")
     await services.store.append(workspace["root_doc_id"], b"\x00\x00")
+    # A comment on the page (ADR 0031).
+    posted = await client.post(
+        f"/api/v1/pages/{page_id}/comments", headers=alice.headers, json={"text": "Note"}
+    )
+    assert posted.status_code == 201, posted.text
+    await services.comment_projector.flush()
     await client.delete(f"/api/v1/workspaces/{workspace['id']}", headers=alice.headers)
 
     grace = timedelta(days=30)
@@ -199,12 +205,14 @@ async def test_a_deleted_workspace_is_erased_after_the_delay(
     assert (
         await count(
             app,
-            "SELECT count(*) FROM doc_updates WHERE doc_id IN (:p, :r)",
+            "SELECT count(*) FROM doc_updates WHERE doc_id IN (:p, :r, :c)",
             p=page_id,
             r=workspace["root_doc_id"],
+            c=f"comments-{page_id}",
         )
         == 0
     )
+    assert await count(app, "SELECT count(*) FROM comment_index WHERE page_id = :p", p=page_id) == 0
     assert (
         await count(
             app, "SELECT count(*) FROM acl_entries WHERE resource_id = :w", w=workspace["id"]
