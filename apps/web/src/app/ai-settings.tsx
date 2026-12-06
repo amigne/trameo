@@ -692,13 +692,15 @@ export function AiAdminSection({ open }: { open: boolean }) {
 
       <div className="flex flex-col gap-2">
         <span className="text-[13px] font-medium">{t("Models")}</span>
-        {(["chat", "write"] as const).map((feature) => (
+        {(["chat", "write", "edit"] as const).map((feature) => (
           <Field
             key={feature}
             label={
               feature === "chat"
                 ? t("Preferred model of the assistant")
-                : t("Preferred model for writing pages")
+                : feature === "write"
+                  ? t("Preferred model for writing pages")
+                  : t("Preferred model for editing text")
             }
             hint={
               feature === "chat"

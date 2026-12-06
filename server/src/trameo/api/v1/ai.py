@@ -43,6 +43,7 @@ from trameo.ai import (
     ProviderError,
     Unreadable,
     check_url,
+    edit_prompt,
     fit_history,
     fit_pages,
     system_prompt,
@@ -220,6 +221,47 @@ class WriteIn(BaseModel):
     context: bool = Field(
         default=True, description="Send the parent page and its other child pages."
     )
+
+
+EditAction = Literal[
+    "improve",
+    "fix",
+    "shorter",
+    "longer",
+    "formal",
+    "casual",
+    "translate_en",
+    "translate_fr",
+    "list",
+    "table",
+    "headings",
+]
+
+# The instructions of the actions, in English like every prompt.
+EDIT_ACTIONS: dict[str, str] = {
+    "improve": "Improve the writing: clearer and more fluent, same meaning and same length.",
+    "fix": "Fix the spelling, grammar and punctuation only. Change nothing else.",
+    "shorter": "Make it shorter, keeping the essential.",
+    "longer": "Make it longer: develop the ideas, without inventing facts.",
+    "formal": "Rewrite it in a more formal tone.",
+    "casual": "Rewrite it in a more casual, friendly tone.",
+    "translate_en": "Translate it into English.",
+    "translate_fr": "Translate it into French.",
+    "list": "Turn it into a list.",
+    "table": "Turn it into a table.",
+    "headings": "Structure it with headings, keeping all its content.",
+}
+
+
+class EditIn(BaseModel):
+    workspace_id: UUID
+    page_id: UUID = Field(description="The page of the text.")
+    scope: Literal["selection", "page"]
+    markdown: str = Field(min_length=1, max_length=200_000, description="The text to edit.")
+    action: EditAction | None = None
+    instruction: str | None = Field(default=None, max_length=MAX_QUESTION)
+    key_id: UUID | None = None
+    model: str | None = Field(default=None, max_length=200)
 
 
 class WriteStatusOut(BaseModel):
@@ -971,6 +1013,34 @@ async def write(body: WriteIn, services: ServicesDep, user: CurrentUser) -> Stre
     """Writes a page as a proposal. Server-sent events: `meta` (key, model, pages sent),
     `delta` (Markdown), then `done` (tokens and the blocks to insert) or `error` (reason).
     Nothing is written to the page: the person's editor inserts the blocks if they accept."""
+    settings, key, model = await _proposal_key(services, user, body, "write")
+    page = await _write_target(services, body.workspace_id, body.page_id)
+    pages = await _write_context(services, page) if body.context else []
+    context = fit_pages(await _markdown(services, page, pages) if pages else [], model.context)
+    workspace = await services.workspaces.get(body.workspace_id)
+    language = language_of(user.user.preferences.locale) or current_language()
+    system = write_prompt(language, context, workspace.name if workspace else "", page.title)
+    return await _blocks_stream(
+        services,
+        user=user,
+        workspace_id=body.workspace_id,
+        settings=settings,
+        key=key,
+        model=model,
+        feature="write",
+        system=system,
+        request=body.prompt,
+        meta={
+            "pages": [{"id": str(p.id), "title": p.title} for p in context.pages],
+            "truncated": context.truncated,
+        },
+    )
+
+
+async def _proposal_key(
+    services: Services, user: SessionUser, body: WriteIn | EditIn, feature: Feature
+) -> tuple[AiSettings, KeyInfo, ModelInfo]:
+    """The settings, key and model of a proposal, once the person may change pages here."""
     settings, keys, reason = await _write_state(services, user, body.workspace_id)
     if reason is not None:
         code = "role_forbidden" if reason == "read_only" else f"ai_{reason}"
@@ -982,34 +1052,36 @@ async def write(body: WriteIn, services: ServicesDep, user: CurrentUser) -> Stre
     key = keys[0] if body.key_id is None else next((k for k in keys if k.id == body.key_id), None)
     if key is None:
         raise _key_not_found()
-    model = key.pick_model(settings, body.model, "write")
+    model = key.pick_model(settings, body.model, feature)
     if model is None:
         raise ApiError(422, "ai_unknown_model", "Unknown model", {"model": body.model or ""})
-    page = await _write_target(services, body.workspace_id, body.page_id)
-    pages = await _write_context(services, page) if body.context else []
-    context = fit_pages(await _markdown(services, page, pages) if pages else [], model.context)
-    workspace = await services.workspaces.get(body.workspace_id)
-    language = language_of(user.user.preferences.locale) or current_language()
-    system = write_prompt(language, context, workspace.name if workspace else "", page.title)
-    messages = [Message("user", body.prompt)]
-    sent = [p.id for p in context.pages]
-    titles = {p.id: p.title for p in context.pages}
-    every = await services.documents.list_pages(body.workspace_id)
+    return settings, key, model
+
+
+async def _blocks_stream(
+    services: Services,
+    *,
+    user: SessionUser,
+    workspace_id: UUID,
+    settings: AiSettings,
+    key: KeyInfo,
+    model: ModelInfo,
+    feature: Feature,
+    system: str,
+    request: str,
+    meta: dict[str, Any],
+) -> StreamingResponse:
+    """Streams a proposal as Markdown, then its blocks: `meta`, `delta`… then `done` with
+    the tokens and the blocks, or `error`."""
+    messages = [Message("user", request)]
+    every = await services.documents.list_pages(workspace_id)
 
     async def events() -> AsyncIterator[bytes]:
         started = time.monotonic()
         written: list[str] = []
         usage = None
         error: str | None = None
-        yield _event(
-            "meta",
-            {
-                "key_id": str(key.id),
-                "model": model.id,
-                "pages": [{"id": str(i), "title": titles[i]} for i in sent],
-                "truncated": context.truncated,
-            },
-        )
+        yield _event("meta", {"key_id": str(key.id), "model": model.id, **meta})
         try:
             async for event in services.ai.stream(key, model.id, system, messages, settings):
                 if isinstance(event, Delta):
@@ -1031,11 +1103,11 @@ async def write(body: WriteIn, services: ServicesDep, user: CurrentUser) -> Stre
                 in_tokens, out_tokens = await _finish(
                     services,
                     user=user,
-                    workspace_id=body.workspace_id,
+                    workspace_id=workspace_id,
                     key=key,
                     model=model.id,
-                    feature="write",
-                    sent=[system, body.prompt],
+                    feature=feature,
+                    sent=[system, request],
                     text="".join(written),
                     usage=usage,
                     error=error,
@@ -1061,6 +1133,66 @@ async def write(body: WriteIn, services: ServicesDep, user: CurrentUser) -> Stre
         events(),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+# --- Editing a passage or a page ------------------------------------------------------------
+
+
+@router.get("/ai/edit", operation_id="aiEditStatus")
+async def edit_status(
+    services: ServicesDep,
+    user: CurrentUser,
+    workspace_id: Annotated[UUID, Query()],
+) -> WriteStatusOut:
+    """Whether the person can have pages edited here, and with which keys."""
+    settings, keys, reason = await _write_state(services, user, workspace_id)
+    return WriteStatusOut(
+        available=reason is None,
+        reason=reason,  # type: ignore[arg-type]
+        keys=[
+            ChatKeyOut(
+                id=k.id,
+                label=k.label,
+                provider=k.provider,
+                level=k.level,
+                models=[_model_out(m) for m in k.chat_models(settings)],
+                model=(chosen.id if (chosen := k.pick_model(settings, None, "edit")) else None),
+            )
+            for k in keys
+        ],
+        pages=[],
+    )
+
+
+@router.post(
+    "/ai/edit",
+    operation_id="aiEdit",
+    responses={200: {"content": {"text/event-stream": {}}}},
+)
+async def edit(body: EditIn, services: ServicesDep, user: CurrentUser) -> StreamingResponse:
+    """Rewrites a passage or a page, sent as Markdown by the person's editor, as a proposal.
+    Same events as writing a page; nothing is written to the page."""
+    settings, key, model = await _proposal_key(services, user, body, "edit")
+    page = await _write_target(services, body.workspace_id, body.page_id)
+    instruction = EDIT_ACTIONS[body.action] if body.action else (body.instruction or "").strip()
+    if not instruction:
+        raise ApiError(422, "ai_instruction_required", "An instruction is required")
+    if estimate_tokens(body.markdown) > model.context // 3:
+        raise ApiError(422, "ai_text_too_long", "Text too long for this model")
+    system = edit_prompt(page.title, body.scope)
+    request = f"{instruction}\n\n<text>\n{body.markdown}\n</text>"
+    return await _blocks_stream(
+        services,
+        user=user,
+        workspace_id=body.workspace_id,
+        settings=settings,
+        key=key,
+        model=model,
+        feature="edit",
+        system=system,
+        request=request,
+        meta={"pages": [], "truncated": False},
     )
 
 

@@ -47,9 +47,15 @@ export interface ChatMessage {
 }
 
 /** Posts a request whose answer streams as server-sent events (chat, writing). */
-export async function streamAi<Path extends "/api/v1/ai/chat" | "/api/v1/ai/write">(
+type StreamBodies = {
+  "/api/v1/ai/chat": Schemas["ChatIn"];
+  "/api/v1/ai/write": Schemas["WriteIn"];
+  "/api/v1/ai/edit": Schemas["EditIn"];
+};
+
+export async function streamAi<Path extends keyof StreamBodies>(
   path: Path,
-  body: Path extends "/api/v1/ai/chat" ? Schemas["ChatIn"] : Schemas["WriteIn"],
+  body: StreamBodies[Path],
   signal: AbortSignal,
   emit: (event: ChatEvent) => void,
 ): Promise<void> {

@@ -133,6 +133,17 @@ export {
   type UnknownContent,
   watchUnknown,
 } from "./preserve.ts";
+export {
+  acceptProposal,
+  clearProposal,
+  type EditHost,
+  type EditScope,
+  type EditTarget,
+  editTarget,
+  type ProposalStatus,
+  proposalTarget,
+  showProposal,
+} from "./proposals.ts";
 export { BlockRegistry } from "./registry.ts";
 export { templateHostOf } from "./slash.tsx";
 export {

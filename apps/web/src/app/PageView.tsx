@@ -52,6 +52,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { registry } from "../modules.ts";
 import { AliasesBar } from "./AliasesBar.tsx";
 import { AssistantPanel } from "./ai.tsx";
+import { useAssistantEdits } from "./ai-edit.tsx";
 import { insertBlocks, ProposalView, useWriter, WriteDialog, WriteStarter } from "./ai-write.tsx";
 import { api, useInstance } from "./api.ts";
 import { CollectionSub } from "./collections.tsx";
@@ -296,6 +297,22 @@ function PageContent({
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   }, []);
 
+  const edits = useAssistantEdits({
+    workspaceId: workspace.info?.id ?? null,
+    pageId,
+    editor,
+    editable:
+      canWrite &&
+      record?.kind === "page" &&
+      !tree.isInTrash(pageId) &&
+      !record.locked &&
+      page.denied === null,
+    pageTitle: (id) => {
+      const item = tree.get(id);
+      return item ? pageLabel(item.title) : null;
+    },
+  });
+
   const label = record ? pageLabel(record.title) : t("Page not found");
   useEffect(() => {
     document.title = `${record || workspace.settled ? label : t("Loading…")} · Trameo`;
@@ -438,6 +455,11 @@ function PageContent({
                         }}
                       >
                         {t("Add an alias")}
+                      </MenuItem>
+                    )}
+                    {editable && edits.host.canEdit() && !contentEmpty && (
+                      <MenuItem icon={Sparkles} onSelect={() => edits.host.edit("page")}>
+                        {t("Edit the page with the assistant…")}
                       </MenuItem>
                     )}
                     <MenuSeparator />
@@ -686,6 +708,7 @@ function PageContent({
                   templates={templateHost}
                   synced={synced}
                   comments={commentHost}
+                  assistant={edits.host}
                   copyBlockLink={copyBlockLink}
                 />
               </div>
@@ -711,6 +734,8 @@ function PageContent({
               !writer.proposal && (
                 <TemplateStarter root={root} pageId={pageId} onMore={() => setApplying(true)} />
               )}
+            {edits.proposal}
+            {edits.dialog}
             {writer.proposal && (
               <ProposalView
                 proposal={writer.proposal}
@@ -730,7 +755,7 @@ function PageContent({
                 onOpenChange={setWriting}
                 workspaceId={workspace.info.id}
                 pageId={pageId}
-                onStart={(body) => void writer.start(body)}
+                onStart={(body) => void writer.start({ path: "/api/v1/ai/write", body })}
               />
             )}
             <PrintNotes editor={editor} />

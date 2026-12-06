@@ -1001,3 +1001,71 @@ async def test_write_has_its_own_default_model(
     events = await _write(client, alice, workspace_id=workspace, page_id=str(tache), prompt="x")
     assert events[-1] == ("error", {"reason": "bad_answer"})
     assert fake.chats[-1]["body"]["model"] == "model-b"
+
+
+@pytest.mark.db
+async def test_edit_a_passage(
+    client: httpx.AsyncClient, fake: FakeProvider, alice: Account, make_account: MakeAccount
+) -> None:
+    workspace, (projet, _, _) = await _team(client, alice)
+    viewer = await make_account(workspace, "viewer")
+    await _add(client, alice)
+    fake.answer = ["Le budget est de **42** francs suisses.\n\n", "- [ ] Vérifier"]
+
+    status = await client.get(
+        "/api/v1/ai/edit", headers=alice.headers, params={"workspace_id": workspace}
+    )
+    assert status.json()["available"] is True
+    response = await client.post(
+        "/api/v1/ai/edit",
+        headers=alice.headers,
+        json={
+            "workspace_id": workspace,
+            "page_id": str(projet),
+            "scope": "selection",
+            "markdown": "Le budjet est de **42** francs.",
+            "action": "fix",
+        },
+    )
+    assert response.status_code == 200, response.text
+    events = [
+        (b.split("\n", 1)[0].removeprefix("event: "), json.loads(b.split("\n", 1)[1][6:]))
+        for b in response.text.strip().split("\n\n")
+    ]
+    name, done = events[-1]
+    assert name == "done"
+    assert _types(done["blocks"])[:2] == ["paragraph", "text"]
+    assert "taskList" in _types(done["blocks"])
+    sent = fake.chats[-1]["body"]["messages"]
+    assert "Fix the spelling" in sent[1]["content"]
+    assert "<text>\nLe budjet est de **42** francs.\n</text>" in sent[1]["content"]
+    assert "Projet" in sent[0]["content"]
+
+    # A free instruction; an empty one is refused.
+    free = {
+        "workspace_id": workspace,
+        "page_id": str(projet),
+        "scope": "page",
+        "markdown": "Texte.",
+        "instruction": "Mets-le en italien",
+    }
+    assert (
+        await client.post("/api/v1/ai/edit", headers=alice.headers, json=free)
+    ).status_code == 200
+    assert fake.chats[-1]["body"]["messages"][1]["content"].startswith("Mets-le en italien")
+    empty = {**free, "instruction": "  "}
+    refused = await client.post("/api/v1/ai/edit", headers=alice.headers, json=empty)
+    assert refused.status_code == 422
+    assert refused.json()["code"] == "ai_instruction_required"
+
+    # A reader cannot edit.
+    reader = await client.get(
+        "/api/v1/ai/edit", headers=viewer.headers, params={"workspace_id": workspace}
+    )
+    assert reader.json()["reason"] == "read_only"
+    forbidden = await client.post(
+        "/api/v1/ai/edit", headers=viewer.headers, json={**free, "action": "fix"}
+    )
+    assert forbidden.status_code == 403
+    usage = (await client.get("/api/v1/ai/usage", headers=alice.headers)).json()
+    assert sum(line["requests"] for line in usage) == 2

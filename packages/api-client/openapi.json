@@ -3496,6 +3496,89 @@
         }
       }
     },
+    "/api/v1/ai/edit": {
+      "get": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Edit Status",
+        "description": "Whether the person can have pages edited here, and with which keys.",
+        "operationId": "aiEditStatus",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WriteStatusOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Edit",
+        "description": "Rewrites a passage or a page, sent as Markdown by the person's editor, as a proposal.\nSame events as writing a page; nothing is written to the page.",
+        "operationId": "aiEdit",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "text/event-stream": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/ai/conversations": {
       "get": {
         "tags": [
@@ -4535,6 +4618,104 @@
         ],
         "title": "DeletionPreview",
         "description": "What deleting the account does to its workspaces."
+      },
+      "EditIn": {
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Workspace Id"
+          },
+          "page_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Page Id",
+            "description": "The page of the text."
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "selection",
+              "page"
+            ],
+            "title": "Scope"
+          },
+          "markdown": {
+            "type": "string",
+            "maxLength": 200000,
+            "minLength": 1,
+            "title": "Markdown",
+            "description": "The text to edit."
+          },
+          "action": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "improve",
+                  "fix",
+                  "shorter",
+                  "longer",
+                  "formal",
+                  "casual",
+                  "translate_en",
+                  "translate_fr",
+                  "list",
+                  "table",
+                  "headings"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action"
+          },
+          "instruction": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instruction"
+          },
+          "key_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key Id"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          }
+        },
+        "type": "object",
+        "required": [
+          "workspace_id",
+          "page_id",
+          "scope",
+          "markdown"
+        ],
+        "title": "EditIn"
       },
       "ExportOut": {
         "properties": {
@@ -6674,7 +6855,8 @@
             "propertyNames": {
               "enum": [
                 "chat",
-                "write"
+                "write",
+                "edit"
               ]
             },
             "type": "object",
