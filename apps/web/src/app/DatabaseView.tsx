@@ -36,6 +36,8 @@ import {
   type ViewType,
 } from "@trameo/workspace";
 import {
+  Copy,
+  CopyPlus,
   FileSpreadsheet,
   FileText,
   Link,
@@ -59,6 +61,7 @@ import {
   type ViewProps,
 } from "./DatabaseViews.tsx";
 import { DescriptionInput } from "./DescriptionInput.tsx";
+import { duplicateAndOpen } from "./duplicate.ts";
 import { useFileHost } from "./files.ts";
 import { Header } from "./Header.tsx";
 import { t } from "./i18n.ts";
@@ -822,6 +825,17 @@ export function DatabaseView({
               {editable && (
                 <>
                   <MenuSeparator />
+                  <MenuItem icon={Copy} onSelect={() => void duplicateAndOpen(root, databaseId)}>
+                    {rows.length > 0 ? t("Duplicate without rows") : t("Duplicate")}
+                  </MenuItem>
+                  {rows.length > 0 && (
+                    <MenuItem
+                      icon={CopyPlus}
+                      onSelect={() => void duplicateAndOpen(root, databaseId, true)}
+                    >
+                      {t("Duplicate with rows")}
+                    </MenuItem>
+                  )}
                   <MenuItem icon={Trash2} danger onSelect={() => trashPage(root, databaseId)}>
                     {t("Move to the trash")}
                   </MenuItem>

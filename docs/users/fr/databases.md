@@ -96,6 +96,15 @@ Un modèle de ligne se modifie comme une page ; il donne aux nouvelles lignes so
 
 La base s'affiche avec ses vues, et se modifie là comme sur sa propre page. Dans une page que vous pouvez seulement lire, vous pouvez quand même changer de vue, sans que ce choix soit enregistré.
 
+## Dupliquer une base
+
+Dans **Actions sur la base**, ou dans le menu de la base dans l'arbre :
+
+- **Dupliquer sans les lignes** copie les colonnes, les vues et les modèles de lignes, sans aucune ligne ;
+- **Dupliquer avec les lignes** copie aussi les lignes, avec leurs valeurs et leur contenu.
+
+La copie, intitulée « <nom> (copie) », se place juste après l'original et s'ouvre. Quand la base n'a aucune ligne, le menu ne propose que **Dupliquer**.
+
 ## Exporter une base
 
 **Exporter en CSV**, dans **Actions sur la base**, télécharge la base en fichier CSV : le nom de chaque ligne, puis ses colonnes, dans l'ordre de la base.

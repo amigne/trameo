@@ -248,6 +248,33 @@ async function shoot(page, lang, t, data) {
   console.log(`  ${lang}/images/copy-link.png`);
   await page.keyboard.press("Escape");
 
+  // "Duplicate with subpages" in the same menu; the copy is then deleted for good.
+  await tripRow.getByText(tripTitle, { exact: true }).first().hover();
+  await tripRow
+    .getByRole("button", { name: t("Actions on {{name}}", { name: tripTitle }) })
+    .first()
+    .click();
+  const duplicate = page.getByRole("menuitem", { name: t("Duplicate with subpages") });
+  await duplicate.hover();
+  await settle(page);
+  await page.screenshot({ path: join(out, "duplicate.png") });
+  console.log(`  ${lang}/images/duplicate.png`);
+  await duplicate.click();
+  const copyTitle = t("{{name}} (copy)", { name: tripTitle });
+  await page.waitForURL((url) => !url.pathname.endsWith(trip));
+  await until(
+    "copy title",
+    async () => (await page.getByLabel(t("Page title")).inputValue()) === copyTitle,
+  );
+  await page.getByText(t("Duplicated."), { exact: true }).waitFor();
+  await page.getByRole("button", { name: t("Page actions") }).click();
+  await page.getByRole("menuitem", { name: t("Move to the trash") }).click();
+  await page.getByRole("button", { name: t("Delete for good") }).click();
+  await page.getByRole("button", { name: t("Yes, delete") }).click();
+  await settle(page);
+  await page.goto(`${BASE}/p/${trip}`);
+  await page.locator(".ProseMirror").first().waitFor();
+
   // Deleting a shared workspace: the confirmation, name typed (then cancelled).
   const workspaceName = data.workspace.name;
   await page

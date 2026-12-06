@@ -43,6 +43,14 @@ export {
   readColumns,
 } from "./database.ts";
 export {
+  canDuplicate,
+  copyDatabaseDocument,
+  copyPageContent,
+  type DuplicateOptions,
+  type Duplication,
+  duplicateItem,
+} from "./duplicate.ts";
+export {
   adjacentJournalDay,
   isDay,
   JOURNAL,

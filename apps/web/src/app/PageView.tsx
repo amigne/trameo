@@ -30,6 +30,8 @@ import {
   trashPage,
 } from "@trameo/workspace";
 import {
+  Copy,
+  CopyPlus,
   FileArchive,
   FileDown,
   FilePlus,
@@ -53,6 +55,7 @@ import { copyPageLink } from "./copy-link.ts";
 import { DatabaseView, useDatabaseHost, useRowValues } from "./DatabaseView.tsx";
 import { DescriptionInput } from "./DescriptionInput.tsx";
 import { useDateHost } from "./dates.ts";
+import { duplicateAndOpen } from "./duplicate.ts";
 import { FolderView, UnsupportedView } from "./FolderView.tsx";
 import { useFileHost } from "./files.ts";
 import { CenteredMessage, Header } from "./Header.tsx";
@@ -356,6 +359,17 @@ function PageContent({
                       </MenuItem>
                       {record?.kind === "page" && <CollectionSub pageId={pageId} />}
                     </>
+                  )}
+                  <MenuItem icon={Copy} onSelect={() => void duplicateAndOpen(root, pageId)}>
+                    {t("Duplicate")}
+                  </MenuItem>
+                  {tree.children(pageId).length > 0 && (
+                    <MenuItem
+                      icon={CopyPlus}
+                      onSelect={() => void duplicateAndOpen(root, pageId, true)}
+                    >
+                      {t("Duplicate with subpages")}
+                    </MenuItem>
                   )}
                   <MenuItem icon={Trash2} danger onSelect={() => trashPage(root, pageId)}>
                     {t("Move to the trash")}

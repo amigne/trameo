@@ -26,6 +26,8 @@ import {
 } from "@trameo/workspace";
 import {
   ChevronRight,
+  Copy,
+  CopyPlus,
   FilePlus,
   FolderPlus,
   Link,
@@ -51,6 +53,7 @@ import {
 } from "react";
 import type * as Y from "yjs";
 import { copyPageLink } from "./copy-link.ts";
+import { duplicateAndOpen } from "./duplicate.ts";
 import { IconPicker } from "./IconPicker.tsx";
 import { ItemIcon } from "./ItemList.tsx";
 import { t } from "./i18n.ts";
@@ -345,6 +348,18 @@ export function PageTree({
               focusRow(page.id);
             }}
             onTrash={() => trashPage(doc, page.id)}
+            onDuplicate={
+              page.kind === "page" || page.kind === "database"
+                ? (withChildren) => void duplicateAndOpen(doc, page.id, withChildren)
+                : null
+            }
+            withChildrenLabel={
+              tree.children(page.id).length === 0
+                ? null
+                : page.kind === "database"
+                  ? t("Duplicate with rows")
+                  : t("Duplicate with subpages")
+            }
             onDragStart={(event) => {
               const ids =
                 selected.has(page.id) && selected.size > 1
@@ -473,6 +488,8 @@ function TreeRow({
   onRename,
   onRenamed,
   onTrash,
+  onDuplicate,
+  withChildrenLabel,
   onDragStart,
   onDragOver,
   onDrop,
@@ -500,6 +517,10 @@ function TreeRow({
   onRename: () => void;
   onRenamed: (title: string | null) => void;
   onTrash: () => void;
+  /** Pages and databases: duplicates the item, with its subpages or rows when asked. */
+  onDuplicate: ((withChildren: boolean) => void) | null;
+  /** The entry duplicating the subpages or rows, when there are some. */
+  withChildrenLabel: string | null;
   onDragStart: (event: DragEvent) => void;
   onDragOver: (event: DragEvent) => void;
   onDrop: (event: DragEvent) => void;
@@ -642,6 +663,20 @@ function TreeRow({
                   {!readOnly && (
                     <>
                       <MenuSeparator />
+                      {onDuplicate && (
+                        <>
+                          <MenuItem icon={Copy} onSelect={() => onDuplicate(false)}>
+                            {database && withChildrenLabel
+                              ? t("Duplicate without rows")
+                              : t("Duplicate")}
+                          </MenuItem>
+                          {withChildrenLabel && (
+                            <MenuItem icon={CopyPlus} onSelect={() => onDuplicate(true)}>
+                              {withChildrenLabel}
+                            </MenuItem>
+                          )}
+                        </>
+                      )}
                       <MenuItem icon={Trash2} danger onSelect={onTrash}>
                         {t("Move to the trash")}
                       </MenuItem>

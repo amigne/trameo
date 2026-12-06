@@ -96,6 +96,15 @@ A row template is edited like a page; it gives new rows its content and its valu
 
 The database is shown with its views, and can be edited there as on its own page. In a page you can only read, you can still switch views, without saving the choice.
 
+## Duplicating a database
+
+In **Database actions**, or in the menu of the database in the tree:
+
+- **Duplicate without rows** copies the columns, the views and the templates of rows, with no rows;
+- **Duplicate with rows** also copies the rows, with their values and their content.
+
+The copy, titled “<name> (copy)”, goes right after the original and opens. When the database has no rows, the menu only offers **Duplicate**.
+
 ## Exporting a database
 
 **Export as CSV**, in **Database actions**, downloads the database as a CSV file: the name of each row, then its columns, in the order of the database.

@@ -58,6 +58,20 @@ Le lien reste valable si la page est renommée ou déplacée. En l'ouvrant, seul
 
 ![Le menu d'une page dans l'arbre, sur Copier le lien](images/copy-link.png)
 
+## Dupliquer une page
+
+Choisissez **Dupliquer** dans **Actions sur la page**, ou dans le menu de la page dans l'arbre. La copie, intitulée « <titre> (copie) », se place juste après l'original et s'ouvre. Elle a le même contenu, la même icône, la même couverture, la même description, les mêmes propriétés et les mêmes tags. **Dupliquer avec les sous-pages**, proposé quand la page en a, copie aussi ses sous-pages, à tous les niveaux, avec les bases de données qui s'y trouvent et leurs lignes.
+
+Dans la copie :
+
+- les fichiers joints et les images sont les mêmes que dans l'original ;
+- un bloc synchronisé reste synchronisé avec l'original ;
+- avec les sous-pages, un lien vers une des sous-pages copiées, ou une base affichée dans la page, mène à sa copie.
+
+Une ligne de base de données se duplique de la même façon, depuis sa page : la copie va dans la même base, avec les mêmes valeurs.
+
+![Le menu d'une page dans l'arbre, sur Dupliquer avec les sous-pages](images/duplicate.png)
+
 ## L'arbre des pages
 
 ### Ouvrir et replier
@@ -82,6 +96,7 @@ Survolez une page et cliquez sur son bouton « ⋯ » :
 - **Ajouter une icône…** ou **Changer l'icône…** ;
 - **Tags…** ;
 - **Copier le lien** ;
+- **Dupliquer**, et **Dupliquer avec les sous-pages** (pour une base, **Dupliquer sans les lignes** et **Dupliquer avec les lignes**) ;
 - **Mettre à la corbeille**.
 
 Si votre rôle ne permet que la lecture, le menu ne propose que **Copier le lien**.
@@ -120,5 +135,7 @@ Ouvrez **Corbeille** en bas de la barre latérale pour voir tous les éléments 
 ## Limitations
 
 - Un élément supprimé définitivement ne peut pas être récupéré.
+- Les dossiers ne peuvent pas être dupliqués.
+- Sans connexion réseau, une copie ne reçoit que le contenu des pages déjà ouvertes sur cet appareil ; un message signale quand une partie du contenu n'a pas pu être copiée.
 - Si votre rôle dans un espace ne permet que la lecture, les pages sont en lecture seule : le message « Lecture seule : votre rôle dans cet espace ne permet pas de modifier les pages. » s'affiche, et l'arbre ne peut pas être modifié.
 - Les icônes se cherchent par leur nom anglais, quelle que soit la langue de l'interface.
