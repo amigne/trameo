@@ -22,11 +22,11 @@ People want AI help inside a workspace: a chatbot that knows the page they are o
 
 ### Keys: three levels
 
-| Level         | Added by                  | Seen by                         | Usable by                                                                                    | Where             |
-| ------------- | ------------------------- | ------------------------------- | -------------------------------------------------------------------------------------------- | ----------------- |
-| **global**    | an administrator          | administrators                  | the roles the administrator allows                                                          | every workspace   |
-| **workspace** | the owner of a workspace  | that owner only                 | the roles the owner allows, in that workspace                                               | that workspace    |
-| **personal**  | any account               | that account only               | that account only                                                                            | every workspace it can read |
+| Level         | Added by                 | Seen by           | Usable by                                     | Where                       |
+| ------------- | ------------------------ | ----------------- | --------------------------------------------- | --------------------------- |
+| **global**    | an administrator         | administrators    | the roles the administrator allows            | every workspace             |
+| **workspace** | the owner of a workspace | that owner only   | the roles the owner allows, in that workspace | that workspace              |
+| **personal**  | any account              | that account only | that account only                             | every workspace it can read |
 
 - Each level can hold **several keys**, one or more per provider.
 - **Who may use a key** is a set of roles (ADR 0006: `owner`, `editor`, `commenter`, `viewer`), chosen by whoever added it; by default `owner` and `editor`. The role counted is the person's role in the workspace where the AI is used. The AI still acts with the person's rights (below): a viewer allowed to use a key can ask the chatbot, never change a page.
