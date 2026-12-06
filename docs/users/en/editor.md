@@ -51,7 +51,7 @@ On a Mac, use <kbd>⌘</kbd> instead of <kbd>Ctrl</kbd>.
 
 - Select text, click **Link**, paste or type the address, then click **OK**.
 - Pasting an address over selected text turns it into a link; an address typed in the text becomes a link by itself.
-- A click on a link opens it in a new tab. Hovering it for a second shows its address.
+- A click on a link opens it in a new tab, except a link to a heading of the same page (`#heading`): it scrolls to that heading. Ctrl+click or a middle click opens any link in a new tab. Hovering a link for a second shows its address.
 - A right click on a link shows its address, with **Edit the link** and **Remove the link**.
 
 To link to another page of the workspace, type `[[`: see [Blocks](blocks.md#links-to-pages).

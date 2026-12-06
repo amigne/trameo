@@ -1,6 +1,8 @@
 /**
  * Link marks, the same whether the page is being edited or read-only:
- * - a click opens the link in a new tab (the cursor does not move). It opens on the
+ * - a click opens the link in a new tab (the cursor does not move), except a link to a
+ *   heading of the same page (`#anchor`, the table of contents): a plain left click
+ *   scrolls to that heading instead. It opens on the
  *   button release rather than on `click`: a script that touches the link on mousedown
  *   (a browser extension) makes ProseMirror redraw it, the pressed element is detached
  *   and Chromium then fires no `click` at all;
@@ -32,6 +34,19 @@ export function openHref(href: string): void {
   anchor.target = "_blank";
   anchor.rel = "noopener noreferrer";
   anchor.click();
+}
+
+/**
+ * Anchor targeted by a link to a heading of the same page (`#anchor`), or null for any
+ * other address.
+ */
+export function sameDocumentAnchor(href: string): string | null {
+  if (!href.startsWith("#") || href.length < 2) return null;
+  try {
+    return decodeURIComponent(href.slice(1));
+  } catch {
+    return href.slice(1);
+  }
 }
 
 /** The link mark under the pointer, or null (page links are nodes with their own clicks). */
@@ -151,15 +166,28 @@ export const LinkClick = Extension.create<object, { menu: boolean }>({
   },
   addProseMirrorPlugins() {
     const storage = this.storage;
+    const editor = this.editor;
     // The press on a link, opened when the same button is released nearby.
-    let pressed: { href: string; button: number; x: number; y: number } | null = null;
+    let pressed: {
+      href: string;
+      button: number;
+      x: number;
+      y: number;
+      modified: boolean;
+    } | null = null;
     const press = (view: EditorView, event: MouseEvent) => {
       pressed = null;
       if (event.button !== 0 && event.button !== 1) return false;
       const href = hrefAt(view, event);
       if (href === null) return false;
       event.preventDefault();
-      pressed = { href, button: event.button, x: event.clientX, y: event.clientY };
+      pressed = {
+        href,
+        button: event.button,
+        x: event.clientX,
+        y: event.clientY,
+        modified: event.ctrlKey || event.metaKey || event.shiftKey,
+      };
       return true;
     };
     return [
@@ -192,6 +220,13 @@ export const LinkClick = Extension.create<object, { menu: boolean }>({
               const moved = Math.hypot(event.clientX - press.x, event.clientY - press.y);
               if (moved > CLICK_SLOP) return false;
               event.preventDefault();
+              const anchor = sameDocumentAnchor(press.href);
+              // A heading of the page: scrolled to in place (a middle or modified click
+              // still opens a new tab).
+              if (anchor !== null && press.button === 0 && !press.modified) {
+                editor.commands.revealAnchor(anchor);
+                return true;
+              }
               openHref(press.href);
               return true;
             },

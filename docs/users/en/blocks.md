@@ -98,7 +98,7 @@ The tab you open only changes what you see: each reader starts on the first tab.
 
 ## Table of contents
 
-A **Table of contents** (`/toc`) lists the headings of the page, and stays up to date as you write. Click an entry to go to its heading.
+A **Table of contents** (`/toc`) lists the headings of the page, and stays up to date as you write. Click an entry to scroll to its heading, in the same page.
 
 ## Footnotes
 
