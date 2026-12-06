@@ -9,7 +9,7 @@ from trameo.ai.providers import PROVIDERS
 Level = Literal["personal", "workspace", "global"]
 LEVELS: Final[tuple[Level, ...]] = get_args(Level)
 
-Feature = Literal["chat", "write", "edit"]
+Feature = Literal["chat", "write", "edit", "image"]
 FEATURES: Final[tuple[Feature, ...]] = get_args(Feature)
 
 DEFAULT_ORDER: Final[tuple[Level, ...]] = ("personal", "workspace", "global")

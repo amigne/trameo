@@ -51,6 +51,7 @@ type StreamBodies = {
   "/api/v1/ai/chat": Schemas["ChatIn"];
   "/api/v1/ai/write": Schemas["WriteIn"];
   "/api/v1/ai/edit": Schemas["EditIn"];
+  "/api/v1/ai/image": Schemas["ImageIn"];
 };
 
 export async function streamAi<Path extends keyof StreamBodies>(
@@ -89,18 +90,27 @@ export async function streamAi<Path extends keyof StreamBodies>(
 
 const CHOICE_KEY = "trameo.ai.chat";
 
-export function readChoice(): { key: string; model: string } | null {
+/** The key and model last chosen on this device: one choice for text, one for images. */
+export function readChoice(
+  feature: "text" | "image" = "text",
+): { key: string; model: string } | null {
   try {
-    const raw = localStorage.getItem(CHOICE_KEY);
+    const raw = localStorage.getItem(feature === "image" ? `${CHOICE_KEY}:image` : CHOICE_KEY);
     return raw ? (JSON.parse(raw) as { key: string; model: string }) : null;
   } catch {
     return null;
   }
 }
 
-export function saveChoice(choice: { key: string; model: string }): void {
+export function saveChoice(
+  choice: { key: string; model: string },
+  feature: "text" | "image" = "text",
+): void {
   try {
-    localStorage.setItem(CHOICE_KEY, JSON.stringify(choice));
+    localStorage.setItem(
+      feature === "image" ? `${CHOICE_KEY}:image` : CHOICE_KEY,
+      JSON.stringify(choice),
+    );
   } catch {
     // storage unavailable: the default key is used next time
   }

@@ -2,7 +2,8 @@
 /**
  * Proposals of the assistant (#79): the passage is whole blocks, the proposal follows the
  * edits made around it, an edit inside it (here or on another device) makes it outdated,
- * and accepting it replaces the passage in one undoable step.
+ * and accepting it replaces the passage in one undoable step. An image (#80) takes the
+ * place of an empty paragraph.
  */
 import { Editor } from "@tiptap/core";
 import { TextSelection } from "@tiptap/pm/state";
@@ -15,6 +16,7 @@ import {
   EMPTY_UNKNOWN,
   editorExtensions,
   editTarget,
+  imageTarget,
   type ProposalStatus,
   proposalTarget,
   showProposal,
@@ -167,5 +169,43 @@ describe("assistant proposals", () => {
     const { statuses } = propose(editor, target);
     editor.commands.deleteRange({ from: target.from, to: target.to });
     expect(statuses.at(-1)).toMatchObject({ range: null, outdated: true });
+  });
+
+  it("put an image in place of the empty paragraph of the caret", () => {
+    const editor = mount(new Y.Doc());
+    editor.commands.setContent("<p>Intro</p><p></p><p>End</p>");
+    editor.commands.setTextSelection(8);
+    const target = imageTarget(editor);
+    if (!target) throw new Error("no place");
+    expect(texts(editor)).toEqual(["Intro", "", "End"]);
+    const { box } = propose(editor, target);
+    // Nothing to strike through: only the proposal is shown.
+    expect(editor.view.dom.querySelectorAll(".trameo-ai-removed")).toHaveLength(0);
+    expect(editor.view.dom.contains(box)).toBe(true);
+    const image = {
+      type: "image",
+      attrs: {
+        fileId: "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
+        name: "tram.png",
+        mime: "image/png",
+        size: 10,
+        alt: "A tram",
+      },
+    };
+    expect(acceptProposal(editor, [image])).toBe("accepted");
+    const types: string[] = [];
+    editor.state.doc.forEach((node) => {
+      types.push(node.type.name);
+    });
+    expect(types.slice(0, 3)).toEqual(["paragraph", "image", "paragraph"]);
+  });
+
+  it("put an image after a paragraph that has text", () => {
+    const editor = mount(new Y.Doc());
+    editor.commands.setContent("<p>Intro</p><p>End</p>");
+    editor.commands.setTextSelection(3);
+    const target = imageTarget(editor);
+    expect(target).toMatchObject({ from: 7, to: 9 });
+    expect(texts(editor)).toEqual(["Intro", "", "End"]);
   });
 });

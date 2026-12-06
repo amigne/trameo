@@ -10,13 +10,15 @@
  *   no longer be accepted, only asked again on the current text or dropped.
  * - Accepting replaces the passage in one transaction of the person's editor, which they
  *   can undo like any edit of theirs.
+ * - An image (#80) is proposed the same way in place of an empty paragraph, where the
+ *   caret is: nothing is struck through, the image goes there if accepted.
  */
 import { type Editor, Extension, type Range } from "@tiptap/core";
 import type { Fragment, Node as PMNode } from "@tiptap/pm/model";
 import { type EditorState, Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { absolutePositionToRelativePosition, ySyncPluginKey } from "@tiptap/y-tiptap";
-import { Sparkles } from "lucide-react";
+import { ImagePlus, Sparkles } from "lucide-react";
 import * as Y from "yjs";
 import { anchorRange } from "./comments.ts";
 import type { SlashItem, ToolbarItem } from "./contract.ts";
@@ -28,6 +30,10 @@ export interface EditHost {
   canEdit(): boolean;
   /** Opens the choice of the edit for the selection or the page. */
   edit(scope: EditScope): void;
+  /** True if the reader may change the page and have images generated here. */
+  canGenerateImage(): boolean;
+  /** Opens the description of an image to generate where the caret is. */
+  generateImage(): void;
 }
 
 /**
@@ -111,6 +117,30 @@ export function editTarget(
   return { from, to, blocks };
 }
 
+/**
+ * Where a generated image would go: the empty paragraph of the caret, or a new empty
+ * paragraph after the block of the caret (an edit of the page). Null: no place here.
+ */
+export function imageTarget(editor: Editor): EditTarget | null {
+  const { state } = editor;
+  const { $from } = state.selection;
+  const paragraph = state.schema.nodes.paragraph;
+  if (!paragraph) return null;
+  if ($from.parent.type === paragraph && $from.parent.content.size === 0) {
+    const from = $from.before();
+    return { from, to: from + $from.parent.nodeSize, blocks: [] };
+  }
+  const at = $from.parent.isTextblock ? $from.after() : state.selection.to;
+  try {
+    const tr = state.tr.insert(at, paragraph.create());
+    if (tr.doc.nodeAt(at)?.type !== paragraph) return null;
+    editor.view.dispatch(tr);
+  } catch {
+    return null;
+  }
+  return { from: at, to: at + 2, blocks: [] };
+}
+
 /** Where a proposal stands: its passage now (null if it was deleted), and whether it changed. */
 export interface ProposalStatus {
   readonly range: { from: number; to: number } | null;
@@ -169,7 +199,8 @@ function decorations(state: EditorState, proposal: ProposalState | null): Decora
   if (!proposal || !range) return DecorationSet.empty;
   const found: Decoration[] = [];
   state.doc.nodesBetween(range.from, range.to, (node: PMNode, pos: number) => {
-    if (pos >= range.from && pos + node.nodeSize <= range.to) {
+    // An empty paragraph (the place of an image) has nothing to strike through.
+    if (pos >= range.from && pos + node.nodeSize <= range.to && node.content.size > 0) {
       found.push(
         Decoration.node(pos, pos + node.nodeSize, {
           class: proposal.status.outdated
@@ -341,9 +372,15 @@ export function acceptProposal(
   } catch {
     return "invalid";
   }
-  const tr = editor.state.tr
-    .replaceWith(range.from, range.to, content)
-    .setMeta(proposalKey, { clear: true } satisfies Meta);
+  let tr: ReturnType<typeof editor.state.tr.replaceWith>;
+  try {
+    tr = editor.state.tr
+      .replaceWith(range.from, range.to, content)
+      .setMeta(proposalKey, { clear: true } satisfies Meta);
+  } catch {
+    // Blocks this place cannot hold (an image inside a heading, for example).
+    return "invalid";
+  }
   editor.view.dispatch(tr.scrollIntoView());
   editor.commands.focus(range.from + content.size);
   return "accepted";
@@ -384,6 +421,30 @@ export function editSlashItem(host: EditHost): SlashItem {
     run: (editor: Editor, range: Range) => {
       editor.chain().focus().deleteRange(range).run();
       host.edit("page");
+    },
+  };
+}
+
+/** "/image" of the assistant: generate an image where the caret is. */
+export function imageSlashItem(host: EditHost): SlashItem {
+  return {
+    id: "assistant-image",
+    command: "ai-image",
+    get title() {
+      return t("Generate an image with the assistant");
+    },
+    get description() {
+      return t("An illustration drawn from a description");
+    },
+    keywords: ["ai", "ia", "assistant", "image", "picture", "illustration"],
+    icon: ImagePlus,
+    get group() {
+      return t("Assistant");
+    },
+    isAvailable: () => host.canGenerateImage(),
+    run: (editor: Editor, range: Range) => {
+      editor.chain().focus().deleteRange(range).run();
+      host.generateImage();
     },
   };
 }

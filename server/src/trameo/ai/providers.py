@@ -5,10 +5,12 @@
   are offered as providers with their URL filled in; `custom` is a self-hosted model (Qwen,
   Llama… served by Ollama, vLLM, LM Studio) at a URL given with the key.
 
-An adapter lists the models of a key and streams a chat answer: text deltas, then the
-token counts. Image generation comes with #80.
+An adapter lists the models of a key, streams a chat answer (text deltas, then the token
+counts) and generates images (#80).
 """
 
+import base64
+import binascii
 import json
 import re
 from collections.abc import AsyncIterator
@@ -49,11 +51,29 @@ PRESETS: Final[dict[Provider, Preset]] = {
     "custom": Preset("Self-hosted", "openai_compatible", None, 8_192, key_required=False),
 }
 
+Shape = Literal["square", "landscape", "portrait"]
+
 # Models that cannot chat, recognised by their name: embeddings, speech, images, moderation.
 _NOT_CHAT = re.compile(
     r"embed|tts|whisper|transcri|speech|audio|dall-e|image|imagen|moderation|realtime|rerank|ocr",
     re.IGNORECASE,
 )
+
+
+# Models that generate images, recognised by their name, per API family. Mistral and
+# DeepSeek have no image API.
+_IMAGE_MODELS: Final[dict[Provider, re.Pattern[str]]] = {
+    "openai": re.compile(r"^(gpt-image|chatgpt-image|dall-e-[23])", re.IGNORECASE),
+    "gemini": re.compile(r"^imagen|-image", re.IGNORECASE),
+    "custom": re.compile(
+        r"image|dall-e|flux|stable-diffusion|sdxl|sd3|sd-|imagen|kandinsky", re.IGNORECASE
+    ),
+}
+
+
+def image_capable(provider: Provider, model_id: str) -> bool:
+    pattern = _IMAGE_MODELS.get(provider)
+    return pattern is not None and pattern.search(model_id) is not None
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,12 +82,22 @@ class ModelInfo:
     label: str
     context: int
     chat: bool = True
+    image: bool = False
+    """Generates images."""
 
     def as_json(self) -> dict[str, Any]:
-        return {"id": self.id, "label": self.label, "context": self.context, "chat": self.chat}
+        return {
+            "id": self.id,
+            "label": self.label,
+            "context": self.context,
+            "chat": self.chat,
+            "image": self.image,
+        }
 
     @classmethod
-    def of(cls, raw: object) -> ModelInfo | None:
+    def of(cls, raw: object, provider: Provider | None = None) -> ModelInfo | None:
+        """A model as stored with its key. Lists made before images had no `image`: it is
+        then told from the name."""
         if not isinstance(raw, dict):
             return None
         model_id = raw.get("id")
@@ -80,6 +110,9 @@ class ModelInfo:
             label=label if isinstance(label, str) and label else model_id,
             context=context if isinstance(context, int) and context > 0 else 8_192,
             chat=raw.get("chat") is not False,
+            image=raw["image"]
+            if isinstance(raw.get("image"), bool)
+            else provider is not None and image_capable(provider, model_id),
         )
 
 
@@ -97,6 +130,7 @@ class Message:
 class Usage:
     input_tokens: int = 0
     output_tokens: int = 0
+    images: int = 0
     # Counts not given by the provider, estimated from the length of the texts.
     estimated: bool = False
 
@@ -112,6 +146,13 @@ class Done:
 
 
 type StreamEvent = Delta | Done
+
+
+@dataclass(frozen=True, slots=True)
+class GeneratedImage:
+    data: bytes = field(repr=False)
+    media_type: str
+    usage: Usage
 
 
 class ProviderError(Exception):
@@ -272,7 +313,13 @@ async def _openai_models(endpoint: Endpoint) -> list[ModelInfo]:
                 or _int(raw.get("max_model_len"))
                 or endpoint.preset.context
             )
-            found.append(ModelInfo(raw["id"], raw["id"], context, chat_capable(raw["id"])))
+            image = image_capable(endpoint.provider, raw["id"])
+            # A model that draws does not chat, even when its name does not say so (Flux).
+            found.append(
+                ModelInfo(
+                    raw["id"], raw["id"], context, chat_capable(raw["id"]) and not image, image
+                )
+            )
     return found
 
 
@@ -352,6 +399,8 @@ async def _gemini_models(endpoint: Endpoint) -> list[ModelInfo]:
                     name if isinstance(name, str) and name else model_id,
                     _int(raw.get("inputTokenLimit")) or endpoint.preset.context,
                     "generateContent" in methods and chat_capable(model_id),
+                    image_capable("gemini", model_id)
+                    and ("predict" in methods or "generateContent" in methods),
                 )
             )
         token = payload.get("nextPageToken")
@@ -396,6 +445,132 @@ async def _gemini_chat(
     yield Done(usage)
 
 
+# --- Images -------------------------------------------------------------------------------
+
+MAX_IMAGE = 30 * 1024 * 1024
+
+_OPENAI_SIZES: Final[dict[Shape, str]] = {
+    "square": "1024x1024",
+    "landscape": "1536x1024",
+    "portrait": "1024x1536",
+}
+_DALL_E_3_SIZES: Final[dict[Shape, str]] = {
+    "square": "1024x1024",
+    "landscape": "1792x1024",
+    "portrait": "1024x1792",
+}
+_IMAGEN_RATIOS: Final[dict[Shape, str]] = {"square": "1:1", "landscape": "4:3", "portrait": "3:4"}
+_GEMINI_RATIOS: Final[dict[Shape, str]] = {"square": "1:1", "landscape": "3:2", "portrait": "2:3"}
+
+
+def image_type(data: bytes) -> str | None:
+    """The type of an image from its first bytes: only PNG, JPEG and WebP are kept, whatever
+    the provider claims."""
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
+def _decode_image(encoded: object, usage: Usage) -> GeneratedImage:
+    if not isinstance(encoded, str) or not encoded or len(encoded) > MAX_IMAGE * 4 // 3 + 4:
+        raise ProviderError("bad_answer")
+    try:
+        data = base64.b64decode(encoded, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise ProviderError("bad_answer") from exc
+    media_type = image_type(data)
+    if media_type is None:
+        raise ProviderError("bad_answer")
+    usage.images = 1
+    return GeneratedImage(data, media_type, usage)
+
+
+async def _post_json(
+    endpoint: Endpoint, url: str, body: dict[str, Any], headers: dict[str, str], **kwargs: Any
+) -> dict[str, Any]:
+    response = await endpoint.client.post(url, json=body, headers=headers, **kwargs)
+    await _check(response)
+    if len(response.content) > MAX_IMAGE * 2:
+        raise ProviderError("bad_answer")
+    return _json(response.text)
+
+
+async def _openai_image(
+    endpoint: Endpoint, model: str, prompt: str, shape: Shape
+) -> GeneratedImage:
+    gpt_image = not model.lower().startswith("dall-e") and endpoint.provider == "openai"
+    if model.lower().startswith("dall-e-2"):
+        size = "1024x1024"
+    elif model.lower().startswith("dall-e-3"):
+        size = _DALL_E_3_SIZES[shape]
+    else:
+        size = _OPENAI_SIZES[shape]
+    body: dict[str, Any] = {"model": model, "prompt": prompt, "n": 1, "size": size}
+    # The GPT image models always answer in base64 and refuse the option.
+    if not gpt_image:
+        body["response_format"] = "b64_json"
+    payload = await _post_json(
+        endpoint, f"{endpoint.base_url}/images/generations", body, _openai_headers(endpoint)
+    )
+    data = payload.get("data")
+    first = data[0] if isinstance(data, list) and data and isinstance(data[0], dict) else {}
+    counts = payload.get("usage")
+    usage = Usage()
+    if isinstance(counts, dict):
+        usage.input_tokens = _int(counts.get("input_tokens"))
+        usage.output_tokens = _int(counts.get("output_tokens"))
+    return _decode_image(first.get("b64_json"), usage)
+
+
+async def _gemini_image(
+    endpoint: Endpoint, model: str, prompt: str, shape: Shape
+) -> GeneratedImage:
+    if model.lower().startswith("imagen"):
+        payload = await _post_json(
+            endpoint,
+            f"{endpoint.base_url}/v1beta/models/{model}:predict",
+            {
+                "instances": [{"prompt": prompt}],
+                "parameters": {"sampleCount": 1, "aspectRatio": _IMAGEN_RATIOS[shape]},
+            },
+            _gemini_headers(endpoint),
+        )
+        predictions = payload.get("predictions")
+        first = (
+            predictions[0]
+            if isinstance(predictions, list) and predictions and isinstance(predictions[0], dict)
+            else {}
+        )
+        return _decode_image(first.get("bytesBase64Encoded"), Usage())
+    config: dict[str, Any] = {"responseModalities": ["TEXT", "IMAGE"]}
+    # Older image models know no image options: only asked for when needed.
+    if shape != "square":
+        config["imageConfig"] = {"aspectRatio": _GEMINI_RATIOS[shape]}
+    payload = await _post_json(
+        endpoint,
+        f"{endpoint.base_url}/v1beta/models/{model}:generateContent",
+        {"contents": [{"role": "user", "parts": [{"text": prompt}]}], "generationConfig": config},
+        _gemini_headers(endpoint),
+    )
+    usage = Usage()
+    counts = payload.get("usageMetadata")
+    if isinstance(counts, dict):
+        usage.input_tokens = _int(counts.get("promptTokenCount"))
+        usage.output_tokens = _int(counts.get("candidatesTokenCount"))
+    for candidate in payload.get("candidates") or []:
+        content = candidate.get("content") if isinstance(candidate, dict) else None
+        for part in (content or {}).get("parts") or []:
+            inline = part.get("inlineData") if isinstance(part, dict) else None
+            if isinstance(inline, dict) and inline.get("data"):
+                return _decode_image(inline["data"], usage)
+    # A refusal (safety, for example) comes as text only.
+    raise ProviderError("no_image")
+
+
 # --- Interface ----------------------------------------------------------------------------
 
 
@@ -432,3 +607,20 @@ async def stream_chat(
         raise ProviderError("timeout") from exc
     except httpx.HTTPError as exc:
         raise ProviderError("unreachable") from exc
+
+
+async def generate_image(
+    endpoint: Endpoint, model: str, prompt: str, shape: Shape = "square"
+) -> GeneratedImage:
+    """One image from a prompt: PNG, JPEG or WebP bytes."""
+    family = endpoint.preset.family
+    try:
+        if family == "gemini":
+            return await _gemini_image(endpoint, model, prompt, shape)
+        if family == "openai" or endpoint.provider == "custom":
+            return await _openai_image(endpoint, model, prompt, shape)
+    except httpx.TimeoutException as exc:
+        raise ProviderError("timeout") from exc
+    except httpx.HTTPError as exc:
+        raise ProviderError("unreachable") from exc
+    raise ProviderError("not_supported")

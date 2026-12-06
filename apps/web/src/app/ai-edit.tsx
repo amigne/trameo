@@ -4,6 +4,9 @@
  * right after it (`showProposal`); nothing is written until the person accepts. If someone
  * changes the passage meanwhile, the proposal is outdated: it can be asked again on the
  * current text, or dropped.
+ *
+ * Images (#80) follow the same path: "/ai-image" asks for a description, the image is
+ * proposed where the caret was, and goes into the page only if accepted.
  */
 import { useQuery } from "@tanstack/react-query";
 import type { Schemas } from "@trameo/api-client";
@@ -16,12 +19,13 @@ import {
   type EditScope,
   type EditTarget,
   editTarget,
+  imageTarget,
   type ProposalStatus,
   proposalTarget,
   showProposal,
 } from "@trameo/editor";
 import { Button, Dialog } from "@trameo/ui";
-import { FileText, Sparkles } from "lucide-react";
+import { FileText, ImagePlus, Sparkles } from "lucide-react";
 import {
   type FormEvent,
   type ReactNode,
@@ -64,19 +68,32 @@ interface Choice {
   model: string;
 }
 
-function useEditStatus(workspaceId: string | null, enabled: boolean) {
+function useEditStatus(
+  path: "/api/v1/ai/edit" | "/api/v1/ai/image",
+  workspaceId: string | null,
+  enabled: boolean,
+) {
   return useQuery({
-    queryKey: ["ai", "edit", workspaceId],
+    queryKey: ["ai", path, workspaceId],
     enabled: enabled && workspaceId !== null,
     queryFn: async () =>
       (
-        await api.GET("/api/v1/ai/edit", {
+        await api.GET(path, {
           params: { query: { workspace_id: workspaceId ?? "" } },
         })
       ).data ?? null,
     staleTime: 30_000,
     retry: false,
   });
+}
+
+type Shape = NonNullable<Schemas["ImageIn"]["shape"]>;
+
+interface ImageChoice {
+  prompt: string;
+  shape: Shape;
+  key_id: string;
+  model: string;
 }
 
 /**
@@ -98,7 +115,9 @@ export function useAssistantEdits({
 }): { host: EditHost; dialog: ReactNode; proposal: ReactNode } {
   const connection = useConnectionStatus();
   const online = connection === "online" || connection === "connecting";
-  const status = useEditStatus(workspaceId, editable && online);
+  const status = useEditStatus("/api/v1/ai/edit", workspaceId, editable && online);
+  const imageStatus = useEditStatus("/api/v1/ai/image", workspaceId, editable && online);
+  const [imaging, setImaging] = useState(false);
   const writer = useWriter();
   const [asking, setAsking] = useState<{
     scope: EditScope;
@@ -111,6 +130,8 @@ export function useAssistantEdits({
   editorRef.current = editor;
   const allowed = useRef(false);
   allowed.current = editable && online && status.data?.available === true;
+  const allowedImage = useRef(false);
+  allowedImage.current = editable && online && imageStatus.data?.available === true;
   const titleRef = useRef(pageTitle);
   titleRef.current = pageTitle;
 
@@ -122,6 +143,8 @@ export function useAssistantEdits({
         const current = editorRef.current;
         if (current) setAsking({ scope, target: editTarget(current.state, scope) });
       },
+      canGenerateImage: () => allowedImage.current,
+      generateImage: () => setImaging(true),
     }),
     [],
   );
@@ -171,6 +194,30 @@ export function useAssistantEdits({
     });
   };
 
+  const beginImage = (choice: ImageChoice) => {
+    const current = editorRef.current;
+    if (!current || !workspaceId) return;
+    const target = imageTarget(current);
+    if (!target) return;
+    const box = document.createElement("div");
+    box.className = "trameo-ai-proposal";
+    box.contentEditable = "false";
+    if (!showProposal(current, target, box, setPlace)) return;
+    setElement(box);
+    last.current = null;
+    void writer.start({
+      path: "/api/v1/ai/image",
+      body: {
+        workspace_id: workspaceId,
+        page_id: pageId,
+        prompt: choice.prompt,
+        shape: choice.shape,
+        key_id: choice.key_id,
+        model: choice.model,
+      },
+    });
+  };
+
   const accept = () => {
     const current = editorRef.current;
     const blocks = writer.proposal?.blocks;
@@ -199,7 +246,7 @@ export function useAssistantEdits({
       onAccept={accept}
       onReject={forget}
       onStop={writer.stop}
-      onRetry={place?.range ? retry : undefined}
+      onRetry={place?.range && !writer.proposal.image ? retry : undefined}
     />
   ) : null;
   const proposal =
@@ -220,7 +267,164 @@ export function useAssistantEdits({
       }}
     />
   );
-  return { host, dialog, proposal };
+  const imageDialog = (
+    <ImageDialog
+      open={imaging}
+      onOpenChange={setImaging}
+      keys={imageStatus.data?.keys ?? []}
+      reason={online ? (imageStatus.data?.reason ?? null) : "offline"}
+      onStart={(choice) => {
+        setImaging(false);
+        beginImage(choice);
+      }}
+    />
+  );
+  return {
+    host,
+    dialog: (
+      <>
+        {dialog}
+        {imageDialog}
+      </>
+    ),
+    proposal,
+  };
+}
+
+const SHAPES: { id: Shape; label: () => string }[] = [
+  { id: "square", label: () => t("Square") },
+  { id: "landscape", label: () => t("Landscape") },
+  { id: "portrait", label: () => t("Portrait") },
+];
+
+function ImageDialog({
+  open,
+  onOpenChange,
+  keys,
+  reason,
+  onStart,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  keys: Schemas["ChatKeyOut"][];
+  reason: Schemas["WriteStatusOut"]["reason"] | "offline";
+  onStart: (choice: ImageChoice) => void;
+}) {
+  const user = useUser();
+  const [prompt, setPrompt] = useState("");
+  const [shape, setShape] = useState<Shape>("square");
+  const [choice, setChoice] = useState(() => readChoice("image"));
+  const key = keys.find((k) => k.id === choice?.key) ?? keys[0];
+  const model =
+    key && choice?.key === key.id && key.models.some((m) => m.id === choice.model)
+      ? choice.model
+      : (key?.model ?? null);
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const text = prompt.trim();
+    if (!text || !key || !model) return;
+    onStart({ prompt: text, shape, key_id: key.id, model });
+    setPrompt("");
+  };
+
+  let body: ReactNode;
+  if (reason === "offline")
+    body = <p className="text-fg-muted">{t("The assistant needs the network.")}</p>;
+  else if (reason === "no_key")
+    body = (
+      <p className="text-fg-muted">
+        {t(
+          "No key you may use here gives access to a model that generates images. Add a key of a provider that offers one, such as OpenAI or Google.",
+        )}
+      </p>
+    );
+  else if (reason) body = <p className="text-fg-muted">{unavailableText(reason)}</p>;
+  else {
+    body = (
+      <form onSubmit={submit} className="flex flex-col gap-3">
+        <textarea
+          value={prompt}
+          onChange={(event) => setPrompt(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+              event.currentTarget.form?.requestSubmit();
+            }
+          }}
+          rows={3}
+          maxLength={4000}
+          // biome-ignore lint/a11y/noAutofocus: the dialog opens to type the description.
+          autoFocus
+          aria-label={t("Description of the image")}
+          placeholder={t("A yellow tram climbing a street of Lisbon, in watercolour…")}
+          className="w-full resize-y rounded-md border border-border bg-bg px-2.5 py-2 text-[13px] outline-none focus:border-accent"
+        />
+        <fieldset className="flex items-center gap-1.5">
+          <legend className="sr-only">{t("Shape")}</legend>
+          {SHAPES.map((option) => (
+            <Button
+              key={option.id}
+              type="button"
+              size="sm"
+              variant={shape === option.id ? "primary" : "secondary"}
+              aria-pressed={shape === option.id}
+              onClick={() => setShape(option.id)}
+            >
+              {option.label()}
+            </Button>
+          ))}
+        </fieldset>
+        {user.preferences.ai_confirm && (
+          <p className="text-[12px] text-fg-muted">
+            {t("The description goes to {{provider}} ({{model}}).", {
+              provider: key?.label ?? "",
+              model: model ?? "",
+            })}
+          </p>
+        )}
+        <div className="flex items-center gap-2">
+          <KeyPicker
+            keys={keys}
+            keyId={key?.id ?? null}
+            model={model}
+            onChange={(next) => {
+              setChoice(next);
+              saveChoice(next, "image");
+            }}
+          />
+          <Button
+            type="button"
+            variant="ghost"
+            className="ml-auto"
+            onClick={() => onOpenChange(false)}
+          >
+            {t("Cancel")}
+          </Button>
+          <Button
+            type="submit"
+            variant="primary"
+            className="gap-1.5"
+            disabled={!prompt.trim() || !model}
+          >
+            <ImagePlus className="size-3.5" />
+            {t("Generate")}
+          </Button>
+        </div>
+      </form>
+    );
+  }
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={t("Generate an image with the assistant")}
+      description={t(
+        "The image appears in the page where the caret is. Nothing changes until you accept it.",
+      )}
+    >
+      {body}
+    </Dialog>
+  );
 }
 
 function EditDialog({

@@ -1230,6 +1230,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ai/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Image Status
+         * @description Whether the person can have images generated here, and with which keys: only models
+         *     that generate images are offered.
+         */
+        get: operations["aiImageStatus"];
+        put?: never;
+        /**
+         * Image
+         * @description Generates an image as a proposal. Server-sent events: `meta` (key, model), comments
+         *     while the provider draws, then `done` (the image block to insert, its file already
+         *     stored in the workspace) or `error` (reason). Nothing is written to the page.
+         */
+        post: operations["aiImage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ai/conversations": {
         parameters: {
             query?: never;
@@ -1707,6 +1734,32 @@ export interface components {
              */
             status: "ok" | "unavailable";
         };
+        /** ImageIn */
+        ImageIn: {
+            /**
+             * Workspace Id
+             * Format: uuid
+             */
+            workspace_id: string;
+            /**
+             * Page Id
+             * Format: uuid
+             * @description The page the image is for.
+             */
+            page_id: string;
+            /** Prompt */
+            prompt: string;
+            /**
+             * Shape
+             * @default square
+             * @enum {string}
+             */
+            shape: "square" | "landscape" | "portrait";
+            /** Key Id */
+            key_id?: string | null;
+            /** Model */
+            model?: string | null;
+        };
         /** ImportOut */
         ImportOut: {
             /**
@@ -2044,6 +2097,12 @@ export interface components {
             context: number;
             /** Chat */
             chat: boolean;
+            /**
+             * Image
+             * @description Generates images.
+             * @default false
+             */
+            image: boolean;
         };
         /** NotificationOut */
         NotificationOut: {
@@ -2505,6 +2564,11 @@ export interface components {
             input_tokens: number;
             /** Output Tokens */
             output_tokens: number;
+            /**
+             * Images
+             * @default 0
+             */
+            images: number;
         };
         /** UserOut */
         UserOut: {
@@ -5298,6 +5362,71 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["EditIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                    "text/event-stream": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    aiImageStatus: {
+        parameters: {
+            query: {
+                workspace_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WriteStatusOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    aiImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImageIn"];
             };
         };
         responses: {

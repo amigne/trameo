@@ -1,4 +1,5 @@
-"""AI providers (ADR 0032): keys at three levels, provider adapters, chatbot, writing."""
+"""AI providers (ADR 0032): keys at three levels, provider adapters, chatbot, writing,
+editing, images."""
 
 from trameo.ai.crypto import KeyBox, MasterKeyError, Unreadable, generate_master_key
 from trameo.ai.network import BlockedAddress, InvalidUrl, check_url
@@ -15,10 +16,12 @@ from trameo.ai.providers import (
     PROVIDERS,
     Delta,
     Done,
+    GeneratedImage,
     Message,
     ModelInfo,
     Provider,
     ProviderError,
+    Shape,
 )
 from trameo.ai.service import (
     AiService,
@@ -44,6 +47,7 @@ __all__ = [
     "Delta",
     "Done",
     "Feature",
+    "GeneratedImage",
     "InvalidUrl",
     "KeyBox",
     "KeyInfo",
@@ -54,6 +58,7 @@ __all__ = [
     "ModelInfo",
     "Provider",
     "ProviderError",
+    "Shape",
     "Unreadable",
     "UsageLine",
     "check_url",
