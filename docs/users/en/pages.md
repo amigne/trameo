@@ -58,6 +58,20 @@ The link keeps working when the page is renamed or moved. Opening it shows the p
 
 ![The menu of a page in the tree, on Copy link](images/copy-link.png)
 
+## Duplicating a page
+
+Choose **Duplicate** in **Page actions**, or in the menu of the page in the tree. The copy, titled “<title> (copy)”, goes right after the original and opens. It has the same content, icon, cover, description, properties and tags. **Duplicate with subpages**, offered when the page has some, copies its subpages too, at every level, with the databases among them and their rows.
+
+In the copy:
+
+- attached files and images are the same as in the original;
+- a synced block stays synced with the original;
+- with subpages, a link to one of the copied subpages, or a database shown in the page, leads to its copy.
+
+A row of a database is duplicated the same way, from its page: the copy goes in the same database, with the same values.
+
+![The menu of a page in the tree, on Duplicate with subpages](images/duplicate.png)
+
 ## The tree of pages
 
 ### Opening and folding
@@ -82,6 +96,7 @@ Hover a page and click its “⋯” button:
 - **Add an icon…** or **Change the icon…**;
 - **Tags…**;
 - **Copy link**;
+- **Duplicate**, and **Duplicate with subpages** (for a database, **Duplicate without rows** and **Duplicate with rows**);
 - **Move to the trash**.
 
 If your role only allows reading, the menu only offers **Copy link**.
@@ -120,5 +135,7 @@ Open **Trash** at the bottom of the sidebar to see every deleted item:
 ## Limitations
 
 - An item deleted for good cannot be brought back.
+- Folders cannot be duplicated.
+- Without a network connection, a duplicate only gets the content of the pages already opened on this device; a message says when some content could not be copied.
 - If your role in a workspace only allows reading, pages are read-only: the message “Read only: your role in this workspace does not allow changing pages.” is shown, and the tree cannot be changed.
 - Search an icon by its English name, whatever the language of the interface.
