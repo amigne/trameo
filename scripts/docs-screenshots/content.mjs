@@ -15,6 +15,14 @@ const CONTENT = {
       { title: "Sintra day trip", status: "Idea", day: "2027-05-14", cost: 18 },
     ],
     search: "fado",
+    daily: {
+      title: "Day in Lisbon",
+      sections: [
+        ["Plan", ["Morning: ", "Afternoon: ", "Evening: "]],
+        ["Spent today", []],
+        ["Best moment", []],
+      ],
+    },
     files: {
       "Trip to Lisbon.md": `---
 title: Trip to Lisbon
@@ -88,6 +96,14 @@ Website: https://www.visitlisboa.com
       { title: "Journée à Sintra", status: "Idée", day: "2027-05-14", cost: 18 },
     ],
     search: "fado",
+    daily: {
+      title: "Journée à Lisbonne",
+      sections: [
+        ["Programme", ["Matin : ", "Après-midi : ", "Soir : "]],
+        ["Dépenses du jour", []],
+        ["Meilleur moment", []],
+      ],
+    },
     files: {
       "Voyage à Lisbonne.md": `---
 title: Voyage à Lisbonne

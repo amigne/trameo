@@ -13,7 +13,7 @@ A template is edited like any page. A banner at its top says “Template: pages 
 
 - On the template, click **New page from this template** (in the banner or in **Page actions**).
 - On an empty page, under the content, **Start from a template:** offers the first templates; **All templates…** shows them all.
-- In a folder whose **Template of new pages** is set, every new page starts from it ([Folders](organize/folders.md#template-of-new-pages)).
+- In a folder whose **Template of new pages** is set, every new page starts from it ([Folders](organize/folders.md#template-of-new-pages)). On the **Journal** folder, this gives each new day its layout ([Journal](organize/journal.md#a-template-for-each-day)).
 
 ## Applying a template to a page
 

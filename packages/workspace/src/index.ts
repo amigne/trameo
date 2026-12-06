@@ -55,6 +55,7 @@ export {
   isDay,
   JOURNAL,
   JOURNAL_HOME,
+  type JournalOpening,
   journalDays,
   journalPage,
   localDay,

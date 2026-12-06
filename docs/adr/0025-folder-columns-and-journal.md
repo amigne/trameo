@@ -30,4 +30,5 @@ A folder listed its items with fixed columns (type, tags, created). Workspace pr
 
 - No migration: absent keys mean the default view and no journal.
 - The folder view prefigures database table views but stays read-only per cell, which keeps the root document the only place for page properties.
-- Not done: a calendar of journal days, journal templates, and columns in tag and collection lists (they keep the default columns).
+- Journal templates (#70): a new journal page starts from the journal folder's `defaultTemplate`, like a page created in any other folder (attributes in the root document, content copied by the application); its title stays the day. Two devices creating the same day offline each fill their own page, so the kept (oldest) page has the template content.
+- Not done: a calendar of journal days, and columns in tag and collection lists (they keep the default columns).

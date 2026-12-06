@@ -148,7 +148,7 @@ async function prepare(api, lang, t, page) {
     );
   }
   const byTitle = async (title) => (await pages()).find((p) => p.title === title)?.id;
-  return { content, workspace, databaseId, byTitle, api };
+  return { content, workspace, databaseId, byTitle, api, userId };
 }
 
 // --- Screenshots ------------------------------------------------------------------
@@ -367,6 +367,8 @@ async function shoot(page, lang, t, data) {
   await restore.click();
   await page.keyboard.press("Escape");
 
+  await journalScene(lang, t, data, out);
+
   // Deleting one's own account: a member of the workspace, password typed (not confirmed).
   const email = `diana.${lang}@example.com`;
   const password = "docs-screenshots-43";
@@ -416,6 +418,101 @@ async function shoot(page, lang, t, data) {
     console.log(`  ${lang}/images/delete-account.png`);
   } finally {
     await guest.close();
+  }
+}
+
+/**
+ * The journal (#70): a template set on the Journal folder gives each new day its content.
+ * In a context of its own, its clock on the first day of the trip.
+ */
+async function journalScene(lang, t, data, out) {
+  const { content } = data;
+  const context = await data.browser.newContext({
+    baseURL: BASE,
+    viewport: VIEWPORT,
+    deviceScaleFactor: 1,
+    colorScheme: "light",
+    reducedMotion: "reduce",
+    timezoneId: "Europe/Lisbon",
+  });
+  try {
+    await context.clock.setFixedTime(new Date("2027-05-10T09:00:00+01:00"));
+    await ok(
+      await context.request.post("/api/v1/auth/login", {
+        data: { email: "ana@example.com", password: "docs-screenshots-46" },
+      }),
+      "login",
+    );
+    const page = await context.newPage();
+    await page.goto(`${BASE}/`);
+    await page.evaluate(
+      ([key, id]) => localStorage.setItem(key, JSON.stringify(id)),
+      [`trameo.workspace.${data.userId}`, data.workspace.id],
+    );
+
+    // The template: headings, and a list under the first one.
+    await page.goto(`${BASE}/modeles`);
+    await page.getByRole("button", { name: t("New template") }).click();
+    const title = page.getByLabel(t("Page title"));
+    await title.waitFor();
+    await title.fill(content.daily.title);
+    await title.press("Enter");
+    const editor = page.locator(".ProseMirror").first();
+    await editor.waitFor();
+    await editor.click();
+    for (const [heading, items] of content.daily.sections) {
+      await page.keyboard.type(`## ${heading}`);
+      await page.keyboard.press("Enter");
+      if (items.length > 0) {
+        await page.keyboard.type("- ");
+        for (const item of items) {
+          await page.keyboard.type(item);
+          await page.keyboard.press("Enter");
+        }
+        await page.keyboard.press("Enter");
+      }
+    }
+    await settle(page);
+
+    // A first journal page makes the Journal folder; it goes to the trash.
+    const todays = page.getByRole("button", { name: t("Today's journal") });
+    await todays.click();
+    await page.getByRole("region", { name: t("Journal") }).waitFor();
+    await page.getByRole("button", { name: t("Page actions") }).click();
+    await page.getByRole("menuitem", { name: t("Move to the trash") }).click();
+    await settle(page);
+
+    // The template of the Journal folder.
+    await page
+      .getByRole("treeitem", { name: t("Journal") })
+      .getByText(t("Journal"), { exact: true })
+      .first()
+      .click();
+    await page.getByRole("button", { name: t("Folder actions") }).click();
+    await page
+      .getByRole("menuitem", {
+        name: t("Template of new pages: {{template}}", { template: t("None") }),
+      })
+      .press("ArrowRight");
+    // From the keyboard: a pointer moving to the submenu may close it.
+    const choice = page.getByRole("menuitemradio", { name: content.daily.title });
+    await choice.waitFor();
+    await choice.press("Enter");
+    await until("template set", async () => (await page.getByRole("menu").count()) === 0);
+    await settle(page);
+
+    // Today's page, made from it.
+    await todays.click();
+    await page.getByRole("region", { name: t("Journal") }).waitFor();
+    const heading = content.daily.sections[0][0];
+    await page.locator(".ProseMirror h2", { hasText: heading }).first().waitFor();
+    await page.evaluate(() => document.activeElement?.blur());
+    await page.mouse.move(VIEWPORT.width - 10, VIEWPORT.height - 10);
+    await settle(page);
+    await page.screenshot({ path: join(out, "journal-template.png") });
+    console.log(`  ${lang}/images/journal-template.png`);
+  } finally {
+    await context.close();
   }
 }
 
