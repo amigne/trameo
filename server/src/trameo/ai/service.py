@@ -73,7 +73,7 @@ class KeyInfo:
         self, settings: AiSettings, wanted: str | None = None, feature: Feature = "chat"
     ) -> ModelInfo | None:
         """The model for a feature: the one asked for, else the instance default of the
-        feature if this key has it (writing falls back on the chat's), else the key's
+        feature if this key has it (writing and editing fall back on the chat's), else the key's
         default, else its first."""
         models = self.chat_models(settings)
         by_id = {m.id: m for m in models}

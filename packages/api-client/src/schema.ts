@@ -1205,6 +1205,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ai/edit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Edit Status
+         * @description Whether the person can have pages edited here, and with which keys.
+         */
+        get: operations["aiEditStatus"];
+        put?: never;
+        /**
+         * Edit
+         * @description Rewrites a passage or a page, sent as Markdown by the person's editor, as a proposal.
+         *     Same events as writing a page; nothing is written to the page.
+         */
+        post: operations["aiEdit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ai/conversations": {
         parameters: {
             query?: never;
@@ -1595,6 +1620,38 @@ export interface components {
             handed_over: components["schemas"]["WorkspaceName"][];
             /** Left */
             left: components["schemas"]["WorkspaceName"][];
+        };
+        /** EditIn */
+        EditIn: {
+            /**
+             * Workspace Id
+             * Format: uuid
+             */
+            workspace_id: string;
+            /**
+             * Page Id
+             * Format: uuid
+             * @description The page of the text.
+             */
+            page_id: string;
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "selection" | "page";
+            /**
+             * Markdown
+             * @description The text to edit.
+             */
+            markdown: string;
+            /** Action */
+            action?: ("improve" | "fix" | "shorter" | "longer" | "formal" | "casual" | "translate_en" | "translate_fr" | "list" | "table" | "headings") | null;
+            /** Instruction */
+            instruction?: string | null;
+            /** Key Id */
+            key_id?: string | null;
+            /** Model */
+            model?: string | null;
         };
         /** ExportOut */
         ExportOut: {
@@ -5176,6 +5233,71 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["WriteIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                    "text/event-stream": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    aiEditStatus: {
+        parameters: {
+            query: {
+                workspace_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WriteStatusOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    aiEdit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditIn"];
             };
         };
         responses: {

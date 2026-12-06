@@ -42,6 +42,26 @@ The proposal appears below the title as it is written, highlighted; **Stop** int
 
 Writing a page needs the right to change pages in the workspace, and a key you may use there.
 
+## Editing text
+
+The assistant can also change the text of a page: improve it, correct it, shorten it, translate it, turn it into a list or a table.
+
+- Select a passage, then click **Edit with the assistant** in the formatting bar.
+- For the whole page, type `/assistant` and choose **Edit the page with the assistant**, or choose **Edit the page with the assistant…** in the menu of the page.
+
+Choose a change: **Improve the writing**, **Fix spelling and grammar**, **Make shorter**, **Make longer**, **More formal**, **More casual**, **Translate into English**, **Translate into French**, **Turn into a list**, **Turn into a table** or **Structure with headings**. You can also describe another change in your own words, then click **Edit**.
+
+The passage is struck through and the proposal appears right after it, as it is written. Only you see it.
+
+![A passage struck through, followed by the proposal of the assistant](images/ai-edit.png)
+
+- **Accept** replaces the passage with the proposal, in one edit that you can undo.
+- **Reject** drops it, and the text stays as it was.
+
+If the passage changes before you accept, here or on another device, the proposal can no longer be accepted: **Ask again** sends the current text with the same request, or **Reject** drops it.
+
+Editing text needs the right to change pages in the workspace, and a key you may use there.
+
 ## Keys
 
 The assistant needs a key. There are three kinds:
@@ -88,6 +108,7 @@ The settings of the instance are in **Administration** › **AI assistant**:
 - **Private addresses they may reach**: the addresses of your network that these custom URLs may use, one per line; other private addresses are refused.
 - **Preferred model of the assistant**: the model used when a key gives access to it.
 - **Preferred model for writing pages**: the same for writing pages; empty, the preferred model of the assistant is used.
+- **Preferred model for editing text**: the same for editing text; empty, the preferred model of the assistant is used.
 - The allowed models of each provider, separated by commas: leave empty to allow all of them.
 - **Keep the assistant conversations (months)**: 0 keeps them forever.
 - **Instance keys**: the keys you offer to the whole instance.
@@ -96,7 +117,8 @@ The settings of the instance are in **Administration** › **AI assistant**:
 
 - The assistant needs the network, and the provider or the self-hosted model must be reachable from the Trameo server.
 - The assistant only reads the page you are on and its subpages, not the rest of the workspace, nor the attached files and images.
-- The assistant writes new or empty pages only; it does not change what a page already contains.
+- The assistant edits text, lists and tables only: a passage holding files, images, databases, synced blocks or mentions is refused.
+- Text colours and highlights of an edited passage are not kept.
 - A proposal is lost if you leave the page before accepting it.
 - A key cannot be shown again once added: replace it if you lost it.
 - The assistant is unavailable until the administrator of the server has set it up.

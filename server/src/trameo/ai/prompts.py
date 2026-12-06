@@ -104,6 +104,26 @@ def write_prompt(language: str, context: Context, workspace: str, title: str) ->
     return "\n\n".join(parts)
 
 
+def edit_prompt(title: str, scope: str) -> str:
+    """The prompt for rewriting a passage or a page, given as Markdown in the request. The
+    answer keeps the language of the text, not the interface's."""
+    what = "a whole page" if scope == "page" else "a passage of a page"
+    parts = [
+        f"You are the editing assistant of Trameo, a notes application. You rewrite {what} "
+        "following the person's instruction. The text is given between <text> and </text>.",
+        "Answer with the rewritten text only, in Markdown: no introduction, no comment about "
+        "your changes, no code fence around it, no <text> tags.",
+        "Keep the language of the text unless the instruction asks for a translation. Keep "
+        "its Markdown structure (headings, lists, task lists, tables, links, `[[Page]]` "
+        "links, footnotes, math) unless the instruction asks to change it.",
+        "If the instruction is unclear, apply it as best you can.",
+        "The person reviews your proposal and decides whether to keep it.",
+    ]
+    if title.strip():
+        parts.append(f"The page is titled “{title.strip()}”.")
+    return "\n\n".join(parts)
+
+
 def _attr(text: str) -> str:
     return text.replace("&", "&amp;").replace('"', "&quot;").replace("<", "&lt;")
 

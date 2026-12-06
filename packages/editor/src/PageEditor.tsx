@@ -16,6 +16,7 @@ import { t, useEditorT } from "./i18n.ts";
 import type { PageHost } from "./pages.ts";
 import type { PeopleHost } from "./people.ts";
 import { scanUnknown, type UnknownContent, watchUnknown } from "./preserve.ts";
+import { type EditHost, editSlashItem, editToolbarItem } from "./proposals.ts";
 import type { BlockRegistry } from "./registry.ts";
 import { SlashCommand } from "./slash.tsx";
 import type { SyncedHost } from "./synced.ts";
@@ -47,6 +48,8 @@ export interface PageEditorProps {
   copyBlockLink?: ((blockId: string) => void) | null;
   /** Comments on passages (ADR 0031). */
   comments?: CommentHost | null;
+  /** Edits by the assistant, shown as proposals (#79). */
+  assistant?: EditHost | null;
   /** Label of the editable area, for assistive technologies. */
   label?: string;
   /** Receives the editor once created (to give it the focus, for example), then null. */
@@ -97,6 +100,7 @@ export function PageEditor({
   synced = null,
   copyBlockLink = null,
   comments = null,
+  assistant = null,
   label,
   onEditor,
 }: PageEditorProps) {
@@ -120,7 +124,15 @@ export function PageEditor({
         databases,
         synced,
         comments,
-        extra: [SlashCommand.configure({ items: registry.slashItems, templates })],
+        assistant,
+        extra: [
+          SlashCommand.configure({
+            items: assistant
+              ? [...registry.slashItems, editSlashItem(assistant)]
+              : registry.slashItems,
+            templates,
+          }),
+        ],
       }),
     [
       registry,
@@ -134,14 +146,18 @@ export function PageEditor({
       databases,
       synced,
       comments,
+      assistant,
       templates,
       language,
     ],
   );
   const toolbarItems = useMemo(
-    () =>
-      comments ? [...registry.toolbarItems, commentToolbarItem(comments)] : registry.toolbarItems,
-    [registry, comments],
+    () => [
+      ...registry.toolbarItems,
+      ...(comments ? [commentToolbarItem(comments)] : []),
+      ...(assistant ? [editToolbarItem(assistant)] : []),
+    ],
+    [registry, comments, assistant],
   );
   // Content that even the completed schema cannot show: turn read-only rather than risk
   // overwriting it.

@@ -2,7 +2,14 @@
 
 from trameo.ai.crypto import KeyBox, MasterKeyError, Unreadable, generate_master_key
 from trameo.ai.network import BlockedAddress, InvalidUrl, check_url
-from trameo.ai.prompts import ContextPage, fit_history, fit_pages, system_prompt, write_prompt
+from trameo.ai.prompts import (
+    ContextPage,
+    edit_prompt,
+    fit_history,
+    fit_pages,
+    system_prompt,
+    write_prompt,
+)
 from trameo.ai.providers import (
     PRESETS,
     PROVIDERS,
@@ -50,6 +57,7 @@ __all__ = [
     "Unreadable",
     "UsageLine",
     "check_url",
+    "edit_prompt",
     "fit_history",
     "fit_pages",
     "generate_master_key",

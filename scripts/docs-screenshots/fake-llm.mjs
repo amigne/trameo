@@ -1,7 +1,7 @@
 /**
  * A stand-in for an OpenAI-compatible model, for the screenshots of the assistant (#77, #78):
- * it lists one model and streams a fixed answer, or a fixed page when asked to write one, in
- * the language the prompt asks for.
+ * it lists one model and streams a fixed answer, a fixed page when asked to write one, or a
+ * fixed rewrite of the trip's first paragraph when asked to edit, in the expected language.
  * It runs next to the disposable Trameo of `run.sh`, never on a real instance.
  */
 import { createServer } from "node:http";
@@ -44,6 +44,17 @@ const PAGES = {
   ],
 };
 
+const EDITS = {
+  en: [
+    "A five-day stay in Lisbon in May, with Ana and Tom, ",
+    "devoted to its trams, its azulejos, its pastries and an evening of fado.",
+  ],
+  fr: [
+    "Un séjour de cinq jours à Lisbonne en mai, avec Ana et Tom, ",
+    "consacré à ses tramways, à ses azulejos, à ses pâtisseries et à une soirée de fado.",
+  ],
+};
+
 function body(request) {
   return new Promise((resolve) => {
     const parts = [];
@@ -62,8 +73,12 @@ createServer(async (request, response) => {
     const sent = JSON.parse(await body(request));
     const system = sent.messages?.[0]?.content ?? "";
     const writing = system.includes("writing assistant");
-    const french = system.includes("in French");
-    const parts = (writing ? PAGES : ANSWERS)[french ? "fr" : "en"];
+    const editing = system.includes("editing assistant");
+    // A text to edit keeps its own language; the other prompts name the language.
+    const french = editing
+      ? (sent.messages?.[1]?.content ?? "").includes("Lisbonne")
+      : system.includes("in French");
+    const parts = (editing ? EDITS : writing ? PAGES : ANSWERS)[french ? "fr" : "en"];
     response.writeHead(200, { "content-type": "text/event-stream" });
     for (const part of parts) {
       response.write(`data: ${JSON.stringify({ choices: [{ delta: { content: part } }] })}\n\n`);

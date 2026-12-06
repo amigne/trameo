@@ -750,6 +750,34 @@ async function assistantScene(lang, t, data, out, page) {
   const tasks = await page.locator(".ProseMirror li[data-type='taskItem']").count();
   if (tasks < 7) throw new Error(`accepted proposal: ${tasks} tasks in the page`);
 
+  // A passage of the trip edited by the assistant: struck through, the proposal after it.
+  await page.goto(`${BASE}/p/${trip}`);
+  const intro = lang === "fr" ? "Cinq jours à Lisbonne" : "Five days in Lisbon";
+  const paragraph = page.locator(".ProseMirror p", { hasText: intro }).first();
+  await paragraph.waitFor();
+  await paragraph.click({ clickCount: 3 });
+  await page.getByRole("button", { name: t("Edit with the assistant") }).click();
+  const editDialog = page.getByRole("dialog", { name: t("Edit the selection with the assistant") });
+  await editDialog.getByRole("button", { name: t("More formal") }).click();
+  const edit = page.getByRole("region", { name: t("Proposal of the assistant") });
+  const acceptEdit = edit.getByRole("button", { name: t("Accept") });
+  await acceptEdit.waitFor();
+  await page.evaluate(() => document.activeElement?.blur());
+  await page
+    .locator("main")
+    .first()
+    .evaluate((main) => main.scrollTo(0, 0));
+  await saveShot(page, out, lang, "ai-edit");
+  await acceptEdit.click();
+  await edit.waitFor({ state: "detached" });
+  const formal = lang === "fr" ? "Un séjour de cinq jours" : "A five-day stay";
+  await page.locator(".ProseMirror p", { hasText: formal }).first().waitFor();
+  // hasText ignores case, and the French proposal contains "cinq jours à Lisbonne".
+  const former = new RegExp(`^${intro}`);
+  if ((await page.locator(".ProseMirror p", { hasText: former }).count()) > 0) {
+    throw new Error("accepted edit: the former paragraph is still in the page");
+  }
+
   await page.getByRole("button", { name: t("Account: {{name}}", { name: "Ana" }) }).click();
   await page.getByRole("menuitem", { name: t("My account") }).click();
   const account = page.getByRole("dialog", { name: t("My account") });

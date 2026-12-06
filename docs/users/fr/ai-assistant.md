@@ -42,6 +42,26 @@ La proposition s'affiche sous le titre au fil de son écriture, mise en évidenc
 
 Écrire une page demande le droit de modifier les pages de l'espace, et une clé que vous pouvez y utiliser.
 
+## Modifier du texte
+
+L'assistant peut aussi changer le texte d'une page : l'améliorer, le corriger, le raccourcir, le traduire, le transformer en liste ou en tableau.
+
+- Sélectionnez un passage, puis cliquez sur **Modifier avec l'assistant** dans la barre de mise en forme.
+- Pour toute la page, tapez `/assistant` et choisissez **Modifier la page avec l'assistant**, ou choisissez **Modifier la page avec l'assistant…** dans le menu de la page.
+
+Choisissez une modification : **Améliorer la rédaction**, **Corriger l'orthographe et la grammaire**, **Raccourcir**, **Allonger**, **Ton plus soutenu**, **Ton plus familier**, **Traduire en anglais**, **Traduire en français**, **Transformer en liste**, **Transformer en tableau** ou **Structurer avec des titres**. Vous pouvez aussi décrire une autre modification avec vos mots, puis cliquer sur **Modifier**.
+
+Le passage est barré et la proposition s'affiche juste après, au fil de son écriture. Vous seul la voyez.
+
+![Un passage barré, suivi de la proposition de l'assistant](images/ai-edit.png)
+
+- **Accepter** remplace le passage par la proposition, en une seule modification que vous pouvez annuler.
+- **Rejeter** l'abandonne, et le texte reste tel quel.
+
+Si le passage change avant que vous acceptiez, ici ou sur un autre appareil, la proposition ne peut plus être acceptée : **Redemander** envoie le texte actuel avec la même demande, ou **Rejeter** l'abandonne.
+
+Modifier du texte demande le droit de modifier les pages de l'espace, et une clé que vous pouvez y utiliser.
+
 ## Clés
 
 L'assistant a besoin d'une clé. Il en existe trois sortes :
@@ -88,6 +108,7 @@ Les réglages de l'instance sont dans **Administration** › **Assistant IA** :
 - **Adresses privées autorisées** : les adresses de votre réseau que ces URL personnalisées peuvent utiliser, une par ligne ; les autres adresses privées sont refusées.
 - **Modèle préféré de l'assistant** : le modèle utilisé quand une clé y donne accès.
 - **Modèle préféré pour écrire des pages** : de même pour l'écriture de pages ; vide, le modèle préféré de l'assistant est utilisé.
+- **Modèle préféré pour modifier du texte** : de même pour la modification de texte ; vide, le modèle préféré de l'assistant est utilisé.
 - Les modèles autorisés de chaque fournisseur, séparés par des virgules : laissez vide pour les autoriser tous.
 - **Conserver les conversations de l'assistant (mois)** : 0 les garde pour toujours.
 - **Clés de l'instance** : les clés que vous offrez à toute l'instance.
@@ -96,7 +117,8 @@ Les réglages de l'instance sont dans **Administration** › **Assistant IA** :
 
 - L'assistant a besoin du réseau, et le fournisseur ou le modèle auto-hébergé doit être joignable depuis le serveur Trameo.
 - L'assistant ne lit que la page où vous êtes et ses sous-pages, ni le reste de l'espace, ni les fichiers et images joints.
-- L'assistant écrit seulement des pages nouvelles ou vides ; il ne modifie pas ce qu'une page contient déjà.
+- L'assistant modifie seulement du texte, des listes et des tableaux : un passage qui contient des fichiers, des images, des bases de données, des blocs synchronisés ou des mentions est refusé.
+- Les couleurs et surlignages du texte d'un passage modifié ne sont pas conservés.
 - Une proposition est perdue si vous quittez la page avant de l'accepter.
 - Une clé ne peut plus être affichée une fois ajoutée : remplacez-la si vous l'avez perdue.
 - L'assistant est indisponible tant que l'administrateur du serveur ne l'a pas configuré.

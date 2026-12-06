@@ -8,7 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { Schemas } from "@trameo/api-client";
 import type { Editor } from "@trameo/editor";
 import { Button, cn, Dialog } from "@trameo/ui";
-import { Check, Sparkles, Square, X } from "lucide-react";
+import { Check, RotateCcw, Sparkles, Square, X } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import {
   ContextLine,
@@ -20,6 +20,7 @@ import {
   unavailableText,
 } from "./ai.tsx";
 import { Markdown } from "./ai-markdown.tsx";
+import type { ChatEvent } from "./ai-stream.ts";
 import { api } from "./api.ts";
 import { reasonText } from "./errors.ts";
 import { t } from "./i18n.ts";
@@ -50,6 +51,11 @@ export function useWriteStatus(workspaceId: string | null, pageId: string, enabl
   });
 }
 
+/** What a proposal is asked from: a page to write, or text to edit. */
+export type ProposalRequest =
+  | { path: "/api/v1/ai/write"; body: Schemas["WriteIn"] }
+  | { path: "/api/v1/ai/edit"; body: Schemas["EditIn"] };
+
 export interface Proposal {
   /** The request it comes from: a later request replaces it. */
   run: number;
@@ -69,7 +75,7 @@ export function useWriter() {
 
   useEffect(() => () => controller.current?.abort(), []);
 
-  const start = useCallback(async (body: Schemas["WriteIn"]) => {
+  const start = useCallback(async (request: ProposalRequest) => {
     controller.current?.abort();
     const current = new AbortController();
     controller.current = current;
@@ -81,13 +87,13 @@ export function useWriter() {
       markdown: "",
       blocks: null,
       reason: null,
-      model: body.model ?? "",
+      model: request.body.model ?? "",
     });
     // React runs these updates later: they test the request of the proposal itself.
     const update = (change: (p: Proposal) => Proposal) =>
       setProposal((p) => (p && p.run === run ? change(p) : p));
     try {
-      await streamAi("/api/v1/ai/write", body, current.signal, (event) => {
+      const emit = (event: ChatEvent) => {
         if (event.kind === "meta") update((p) => ({ ...p, model: event.model }));
         else if (event.kind === "delta")
           update((p) => ({ ...p, markdown: p.markdown + event.text }));
@@ -96,7 +102,12 @@ export function useWriter() {
         } else {
           update((p) => ({ ...p, status: "ready", blocks: event.blocks ?? [] }));
         }
-      });
+      };
+      if (request.path === "/api/v1/ai/edit") {
+        await streamAi(request.path, request.body, current.signal, emit);
+      } else {
+        await streamAi(request.path, request.body, current.signal, emit);
+      }
     } catch (error) {
       const stopped = error instanceof DOMException && error.name === "AbortError";
       update((p) => ({ ...p, status: "failed", reason: stopped ? "stopped" : "unreachable" }));
@@ -318,12 +329,22 @@ export function ProposalView({
   onAccept,
   onReject,
   onStop,
+  outdated = false,
+  lost = false,
+  onRetry,
 }: {
   proposal: Proposal;
   onAccept: () => void;
   onReject: () => void;
   onStop: () => void;
+  /** Its text changed meanwhile: it can no longer be accepted. */
+  outdated?: boolean;
+  /** Its text was deleted. */
+  lost?: boolean;
+  /** Asks again on the current text. */
+  onRetry?: (() => void) | undefined;
 }) {
+  const acceptable = proposal.status === "ready" && !outdated && !lost;
   const box = useRef<HTMLElement | null>(null);
   useEffect(() => {
     box.current?.scrollIntoView({ block: "nearest" });
@@ -347,6 +368,13 @@ export function ProposalView({
       ) : proposal.status === "writing" ? (
         <p className="animate-pulse text-[13px] text-fg-faint">{t("Writing…")}</p>
       ) : null}
+      {(outdated || lost) && proposal.status !== "writing" && (
+        <p className="text-[12px] text-warning">
+          {lost
+            ? t("The text of this proposal was deleted meanwhile.")
+            : t("The text changed meanwhile: this proposal can no longer be accepted.")}
+        </p>
+      )}
       {proposal.status === "failed" && proposal.reason && (
         <p
           className={cn(
@@ -367,10 +395,16 @@ export function ProposalView({
           </Button>
         ) : (
           <>
-            {proposal.status === "ready" && (
+            {acceptable && (
               <Button size="sm" variant="primary" className="gap-1.5" onClick={onAccept}>
                 <Check className="size-3.5" />
                 {t("Accept")}
+              </Button>
+            )}
+            {outdated && !lost && onRetry && (
+              <Button size="sm" variant="primary" className="gap-1.5" onClick={onRetry}>
+                <RotateCcw className="size-3.5" />
+                {t("Ask again")}
               </Button>
             )}
             <Button size="sm" variant="ghost" className="gap-1.5" onClick={onReject}>

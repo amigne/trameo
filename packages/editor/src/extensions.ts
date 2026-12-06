@@ -14,6 +14,7 @@ import { ListItemDrop } from "./list-drop.ts";
 import { type PageHost, PageSupport } from "./pages.ts";
 import { type PeopleHost, PeopleSupport } from "./people.ts";
 import { preservingExtensions, type UnknownContent } from "./preserve.ts";
+import { AiProposals, type EditHost } from "./proposals.ts";
 import type { BlockRegistry } from "./registry.ts";
 import { type SyncedHost, SyncedSupport } from "./synced.ts";
 
@@ -39,6 +40,8 @@ export interface EditorSetup {
   synced?: SyncedHost | null;
   /** Comments on passages (ADR 0031). */
   comments?: CommentHost | null;
+  /** Edits by the assistant, shown as proposals (#79). */
+  assistant?: EditHost | null;
   extra?: readonly AnyExtension[];
 }
 
@@ -55,6 +58,7 @@ export function editorExtensions({
   databases = null,
   synced = null,
   comments = null,
+  assistant = null,
   extra = [],
 }: EditorSetup): AnyExtension[] {
   return [
@@ -74,6 +78,7 @@ export function editorExtensions({
     SyncedSupport.configure({ host: synced }),
     BlockIds,
     CommentSupport.configure({ host: comments }),
+    AiProposals.configure({ host: assistant }),
     AnchorFlash,
     LinkClick,
     Placeholder.configure({

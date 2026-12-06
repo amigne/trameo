@@ -9,6 +9,27 @@
   caret-color: var(--tr-accent);
 }
 
+/* Text the assistant proposes to replace (#79): struck through until a choice is made. */
+.trameo-ai-removed {
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--tr-danger) 70%, transparent);
+  background: color-mix(in srgb, var(--tr-danger) 7%, transparent);
+  color: var(--tr-text-muted);
+  border-radius: 4px;
+}
+
+.trameo-ai-removed.trameo-ai-outdated {
+  background: color-mix(in srgb, var(--tr-warning) 8%, transparent);
+  text-decoration-color: color-mix(in srgb, var(--tr-warning) 70%, transparent);
+}
+
+/* The proposal itself, right after that text: outside the editable content. */
+.trameo-ai-proposal {
+  margin: 0.5em 0 1em;
+  white-space: normal;
+  user-select: text;
+}
+
 /* A proposal of the assistant below an empty page (#78): it follows the title closely. */
 .trameo-proposing .trameo-prose {
   min-height: 0;
