@@ -32,3 +32,44 @@ export async function copyText(text: string): Promise<boolean> {
   if (active instanceof HTMLElement) active.focus({ preventScroll: true });
   return done;
 }
+
+/**
+ * Copy rich content (HTML with a plain-text alternative), so that pasting it in the editor
+ * gives back the same blocks. Over HTTP, without `navigator.clipboard`, the old method
+ * fills a "copy" event instead. Must run within the click, before any wait.
+ */
+export async function copyHtml(html: string, text: string): Promise<boolean> {
+  if (window.isSecureContext && navigator.clipboard && typeof ClipboardItem !== "undefined") {
+    try {
+      await navigator.clipboard.write([
+        new ClipboardItem({
+          "text/html": new Blob([html], { type: "text/html" }),
+          "text/plain": new Blob([text], { type: "text/plain" }),
+        }),
+      ]);
+      return true;
+    } catch {
+      // refused: try the old method
+    }
+  }
+  let filled = false;
+  const fill = (event: ClipboardEvent) => {
+    if (!event.clipboardData) return;
+    event.clipboardData.setData("text/html", html);
+    event.clipboardData.setData("text/plain", text);
+    event.preventDefault();
+    // The editor around the button would otherwise copy its own selection.
+    event.stopImmediatePropagation();
+    filled = true;
+  };
+  window.addEventListener("copy", fill, true);
+  let done = false;
+  try {
+    done = document.execCommand("copy");
+  } catch {
+    done = false;
+  } finally {
+    window.removeEventListener("copy", fill, true);
+  }
+  return done && filled;
+}
