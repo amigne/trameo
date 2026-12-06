@@ -1,5 +1,5 @@
 """`trameo` entry point: `serve`, `worker`, `migrate`, `openapi`, `setup-code`,
-`reset-password`, `backup`."""
+`reset-password`, `backup`, `generate-ai-key`, `rotate-ai-key`."""
 
 import argparse
 import asyncio
@@ -149,6 +149,41 @@ def _backup(action: str, name: str | None, *, yes: bool) -> None:
     asyncio.run(run())
 
 
+def _generate_ai_key() -> None:
+    from trameo.ai import generate_master_key
+
+    print(generate_master_key())
+
+
+def _rotate_ai_key() -> None:
+    """Encrypts every AI key again with `TRAMEO_AI_KEY`; the old master key is read from
+    `TRAMEO_AI_KEY_PREVIOUS` (ADR 0032)."""
+    from trameo.ai import AiService, AiUnavailable, MasterKeyError
+    from trameo.api.bootstrap import ai_box
+    from trameo.db.engine import lifespan_engine
+
+    settings = get_settings()
+    try:
+        box = ai_box(settings)
+    except MasterKeyError as exc:
+        sys.exit(str(exc))
+
+    async def run() -> None:
+        async with lifespan_engine(str(settings.database_url)) as engine:
+            try:
+                done, failed = await AiService(engine, box).rotate()
+            except AiUnavailable:
+                sys.exit("TRAMEO_AI_KEY is not set")
+        print(f"{done} AI key(s) encrypted again with the current master key.")
+        if failed:
+            print(
+                f"{failed} key(s) could not be read: set the master key that made them in "
+                "TRAMEO_AI_KEY_PREVIOUS and run again, or enter them again."
+            )
+
+    asyncio.run(run())
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="trameo")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -172,6 +207,8 @@ def main(argv: list[str] | None = None) -> None:
     restore = backup_sub.add_parser("restore", help="restore a backup (API stopped)")
     restore.add_argument("name")
     restore.add_argument("--yes", action="store_true", help="confirm the replacement")
+    sub.add_parser("generate-ai-key", help="print a new master key for TRAMEO_AI_KEY")
+    sub.add_parser("rotate-ai-key", help="encrypt the AI keys again with the current TRAMEO_AI_KEY")
     args = parser.parse_args(argv)
 
     configure_logging(get_settings().log_level)
@@ -190,3 +227,7 @@ def main(argv: list[str] | None = None) -> None:
             _with_identity("reset", args.email)
         case "backup":
             _backup(args.action, getattr(args, "name", None), yes=getattr(args, "yes", False))
+        case "generate-ai-key":
+            _generate_ai_key()
+        case "rotate-ai-key":
+            _rotate_ai_key()

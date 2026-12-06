@@ -1,0 +1,549 @@
+/**
+ * The assistant (ADR 0032): a side panel beside the page that answers with the current page
+ * and its child pages as context. Answers stream from the server; the keys stay there.
+ */
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import type { Schemas } from "@trameo/api-client";
+import {
+  Button,
+  cn,
+  Dialog,
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuSeparator,
+  MenuTrigger,
+} from "@trameo/ui";
+import {
+  ChevronDown,
+  FileText,
+  History,
+  Plus,
+  Send,
+  Sparkles,
+  Square,
+  Trash2,
+  X,
+} from "lucide-react";
+import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { Markdown } from "./ai-markdown.tsx";
+import { type ChatEvent, parseEvents } from "./ai-stream.ts";
+import { api } from "./api.ts";
+import { reasonText, serverMessage } from "./errors.ts";
+import { t } from "./i18n.ts";
+import { useUser } from "./session.tsx";
+import { useConnectionStatus } from "./sync.ts";
+
+type ChatStatus = Schemas["ChatStatusOut"];
+type ChatKey = Schemas["ChatKeyOut"];
+
+export interface ChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  pages?: { id: string; title: string }[];
+  error?: string | null;
+  pending?: boolean;
+}
+
+async function streamChat(
+  body: Schemas["ChatIn"],
+  signal: AbortSignal,
+  emit: (event: ChatEvent) => void,
+): Promise<void> {
+  const response = await fetch("/api/v1/ai/chat", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    credentials: "include",
+    signal,
+  });
+  if (!response.ok || !response.body) {
+    let reason = "request_refused";
+    try {
+      const error = await response.json();
+      reason = serverMessage(error.code, error.params, null) ?? error.code ?? reason;
+    } catch {
+      // not JSON
+    }
+    emit({ kind: "error", reason });
+    return;
+  }
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer = parseEvents(buffer + value, emit);
+  }
+  parseEvents(`${buffer}\n\n`, emit);
+}
+
+const CHOICE_KEY = "trameo.ai.chat";
+
+function readChoice(): { key: string; model: string } | null {
+  try {
+    const raw = localStorage.getItem(CHOICE_KEY);
+    return raw ? (JSON.parse(raw) as { key: string; model: string }) : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveChoice(choice: { key: string; model: string }): void {
+  try {
+    localStorage.setItem(CHOICE_KEY, JSON.stringify(choice));
+  } catch {
+    // storage unavailable: the default key is used next time
+  }
+}
+
+function levelLabel(level: ChatKey["level"]): string {
+  return level === "personal"
+    ? t("Personal key")
+    : level === "workspace"
+      ? t("Workspace key")
+      : t("Instance key");
+}
+
+export function useChatStatus(workspaceId: string | null, pageId: string | null, enabled = true) {
+  return useQuery({
+    queryKey: ["ai", "chat", workspaceId, pageId],
+    enabled: enabled && workspaceId !== null,
+    queryFn: async (): Promise<ChatStatus | null> => {
+      const { data } = await api.GET("/api/v1/ai/chat", {
+        params: { query: { workspace_id: workspaceId ?? "", page_id: pageId } },
+      });
+      return data ?? null;
+    },
+    staleTime: 30_000,
+    retry: false,
+  });
+}
+
+function unavailableText(reason: ChatStatus["reason"]): string {
+  switch (reason) {
+    case "no_master_key":
+      return t("AI is not set up on this server.");
+    case "instance_disabled":
+      return t("An administrator turned AI off.");
+    case "workspace_disabled":
+      return t("AI is turned off in this workspace.");
+    default:
+      return t(
+        "No AI key can be used here. Add your own key in My account, or ask the owner of the workspace or an administrator.",
+      );
+  }
+}
+
+/** The assistant panel beside a page. */
+export function AssistantPanel({
+  workspaceId,
+  pageId,
+  onClose,
+}: {
+  workspaceId: string;
+  pageId: string;
+  onClose: () => void;
+}) {
+  const user = useUser();
+  const connection = useConnectionStatus();
+  const online = connection === "online" || connection === "connecting";
+  const status = useChatStatus(workspaceId, pageId, online);
+  const queryClient = useQueryClient();
+  const [conversation, setConversation] = useState<string | null>(null);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [draft, setDraft] = useState("");
+  const [streaming, setStreaming] = useState<AbortController | null>(null);
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const [choice, setChoice] = useState(readChoice);
+  const end = useRef<HTMLDivElement | null>(null);
+
+  const conversations = useQuery({
+    queryKey: ["ai", "conversations", workspaceId],
+    enabled: online,
+    queryFn: async () =>
+      (
+        await api.GET("/api/v1/ai/conversations", {
+          params: { query: { workspace_id: workspaceId } },
+        })
+      ).data ?? [],
+    retry: false,
+  });
+
+  useEffect(() => () => streaming?.abort(), [streaming]);
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: "end" });
+  });
+
+  const keys = status.data?.keys ?? [];
+  const key = keys.find((k) => k.id === choice?.key) ?? keys[0];
+  const model =
+    key && choice?.key === key.id && key.models.some((m) => m.id === choice.model)
+      ? choice.model
+      : (key?.model ?? null);
+  const pages = status.data?.pages ?? [];
+
+  const openConversation = async (id: string | null) => {
+    streaming?.abort();
+    setConversation(id);
+    setMessages([]);
+    if (!id) return;
+    const { data } = await api.GET("/api/v1/ai/conversations/{conversation_id}", {
+      params: { path: { conversation_id: id } },
+    });
+    if (!data) return;
+    setMessages(
+      data.messages.map((m) => ({
+        id: String(m.id),
+        role: m.role,
+        content: m.content,
+        error: m.error,
+      })),
+    );
+  };
+
+  const removeConversation = async () => {
+    if (!conversation) return;
+    await api.DELETE("/api/v1/ai/conversations/{conversation_id}", {
+      params: { path: { conversation_id: conversation } },
+    });
+    await openConversation(null);
+    await queryClient.invalidateQueries({ queryKey: ["ai", "conversations", workspaceId] });
+  };
+
+  const send = async (question: string) => {
+    if (!key || !model || streaming) return;
+    const controller = new AbortController();
+    setStreaming(controller);
+    setDraft("");
+    const answerId = `a${Date.now()}`;
+    setMessages((list) => [
+      ...list,
+      { id: `q${Date.now()}`, role: "user", content: question },
+      { id: answerId, role: "assistant", content: "", pending: true },
+    ]);
+    const update = (change: (message: ChatMessage) => ChatMessage) =>
+      setMessages((list) => list.map((m) => (m.id === answerId ? change(m) : m)));
+    try {
+      await streamChat(
+        {
+          workspace_id: workspaceId,
+          page_id: pageId,
+          conversation_id: conversation,
+          message: question,
+          key_id: key.id,
+          model,
+        },
+        controller.signal,
+        (event) => {
+          if (event.kind === "meta") {
+            setConversation(event.conversation_id);
+            setMessages((list) =>
+              list.map((m, i) => (i === list.length - 2 ? { ...m, pages: event.pages } : m)),
+            );
+          } else if (event.kind === "delta") {
+            update((m) => ({ ...m, content: m.content + event.text }));
+          } else if (event.kind === "error") {
+            update((m) => ({ ...m, error: event.reason, pending: false }));
+          } else {
+            update((m) => ({ ...m, pending: false }));
+          }
+        },
+      );
+    } catch (error) {
+      const stopped = error instanceof DOMException && error.name === "AbortError";
+      update((m) => ({ ...m, error: stopped ? "stopped" : "unreachable", pending: false }));
+    } finally {
+      update((m) => ({ ...m, pending: false }));
+      setStreaming(null);
+      void queryClient.invalidateQueries({ queryKey: ["ai", "conversations", workspaceId] });
+    }
+  };
+
+  const submit = (event?: FormEvent) => {
+    event?.preventDefault();
+    const question = draft.trim();
+    if (!question) return;
+    if (user.preferences.ai_confirm) setConfirming(question);
+    else void send(question);
+  };
+
+  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      submit();
+    }
+  };
+
+  const available = online && status.data?.available === true;
+  const current = conversations.data?.find((c) => c.id === conversation);
+
+  return (
+    <aside
+      aria-label={t("Assistant")}
+      className="flex w-96 shrink-0 flex-col border-l border-border bg-bg-subtle print:hidden"
+    >
+      <div className="flex h-11 shrink-0 items-center gap-1 border-b border-border px-3">
+        <Sparkles className="size-4 text-fg-muted" aria-hidden />
+        <h2 className="text-[13px] font-medium">{t("Assistant")}</h2>
+        <Menu>
+          <MenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="ml-1 min-w-0 gap-1 px-1.5 text-fg-muted"
+              disabled={!online}
+            >
+              <History className="size-3.5 shrink-0" />
+              <span className="max-w-36 truncate text-[12px]">
+                {current?.title ?? t("New conversation")}
+              </span>
+              <ChevronDown className="size-3 shrink-0" />
+            </Button>
+          </MenuTrigger>
+          <MenuContent align="start" className="max-h-80 w-72 overflow-y-auto">
+            <MenuItem icon={Plus} onSelect={() => void openConversation(null)}>
+              {t("New conversation")}
+            </MenuItem>
+            {conversations.data?.length ? <MenuSeparator /> : null}
+            {conversations.data?.map((c) => (
+              <MenuItem key={c.id} onSelect={() => void openConversation(c.id)}>
+                <span className="truncate">{c.title}</span>
+              </MenuItem>
+            ))}
+            {conversation && (
+              <>
+                <MenuSeparator />
+                <MenuItem icon={Trash2} onSelect={() => void removeConversation()}>
+                  {t("Delete this conversation")}
+                </MenuItem>
+              </>
+            )}
+          </MenuContent>
+        </Menu>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="ml-auto"
+          aria-label={t("Close the assistant")}
+          title={t("Close the assistant")}
+          onClick={onClose}
+        >
+          <X className="size-4" />
+        </Button>
+      </div>
+
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 py-3">
+        {!online ? (
+          <p className="text-fg-muted">{t("The assistant needs the network.")}</p>
+        ) : status.isLoading ? (
+          <p className="text-fg-faint">{t("Loading…")}</p>
+        ) : !available ? (
+          <p className="text-fg-muted">{unavailableText(status.data?.reason ?? "no_key")}</p>
+        ) : messages.length === 0 ? (
+          <p className="text-fg-faint">
+            {t("Ask a question about this page and its subpages. Nothing is sent until you do.")}
+          </p>
+        ) : (
+          messages.map((message) => <Bubble key={message.id} message={message} />)
+        )}
+        <div ref={end} />
+      </div>
+
+      {available && (
+        <form onSubmit={submit} className="flex flex-col gap-2 border-t border-border p-3">
+          <ContextLine pages={pages} />
+          <textarea
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={onKeyDown}
+            rows={3}
+            maxLength={20000}
+            aria-label={t("Question for the assistant")}
+            placeholder={t("Ask the assistant…")}
+            className="w-full resize-none rounded-md border border-border bg-bg px-2.5 py-2 text-[13px] outline-none focus:border-accent"
+          />
+          <div className="flex items-center gap-2">
+            <KeyPicker
+              keys={keys}
+              keyId={key?.id ?? null}
+              model={model}
+              onChange={(next) => {
+                setChoice(next);
+                saveChoice(next);
+              }}
+            />
+            {streaming ? (
+              <Button
+                type="button"
+                size="sm"
+                className="ml-auto gap-1.5"
+                onClick={() => streaming.abort()}
+              >
+                <Square className="size-3.5" />
+                {t("Stop")}
+              </Button>
+            ) : (
+              <Button
+                type="submit"
+                size="sm"
+                variant="primary"
+                className="ml-auto gap-1.5"
+                disabled={!draft.trim() || !model}
+              >
+                <Send className="size-3.5" />
+                {t("Send")}
+              </Button>
+            )}
+          </div>
+        </form>
+      )}
+
+      <Dialog
+        open={confirming !== null}
+        onOpenChange={(open) => !open && setConfirming(null)}
+        title={t("Send to the assistant?")}
+        description={t("The question and these pages go to {{provider}} ({{model}}).", {
+          provider: key?.label ?? "",
+          model: model ?? "",
+        })}
+      >
+        <div className="flex flex-col gap-4">
+          <PageList pages={pages} />
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setConfirming(null)}>
+              {t("Cancel")}
+            </Button>
+            <Button
+              variant="primary"
+              onClick={() => {
+                const question = confirming;
+                setConfirming(null);
+                if (question) void send(question);
+              }}
+            >
+              {t("Send")}
+            </Button>
+          </div>
+        </div>
+      </Dialog>
+    </aside>
+  );
+}
+
+function Bubble({ message }: { message: ChatMessage }) {
+  if (message.role === "user") {
+    return (
+      <div className="flex flex-col items-end gap-1">
+        <p className="max-w-[90%] rounded-lg bg-accent-subtle px-3 py-2 text-[13px] whitespace-pre-wrap">
+          {message.content}
+        </p>
+        {message.pages && message.pages.length > 0 && (
+          <p className="text-[11px] text-fg-faint">
+            {t("Sent with {{count}} pages", { count: message.pages.length })}
+          </p>
+        )}
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-1">
+      {message.content ? (
+        <Markdown source={message.content} />
+      ) : message.pending ? (
+        <p className="animate-pulse text-fg-faint">{t("Thinking…")}</p>
+      ) : null}
+      {message.error && (
+        <p
+          className={cn(
+            "text-[12px]",
+            message.error === "stopped" ? "text-fg-faint" : "text-danger",
+          )}
+        >
+          {reasonText(message.error)}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function PageList({ pages }: { pages: { id: string; title: string }[] }) {
+  if (!pages.length) return <p className="text-fg-muted">{t("No page: only the question.")}</p>;
+  return (
+    <ul className="flex max-h-60 flex-col gap-1 overflow-y-auto">
+      {pages.map((page) => (
+        <li key={page.id} className="flex items-center gap-2 text-[13px]">
+          <FileText className="size-3.5 shrink-0 text-fg-muted" aria-hidden />
+          <span className="truncate">{page.title}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The discreet indicator of what a question sends. */
+function ContextLine({ pages }: { pages: { id: string; title: string }[] }) {
+  const [open, setOpen] = useState(false);
+  const first = pages[0]?.title;
+  const label = !first
+    ? t("Sends: the question only")
+    : pages.length === 1
+      ? t("Sends: “{{page}}”", { page: first })
+      : t("Sends: “{{page}}” and {{count}} subpages", { page: first, count: pages.length - 1 });
+  return (
+    <div className="text-[12px] text-fg-faint">
+      <button
+        type="button"
+        className="flex max-w-full items-center gap-1 truncate hover:text-fg-muted"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <FileText className="size-3 shrink-0" aria-hidden />
+        <span className="truncate">{label}</span>
+      </button>
+      {open && pages.length > 1 && (
+        <div className="mt-1 rounded-md border border-border bg-bg p-2">
+          <PageList pages={pages} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function KeyPicker({
+  keys,
+  keyId,
+  model,
+  onChange,
+}: {
+  keys: ChatKey[];
+  keyId: string | null;
+  model: string | null;
+  onChange: (choice: { key: string; model: string }) => void;
+}) {
+  const options = keys.flatMap((k) => k.models.map((m) => ({ key: k, model: m })));
+  const current = options.find((o) => o.key.id === keyId && o.model.id === model);
+  return (
+    <select
+      aria-label={t("Key and model")}
+      title={current ? `${levelLabel(current.key.level)} · ${current.key.label}` : undefined}
+      value={current ? `${current.key.id} ${current.model.id}` : ""}
+      onChange={(event) => {
+        const [key = "", ...rest] = event.target.value.split(" ");
+        onChange({ key, model: rest.join(" ") });
+      }}
+      className="h-7 max-w-56 min-w-0 truncate rounded-md border border-border bg-bg px-1.5 text-[12px] text-fg-muted"
+    >
+      {keys.map((k) => (
+        <optgroup key={k.id} label={`${k.label} · ${levelLabel(k.level)}`}>
+          {k.models.map((m) => (
+            <option key={m.id} value={`${k.id} ${m.id}`}>
+              {m.label}
+            </option>
+          ))}
+        </optgroup>
+      ))}
+    </select>
+  );
+}

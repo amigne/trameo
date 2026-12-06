@@ -23,6 +23,7 @@ import { Button, Dialog, Field, FormError, Input, Select } from "@trameo/ui";
 import { Trash2 } from "lucide-react";
 import { type FormEvent, useRef, useState } from "react";
 import { AccountsSection } from "./AccountAdmin.tsx";
+import { AiAccountSection, AiAdminSection } from "./ai-settings.tsx";
 import { api, useInstance } from "./api.ts";
 import { BackupsSection } from "./Backups.tsx";
 import { CopyField } from "./CopyField.tsx";
@@ -113,6 +114,9 @@ export function AccountDialog({
           <FormError>{profileError}</FormError>
         </Section>
         <DisplaySection />
+        <Section title={t("AI assistant")}>
+          <AiAccountSection />
+        </Section>
         <Section title={t("Password")}>
           <form className="flex flex-col gap-3" onSubmit={savePassword}>
             <Field label={t("Current password")}>
@@ -405,11 +409,15 @@ export function AdminDialog({
         if (!value) setCreated(null);
       }}
       title={t("Administration")}
-      description={t("Backups, accounts of the instance, invitations and deleted workspaces.")}
+      description={t("Backups, AI, accounts of the instance, invitations and deleted workspaces.")}
     >
       <div className="flex flex-col gap-5">
         <Section title={t("Backups")}>
           <BackupsSection open={open} />
+        </Section>
+
+        <Section title={t("AI assistant")}>
+          <AiAdminSection open={open} />
         </Section>
 
         <Section title={t("Invite someone")}>

@@ -51,6 +51,10 @@ Vous ne pouvez ni désactiver, ni réinitialiser le mot de passe, ni supprimer v
 
 Quand la dernière sauvegarde a échoué ou est en retard, un avertissement (**Sauvegarde en échec** ou **Sauvegarde en retard**) apparaît au-dessus de votre nom dans la barre latérale ; cliquez dessus pour ouvrir **Administration**.
 
+## Assistant IA
+
+**Assistant IA** active ou désactive l'assistant pour toute l'instance et règle ses clés, les modèles autorisés et la durée de conservation des conversations : voir [Assistant IA](ai-assistant.md#pour-ladministrateur).
+
 ## Limitations
 
 - Un espace supprimé ne peut plus être restauré une fois effacé, ni être effacé avant sa date.

@@ -16,6 +16,9 @@ x-server-env: &server-env
   TRAMEO_MAX_IMPORT_MB: ${TRAMEO_MAX_IMPORT_MB:-500}
   TRAMEO_DEFAULT_LOCALE: ${TRAMEO_DEFAULT_LOCALE:-en-US}
   TRAMEO_TIME_ZONE: ${TRAMEO_TIME_ZONE:-UTC}
+  # AI providers (ADR 0032): master key of the API keys; without it, AI is unavailable.
+  TRAMEO_AI_KEY: ${TRAMEO_AI_KEY:-}
+  TRAMEO_AI_KEY_PREVIOUS: ${TRAMEO_AI_KEY_PREVIOUS:-}
   # Backup (ADR 0012, docs/sauvegarde.md)
   TRAMEO_BACKUPS_DIR: /data/backups
   TRAMEO_BACKUP_CRON: ${TRAMEO_BACKUP_CRON:-30 3 * * *}

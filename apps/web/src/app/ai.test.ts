@@ -1,0 +1,62 @@
+import { describe, expect, it } from "vitest";
+import { parseBlocks } from "./ai-markdown.tsx";
+import { type ChatEvent, parseEvents } from "./ai-stream.ts";
+
+describe("assistant answers", () => {
+  it("splits server-sent events, keeping an unfinished one", () => {
+    const events: ChatEvent[] = [];
+    const rest = parseEvents(
+      'event: meta\ndata: {"conversation_id":"c","pages":[]}\n\nevent: delta\ndata: {"text":"Bon"}\n\nevent: delta\ndata: {"te',
+      (event) => events.push(event),
+    );
+    expect(events.map((e) => e.kind)).toEqual(["meta", "delta"]);
+    expect(rest).toBe('event: delta\ndata: {"te');
+    parseEvents(`${rest}xt":"jour"}\n\nevent: done\ndata: {"input_tokens":1}\n\n`, (event) =>
+      events.push(event),
+    );
+    expect(events.at(-2)).toEqual({ kind: "delta", text: "jour" });
+    expect(events.at(-1)?.kind).toBe("done");
+  });
+
+  it("skips malformed events", () => {
+    const events: ChatEvent[] = [];
+    parseEvents("event: delta\ndata: {oops\n\n: comment\n\n", (event) => events.push(event));
+    expect(events).toEqual([]);
+  });
+
+  it("reads the Markdown blocks of an answer", () => {
+    const blocks = parseBlocks(
+      [
+        "## Budget",
+        "",
+        "Le budget est de **42** francs.",
+        "- un",
+        "- deux",
+        "",
+        "1. premier",
+        "2) second",
+        "",
+        "> cité",
+        "",
+        "| a | b |",
+        "|---|---|",
+        "| 1 | 2 |",
+        "",
+        "---",
+        "```py",
+        "print(1)",
+      ].join("\n"),
+    );
+    expect(blocks).toEqual([
+      { kind: "heading", level: 2, text: "Budget" },
+      { kind: "paragraph", text: "Le budget est de **42** francs." },
+      { kind: "list", ordered: false, items: ["un", "deux"] },
+      { kind: "list", ordered: true, items: ["premier", "second"] },
+      { kind: "quote", text: "cité" },
+      { kind: "table", head: ["a", "b"], rows: [["1", "2"]] },
+      { kind: "rule" },
+      // Still streaming: the code block is not closed yet.
+      { kind: "code", lang: "py", text: "print(1)" },
+    ]);
+  });
+});

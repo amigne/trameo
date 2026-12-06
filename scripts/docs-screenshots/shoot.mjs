@@ -409,6 +409,7 @@ async function shoot(page, lang, t, data) {
 
   await journalScene(lang, t, data, out);
   await commentsScene(lang, t, data, out, page);
+  await assistantScene(lang, t, data, out, page);
 
   // Deleting one's own account: a member of the workspace, password typed (not confirmed).
   const email = `diana.${lang}@example.com`;
@@ -677,6 +678,64 @@ async function commentsScene(lang, t, data, out, page) {
   await saveShot(page, out, lang, "comments");
   // The panel stays closed for the other scenes.
   await panel.getByRole("button", { name: t("Close the comments") }).click();
+}
+
+/**
+ * The assistant (#77): an instance key on the stand-in model of `run.sh`, a question on the
+ * trip and its answer, then the AI section of My account with the form to add a key.
+ */
+async function assistantScene(lang, t, data, out, page) {
+  const url = process.env.FAKE_LLM_URL;
+  if (!url) {
+    console.log("  no FAKE_LLM_URL: the assistant screenshots are skipped");
+    return;
+  }
+  const keys = await ok(await data.api.get("/api/v1/ai/keys?level=global"), "AI keys");
+  if (!keys.length) {
+    await ok(
+      await data.api.post("/api/v1/ai/keys", {
+        data: {
+          level: "global",
+          provider: "custom",
+          label: "Qwen",
+          base_url: url,
+          roles: ["owner", "editor", "commenter", "viewer"],
+        },
+      }),
+      "AI key",
+    );
+  }
+  const tripTitle = lang === "fr" ? "Voyage à Lisbonne" : "Trip to Lisbon";
+  const trip = await data.byTitle(tripTitle);
+  await page.goto(`${BASE}/p/${trip}`);
+  await page.locator(".ProseMirror").first().waitFor();
+  await page.getByRole("button", { name: t("Assistant"), exact: true }).click();
+  const panel = page.getByRole("complementary", { name: t("Assistant") });
+  const input = panel.getByLabel(t("Question for the assistant"));
+  await input.waitFor();
+  await input.fill(lang === "fr" ? "Où en est le voyage ?" : "Where does the trip stand?");
+  await panel.getByRole("button", { name: t("Send"), exact: true }).click();
+  await panel.getByText(lang === "fr" ? "passeports" : "passports", { exact: false }).waitFor();
+  await page.evaluate(() => document.activeElement?.blur());
+  await saveShot(page, out, lang, "assistant");
+  await panel.getByRole("button", { name: t("Close the assistant") }).click();
+
+  await page.getByRole("button", { name: t("Account: {{name}}", { name: "Ana" }) }).click();
+  await page.getByRole("menuitem", { name: t("My account") }).click();
+  const account = page.getByRole("dialog", { name: t("My account") });
+  await account.getByRole("button", { name: t("Add a key") }).click();
+  const form = account.getByRole("button", { name: t("Add the key") });
+  await form.waitFor();
+  // The section starts at the top of the dialog, not halfway down the one before.
+  await account
+    .getByText(t("AI assistant"), { exact: true })
+    .evaluate((heading) => heading.scrollIntoView({ block: "start" }));
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.mouse.move(VIEWPORT.width - 10, VIEWPORT.height - 10);
+  await settle(page);
+  await account.screenshot({ path: join(out, "ai-keys.png") });
+  console.log(`  ${lang}/images/ai-keys.png`);
+  await page.keyboard.press("Escape");
 }
 
 async function saveShot(page, out, lang, name) {

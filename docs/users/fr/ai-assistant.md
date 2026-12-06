@@ -1,0 +1,82 @@
+# Assistant IA
+
+Interrogez un modèle d'IA sur la page que vous lisez et ses sous-pages : les résumer, y retrouver une information, préparer la suite. L'assistant fonctionne avec une clé d'API d'un fournisseur (Anthropic, OpenAI, Google Gemini, Mistral, DeepSeek) ou avec un modèle auto-hébergé.
+
+![L'assistant répond à une question sur une page](images/assistant.png)
+
+## Interroger l'assistant
+
+Sur une page, cliquez sur **Assistant** en haut à droite. Le panneau s'ouvre à droite de la page ; il remplace le panneau **Commentaires** s'il était ouvert.
+
+Écrivez votre question, puis cliquez sur **Envoyer** ou appuyez sur <kbd>Entrée</kbd> (<kbd>Maj</kbd> + <kbd>Entrée</kbd> passe à la ligne). La réponse s'affiche au fil de son écriture ; **Arrêter** l'interrompt. L'assistant répond dans la langue de l'interface, sauf si vous lui demandez autre chose dans votre question.
+
+Quand plusieurs clés sont utilisables, **Clé et modèle** choisit laquelle et quel modèle répondent ; **Automatique** suit l'ordre fixé par l'administrateur. Votre choix est gardé sur cet appareil.
+
+## Ce qui est envoyé
+
+Rien ne quitte Trameo avant que vous envoyiez une question. Au-dessus du champ de la question, une ligne indique ce qui partira avec elle, par exemple **Envoie : « Voyage à Lisbonne » et 2 sous-pages** : la question, la page où vous êtes et ses sous-pages, et les messages précédents de la conversation. Une page longue ou une page aux nombreuses sous-pages peut être coupée pour tenir dans ce que le modèle sait lire.
+
+Pour vérifier chaque requête avant son départ, cochez **Confirmer chaque requête à l'assistant, avec les pages envoyées** dans **Mon compte** › **Assistant IA**. Chaque question affiche alors le fournisseur, le modèle et la liste des pages, et attend votre confirmation.
+
+## Conversations
+
+Chaque question et sa réponse sont gardées dans une conversation que vous seul pouvez lire, ni le propriétaire de l'espace ni l'administrateur. Le menu en haut du panneau liste vos conversations dans cet espace et rouvre une conversation précédente ; **Nouvelle conversation** en commence une autre, et **Supprimer cette conversation** l'efface.
+
+Les conversations sont effacées après une durée fixée par l'administrateur (12 mois s'il ne l'a pas changée).
+
+## Clés
+
+L'assistant a besoin d'une clé. Il en existe trois sortes :
+
+- **Clés personnelles** : vous seul pouvez les utiliser, dans tous les espaces que vous pouvez lire.
+- **Clés de l'espace** : ajoutées par un propriétaire de l'espace, utilisées par les membres dont il choisit le rôle. Seul le propriétaire qui a ajouté une clé la voit.
+- **Clés de l'instance** : ajoutées par l'administrateur, utilisables dans tous les espaces par les rôles qu'il choisit.
+
+Quand aucune clé n'est utilisable, le panneau le signale : ajoutez votre propre clé, ou demandez au propriétaire de l'espace ou à l'administrateur.
+
+### Ajouter une clé
+
+Les clés personnelles sont dans **Mon compte** › **Assistant IA**, les clés de l'espace dans **Membres et réglages** › **Assistant IA** (propriétaires seulement).
+
+![Ajouter une clé](images/ai-keys.png)
+
+1. Cliquez sur **Ajouter une clé**.
+2. Choisissez le **Fournisseur**. Pour un modèle auto-hébergé, choisissez **Modèle auto-hébergé** et donnez l'**URL du serveur**, une adresse compatible OpenAI qui doit être joignable depuis le serveur Trameo ; la **Clé d'API** est alors facultative.
+3. Collez la **Clé d'API**, donnez un **Nom** à la clé et, pour une clé de l'espace, cochez **Qui peut l'utiliser**.
+4. Cliquez sur **Ajouter la clé**. Trameo vérifie la clé auprès du fournisseur et liste ses modèles.
+
+Une clé n'est plus jamais affichée une fois ajoutée : seuls ses quatre derniers caractères le sont. Chaque clé propose ensuite :
+
+- **Modèle par défaut** : le modèle utilisé quand vous laissez le choix sur **Automatique**.
+- **Qui peut l'utiliser** (clés de l'espace et de l'instance) : les rôles autorisés à l'utiliser.
+- **Lister à nouveau les modèles**, quand le fournisseur propose de nouveaux modèles.
+- **Remplacer la clé**, par exemple quand le fournisseur vous en a donné une nouvelle.
+- **Consommation** : les requêtes et les jetons des 30 derniers jours, par personne pour une clé de l'espace ou de l'instance.
+- **Supprimer la clé**.
+
+La consommation de toutes les clés que vous avez utilisées, quel que soit celui qui les a ajoutées, figure dans **Mon compte** › **Assistant IA**.
+
+### Désactiver l'assistant dans un espace
+
+Un propriétaire de l'espace peut cocher **Désactiver l'IA dans cet espace, quelle que soit la clé (personnelles comprises)** dans **Membres et réglages** › **Assistant IA**. Plus personne ne peut alors utiliser l'assistant dans cet espace.
+
+## Pour l'administrateur
+
+Les réglages de l'instance sont dans **Administration** › **Assistant IA** :
+
+- **IA activée pour cette instance** : décochez-la pour désactiver l'assistant partout.
+- **Ordre des clés** : quelle sorte de clé sert en premier quand plusieurs sont utilisables. Toutes les personnes qui ont ajouté une clé sont averties quand l'ordre change.
+- **Les propriétaires d'espace peuvent donner une URL** et **Chaque personne peut donner une URL pour sa propre clé** : si les modèles auto-hébergés et autres adresses personnalisées sont permis pour les clés de l'espace et pour les clés personnelles.
+- **Adresses privées autorisées** : les adresses de votre réseau que ces URL personnalisées peuvent utiliser, une par ligne ; les autres adresses privées sont refusées.
+- **Modèle préféré de l'assistant** : le modèle utilisé quand une clé y donne accès.
+- Les modèles autorisés de chaque fournisseur, séparés par des virgules : laissez vide pour les autoriser tous.
+- **Conserver les conversations de l'assistant (mois)** : 0 les garde pour toujours.
+- **Clés de l'instance** : les clés que vous offrez à toute l'instance.
+
+## Limitations
+
+- L'assistant a besoin du réseau, et le fournisseur ou le modèle auto-hébergé doit être joignable depuis le serveur Trameo.
+- L'assistant ne lit que la page où vous êtes et ses sous-pages, ni le reste de l'espace, ni les fichiers et images joints.
+- L'assistant répond aux questions ; il ne modifie pas les pages.
+- Une clé ne peut plus être affichée une fois ajoutée : remplacez-la si vous l'avez perdue.
+- L'assistant est indisponible tant que l'administrateur du serveur ne l'a pas configuré.

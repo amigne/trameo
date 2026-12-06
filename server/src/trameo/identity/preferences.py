@@ -52,6 +52,9 @@ class Preferences:
     """None: the locale's."""
     number_format: NumberFormat | None = None
     """None: the locale's."""
+    ai_confirm: bool = False
+    """Confirm each AI request and the pages it sends, instead of a discreet indicator
+    (ADR 0032)."""
 
     @classmethod
     def of(cls, raw: object) -> Preferences:
@@ -79,6 +82,9 @@ class Preferences:
         number = raw.get("number_format")
         if isinstance(number, str) and number in NUMBER_FORMATS:
             prefs = replace(prefs, number_format=number)  # type: ignore[arg-type]
+        confirm = raw.get("ai_confirm")
+        if isinstance(confirm, bool):
+            prefs = replace(prefs, ai_confirm=confirm)
         return prefs
 
     def as_json(self) -> dict[str, Any]:
@@ -90,6 +96,7 @@ class Preferences:
             "time_zone": self.time_zone,
             "hour_cycle": self.hour_cycle,
             "number_format": self.number_format,
+            "ai_confirm": self.ai_confirm,
         }
 
 

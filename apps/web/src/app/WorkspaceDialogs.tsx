@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Dialog, Field, FormError, Input, Select } from "@trameo/ui";
 import { LogOut, Trash2, UserMinus } from "lucide-react";
 import { type FormEvent, useState } from "react";
+import { AiWorkspaceSection } from "./ai-settings.tsx";
 import { api } from "./api.ts";
 import { deletedWorkspacesKey } from "./DeletedWorkspaces.tsx";
 import { t } from "./i18n.ts";
@@ -302,6 +303,15 @@ export function WorkspaceDialog({
                 { roles: OFFERED_ROLES.map((r) => `${roleLabel[r]} : ${roleHint[r]}`).join(" · ") },
               )}
             </p>
+          </section>
+        )}
+
+        {owner && (
+          <section className="flex flex-col gap-3">
+            <h3 className="text-[12px] font-semibold tracking-wide text-fg-faint uppercase">
+              {t("AI assistant")}
+            </h3>
+            <AiWorkspaceSection workspaceId={workspace.id} />
           </section>
         )}
 

@@ -1,0 +1,773 @@
+/**
+ * AI settings (ADR 0032): keys at three levels (personal in My account, workspace in the
+ * workspace settings, global in Administration), the instance settings and the switch of
+ * a workspace. A key is never shown again once saved: only its last four characters.
+ */
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { Schemas } from "@trameo/api-client";
+import { currentFormats, formatNumber, useFormats } from "@trameo/i18n";
+import { Button, Field, FormError, Input, Select } from "@trameo/ui";
+import { ArrowDown, ArrowUp, BarChart3, RefreshCw, Trash2 } from "lucide-react";
+import { type FormEvent, useState } from "react";
+import { api } from "./api.ts";
+import { t, useAppT } from "./i18n.ts";
+import { errorMessage, useSession, useUser } from "./session.tsx";
+import { type Role, roleLabel } from "./workspace.tsx";
+
+type Key = Schemas["KeyOut"];
+type Level = Key["level"];
+type Provider = Key["provider"];
+type Settings = Schemas["SettingsOut"];
+
+const ROLES: Role[] = ["owner", "editor", "commenter", "viewer"];
+const PROVIDERS: Provider[] = ["anthropic", "openai", "gemini", "mistral", "deepseek", "custom"];
+
+function useAiMeta() {
+  return useQuery({
+    queryKey: ["ai", "meta"],
+    queryFn: async () => (await api.GET("/api/v1/ai")).data ?? null,
+    staleTime: 60_000,
+  });
+}
+
+function providerLabel(provider: Provider): string {
+  return provider === "custom"
+    ? t("Self-hosted model")
+    : {
+        anthropic: "Anthropic (Claude)",
+        openai: "OpenAI (ChatGPT)",
+        gemini: "Google (Gemini)",
+        mistral: "Mistral",
+        deepseek: "DeepSeek",
+      }[provider];
+}
+
+export function levelName(level: Level): string {
+  return level === "personal"
+    ? t("Personal keys")
+    : level === "workspace"
+      ? t("Workspace keys")
+      : t("Instance keys");
+}
+
+function tokens(value: number): string {
+  return formatNumber(value, currentFormats());
+}
+
+function UsageList({ keyId }: { keyId: string }) {
+  const usage = useQuery({
+    queryKey: ["ai", "usage", keyId],
+    queryFn: async () =>
+      (await api.GET("/api/v1/ai/keys/{key_id}/usage", { params: { path: { key_id: keyId } } }))
+        .data ?? [],
+  });
+  if (!usage.data) return <p className="text-[12px] text-fg-faint">{t("Loading…")}</p>;
+  if (!usage.data.length)
+    return <p className="text-[12px] text-fg-faint">{t("Not used in the last 30 days.")}</p>;
+  return (
+    <ul className="flex flex-col gap-0.5 text-[12px] text-fg-muted">
+      {usage.data.map((line) => (
+        <li key={line.user_id ?? "gone"} className="flex gap-2">
+          <span className="min-w-0 flex-1 truncate">{line.name ?? t("Former member")}</span>
+          <span className="tabular-nums">
+            {t("{{count}} requests · {{input}} + {{output}} tokens", {
+              count: line.requests,
+              input: tokens(line.input_tokens),
+              output: tokens(line.output_tokens),
+            })}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function RoleChecks({
+  roles,
+  onChange,
+  disabled,
+}: {
+  roles: Role[];
+  onChange: (roles: Role[]) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <fieldset className="flex flex-wrap gap-x-3 gap-y-1 text-[12px]" disabled={disabled}>
+      <legend className="sr-only">{t("Who may use it")}</legend>
+      {ROLES.map((role) => (
+        <label key={role} className="flex items-center gap-1">
+          <input
+            type="checkbox"
+            checked={roles.includes(role)}
+            onChange={(event) =>
+              onChange(event.target.checked ? [...roles, role] : roles.filter((r) => r !== role))
+            }
+          />
+          {roleLabel[role]}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+function KeyRow({ item, onChanged }: { item: Key; onChanged: () => void }) {
+  const [showUsage, setShowUsage] = useState(false);
+  const [replacing, setReplacing] = useState(false);
+  const [secret, setSecret] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const path = { params: { path: { key_id: item.id } } };
+  const patch = async (body: Schemas["KeyPatch"]) => {
+    const { error } = await api.PATCH("/api/v1/ai/keys/{key_id}", { ...path, body });
+    setError(error ? errorMessage(error) : null);
+    if (!error) onChanged();
+    return !error;
+  };
+  const refresh = async () => {
+    const { error } = await api.POST("/api/v1/ai/keys/{key_id}/models", path);
+    setError(error ? errorMessage(error) : null);
+    if (!error) onChanged();
+  };
+  const remove = async () => {
+    if (!window.confirm(t("Delete the key “{{label}}”?", { label: item.label }))) return;
+    await api.DELETE("/api/v1/ai/keys/{key_id}", path);
+    onChanged();
+  };
+  const chat = item.models.filter((m) => m.chat);
+  return (
+    <li className="flex flex-col gap-2 py-2">
+      <div className="flex items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-medium">{item.label}</p>
+          <p className="truncate text-[12px] text-fg-faint">
+            {providerLabel(item.provider)}
+            {item.base_url ? ` · ${item.base_url}` : ""}
+            {item.hint ? ` · …${item.hint}` : ""}
+          </p>
+        </div>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={t("Usage")}
+          title={t("Usage")}
+          aria-pressed={showUsage}
+          onClick={() => setShowUsage((v) => !v)}
+        >
+          <BarChart3 className="size-4" />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={t("List the models again")}
+          title={t("List the models again")}
+          onClick={() => void refresh()}
+        >
+          <RefreshCw className="size-4" />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={t("Delete the key")}
+          title={t("Delete the key")}
+          onClick={() => void remove()}
+        >
+          <Trash2 className="size-4" />
+        </Button>
+      </div>
+      {!item.readable && (
+        <p className="text-[12px] text-danger">
+          {t("This key can no longer be read: enter it again.")}
+        </p>
+      )}
+      {item.readable && !item.usable && (
+        <p className="text-[12px] text-danger">
+          {t("An administrator no longer allows custom URLs here: this key is not used.")}
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-2 text-[12px]">
+        <span className="text-fg-muted">{t("Default model")}</span>
+        <Select
+          aria-label={t("Default model of {{label}}", { label: item.label })}
+          className="h-7 w-auto max-w-64 text-[12px]"
+          value={item.default_model ?? ""}
+          onChange={(event) => void patch({ default_model: event.target.value || null })}
+        >
+          <option value="">{t("Automatic")}</option>
+          {chat.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.label}
+            </option>
+          ))}
+        </Select>
+        <span className="text-fg-faint">{t("{{count}} models", { count: chat.length })}</span>
+      </div>
+      {item.level !== "personal" && (
+        <div className="flex flex-col gap-1">
+          <span className="text-[12px] text-fg-muted">{t("Who may use it")}</span>
+          <RoleChecks roles={item.roles} onChange={(roles) => void patch({ roles })} />
+        </div>
+      )}
+      {replacing ? (
+        <form
+          className="flex items-center gap-2"
+          onSubmit={async (event) => {
+            event.preventDefault();
+            if (await patch({ secret })) {
+              setReplacing(false);
+              setSecret("");
+            }
+          }}
+        >
+          <Input
+            type="password"
+            autoComplete="off"
+            aria-label={t("New API key")}
+            placeholder={t("New API key")}
+            value={secret}
+            onChange={(event) => setSecret(event.target.value)}
+          />
+          <Button type="submit" size="sm" disabled={!secret.trim()}>
+            {t("Replace")}
+          </Button>
+          <Button type="button" size="sm" variant="ghost" onClick={() => setReplacing(false)}>
+            {t("Cancel")}
+          </Button>
+        </form>
+      ) : (
+        item.has_secret && (
+          <div>
+            <button
+              type="button"
+              className="text-[12px] text-accent hover:underline"
+              onClick={() => setReplacing(true)}
+            >
+              {t("Replace the key")}
+            </button>
+          </div>
+        )
+      )}
+      {showUsage && <UsageList keyId={item.id} />}
+      <FormError>{error}</FormError>
+    </li>
+  );
+}
+
+function AddKey({
+  level,
+  workspaceId,
+  onAdded,
+}: {
+  level: Level;
+  workspaceId?: string | undefined;
+  onAdded: () => void;
+}) {
+  const meta = useAiMeta().data;
+  const [provider, setProvider] = useState<Provider>("anthropic");
+  const [label, setLabel] = useState("");
+  const [secret, setSecret] = useState("");
+  const [baseUrl, setBaseUrl] = useState("");
+  const [model, setModel] = useState("");
+  const [roles, setRoles] = useState<Role[]>(["owner", "editor"]);
+  const [error, setError] = useState<string | null>(null);
+  const customAllowed =
+    level === "global" ||
+    (level === "workspace" && meta?.owners_custom_urls) ||
+    (level === "personal" && meta?.people_custom_urls);
+  const offered = PROVIDERS.filter((p) => p !== "custom" || customAllowed);
+  const custom = provider === "custom";
+  const add = useMutation({
+    mutationFn: async () => {
+      const { error } = await api.POST("/api/v1/ai/keys", {
+        body: {
+          level,
+          workspace_id: workspaceId ?? null,
+          provider,
+          label,
+          secret: secret.trim() || null,
+          base_url: custom ? baseUrl.trim() : null,
+          model: custom && model.trim() ? model.trim() : null,
+          roles: level === "personal" ? null : roles,
+        },
+      });
+      if (error) throw new Error(errorMessage(error));
+    },
+    onSuccess: () => {
+      setLabel("");
+      setSecret("");
+      setBaseUrl("");
+      setModel("");
+      setError(null);
+      onAdded();
+    },
+    onError: (e) => setError(e.message),
+  });
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    add.mutate();
+  };
+  return (
+    <form className="flex flex-col gap-3 rounded-lg border border-border p-3" onSubmit={submit}>
+      <div className="flex flex-wrap gap-2">
+        <div className="min-w-40 flex-1">
+          <Field label={t("Provider")}>
+            {(props) => (
+              <Select
+                {...props}
+                value={provider}
+                onChange={(event) => setProvider(event.target.value as Provider)}
+              >
+                {offered.map((p) => (
+                  <option key={p} value={p}>
+                    {providerLabel(p)}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+        </div>
+        <div className="min-w-40 flex-1">
+          <Field label={t("Name")} hint={t("Optional")}>
+            {(props) => (
+              <Input
+                {...props}
+                maxLength={100}
+                value={label}
+                placeholder={providerLabel(provider)}
+                onChange={(event) => setLabel(event.target.value)}
+              />
+            )}
+          </Field>
+        </div>
+      </div>
+      {custom && (
+        <Field
+          label={t("URL of the server")}
+          hint={t(
+            "An OpenAI-compatible address, such as https://llm.example.com/v1. It must be reachable from the Trameo server.",
+          )}
+        >
+          {(props) => (
+            <Input
+              {...props}
+              type="url"
+              required
+              value={baseUrl}
+              placeholder="https://llm.example.com/v1"
+              onChange={(event) => setBaseUrl(event.target.value)}
+            />
+          )}
+        </Field>
+      )}
+      <Field
+        label={t("API key")}
+        hint={
+          custom
+            ? t("Optional for a self-hosted model.")
+            : t("Stored encrypted on the server and never shown again.")
+        }
+      >
+        {(props) => (
+          <Input
+            {...props}
+            type="password"
+            autoComplete="off"
+            required={!custom}
+            value={secret}
+            onChange={(event) => setSecret(event.target.value)}
+          />
+        )}
+      </Field>
+      {custom && (
+        <Field
+          label={t("Model")}
+          hint={t("Optional: used if the server does not list its models.")}
+        >
+          {(props) => (
+            <Input
+              {...props}
+              maxLength={200}
+              value={model}
+              placeholder="qwen3:8b"
+              onChange={(event) => setModel(event.target.value)}
+            />
+          )}
+        </Field>
+      )}
+      {level !== "personal" && (
+        <div className="flex flex-col gap-1">
+          <span className="text-[12px] font-medium text-fg-muted">{t("Who may use it")}</span>
+          <RoleChecks roles={roles} onChange={setRoles} />
+        </div>
+      )}
+      <FormError>{error}</FormError>
+      <div>
+        <Button type="submit" variant="primary" disabled={add.isPending}>
+          {add.isPending ? t("Checking the key…") : t("Add the key")}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/** The keys of one level, and the form to add one. */
+export function AiKeys({ level, workspaceId }: { level: Level; workspaceId?: string }) {
+  useAppT();
+  const meta = useAiMeta();
+  const queryClient = useQueryClient();
+  const queryKey = ["ai", "keys", level, workspaceId ?? null];
+  const keys = useQuery({
+    queryKey,
+    queryFn: async () =>
+      (
+        await api.GET("/api/v1/ai/keys", {
+          params: { query: { level, workspace_id: workspaceId ?? null } },
+        })
+      ).data ?? [],
+  });
+  const [adding, setAdding] = useState(false);
+  const changed = () => {
+    void queryClient.invalidateQueries({ queryKey });
+    void queryClient.invalidateQueries({ queryKey: ["ai", "chat"] });
+  };
+  if (meta.data && !meta.data.available) {
+    return (
+      <p className="text-fg-muted">
+        {t("AI is not set up on this server: an administrator must give it a master key.")}
+      </p>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      {keys.data?.length ? (
+        <ul className="flex flex-col divide-y divide-border">
+          {keys.data.map((item) => (
+            <KeyRow key={item.id} item={item} onChanged={changed} />
+          ))}
+        </ul>
+      ) : (
+        <p className="text-fg-faint">{t("No key yet.")}</p>
+      )}
+      {adding ? (
+        <AddKey
+          level={level}
+          workspaceId={workspaceId}
+          onAdded={() => {
+            setAdding(false);
+            changed();
+          }}
+        />
+      ) : (
+        <div>
+          <Button size="sm" onClick={() => setAdding(true)}>
+            {t("Add a key")}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** My account: my keys, the confirmation preference and my usage. */
+export function AiAccountSection() {
+  const user = useUser();
+  const { refresh } = useSession();
+  useFormats();
+  const usage = useQuery({
+    queryKey: ["ai", "usage", "me"],
+    queryFn: async () => (await api.GET("/api/v1/ai/usage")).data ?? [],
+  });
+  const total = (usage.data ?? []).reduce(
+    (sum, line) => ({
+      requests: sum.requests + line.requests,
+      tokens: sum.tokens + line.input_tokens + line.output_tokens,
+    }),
+    { requests: 0, tokens: 0 },
+  );
+  return (
+    <div className="flex flex-col gap-3">
+      <label className="flex items-center gap-2 text-[13px]">
+        <input
+          type="checkbox"
+          checked={user.preferences.ai_confirm}
+          onChange={async (event) => {
+            await api.PATCH("/api/v1/me", {
+              body: { preferences: { ai_confirm: event.target.checked } },
+            });
+            await refresh();
+          }}
+        />
+        {t("Confirm each request to the assistant, with the pages it sends")}
+      </label>
+      <p className="text-[12px] text-fg-faint">
+        {t("Last 30 days: {{count}} requests, {{tokens}} tokens, whatever the key.", {
+          count: total.requests,
+          tokens: tokens(total.tokens),
+        })}
+      </p>
+      <h4 className="text-[13px] font-medium">{levelName("personal")}</h4>
+      <p className="text-[12px] text-fg-faint">
+        {t("Only you can use them, in every workspace you can read.")}
+      </p>
+      <AiKeys level="personal" />
+    </div>
+  );
+}
+
+/** Workspace settings (owners): the switch and the workspace keys. */
+export function AiWorkspaceSection({ workspaceId }: { workspaceId: string }) {
+  const queryClient = useQueryClient();
+  const key = ["ai", "workspace", workspaceId];
+  const state = useQuery({
+    queryKey: key,
+    queryFn: async () =>
+      (
+        await api.GET("/api/v1/ai/workspaces/{workspace_id}/settings", {
+          params: { path: { workspace_id: workspaceId } },
+        })
+      ).data ?? null,
+  });
+  const disabled = state.data?.disabled ?? false;
+  return (
+    <div className="flex flex-col gap-3">
+      <label className="flex items-center gap-2 text-[13px]">
+        <input
+          type="checkbox"
+          checked={disabled}
+          disabled={!state.data}
+          onChange={async (event) => {
+            await api.PUT("/api/v1/ai/workspaces/{workspace_id}/settings", {
+              params: { path: { workspace_id: workspaceId } },
+              body: { disabled: event.target.checked },
+            });
+            await queryClient.invalidateQueries({ queryKey: key });
+            await queryClient.invalidateQueries({ queryKey: ["ai", "chat"] });
+          }}
+        />
+        {t("Turn AI off in this workspace, whatever the key (personal ones too)")}
+      </label>
+      <p className="text-[12px] text-fg-faint">
+        {t(
+          "Workspace keys are visible to you only. Members with the roles you choose can use them in this workspace.",
+        )}
+      </p>
+      <AiKeys level="workspace" workspaceId={workspaceId} />
+    </div>
+  );
+}
+
+const LEVEL_LABEL: Record<Level, () => string> = {
+  personal: () => t("Personal keys"),
+  workspace: () => t("Workspace keys"),
+  global: () => t("Instance keys"),
+};
+
+/** Administration: the instance settings and the instance keys. */
+export function AiAdminSection({ open }: { open: boolean }) {
+  const queryClient = useQueryClient();
+  const settings = useQuery({
+    queryKey: ["admin", "ai"],
+    enabled: open,
+    queryFn: async () => (await api.GET("/api/v1/admin/ai/settings")).data ?? null,
+  });
+  const [error, setError] = useState<string | null>(null);
+  const [networks, setNetworks] = useState<string | null>(null);
+  const [models, setModels] = useState<Record<string, string> | null>(null);
+  const data = settings.data;
+  if (!data) return <p className="text-fg-faint">{t("Loading…")}</p>;
+
+  const save = async (change: Partial<Settings>) => {
+    const next = { ...data, ...change };
+    const { available: _, ...body } = next;
+    const { data: saved, error } = await api.PUT("/api/v1/admin/ai/settings", { body });
+    setError(error ? errorMessage(error) : null);
+    if (saved) queryClient.setQueryData(["admin", "ai"], saved);
+    void queryClient.invalidateQueries({ queryKey: ["ai"] });
+  };
+  const move = (index: number, by: number) => {
+    const order = [...data.order];
+    const [level] = order.splice(index, 1);
+    if (level) order.splice(index + by, 0, level);
+    void save({ order });
+  };
+  const allowedText = (provider: Provider) =>
+    models?.[provider] ?? (data.allowed_models[provider] ?? []).join(", ");
+
+  return (
+    <div className="flex flex-col gap-4">
+      {!data.available && (
+        <p className="rounded-md bg-accent-subtle p-2 text-[12px]">
+          {t(
+            "No master key: set TRAMEO_AI_KEY in the .env file (trameo generate-ai-key prints one), then restart Trameo.",
+          )}
+        </p>
+      )}
+      <label className="flex items-center gap-2 text-[13px]">
+        <input
+          type="checkbox"
+          checked={data.enabled}
+          onChange={(event) => void save({ enabled: event.target.checked })}
+        />
+        {t("AI is on for this instance")}
+      </label>
+
+      <div className="flex flex-col gap-1">
+        <span className="text-[13px] font-medium">{t("Order of the keys")}</span>
+        <p className="text-[12px] text-fg-faint">
+          {t(
+            "The first level that has a usable key is used, unless the person picks another. A change is told to everyone who added a key.",
+          )}
+        </p>
+        <ol className="flex flex-col gap-1">
+          {data.order.map((level, index) => (
+            <li key={level} className="flex items-center gap-2 text-[13px]">
+              <span className="w-4 text-fg-faint tabular-nums">{index + 1}.</span>
+              <span className="flex-1">{LEVEL_LABEL[level]()}</span>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={t("Move up")}
+                disabled={index === 0}
+                onClick={() => move(index, -1)}
+              >
+                <ArrowUp className="size-4" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={t("Move down")}
+                disabled={index === data.order.length - 1}
+                onClick={() => move(index, 1)}
+              >
+                <ArrowDown className="size-4" />
+              </Button>
+            </li>
+          ))}
+        </ol>
+      </div>
+
+      <div className="flex flex-col gap-1">
+        <span className="text-[13px] font-medium">{t("Self-hosted models")}</span>
+        <label className="flex items-center gap-2 text-[13px]">
+          <input
+            type="checkbox"
+            checked={data.owners_custom_urls}
+            onChange={(event) => void save({ owners_custom_urls: event.target.checked })}
+          />
+          {t("Workspace owners may give a URL")}
+        </label>
+        <label className="flex items-center gap-2 text-[13px]">
+          <input
+            type="checkbox"
+            checked={data.people_custom_urls}
+            onChange={(event) => void save({ people_custom_urls: event.target.checked })}
+          />
+          {t("Each person may give a URL for their own key")}
+        </label>
+        <Field
+          label={t("Private addresses they may reach")}
+          hint={t(
+            "One host or network per line, such as ollama.lan or 192.168.1.0/24. Others on a private network are refused.",
+          )}
+        >
+          {(props) => (
+            <textarea
+              {...props}
+              rows={3}
+              className="w-full rounded-md border border-border bg-bg px-2.5 py-1.5 font-mono text-[12px]"
+              value={networks ?? data.allowed_networks.join("\n")}
+              onChange={(event) => setNetworks(event.target.value)}
+              onBlur={() => {
+                if (networks === null) return;
+                void save({
+                  allowed_networks: networks
+                    .split("\n")
+                    .map((line) => line.trim())
+                    .filter(Boolean),
+                });
+                setNetworks(null);
+              }}
+            />
+          )}
+        </Field>
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <span className="text-[13px] font-medium">{t("Models")}</span>
+        <Field
+          label={t("Preferred model of the assistant")}
+          hint={t("provider:model, such as anthropic:claude-sonnet. Used when a key has it.")}
+        >
+          {(props) => (
+            <Input
+              {...props}
+              defaultValue={data.default_models.chat ?? ""}
+              key={data.default_models.chat ?? ""}
+              onBlur={(event) => {
+                const value = event.target.value.trim();
+                const default_models = value ? { chat: value } : {};
+                void save({ default_models });
+              }}
+            />
+          )}
+        </Field>
+        <p className="text-[12px] text-fg-faint">
+          {t("Allowed models per provider, separated by commas. Empty: all of them.")}
+        </p>
+        <div className="grid grid-cols-[auto_1fr] items-center gap-x-2 gap-y-1">
+          {PROVIDERS.map((provider) => (
+            <div key={provider} className="contents text-[12px]">
+              <span className="text-fg-muted">{providerLabel(provider)}</span>
+              <Input
+                aria-label={t("Allowed models of {{provider}}", {
+                  provider: providerLabel(provider),
+                })}
+                className="h-7 text-[12px]"
+                value={allowedText(provider)}
+                onChange={(event) => setModels({ ...models, [provider]: event.target.value })}
+                onBlur={() => {
+                  if (models?.[provider] === undefined) return;
+                  const allowed_models = { ...data.allowed_models };
+                  const ids = (models[provider] ?? "")
+                    .split(",")
+                    .map((id) => id.trim())
+                    .filter(Boolean);
+                  if (ids.length) allowed_models[provider] = ids;
+                  else delete allowed_models[provider];
+                  void save({ allowed_models });
+                  setModels(null);
+                }}
+              />
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <Field label={t("Keep the assistant conversations (months)")} hint={t("0: forever.")}>
+        {(props) => (
+          <Input
+            {...props}
+            type="number"
+            min={0}
+            max={1200}
+            className="w-28"
+            defaultValue={data.retention_months}
+            key={data.retention_months}
+            onBlur={(event) => {
+              const months = Number(event.target.value);
+              if (Number.isInteger(months) && months >= 0 && months !== data.retention_months)
+                void save({ retention_months: months });
+            }}
+          />
+        )}
+      </Field>
+      <FormError>{error}</FormError>
+
+      <div className="flex flex-col gap-2">
+        <span className="text-[13px] font-medium">{levelName("global")}</span>
+        <p className="text-[12px] text-fg-faint">
+          {t("Usable in every workspace by the roles you choose.")}
+        </p>
+        <AiKeys level="global" />
+      </div>
+    </div>
+  );
+}

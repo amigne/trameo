@@ -207,6 +207,7 @@ async def test_display_preferences(client: httpx.AsyncClient, alice: Account) ->
         "time_zone": None,
         "hour_cycle": None,
         "number_format": None,
+        "ai_confirm": False,
     }
 
     changed = await client.patch(
@@ -221,6 +222,7 @@ async def test_display_preferences(client: httpx.AsyncClient, alice: Account) ->
         "time_zone": None,
         "hour_cycle": None,
         "number_format": None,
+        "ai_confirm": False,
     }
     # A single field changes; the name is not touched.
     changed = await client.patch(
@@ -234,6 +236,7 @@ async def test_display_preferences(client: httpx.AsyncClient, alice: Account) ->
         "time_zone": None,
         "hour_cycle": None,
         "number_format": None,
+        "ai_confirm": False,
     }
     toned = await client.patch(
         "/api/v1/me", headers=alice.headers, json={"preferences": {"emoji_skin_tone": 3}}

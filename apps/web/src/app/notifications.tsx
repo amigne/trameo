@@ -6,7 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Schemas } from "@trameo/api-client";
 import { currentFormats, dateTimeFormat, useFormats } from "@trameo/i18n";
 import { cn, Popover, PopoverContent, PopoverTrigger } from "@trameo/ui";
-import { AtSign, Bell, MessageSquare } from "lucide-react";
+import { AtSign, Bell, MessageSquare, Sparkles } from "lucide-react";
 import { useState } from "react";
 import { api } from "./api.ts";
 import { t } from "./i18n.ts";
@@ -33,6 +33,9 @@ function useNotifications() {
 }
 
 function sentence(item: Notification): string {
+  if (item.kind === "ai_key_order") {
+    return t("An administrator changed the order in which AI keys are used");
+  }
   const name = item.actor_name ?? t("Former member");
   const page = pageLabel(item.page_title);
   return item.kind === "mention"
@@ -57,8 +60,10 @@ export function NotificationsButton({ className }: { className?: string }) {
   const openItem = (item: Notification) => {
     setOpen(false);
     if (!item.read) void markRead([item.id]);
+    // About no page (ADR 0032): read, nothing to open.
+    if (!item.page_id || !item.workspace_id) return;
     if (item.workspace_id !== info?.id) select(item.workspace_id);
-    requestThread(item.page_id, item.thread_id);
+    if (item.thread_id) requestThread(item.page_id, item.thread_id);
     navigateToPage(item.page_id);
   };
 
@@ -119,7 +124,12 @@ export function NotificationsButton({ className }: { className?: string }) {
             </p>
           ) : (
             query.data.items.map((item) => {
-              const Icon = item.kind === "mention" ? AtSign : MessageSquare;
+              const Icon =
+                item.kind === "mention"
+                  ? AtSign
+                  : item.kind === "ai_key_order"
+                    ? Sparkles
+                    : MessageSquare;
               return (
                 <button
                   key={item.id}

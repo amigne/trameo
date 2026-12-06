@@ -18,11 +18,13 @@ TRAMEO_HTTP_PORT=$PORT
 TRAMEO_HTTPS_PORT=$((PORT + 1))
 TRAMEO_SITE_ADDRESS=:80
 TRAMEO_VERSION=docs-screenshots
+TRAMEO_AI_KEY=$(head -c 32 /dev/urandom | base64)
 EOF
 compose() {
   docker compose -p "$PROJECT" --env-file "$ENV_DIR/.env" -f "$ROOT/docker-compose.yml" "$@"
 }
 cleanup() {
+  docker rm -f "$PROJECT-llm" >/dev/null 2>&1 || true
   compose down -v --remove-orphans >/dev/null 2>&1 || true
   rm -rf "$ENV_DIR"
 }
@@ -33,10 +35,16 @@ compose up -d --build --wait
 code=$(compose logs api | grep -oE '[A-Z2-9]{4}(-[A-Z2-9]{4}){3}' | tail -1)
 test -n "$code" || { echo "no setup code in the log" >&2; exit 1; }
 
+# A stand-in model for the assistant screenshots, on the network of the disposable Trameo.
+docker run -d --rm --name "$PROJECT-llm" --network "${PROJECT}_default" --network-alias fake-llm \
+  -v "$ROOT/scripts/docs-screenshots:/app:ro" -w /app \
+  "$PLAYWRIGHT_IMAGE" node fake-llm.mjs >/dev/null
+
 docker run --rm --network host --ipc host \
   --user "$(id -u):$(id -g)" -e HOME=/tmp \
   -e TRAMEO_URL="http://127.0.0.1:$PORT" \
   -e TRAMEO_SETUP_CODE="$code" \
+  -e FAKE_LLM_URL="http://fake-llm:8080/v1" \
   -e DOCS_LANGUAGES="${DOCS_LANGUAGES:-en,fr}" \
   -v "$ROOT:/work" -w /work \
   "$PLAYWRIGHT_IMAGE" node scripts/docs-screenshots/shoot.mjs

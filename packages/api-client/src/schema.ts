@@ -983,6 +983,242 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ai": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ai Meta
+         * @description Whether AI can be used on this instance, and the providers offered.
+         */
+        get: operations["aiMeta"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Settings */
+        get: operations["getAiSettings"];
+        /**
+         * Save Settings
+         * @description Saves the instance settings. A change of the order of the levels is told to every
+         *     account that added a workspace or personal key.
+         */
+        put: operations["saveAiSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/workspaces/{workspace_id}/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Workspace Settings */
+        get: operations["getAiWorkspaceSettings"];
+        /**
+         * Save Workspace Settings
+         * @description Turns AI off (or on again) in a workspace, for every level of keys (owners).
+         */
+        put: operations["saveAiWorkspaceSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Keys
+         * @description Personal keys of the account; workspace keys it added (owners); global keys
+         *     (administrators).
+         */
+        get: operations["listAiKeys"];
+        put?: never;
+        /**
+         * Add Key
+         * @description Adds a key once the provider has listed its models with it.
+         */
+        post: operations["addAiKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/keys/{key_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Key */
+        delete: operations["deleteAiKey"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Key
+         * @description Renames a key, changes who may use it, its default model, or replaces it.
+         */
+        patch: operations["updateAiKey"];
+        trace?: never;
+    };
+    "/api/v1/ai/keys/{key_id}/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refresh Models
+         * @description Lists the models of a key again.
+         */
+        post: operations["refreshAiKeyModels"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/keys/{key_id}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Key Usage
+         * @description Tokens used with a key over the last days, per person.
+         */
+        get: operations["aiKeyUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My Usage
+         * @description The tokens this account used over the last days, whatever the key.
+         */
+        get: operations["myAiUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Chat Status
+         * @description Whether the person can ask the chatbot here, with which keys, and which pages a
+         *     question would send.
+         */
+        get: operations["aiChatStatus"];
+        put?: never;
+        /**
+         * Chat
+         * @description Asks the chatbot. The answer comes as server-sent events: `meta` (conversation,
+         *     key, model, pages sent), `delta` (text), then `done` (tokens) or `error` (reason).
+         */
+        post: operations["aiChat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Conversations
+         * @description The person's own conversations in a workspace, the latest first.
+         */
+        get: operations["listAiConversations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/conversations/{conversation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Conversation
+         * @description A conversation and its messages: only its author finds it.
+         */
+        get: operations["getAiConversation"];
+        put?: never;
+        post?: never;
+        /** Delete Conversation */
+        delete: operations["deleteAiConversation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1107,6 +1343,65 @@ export interface components {
             /** Backups */
             backups: components["schemas"]["BackupOut"][];
         };
+        /** ChatIn */
+        ChatIn: {
+            /**
+             * Workspace Id
+             * Format: uuid
+             */
+            workspace_id: string;
+            /** Page Id */
+            page_id?: string | null;
+            /** Conversation Id */
+            conversation_id?: string | null;
+            /** Message */
+            message: string;
+            /** Key Id */
+            key_id?: string | null;
+            /** Model */
+            model?: string | null;
+        };
+        /** ChatKeyOut */
+        ChatKeyOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Label */
+            label: string;
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "anthropic" | "openai" | "gemini" | "mistral" | "deepseek" | "custom";
+            /**
+             * Level
+             * @enum {string}
+             */
+            level: "personal" | "workspace" | "global";
+            /** Models */
+            models: components["schemas"]["ModelOut"][];
+            /**
+             * Model
+             * @description The model used unless another is chosen.
+             */
+            model: string | null;
+        };
+        /** ChatStatusOut */
+        ChatStatusOut: {
+            /** Available */
+            available: boolean;
+            /** Reason */
+            reason?: ("no_master_key" | "instance_disabled" | "workspace_disabled" | "no_key") | null;
+            /** Keys */
+            keys: components["schemas"]["ChatKeyOut"][];
+            /**
+             * Pages
+             * @description The pages a question would send.
+             */
+            pages: components["schemas"]["ContextPageOut"][];
+        };
         /** ColumnOut */
         ColumnOut: {
             /** Id */
@@ -1179,6 +1474,49 @@ export interface components {
         CommentsOut: {
             /** Threads */
             threads: components["schemas"]["ThreadOut"][];
+        };
+        /** ContextPageOut */
+        ContextPageOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+        };
+        /** ConversationDetailOut */
+        ConversationDetailOut: {
+            conversation: components["schemas"]["ConversationOut"];
+            /** Messages */
+            messages: components["schemas"]["MessageOut"][];
+        };
+        /** ConversationOut */
+        ConversationOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Workspace Id
+             * Format: uuid
+             */
+            workspace_id: string;
+            /** Page Id */
+            page_id: string | null;
+            /** Title */
+            title: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
         };
         /** DatabaseOut */
         DatabaseOut: {
@@ -1440,6 +1778,102 @@ export interface components {
              */
             expires_at: string;
         };
+        /** KeyIn */
+        KeyIn: {
+            /**
+             * Level
+             * @enum {string}
+             */
+            level: "personal" | "workspace" | "global";
+            /** Workspace Id */
+            workspace_id?: string | null;
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "anthropic" | "openai" | "gemini" | "mistral" | "deepseek" | "custom";
+            /**
+             * Label
+             * @default
+             */
+            label: string;
+            /** Base Url */
+            base_url?: string | null;
+            /** Secret */
+            secret?: string | null;
+            /** Roles */
+            roles?: ("owner" | "editor" | "commenter" | "viewer")[] | null;
+            /**
+             * Model
+             * @description A model to use when a self-hosted server does not list its models.
+             */
+            model?: string | null;
+            /** Default Model */
+            default_model?: string | null;
+        };
+        /** KeyOut */
+        KeyOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Level
+             * @enum {string}
+             */
+            level: "personal" | "workspace" | "global";
+            /** Workspace Id */
+            workspace_id: string | null;
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "anthropic" | "openai" | "gemini" | "mistral" | "deepseek" | "custom";
+            /** Label */
+            label: string;
+            /** Base Url */
+            base_url: string | null;
+            /**
+             * Hint
+             * @description Last four characters of the key, if long enough.
+             */
+            hint: string;
+            /** Has Secret */
+            has_secret: boolean;
+            /**
+             * Readable
+             * @description False: its master key is gone, enter it again.
+             */
+            readable: boolean;
+            /**
+             * Usable
+             * @description False: unreadable, or its custom URL is not allowed.
+             */
+            usable: boolean;
+            /** Roles */
+            roles: ("owner" | "editor" | "commenter" | "viewer")[];
+            /** Models */
+            models: components["schemas"]["ModelOut"][];
+            /** Default Model */
+            default_model: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** KeyPatch */
+        KeyPatch: {
+            /** Label */
+            label?: string | null;
+            /** Secret */
+            secret?: string | null;
+            /** Roles */
+            roles?: ("owner" | "editor" | "commenter" | "viewer")[] | null;
+            /** Default Model */
+            default_model?: string | null;
+        };
         /** LoginIn */
         LoginIn: {
             /** Email */
@@ -1474,6 +1908,59 @@ export interface components {
              */
             role: "owner" | "editor" | "commenter" | "viewer";
         };
+        /** MessageOut */
+        MessageOut: {
+            /** Id */
+            id: number;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "user" | "assistant";
+            /** Content */
+            content: string;
+            /** Pages */
+            pages: string[];
+            /** Model */
+            model: string | null;
+            /** Error */
+            error: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** MetaOut */
+        MetaOut: {
+            /**
+             * Available
+             * @description False without a master key: keys cannot be stored.
+             */
+            available: boolean;
+            /**
+             * Enabled
+             * @description False: an administrator turned AI off.
+             */
+            enabled: boolean;
+            /** Providers */
+            providers: components["schemas"]["ProviderOut"][];
+            /** Owners Custom Urls */
+            owners_custom_urls: boolean;
+            /** People Custom Urls */
+            people_custom_urls: boolean;
+        };
+        /** ModelOut */
+        ModelOut: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Context */
+            context: number;
+            /** Chat */
+            chat: boolean;
+        };
         /** NotificationOut */
         NotificationOut: {
             /** Id */
@@ -1482,25 +1969,19 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "mention" | "reply";
-            /**
-             * Workspace Id
-             * Format: uuid
-             */
-            workspace_id: string;
-            /**
-             * Page Id
-             * Format: uuid
-             */
-            page_id: string;
+            kind: "mention" | "reply" | "ai_key_order";
+            /** Workspace Id */
+            workspace_id: string | null;
+            /** Page Id */
+            page_id: string | null;
             /** Page Title */
             page_title: string;
             /** Thread Id */
-            thread_id: string;
+            thread_id: string | null;
             /** Comment Id */
-            comment_id: string;
+            comment_id: string | null;
             /** Actor Id */
-            actor_id: string;
+            actor_id: string | null;
             /**
              * Actor Name
              * @description Name of the comment's author, if known.
@@ -1637,6 +2118,8 @@ export interface components {
             hour_cycle?: ("h23" | "h12") | null;
             /** Number Format */
             number_format?: ("1,234.5" | "1.234,5" | "1 234,5" | "1'234.5") | null;
+            /** Ai Confirm */
+            ai_confirm?: boolean | null;
         };
         /**
          * PreferencesOut
@@ -1660,12 +2143,30 @@ export interface components {
             hour_cycle: ("h23" | "h12") | null;
             /** Number Format */
             number_format: ("1,234.5" | "1.234,5" | "1 234,5" | "1'234.5") | null;
+            /** Ai Confirm */
+            ai_confirm: boolean;
         };
         /** ProfileIn */
         ProfileIn: {
             /** Name */
             name?: string | null;
             preferences?: components["schemas"]["PreferencesIn"] | null;
+        };
+        /** ProviderOut */
+        ProviderOut: {
+            /**
+             * Id
+             * @enum {string}
+             */
+            id: "anthropic" | "openai" | "gemini" | "mistral" | "deepseek" | "custom";
+            /** Label */
+            label: string;
+            /** Default Url */
+            default_url: string | null;
+            /** Key Required */
+            key_required: boolean;
+            /** Url Required */
+            url_required: boolean;
         };
         /** ReadIn */
         ReadIn: {
@@ -1780,6 +2281,54 @@ export interface components {
             /** Setup Required */
             setup_required: boolean;
         };
+        /** SettingsIn */
+        SettingsIn: {
+            /** Enabled */
+            enabled: boolean;
+            /** Order */
+            order: ("personal" | "workspace" | "global")[];
+            /** Owners Custom Urls */
+            owners_custom_urls: boolean;
+            /** People Custom Urls */
+            people_custom_urls: boolean;
+            /** Allowed Networks */
+            allowed_networks?: string[];
+            /** Allowed Models */
+            allowed_models?: {
+                [key: string]: string[];
+            };
+            /** Default Models */
+            default_models?: {
+                [key: string]: string;
+            };
+            /** Retention Months */
+            retention_months: number;
+        };
+        /** SettingsOut */
+        SettingsOut: {
+            /** Available */
+            available: boolean;
+            /** Enabled */
+            enabled: boolean;
+            /** Order */
+            order: ("personal" | "workspace" | "global")[];
+            /** Owners Custom Urls */
+            owners_custom_urls: boolean;
+            /** People Custom Urls */
+            people_custom_urls: boolean;
+            /** Allowed Networks */
+            allowed_networks: string[];
+            /** Allowed Models */
+            allowed_models: {
+                [key: string]: string[];
+            };
+            /** Default Models */
+            default_models: {
+                [key: string]: string;
+            };
+            /** Retention Months */
+            retention_months: number;
+        };
         /** SetupIn */
         SetupIn: {
             /** Setup Code */
@@ -1860,6 +2409,19 @@ export interface components {
             /** Resolved */
             resolved: boolean;
         };
+        /** UsageOut */
+        UsageOut: {
+            /** User Id */
+            user_id: string | null;
+            /** Name */
+            name: string | null;
+            /** Requests */
+            requests: number;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
+        };
         /** UserOut */
         UserOut: {
             /** Id */
@@ -1918,6 +2480,16 @@ export interface components {
              * @enum {string}
              */
             role: "owner" | "editor" | "commenter" | "viewer";
+        };
+        /** WorkspaceSettingsIn */
+        WorkspaceSettingsIn: {
+            /** Disabled */
+            disabled: boolean;
+        };
+        /** WorkspaceSettingsOut */
+        WorkspaceSettingsOut: {
+            /** Disabled */
+            disabled: boolean;
         };
     };
     responses: never;
@@ -4054,6 +4626,526 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SearchOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    aiMeta: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetaOut"];
+                };
+            };
+        };
+    };
+    getAiSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsOut"];
+                };
+            };
+        };
+    };
+    saveAiSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettingsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getAiWorkspaceSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceSettingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    saveAiWorkspaceSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceSettingsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceSettingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listAiKeys: {
+        parameters: {
+            query: {
+                level: "personal" | "workspace" | "global";
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeyOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    addAiKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeyIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeyOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    deleteAiKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    updateAiKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeyPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeyOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    refreshAiKeyModels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeyOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    aiKeyUsage: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path: {
+                key_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    myAiUsage: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    aiChatStatus: {
+        parameters: {
+            query: {
+                workspace_id: string;
+                page_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatStatusOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    aiChat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                    "text/event-stream": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listAiConversations: {
+        parameters: {
+            query: {
+                workspace_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getAiConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    deleteAiConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

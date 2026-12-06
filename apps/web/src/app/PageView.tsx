@@ -44,12 +44,14 @@ import {
   MessageSquare,
   MoreHorizontal,
   Printer,
+  Sparkles,
   Tags,
   Trash2,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { registry } from "../modules.ts";
 import { AliasesBar } from "./AliasesBar.tsx";
+import { AssistantPanel } from "./ai.tsx";
 import { api, useInstance } from "./api.ts";
 import { CollectionSub } from "./collections.tsx";
 import {
@@ -99,19 +101,20 @@ import { pageLabel, useProperties, useWorkspace } from "./workspace.tsx";
 const NO_VALUES: Readonly<Record<string, unknown>> = {};
 
 const PANEL_KEY = "trameo.comments.open";
+const ASSISTANT_KEY = "trameo.assistant.open";
 
-/** Whether the comments panel was left open on this device. */
-function panelPreference(): boolean {
+/** Whether a side panel was left open on this device. */
+function panelPreference(key = PANEL_KEY): boolean {
   try {
-    return localStorage.getItem(PANEL_KEY) === "1";
+    return localStorage.getItem(key) === "1";
   } catch {
     return false;
   }
 }
 
-function savePanelPreference(open: boolean): void {
+function savePanelPreference(open: boolean, key = PANEL_KEY): void {
   try {
-    localStorage.setItem(PANEL_KEY, open ? "1" : "0");
+    localStorage.setItem(key, open ? "1" : "0");
   } catch {
     // storage unavailable: the panel is closed next time
   }
@@ -213,10 +216,26 @@ function PageContent({
   const [panelOpen, setPanelOpen] = useState(() => requested !== null || panelPreference());
   const [commentUi, setCommentUi] = useState<CommentUi>({ active: requested, draft: null });
   const mayComment = canComment && !(record && tree.isInTrash(pageId));
+  // The assistant (ADR 0032) shares the side of the page with the comments: one at a time.
+  const [assistantOpen, setAssistantOpen] = useState(
+    () => requested === null && !panelPreference() && panelPreference(ASSISTANT_KEY),
+  );
+  const showAssistant = useCallback((open: boolean) => {
+    setAssistantOpen(open);
+    savePanelPreference(open, ASSISTANT_KEY);
+    if (open) {
+      setPanelOpen(false);
+      savePanelPreference(false);
+    }
+  }, []);
   const showPanel = useCallback((open: boolean) => {
     setPanelOpen(open);
     savePanelPreference(open);
     if (!open) setCommentUi({ active: null, draft: null });
+    else {
+      setAssistantOpen(false);
+      savePanelPreference(false, ASSISTANT_KEY);
+    }
   }, []);
   const commentHost = useCommentHost(comments.threads, commentUi, mayComment, {
     start: (anchor) => {
@@ -322,6 +341,19 @@ function PageContent({
         synced={page.synced && workspace.synced}
         actions={
           <>
+            {record.kind === "page" && (
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={t("Assistant")}
+                aria-pressed={assistantOpen}
+                title={t("Assistant")}
+                onClick={() => showAssistant(!assistantOpen)}
+                className={cn(assistantOpen && "bg-bg-active")}
+              >
+                <Sparkles className="size-4" />
+              </Button>
+            )}
             <Button
               variant="ghost"
               size="sm"
@@ -666,6 +698,13 @@ function PageContent({
             onActive={(active) => setCommentUi((ui) => ({ ...ui, active }))}
             onDraft={(draft) => setCommentUi((ui) => ({ ...ui, draft }))}
             onClose={() => showPanel(false)}
+          />
+        )}
+        {assistantOpen && !panelOpen && workspace.info && record.kind === "page" && (
+          <AssistantPanel
+            workspaceId={workspace.info.id}
+            pageId={pageId}
+            onClose={() => showAssistant(false)}
           />
         )}
       </div>
