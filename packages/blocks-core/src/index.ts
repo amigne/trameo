@@ -7,6 +7,7 @@ import { alignToolbar } from "./align.tsx";
 import { coreBlocks, coreExtensions } from "./blocks.tsx";
 import { messages } from "./i18n.ts";
 import { coreMarks } from "./marks.ts";
+import { turnIntoSyncedToolbar } from "./synced.tsx";
 
 export const coreModule = defineModule({
   id: "core",
@@ -15,7 +16,7 @@ export const coreModule = defineModule({
   blocks: coreBlocks,
   marks: coreMarks,
   extensions: coreExtensions,
-  toolbar: [alignToolbar],
+  toolbar: [alignToolbar, turnIntoSyncedToolbar],
 });
 
 export { ALIGNMENTS, type Alignment } from "./align.tsx";

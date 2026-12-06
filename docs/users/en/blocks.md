@@ -148,6 +148,12 @@ A **Synced block** (`/synced`) shows the same content in several places, in one 
 - **Show the other places** lists where the block is shown; click one to open the page.
 - **Detach this copy** turns this copy into ordinary blocks; the other places stay synced.
 
+To turn blocks that already exist into a synced block, select them (from text in the first one to text in the last one, or one block with its “⋮⋮” handle), then click **Turn into synced block** in the bar that appears. The blocks move into a new synced block, in the same place. <kbd>Ctrl</kbd> + <kbd>Z</kbd> puts them back as they were.
+
+![“Turn into synced block” in the bar over a heading and its list](images/turn-into-synced.png)
+
+![The synced block made from them, with its toolbar](images/synced-block.png)
+
 ## Views of a database
 
 **Database** (`/database`) creates a new database inside the page; **View of a database** (`/linked-database`) shows an existing database of the workspace. Both are described in [Databases](databases.md#a-database-inside-a-page).

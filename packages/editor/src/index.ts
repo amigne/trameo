@@ -116,6 +116,7 @@ export {
 export { BlockRegistry } from "./registry.ts";
 export { templateHostOf } from "./slash.tsx";
 export {
+  canTurnIntoSynced,
   collectSyncedIds,
   SYNC_ATTR,
   SYNCED_BLOCK,
@@ -124,5 +125,7 @@ export {
   type SyncedLocation,
   SyncedSupport,
   syncedHostOf,
+  syncedRange,
+  turnIntoSynced,
 } from "./synced.ts";
 export { type TemplateHost, type TemplateRef, templateSlashItems } from "./templates.ts";

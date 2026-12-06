@@ -782,6 +782,7 @@
   "The server refused the archive ({{status}}).": "Le serveur a refusé l'archive ({{status}}).",
   "The server refused the import ({{status}}).": "Le serveur a refusé l'import ({{status}}).",
   "The server restarted during the import: send the archive again.": "Le serveur a redémarré pendant l'import : renvoyez l'archive.",
+  "The synced block could not be created.": "Le bloc synchronisé n'a pas pu être créé.",
   "The token serves this import only: Trameo does not keep it. You can delete the connection in Notion once the import is done.": "Le jeton sert à cet import seulement : Trameo ne l'enregistre pas. Vous pouvez supprimer la connexion dans Notion une fois l'import terminé.",
   "The trash is empty.": "La corbeille est vide.",
   "The workspace must keep at least one owner": "L'espace doit garder au moins un propriétaire",

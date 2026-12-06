@@ -1,6 +1,6 @@
 # ADR 0028 — Synced blocks
 
-- **Status**: accepted (first version: creation, copies, editing in place, other places, detaching, search, Markdown export, Notion import)
+- **Status**: accepted (first version: creation, copies, editing in place, other places, detaching, search, Markdown export, Notion import; turning blocks into a synced block, #34)
 - **Date**: 2026-12-05
 - Implements [amigne/trameo#8](https://github.com/amigne/trameo/issues/8).
 
@@ -30,6 +30,7 @@ synced: Y.Map<syncId, Y.Map>
 - The editor receives a `SyncedHost` (like the hosts of files, pages and databases). Its `Embed` draws a `PageEditor` of the content with the hosts of the page around it: links, files, mentions, dates, databases and the templates of the slash menu work inside a synced block. Events inside the block stay in it (`stopEvent`), and the undo history is the content's own.
 - **A synced block inside a synced block** works; one shown inside itself (directly or not) is not drawn again: the host carries the contents around it (`ancestors`).
 - **Interface**: "/synced" creates an empty synced block. A border shows on hover; the bar above has "Copy and sync" (copies the block to the clipboard), "Other places" (the pages that show it) and "Detach this copy" (replaces this place with ordinary blocks holding the current content; the other places stay synced).
+- **Turn into synced block** ([#34](https://github.com/amigne/trameo/issues/34)): a button of the selection bar, also shown over a block selected with its handle (`ToolbarItem.blocks`). It takes the whole blocks the selection touches, widened until their parent accepts a synced block in their place (list items give their list, cells their table), writes them into a new content (`SyncedHost.createFrom`), then replaces them with one `syncedBlock` in one transaction: one step of the page's undo history, which puts the blocks back. A synced block alone is not offered. If the blocks changed while the content was written, the page is left as it is.
 - A read-only page shows a read-only content. The edit stamps of ADR 0022 are not recorded for a synced content yet.
 
 ### Rights

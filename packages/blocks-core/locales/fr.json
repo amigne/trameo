@@ -305,6 +305,7 @@
   "Toggle block": "Bloc repliable",
   "Tomorrow": "Demain",
   "Turn into a code block": "Transformer en bloc de code",
+  "Turn into synced block": "Transformer en bloc synchronisé",
   "Turn this copy into ordinary blocks; the other places stay synced": "Transformer cette copie en blocs ordinaires ; les autres emplacements restent synchronisés",
   "Type “#” to aim at a heading": "Tapez « # » pour viser un titre",
   "Uncheck “{{text}}”": "Décocher « {{text}} »",
