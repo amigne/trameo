@@ -188,6 +188,27 @@ async function writeTemplate(
 }
 
 /**
+ * Writes the content of a template in a page just created from it (journal, #70); a
+ * failure is reported, the page stays.
+ */
+export async function fillFromTemplate(
+  root: Y.Doc,
+  templateId: string,
+  pageId: string,
+): Promise<void> {
+  try {
+    await writeTemplate(root, templateId, pageId, "keep");
+  } catch (error) {
+    notify(
+      t("Template content not copied: {{error}}", {
+        error: error instanceof Error ? error.message : error,
+      }),
+      "error",
+    );
+  }
+}
+
+/**
  * A new row of a database (#19): from `templateId`, or by default from the database's
  * default row template; its content follows once copied.
  */
@@ -300,16 +321,7 @@ export async function createFromTemplateAndOpen(
   const title = templateTitle.includes("{{") ? fillText(templateTitle, templateVariables("")) : "";
   if (title) titleText(root, id)?.insert(0, title);
   if (parent !== null) setExpanded(parent, true);
-  try {
-    await writeTemplate(root, templateId, id, "keep");
-  } catch (error) {
-    notify(
-      t("Template content not copied: {{error}}", {
-        error: error instanceof Error ? error.message : error,
-      }),
-      "error",
-    );
-  }
+  await fillFromTemplate(root, templateId, id);
   if (!title) requestTitleFocus(id);
   navigateToPage(id);
 }

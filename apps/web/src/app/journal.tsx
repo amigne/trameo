@@ -12,6 +12,7 @@ import { CalendarDays, ChevronLeft, ChevronRight, X } from "lucide-react";
 import type * as Y from "yjs";
 import { t } from "./i18n.ts";
 import { navigateToPage } from "./navigation.ts";
+import { fillFromTemplate } from "./templates.tsx";
 
 const longDate = {
   format: (date: Date | number) =>
@@ -23,9 +24,14 @@ export function journalTitle(day: string): string {
   return longDate.format(new Date(`${day}T00:00:00Z`));
 }
 
-/** Opens the journal page of a day (today by default), created if missing. */
-export function openJournalDay(doc: Y.Doc, day = localDay()): void {
-  navigateToPage(openJournal(doc, day, journalTitle(day)));
+/**
+ * Opens the journal page of a day (today by default), created if missing, from the
+ * journal folder's template when it has one (#70).
+ */
+export async function openJournalDay(doc: Y.Doc, day = localDay()): Promise<void> {
+  const { id, template } = openJournal(doc, day, journalTitle(day));
+  if (template) await fillFromTemplate(doc, template, id);
+  navigateToPage(id);
 }
 
 function DayButton({
@@ -83,7 +89,7 @@ export function JournalBar({
         <button
           type="button"
           className="rounded-md px-1.5 py-0.5 font-medium text-accent hover:bg-bg-hover"
-          onClick={() => openJournalDay(doc, today)}
+          onClick={() => void openJournalDay(doc, today)}
         >
           {t("Today")}
         </button>

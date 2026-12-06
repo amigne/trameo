@@ -129,7 +129,7 @@ export function Sidebar({
           {t("Home")}
         </NavItem>
         {doc && canWrite && (
-          <NavItem icon={CalendarDays} onClick={() => openJournalDay(doc)}>
+          <NavItem icon={CalendarDays} onClick={() => void openJournalDay(doc)}>
             {t("Today's journal")}
           </NavItem>
         )}

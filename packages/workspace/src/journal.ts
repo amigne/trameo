@@ -6,12 +6,16 @@
  *   journalHome  true          on a folder: where new journal pages go (made on first use)
  *
  * Two devices may each create the same day offline: the oldest page is the day's page.
+ *
+ * A new journal page starts from the journal folder's template (`defaultTemplate`, #70),
+ * as pages created in any other folder do: attributes here, content by the application.
  */
 import * as Y from "yjs";
 import { isDay } from "./day.ts";
 import { t } from "./i18n.ts";
 import { createFolder, createPage } from "./ops.ts";
 import { type PageRecord, pagesOf } from "./schema.ts";
+import { createFromTemplate } from "./templates.ts";
 import { readTree, type TreeSnapshot } from "./tree.ts";
 
 export const JOURNAL = "journal";
@@ -70,25 +74,39 @@ function journalHome(tree: TreeSnapshot): PageRecord | undefined {
   return found;
 }
 
+/** What `openJournal` did: the page, and the template it was just created from. */
+export interface JournalOpening {
+  id: string;
+  /** Set when the page was just created from the journal folder's template: the caller
+   * copies its content. */
+  template: string | null;
+}
+
 /**
  * The journal page of `day`, created if missing at the top of the journal folder (itself
- * created at the end of the root if missing). Returns its id.
+ * created at the end of the root if missing), from the folder's template if it has one.
  */
-export function openJournal(doc: Y.Doc, day: string, title: string): string {
+export function openJournal(doc: Y.Doc, day: string, title: string): JournalOpening {
   if (!isDay(day)) throw new Error(`jour invalide : ${day}`);
   const existing = journalPage(readTree(doc), day);
-  if (existing) return existing.id;
+  if (existing) return { id: existing.id, template: null };
   let id = "";
+  let template: string | null = null;
   doc.transact(() => {
-    let home = journalHome(readTree(doc))?.id;
-    if (!home) {
-      home = createFolder(doc, { title: t("Journal"), icon: "icon:calendar-days" });
-      (pagesOf(doc).get(home) as Y.Map<unknown>).set(JOURNAL_HOME, true);
+    const tree = readTree(doc);
+    const home = journalHome(tree);
+    let homeId = home?.id;
+    if (!homeId) {
+      homeId = createFolder(doc, { title: t("Journal"), icon: "icon:calendar-days" });
+      (pagesOf(doc).get(homeId) as Y.Map<unknown>).set(JOURNAL_HOME, true);
     }
-    id = createPage(doc, { parent: home, index: 0, title });
+    const wanted = home?.defaultTemplate ?? null;
+    if (wanted !== null && tree.templates.some((p) => p.id === wanted)) template = wanted;
+    const options = { parent: homeId, index: 0, title };
+    id = template ? createFromTemplate(doc, template, options) : createPage(doc, options);
     (pagesOf(doc).get(id) as Y.Map<unknown>).set(JOURNAL, day);
   });
-  return id;
+  return { id, template };
 }
 
 /** Makes a page the journal of a day, or (null) takes it out of the journal. */
