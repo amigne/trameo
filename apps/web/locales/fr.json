@@ -783,6 +783,7 @@
   "The instance's ({{zone}})": "Celui de l'instance ({{zone}})",
   "The kanban groups rows by a “Select” or “Person” column: add one to the database.": "Le kanban regroupe les lignes par une colonne « Sélection » ou « Personne » : ajoutez-en une à la base.",
   "The link could not be copied.": "Le lien n'a pas pu être copié.",
+  "The linked block is no longer in this page.": "Le bloc visé par le lien n'est plus dans cette page.",
   "The name must have 1 to {{max}} characters": "Le nom doit compter de 1 à {{max}} caractères",
   "The Notion connection can access no page: in Notion, open the pages to import, then “⋯ › Connections” and add the connection.": "La connexion Notion n'a accès à aucune page : dans Notion, ouvrez les pages à importer, puis « ⋯ › Connexions » et ajoutez la connexion.",
   "The region gives the default formats of dates, times and numbers.": "La région donne les formats par défaut des dates, des heures et des nombres.",

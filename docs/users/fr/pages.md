@@ -58,6 +58,16 @@ Le lien reste valable si la page est renommée ou déplacée. En l'ouvrant, seul
 
 ![Le menu d'une page dans l'arbre, sur Copier le lien](images/copy-link.png)
 
+### Copier le lien d'un bloc
+
+Pour désigner un endroit précis d'une page (un paragraphe, un élément de liste, une image, un tableau…), sélectionnez le bloc avec sa poignée « ⋮⋮ », puis cliquez sur **Copier le lien du bloc** dans la barre qui apparaît au-dessus. Le message « Lien copié » le confirme.
+
+En ouvrant le lien, la page s'affiche, défile jusqu'au bloc et le met brièvement en évidence. Le lien reste valable si le bloc est modifié ou déplacé dans la page, et si un titre est renommé. Si le bloc a été supprimé, la page s'ouvre en haut avec le message « Le bloc visé par le lien n'est plus dans cette page. »
+
+Copier le lien d'un bloc est proposé sur les pages que vous pouvez modifier.
+
+![Un bloc sélectionné avec sa poignée, sur Copier le lien du bloc](images/copy-block-link.png)
+
 ## Dupliquer une page
 
 Choisissez **Dupliquer** dans **Actions sur la page**, ou dans le menu de la page dans l'arbre. La copie, intitulée « <titre> (copie) », se place juste après l'original et s'ouvre. Elle a le même contenu, la même icône, la même couverture, la même description, les mêmes propriétés et les mêmes tags. **Dupliquer avec les sous-pages**, proposé quand la page en a, copie aussi ses sous-pages, à tous les niveaux, avec les bases de données qui s'y trouvent et leurs lignes.

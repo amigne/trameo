@@ -58,6 +58,16 @@ The link keeps working when the page is renamed or moved. Opening it shows the p
 
 ![The menu of a page in the tree, on Copy link](images/copy-link.png)
 
+### Copying the link of a block
+
+To point at one place of a page (a paragraph, a list item, an image, a table…), select the block with its “⋮⋮” handle, then click **Copy link to block** in the bar that appears over it. The message “Link copied” confirms it.
+
+Opening the link shows the page, scrolls to the block and highlights it briefly. The link keeps working when the block is edited or moved within the page, and when a heading is renamed. If the block was deleted, the page opens at the top with the message “The linked block is no longer in this page.”
+
+Copying the link of a block is offered on pages you can edit.
+
+![A block selected with its handle, on Copy link to block](images/copy-block-link.png)
+
 ## Duplicating a page
 
 Choose **Duplicate** in **Page actions**, or in the menu of the page in the tree. The copy, titled “<title> (copy)”, goes right after the original and opens. It has the same content, icon, cover, description, properties and tags. **Duplicate with subpages**, offered when the page has some, copies its subpages too, at every level, with the databases among them and their rows.

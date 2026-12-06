@@ -1,10 +1,12 @@
 /**
- * Arriving on a heading through its anchor (`/p/<id>#heading`): scrolling and a brief
- * highlight, through a decoration (the editor's DOM belongs to ProseMirror).
+ * Arriving on a block through its anchor: scrolling and a brief highlight, through a
+ * decoration (the editor's DOM belongs to ProseMirror). The anchor is the identifier of a
+ * block (`/p/<id>#<block>`, #61) or the text of a heading (`/p/<id>#heading`).
  */
 import { Extension } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
+import { findBlock } from "./block-ids.ts";
 import { anchorOf } from "./pages.ts";
 
 const flashKey = new PluginKey<DecorationSet>("trameoAnchorFlash");
@@ -13,7 +15,7 @@ const FLASH_MS = 1600;
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
     trameoAnchors: {
-      /** Scrolls to the heading with the given anchor and highlights it. */
+      /** Scrolls to the block or heading with the given anchor and highlights it. */
       revealAnchor: (anchor: string) => ReturnType;
     };
   }
@@ -26,7 +28,10 @@ export const AnchorFlash = Extension.create({
       revealAnchor:
         (anchor) =>
         ({ state, view, dispatch }) => {
-          let found: { pos: number; size: number } | null = null;
+          const block = findBlock(state.doc, anchor);
+          let found: { pos: number; size: number } | null = block
+            ? { pos: block.pos, size: block.node.nodeSize }
+            : null;
           state.doc.descendants((node, pos) => {
             if (found) return false;
             if (node.type.name === "heading" && anchorOf(node.textContent) === anchor) {
@@ -73,7 +78,7 @@ export const AnchorFlash = Extension.create({
   },
 });
 
-/** Goes to the heading targeted by the anchor; false if the page does not have it (yet). */
+/** Goes to the block or heading targeted by the anchor; false if the page does not have it (yet). */
 export function revealAnchor(editor: import("@tiptap/core").Editor, anchor: string): boolean {
   return editor.commands.revealAnchor(anchor);
 }

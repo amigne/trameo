@@ -5,6 +5,7 @@
   "{{day}} at {{time}}": "{{day}} à {{time}}",
   "Add a caption": "Ajouter une légende",
   "Block “{{name}}” not supported here": "Bloc « {{name}} » non pris en charge ici",
+  "Copy link to block": "Copier le lien du bloc",
   "Drag to move · click to select": "Glisser pour déplacer · cliquer pour sélectionner",
   "Drag to move the block, click to select it": "Glisser pour déplacer le bloc, cliquer pour le sélectionner",
   "Edit the link": "Modifier le lien",

@@ -245,6 +245,31 @@ async function shoot(page, lang, t, data) {
   await editor.locator(":scope > h2", { hasText: ideasTitle }).hover();
   await page.getByRole("button", { name: t("Drag to move the block, click to select it") }).click();
   await turn.waitFor();
+  // "Copy link to block" in the same bar (#61).
+  const blockLink = page.getByRole("button", { name: t("Copy link to block") });
+  await blockLink.hover();
+  await settle(page);
+  {
+    const block = await editor.locator(":scope > h2", { hasText: ideasTitle }).boundingBox();
+    if (!block) throw new Error("heading not shown");
+    await page.screenshot({
+      path: join(out, "copy-block-link.png"),
+      clip: {
+        x: block.x - 60,
+        y: block.y - 80,
+        width: block.width + 120,
+        height: block.height + 120,
+      },
+    });
+    console.log(`  ${lang}/images/copy-block-link.png`);
+  }
+  // The block gets an identifier, and its link scrolls to it and highlights it.
+  await blockLink.click();
+  const ideasBlock = editor.locator(":scope > h2", { hasText: ideasTitle });
+  await until("block id", async () => (await ideasBlock.getAttribute("data-block-id")) !== null);
+  const blockId = await ideasBlock.getAttribute("data-block-id");
+  await page.goto(`${BASE}${new URL(page.url()).pathname}#${blockId}`);
+  await page.locator(`.trameo-anchor-target[data-block-id="${blockId}"]`).waitFor();
   await page.keyboard.press("Escape");
 
   // Properties of a page.

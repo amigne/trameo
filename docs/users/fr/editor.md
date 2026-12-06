@@ -19,7 +19,7 @@ Les blocs sont regroupés par genre : texte, listes, médias, autres blocs. Chaq
 Survolez un bloc : deux boutons apparaissent à sa gauche.
 
 - « + » (**Insérer un bloc en dessous**) ajoute un bloc vide en dessous et ouvre le menu « / ».
-- « ⋮⋮ » (**Glisser pour déplacer le bloc, cliquer pour le sélectionner**) : faites-le glisser pour déplacer le bloc ailleurs dans la page, ou cliquez dessus pour sélectionner le bloc entier. Un bloc sélectionné peut être copié (<kbd>Ctrl</kbd> + <kbd>C</kbd>), coupé ou supprimé ; la barre qui apparaît au-dessus propose **Transformer en bloc synchronisé**.
+- « ⋮⋮ » (**Glisser pour déplacer le bloc, cliquer pour le sélectionner**) : faites-le glisser pour déplacer le bloc ailleurs dans la page, ou cliquez dessus pour sélectionner le bloc entier. Un bloc sélectionné peut être copié (<kbd>Ctrl</kbd> + <kbd>C</kbd>), coupé ou supprimé ; la barre qui apparaît au-dessus propose **Transformer en bloc synchronisé** et **Copier le lien du bloc**.
 
 Chaque élément d'une liste a sa propre poignée : les éléments peuvent donc être réordonnés.
 

@@ -2,10 +2,12 @@
  * Formatting bar that appears on a text selection.
  */
 import type { Editor } from "@tiptap/core";
+import { NodeSelection } from "@tiptap/pm/state";
 import { useEditorState } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
-import { ExternalLink, Link2, Link2Off, Pencil } from "lucide-react";
+import { ExternalLink, Link, Link2, Link2Off, Pencil } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { canHaveBlockId, ensureBlockId } from "./block-ids.ts";
 import type { ToolbarItem } from "./contract.ts";
 import { shown } from "./entries.ts";
 import { t } from "./i18n.ts";
@@ -84,12 +86,22 @@ function offered(item: ToolbarItem, editor: Editor, blocks: boolean): boolean {
   return item.isAvailable?.(editor) ?? true;
 }
 
+/** The block selected with its handle, if it can be linked to (#61). */
+function linkableBlock(editor: Editor): number | null {
+  const { selection } = editor.state;
+  if (!(selection instanceof NodeSelection)) return null;
+  return canHaveBlockId(selection.node) ? selection.from : null;
+}
+
 export function BubbleToolbar({
   editor,
   items,
+  copyBlockLink = null,
 }: {
   editor: Editor;
   items: readonly ToolbarItem[];
+  /** Copies the link of a block, given its identifier (#61). Null: no such action. */
+  copyBlockLink?: ((blockId: string) => void) | null;
 }) {
   const [editingLink, setEditingLink] = useState(false);
   const [panel, setPanel] = useState<ToolbarItem | null>(null);
@@ -103,12 +115,14 @@ export function BubbleToolbar({
         shown: items.map((item) => offered(item, e, blocks)),
         active: items.map((item) => item.isActive(e)),
         link: hasLink && !blocks && e.isActive("link"),
+        linkable: copyBlockLink !== null && linkableBlock(e) !== null,
       };
     },
     equalityFn: (a, b) =>
       b !== null &&
       a.blocks === b.blocks &&
       a.link === b.link &&
+      a.linkable === b.linkable &&
       a.shown.every((v, i) => v === b.shown[i]) &&
       a.active.every((v, i) => v === b.active[i]),
   });
@@ -128,7 +142,11 @@ export function BubbleToolbar({
       shouldShow={({ editor: e, state: s, from, to }) => {
         if (!e.isEditable || from === to) return false;
         // Whole block selected (handle): only the actions on blocks.
-        if ("node" in s.selection) return items.some((item) => offered(item, e, true));
+        if ("node" in s.selection)
+          return (
+            (copyBlockLink !== null && linkableBlock(e) !== null) ||
+            items.some((item) => offered(item, e, true))
+          );
         const parent = s.doc.resolve(from).parent;
         return (
           parent.isTextblock &&
@@ -165,6 +183,22 @@ export function BubbleToolbar({
               </button>
             );
           })}
+          {state?.linkable && copyBlockLink && (
+            <button
+              type="button"
+              className="trameo-bubble-button"
+              aria-label={t("Copy link to block")}
+              title={t("Copy link to block")}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => {
+                const pos = linkableBlock(editor);
+                const id = pos === null ? null : ensureBlockId(editor, pos);
+                if (id) copyBlockLink(id);
+              }}
+            >
+              <Link size={16} strokeWidth={2} />
+            </button>
+          )}
           {hasLink && !state?.blocks && (
             <>
               <span className="trameo-bubble-separator" />
