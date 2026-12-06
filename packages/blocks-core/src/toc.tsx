@@ -84,16 +84,8 @@ function TocView({ editor, selected }: NodeViewProps) {
               style={{ paddingInlineStart: `${(entry.level - top) * 1.25}em` }}
               data-level={entry.level}
             >
-              <a
-                className="trameo-toc-link"
-                href={`#${entry.anchor}`}
-                onClick={(event) => {
-                  if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0)
-                    return;
-                  event.preventDefault();
-                  editor.commands.revealAnchor(entry.anchor);
-                }}
-              >
+              {/* The editor's link handling scrolls to the heading on a plain click. */}
+              <a className="trameo-toc-link" href={`#${entry.anchor}`}>
                 {entry.text}
               </a>
             </li>

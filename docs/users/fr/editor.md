@@ -51,7 +51,7 @@ Sur Mac, utilisez <kbd>⌘</kbd> au lieu de <kbd>Ctrl</kbd>.
 
 - Sélectionnez du texte, cliquez sur **Lien**, collez ou saisissez l'adresse, puis cliquez sur **OK**.
 - Coller une adresse sur du texte sélectionné en fait un lien ; une adresse tapée dans le texte devient un lien d'elle-même.
-- Un clic sur un lien l'ouvre dans un nouvel onglet. Le survoler une seconde affiche son adresse.
+- Un clic sur un lien l'ouvre dans un nouvel onglet, sauf un lien vers un titre de la même page (`#titre`) : il fait défiler jusqu'à ce titre. Ctrl+clic ou un clic du milieu ouvre n'importe quel lien dans un nouvel onglet. Survoler un lien une seconde affiche son adresse.
 - Un clic droit sur un lien affiche son adresse, avec **Modifier le lien** et **Retirer le lien**.
 
 Pour lier une autre page de l'espace, tapez `[[` : voir [Blocs](blocks.md#liens-vers-des-pages).

@@ -98,7 +98,7 @@ L'onglet que vous ouvrez ne change que ce que vous voyez : chaque lecteur commen
 
 ## Sommaire
 
-Un **Sommaire** (`/toc`) liste les titres de la page, et reste à jour pendant que vous écrivez. Cliquez sur une entrée pour aller à son titre.
+Un **Sommaire** (`/toc`) liste les titres de la page, et reste à jour pendant que vous écrivez. Cliquez sur une entrée pour faire défiler jusqu'à son titre, dans la même page.
 
 ## Notes de bas de page
 
