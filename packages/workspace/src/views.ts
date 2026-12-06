@@ -3,7 +3,7 @@
  *
  *   views: Y.Map<viewId, Y.Map>
  *     name     string
- *     type     string     table (later: list, board, gallery, calendar)
+ *     type     string     table, list, board, gallery, calendar, record (#71)
  *     order    string     fractional order key
  *     sorts    JSON       [{ property, direction }]   (replaced as a whole)
  *     filters  JSON       [{ property, op, value? }]  (all must match)
@@ -34,7 +34,7 @@ import type { PageRecord } from "./schema.ts";
 export const VIEWS = "views";
 export const DEFAULT_VIEW = "default";
 export const TITLE_COLUMN = "title";
-export const VIEW_TYPES = ["table", "list", "board", "gallery", "calendar"] as const;
+export const VIEW_TYPES = ["table", "list", "board", "gallery", "calendar", "record"] as const;
 export type ViewType = (typeof VIEW_TYPES)[number];
 export const MAX_VIEWS = 50;
 export const MIN_WIDTH = 80;
@@ -94,6 +94,7 @@ const DEFAULT_NAME: Record<ViewType, () => string> = {
   board: () => t("Kanban"),
   gallery: () => t("Gallery"),
   calendar: () => t("Calendar"),
+  record: () => t("Record"),
 };
 
 function readSorts(raw: unknown): ViewSort[] {

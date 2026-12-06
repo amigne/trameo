@@ -252,7 +252,7 @@ async function shoot(page, lang, t, data) {
   await page.getByRole("region", { name: t("Properties") }).waitFor();
   await save("properties");
 
-  // The database, as a table and as a kanban board.
+  // The database, as a table, as a kanban board and one record at a time.
   await page.goto(`${BASE}/p/${data.databaseId}`);
   await page
     .getByRole("button", { name: t("New row") })
@@ -264,6 +264,21 @@ async function shoot(page, lang, t, data) {
   await page.getByRole("region", { name: t("Kanban") }).waitFor();
   await page.evaluate(() => document.activeElement?.blur());
   await save("database-kanban");
+  await page.getByRole("button", { name: t("Add a view") }).click();
+  await page.getByRole("menuitem", { name: t("Record") }).click();
+  await page.getByRole("navigation", { name: t("Records") }).waitFor();
+  await page.getByRole("button", { name: t("Next record") }).click();
+  // The row gets some content, shown under its record.
+  await page.getByRole("button", { name: t("Open as page") }).click();
+  const rowEditor = page.locator(".ProseMirror").first();
+  await rowEditor.waitFor();
+  await rowEditor.click();
+  await page.keyboard.type(data.content.recordNotes.join("\n"));
+  await settle(page);
+  await page.goBack();
+  await page.getByRole("region", { name: t("Page preview") }).waitFor();
+  await page.evaluate(() => document.activeElement?.blur());
+  await save("database-record");
 
   // The search palette.
   await page.goto(`${BASE}/p/${trip}`);

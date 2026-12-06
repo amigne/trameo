@@ -1,6 +1,6 @@
 # Databases
 
-A database is a table of pages: each row is a page, with its own content, and the columns are its properties. A database can be shown as a table, a list, a kanban, a gallery or a calendar.
+A database is a table of pages: each row is a page, with its own content, and the columns are its properties. A database can be shown as a table, a list, a kanban, a gallery, a calendar or one record at a time.
 
 ## Creating a database
 
@@ -45,7 +45,7 @@ Click the name of a column to open its menu:
 
 ## Views
 
-The tabs above the rows are the views of the database. Each view has its own type, filters, sorts and shown columns. Click **Add a view** (“+”) and choose its type: **Table**, **List**, **Kanban**, **Gallery** or **Calendar**.
+The tabs above the rows are the views of the database. Each view has its own type, filters, sorts and shown columns. Click **Add a view** (“+”) and choose its type: **Table**, **List**, **Kanban**, **Gallery**, **Calendar** or **Record**.
 
 Click the tab of the current view to **Rename the view**, **Duplicate the view** or **Delete the view**. The last view you opened is opened again next time on this device.
 
@@ -78,6 +78,17 @@ A card per row, with the cover of its page, or else the first image of a **Files
 ### Calendar
 
 Rows placed on the days of a month, by a **Date** column (chosen in **Date**). **Previous month**, **Next month** and **Today** move in time. Drag a row to another day to change its date; the “+” of a day adds a row on that day. The rows without a date are counted under the calendar.
+
+### Record
+
+One row at a time, as a form: its name, then its shown columns, with values edited in place. <kbd>Tab</kbd> goes to the next field, <kbd>Shift</kbd> + <kbd>Tab</kbd> to the previous one.
+
+- **First record**, **Previous record**, **Next record** and **Last record** move from row to row, in the order of the view; the position (“3 / 12”) is shown between them.
+- Type a number in the position to go straight to that record.
+- **Open as page** opens the row shown. When the page has content, a preview of it is shown under the record.
+- **New row** adds a row and shows it, ready to be named.
+
+![A database shown one record at a time](images/database-record.png)
 
 ## Templates of rows
 
@@ -114,4 +125,5 @@ The copy, titled “<name> (copy)”, goes right after the original and opens. W
 - Columns cannot be reordered.
 - A kanban groups rows by a select or person column only; a row with several people goes in the lane of the first one.
 - The calendar needs a date column.
+- In a record, the preview of the page is read only and does not show the databases it contains.
 - The CSV export holds the values of the rows, not their content.

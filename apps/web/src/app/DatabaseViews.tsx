@@ -1,6 +1,7 @@
 /**
  * Views of a database other than the table (#17, slice 4): list, board (by a select
- * column), gallery (cards with the row covers) and calendar (by a date column).
+ * column), gallery (cards with the row covers), calendar (by a date column) and record
+ * (one row at a time, its values edited in a form, #71).
  * They show the rows of the view (filters and sorts applied) with its shown columns.
  */
 
@@ -17,18 +18,30 @@ import {
   type PropertyRecord,
   type PropertySnapshot,
   type PropertyValue,
+  replaceText,
   setPropertyValue,
   setViewOption,
+  titleText,
   type ViewRecord,
 } from "@trameo/workspace";
-import { ChevronLeft, ChevronRight, FileText, Plus } from "lucide-react";
-import { type DragEvent, type ReactNode, useState } from "react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  FileText,
+  Maximize2,
+  Play,
+  Plus,
+  SkipBack,
+  SkipForward,
+} from "lucide-react";
+import { type DragEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import type * as Y from "yjs";
 import { dayKey, daysOf, moveToDay } from "./calendar.ts";
 import { t } from "./i18n.ts";
 import { navigateToPage } from "./navigation.ts";
 import { useMembers } from "./people.ts";
-import { PersonChip, ValueDisplay } from "./properties.tsx";
+import { PersonChip, TypeIcon, ValueDisplay, ValueEditor } from "./properties.tsx";
+import { RecordPreview } from "./RecordPreview.tsx";
 import { tagStyle } from "./tags.tsx";
 import { newRow } from "./templates.tsx";
 import { pageLabel } from "./workspace.tsx";
@@ -46,6 +59,8 @@ export interface ViewProps {
   view: ViewRecord;
   editable: boolean;
   files: FileHost | null;
+  /** A row was added in the view: it stays shown whatever the filters. */
+  onRowAdded?: (id: string) => void;
 }
 
 const DRAG_ROW = "application/x-trameo-row";
@@ -619,6 +634,269 @@ export function CalendarView(props: ViewProps) {
             </span>
           ))}
         </p>
+      )}
+    </div>
+  );
+}
+
+// --- Record -------------------------------------------------------------------------------
+
+/** Title of the record, edited in place (each keystroke is a minimal change of the Y.Text). */
+function RecordTitle({
+  root,
+  row,
+  editable,
+  autoFocus,
+}: {
+  root: Y.Doc;
+  row: PageRecord;
+  editable: boolean;
+  autoFocus: boolean;
+}) {
+  const [value, setValue] = useState(row.title);
+  const focused = useRef(false);
+  useEffect(() => {
+    if (!focused.current) setValue(row.title);
+  }, [row.title]);
+  if (!editable) {
+    return (
+      <h3
+        className={cn("truncate text-[18px] font-semibold", !row.title.trim() && "text-fg-faint")}
+      >
+        {pageLabel(row.title)}
+      </h3>
+    );
+  }
+  return (
+    <input
+      // biome-ignore lint/a11y/noAutofocus: a new row is named right away
+      autoFocus={autoFocus}
+      aria-label={t("Row name")}
+      value={value}
+      placeholder={t("Untitled")}
+      onFocus={() => {
+        focused.current = true;
+      }}
+      onBlur={() => {
+        focused.current = false;
+      }}
+      onChange={(event) => {
+        setValue(event.target.value);
+        const text = titleText(root, row.id);
+        if (text) replaceText(text, event.target.value);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") event.currentTarget.blur();
+      }}
+      className="h-9 w-full min-w-0 rounded-md border border-transparent bg-transparent px-1.5 text-[18px] font-semibold outline-none placeholder:font-normal placeholder:text-fg-faint hover:bg-bg-hover focus:border-accent focus:bg-bg"
+    />
+  );
+}
+
+function NavButton({
+  label,
+  disabled,
+  onClick,
+  children,
+}: {
+  label: string;
+  disabled: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      disabled={disabled}
+      onClick={onClick}
+      className="grid size-7 place-items-center rounded hover:bg-bg-hover disabled:pointer-events-none disabled:opacity-40"
+    >
+      {children}
+    </button>
+  );
+}
+
+/** Position of the record, typed to jump to another one (1-based). */
+function RecordNumber({
+  index,
+  total,
+  onGo,
+}: {
+  index: number;
+  total: number;
+  onGo: (index: number) => void;
+}) {
+  const shown = total === 0 ? "0" : String(index + 1);
+  const [draft, setDraft] = useState(shown);
+  useEffect(() => setDraft(shown), [shown]);
+  const commit = () => {
+    const n = Number.parseInt(draft, 10);
+    if (Number.isFinite(n) && total > 0) {
+      const to = Math.max(1, Math.min(n, total)) - 1;
+      if (to !== index) onGo(to);
+    }
+    setDraft(shown);
+  };
+  return (
+    <span className="flex items-center gap-1 px-1 text-[13px] text-fg-muted tabular-nums">
+      <input
+        aria-label={t("Record number")}
+        inputMode="numeric"
+        value={draft}
+        disabled={total === 0}
+        size={Math.max(2, String(total).length)}
+        onChange={(event) => setDraft(event.target.value.replace(/\D/g, ""))}
+        onFocus={(event) => event.currentTarget.select()}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            commit();
+            event.currentTarget.select();
+          }
+          if (event.key === "Escape") {
+            setDraft(shown);
+            event.currentTarget.blur();
+          }
+        }}
+        className="h-7 rounded-md border border-border bg-bg px-1 text-center text-fg outline-none focus:border-accent"
+      />
+      <span>/ {total}</span>
+    </span>
+  );
+}
+
+const filled = "size-3.5 fill-current";
+
+type RecordPlace = { id: string | null; index: number };
+/** Record shown in each record view, for the session. */
+const recordPlaces = new Map<string, RecordPlace>();
+
+/** One row at a time, as a form of the view's shown columns; Tab goes from field to field. */
+export function RecordView({
+  rows,
+  visible,
+  values,
+  root,
+  db,
+  databaseId,
+  editable,
+  files,
+  view,
+  onRowAdded,
+}: ViewProps) {
+  // The row shown, and its place: when it leaves the view, the row now at its place shows.
+  // Kept for the session, so that coming back from a row page shows the same record.
+  const [current, setCurrentState] = useState<RecordPlace>(
+    () => recordPlaces.get(view.id) ?? { id: null, index: 0 },
+  );
+  const setCurrent = (place: RecordPlace) => {
+    recordPlaces.set(view.id, place);
+    setCurrentState(place);
+  };
+  const [named, setNamed] = useState<string | null>(null);
+  const found = current.id === null ? -1 : rows.findIndex((r) => r.id === current.id);
+  const index = found >= 0 ? found : Math.max(0, Math.min(current.index, rows.length - 1));
+  const row = rows[index];
+  const go = (to: number) => {
+    const target = rows[Math.max(0, Math.min(to, rows.length - 1))];
+    if (target) setCurrent({ id: target.id, index: to });
+  };
+  const add = () => {
+    const id = newRow(root, db, databaseId);
+    onRowAdded?.(id);
+    setCurrent({ id, index: rows.length });
+    setNamed(id);
+  };
+  const last = rows.length - 1;
+  return (
+    <div>
+      <nav aria-label={t("Records")} className="mb-2 flex flex-wrap items-center gap-1">
+        <NavButton label={t("First record")} disabled={index <= 0} onClick={() => go(0)}>
+          <SkipBack className={filled} />
+        </NavButton>
+        <NavButton label={t("Previous record")} disabled={index <= 0} onClick={() => go(index - 1)}>
+          <Play className={cn(filled, "rotate-180")} />
+        </NavButton>
+        <RecordNumber index={index} total={rows.length} onGo={go} />
+        <NavButton label={t("Next record")} disabled={index >= last} onClick={() => go(index + 1)}>
+          <Play className={filled} />
+        </NavButton>
+        <NavButton label={t("Last record")} disabled={index >= last} onClick={() => go(last)}>
+          <SkipForward className={filled} />
+        </NavButton>
+        <div className="ml-auto flex items-center gap-1">
+          {row && (
+            <button
+              type="button"
+              onClick={() => navigateToPage(row.id)}
+              className="flex h-7 items-center gap-1.5 rounded-md px-2 text-[13px] text-fg-muted hover:bg-bg-hover hover:text-fg"
+            >
+              <Maximize2 className="size-3.5" />
+              {t("Open as page")}
+            </button>
+          )}
+          {editable && (
+            <button
+              type="button"
+              onClick={add}
+              className="flex h-7 items-center gap-1.5 rounded-md px-2 text-[13px] text-fg-muted hover:bg-bg-hover hover:text-fg"
+            >
+              <Plus className="size-3.5" />
+              {t("New row")}
+            </button>
+          )}
+        </div>
+      </nav>
+      {row ? (
+        <section
+          // A new set of fields per row: no draft of a row shows on another one.
+          key={row.id}
+          aria-label={pageLabel(row.title)}
+          data-record={pageLabel(row.title)}
+          className="flex flex-col gap-3 rounded-lg border border-border bg-bg p-4 shadow-sm"
+        >
+          <div className="flex items-center gap-2">
+            {row.icon ? (
+              <span className="shrink-0 text-[22px] leading-none">
+                <IconGlyph icon={row.icon} size={22} />
+              </span>
+            ) : (
+              <FileText className="size-5 shrink-0 text-fg-faint" />
+            )}
+            <RecordTitle root={root} row={row} editable={editable} autoFocus={named === row.id} />
+          </div>
+          {visible.length > 0 && (
+            <div className="flex flex-col gap-0.5 text-[13px]">
+              {visible.map((property) => (
+                <div
+                  key={property.id}
+                  data-property={property.name}
+                  className="grid grid-cols-[minmax(7rem,12rem)_1fr] items-start gap-2 max-sm:grid-cols-1 max-sm:gap-0"
+                >
+                  <span className="flex h-7 min-w-0 items-center gap-1.5 px-1.5 text-fg-muted">
+                    <TypeIcon type={property.type} />
+                    <span className="truncate">{property.name}</span>
+                  </span>
+                  <div className="min-h-7 min-w-0">
+                    <ValueEditor
+                      doc={db}
+                      property={property}
+                      value={values(row.id).get(property.id)}
+                      editable={editable}
+                      onChange={(value) => setValue(db, row.id, property.id, value)}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          <RecordPreview rowId={row.id} files={files} />
+        </section>
+      ) : (
+        <p className="px-2 py-3 text-fg-faint">{t("No rows.")}</p>
       )}
     </div>
   );
