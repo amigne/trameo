@@ -18,19 +18,28 @@ const HOVER_DELAY = 1000;
 /** Plugin key of the link toolbox (`LinkBubble`). */
 export const LINK_BUBBLE = "trameoLinkBubble";
 
-/** Opens a link in a new tab (only web, mail and phone addresses). */
-export function openHref(href: string): void {
+/**
+ * The address a link may open, resolved against `base`, or null when its scheme is not a
+ * web, mail or phone one (`javascript:`, `data:`…) or it cannot be read.
+ */
+export function safeLinkHref(href: string, base = window.location.href): string | null {
   let url: URL;
   try {
-    url = new URL(href, window.location.href);
+    url = new URL(href, base);
   } catch {
-    return;
+    return null;
   }
-  if (!["http:", "https:", "mailto:", "tel:"].includes(url.protocol)) return;
+  return ["http:", "https:", "mailto:", "tel:"].includes(url.protocol) ? url.href : null;
+}
+
+/** Opens a link in a new tab (only web, mail and phone addresses). */
+export function openHref(href: string): void {
+  const safe = safeLinkHref(href);
+  if (!safe) return;
   // A real link click rather than `window.open` with features: browsers (Vivaldi…) may
   // treat the latter as a popup and block it.
   const anchor = document.createElement("a");
-  anchor.href = url.href;
+  anchor.href = safe;
   anchor.target = "_blank";
   anchor.rel = "noopener noreferrer";
   anchor.click();

@@ -94,7 +94,7 @@ export {
   type ParsedIcon,
   parseIcon,
 } from "./icons.tsx";
-export { closeLinkMenu, LinkClick, linkMenuOpen, openHref } from "./links.ts";
+export { closeLinkMenu, LinkClick, linkMenuOpen, openHref, safeLinkHref } from "./links.ts";
 export {
   type ListLine,
   type ListPlace,
