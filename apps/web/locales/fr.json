@@ -171,7 +171,7 @@
   "Add an existing account": "Ajouter un compte existant",
   "Add an icon": "Ajouter une icône",
   "Add an icon…": "Ajouter une icône…",
-  "Add an instance key whose provider offers embedding models (OpenAI, Mistral, Gemini, self-hosted).": "Ajoutez une clé de l'instance dont le fournisseur propose des modèles d'embedding (OpenAI, Mistral, Gemini, auto-hébergé).",
+  "Add an instance key whose provider offers embedding models (OpenAI, Mistral, Gemini, self-hosted). For a key added before, list its models again.": "Ajoutez une clé de l'instance dont le fournisseur propose des modèles d'embedding (OpenAI, Mistral, Gemini, auto-hébergé). Pour une clé ajoutée avant, listez à nouveau ses modèles.",
   "Add files": "Ajouter des fichiers",
   "Add the key": "Ajouter la clé",
   "Add the template content at the end": "Ajouter le contenu du modèle à la fin",

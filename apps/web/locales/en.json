@@ -142,7 +142,7 @@
   "Add an existing account": "Add an existing account",
   "Add an icon": "Add an icon",
   "Add an icon…": "Add an icon…",
-  "Add an instance key whose provider offers embedding models (OpenAI, Mistral, Gemini, self-hosted).": "Add an instance key whose provider offers embedding models (OpenAI, Mistral, Gemini, self-hosted).",
+  "Add an instance key whose provider offers embedding models (OpenAI, Mistral, Gemini, self-hosted). For a key added before, list its models again.": "Add an instance key whose provider offers embedding models (OpenAI, Mistral, Gemini, self-hosted). For a key added before, list its models again.",
   "Add files": "Add files",
   "Add the key": "Add the key",
   "Add the template content at the end": "Add the template content at the end",

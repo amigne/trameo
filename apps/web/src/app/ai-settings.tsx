@@ -901,7 +901,7 @@ function SemanticSettings({
         hint={
           options.length === 0
             ? t(
-                "Add an instance key whose provider offers embedding models (OpenAI, Mistral, Gemini, self-hosted).",
+                "Add an instance key whose provider offers embedding models (OpenAI, Mistral, Gemini, self-hosted). For a key added before, list its models again.",
               )
             : t("Changing it indexes every page again.")
         }
