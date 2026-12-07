@@ -970,6 +970,7 @@
   "The provider drew no image: it may have refused the description.": "The provider drew no image: it may have refused the description.",
   "The provider limits requests for now: try again in a moment.": "The provider limits requests for now: try again in a moment.",
   "The provider refused the key.": "The provider refused the key.",
+  "The provider's answer is too large.": "The provider's answer is too large.",
   "The question and these pages go to {{provider}} ({{model}}).": "The question and these pages go to {{provider}} ({{model}}).",
   "The region gives the default formats of dates, times and numbers.": "The region gives the default formats of dates, times and numbers.",
   "The region's ({{example}})": "The region's ({{example}})",
