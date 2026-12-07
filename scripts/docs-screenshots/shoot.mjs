@@ -830,6 +830,28 @@ async function assistantScene(lang, t, data, out, page) {
   await account.screenshot({ path: join(out, "ai-keys.png") });
   console.log(`  ${lang}/images/ai-keys.png`);
   await page.keyboard.press("Escape");
+
+  // A quota on the instance key, in the administration.
+  const [qwen] = await ok(await data.api.get("/api/v1/ai/keys?level=global"), "AI keys");
+  await ok(
+    await data.api.patch(`/api/v1/ai/keys/${qwen.id}`, {
+      data: { quota: { tokens: 200000, period: "month" } },
+    }),
+    "AI quota",
+  );
+  await page.getByRole("button", { name: t("Account: {{name}}", { name: "Ana" }) }).click();
+  await page.getByRole("menuitem", { name: t("Administration") }).click();
+  const admin = page.getByRole("dialog", { name: t("Administration") });
+  const quota = admin.getByLabel(t("Tokens per person"));
+  await quota.scrollIntoViewIfNeeded();
+  const row = admin.locator("li", { has: page.getByLabel(t("Tokens per person")) });
+  await row.evaluate((item) => item.scrollIntoView({ block: "center" }));
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.mouse.move(VIEWPORT.width - 10, VIEWPORT.height - 10);
+  await settle(page);
+  await row.screenshot({ path: join(out, "ai-quota.png") });
+  console.log(`  ${lang}/images/ai-quota.png`);
+  await page.keyboard.press("Escape");
 }
 
 async function saveShot(page, out, lang, name) {

@@ -8,7 +8,7 @@ import uuid
 from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, Final, Literal, get_args
 from uuid import UUID
 
 import httpx
@@ -41,9 +41,55 @@ from trameo.ai.providers import (
 )
 from trameo.ai.settings import AiSettings, Feature, Level
 
+Period = Literal["day", "week", "month"]
+PERIODS: Final[tuple[Period, ...]] = get_args(Period)
+
 SETTINGS_ROW = 1
 MAX_LABEL = 100
 TITLE_LENGTH = 80
+
+
+@dataclass(frozen=True, slots=True)
+class Quota:
+    """Tokens each person may use with a key per period."""
+
+    tokens: int
+    period: Period
+
+
+def period_bounds(period: Period, now: datetime) -> tuple[datetime, datetime]:
+    """The calendar period holding `now`, in UTC: a day, a week from Monday, a month."""
+    day = now.astimezone(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    if period == "day":
+        return day, day + timedelta(days=1)
+    if period == "week":
+        start = day - timedelta(days=day.weekday())
+        return start, start + timedelta(days=7)
+    start = day.replace(day=1)
+    end = (
+        start.replace(year=start.year + 1, month=1)
+        if start.month == 12
+        else start.replace(month=start.month + 1)
+    )
+    return start, end
+
+
+@dataclass(frozen=True, slots=True)
+class QuotaState:
+    """Where a person stands with the quota of a key."""
+
+    tokens: int
+    period: Period
+    used: int
+    resets_at: datetime
+
+    @property
+    def left(self) -> int:
+        return max(0, self.tokens - self.used)
+
+    @property
+    def exhausted(self) -> bool:
+        return self.used >= self.tokens
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,6 +110,7 @@ class KeyInfo:
     models: tuple[ModelInfo, ...]
     default_model: str | None
     created_at: datetime
+    quota: Quota | None = None
 
     @property
     def custom_url(self) -> bool:
@@ -225,6 +272,11 @@ class AiService:
             models=models,
             default_model=row.default_model,
             created_at=row.created_at,
+            quota=(
+                Quota(row.quota_tokens, row.quota_period)
+                if row.quota_tokens and row.quota_period in PERIODS
+                else None
+            ),
         )
 
     async def _rows(self, *conditions: Any) -> list[AiKey]:
@@ -346,6 +398,8 @@ class AiService:
         clear_default: bool = False,
         secret: str | None = None,
         models: Sequence[ModelInfo] | None = None,
+        quota: Quota | None = None,
+        clear_quota: bool = False,
     ) -> KeyInfo | None:
         async with AsyncSession(self._engine, expire_on_commit=False) as session:
             row = await session.get(AiKey, key_id)
@@ -359,6 +413,9 @@ class AiService:
                 row.default_model = default_model
             if models is not None:
                 row.models = [m.as_json() for m in models]
+            if quota is not None or clear_quota:
+                row.quota_tokens = quota.tokens if quota else None
+                row.quota_period = quota.period if quota else None
             if secret:
                 if self._box is None:
                     raise AiUnavailable
@@ -434,6 +491,30 @@ class AiService:
         return [
             k for k in ordered if self.key_allowed(k, settings) and k.models_for(settings, feature)
         ]
+
+    async def quota_states(
+        self, user_id: UUID, keys: Sequence[KeyInfo], now: datetime | None = None
+    ) -> dict[UUID, QuotaState]:
+        """Where this person stands with the quota of each key that has one."""
+        now = now or datetime.now(UTC)
+        found: dict[UUID, QuotaState] = {}
+        limited = [(k, k.quota) for k in keys if k.quota is not None]
+        if not limited:
+            return found
+        async with self._engine.connect() as conn:
+            for key, quota in limited:
+                start, end = period_bounds(quota.period, now)
+                used = await conn.scalar(
+                    select(
+                        func.coalesce(func.sum(AiUsage.input_tokens + AiUsage.output_tokens), 0)
+                    ).where(
+                        AiUsage.user_id == user_id,
+                        AiUsage.key_id == key.id,
+                        AiUsage.created_at >= start,
+                    )
+                )
+                found[key.id] = QuotaState(quota.tokens, quota.period, int(used or 0), end)
+        return found
 
     # --- Chat -----------------------------------------------------------------------------
 
@@ -635,10 +716,15 @@ def _conversation(row: Any) -> ConversationInfo:
 
 
 __all__ = [
+    "PERIODS",
     "AiService",
     "AiUnavailable",
     "ConversationInfo",
     "KeyInfo",
     "MessageInfo",
+    "Period",
+    "Quota",
+    "QuotaState",
     "UsageLine",
+    "period_bounds",
 ]
