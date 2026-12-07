@@ -10,14 +10,25 @@ Application de notes et de connaissances **local-first** et auto-hébergée, sou
 
 ## Déployer
 
-Il suffit de Docker. Le fichier `docker-compose.yml` contient toutes les dépendances (PostgreSQL 19, Caddy).
+Il suffit de Docker, et des fichiers `docker-compose.yml` et `.env.example` du dépôt. `docker-compose.yml` contient toutes les dépendances (PostgreSQL 19 avec pgvector, Caddy). Chaque version publiée fournit ses images sur GHCR (`ghcr.io/amigne/trameo-server` et `ghcr.io/amigne/trameo-web`) : rien n'est compilé sur le serveur.
 
 ```bash
-cp .env.example .env    # changer au moins POSTGRES_PASSWORD
-docker compose up -d --build
+cp .env.example .env    # changer au moins POSTGRES_PASSWORD ; TRAMEO_VERSION choisit la version
+docker compose pull
+docker compose up -d
 ```
 
-Pour que la fenêtre « À propos » indique le commit déployé, le donner à la construction : `TRAMEO_BUILD_COMMIT=$(git rev-parse HEAD) docker compose up -d --build`. Une version publiée se construit avec `TRAMEO_BUILD_RELEASE=true` : la fenêtre montre alors sa date de compilation au lieu du commit.
+Pour mettre à jour : lire les notes de la version (les [releases](https://github.com/amigne/trameo/releases)), changer `TRAMEO_VERSION` dans `.env`, puis relancer les deux commandes. L'API applique les migrations à son démarrage. Toujours lancer `pull` avant `up` : quand l'image demandée manque, `up` la construit depuis les sources au lieu de la télécharger.
+
+Pour construire les images depuis les sources (une branche, un commit qui n'est pas publié) : `docker compose up -d --build`. Pour que la fenêtre « À propos » indique alors le commit déployé, le donner à la construction : `TRAMEO_BUILD_COMMIT=$(git rev-parse HEAD) docker compose up -d --build`.
+
+### Publier une version
+
+1. Mettre le numéro de version dans `server/pyproject.toml` et `server/src/trameo/__init__.py` (pour une préversion, `0.2.0rc1`, et l'étiquette `v0.2.0-rc.1`), et le fusionner dans `dev`.
+2. Une fois la CI de ce commit réussie, poser l'étiquette : `git tag v0.2.0 <commit> && git push origin v0.2.0`.
+3. Le workflow `release.yml` vérifie que l'étiquette correspond à la version du serveur, que le commit est sur `dev` et que sa CI a réussi. Il publie ensuite les images (`0.2.0`, `0.2` et `latest`) et crée la release GitHub, avec des notes tirées des pull requests fusionnées. Une préversion ne reçoit que sa propre étiquette d'image (`0.2.0-rc.1`) et est marquée comme telle sur GitHub.
+
+Après la toute première publication, rendre publics les deux paquets une fois pour toutes (GitHub, *Packages*, réglages de chaque paquet, *Change visibility*). Sinon, les serveurs doivent d'abord se connecter avec `docker login ghcr.io`.
 
 L'application répond sur `http://<hôte>/`. Pour activer le TLS automatique, il suffit de mettre un nom de domaine dans `TRAMEO_SITE_ADDRESS`.
 
