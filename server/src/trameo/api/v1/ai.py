@@ -103,6 +103,8 @@ class ProviderOut(BaseModel):
     default_url: str | None
     key_required: bool
     url_required: bool
+    embedding_only: bool = False
+    """Embeddings only (semantic search): instance keys only."""
 
 
 class MetaOut(BaseModel):
@@ -621,6 +623,7 @@ async def ai_meta(services: ServicesDep, user: CurrentUser) -> MetaOut:
                 default_url=preset.base_url,
                 key_required=preset.key_required,
                 url_required=preset.base_url is None,
+                embedding_only=preset.embedding_only,
             )
             for pid, preset in PRESETS.items()
         ],
@@ -731,6 +734,10 @@ async def add_key(body: KeyIn, services: ServicesDep, user: CurrentUser) -> KeyO
     settings = await services.ai.settings()
     preset = PRESETS[body.provider]
     workspace_id: UUID | None = None
+    if preset.embedding_only and body.level != "global":
+        raise ApiError(
+            422, "ai_embedding_only", "This provider only serves semantic search: instance keys"
+        )
     if body.level == "global":
         if not user.user.is_admin:
             raise ApiError(status.HTTP_403_FORBIDDEN, "admin_only", "Reserved for administrators")

@@ -619,6 +619,7 @@ async def test_ai_unavailable_without_master_key(client: httpx.AsyncClient, alic
         "gemini",
         "mistral",
         "deepseek",
+        "voyage",
         "custom",
     }
     refused = await _add(client, alice)
@@ -679,6 +680,18 @@ async def test_personal_key_is_never_shown_and_only_to_its_owner(
     assert (
         await client.delete(f"/api/v1/ai/keys/{key['id']}", headers=alice.headers)
     ).status_code == 204
+
+
+@pytest.mark.db
+async def test_embedding_only_provider_is_for_instance_keys(
+    client: httpx.AsyncClient, alice: Account, fake: FakeProvider
+) -> None:
+    meta = (await client.get("/api/v1/ai", headers=alice.headers)).json()
+    voyage = next(p for p in meta["providers"] if p["id"] == "voyage")
+    assert voyage["embedding_only"] is True
+    refused = await _add(client, alice, provider="voyage")
+    assert refused.status_code == 422
+    assert refused.json()["code"] == "ai_embedding_only"
 
 
 @pytest.mark.db

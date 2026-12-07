@@ -185,7 +185,8 @@ Les réglages de l'instance sont dans **Administration** › **Assistant IA** :
 - L'assistant a besoin du réseau, et le fournisseur ou le modèle auto-hébergé doit être joignable depuis le serveur Trameo.
 - Sans recherche sémantique, l'assistant ne lit que la page où vous êtes et ses sous-pages, pas le reste de l'espace. Il ne lit jamais les fichiers et images joints.
 - La recherche sémantique ne trouve que les passages les plus proches de la question : une réponse qui demande beaucoup de pages à la fois peut en manquer.
-- La recherche sémantique demande un fournisseur qui propose des modèles d'embedding (OpenAI, Mistral, Google Gemini ou un modèle auto-hébergé) : Anthropic et DeepSeek n'en proposent pas.
+- La recherche sémantique demande un fournisseur qui propose des modèles d'embedding (OpenAI, Mistral, Google Gemini, Voyage AI ou un modèle auto-hébergé) : Anthropic et DeepSeek n'en proposent pas.
+- Voyage AI ne sert qu'à la recherche sémantique : il ne peut être ajouté que comme clé de l'instance, et n'est jamais proposé pour les questions, la rédaction ou les images.
 - La toute fin d'une très longue page n'est pas utilisée par la recherche sémantique.
 - L'assistant modifie seulement du texte, des listes et des tableaux : un passage qui contient des fichiers, des images, des bases de données, des blocs synchronisés ou des mentions est refusé.
 - Les couleurs et surlignages du texte d'un passage modifié ne sont pas conservés.

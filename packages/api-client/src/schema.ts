@@ -1477,7 +1477,7 @@ export interface components {
              * Provider
              * @enum {string}
              */
-            provider: "anthropic" | "openai" | "gemini" | "mistral" | "deepseek" | "custom";
+            provider: "anthropic" | "openai" | "gemini" | "mistral" | "deepseek" | "voyage" | "custom";
             /**
              * Level
              * @enum {string}
@@ -1988,7 +1988,7 @@ export interface components {
              * Provider
              * @enum {string}
              */
-            provider: "anthropic" | "openai" | "gemini" | "mistral" | "deepseek" | "custom";
+            provider: "anthropic" | "openai" | "gemini" | "mistral" | "deepseek" | "voyage" | "custom";
             /**
              * Label
              * @default
@@ -2026,7 +2026,7 @@ export interface components {
              * Provider
              * @enum {string}
              */
-            provider: "anthropic" | "openai" | "gemini" | "mistral" | "deepseek" | "custom";
+            provider: "anthropic" | "openai" | "gemini" | "mistral" | "deepseek" | "voyage" | "custom";
             /** Label */
             label: string;
             /** Base Url */
@@ -2371,7 +2371,7 @@ export interface components {
              * Id
              * @enum {string}
              */
-            id: "anthropic" | "openai" | "gemini" | "mistral" | "deepseek" | "custom";
+            id: "anthropic" | "openai" | "gemini" | "mistral" | "deepseek" | "voyage" | "custom";
             /** Label */
             label: string;
             /** Default Url */
@@ -2380,6 +2380,11 @@ export interface components {
             key_required: boolean;
             /** Url Required */
             url_required: boolean;
+            /**
+             * Embedding Only
+             * @default false
+             */
+            embedding_only: boolean;
         };
         /** QuotaIn */
         QuotaIn: {

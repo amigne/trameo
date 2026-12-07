@@ -4287,6 +4287,7 @@
               "gemini",
               "mistral",
               "deepseek",
+              "voyage",
               "custom"
             ],
             "title": "Provider"
@@ -5599,6 +5600,7 @@
               "gemini",
               "mistral",
               "deepseek",
+              "voyage",
               "custom"
             ],
             "title": "Provider"
@@ -5722,6 +5724,7 @@
               "gemini",
               "mistral",
               "deepseek",
+              "voyage",
               "custom"
             ],
             "title": "Provider"
@@ -6783,6 +6786,7 @@
               "gemini",
               "mistral",
               "deepseek",
+              "voyage",
               "custom"
             ],
             "title": "Id"
@@ -6809,6 +6813,11 @@
           "url_required": {
             "type": "boolean",
             "title": "Url Required"
+          },
+          "embedding_only": {
+            "type": "boolean",
+            "title": "Embedding Only",
+            "default": false
           }
         },
         "type": "object",
@@ -7338,6 +7347,7 @@
                 "gemini",
                 "mistral",
                 "deepseek",
+                "voyage",
                 "custom"
               ]
             },

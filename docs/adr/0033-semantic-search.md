@@ -33,6 +33,8 @@ The writing assistant also ignores the template a folder gives its new pages (AD
 ### Embedding model
 
 - Embeddings use the **AI keys already configured** (ADR 0032). Adapters gain `embed` (texts in, vectors and token counts out): OpenAI and every OpenAI-compatible server (Mistral, self-hosted models through Ollama, vLLM, LM Studio…) through `/embeddings`, Gemini through `batchEmbedContents`. Anthropic and DeepSeek offer no embeddings.
+- **Voyage AI**, the embedding provider Anthropic recommends, is a provider of its own that serves embeddings only: it can only be an instance key (`ai_embedding_only` otherwise) and has no chat models. It lists no models: a key is proved by embedding one word with its cheapest model, and its known models (`voyage-4-large` first) are listed.
+- Providers that tell passages from questions are told which a text is: `input_type` `document` or `query` for Voyage, `taskType` `RETRIEVAL_DOCUMENT` or `RETRIEVAL_QUERY` for Gemini.
 - Embedding models were left out of the model lists; they are now listed with an `embedding` capability (told from the name, or from `embedContent` for Gemini) and still never offered for chat.
 - An **administrator chooses** the embedding model, on a **global key**: the index is shared by every member of a workspace, so it must be computed with one model for the whole instance. The dimension is whatever the model returns.
 - **Indexing is off until a model is chosen.** It sends the text of every page to the provider without any explicit action of a person, unlike the rest of AI (ADR 0032): this is a choice the administrator makes for the instance. It can be turned off again, which keeps the index but stops updates and searches by meaning; removing the model removes the index.

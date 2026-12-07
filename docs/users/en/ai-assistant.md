@@ -185,7 +185,8 @@ The settings of the instance are in **Administration** › **AI assistant**:
 - The assistant needs the network, and the provider or the self-hosted model must be reachable from the Trameo server.
 - Without semantic search, the assistant only reads the page you are on and its subpages, not the rest of the workspace. It never reads attached files and images.
 - Semantic search only finds the passages closest to the question: an answer that needs many pages at once may miss some.
-- Semantic search needs a provider that offers embedding models (OpenAI, Mistral, Google Gemini or a self-hosted model): Anthropic and DeepSeek do not.
+- Semantic search needs a provider that offers embedding models (OpenAI, Mistral, Google Gemini, Voyage AI or a self-hosted model): Anthropic and DeepSeek do not.
+- Voyage AI only serves semantic search: it can only be added as an instance key, and is never offered for questions, writing or images.
 - The very end of a very long page is not used by semantic search.
 - The assistant edits text, lists and tables only: a passage holding files, images, databases, synced blocks or mentions is refused.
 - Text colours and highlights of an edited passage are not kept.

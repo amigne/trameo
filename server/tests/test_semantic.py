@@ -136,6 +136,46 @@ async def test_openai_and_gemini_embeddings() -> None:
         assert (await embed(openai, "m", [])).vectors == []
 
 
+async def test_voyage_embeddings() -> None:
+    seen: list[tuple[str, dict[str, Any], str | None]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        seen.append((request.url.path, body, request.headers.get("authorization")))
+        if request.url.path != "/v1/embeddings":
+            return httpx.Response(404)
+        return httpx.Response(
+            200,
+            json={
+                "object": "list",
+                "data": [
+                    {"object": "embedding", "index": i, "embedding": [float(i), 1.0]}
+                    for i in reversed(range(len(body["input"])))
+                ],
+                "model": body["model"],
+                "usage": {"total_tokens": 11},
+            },
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        voyage = Endpoint("voyage", "https://api.voyageai.com/v1", KEY, client)
+        # No model list: the key is proved by a one-word request, the models are known.
+        models = await list_models(voyage)
+        assert seen[-1][1] == {"model": "voyage-4-lite", "input": ["ping"], "input_type": "query"}
+        assert seen[-1][2] == f"Bearer {KEY}"
+        assert models[0].id == "voyage-4-large"
+        assert all(m.embedding and not m.chat for m in models)
+        # Passages and questions are told apart.
+        found = await embed(voyage, "voyage-4-large", ["a", "b"])
+        assert found.vectors == [[0.0, 1.0], [1.0, 1.0]]
+        assert (found.usage.input_tokens, found.usage.estimated) == (11, False)
+        assert seen[-1][1]["input_type"] == "document"
+        await embed(voyage, "voyage-4-large", ["une question"], "query")
+        assert seen[-1][1]["input_type"] == "query"
+    # A stored Voyage model is an embedding model whatever its name.
+    assert ModelInfo.of({"id": "voyage-4-large", "chat": False}, "voyage").embedding  # type: ignore[union-attr]
+
+
 def test_embedding_settings() -> None:
     settings = AiSettings.of({"embedding_key": "k", "embedding_model": "m"})
     assert settings.embedding == ("k", "m")

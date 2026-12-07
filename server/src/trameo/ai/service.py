@@ -34,6 +34,7 @@ from trameo.ai.providers import (
     Message,
     ModelInfo,
     Provider,
+    Purpose,
     Shape,
     StreamEvent,
     embed,
@@ -575,12 +576,17 @@ class AiService:
         return key, model
 
     async def embed(
-        self, key: KeyInfo, model: str, texts: list[str], settings: AiSettings
+        self,
+        key: KeyInfo,
+        model: str,
+        texts: list[str],
+        settings: AiSettings,
+        purpose: Purpose = "document",
     ) -> Embedded:
         secret = await self.key_secret(key.id)
         policy = self.policy(key.level, key.base_url, settings)
         async with client_for(policy, self.transport) as client:
-            return await embed(self.endpoint(key, secret, settings, client), model, texts)
+            return await embed(self.endpoint(key, secret, settings, client), model, texts, purpose)
 
     async def start_conversation(
         self, user_id: UUID, workspace_id: UUID, page_id: UUID | None, question: str

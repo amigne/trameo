@@ -19,7 +19,7 @@ from typing import Any, Final, Literal, get_args
 
 import httpx
 
-Provider = Literal["anthropic", "openai", "gemini", "mistral", "deepseek", "custom"]
+Provider = Literal["anthropic", "openai", "gemini", "mistral", "deepseek", "voyage", "custom"]
 PROVIDERS: Final[tuple[Provider, ...]] = get_args(Provider)
 
 Role = Literal["user", "assistant"]
@@ -28,7 +28,7 @@ Role = Literal["user", "assistant"]
 @dataclass(frozen=True, slots=True)
 class Preset:
     label: str
-    family: Literal["anthropic", "openai", "gemini", "openai_compatible"]
+    family: Literal["anthropic", "openai", "gemini", "openai_compatible", "voyage"]
     base_url: str | None
     # Context size assumed for a model whose list does not give one.
     context: int
@@ -36,6 +36,8 @@ class Preset:
     # not know the option may refuse it.
     usage_option: bool = True
     key_required: bool = True
+    # Offers embeddings only (semantic search, ADR 0033): instance keys only.
+    embedding_only: bool = False
 
 
 PRESETS: Final[dict[Provider, Preset]] = {
@@ -48,10 +50,16 @@ PRESETS: Final[dict[Provider, Preset]] = {
         "Mistral", "openai_compatible", "https://api.mistral.ai/v1", 128_000, usage_option=False
     ),
     "deepseek": Preset("DeepSeek", "openai_compatible", "https://api.deepseek.com/v1", 64_000),
+    "voyage": Preset(
+        "Voyage AI", "voyage", "https://api.voyageai.com/v1", 32_000, embedding_only=True
+    ),
     "custom": Preset("Self-hosted", "openai_compatible", None, 8_192, key_required=False),
 }
 
 Shape = Literal["square", "landscape", "portrait"]
+
+# What a text is embedded for: an indexed passage, or a question searched among them.
+Purpose = Literal["document", "query"]
 
 # Models that cannot chat, recognised by their name: embeddings, speech, images, moderation.
 _NOT_CHAT = re.compile(
@@ -126,7 +134,8 @@ class ModelInfo:
             else provider is not None and image_capable(provider, model_id),
             embedding=raw["embedding"]
             if isinstance(raw.get("embedding"), bool)
-            else provider not in (None, "anthropic", "deepseek") and embedding_capable(model_id),
+            else provider == "voyage"
+            or (provider not in (None, "anthropic", "deepseek") and embedding_capable(model_id)),
         )
 
 
@@ -636,12 +645,25 @@ async def _openai_embed(endpoint: Endpoint, model: str, texts: list[str]) -> Emb
     return Embedded(vectors, Usage(tokens, 0) if tokens else _estimated(texts))
 
 
-async def _gemini_embed(endpoint: Endpoint, model: str, texts: list[str]) -> Embedded:
+_GEMINI_TASKS: Final[dict[Purpose, str]] = {
+    "document": "RETRIEVAL_DOCUMENT",
+    "query": "RETRIEVAL_QUERY",
+}
+
+
+async def _gemini_embed(
+    endpoint: Endpoint, model: str, texts: list[str], purpose: Purpose
+) -> Embedded:
     response = await endpoint.client.post(
         f"{endpoint.base_url}/v1beta/models/{model}:batchEmbedContents",
         json={
             "requests": [
-                {"model": f"models/{model}", "content": {"parts": [{"text": t}]}} for t in texts
+                {
+                    "model": f"models/{model}",
+                    "content": {"parts": [{"text": t}]},
+                    "taskType": _GEMINI_TASKS[purpose],
+                }
+                for t in texts
             ]
         },
         headers=_gemini_headers(endpoint),
@@ -654,6 +676,57 @@ async def _gemini_embed(endpoint: Endpoint, model: str, texts: list[str]) -> Emb
     return Embedded(vectors, _estimated(texts))
 
 
+# Voyage AI lists no models: its text embedding models, best first (docs.voyageai.com).
+VOYAGE_MODELS: Final[tuple[tuple[str, int], ...]] = (
+    ("voyage-4-large", 32_000),
+    ("voyage-4", 32_000),
+    ("voyage-4-lite", 32_000),
+    ("voyage-code-4", 32_000),
+    ("voyage-3-large", 32_000),
+    ("voyage-3.5", 32_000),
+    ("voyage-3.5-lite", 32_000),
+    ("voyage-code-3", 32_000),
+    ("voyage-finance-2", 32_000),
+    ("voyage-law-2", 16_000),
+)
+# The cheapest model, to prove a key with a one-word request.
+_VOYAGE_PROBE = "voyage-4-lite"
+
+
+def _voyage_headers(endpoint: Endpoint) -> dict[str, str]:
+    return {"Authorization": f"Bearer {endpoint.secret or ''}"}
+
+
+async def _voyage_embed(
+    endpoint: Endpoint, model: str, texts: list[str], purpose: Purpose
+) -> Embedded:
+    response = await endpoint.client.post(
+        f"{endpoint.base_url}/embeddings",
+        json={"model": model, "input": texts, "input_type": purpose},
+        headers=_voyage_headers(endpoint),
+    )
+    await _check(response)
+    payload = _json(response.text)
+    data = payload.get("data")
+    if not isinstance(data, list) or len(data) != len(texts):
+        raise ProviderError("bad_answer")
+    items = sorted((d for d in data if isinstance(d, dict)), key=lambda d: _int(d.get("index")))
+    vectors = [_vector(d.get("embedding")) for d in items]
+    if len(vectors) != len(texts):
+        raise ProviderError("bad_answer")
+    counts = payload.get("usage")
+    tokens = _int(counts.get("total_tokens")) if isinstance(counts, dict) else 0
+    return Embedded(vectors, Usage(tokens, 0) if tokens else _estimated(texts))
+
+
+async def _voyage_models(endpoint: Endpoint) -> list[ModelInfo]:
+    await _voyage_embed(endpoint, _VOYAGE_PROBE, ["ping"], "query")
+    return [
+        ModelInfo(model_id, model_id, context, chat=False, embedding=True)
+        for model_id, context in VOYAGE_MODELS
+    ]
+
+
 # --- Interface ----------------------------------------------------------------------------
 
 
@@ -664,6 +737,8 @@ async def list_models(endpoint: Endpoint) -> list[ModelInfo]:
             found = await _anthropic_models(endpoint)
         elif family == "gemini":
             found = await _gemini_models(endpoint)
+        elif family == "voyage":
+            return await _voyage_models(endpoint)
         else:
             found = await _openai_models(endpoint)
     except httpx.TimeoutException as exc:
@@ -681,6 +756,8 @@ async def stream_chat(
         stream = _anthropic_chat(endpoint, model, system, messages)
     elif family == "gemini":
         stream = _gemini_chat(endpoint, model, system, messages)
+    elif family == "voyage":
+        raise ProviderError("not_supported")
     else:
         stream = _openai_chat(endpoint, model, system, messages)
     try:
@@ -709,14 +786,19 @@ async def generate_image(
     raise ProviderError("not_supported")
 
 
-async def embed(endpoint: Endpoint, model: str, texts: list[str]) -> Embedded:
-    """The vectors of some texts, with one model: all of the same dimension."""
+async def embed(
+    endpoint: Endpoint, model: str, texts: list[str], purpose: Purpose = "document"
+) -> Embedded:
+    """The vectors of some texts, with one model: all of the same dimension. Providers that
+    tell passages from questions are told which they are."""
     if not texts:
         return Embedded([], Usage())
     family = endpoint.preset.family
     try:
         if family == "gemini":
-            found = await _gemini_embed(endpoint, model, texts)
+            found = await _gemini_embed(endpoint, model, texts, purpose)
+        elif family == "voyage":
+            found = await _voyage_embed(endpoint, model, texts, purpose)
         elif family in ("openai", "openai_compatible") and endpoint.provider != "deepseek":
             found = await _openai_embed(endpoint, model, texts)
         else:

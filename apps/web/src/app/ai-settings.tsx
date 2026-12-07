@@ -21,7 +21,17 @@ type Provider = Key["provider"];
 type Settings = Schemas["SettingsOut"];
 
 const ROLES: Role[] = ["owner", "editor", "commenter", "viewer"];
-const PROVIDERS: Provider[] = ["anthropic", "openai", "gemini", "mistral", "deepseek", "custom"];
+const PROVIDERS: Provider[] = [
+  "anthropic",
+  "openai",
+  "gemini",
+  "mistral",
+  "deepseek",
+  "voyage",
+  "custom",
+];
+// Providers that only embed texts (semantic search): instance keys only.
+const EMBEDDING_ONLY: Provider[] = ["voyage"];
 
 export function useAiMeta() {
   return useQuery({
@@ -40,6 +50,7 @@ function providerLabel(provider: Provider): string {
         gemini: "Google (Gemini)",
         mistral: "Mistral",
         deepseek: "DeepSeek",
+        voyage: "Voyage AI",
       }[provider];
 }
 
@@ -197,6 +208,7 @@ function KeyRow({ item, onChanged }: { item: Key; onChanged: () => void }) {
     onChanged();
   };
   const chat = item.models.filter((m) => m.chat);
+  const embeddingOnly = EMBEDDING_ONLY.includes(item.provider);
   return (
     <li className="flex flex-col gap-2 py-2">
       <div className="flex items-center gap-2">
@@ -247,23 +259,31 @@ function KeyRow({ item, onChanged }: { item: Key; onChanged: () => void }) {
           {t("An administrator no longer allows custom URLs here: this key is not used.")}
         </p>
       )}
-      <div className="flex flex-wrap items-center gap-2 text-[12px]">
-        <span className="text-fg-muted">{t("Default model")}</span>
-        <Select
-          aria-label={t("Default model of {{label}}", { label: item.label })}
-          className="h-7 w-auto max-w-64 text-[12px]"
-          value={item.default_model ?? ""}
-          onChange={(event) => void patch({ default_model: event.target.value || null })}
-        >
-          <option value="">{t("Automatic")}</option>
-          {chat.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.label}
-            </option>
-          ))}
-        </Select>
-        <span className="text-fg-faint">{t("{{count}} models", { count: chat.length })}</span>
-      </div>
+      {embeddingOnly ? (
+        <p className="text-[12px] text-fg-faint">
+          {t("Semantic search only: {{count}} embedding models.", {
+            count: item.models.filter((m) => m.embedding).length,
+          })}
+        </p>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2 text-[12px]">
+          <span className="text-fg-muted">{t("Default model")}</span>
+          <Select
+            aria-label={t("Default model of {{label}}", { label: item.label })}
+            className="h-7 w-auto max-w-64 text-[12px]"
+            value={item.default_model ?? ""}
+            onChange={(event) => void patch({ default_model: event.target.value || null })}
+          >
+            <option value="">{t("Automatic")}</option>
+            {chat.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.label}
+              </option>
+            ))}
+          </Select>
+          <span className="text-fg-faint">{t("{{count}} models", { count: chat.length })}</span>
+        </div>
+      )}
       {item.level !== "personal" && (
         <div className="flex flex-col gap-1">
           <span className="text-[12px] text-fg-muted">{t("Who may use it")}</span>
@@ -339,7 +359,9 @@ function AddKey({
     level === "global" ||
     (level === "workspace" && meta?.owners_custom_urls) ||
     (level === "personal" && meta?.people_custom_urls);
-  const offered = PROVIDERS.filter((p) => p !== "custom" || customAllowed);
+  const offered = PROVIDERS.filter(
+    (p) => (p !== "custom" || customAllowed) && (level === "global" || !EMBEDDING_ONLY.includes(p)),
+  );
   const custom = provider === "custom";
   const add = useMutation({
     mutationFn: async () => {
@@ -901,7 +923,7 @@ function SemanticSettings({
         hint={
           options.length === 0
             ? t(
-                "Add an instance key whose provider offers embedding models (OpenAI, Mistral, Gemini, self-hosted). For a key added before, list its models again.",
+                "Add an instance key whose provider offers embedding models (OpenAI, Mistral, Gemini, Voyage AI, self-hosted). For a key added before, list its models again.",
               )
             : t("Changing it indexes every page again.")
         }
