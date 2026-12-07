@@ -26,7 +26,7 @@ Pour construire les images depuis les sources (une branche, un commit qui n'est 
 
 1. Mettre le numéro de version dans `server/pyproject.toml` et `server/src/trameo/__init__.py` (pour une préversion, `0.2.0rc1`, et l'étiquette `v0.2.0-rc.1`), et le fusionner dans `dev`.
 2. Une fois la CI de ce commit réussie, poser l'étiquette : `git tag v0.2.0 <commit> && git push origin v0.2.0`.
-3. Le workflow `release.yml` vérifie que l'étiquette correspond à la version du serveur, que le commit est sur `dev` et que sa CI a réussi. Il publie ensuite les images (`0.2.0`, `0.2` et `latest`) et crée la release GitHub, avec des notes tirées des pull requests fusionnées. Une préversion ne reçoit que sa propre étiquette d'image (`0.2.0-rc.1`) et est marquée comme telle sur GitHub.
+3. Le workflow `release.yml` vérifie que l'étiquette correspond à la version du serveur, que le commit est sur `dev` et que sa CI a réussi. Il publie ensuite les images (`0.2.0`, `0.2` et `latest`) et crée la release GitHub. Ses notes sont celles de `docs/releases/v0.2.0.md`, à fusionner avant de poser l'étiquette ; sans ce fichier, elles sont tirées des pull requests fusionnées. Une préversion ne reçoit que sa propre étiquette d'image (`0.2.0-rc.1`) et est marquée comme telle sur GitHub.
 
 Après la toute première publication, rendre publics les deux paquets une fois pour toutes (GitHub, _Packages_, réglages de chaque paquet, _Change visibility_). Sinon, les serveurs doivent d'abord se connecter avec `docker login ghcr.io`.
 
@@ -37,7 +37,7 @@ Derrière un autre reverse proxy (Traefik, nginx…) qui termine le TLS : laisse
 Au premier démarrage, Trameo n'a aucun compte. Il écrit dans son journal un code de configuration ; l'écran d'accueil le demande pour créer le compte administrateur :
 
 ```bash
-docker compose logs api | grep -i "code de configuration"
+docker compose logs api | grep -i "setup code"
 ```
 
 Les autres comptes se créent par lien d'invitation (menu du compte, « Administration »). Pour un mot de passe oublié : `docker compose exec api trameo reset-password <adresse>`.
