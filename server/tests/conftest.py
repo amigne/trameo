@@ -1,4 +1,4 @@
-"""Fixtures: a real PostgreSQL 19 (with pgvector) in a container, migrated, for the whole test session."""
+"""Fixtures: a real PostgreSQL 19 (with pgvector) in a container, migrated, for the session."""
 
 import os
 import tempfile
