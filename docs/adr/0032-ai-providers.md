@@ -25,10 +25,11 @@ People want AI help inside a workspace: a chatbot that knows the page they are o
 | Level         | Added by                 | Seen by           | Usable by                                     | Where                       |
 | ------------- | ------------------------ | ----------------- | --------------------------------------------- | --------------------------- |
 | **global**    | an administrator         | administrators    | the roles the administrator allows            | every workspace             |
-| **workspace** | the owner of a workspace | that owner only   | the roles the owner allows, in that workspace | that workspace              |
+| **workspace** | the owner of a workspace | its owners        | the roles the owner allows, in that workspace | that workspace              |
 | **personal**  | any account              | that account only | that account only                             | every workspace it can read |
 
 - Each level can hold **several keys**, one or more per provider.
+- A **workspace key lives with its author's owner role** (#122): it is used only while the account that added it is an owner of the workspace, so that a demoted or removed owner can no longer have the members' requests sent where they chose. Every owner sees the workspace keys, their usage and who added them, and can delete them; only the owner who added a key changes it (secret, URL, roles, models, quota).
 - **Who may use a key** is a set of roles (ADR 0006: `owner`, `editor`, `commenter`, `viewer`), chosen by whoever added it; by default `owner` and `editor`. The role counted is the person's role in the workspace where the AI is used. The AI still acts with the person's rights (below): a viewer allowed to use a key can ask the chatbot, never change a page.
 - **Which key is used**: the administrator sets the order of the levels for the instance, `personal → workspace → global` by default. Trameo takes the first key, in that order, that the person may use and whose provider has an allowed model for the feature. The person can pick another usable key for a request; the choice is remembered per feature on that device.
 - **When the administrator changes the order**, every account that added a workspace or personal key gets an in-app notification (kind `ai_key_order`, in the `notifications` table of ADR 0031, without page or thread).
@@ -89,7 +90,7 @@ People want AI help inside a workspace: a chatbot that knows the page they are o
 ### Usage
 
 - Each request writes a row in `ai_usage`: account, workspace, key, level, provider, model, feature, input and output tokens, images, date.
-- An administrator sees the usage of global keys; the owner of a workspace key sees its usage per person; each person sees their own. Usage is counted in **tokens**; money is #76.
+- An administrator sees the usage of global keys; every owner of the workspace sees the usage of its workspace keys per person; each person sees their own. Usage is counted in **tokens**; money is #76.
 
 ### Offline
 

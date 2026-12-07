@@ -158,6 +158,18 @@ class KeyOut(BaseModel):
     default_model: str | None
     quota: QuotaOut | None = Field(default=None, description="Global and workspace keys.")
     created_at: datetime
+    added_by: UUID | None = Field(default=None, description="The account that added it.")
+    added_by_name: str | None = Field(default=None, description="Workspace keys.")
+    editable: bool = Field(
+        default=True,
+        description="False: another owner added this workspace key: it can be deleted, "
+        "not changed.",
+    )
+    author_owner: bool = Field(
+        default=True,
+        description="False: the account that added this workspace key is no longer an owner of "
+        "the workspace, and the key is not used.",
+    )
 
 
 class KeyIn(BaseModel):
@@ -496,7 +508,15 @@ def _quota_exceeded(state: QuotaState) -> ApiError:
     )
 
 
-def _key_out(services: Services, key: KeyInfo, settings: AiSettings) -> KeyOut:
+def _key_out(
+    services: Services,
+    key: KeyInfo,
+    settings: AiSettings,
+    *,
+    editable: bool = True,
+    author_owner: bool = True,
+    added_by_name: str | None = None,
+) -> KeyOut:
     return KeyOut(
         id=key.id,
         level=key.level,
@@ -507,12 +527,16 @@ def _key_out(services: Services, key: KeyInfo, settings: AiSettings) -> KeyOut:
         hint=key.hint,
         has_secret=key.has_secret,
         readable=key.readable,
-        usable=services.ai.key_allowed(key, settings),
+        usable=author_owner and services.ai.key_allowed(key, settings),
         roles=[r for r in key.roles if r in ROLES],
         models=[_model_out(m) for m in key.models],
         default_model=key.default_model,
         quota=QuotaOut(tokens=key.quota.tokens, period=key.quota.period) if key.quota else None,
         created_at=key.created_at,
+        added_by=key.owner_id,
+        added_by_name=added_by_name,
+        editable=editable,
+        author_owner=author_owner,
     )
 
 
@@ -528,23 +552,30 @@ def _key_not_found() -> ApiError:
     return ApiError(status.HTTP_404_NOT_FOUND, "ai_key_not_found", "AI key not found")
 
 
-async def _manageable(services: Services, user: SessionUser, key_id: UUID) -> KeyInfo:
-    """A key the person may change: their own personal key, a workspace key they added
-    while still an owner, a global key for administrators."""
+async def _manageable(
+    services: Services, user: SessionUser, key_id: UUID, *, change: bool = True
+) -> KeyInfo:
+    """A key the person may manage: their own personal key, a global key for administrators,
+    a workspace key of a workspace they own. Changing a workspace key (`change`) is left to
+    the owner who added it; any owner may see its usage and delete it (#122)."""
     key = await services.ai.get_key(key_id)
     if key is None:
         raise _key_not_found()
     if key.level == "global":
         if user.user.is_admin:
             return key
-    elif key.owner_id == user.user.id:
-        if key.level == "personal":
+    elif key.level == "personal":
+        if key.owner_id == user.user.id:
             return key
-        if key.workspace_id is not None:
-            role = await services.access.workspace_role(user.user.id, key.workspace_id)
-            if allows(role, "manage"):
-                return key
+    elif key.workspace_id is not None and (not change or key.owner_id == user.user.id):
+        role = await services.access.workspace_role(user.user.id, key.workspace_id)
+        if allows(role, "manage"):
+            return key
     raise _key_not_found()
+
+
+async def _workspace_owners(services: Services, workspace_id: UUID) -> set[UUID]:
+    return {m.user_id for m in await services.access.members(workspace_id) if m.role == "owner"}
 
 
 def _provider_error(exc: ProviderError) -> ApiError:
@@ -709,7 +740,7 @@ async def list_keys(
     level: Annotated[Level, Query()],
     workspace_id: UUID | None = None,
 ) -> list[KeyOut]:
-    """Personal keys of the account; workspace keys it added (owners); global keys
+    """Personal keys of the account; every key of a workspace (owners); global keys
     (administrators)."""
     settings = await services.ai.settings()
     if level == "personal":
@@ -718,7 +749,20 @@ async def list_keys(
         if workspace_id is None:
             raise ApiError(422, "workspace_required", "Workspace required")
         await require(services, user, workspace_id, "manage")
-        keys = await services.ai.workspace_keys(workspace_id, owner_id=user.user.id)
+        keys = await services.ai.workspace_keys(workspace_id)
+        owners = await _workspace_owners(services, workspace_id)
+        names = await _names(services, [k.owner_id for k in keys])
+        return [
+            _key_out(
+                services,
+                k,
+                settings,
+                editable=k.owner_id == user.user.id,
+                author_owner=k.owner_id in owners,
+                added_by_name=names.get(k.owner_id) if k.owner_id else None,
+            )
+            for k in keys
+        ]
     else:
         if not user.user.is_admin:
             raise ApiError(status.HTTP_403_FORBIDDEN, "admin_only", "Reserved for administrators")
@@ -850,7 +894,8 @@ async def refresh_models(key_id: UUID, services: ServicesDep, user: CurrentUser)
 
 @router.delete("/ai/keys/{key_id}", operation_id="deleteAiKey", status_code=204)
 async def delete_key(key_id: UUID, services: ServicesDep, user: CurrentUser) -> None:
-    key = await _manageable(services, user, key_id)
+    """Deletes a key: any owner may delete a key of their workspace."""
+    key = await _manageable(services, user, key_id, change=False)
     await services.ai.delete_key(key.id)
 
 
@@ -862,7 +907,7 @@ async def key_usage(
     days: Annotated[int, Query(ge=1, le=366)] = 30,
 ) -> list[UsageOut]:
     """Tokens used with a key over the last days, per person."""
-    key = await _manageable(services, user, key_id)
+    key = await _manageable(services, user, key_id, change=False)
     return await _usage_out(services, await services.ai.usage(key_ids=[key.id], days=days))
 
 
@@ -944,7 +989,14 @@ async def _chat_state(
         return settings, role, [], "instance_disabled"
     if await services.ai.workspace_disabled(workspace_id):
         return settings, role, [], "workspace_disabled"
-    keys = await services.ai.usable_keys(user.user.id, workspace_id, role, settings, feature)
+    keys = await services.ai.usable_keys(
+        user.user.id,
+        workspace_id,
+        role,
+        settings,
+        feature,
+        workspace_authors=await _workspace_owners(services, workspace_id),
+    )
     return settings, role, keys, None if keys else "no_key"
 
 

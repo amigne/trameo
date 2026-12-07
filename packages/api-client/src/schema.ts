@@ -1078,7 +1078,7 @@ export interface paths {
         };
         /**
          * List Keys
-         * @description Personal keys of the account; workspace keys it added (owners); global keys
+         * @description Personal keys of the account; every key of a workspace (owners); global keys
          *     (administrators).
          */
         get: operations["listAiKeys"];
@@ -1104,7 +1104,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Delete Key */
+        /**
+         * Delete Key
+         * @description Deletes a key: any owner may delete a key of their workspace.
+         */
         delete: operations["deleteAiKey"];
         options?: never;
         head?: never;
@@ -2061,6 +2064,28 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /**
+             * Added By
+             * @description The account that added it.
+             */
+            added_by?: string | null;
+            /**
+             * Added By Name
+             * @description Workspace keys.
+             */
+            added_by_name?: string | null;
+            /**
+             * Editable
+             * @description False: another owner added this workspace key: it can be deleted, not changed.
+             * @default true
+             */
+            editable: boolean;
+            /**
+             * Author Owner
+             * @description False: the account that added this workspace key is no longer an owner of the workspace, and the key is not used.
+             * @default true
+             */
+            author_owner: boolean;
         };
         /** KeyPatch */
         KeyPatch: {

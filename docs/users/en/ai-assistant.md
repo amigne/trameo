@@ -121,7 +121,7 @@ Generating an image needs the right to change pages in the workspace, and such a
 The assistant needs a key. There are three kinds:
 
 - **Personal keys**: only you can use them, in every workspace you can read.
-- **Workspace keys**: added by an owner of the workspace, used by the members whose role they choose. Only the owner who added a key sees it.
+- **Workspace keys**: added by an owner of the workspace, used by the members whose role they choose. Every owner of the workspace sees them and can delete them; only the owner who added a key can change it. A key stops being used as soon as the person who added it is no longer an owner of the workspace.
 - **Instance keys**: added by the administrator, usable in every workspace by the roles they choose.
 
 When no key can be used, the panel says so: add your own key, or ask the owner of the workspace or the administrator.
