@@ -43,6 +43,7 @@ Importez un `.zip` de fichiers `.md` venant de n'importe quel autre outil. Les d
 
 - Importer demande le rôle de propriétaire ou d'éditeur dans l'espace.
 - La taille d'une archive est limitée par votre serveur ; la fenêtre indique la limite.
+- Une note de plus de 20 Mo est ignorée, et signalée dans le rapport.
 - Le contenu que Trameo ne sait pas encore afficher est gardé dans un bloc importé, qui peut être copié, transformé en bloc de code ou supprimé.
 - Les images hébergées ailleurs que dans l'export ne sont pas téléchargées.
 - Les commentaires, et les formules des bases Notion, ne sont pas importés (les formules gardent leur résultat).

@@ -3,7 +3,8 @@
 An archive is untrusted data. Nothing is extracted to disk: each entry is read in
 memory, by its normalized path. Booby-trapped paths (`..`, absolute paths, Windows
 drives) are refused, and limits bound the number of entries, the size of each one and
-the total uncompressed size.
+the total uncompressed size. A note (text read whole to be converted) is bounded on its
+own by `MAX_NOTE`, checked on its declared size before reading.
 
 Formats: zip (Obsidian, Notion, AFFiNE, Joplin as Markdown) and tar (Joplin's JEX). A
 zip that only holds zips (Notion export in several parts) is opened flat: each part is
@@ -23,6 +24,11 @@ from typing import IO, Protocol
 from trameo.core.errors import UserError
 
 MAX_ENTRIES = 50_000
+# Every tar header (folders, links… included) is counted while listing: a tar of many
+# empty headers stops early instead of being listed whole.
+MAX_MEMBERS = 2 * MAX_ENTRIES
+# A note is read whole, then decoded: its own bound, below the archive budget.
+MAX_NOTE = 20 * 1024**2
 MAX_TOTAL = 5 * 1024**3
 MAX_RATIO = 10
 # A nested zip is spooled to disk: its size is bounded.
@@ -64,6 +70,12 @@ class Entry:
 
     def read(self) -> bytes:
         return self._source.read(self._member)
+
+    @property
+    def too_large_for_a_note(self) -> bool:
+        """Beyond `MAX_NOTE`: not to be read whole. The declared size is an upper bound,
+        reading never returns more."""
+        return self.size > MAX_NOTE
 
     def open(self) -> IO[bytes]:
         """A stream over the entry, read piece by piece."""
@@ -135,16 +147,17 @@ class Archive:
 
     def _add(self, file: IO[bytes], prefix: str) -> None:
         source: _Zip | _Tar
+        members: Iterator[tuple[str, int, bool]]
         if zipfile.is_zipfile(file):
             file.seek(0)
             zipped = _Zip(file)
             source = zipped
-            members = [(i.filename, i.file_size, i.is_dir()) for i in zipped.zip.infolist()]
+            members = ((i.filename, i.file_size, i.is_dir()) for i in zipped.zip.infolist())
         else:
             file.seek(0)
             tarred = _Tar(file)
             source = tarred
-            members = [(m.name, m.size, not m.isfile()) for m in tarred.tar.getmembers()]
+            members = self._tar_members(tarred.tar)
         for member, size, is_dir in members:
             if is_dir:
                 continue
@@ -162,6 +175,19 @@ class Archive:
                 raise ArchiveError("Archive too large once uncompressed", code="archive_too_large")
             full = posixpath.join(prefix, path) if prefix else path
             self.entries[full] = Entry(full, size, source, member)
+
+    @staticmethod
+    def _tar_members(tar: tarfile.TarFile) -> Iterator[tuple[str, int, bool]]:
+        """The headers of a tar, read one by one (not `getmembers()`, which reads them
+        all first), stopping beyond `MAX_MEMBERS`."""
+        for count, member in enumerate(tar, start=1):
+            if count > MAX_MEMBERS:
+                raise ArchiveError(
+                    f"More than {MAX_ENTRIES} files in the archive",
+                    code="archive_too_many_files",
+                    max=MAX_ENTRIES,
+                )
+            yield member.name, member.size, not member.isfile()
 
     def _flatten_nested_zips(self) -> None:
         """Notion export: a zip of zips ("Part-1.zip"…). Each part is read flat."""

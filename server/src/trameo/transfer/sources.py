@@ -38,7 +38,7 @@ from trameo.core.planned import (
     is_cover_url,
 )
 from trameo.transfer import affine
-from trameo.transfer.archive import Archive, Entry
+from trameo.transfer.archive import MAX_NOTE, Archive, Entry
 from trameo.transfer.markdown_in import (
     FileTarget,
     Node,
@@ -89,6 +89,21 @@ def _decode(data: bytes) -> str:
         except UnicodeDecodeError:
             continue
     return data.decode("utf-8", errors="replace")
+
+
+def _note_text(entry: Entry, plan: Plan) -> str | None:
+    """The text of a note, or None (with a warning) when it is beyond `MAX_NOTE`: then it
+    is not read at all."""
+    if entry.too_large_for_a_note:
+        plan.warn(
+            tr(
+                "{path}: skipped, larger than {size} MB",
+                path=entry.path,
+                size=MAX_NOTE // 1024**2,
+            )
+        )
+        return None
+    return _decode(entry.read())
 
 
 def _natural(text: str) -> list[Any]:
@@ -308,7 +323,13 @@ class _FileTree:
             self.root_title = self.clean_name(self.prefix)
         csv_paths = {e.path for e in entries if e.suffix == ".csv"}
         for entry in entries:
-            if entry.suffix in NOTE_SUFFIXES or entry.suffix == ".canvas":
+            is_note = entry.suffix in NOTE_SUFFIXES or entry.suffix == ".canvas"
+            if (is_note or (entry.suffix == ".csv" and self.source == "notion")) and (
+                entry.too_large_for_a_note
+            ):
+                _note_text(entry, self.plan)
+                continue
+            if is_note:
                 self._note(entry, "canvas" if entry.suffix == ".canvas" else "md")
             elif entry.suffix == ".csv" and self.source == "notion":
                 # "Base_all.csv" holds all the rows: it is preferred to "Base.csv".
@@ -371,7 +392,9 @@ class _FileTree:
     def _content(self, note: _Note) -> None:
         if note.entry is None:
             return
-        text = _decode(note.entry.read())
+        text = _note_text(note.entry, self.plan)
+        if text is None:
+            return
         if note.kind == "canvas":
             note.item.content = {
                 "type": "doc",
@@ -601,7 +624,10 @@ def _joplin_jex(archive: Archive, plan: Plan, max_file: int | None) -> None:
     for entry in archive:
         if entry.path.startswith("resources/") or entry.suffix != ".md":
             continue
-        body, meta = _joplin_item(_decode(entry.read()))
+        text = _note_text(entry, plan)
+        if text is None:
+            continue
+        body, meta = _joplin_item(text)
         item_id, kind = meta.get("id", ""), meta.get("type_", "")
         title, _, rest = body.partition("\n")
         if kind == "1":
@@ -660,8 +686,11 @@ def _affine_snapshots(archive: Archive, plan: Plan, max_file: int | None) -> Non
     for entry in archive:
         if not affine.is_snapshot(entry.path):
             continue
+        text = _note_text(entry, plan)
+        if text is None:
+            continue
         try:
-            data = json.loads(_decode(entry.read()))
+            data = json.loads(text)
         except ValueError:
             plan.warn(tr("{path}: unreadable snapshot", path=entry.path))
             continue

@@ -208,6 +208,74 @@ def test_unreadable_nested_part(tmp_path: Path) -> None:
     assert list(tmp_path.iterdir()) == [path]
 
 
+def test_note_over_the_bound_is_skipped_unread(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A note beyond `MAX_NOTE` is refused on its declared size, never read (#145)."""
+    monkeypatch.setattr("trameo.transfer.archive.MAX_NOTE", 100)
+    data = zip_bytes({"big.md": "x" * 1000, "small.md": "# Small\n\ntext"})
+    reads: list[str] = []
+    original = zipfile.ZipFile.read
+
+    def read(self: zipfile.ZipFile, name: Any, pwd: bytes | None = None) -> bytes:
+        reads.append(str(name))
+        return original(self, name, pwd)
+
+    monkeypatch.setattr(zipfile.ZipFile, "read", read)
+    with archive_of(tmp_path, data) as archive:
+        plan, _ = build_plan("markdown", archive, None)
+    assert [i.title for i in plan.items] == ["small"]
+    assert reads == ["small.md"]
+    assert any("big.md" in w for w in plan.warnings)
+
+
+def test_jex_and_snapshot_over_the_bound(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("trameo.transfer.archive.MAX_NOTE", 100)
+    note = f"{1:032x}"
+    jex = jex_bytes([(f"{note}.md", f"Note\n\n{'x' * 200}\n\nid: {note}\ntype_: 1")])
+    with archive_of(tmp_path, jex, "export.jex") as archive:
+        plan, _ = build_plan("joplin", archive, None)
+    assert plan.items == []
+    assert any(f"{note}.md" in w for w in plan.warnings)
+    snapshot = zip_bytes({"doc.snapshot.json": json.dumps({"blocks": {}, "pad": "x" * 200})})
+    with archive_of(tmp_path, snapshot, "b.zip") as archive:
+        plan, _ = build_plan("affine", archive, None)
+    assert plan.items == []
+    assert any("doc.snapshot.json" in w for w in plan.warnings)
+
+
+def test_tar_with_too_many_headers_stops_early(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Tar headers are counted while listing (#145): `getmembers()` is never called."""
+    monkeypatch.setattr("trameo.transfer.archive.MAX_MEMBERS", 10)
+
+    def getmembers(self: tarfile.TarFile) -> list[tarfile.TarInfo]:
+        raise AssertionError("getmembers lists every header first")
+
+    monkeypatch.setattr(tarfile.TarFile, "getmembers", getmembers)
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w") as tar:
+        for n in range(50):
+            info = tarfile.TarInfo(f"d{n}")
+            info.type = tarfile.DIRTYPE
+            tar.addfile(info)
+    seen: list[str] = []
+    original = tarfile.TarFile.next
+
+    def next_member(self: tarfile.TarFile) -> tarfile.TarInfo | None:
+        member = original(self)
+        if member is not None:
+            seen.append(member.name)
+        return member
+
+    monkeypatch.setattr(tarfile.TarFile, "next", next_member)
+    with pytest.raises(ArchiveError) as caught:
+        archive_of(tmp_path, buffer.getvalue(), "a.tar")
+    assert caught.value.code == "archive_too_many_files"
+    assert len(seen) <= 12
+
+
 def test_archive_that_is_not_one(tmp_path: Path) -> None:
     path = tmp_path / "x.zip"
     path.write_bytes(b"pas une archive")
