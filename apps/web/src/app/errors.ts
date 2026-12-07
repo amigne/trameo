@@ -143,6 +143,8 @@ export function reasonText(reason: string): string {
       return t("The provider does not know this model.");
     case "no_image":
       return t("The provider drew no image: it may have refused the description.");
+    case "provider_response_too_large":
+      return t("The provider's answer is too large.");
     case "image_too_large":
       return t("The image is larger than the files this server accepts.");
     case "not_supported":

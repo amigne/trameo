@@ -193,6 +193,7 @@ Les réglages de l'instance sont dans **Administration** › **Assistant IA** :
 - Les couleurs et surlignages du texte d'un passage modifié ne sont pas conservés.
 - Les modèles d'images sont reconnus à leur nom : un modèle auto-hébergé dont le nom ne dit pas qu'il dessine n'est pas proposé pour les images.
 - Anthropic, Mistral et DeepSeek ne génèrent pas d'images.
+- Une réponse d'un fournisseur de plus de 32 Mio (60 Mio pour une image) est refusée.
 - Les quotas comptent des jetons, pas de l'argent. Une image ne compte que les jetons indiqués par son fournisseur.
 - Les périodes des quotas suivent l'heure UTC.
 - Les clés personnelles n'ont pas de quota.

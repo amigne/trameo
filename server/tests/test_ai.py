@@ -37,6 +37,7 @@ from trameo.ai import (
     fit_history,
     fit_pages,
     fit_turns,
+    providers,
     system_prompt,
 )
 from trameo.ai.crypto import Sealed, hint, master_id, parse_master_key
@@ -486,6 +487,82 @@ async def test_bad_images_are_refused() -> None:
     with pytest.raises(ProviderError) as refused:
         await generate_image(anthropic, "claude", "A tram")
     assert refused.value.reason == "not_supported"
+
+
+class _Endless:
+    """A body that never ends, counting the chunks read from it."""
+
+    def __init__(self, chunk: bytes) -> None:
+        self.chunk = chunk
+        self.sent = 0
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        while True:
+            self.sent += 1
+            yield self.chunk
+
+
+async def test_oversized_answers_are_cut_short(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(providers, "MAX_IMAGE", 1024)
+    monkeypatch.setattr(providers, "MAX_ANSWER", 1024)
+    endless = _Endless(b'{"data": "' + b"A" * 256)
+    endpoint = _endpoint(
+        "openai", lambda _: httpx.Response(200, content=endless), "https://api.test/v1"
+    )
+    with pytest.raises(ProviderError) as caught:
+        await generate_image(endpoint, "gpt-image-1", "A tram")
+    assert caught.value.reason == "provider_response_too_large"
+    # Reading stops at the limit (2 KiB for an image answer): about 8 chunks of 266 bytes.
+    assert endless.sent <= 10
+    endless.sent = 0
+    with pytest.raises(ProviderError) as listed:
+        await list_models(endpoint)
+    assert listed.value.reason == "provider_response_too_large"
+    assert endless.sent <= 5
+    # A length announced as too large is refused before reading.
+    announced = _Endless(b"{}")
+    told = _endpoint(
+        "openai",
+        lambda _: httpx.Response(200, content=announced, headers={"content-length": "9999"}),
+        "https://api.test/v1",
+    )
+    with pytest.raises(ProviderError) as refused:
+        await list_models(told)
+    assert refused.value.reason == "provider_response_too_large"
+    assert announced.sent == 0
+
+
+async def test_endless_stream_line_is_cut_short(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(providers, "MAX_EVENT", 1024)
+    endless = _Endless(b"data: " + b"A" * 256)
+    endpoint = _endpoint("openai", lambda _: httpx.Response(200, content=endless))
+    with pytest.raises(ProviderError) as caught:
+        await _collect(endpoint)
+    assert caught.value.reason == "provider_response_too_large"
+    assert endless.sent <= 10
+    # Many data lines of one event count together.
+    many = _Endless(b"data: " + b"A" * 250 + b"\n")
+    lines = _endpoint("openai", lambda _: httpx.Response(200, content=many))
+    with pytest.raises(ProviderError) as joined:
+        await _collect(lines)
+    assert joined.value.reason == "provider_response_too_large"
+    assert many.sent <= 10
+
+
+async def test_stream_lines_split_between_chunks() -> None:
+    body = _sse(
+        (None, {"choices": [{"delta": {"content": "Hel"}}]}),
+        (None, {"choices": [{"delta": {"content": "lo"}}]}),
+        (None, "[DONE]"),
+    ).replace(b"\n", b"\r\n")
+
+    async def chunks() -> AsyncIterator[bytes]:
+        for start in range(0, len(body), 7):
+            yield body[start : start + 7]
+
+    endpoint = _endpoint("openai", lambda _: httpx.Response(200, content=chunks()))
+    answer, _ = await _collect(endpoint)
+    assert answer == "Hello"
 
 
 async def test_gemini_images() -> None:

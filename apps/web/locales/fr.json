@@ -1011,6 +1011,7 @@
   "The provider drew no image: it may have refused the description.": "Le fournisseur n'a dessiné aucune image : il a peut-être refusé la description.",
   "The provider limits requests for now: try again in a moment.": "Le fournisseur limite les requêtes pour l'instant : réessayez dans un moment.",
   "The provider refused the key.": "Le fournisseur a refusé la clé.",
+  "The provider's answer is too large.": "La réponse du fournisseur est trop volumineuse.",
   "The question and these pages go to {{provider}} ({{model}}).": "La question et ces pages partent chez {{provider}} ({{model}}).",
   "The region gives the default formats of dates, times and numbers.": "La région donne les formats par défaut des dates, des heures et des nombres.",
   "The region's ({{example}})": "Celui de la région ({{example}})",

@@ -193,6 +193,7 @@ The settings of the instance are in **Administration** › **AI assistant**:
 - Text colours and highlights of an edited passage are not kept.
 - Image models are recognised by their name: a self-hosted model whose name does not say it draws images is not offered for images.
 - Anthropic, Mistral and DeepSeek do not generate images.
+- An answer from a provider larger than 32 MiB (60 MiB for an image) is refused.
 - Quotas count tokens, not money. An image counts only the tokens its provider reports.
 - Quota periods follow UTC time.
 - Personal keys have no quota.

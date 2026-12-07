@@ -220,27 +220,81 @@ def _status_reason(status: int) -> str:
     return "request_refused"
 
 
+# The largest answer read from a provider: model lists and embeddings (a few MiB at most).
+MAX_ANSWER = 32 * 1024 * 1024
+# The largest event of a streamed answer: a few words of text and their counts.
+MAX_EVENT = 4 * 1024 * 1024
+
+
 async def _check(response: httpx.Response) -> None:
+    """Refuses an error status. The body is never read: the response is closed with its
+    stream."""
     if response.status_code >= 400:
-        await response.aread()
         raise ProviderError(_status_reason(response.status_code), response.status_code)
+
+
+async def _read(response: httpx.Response, limit: int) -> bytes:
+    """The body of a streamed response, read up to `limit` bytes: a custom URL could send an
+    endless one."""
+    length = response.headers.get("content-length", "")
+    if length.isdigit() and int(length) > limit:
+        raise ProviderError("provider_response_too_large")
+    body = bytearray()
+    async for chunk in response.aiter_bytes():
+        body += chunk
+        if len(body) > limit:
+            raise ProviderError("provider_response_too_large")
+    return bytes(body)
+
+
+async def _request_json(
+    endpoint: Endpoint, method: str, url: str, limit: int | None = None, **kwargs: Any
+) -> dict[str, Any]:
+    async with endpoint.client.stream(method, url, **kwargs) as response:
+        await _check(response)
+        body = await _read(response, MAX_ANSWER if limit is None else limit)
+    try:
+        return _json(body.decode())
+    except UnicodeDecodeError as exc:
+        raise ProviderError("bad_answer") from exc
+
+
+async def _lines(response: httpx.Response) -> AsyncIterator[str]:
+    """The lines of a streamed response, none longer than `MAX_EVENT`."""
+    pending = ""
+    async for text in response.aiter_text():
+        pending += text
+        # A "\r" at the end may be the first half of a "\r\n" split between two chunks.
+        cut = len(pending) - 1 if pending.endswith("\r") else len(pending)
+        *complete, rest = re.split(r"\r\n|\r|\n", pending[:cut])
+        pending = rest + pending[cut:]
+        for line in complete:
+            yield line
+        if len(pending) > MAX_EVENT:
+            raise ProviderError("provider_response_too_large")
+    if pending:
+        yield pending
 
 
 async def _sse(response: httpx.Response) -> AsyncIterator[tuple[str | None, str]]:
     """Server-sent events: (event name, data) for each event."""
     event: str | None = None
     data: list[str] = []
-    async for line in response.aiter_lines():
+    size = 0
+    async for line in _lines(response):
         if line == "":
             if data:
                 yield event, "\n".join(data)
-            event, data = None, []
+            event, data, size = None, [], 0
         elif line.startswith(":"):
             continue
         elif line.startswith("event:"):
             event = line[6:].strip()
         elif line.startswith("data:"):
             data.append(line[5:].lstrip())
+            size += len(line)
+            if size > MAX_EVENT:
+                raise ProviderError("provider_response_too_large")
     if data:
         yield event, "\n".join(data)
 
@@ -274,14 +328,15 @@ def _anthropic_headers(endpoint: Endpoint) -> dict[str, str]:
 
 
 async def _anthropic_models(endpoint: Endpoint) -> list[ModelInfo]:
-    response = await endpoint.client.get(
+    payload = await _request_json(
+        endpoint,
+        "GET",
         f"{endpoint.base_url}/v1/models",
         params={"limit": 1000},
         headers=_anthropic_headers(endpoint),
     )
-    await _check(response)
     found = []
-    for raw in _json(response.text).get("data") or []:
+    for raw in payload.get("data") or []:
         if isinstance(raw, dict) and isinstance(raw.get("id"), str):
             name = raw.get("display_name")
             context = _int(raw.get("max_input_tokens")) or endpoint.preset.context
@@ -331,12 +386,11 @@ def _openai_headers(endpoint: Endpoint) -> dict[str, str]:
 
 
 async def _openai_models(endpoint: Endpoint) -> list[ModelInfo]:
-    response = await endpoint.client.get(
-        f"{endpoint.base_url}/models", headers=_openai_headers(endpoint)
+    payload = await _request_json(
+        endpoint, "GET", f"{endpoint.base_url}/models", headers=_openai_headers(endpoint)
     )
-    await _check(response)
     found = []
-    for raw in _json(response.text).get("data") or []:
+    for raw in payload.get("data") or []:
         if isinstance(raw, dict) and isinstance(raw.get("id"), str):
             context = (
                 _int(raw.get("context_length"))
@@ -419,11 +473,13 @@ async def _gemini_models(endpoint: Endpoint) -> list[ModelInfo]:
         params: dict[str, Any] = {"pageSize": 1000}
         if token:
             params["pageToken"] = token
-        response = await endpoint.client.get(
-            f"{endpoint.base_url}/v1beta/models", params=params, headers=_gemini_headers(endpoint)
+        payload = await _request_json(
+            endpoint,
+            "GET",
+            f"{endpoint.base_url}/v1beta/models",
+            params=params,
+            headers=_gemini_headers(endpoint),
         )
-        await _check(response)
-        payload = _json(response.text)
         for raw in payload.get("models") or []:
             if not isinstance(raw, dict) or not isinstance(raw.get("name"), str):
                 continue
@@ -530,11 +586,9 @@ def _decode_image(encoded: object, usage: Usage) -> GeneratedImage:
 async def _post_json(
     endpoint: Endpoint, url: str, body: dict[str, Any], headers: dict[str, str], **kwargs: Any
 ) -> dict[str, Any]:
-    response = await endpoint.client.post(url, json=body, headers=headers, **kwargs)
-    await _check(response)
-    if len(response.content) > MAX_IMAGE * 2:
-        raise ProviderError("bad_answer")
-    return _json(response.text)
+    return await _request_json(
+        endpoint, "POST", url, MAX_IMAGE * 2, json=body, headers=headers, **kwargs
+    )
 
 
 async def _openai_image(
@@ -626,13 +680,13 @@ def _estimated(texts: list[str]) -> Usage:
 
 
 async def _openai_embed(endpoint: Endpoint, model: str, texts: list[str]) -> Embedded:
-    response = await endpoint.client.post(
+    payload = await _request_json(
+        endpoint,
+        "POST",
         f"{endpoint.base_url}/embeddings",
         json={"model": model, "input": texts},
         headers=_openai_headers(endpoint),
     )
-    await _check(response)
-    payload = _json(response.text)
     data = payload.get("data")
     if not isinstance(data, list) or len(data) != len(texts):
         raise ProviderError("bad_answer")
@@ -654,7 +708,9 @@ _GEMINI_TASKS: Final[dict[Purpose, str]] = {
 async def _gemini_embed(
     endpoint: Endpoint, model: str, texts: list[str], purpose: Purpose
 ) -> Embedded:
-    response = await endpoint.client.post(
+    payload = await _request_json(
+        endpoint,
+        "POST",
         f"{endpoint.base_url}/v1beta/models/{model}:batchEmbedContents",
         json={
             "requests": [
@@ -668,8 +724,7 @@ async def _gemini_embed(
         },
         headers=_gemini_headers(endpoint),
     )
-    await _check(response)
-    data = _json(response.text).get("embeddings")
+    data = payload.get("embeddings")
     if not isinstance(data, list) or len(data) != len(texts):
         raise ProviderError("bad_answer")
     vectors = [_vector(d.get("values") if isinstance(d, dict) else None) for d in data]
@@ -700,13 +755,13 @@ def _voyage_headers(endpoint: Endpoint) -> dict[str, str]:
 async def _voyage_embed(
     endpoint: Endpoint, model: str, texts: list[str], purpose: Purpose
 ) -> Embedded:
-    response = await endpoint.client.post(
+    payload = await _request_json(
+        endpoint,
+        "POST",
         f"{endpoint.base_url}/embeddings",
         json={"model": model, "input": texts, "input_type": purpose},
         headers=_voyage_headers(endpoint),
     )
-    await _check(response)
-    payload = _json(response.text)
     data = payload.get("data")
     if not isinstance(data, list) or len(data) != len(texts):
         raise ProviderError("bad_answer")
