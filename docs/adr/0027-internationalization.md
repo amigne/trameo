@@ -21,7 +21,7 @@ Every user-facing text is hardcoded in French: the web app, the editor and its b
 
 - Each package has its catalogs in `locales/<language>.json` and its namespace: `app` (web), `editor`, `workspace`, and one per block module, named by the module id. `@trameo/i18n` holds the instance, the formatting helpers and the list of locales.
 - French is the first translation; English is the source. A language falls back to English.
-- CI runs the extraction in check mode: a string added to the code without its catalog entry, or a catalog entry no code uses, fails the build. A French entry left empty fails too.
+- CI runs the extraction in check mode: a string added to the code without its catalog entry, or a catalog entry no code uses, fails the build. A French entry left empty fails too. An English `_one` value identical to its `_other` value fails as well ("1 pages"), unless its key is listed in `SAME_SINGULAR` (`scripts/plural-forms.mjs`) as meant to read like the plural.
 
 ### Module contract (ADR 0005)
 
