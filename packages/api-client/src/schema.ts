@@ -1684,6 +1684,11 @@ export interface components {
             action?: ("improve" | "fix" | "shorter" | "longer" | "formal" | "casual" | "translate_en" | "translate_fr" | "list" | "table" | "headings") | null;
             /** Instruction */
             instruction?: string | null;
+            /**
+             * Turns
+             * @description The proposals already made in this exchange, oldest first, each with the remark asked on it: the new proposal is rewritten from the last one.
+             */
+            turns?: components["schemas"]["TurnIn"][];
             /** Key Id */
             key_id?: string | null;
             /** Model */
@@ -2611,6 +2616,19 @@ export interface components {
             /** Resolved */
             resolved: boolean;
         };
+        /**
+         * TurnIn
+         * @description A proposal already made, and the person's remark on it.
+         */
+        TurnIn: {
+            /**
+             * Proposal
+             * @description As Markdown.
+             */
+            proposal: string;
+            /** Remark */
+            remark: string;
+        };
         /** UsageOut */
         UsageOut: {
             /** User Id */
@@ -2711,8 +2729,16 @@ export interface components {
              * @description The page to write, empty or new.
              */
             page_id: string;
-            /** Prompt */
+            /**
+             * Prompt
+             * @description The first request.
+             */
             prompt: string;
+            /**
+             * Turns
+             * @description The proposals already made in this exchange, oldest first, each with the remark asked on it: the new proposal is rewritten from the last one.
+             */
+            turns?: components["schemas"]["TurnIn"][];
             /** Key Id */
             key_id?: string | null;
             /** Model */

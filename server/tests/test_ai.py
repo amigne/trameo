@@ -36,6 +36,7 @@ from trameo.ai import (
     check_url,
     fit_history,
     fit_pages,
+    fit_turns,
     system_prompt,
 )
 from trameo.ai.crypto import Sealed, hint, master_id, parse_master_key
@@ -336,6 +337,24 @@ def test_history_alternates_and_ends_with_the_question() -> None:
         ("user", "q1\n\nq2"),
         ("assistant", "a2"),
         ("user", "q3"),
+    ]
+
+
+def test_turns_keep_the_first_request_and_the_last_proposal() -> None:
+    assert fit_turns("ask", [], 1000) == [Message("user", "ask")]
+    long = "x" * 4000  # 1000 tokens, more than the history's share of 1000 tokens
+    turns = [(long, "r1"), ("p2", "r2"), ("p3", "r3"), (long, "r4")]
+    messages = fit_turns("ask", turns, 1000)
+    # The oldest proposal no longer fits: the exchange goes on from the next one, and the
+    # last proposal is kept whatever its size.
+    assert [(m.role, m.content) for m in messages] == [
+        ("user", "ask"),
+        ("assistant", "p2"),
+        ("user", "r2"),
+        ("assistant", "p3"),
+        ("user", "r3"),
+        ("assistant", long),
+        ("user", "r4"),
     ]
 
 
@@ -1136,6 +1155,71 @@ async def test_write_a_page_as_blocks(
         params={"workspace_id": workspace, "page_id": str(uuid4())},
     )
     assert missing.status_code == 404
+
+
+@pytest.mark.db
+async def test_refine_a_proposal_by_conversation(
+    client: httpx.AsyncClient, fake: FakeProvider, alice: Account
+) -> None:
+    workspace, (projet, tache, _) = await _team(client, alice)
+    await _add(client, alice)
+    fake.answer = ["## Fondue moitié-moitié\n\n- Gruyère\n- Vacherin fribourgeois"]
+    turns = [
+        {"proposal": "## Fondue savoyarde\n\n- Beaufort", "remark": "Plutôt suisse"},
+        {"proposal": "## Fondue\n\n- Gruyère", "remark": "  Moitié-moitié, s'il te plaît "},
+    ]
+    events = await _write(
+        client,
+        alice,
+        workspace_id=workspace,
+        page_id=str(tache),
+        prompt="Une recette de fondue",
+        turns=turns,
+    )
+    assert events[-1][0] == "done"
+    assert _types(events[-1][1]["blocks"])[0] == "heading"
+    sent = fake.chats[-1]["body"]["messages"]
+    assert "rewritten from your last proposal" in sent[0]["content"]
+    assert [(m["role"], m["content"]) for m in sent[1:]] == [
+        ("user", "Une recette de fondue"),
+        ("assistant", "## Fondue savoyarde\n\n- Beaufort"),
+        ("user", "Plutôt suisse"),
+        ("assistant", "## Fondue\n\n- Gruyère"),
+        ("user", "Moitié-moitié, s'il te plaît"),
+    ]
+
+    # An edit keeps the text in its first request.
+    edit = {
+        "workspace_id": workspace,
+        "page_id": str(projet),
+        "scope": "selection",
+        "markdown": "Le budjet.",
+        "action": "fix",
+        "turns": [{"proposal": "Le budget.", "remark": "En allemand"}],
+    }
+    response = await client.post("/api/v1/ai/edit", headers=alice.headers, json=edit)
+    assert response.status_code == 200, response.text
+    sent = fake.chats[-1]["body"]["messages"]
+    assert "<text>\nLe budjet.\n</text>" in sent[1]["content"]
+    assert sent[2:] == [
+        {"role": "assistant", "content": "Le budget."},
+        {"role": "user", "content": "En allemand"},
+    ]
+
+    # Each turn is a request of its own.
+    usage = (await client.get("/api/v1/ai/usage", headers=alice.headers)).json()
+    assert sum(line["requests"] for line in usage) == 2
+
+    blank = {**edit, "turns": [{"proposal": "Le budget.", "remark": "   "}]}
+    refused = await client.post("/api/v1/ai/edit", headers=alice.headers, json=blank)
+    assert refused.status_code == 422
+    assert refused.json()["code"] == "ai_instruction_required"
+    # No room left for a new version as long as the last one.
+    long = {"markdown": "x" * 160_000, "turns": [{"proposal": "y" * 199_000, "remark": "r"}]}
+    huge = {**edit, **long}
+    refused = await client.post("/api/v1/ai/edit", headers=alice.headers, json=huge)
+    assert refused.status_code == 422
+    assert refused.json()["code"] == "ai_text_too_long"
 
 
 @pytest.mark.db

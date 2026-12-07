@@ -62,6 +62,25 @@ Si le passage change avant que vous acceptiez, ici ou sur un autre appareil, la 
 
 Modifier du texte demande le droit de modifier les pages de l'espace, et une clé que vous pouvez y utiliser.
 
+## Affiner une proposition
+
+Une page ou un texte proposé par l'assistant peut être corrigé avant que vous l'acceptiez, par exemple « la structure est bonne, mais ajoute une journée à la plage ».
+
+1. Sous la proposition, écrivez la modification dans **Demander une modification…**.
+2. Cliquez sur **Demander cette modification** (ou appuyez sur <kbd>Ctrl</kbd> + <kbd>Entrée</kbd>).
+
+La nouvelle version s'écrit à la place de celle affichée, à partir de la dernière version : l'assistant garde ce que vous n'avez pas demandé de changer. Rien n'est placé dans la page entre-temps. Vous pouvez demander autant de modifications que vous voulez.
+
+![Une deuxième version d'une proposition, avec le champ pour demander une autre modification](images/ai-refine.png)
+
+- Les flèches à côté du compteur (par exemple 2/3) affichent à nouveau les versions précédentes.
+- **Accepter** garde la version affichée.
+- Si une modification échoue ou que vous l'arrêtez, les versions précédentes restent là.
+
+Pour un passage modifié, le passage reste barré, et s'il change entre-temps, la proposition ne peut plus être acceptée ni affinée.
+
+Chaque modification compte comme une nouvelle demande à l'assistant, dans l'utilisation et les quotas.
+
 ## Générer une image
 
 L'assistant peut dessiner une image d'après une description et la placer dans la page.
@@ -154,6 +173,7 @@ Les réglages de l'instance sont dans **Administration** › **Assistant IA** :
 - Les quotas comptent des jetons, pas de l'argent. Une image ne compte que les jetons indiqués par son fournisseur.
 - Les périodes des quotas suivent l'heure UTC.
 - Les clés personnelles n'ont pas de quota.
-- Une proposition est perdue si vous quittez la page avant de l'accepter.
+- Une proposition est perdue si vous quittez la page avant de l'accepter, avec toutes ses versions.
+- Une image proposée ne peut pas être affinée : demandez une nouvelle image avec une autre description.
 - Une clé ne peut plus être affichée une fois ajoutée : remplacez-la si vous l'avez perdue.
 - L'assistant est indisponible tant que l'administrateur du serveur ne l'a pas configuré.

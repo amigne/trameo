@@ -55,6 +55,7 @@ from trameo.ai import (
     edit_prompt,
     fit_history,
     fit_pages,
+    fit_turns,
     system_prompt,
     write_prompt,
 )
@@ -250,10 +251,30 @@ class ChatIn(BaseModel):
     model: str | None = Field(default=None, max_length=200)
 
 
+MAX_PROPOSAL = 200_000
+MAX_TURNS = 20
+
+
+class TurnIn(BaseModel):
+    """A proposal already made, and the person's remark on it."""
+
+    proposal: str = Field(min_length=1, max_length=MAX_PROPOSAL, description="As Markdown.")
+    remark: str = Field(min_length=1, max_length=MAX_QUESTION)
+
+
+TURNS_DESCRIPTION = (
+    "The proposals already made in this exchange, oldest first, each with the remark asked "
+    "on it: the new proposal is rewritten from the last one."
+)
+
+
 class WriteIn(BaseModel):
     workspace_id: UUID
     page_id: UUID = Field(description="The page to write, empty or new.")
-    prompt: str = Field(min_length=1, max_length=MAX_QUESTION)
+    prompt: str = Field(min_length=1, max_length=MAX_QUESTION, description="The first request.")
+    turns: list[TurnIn] = Field(
+        default_factory=list, max_length=MAX_TURNS, description=TURNS_DESCRIPTION
+    )
     key_id: UUID | None = None
     model: str | None = Field(default=None, max_length=200)
     context: bool = Field(
@@ -298,6 +319,9 @@ class EditIn(BaseModel):
     markdown: str = Field(min_length=1, max_length=200_000, description="The text to edit.")
     action: EditAction | None = None
     instruction: str | None = Field(default=None, max_length=MAX_QUESTION)
+    turns: list[TurnIn] = Field(
+        default_factory=list, max_length=MAX_TURNS, description=TURNS_DESCRIPTION
+    )
     key_id: UUID | None = None
     model: str | None = Field(default=None, max_length=200)
 
@@ -1136,12 +1160,26 @@ async def write(body: WriteIn, services: ServicesDep, user: CurrentUser) -> Stre
         model=model,
         feature="write",
         system=system,
-        request=body.prompt,
+        messages=_turns(body.prompt, body.turns, model),
         meta={
             "pages": [{"id": str(p.id), "title": p.title} for p in context.pages],
             "truncated": context.truncated,
         },
     )
+
+
+def _turns(request: str, turns: list[TurnIn], model: ModelInfo) -> list[Message]:
+    """The messages of a proposal: its first request, then the earlier proposals and the
+    remarks on them, cut to fit the model."""
+    pairs = [(t.proposal, t.remark.strip()) for t in turns]
+    if any(not remark for _, remark in pairs):
+        raise ApiError(422, "ai_instruction_required", "An instruction is required")
+    messages = fit_turns(request, pairs, model.context)
+    # What is sent must leave room for a new version as long as the last one.
+    answer = estimate_tokens(pairs[-1][0]) if pairs else 0
+    if sum(estimate_tokens(m.content) for m in messages) + answer > model.context:
+        raise ApiError(422, "ai_text_too_long", "Text too long for this model")
+    return messages
 
 
 async def _proposal_key(
@@ -1173,12 +1211,11 @@ async def _blocks_stream(
     model: ModelInfo,
     feature: Feature,
     system: str,
-    request: str,
+    messages: list[Message],
     meta: dict[str, Any],
 ) -> StreamingResponse:
     """Streams a proposal as Markdown, then its blocks: `meta`, `delta`… then `done` with
     the tokens and the blocks, or `error`."""
-    messages = [Message("user", request)]
     every = await services.documents.list_pages(workspace_id)
 
     async def events() -> AsyncIterator[bytes]:
@@ -1212,7 +1249,7 @@ async def _blocks_stream(
                     key=key,
                     model=model.id,
                     feature=feature,
-                    sent=[system, request],
+                    sent=[system, *(m.content for m in messages)],
                     text="".join(written),
                     usage=usage,
                     error=error,
@@ -1286,7 +1323,7 @@ async def edit(body: EditIn, services: ServicesDep, user: CurrentUser) -> Stream
         model=model,
         feature="edit",
         system=system,
-        request=request,
+        messages=_turns(request, body.turns, model),
         meta={"pages": [], "truncated": False},
     )
 

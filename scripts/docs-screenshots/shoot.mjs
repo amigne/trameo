@@ -743,6 +743,15 @@ async function assistantScene(lang, t, data, out, page) {
   await title.fill(lang === "fr" ? "Liste d'affaires" : "Packing list");
   await page.evaluate(() => document.activeElement?.blur());
   await saveShot(page, out, lang, "ai-write");
+  // The proposal refined by conversation: a second version, which can be browsed.
+  await proposal
+    .getByLabel(t("Change to ask for"))
+    .fill(lang === "fr" ? "Ajoute une journée à la plage" : "Add a day at the beach");
+  await proposal.getByRole("button", { name: t("Ask for this change") }).click();
+  await proposal.getByText("Cascais", { exact: false }).first().waitFor();
+  await accept.waitFor();
+  await page.evaluate(() => document.activeElement?.blur());
+  await saveShot(page, out, lang, "ai-refine");
   await accept.click();
   await proposal.waitFor({ state: "detached" });
   const sunscreen = lang === "fr" ? "Crème solaire" : "Sunscreen";

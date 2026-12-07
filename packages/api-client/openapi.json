@@ -4783,6 +4783,15 @@
             ],
             "title": "Instruction"
           },
+          "turns": {
+            "items": {
+              "$ref": "#/components/schemas/TurnIn"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Turns",
+            "description": "The proposals already made in this exchange, oldest first, each with the remark asked on it: the new proposal is rewritten from the last one."
+          },
           "key_id": {
             "anyOf": [
               {
@@ -7436,6 +7445,30 @@
         ],
         "title": "ThreadPatch"
       },
+      "TurnIn": {
+        "properties": {
+          "proposal": {
+            "type": "string",
+            "maxLength": 200000,
+            "minLength": 1,
+            "title": "Proposal",
+            "description": "As Markdown."
+          },
+          "remark": {
+            "type": "string",
+            "maxLength": 20000,
+            "minLength": 1,
+            "title": "Remark"
+          }
+        },
+        "type": "object",
+        "required": [
+          "proposal",
+          "remark"
+        ],
+        "title": "TurnIn",
+        "description": "A proposal already made, and the person's remark on it."
+      },
       "UsageOut": {
         "properties": {
           "user_id": {
@@ -7677,7 +7710,17 @@
             "type": "string",
             "maxLength": 20000,
             "minLength": 1,
-            "title": "Prompt"
+            "title": "Prompt",
+            "description": "The first request."
+          },
+          "turns": {
+            "items": {
+              "$ref": "#/components/schemas/TurnIn"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Turns",
+            "description": "The proposals already made in this exchange, oldest first, each with the remark asked on it: the new proposal is rewritten from the last one."
           },
           "key_id": {
             "anyOf": [

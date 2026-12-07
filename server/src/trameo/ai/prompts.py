@@ -86,7 +86,9 @@ def write_prompt(language: str, context: Context, workspace: str, title: str) ->
         "about what you wrote, no code fence around it. Do not repeat the title of the page "
         "as a first heading: start with the content. Use headings, lists, task lists "
         "(`- [ ]`), tables and quotes where they help.",
-        "The person reviews your proposal and decides whether to keep it.",
+        "The person reviews your proposal and decides whether to keep it. If they ask for "
+        "changes, answer with the whole new version, rewritten from your last proposal: keep "
+        "what they did not criticise.",
     ]
     if title.strip():
         parts.append(f"The page is titled “{title.strip()}”.")
@@ -117,7 +119,9 @@ def edit_prompt(title: str, scope: str) -> str:
         "its Markdown structure (headings, lists, task lists, tables, links, `[[Page]]` "
         "links, footnotes, math) unless the instruction asks to change it.",
         "If the instruction is unclear, apply it as best you can.",
-        "The person reviews your proposal and decides whether to keep it.",
+        "The person reviews your proposal and decides whether to keep it. If they ask for "
+        "changes, answer with the whole new version, rewritten from your last proposal: keep "
+        "what they did not criticise.",
     ]
     if title.strip():
         parts.append(f"The page is titled “{title.strip()}”.")
@@ -126,6 +130,28 @@ def edit_prompt(title: str, scope: str) -> str:
 
 def _attr(text: str) -> str:
     return text.replace("&", "&amp;").replace('"', "&quot;").replace("<", "&lt;")
+
+
+def fit_turns(request: str, turns: Sequence[tuple[str, str]], context_tokens: int) -> list[Message]:
+    """The messages of a proposal refined by conversation: the first request, then the
+    proposals and the remarks on them. The last proposal and the last remark are always
+    kept; earlier ones while they fit, the latest first."""
+    messages = [Message("user", request)]
+    if not turns:
+        return messages
+    *earlier, latest = turns
+    budget = int(context_tokens * HISTORY_SHARE)
+    kept: list[tuple[str, str]] = []
+    for proposal, remark in reversed(earlier):
+        cost = estimate_tokens(proposal) + estimate_tokens(remark)
+        if cost > budget:
+            break
+        kept.append((proposal, remark))
+        budget -= cost
+    kept.reverse()
+    for proposal, remark in [*kept, latest]:
+        messages += [Message("assistant", proposal), Message("user", remark)]
+    return messages
 
 
 def fit_history(history: Sequence[Message], question: str, context_tokens: int) -> list[Message]:

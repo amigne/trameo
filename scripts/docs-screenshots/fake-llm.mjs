@@ -1,7 +1,7 @@
 /**
  * A stand-in for an OpenAI-compatible model, for the screenshots of the assistant (#77-#80):
  * it lists a chat model and an image model, and streams a fixed answer, a fixed page when
- * asked to write one, or a fixed rewrite of the trip's first paragraph when asked to edit,
+ * asked to write one (with a section for the beach once asked for a change), or a fixed rewrite of the trip's first paragraph when asked to edit,
  * in the expected language. Images are a drawing of a tram in Lisbon, made here.
  * It runs next to the disposable Trameo of `run.sh`, never on a real instance.
  */
@@ -43,6 +43,18 @@ const PAGES = {
     "- [ ] Chaussures confortables pour les collines de l'Alfama\n- [ ] Une veste légère pour le soir\n\n",
     "## Divers\n\n",
     "- [ ] Crème solaire\n- [ ] Chargeur de téléphone et adaptateur\n",
+  ],
+};
+
+// The page again, after the person asked for a section for the beach.
+const BEACH = {
+  en: [
+    "\n## Beach day in Cascais\n\n",
+    "- [ ] Swimsuit and towel\n- [ ] Train timetable from Cais do Sodré\n",
+  ],
+  fr: [
+    "\n## Journée à la plage de Cascais\n\n",
+    "- [ ] Maillot de bain et serviette\n- [ ] Horaires du train depuis Cais do Sodré\n",
   ],
 };
 
@@ -178,7 +190,12 @@ createServer(async (request, response) => {
     const french = editing
       ? (sent.messages?.[1]?.content ?? "").includes("Lisbonne")
       : system.includes("in French");
-    const parts = (editing ? EDITS : writing ? PAGES : ANSWERS)[french ? "fr" : "en"];
+    const language = french ? "fr" : "en";
+    // A page refined by conversation: the earlier proposal and the remark follow the request.
+    const refined = writing && (sent.messages?.length ?? 0) > 2;
+    const parts = refined
+      ? [...PAGES[language], ...BEACH[language]]
+      : (editing ? EDITS : writing ? PAGES : ANSWERS)[language];
     response.writeHead(200, { "content-type": "text/event-stream" });
     for (const part of parts) {
       response.write(`data: ${JSON.stringify({ choices: [{ delta: { content: part } }] })}\n\n`);
