@@ -21,9 +21,17 @@ MIGRATION_LOCK_ID = 7_301_000_001
 # On 2026-12-05, before they reached a production server, 0003_search to
 # 0008_deleted_workspaces were squashed into `0003_search_and_admin`: a database at
 # 0008_deleted_workspaces has exactly its schema. The intermediate ones cannot be upgraded.
+#
+# On 2026-12-07, likewise, 0004_comments to 0007_semantic were squashed into
+# `0004_comments_and_ai`: a database at 0007_semantic has exactly its schema.
 INITIAL = "0001_initial"
 SEARCH_AND_ADMIN = "0003_search_and_admin"
-SQUASHED_HEADS = {"0002": INITIAL, "0008_deleted_workspaces": SEARCH_AND_ADMIN}
+COMMENTS_AND_AI = "0004_comments_and_ai"
+SQUASHED_HEADS = {
+    "0002": INITIAL,
+    "0008_deleted_workspaces": SEARCH_AND_ADMIN,
+    "0007_semantic": COMMENTS_AND_AI,
+}
 BEFORE_OWNERSHIP = {"0008", "0001"}
 
 
