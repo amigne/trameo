@@ -5,7 +5,7 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Schemas } from "@trameo/api-client";
-import { currentFormats, formatNumber, useFormats } from "@trameo/i18n";
+import { currentFormats, formatNumber, parseNumber, useFormats } from "@trameo/i18n";
 import { Button, Field, FormError, Input, Select } from "@trameo/ui";
 import { ArrowDown, ArrowUp, BarChart3, RefreshCw, Trash2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
@@ -111,6 +111,66 @@ function RoleChecks({
   );
 }
 
+type Period = Schemas["QuotaIn"]["period"];
+
+/** Tokens each person may use with a key per day, week or month; empty: no limit. */
+function QuotaField({
+  item,
+  onChange,
+}: {
+  item: Key;
+  onChange: (quota: Schemas["QuotaIn"] | null) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const period: Period = item.quota?.period ?? "month";
+  const save = (text: string, next: Period) => {
+    const value = parseNumber(text, currentFormats());
+    if (!text.trim()) onChange(null);
+    else if (value !== null && value >= 1) onChange({ tokens: Math.round(value), period: next });
+  };
+  const shown = draft ?? (item.quota ? tokens(item.quota.tokens) : "");
+  return (
+    <div className="flex flex-col gap-1 text-[12px]">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-fg-muted">{t("Quota per person")}</span>
+        <div className="w-32">
+          <Input
+            inputMode="numeric"
+            aria-label={t("Tokens per person")}
+            placeholder={t("No limit")}
+            className="h-7 text-[12px]"
+            value={shown}
+            onChange={(event) => setDraft(event.target.value)}
+            onBlur={() => {
+              if (draft === null) return;
+              save(draft, period);
+              setDraft(null);
+            }}
+          />
+        </div>
+        <div className="w-44">
+          <Select
+            aria-label={t("Period of the quota")}
+            className="h-7 text-[12px]"
+            value={period}
+            disabled={!item.quota && !draft?.trim()}
+            onChange={(event) => save(shown, event.target.value as Period)}
+          >
+            <option value="day">{t("tokens per day")}</option>
+            <option value="week">{t("tokens per week")}</option>
+            <option value="month">{t("tokens per month")}</option>
+          </Select>
+        </div>
+      </div>
+      <span className="text-fg-faint">
+        {t(
+          "Empty: no limit. Counted per person, from the start of each day, week (Monday) or month, in UTC.",
+        )}
+      </span>
+    </div>
+  );
+}
+
 function KeyRow({ item, onChanged }: { item: Key; onChanged: () => void }) {
   const [showUsage, setShowUsage] = useState(false);
   const [replacing, setReplacing] = useState(false);
@@ -206,6 +266,9 @@ function KeyRow({ item, onChanged }: { item: Key; onChanged: () => void }) {
           <span className="text-[12px] text-fg-muted">{t("Who may use it")}</span>
           <RoleChecks roles={item.roles} onChange={(roles) => void patch({ roles })} />
         </div>
+      )}
+      {item.level !== "personal" && (
+        <QuotaField item={item} onChange={(quota) => void patch({ quota })} />
       )}
       {replacing ? (
         <form

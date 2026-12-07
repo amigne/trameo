@@ -4,6 +4,7 @@
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Schemas } from "@trameo/api-client";
+import { currentFormats, dateTimeFormat, formatNumber } from "@trameo/i18n";
 import {
   Button,
   cn,
@@ -116,6 +117,47 @@ export function saveChoice(
   }
 }
 
+/** When a used-up quota of a key starts again, in the reader's zone. */
+export function resetText(resetsAt: string): string {
+  return dateTimeFormat(currentFormats(), { dateStyle: "medium", timeStyle: "short" }).format(
+    new Date(resetsAt),
+  );
+}
+
+/** What is left of the quota of a key: "1,200 tokens left today", or when it starts again. */
+export function quotaText(key: ChatKey): string | null {
+  const quota = key.quota;
+  if (!quota) return null;
+  if (key.exhausted) return t("quota used up until {{date}}", { date: resetText(quota.resets_at) });
+  const left = formatNumber(quota.left, currentFormats());
+  return quota.period === "day"
+    ? t("{{left}} tokens left today", { left })
+    : quota.period === "week"
+      ? t("{{left}} tokens left this week", { left })
+      : t("{{left}} tokens left this month", { left });
+}
+
+/**
+ * The key and model of a request: those last chosen on this device, unless the quota of
+ * that key is used up; then the first key with some left.
+ */
+export function pickKey(
+  keys: ChatKey[],
+  choice: { key: string; model: string } | null,
+): { key: ChatKey | undefined; model: string | null } {
+  const open = keys.filter((k) => !k.exhausted);
+  const key =
+    open.find((k) => k.id === choice?.key) ??
+    open[0] ??
+    keys.find((k) => k.id === choice?.key) ??
+    keys[0];
+  const model =
+    key && choice?.key === key.id && key.models.some((m) => m.id === choice.model)
+      ? choice.model
+      : (key?.model ?? null);
+  return { key, model };
+}
+
 export function levelLabel(level: ChatKey["level"]): string {
   return level === "personal"
     ? t("Personal key")
@@ -197,11 +239,7 @@ export function AssistantPanel({
   });
 
   const keys = status.data?.keys ?? [];
-  const key = keys.find((k) => k.id === choice?.key) ?? keys[0];
-  const model =
-    key && choice?.key === key.id && key.models.some((m) => m.id === choice.model)
-      ? choice.model
-      : (key?.model ?? null);
+  const { key, model } = pickKey(keys, choice);
   const pages = status.data?.pages ?? [];
 
   const openConversation = async (id: string | null) => {
@@ -279,6 +317,8 @@ export function AssistantPanel({
       update((m) => ({ ...m, pending: false }));
       setStreaming(null);
       void queryClient.invalidateQueries({ queryKey: ["ai", "conversations", workspaceId] });
+      // What is left of the quotas changed.
+      void queryClient.invalidateQueries({ queryKey: ["ai", "chat", workspaceId] });
     }
   };
 
@@ -548,7 +588,13 @@ export function KeyPicker({
   return (
     <select
       aria-label={t("Key and model")}
-      title={current ? `${levelLabel(current.key.level)} · ${current.key.label}` : undefined}
+      title={
+        current
+          ? [levelLabel(current.key.level), current.key.label, quotaText(current.key)]
+              .filter(Boolean)
+              .join(" · ")
+          : undefined
+      }
       value={current ? `${current.key.id} ${current.model.id}` : ""}
       onChange={(event) => {
         const [key = "", ...rest] = event.target.value.split(" ");
@@ -556,15 +602,25 @@ export function KeyPicker({
       }}
       className="h-7 max-w-56 min-w-0 truncate rounded-md border border-border bg-bg px-1.5 text-[12px] text-fg-muted"
     >
-      {keys.map((k) => (
-        <optgroup key={k.id} label={`${k.label} · ${levelLabel(k.level)}`}>
-          {k.models.map((m) => (
-            <option key={m.id} value={`${k.id} ${m.id}`}>
-              {m.label}
-            </option>
-          ))}
-        </optgroup>
-      ))}
+      {keys.map((k) => {
+        const left = quotaText(k);
+        return (
+          <optgroup
+            key={k.id}
+            label={`${k.label} · ${levelLabel(k.level)}${left ? ` · ${left}` : ""}`}
+          >
+            {k.models.map((m) => (
+              <option
+                key={m.id}
+                value={`${k.id} ${m.id}`}
+                disabled={k.exhausted && !(k.id === keyId && m.id === model)}
+              >
+                {m.label}
+              </option>
+            ))}
+          </optgroup>
+        );
+      })}
     </select>
   );
 }

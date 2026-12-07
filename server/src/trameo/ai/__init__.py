@@ -24,11 +24,15 @@ from trameo.ai.providers import (
     Shape,
 )
 from trameo.ai.service import (
+    PERIODS,
     AiService,
     AiUnavailable,
     ConversationInfo,
     KeyInfo,
     MessageInfo,
+    Period,
+    Quota,
+    QuotaState,
     UsageLine,
 )
 from trameo.ai.settings import FEATURES, LEVELS, AiSettings, Feature, Level
@@ -36,6 +40,7 @@ from trameo.ai.settings import FEATURES, LEVELS, AiSettings, Feature, Level
 __all__ = [
     "FEATURES",
     "LEVELS",
+    "PERIODS",
     "PRESETS",
     "PROVIDERS",
     "AiService",
@@ -56,8 +61,11 @@ __all__ = [
     "Message",
     "MessageInfo",
     "ModelInfo",
+    "Period",
     "Provider",
     "ProviderError",
+    "Quota",
+    "QuotaState",
     "Shape",
     "Unreadable",
     "UsageLine",

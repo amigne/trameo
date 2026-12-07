@@ -37,7 +37,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { registry } from "../modules.ts";
-import { KeyPicker, readChoice, saveChoice, unavailableText } from "./ai.tsx";
+import { KeyPicker, pickKey, readChoice, saveChoice, unavailableText } from "./ai.tsx";
 import { ProposalView, useWriter } from "./ai-write.tsx";
 import { api } from "./api.ts";
 import { t } from "./i18n.ts";
@@ -314,11 +314,7 @@ function ImageDialog({
   const [prompt, setPrompt] = useState("");
   const [shape, setShape] = useState<Shape>("square");
   const [choice, setChoice] = useState(() => readChoice("image"));
-  const key = keys.find((k) => k.id === choice?.key) ?? keys[0];
-  const model =
-    key && choice?.key === key.id && key.models.some((m) => m.id === choice.model)
-      ? choice.model
-      : (key?.model ?? null);
+  const { key, model } = pickKey(keys, choice);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -447,11 +443,7 @@ function EditDialog({
   const user = useUser();
   const [instruction, setInstruction] = useState("");
   const [choice, setChoice] = useState(readChoice);
-  const key = keys.find((k) => k.id === choice?.key) ?? keys[0];
-  const model =
-    key && choice?.key === key.id && key.models.some((m) => m.id === choice.model)
-      ? choice.model
-      : (key?.model ?? null);
+  const { key, model } = pickKey(keys, choice);
 
   const start = (action: Action | null, text: string | null) => {
     if (!key || !model) return;

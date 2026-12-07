@@ -4,7 +4,7 @@
  * blocks as one transaction of the person's editor (an ordinary edit of theirs, which
  * they can undo); **Reject** drops it. The proposal is lost if the page is closed.
  */
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Schemas } from "@trameo/api-client";
 import type { Editor } from "@trameo/editor";
 import { Button, cn, Dialog } from "@trameo/ui";
@@ -14,6 +14,7 @@ import {
   ContextLine,
   KeyPicker,
   PageList,
+  pickKey,
   readChoice,
   saveChoice,
   streamAi,
@@ -76,56 +77,62 @@ export function useWriter() {
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const controller = useRef<AbortController | null>(null);
   const runs = useRef(0);
+  const queryClient = useQueryClient();
 
   useEffect(() => () => controller.current?.abort(), []);
 
-  const start = useCallback(async (request: ProposalRequest) => {
-    controller.current?.abort();
-    const current = new AbortController();
-    controller.current = current;
-    runs.current += 1;
-    const run = runs.current;
-    setProposal({
-      run,
-      image: request.path === "/api/v1/ai/image",
-      status: "writing",
-      markdown: "",
-      blocks: null,
-      reason: null,
-      model: request.body.model ?? "",
-    });
-    // React runs these updates later: they test the request of the proposal itself.
-    const update = (change: (p: Proposal) => Proposal) =>
-      setProposal((p) => (p && p.run === run ? change(p) : p));
-    try {
-      const emit = (event: ChatEvent) => {
-        if (event.kind === "meta") update((p) => ({ ...p, model: event.model }));
-        else if (event.kind === "delta")
-          update((p) => ({ ...p, markdown: p.markdown + event.text }));
-        else if (event.kind === "error") {
-          update((p) => ({ ...p, status: "failed", reason: event.reason }));
+  const start = useCallback(
+    async (request: ProposalRequest) => {
+      controller.current?.abort();
+      const current = new AbortController();
+      controller.current = current;
+      runs.current += 1;
+      const run = runs.current;
+      setProposal({
+        run,
+        image: request.path === "/api/v1/ai/image",
+        status: "writing",
+        markdown: "",
+        blocks: null,
+        reason: null,
+        model: request.body.model ?? "",
+      });
+      // React runs these updates later: they test the request of the proposal itself.
+      const update = (change: (p: Proposal) => Proposal) =>
+        setProposal((p) => (p && p.run === run ? change(p) : p));
+      try {
+        const emit = (event: ChatEvent) => {
+          if (event.kind === "meta") update((p) => ({ ...p, model: event.model }));
+          else if (event.kind === "delta")
+            update((p) => ({ ...p, markdown: p.markdown + event.text }));
+          else if (event.kind === "error") {
+            update((p) => ({ ...p, status: "failed", reason: event.reason }));
+          } else {
+            update((p) => ({ ...p, status: "ready", blocks: event.blocks ?? [] }));
+          }
+        };
+        if (request.path === "/api/v1/ai/edit") {
+          await streamAi(request.path, request.body, current.signal, emit);
+        } else if (request.path === "/api/v1/ai/image") {
+          await streamAi(request.path, request.body, current.signal, emit);
         } else {
-          update((p) => ({ ...p, status: "ready", blocks: event.blocks ?? [] }));
+          await streamAi(request.path, request.body, current.signal, emit);
         }
-      };
-      if (request.path === "/api/v1/ai/edit") {
-        await streamAi(request.path, request.body, current.signal, emit);
-      } else if (request.path === "/api/v1/ai/image") {
-        await streamAi(request.path, request.body, current.signal, emit);
-      } else {
-        await streamAi(request.path, request.body, current.signal, emit);
+      } catch (error) {
+        const stopped = error instanceof DOMException && error.name === "AbortError";
+        update((p) => ({ ...p, status: "failed", reason: stopped ? "stopped" : "unreachable" }));
+      } finally {
+        // A stream that ended without `done` nor `error` (connection cut).
+        update((p) =>
+          p.status === "writing" ? { ...p, status: "failed", reason: "unreachable" } : p,
+        );
+        if (controller.current === current) controller.current = null;
+        // What is left of the quotas changed.
+        void queryClient.invalidateQueries({ queryKey: ["ai"] });
       }
-    } catch (error) {
-      const stopped = error instanceof DOMException && error.name === "AbortError";
-      update((p) => ({ ...p, status: "failed", reason: stopped ? "stopped" : "unreachable" }));
-    } finally {
-      // A stream that ended without `done` nor `error` (connection cut).
-      update((p) =>
-        p.status === "writing" ? { ...p, status: "failed", reason: "unreachable" } : p,
-      );
-      if (controller.current === current) controller.current = null;
-    }
-  }, []);
+    },
+    [queryClient],
+  );
 
   const stop = useCallback(() => controller.current?.abort(), []);
   const clear = useCallback(() => {
@@ -187,11 +194,7 @@ export function WriteDialog({
   const [choice, setChoice] = useState(readChoice);
 
   const keys = status.data?.keys ?? [];
-  const key = keys.find((k) => k.id === choice?.key) ?? keys[0];
-  const model =
-    key && choice?.key === key.id && key.models.some((m) => m.id === choice.model)
-      ? choice.model
-      : (key?.model ?? null);
+  const { key, model } = pickKey(keys, choice);
   const pages = status.data?.pages ?? [];
   const sent = context ? pages : [];
   const available = online && status.data?.available === true;

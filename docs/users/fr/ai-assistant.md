@@ -105,12 +105,23 @@ Une clé n'est plus jamais affichée une fois ajoutée : seuls ses quatre dernie
 
 - **Modèle par défaut** : le modèle utilisé quand vous laissez le choix sur **Automatique**.
 - **Qui peut l'utiliser** (clés de l'espace et de l'instance) : les rôles autorisés à l'utiliser.
+- **Quota par personne** (clés de l'espace et de l'instance) : les jetons que chaque personne peut utiliser avec elle, en **jetons par jour**, **jetons par semaine** ou **jetons par mois**. Vide : pas de limite.
 - **Lister à nouveau les modèles**, quand le fournisseur propose de nouveaux modèles.
 - **Remplacer la clé**, par exemple quand le fournisseur vous en a donné une nouvelle.
 - **Consommation** : les requêtes, les jetons et les images des 30 derniers jours, par personne pour une clé de l'espace ou de l'instance.
 - **Supprimer la clé**.
 
 La consommation de toutes les clés que vous avez utilisées, quel que soit celui qui les a ajoutées, figure dans **Mon compte** › **Assistant IA**.
+
+### Quotas
+
+Quand une clé a un quota, ce qu'il vous reste s'affiche à côté d'elle dans le menu des clés et des modèles, par exemple « 12 000 jetons restants aujourd'hui ». Le compteur repart au début de chaque jour, semaine (à partir du lundi) ou mois.
+
+![Le quota d'une clé, en jetons par personne et par mois](images/ai-quota.png)
+
+- Quand votre quota sur une clé est épuisé, l'assistant utilise la clé suivante que vous pouvez utiliser.
+- Si vous avez choisi cette clé vous-même, la requête est refusée jusqu'à ce que le quota reparte ; le menu indique quand.
+- Une requête commencée avant l'épuisement du quota va jusqu'au bout, même si elle le dépasse.
 
 ### Désactiver l'assistant dans un espace
 
@@ -140,6 +151,9 @@ Les réglages de l'instance sont dans **Administration** › **Assistant IA** :
 - Les couleurs et surlignages du texte d'un passage modifié ne sont pas conservés.
 - Les modèles d'images sont reconnus à leur nom : un modèle auto-hébergé dont le nom ne dit pas qu'il dessine n'est pas proposé pour les images.
 - Anthropic, Mistral et DeepSeek ne génèrent pas d'images.
+- Les quotas comptent des jetons, pas de l'argent. Une image ne compte que les jetons indiqués par son fournisseur.
+- Les périodes des quotas suivent l'heure UTC.
+- Les clés personnelles n'ont pas de quota.
 - Une proposition est perdue si vous quittez la page avant de l'accepter.
 - Une clé ne peut plus être affichée une fois ajoutée : remplacez-la si vous l'avez perdue.
 - L'assistant est indisponible tant que l'administrateur du serveur ne l'a pas configuré.

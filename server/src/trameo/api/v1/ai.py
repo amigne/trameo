@@ -44,8 +44,11 @@ from trameo.ai import (
     Level,
     Message,
     ModelInfo,
+    Period,
     Provider,
     ProviderError,
+    Quota,
+    QuotaState,
     Shape,
     Unreadable,
     check_url,
@@ -109,6 +112,24 @@ class ModelOut(BaseModel):
     image: bool = Field(default=False, description="Generates images.")
 
 
+class QuotaIn(BaseModel):
+    tokens: int = Field(ge=1, le=1_000_000_000_000, description="Tokens per person.")
+    period: Period
+
+
+class QuotaOut(BaseModel):
+    tokens: int
+    period: Period
+
+
+class QuotaStateOut(BaseModel):
+    tokens: int
+    period: Period
+    used: int = Field(description="Tokens this person used in the current period.")
+    left: int
+    resets_at: datetime = Field(description="Start of the next period (UTC).")
+
+
 class KeyOut(BaseModel):
     id: UUID
     level: Level
@@ -123,6 +144,7 @@ class KeyOut(BaseModel):
     roles: list[Role]
     models: list[ModelOut]
     default_model: str | None
+    quota: QuotaOut | None = Field(default=None, description="Global and workspace keys.")
     created_at: datetime
 
 
@@ -147,6 +169,9 @@ class KeyPatch(BaseModel):
     secret: str | None = Field(default=None, max_length=1000)
     roles: list[Role] | None = None
     default_model: str | None = Field(default=None, max_length=200)
+    quota: QuotaIn | None = Field(
+        default=None, description="Tokens per person and period; null: no limit."
+    )
 
 
 class UsageOut(BaseModel):
@@ -196,6 +221,10 @@ class ChatKeyOut(BaseModel):
     level: Level
     models: list[ModelOut]
     model: str | None = Field(description="The model used unless another is chosen.")
+    quota: QuotaStateOut | None = Field(
+        default=None, description="Where the person stands with the quota of the key."
+    )
+    exhausted: bool = Field(default=False, description="The quota is used up for now.")
 
 
 class ContextPageOut(BaseModel):
@@ -328,8 +357,28 @@ def _model_out(model: ModelInfo) -> ModelOut:
     )
 
 
-def _keys_out(keys: list[KeyInfo], settings: AiSettings, feature: Feature) -> list[ChatKeyOut]:
-    """The keys a person may use for a feature, with its models and the one used by default."""
+def _quota_out(state: QuotaState | None) -> QuotaStateOut | None:
+    if state is None:
+        return None
+    return QuotaStateOut(
+        tokens=state.tokens,
+        period=state.period,
+        used=state.used,
+        left=state.left,
+        resets_at=state.resets_at,
+    )
+
+
+async def _keys_out(
+    services: Services,
+    user: SessionUser,
+    keys: list[KeyInfo],
+    settings: AiSettings,
+    feature: Feature,
+) -> list[ChatKeyOut]:
+    """The keys a person may use for a feature, with its models, the one used by default
+    and what is left of its quota."""
+    states = await services.ai.quota_states(user.user.id, keys)
     return [
         ChatKeyOut(
             id=k.id,
@@ -338,9 +387,44 @@ def _keys_out(keys: list[KeyInfo], settings: AiSettings, feature: Feature) -> li
             level=k.level,
             models=[_model_out(m) for m in k.models_for(settings, feature)],
             model=(chosen.id if (chosen := k.pick_model(settings, None, feature)) else None),
+            quota=_quota_out(states.get(k.id)),
+            exhausted=(state := states.get(k.id)) is not None and state.exhausted,
         )
         for k in keys
     ]
+
+
+async def _choose_key(
+    services: Services, user: SessionUser, keys: list[KeyInfo], key_id: UUID | None
+) -> KeyInfo:
+    """The key of a request: the one asked for, else the first whose quota is not used up.
+    A used-up quota refuses the request until its period ends."""
+    states = await services.ai.quota_states(user.user.id, keys)
+    if key_id is None:
+        key = next((k for k in keys if not _exhausted(states.get(k.id))), None)
+        if key is None:
+            raise _quota_exceeded(min(states.values(), key=lambda s: s.resets_at))
+        return key
+    key = next((k for k in keys if k.id == key_id), None)
+    if key is None:
+        raise _key_not_found()
+    state = states.get(key.id)
+    if state is not None and state.exhausted:
+        raise _quota_exceeded(state)
+    return key
+
+
+def _exhausted(state: QuotaState | None) -> bool:
+    return state is not None and state.exhausted
+
+
+def _quota_exceeded(state: QuotaState) -> ApiError:
+    return ApiError(
+        status.HTTP_429_TOO_MANY_REQUESTS,
+        "ai_quota_exceeded",
+        "Quota of this key used up",
+        {"resets_at": state.resets_at.isoformat(), "period": state.period},
+    )
 
 
 def _key_out(services: Services, key: KeyInfo, settings: AiSettings) -> KeyOut:
@@ -358,6 +442,7 @@ def _key_out(services: Services, key: KeyInfo, settings: AiSettings) -> KeyOut:
         roles=[r for r in key.roles if r in ROLES],
         models=[_model_out(m) for m in key.models],
         default_model=key.default_model,
+        quota=QuotaOut(tokens=key.quota.tokens, period=key.quota.period) if key.quota else None,
         created_at=key.created_at,
     )
 
@@ -618,7 +703,8 @@ async def add_key(body: KeyIn, services: ServicesDep, user: CurrentUser) -> KeyO
 async def update_key(
     key_id: UUID, body: KeyPatch, services: ServicesDep, user: CurrentUser
 ) -> KeyOut:
-    """Renames a key, changes who may use it, its default model, or replaces it."""
+    """Renames a key, changes who may use it, its default model or its quota, or replaces
+    it."""
     key = await _manageable(services, user, key_id)
     settings = await services.ai.settings()
     changes = body.model_dump(exclude_unset=True)
@@ -630,6 +716,8 @@ async def update_key(
     default_model = changes.get("default_model")
     if default_model is not None and default_model not in known:
         raise ApiError(422, "ai_unknown_model", "Unknown model", {"model": default_model})
+    if "quota" in changes and key.level == "personal":
+        raise ApiError(422, "ai_quota_personal", "A personal key has no quota")
     try:
         updated = await services.ai.update_key(
             key.id,
@@ -639,6 +727,8 @@ async def update_key(
             clear_default="default_model" in changes and default_model is None,
             secret=secret,
             models=models,
+            quota=Quota(body.quota.tokens, body.quota.period) if body.quota else None,
+            clear_quota="quota" in changes and body.quota is None,
         )
     except AiUnavailable as exc:
         raise _unavailable() from exc
@@ -780,7 +870,7 @@ async def chat_status(
     return ChatStatusOut(
         available=reason is None,
         reason=reason,  # type: ignore[arg-type]
-        keys=_keys_out(keys, settings, "chat"),
+        keys=await _keys_out(services, user, keys, settings, "chat"),
         pages=[ContextPageOut(id=p.id, title=p.title.strip() or tr("Untitled")) for p in pages],
     )
 
@@ -849,9 +939,7 @@ async def chat(body: ChatIn, services: ServicesDep, user: CurrentUser) -> Stream
     settings, _, keys, reason = await _chat_state(services, user, body.workspace_id)
     if reason is not None:
         raise ApiError(status.HTTP_409_CONFLICT, f"ai_{reason}", "AI is unavailable here")
-    key = keys[0] if body.key_id is None else next((k for k in keys if k.id == body.key_id), None)
-    if key is None:
-        raise _key_not_found()
+    key = await _choose_key(services, user, keys, body.key_id)
     model = key.pick_model(settings, body.model)
     if model is None:
         raise ApiError(422, "ai_unknown_model", "Unknown model", {"model": body.model or ""})
@@ -1018,7 +1106,7 @@ async def write_status(
     return WriteStatusOut(
         available=reason is None,
         reason=reason,  # type: ignore[arg-type]
-        keys=_keys_out(keys, settings, "write"),
+        keys=await _keys_out(services, user, keys, settings, "write"),
         pages=[ContextPageOut(id=p.id, title=p.title.strip() or tr("Untitled")) for p in pages],
     )
 
@@ -1068,9 +1156,7 @@ async def _proposal_key(
             code,
             "AI is unavailable here",
         )
-    key = keys[0] if body.key_id is None else next((k for k in keys if k.id == body.key_id), None)
-    if key is None:
-        raise _key_not_found()
+    key = await _choose_key(services, user, keys, body.key_id)
     model = key.pick_model(settings, body.model, feature)
     if model is None:
         raise ApiError(422, "ai_unknown_model", "Unknown model", {"model": body.model or ""})
@@ -1169,7 +1255,7 @@ async def edit_status(
     return WriteStatusOut(
         available=reason is None,
         reason=reason,  # type: ignore[arg-type]
-        keys=_keys_out(keys, settings, "edit"),
+        keys=await _keys_out(services, user, keys, settings, "edit"),
         pages=[],
     )
 
@@ -1231,7 +1317,7 @@ async def image_status(
     return WriteStatusOut(
         available=reason is None,
         reason=reason,  # type: ignore[arg-type]
-        keys=_keys_out(keys, settings, "image"),
+        keys=await _keys_out(services, user, keys, settings, "image"),
         pages=[],
     )
 

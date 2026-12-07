@@ -3,7 +3,8 @@
 - `ai_settings`: the instance settings, one JSON row; a setting added later needs no
   migration.
 - `ai_workspace_settings`: AI turned off in a workspace by its owner.
-- `ai_keys`: API keys at three levels (global, workspace, personal), encrypted.
+- `ai_keys`: API keys at three levels (global, workspace, personal), encrypted, with an
+  optional token quota per person and period (#81).
 - `ai_conversations`, `ai_messages`: chat history, readable by its author only.
 - `ai_usage`: one row per request, in tokens.
 """
@@ -78,6 +79,10 @@ class AiKey(Base):
     # The models of the key, as listed by the provider: [{id, label, context, chat}].
     models: Mapped[list[dict[str, object]]] = mapped_column(JSONB, server_default="[]")
     default_model: Mapped[str | None] = mapped_column(String(200))
+    # Tokens each person may use with it per period (`day`, `week`, `month`); None: no
+    # limit. Global and workspace keys only.
+    quota_tokens: Mapped[int | None] = mapped_column(BigInteger)
+    quota_period: Mapped[str | None] = mapped_column(String(8))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -149,4 +154,5 @@ class AiUsage(Base):
     __table_args__ = (
         Index("ix_ai_usage_key_id_created_at", "key_id", "created_at"),
         Index("ix_ai_usage_user_id_created_at", "user_id", "created_at"),
+        Index("ix_ai_usage_user_key_created_at", "user_id", "key_id", "created_at"),
     )

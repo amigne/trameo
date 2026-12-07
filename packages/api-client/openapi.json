@@ -3067,7 +3067,7 @@
           "ai"
         ],
         "summary": "Update Key",
-        "description": "Renames a key, changes who may use it, its default model, or replaces it.",
+        "description": "Renames a key, changes who may use it, its default model or its quota, or replaces\nit.",
         "operationId": "updateAiKey",
         "parameters": [
           {
@@ -4245,6 +4245,23 @@
             ],
             "title": "Model",
             "description": "The model used unless another is chosen."
+          },
+          "quota": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuotaStateOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the person stands with the quota of the key."
+          },
+          "exhausted": {
+            "type": "boolean",
+            "title": "Exhausted",
+            "description": "The quota is used up for now.",
+            "default": false
           }
         },
         "type": "object",
@@ -5650,6 +5667,17 @@
             ],
             "title": "Default Model"
           },
+          "quota": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuotaOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Global and workspace keys."
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -5732,6 +5760,17 @@
               }
             ],
             "title": "Default Model"
+          },
+          "quota": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuotaIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Tokens per person and period; null: no limit."
           }
         },
         "type": "object",
@@ -6651,6 +6690,96 @@
           "url_required"
         ],
         "title": "ProviderOut"
+      },
+      "QuotaIn": {
+        "properties": {
+          "tokens": {
+            "type": "integer",
+            "maximum": 1000000000000.0,
+            "minimum": 1.0,
+            "title": "Tokens",
+            "description": "Tokens per person."
+          },
+          "period": {
+            "type": "string",
+            "enum": [
+              "day",
+              "week",
+              "month"
+            ],
+            "title": "Period"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tokens",
+          "period"
+        ],
+        "title": "QuotaIn"
+      },
+      "QuotaOut": {
+        "properties": {
+          "tokens": {
+            "type": "integer",
+            "title": "Tokens"
+          },
+          "period": {
+            "type": "string",
+            "enum": [
+              "day",
+              "week",
+              "month"
+            ],
+            "title": "Period"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tokens",
+          "period"
+        ],
+        "title": "QuotaOut"
+      },
+      "QuotaStateOut": {
+        "properties": {
+          "tokens": {
+            "type": "integer",
+            "title": "Tokens"
+          },
+          "period": {
+            "type": "string",
+            "enum": [
+              "day",
+              "week",
+              "month"
+            ],
+            "title": "Period"
+          },
+          "used": {
+            "type": "integer",
+            "title": "Used",
+            "description": "Tokens this person used in the current period."
+          },
+          "left": {
+            "type": "integer",
+            "title": "Left"
+          },
+          "resets_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Resets At",
+            "description": "Start of the next period (UTC)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "tokens",
+          "period",
+          "used",
+          "left",
+          "resets_at"
+        ],
+        "title": "QuotaStateOut"
       },
       "ReadIn": {
         "properties": {

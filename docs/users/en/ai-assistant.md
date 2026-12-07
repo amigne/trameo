@@ -105,12 +105,23 @@ A key is never shown again once added: only its last four characters are. Each k
 
 - **Default model**: the model used when you leave the choice on **Automatic**.
 - **Who may use it** (workspace and instance keys): the roles allowed to use it.
+- **Quota per person** (workspace and instance keys): the tokens each person may use with it, in **tokens per day**, **tokens per week** or **tokens per month**. Empty: no limit.
 - **List the models again**, when the provider offers new models.
 - **Replace the key**, for example when the provider gave you a new one.
 - **Usage**: the requests, tokens and images of the last 30 days, per person for a workspace or instance key.
 - **Delete the key**.
 
 The usage of all the keys you used, whoever added them, is shown in **My account** › **AI assistant**.
+
+### Quotas
+
+When a key has a quota, what is left for you appears next to it in the menu of keys and models, for example "12,000 tokens left today". The counter starts again at the beginning of each day, week (from Monday) or month.
+
+![The quota of a key, in tokens per person and per month](images/ai-quota.png)
+
+- When your quota on a key is used up, the assistant uses the next key you may use.
+- If you chose that key yourself, the request is refused until the quota starts again; the menu says when.
+- A request started before the quota is used up is completed, even if it goes beyond it.
 
 ### Turning the assistant off in a workspace
 
@@ -140,6 +151,9 @@ The settings of the instance are in **Administration** › **AI assistant**:
 - Text colours and highlights of an edited passage are not kept.
 - Image models are recognised by their name: a self-hosted model whose name does not say it draws images is not offered for images.
 - Anthropic, Mistral and DeepSeek do not generate images.
+- Quotas count tokens, not money. An image counts only the tokens its provider reports.
+- Quota periods follow UTC time.
+- Personal keys have no quota.
 - A proposal is lost if you leave the page before accepting it.
 - A key cannot be shown again once added: replace it if you lost it.
 - The assistant is unavailable until the administrator of the server has set it up.

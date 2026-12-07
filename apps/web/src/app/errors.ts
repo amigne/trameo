@@ -3,6 +3,7 @@
  * its `params` beside the English `detail`; a code this table does not know shows the
  * English text.
  */
+import { currentFormats, dateTimeFormat } from "@trameo/i18n";
 import { t } from "./i18n.ts";
 
 type Params = Record<string, unknown>;
@@ -103,6 +104,16 @@ const MESSAGES: Record<string, (params: Params) => string> = {
   ai_bad_url: () => t("Invalid URL: give an http or https address."),
   ai_secret_required: () => t("An API key is required."),
   ai_unknown_model: () => t("Unknown model"),
+  ai_quota_exceeded: ({ resets_at }) =>
+    t("Your quota on this key is used up until {{date}}: choose another key.", {
+      date:
+        typeof resets_at === "string"
+          ? dateTimeFormat(currentFormats(), { dateStyle: "medium", timeStyle: "short" }).format(
+              new Date(resets_at),
+            )
+          : "",
+    }),
+  ai_quota_personal: () => t("A personal key has no quota."),
   ai_key_unreadable: () => t("This key can no longer be read: enter it again."),
   ai_conversation_not_found: () => t("Conversation not found"),
   ai_bad_order: () => t("Each level of keys must appear once."),

@@ -33,7 +33,7 @@ People want AI help inside a workspace: a chatbot that knows the page they are o
 - **Which key is used**: the administrator sets the order of the levels for the instance, `personal → workspace → global` by default. Trameo takes the first key, in that order, that the person may use and whose provider has an allowed model for the feature. The person can pick another usable key for a request; the choice is remembered per feature on that device.
 - **When the administrator changes the order**, every account that added a workspace or personal key gets an in-app notification (kind `ai_key_order`, in the `notifications` table of ADR 0031, without page or thread).
 - **A key is never sent back to a browser**, not even to the account that added it. The interface shows that a key exists, its provider, label, model list and last four characters; it can be replaced or deleted. Keys are never logged.
-- Quotas (tokens per account and per day, week or month, set by the administrator on global keys and by owners on workspace keys) come in a second step, on the usage table below.
+- **Quotas** (second step, #81): tokens per person and per day, week or month, set by the administrator on global keys and by the owner who added a workspace key; personal keys have none. They are read from the usage table below, over calendar periods in UTC (weeks from Monday). A request is accepted while the person has tokens left on the key, so the one that crosses the quota is completed; then the next usable key is taken, and a request asking for that key is refused until the period ends. Each person sees what is left on the keys they can use.
 
 ### Encryption
 

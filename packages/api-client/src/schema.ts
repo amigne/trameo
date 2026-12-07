@@ -1087,7 +1087,8 @@ export interface paths {
         head?: never;
         /**
          * Update Key
-         * @description Renames a key, changes who may use it, its default model, or replaces it.
+         * @description Renames a key, changes who may use it, its default model or its quota, or replaces
+         *     it.
          */
         patch: operations["updateAiKey"];
         trace?: never;
@@ -1466,6 +1467,14 @@ export interface components {
              * @description The model used unless another is chosen.
              */
             model: string | null;
+            /** @description Where the person stands with the quota of the key. */
+            quota?: components["schemas"]["QuotaStateOut"] | null;
+            /**
+             * Exhausted
+             * @description The quota is used up for now.
+             * @default false
+             */
+            exhausted: boolean;
         };
         /** ChatStatusOut */
         ChatStatusOut: {
@@ -1994,6 +2003,8 @@ export interface components {
             models: components["schemas"]["ModelOut"][];
             /** Default Model */
             default_model: string | null;
+            /** @description Global and workspace keys. */
+            quota?: components["schemas"]["QuotaOut"] | null;
             /**
              * Created At
              * Format: date-time
@@ -2010,6 +2021,8 @@ export interface components {
             roles?: ("owner" | "editor" | "commenter" | "viewer")[] | null;
             /** Default Model */
             default_model?: string | null;
+            /** @description Tokens per person and period; null: no limit. */
+            quota?: components["schemas"]["QuotaIn"] | null;
         };
         /** LoginIn */
         LoginIn: {
@@ -2310,6 +2323,52 @@ export interface components {
             key_required: boolean;
             /** Url Required */
             url_required: boolean;
+        };
+        /** QuotaIn */
+        QuotaIn: {
+            /**
+             * Tokens
+             * @description Tokens per person.
+             */
+            tokens: number;
+            /**
+             * Period
+             * @enum {string}
+             */
+            period: "day" | "week" | "month";
+        };
+        /** QuotaOut */
+        QuotaOut: {
+            /** Tokens */
+            tokens: number;
+            /**
+             * Period
+             * @enum {string}
+             */
+            period: "day" | "week" | "month";
+        };
+        /** QuotaStateOut */
+        QuotaStateOut: {
+            /** Tokens */
+            tokens: number;
+            /**
+             * Period
+             * @enum {string}
+             */
+            period: "day" | "week" | "month";
+            /**
+             * Used
+             * @description Tokens this person used in the current period.
+             */
+            used: number;
+            /** Left */
+            left: number;
+            /**
+             * Resets At
+             * Format: date-time
+             * @description Start of the next period (UTC).
+             */
+            resets_at: string;
         };
         /** ReadIn */
         ReadIn: {

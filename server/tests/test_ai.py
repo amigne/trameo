@@ -48,6 +48,7 @@ from trameo.ai.providers import (
     list_models,
     stream_chat,
 )
+from trameo.ai.service import period_bounds
 
 KEY = "sk-test-0123456789abcd"
 
@@ -1317,3 +1318,89 @@ async def test_image_provider_errors_are_reported(
     assert events[-1] == ("error", {"reason": "rate_limited"})
     usage = (await client.get("/api/v1/ai/usage", headers=alice.headers)).json()
     assert usage == []
+
+
+def test_quota_periods_are_calendar_periods_in_utc() -> None:
+    now = datetime(2026, 12, 31, 22, 30, tzinfo=UTC)
+    assert period_bounds("day", now) == (
+        datetime(2026, 12, 31, tzinfo=UTC),
+        datetime(2027, 1, 1, tzinfo=UTC),
+    )
+    # 2026-12-31 is a Thursday: the week started on Monday the 28th.
+    assert period_bounds("week", now) == (
+        datetime(2026, 12, 28, tzinfo=UTC),
+        datetime(2027, 1, 4, tzinfo=UTC),
+    )
+    assert period_bounds("month", now) == (
+        datetime(2026, 12, 1, tzinfo=UTC),
+        datetime(2027, 1, 1, tzinfo=UTC),
+    )
+    assert period_bounds("month", datetime(2026, 2, 10, tzinfo=UTC))[1] == datetime(
+        2026, 3, 1, tzinfo=UTC
+    )
+
+
+@pytest.mark.db
+async def test_quota_per_person_and_period(
+    client: httpx.AsyncClient, fake: FakeProvider, alice: Account, make_account: MakeAccount
+) -> None:
+    workspace, _ = await _team(client, alice)
+    editor = await make_account(workspace, "editor")
+    team = (
+        await _add(client, alice, level="workspace", workspace_id=workspace, label="Team")
+    ).json()
+    own = (
+        await _add(client, alice, level="workspace", workspace_id=workspace, label="Spare")
+    ).json()
+    mine = (await _add(client, alice, label="Mine")).json()
+
+    # Only the owner of the workspace key sets its quota; a personal key has none.
+    path = f"/api/v1/ai/keys/{team['id']}"
+    quota = {"quota": {"tokens": 50, "period": "day"}}
+    patched = await client.patch(path, headers=alice.headers, json=quota)
+    assert patched.json()["quota"] == {"tokens": 50, "period": "day"}
+    assert (await client.patch(path, headers=editor.headers, json=quota)).json()[
+        "code"
+    ] == "ai_key_not_found"
+    personal = await client.patch(
+        f"/api/v1/ai/keys/{mine['id']}", headers=alice.headers, json=quota
+    )
+    assert personal.status_code == 422
+    assert personal.json()["code"] == "ai_quota_personal"
+
+    params = {"workspace_id": workspace}
+
+    async def keys() -> dict[str, Any]:
+        status = await client.get("/api/v1/ai/chat", headers=editor.headers, params=params)
+        return {k["label"]: k for k in status.json()["keys"]}
+
+    before = (await keys())["Team"]
+    assert before["quota"]["left"] == 50
+    assert before["exhausted"] is False
+    # Each answer of the fake provider costs 44 tokens: the request that crosses the quota
+    # is finished, the next one goes to the next key.
+    first = await _chat(client, editor, workspace_id=workspace, message="Un")
+    assert first[0][1]["key_id"] == team["id"]
+    assert (await keys())["Team"]["quota"]["left"] == 6
+    await _chat(client, editor, workspace_id=workspace, message="Deux")
+    after = await keys()
+    assert after["Team"]["exhausted"] is True
+    assert after["Team"]["quota"]["left"] == 0
+    assert after["Spare"]["quota"] is None
+    third = await _chat(client, editor, workspace_id=workspace, message="Trois")
+    assert third[0][1]["key_id"] == own["id"]
+    refused = await client.post(
+        "/api/v1/ai/chat",
+        headers=editor.headers,
+        json={"workspace_id": workspace, "message": "Quatre", "key_id": team["id"]},
+    )
+    assert refused.status_code == 429
+    assert refused.json()["code"] == "ai_quota_exceeded"
+    assert refused.json()["params"]["period"] == "day"
+
+    # The quota is per person: the owner still has hers; without a quota, no limit.
+    owner = await client.get("/api/v1/ai/chat", headers=alice.headers, params=params)
+    by_label = {k["label"]: k for k in owner.json()["keys"]}
+    assert by_label["Team"]["quota"]["left"] == 50
+    await client.patch(path, headers=alice.headers, json={"quota": None})
+    assert (await keys())["Team"]["exhausted"] is False
