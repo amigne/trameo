@@ -188,6 +188,7 @@ Les réglages de l'instance sont dans **Administration** › **Assistant IA** :
 - La recherche sémantique demande un fournisseur qui propose des modèles d'embedding (OpenAI, Mistral, Google Gemini, Voyage AI ou un modèle auto-hébergé) : Anthropic et DeepSeek n'en proposent pas.
 - Voyage AI ne sert qu'à la recherche sémantique : il ne peut être ajouté que comme clé de l'instance, et n'est jamais proposé pour les questions, la rédaction ou les images.
 - La toute fin d'une très longue page n'est pas utilisée par la recherche sémantique.
+- Avec un compte de fournisseur aux limites basses (un compte gratuit, par exemple), la première indexation peut prendre du temps.
 - L'assistant modifie seulement du texte, des listes et des tableaux : un passage qui contient des fichiers, des images, des bases de données, des blocs synchronisés ou des mentions est refusé.
 - Les couleurs et surlignages du texte d'un passage modifié ne sont pas conservés.
 - Les modèles d'images sont reconnus à leur nom : un modèle auto-hébergé dont le nom ne dit pas qu'il dessine n'est pas proposé pour les images.

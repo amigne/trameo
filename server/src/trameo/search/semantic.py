@@ -84,11 +84,22 @@ def page_text(props: str, row_props: str, body: str) -> str:
     return "\n\n".join(part.strip() for part in (row_props, props, body) if part.strip())
 
 
-def embedding_input(title: str, chunk: str) -> str:
-    """What is embedded for a chunk: the title of its page first, so that a passage keeps
-    the subject of its page."""
+PATH_SEPARATOR = " › "
+
+
+def page_label(title: str, path: str = "") -> str:
+    """A page with the titles of its parents: "Services › AFFiNE › Installation". Many pages
+    share a title ("Installation", "Notes"); their parents tell them apart."""
     title = title.strip()
-    return f"{title}\n\n{chunk}" if title else chunk
+    path = path.strip()
+    return f"{path}{PATH_SEPARATOR}{title}" if path and title else path or title
+
+
+def embedding_input(title: str, chunk: str, path: str = "") -> str:
+    """What is embedded for a chunk: the title of its page and of its parents first, so that
+    a passage keeps the subject of its page."""
+    label = page_label(title, path)
+    return f"{label}\n\n{chunk}" if label else chunk
 
 
 def model_tag(key_id: object, model: str) -> str:
@@ -107,6 +118,7 @@ class PendingPage:
     title: str
     text: str
     source_hash: str
+    path: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -120,6 +132,7 @@ class Passage:
     chunk: int
     content: str
     score: float
+    path: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -129,15 +142,40 @@ class IndexStatus:
     chunks: int
 
 
-# The hash of what a page is embedded from; the same expression in both queries below.
-_HASH = "md5(p.title || chr(31) || s.props || chr(31) || s.row_props || chr(31) || s.body)"
+# The titles of the parents of a page, from the root: "Services › AFFiNE". Joined as `a`.
+_PATH = """
+    LEFT JOIN LATERAL (
+      WITH RECURSIVE up(id, parent_id, title, depth) AS (
+        SELECT q.id, q.parent_id, q.title, 0 FROM pages q WHERE q.id = p.parent_id
+        UNION ALL
+        SELECT q.id, q.parent_id, q.title, up.depth + 1
+        FROM pages q JOIN up ON q.id = up.parent_id
+        WHERE up.depth < 16
+      )
+      SELECT coalesce(
+        string_agg(nullif(btrim(up.title), ''), ' › ' ORDER BY up.depth DESC), ''
+      ) AS path
+      FROM up
+    ) a ON true
+"""
+
+# The hash of what a page is embedded from (its parents included: moving a page changes
+# its passages); the same expression in both queries below.
+_HASH = (
+    "md5(a.path || chr(31) || p.title || chr(31) || s.props || chr(31) || s.row_props"
+    " || chr(31) || s.body)"
+)
 
 # Pages to index: in the tree, with their content read, neither trashed nor templates nor
 # synced contents, in a live workspace where AI is on.
-_INDEXABLE = """
+_INDEXABLE = (
+    """
     FROM pages p
     JOIN page_search s ON s.page_id = p.id
     JOIN workspaces w ON w.id = p.workspace_id
+    """
+    + _PATH
+    + """
     WHERE p.trashed_at IS NULL
       AND p.kind <> 'synced'
       AND NOT s.template
@@ -145,11 +183,12 @@ _INDEXABLE = """
       AND w.deleted_at IS NULL
       AND NOT (p.workspace_id = ANY(CAST(:excluded AS uuid[])))
 """
+)
 
 # The fragments joined below are constants of this module: no value reaches the SQL text.
 _PENDING = text(
     f"""
-    SELECT p.id, p.title, s.props, s.row_props, s.body, {_HASH} AS source_hash
+    SELECT p.id, p.title, a.path, s.props, s.row_props, s.body, {_HASH} AS source_hash
     {_INDEXABLE}
       AND NOT EXISTS (
         SELECT 1 FROM page_embedding_sources e
@@ -188,7 +227,7 @@ _DELETE_STALE_EMBEDDINGS = text("DELETE FROM page_embeddings WHERE " + _STALE)  
 _DELETE_STALE_SOURCES = text("DELETE FROM page_embedding_sources WHERE " + _STALE)  # noqa: S608
 
 _PASSAGES = text(
-    """
+    f"""
     WITH readable AS (
       SELECT p.id, p.workspace_id, p.title, p.icon, p.kind, p.parent_id
       FROM pages p
@@ -225,13 +264,15 @@ _PASSAGES = text(
       GROUP BY page_id, chunk
     )
     SELECT f.page_id, f.chunk, f.score, e.content,
-           r.workspace_id, r.title, r.icon, r.kind, r.parent_id
+           r.workspace_id, r.title, r.icon, r.kind, r.parent_id, a.path
     FROM fused f
     JOIN page_embeddings e ON e.page_id = f.page_id AND e.chunk = f.chunk
     JOIN readable r ON r.id = f.page_id
+    JOIN pages p ON p.id = f.page_id
+    {_PATH}
     ORDER BY f.score DESC, f.page_id, f.chunk
     LIMIT :limit
-    """
+    """  # noqa: S608
 ).bindparams(bindparam("workspaces", expanding=True))
 
 
@@ -257,6 +298,7 @@ class SemanticIndex:
                     row.title,
                     page_text(row.props, row.row_props, row.body),
                     row.source_hash,
+                    row.path,
                 )
                 for row in rows
             ]
@@ -376,6 +418,7 @@ class SemanticIndex:
                     chunk=row.chunk,
                     content=row.content,
                     score=float(row.score),
+                    path=row.path,
                 )
                 for row in rows
             ]

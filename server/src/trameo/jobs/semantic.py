@@ -8,17 +8,41 @@ of pages that must no longer be indexed are removed first.
 
 import logging
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from trameo.ai import AiService, BlockedAddress, ProviderError, Unreadable
-from trameo.search.semantic import SemanticIndex, chunk_text, embedding_input, model_tag
+from trameo.search.semantic import (
+    PendingPage,
+    SemanticIndex,
+    chunk_text,
+    embedding_input,
+    model_tag,
+)
 
 logger = logging.getLogger(__name__)
 
 PAGES_PER_BATCH = 16
 TEXTS_PER_CALL = 32
+
+# Texts sent per call, per model. A provider that refuses the first call of a run for its
+# rate limit (often tokens per minute, on a free account) gets smaller calls from the next
+# run on; a run without refusal lets them grow back. The worker is a long-lived process.
+_call_size: dict[str, int] = {}
+
+
+def call_size(tag: str) -> int:
+    return _call_size.get(tag, TEXTS_PER_CALL)
+
+
+def _shrink(tag: str) -> None:
+    _call_size[tag] = max(1, call_size(tag) // 2)
+
+
+def _grow(tag: str) -> None:
+    _call_size[tag] = min(TEXTS_PER_CALL, call_size(tag) * 2)
 
 
 @dataclass(slots=True)
@@ -28,6 +52,35 @@ class IndexReport:
     tokens: int = 0
     removed: int = 0
     error: str | None = None
+
+
+@dataclass(slots=True)
+class _Batch:
+    """Pages being embedded, their chunks, and the vectors received so far."""
+
+    pages: list[PendingPage]
+    chunks: dict[UUID, list[str]]
+    vectors: list[list[float]] = field(default_factory=list)
+    written: int = 0
+    position: int = 0
+
+    async def store_done(self, index: SemanticIndex, tag: str, report: IndexReport) -> None:
+        """Stores every page whose chunks all have their vector: a refusal later in the
+        batch does not lose them."""
+        while self.written < len(self.pages):
+            page = self.pages[self.written]
+            parts = self.chunks[page.page_id]
+            end = self.position + len(parts)
+            if end > len(self.vectors):
+                return
+            vectors = self.vectors[self.position : end]
+            await index.write(
+                page.page_id, tag, page.source_hash, list(zip(parts, vectors, strict=True))
+            )
+            self.position = end
+            self.written += 1
+            report.pages += 1
+            report.chunks += len(parts)
 
 
 async def run_semantic_index(
@@ -48,47 +101,52 @@ async def run_semantic_index(
     excluded = await ai.disabled_workspaces()
     report.removed = await index.cleanup(tag, excluded)
     deadline = time.monotonic() + budget
-    while time.monotonic() < deadline:
+    calls = 0
+    while time.monotonic() < deadline and report.error is None:
         pending = await index.pending(tag, excluded, PAGES_PER_BATCH)
         if not pending:
             break
-        chunks = {page.page_id: chunk_text(page.text) for page in pending}
+        batch = _Batch(pending, {page.page_id: chunk_text(page.text) for page in pending})
         inputs = [
-            embedding_input(page.title, chunk) for page in pending for chunk in chunks[page.page_id]
+            embedding_input(page.title, chunk, page.path)
+            for page in pending
+            for chunk in batch.chunks[page.page_id]
         ]
-        vectors: list[list[float]] = []
-        try:
-            for start in range(0, len(inputs), TEXTS_PER_CALL):
-                part = inputs[start : start + TEXTS_PER_CALL]
+        await batch.store_done(index, tag, report)  # pages without text
+        start = 0
+        while start < len(inputs):
+            if time.monotonic() >= deadline:
+                return report
+            part = inputs[start : start + call_size(tag)]
+            try:
                 embedded = await ai.embed(key, model.id, part, settings)
-                vectors += embedded.vectors
-                tokens = embedded.usage.input_tokens + embedded.usage.output_tokens
-                report.tokens += tokens
-                if tokens:
-                    await ai.record_usage(
-                        user_id=None,
-                        workspace_id=None,
-                        key=key,
-                        model=model.id,
-                        feature="embed",
-                        input_tokens=embedded.usage.input_tokens,
-                        output_tokens=embedded.usage.output_tokens,
-                        estimated=embedded.usage.estimated,
-                    )
-        except (ProviderError, BlockedAddress, Unreadable) as exc:
-            report.error = getattr(exc, "reason", type(exc).__name__)
-            logger.warning("semantic index: embedding failed (%s)", report.error)
-            break
-        position = 0
-        for page in pending:
-            parts = chunks[page.page_id]
-            await index.write(
-                page.page_id,
-                tag,
-                page.source_hash,
-                list(zip(parts, vectors[position : position + len(parts)], strict=True)),
-            )
-            position += len(parts)
-            report.pages += 1
-            report.chunks += len(parts)
+            except (ProviderError, BlockedAddress, Unreadable) as exc:
+                report.error = getattr(exc, "reason", type(exc).__name__)
+                if report.error == "rate_limited" and calls == 0:
+                    _shrink(tag)
+                logger.warning(
+                    "semantic index: embedding failed (%s), %d texts per call",
+                    report.error,
+                    call_size(tag),
+                )
+                break
+            calls += 1
+            start += len(part)
+            batch.vectors += embedded.vectors
+            tokens = embedded.usage.input_tokens + embedded.usage.output_tokens
+            report.tokens += tokens
+            if tokens:
+                await ai.record_usage(
+                    user_id=None,
+                    workspace_id=None,
+                    key=key,
+                    model=model.id,
+                    feature="embed",
+                    input_tokens=embedded.usage.input_tokens,
+                    output_tokens=embedded.usage.output_tokens,
+                    estimated=embedded.usage.estimated,
+                )
+            await batch.store_done(index, tag, report)
+    if report.error is None and calls:
+        _grow(tag)
     return report

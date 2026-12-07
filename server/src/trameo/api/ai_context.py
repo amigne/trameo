@@ -35,7 +35,7 @@ from trameo.documents import CONTENT
 from trameo.documents.models import Page
 from trameo.documents.properties import root_entry
 from trameo.identity import SessionUser
-from trameo.search.semantic import Passage, model_tag
+from trameo.search.semantic import Passage, model_tag, page_label
 from trameo.workspaces import root_doc_id
 
 logger = logging.getLogger(__name__)
@@ -146,7 +146,9 @@ async def chat_passages(
             continue
         kept.append(
             ContextPassage(
-                passage.page_id, passage.title.strip() or tr("Untitled"), passage.content
+                passage.page_id,
+                page_label(passage.title.strip() or tr("Untitled"), passage.path),
+                passage.content,
             )
         )
         budget_chars -= size

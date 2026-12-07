@@ -27,7 +27,7 @@ The writing assistant also ignores the template a folder gives its new pages (AD
 
 ### Chunking
 
-- The text of a page is cut into chunks of about **1,200 characters**, on paragraph, then line, then sentence boundaries, with an overlap of about 150 characters. Each chunk is embedded with the page title before it (`Title\n\nchunk`), so that a passage keeps the subject of its page.
+- The text of a page is cut into chunks of about **1,200 characters**, on paragraph, then line, then sentence boundaries, with an overlap of about 150 characters. Each chunk is embedded with the titles of the page's parents and of the page before it (`Services › AFFiNE › Installation\n\nchunk`), so that a passage keeps the subject of its page: many pages share a title ("Installation", "Notes"), their parents tell them apart. The parents are part of what a page is embedded from: moving or renaming a parent embeds its pages again. Passages are given to the chatbot, and listed as sources, under the same name.
 - A page gives at most **64 chunks**: the end of a very long page is not indexed by meaning (it still is by words).
 
 ### Embedding model
@@ -43,7 +43,8 @@ The writing assistant also ignores the template a folder gives its new pages (AD
 ### Keeping it up to date: the `worker`
 
 - A periodic job `trameo.semantic_index` (every minute, one at a time) compares `page_search` with `page_embedding_sources` and embeds the pages that changed, a batch at a time, for at most about 20 seconds per run (the worker runs one job at a time: exports and backups do not wait longer). Creating, editing, moving (the workspace of a page is read at search time), trashing and deleting a page are all caught this way: typing is grouped for free, and the API never waits for a provider.
-- A provider error stops the run; the next run tries again.
+- A provider error stops the run; the next run tries again. Each page is stored as soon as all its chunks are embedded, so a refusal in the middle of a batch keeps the pages before it.
+- **Rate limits**: a provider that refuses the first call of a run for its rate limit (often tokens per minute, as on a free account) gets calls of half as many texts from the next run on, down to one; a run without refusal lets them grow back, up to 32. A refusal later in a run only stops it. Indexing then goes as fast as the account allows, without any setting.
 
 ### Usage and quotas
 

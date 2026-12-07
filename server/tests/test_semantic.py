@@ -21,8 +21,16 @@ from tests.test_search import _page_doc, _settle, _write
 from trameo.ai import AiService, AiSettings, KeyBox, ProviderError
 from trameo.ai.providers import Endpoint, ModelInfo, embed, list_models
 from trameo.documents.tree import NewItem, add_items
-from trameo.jobs.semantic import run_semantic_index
-from trameo.search.semantic import CHUNK_CHARS, MAX_CHUNKS, chunk_text, embedding_input
+from trameo.jobs.semantic import call_size, run_semantic_index
+from trameo.search.semantic import (
+    CHUNK_CHARS,
+    MAX_CHUNKS,
+    SemanticIndex,
+    chunk_text,
+    embedding_input,
+    model_tag,
+    page_label,
+)
 
 KEY = "sk-test-0123456789abcd"
 EMBEDDING_MODEL = "text-embedding-3-small"
@@ -215,6 +223,8 @@ class Embedder:
     embedded: list[str] = field(default_factory=list)
     chats: list[dict[str, Any]] = field(default_factory=list)
     fail: bool = False
+    # Refuses calls of more texts, like a provider's rate limit on tokens per minute.
+    limit: int | None = None
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         if request.url.path.endswith("/models"):
@@ -223,6 +233,8 @@ class Embedder:
         if request.url.path.endswith("/embeddings"):
             if self.fail:
                 return httpx.Response(503)
+            if self.limit is not None and len(body["input"]) > self.limit:
+                return httpx.Response(429)
             self.embedded += body["input"]
             return httpx.Response(
                 200,
@@ -543,6 +555,55 @@ async def test_index_search_and_permissions(
     ).status_code == 200
     await run_semantic_index(services.engine, services.ai)
     assert await _indexed(app, space) == {}
+
+
+def test_a_page_is_named_with_its_parents() -> None:
+    assert page_label("Installation", "Services › AFFiNE") == "Services › AFFiNE › Installation"
+    assert page_label("Installation") == "Installation"
+    assert embedding_input("Installation", "docker compose up", "AFFiNE") == (
+        "AFFiNE › Installation\n\ndocker compose up"
+    )
+
+
+@pytest.mark.db
+async def test_passages_carry_the_path_and_calls_shrink_on_rate_limits(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    embedder: Embedder,
+    admin: Account,
+    alice: Account,
+) -> None:
+    services = app.state.services
+    space = await _workspace(app, client, alice)
+    key = await _global_key(client, admin)
+    await _settings(client, admin, embedding_key=key["id"], embedding_model=EMBEDDING_MODEL)
+    tag = model_tag(key["id"], EMBEDDING_MODEL)
+
+    # The provider refuses calls of more than 2 texts: each run that is refused at once
+    # sends smaller calls next time, until they fit; then everything is indexed.
+    embedder.limit = 2
+    first = await run_semantic_index(services.engine, services.ai)
+    assert (first.error, first.pages, call_size(tag)) == ("rate_limited", 0, 16)
+    for _ in range(5):
+        report = await run_semantic_index(services.engine, services.ai)
+        if report.error is None:
+            break
+    assert report.error is None
+    assert report.pages > 0
+    # A run without refusal lets calls grow back.
+    assert call_size(tag) == 4
+    assert space.pages["lundi"] in await _indexed(app, space)
+
+    # The page is embedded and found with the titles of its parents.
+    assert any(t.startswith("Réunions › Réunion du lundi\n\n") for t in embedder.embedded)
+    found = await SemanticIndex(services.engine).passages(
+        model=tag,
+        vector=None,
+        query="réunion équipe",
+        workspaces=[UUID(space.id)],
+    )
+    lundi = next(p for p in found if p.page_id == space.pages["lundi"])
+    assert lundi.path == "Réunions"
 
 
 @pytest.mark.db

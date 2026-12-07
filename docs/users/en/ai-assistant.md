@@ -188,6 +188,7 @@ The settings of the instance are in **Administration** › **AI assistant**:
 - Semantic search needs a provider that offers embedding models (OpenAI, Mistral, Google Gemini, Voyage AI or a self-hosted model): Anthropic and DeepSeek do not.
 - Voyage AI only serves semantic search: it can only be added as an instance key, and is never offered for questions, writing or images.
 - The very end of a very long page is not used by semantic search.
+- With a provider account whose limits are low (a free account, for example), the first indexing can take a while.
 - The assistant edits text, lists and tables only: a passage holding files, images, databases, synced blocks or mentions is refused.
 - Text colours and highlights of an edited passage are not kept.
 - Image models are recognised by their name: a self-hosted model whose name does not say it draws images is not offered for images.
