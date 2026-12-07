@@ -43,6 +43,7 @@ Import a `.zip` of `.md` files from any other tool. Folders become folders, link
 
 - Importing needs the role of owner or editor in the workspace.
 - The size of an archive is limited by your server; the window shows the limit.
+- A note larger than 20 MB is skipped, and listed in the report.
 - Content Trameo cannot show yet is kept as an imported block, which can be copied, turned into a code block or deleted.
 - Images hosted elsewhere than in the export are not downloaded.
 - Comments, and the formulas of Notion databases, are not imported (formulas keep their result).

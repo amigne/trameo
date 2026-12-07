@@ -121,6 +121,7 @@ FR: dict[str, str] = {
     "{path}: database of more than {max} rows kept as CSV": "{path} : base de plus de {max} lignes gardée en CSV",
     "{path}: not a snapshot of an AFFiNE document": "{path} : ce n'est pas un instantané de document AFFiNE",
     "{path}: placed in several AFFiNE folders, kept in the first": "{path} : rangé dans plusieurs dossiers d'AFFiNE, gardé dans le premier",
+    "{path}: skipped, larger than {size} MB": "{path} : ignorée, plus de {size} Mo",
     "{path}: unreadable document, empty page": "{path} : document illisible, page vide",
     "{path}: unreadable snapshot": "{path} : instantané illisible",
     "{path}: {warning}": "{path} : {warning}",
