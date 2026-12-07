@@ -4,6 +4,9 @@ on:
   push:
     branches: [main, dev]
   pull_request:
+  # Run again by hand, e.g. when GitHub lost the push event: the release workflow needs a
+  # successful CI run on the tagged commit.
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
