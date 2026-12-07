@@ -15,20 +15,20 @@ Each page shows only the properties it carries, even when they are empty. **Hide
 
 ## Types of properties
 
-| Type                              | Value                                                                                                           |
-| --------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| **Text**                          | Any text.                                                                                                       |
-| **Number**                        | A number, shown in the format you choose (see below).                                                           |
-| **Checkbox**                      | Checked or not.                                                                                                 |
-| **Date**                          | A day, with a **Time** and an **End date** if needed. **Today** fills in the current day, **Clear** empties it. |
-| **Select**                        | One option of a list.                                                                                           |
-| **Multi-select**                  | Several options of a list.                                                                                      |
-| **Link (URL)**                    | A web address; **Open the link** opens it.                                                                      |
-| **Email**                         | An email address.                                                                                               |
-| **Person**                        | One or several members of the workspace.                                                                        |
-| **Files**                         | Attached files.                                                                                                 |
-| **Created time**, **Edited time** | When the page was created and last changed.                                                                     |
-| **Created by**, **Edited by**     | Who created the page and who changed it last.                                                                   |
+| Type                              | Value                                                                                                                  |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| **Text**                          | Any text.                                                                                                              |
+| **Number**                        | A number, shown in the format you choose (see below).                                                                  |
+| **Checkbox**                      | Checked or not.                                                                                                        |
+| **Date**                          | A day, with a **Time** and an **End date** if needed. **Today** fills in the current day, **Clear** empties it.        |
+| **Select**                        | One option of a list.                                                                                                  |
+| **Multi-select**                  | Several options of a list.                                                                                             |
+| **Link (URL)**                    | A web address; **Open the link** opens it. Only web, email and phone addresses open; any other value stays plain text. |
+| **Email**                         | An email address.                                                                                                      |
+| **Person**                        | One or several members of the workspace.                                                                               |
+| **Files**                         | Attached files.                                                                                                        |
+| **Created time**, **Edited time** | When the page was created and last changed.                                                                            |
+| **Created by**, **Edited by**     | Who created the page and who changed it last.                                                                          |
 
 The last four types are **Filled in automatically**: they cannot be edited.
 

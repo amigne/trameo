@@ -15,20 +15,20 @@ Chaque page n'affiche que les propriétés qu'elle porte, même vides. **Masquer
 
 ## Types de propriétés
 
-| Type                                           | Valeur                                                                                                                        |
-| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| **Texte**                                      | N'importe quel texte.                                                                                                         |
-| **Nombre**                                     | Un nombre, affiché dans le format choisi (voir plus bas).                                                                     |
-| **Case à cocher**                              | Cochée ou non.                                                                                                                |
-| **Date**                                       | Un jour, avec une **Heure** et une **Date de fin** si besoin. **Aujourd'hui** inscrit le jour même, **Effacer** vide la date. |
-| **Sélection**                                  | Une option d'une liste.                                                                                                       |
-| **Sélection multiple**                         | Plusieurs options d'une liste.                                                                                                |
-| **Lien (URL)**                                 | Une adresse web ; **Ouvrir le lien** l'ouvre.                                                                                 |
-| **Courriel**                                   | Une adresse e-mail.                                                                                                           |
-| **Personne**                                   | Un ou plusieurs membres de l'espace.                                                                                          |
-| **Fichiers**                                   | Des fichiers joints.                                                                                                          |
-| **Date de création**, **Date de modification** | Quand la page a été créée et modifiée pour la dernière fois.                                                                  |
-| **Créé par**, **Modifié par**                  | Qui a créé la page et qui l'a modifiée en dernier.                                                                            |
+| Type                                           | Valeur                                                                                                                                                   |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Texte**                                      | N'importe quel texte.                                                                                                                                    |
+| **Nombre**                                     | Un nombre, affiché dans le format choisi (voir plus bas).                                                                                                |
+| **Case à cocher**                              | Cochée ou non.                                                                                                                                           |
+| **Date**                                       | Un jour, avec une **Heure** et une **Date de fin** si besoin. **Aujourd'hui** inscrit le jour même, **Effacer** vide la date.                            |
+| **Sélection**                                  | Une option d'une liste.                                                                                                                                  |
+| **Sélection multiple**                         | Plusieurs options d'une liste.                                                                                                                           |
+| **Lien (URL)**                                 | Une adresse web ; **Ouvrir le lien** l'ouvre. Seules les adresses web, de courriel et de téléphone s'ouvrent ; toute autre valeur reste du texte simple. |
+| **Courriel**                                   | Une adresse e-mail.                                                                                                                                      |
+| **Personne**                                   | Un ou plusieurs membres de l'espace.                                                                                                                     |
+| **Fichiers**                                   | Des fichiers joints.                                                                                                                                     |
+| **Date de création**, **Date de modification** | Quand la page a été créée et modifiée pour la dernière fois.                                                                                             |
+| **Créé par**, **Modifié par**                  | Qui a créé la page et qui l'a modifiée en dernier.                                                                                                       |
 
 Les quatre derniers types sont **Renseignée automatiquement** : ils ne se modifient pas.
 

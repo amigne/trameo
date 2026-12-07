@@ -7,7 +7,7 @@
  * with a value, `hidden` only with "show all").
  */
 
-import { formatDateRange, parseDateValue } from "@trameo/editor";
+import { formatDateRange, parseDateValue, safeLinkHref } from "@trameo/editor";
 import { currentFormats, formatNumber as formatLocaleNumber, parseNumber } from "@trameo/i18n";
 import {
   cn,
@@ -782,11 +782,13 @@ function TextValue({
 }) {
   const [draft, setDraft] = useState(value);
   useEffect(() => setDraft(value), [value]);
+  // Only web, mail and phone addresses become links; any other value stays plain text.
+  const href = type === "url" && value ? safeLinkHref(value) : null;
   if (!editable) {
-    if (type === "url") {
+    if (href) {
       return (
         <a
-          href={value}
+          href={href}
           target="_blank"
           rel="noreferrer"
           className="flex h-7 items-center px-1.5 text-accent hover:underline"
@@ -824,9 +826,9 @@ function TextValue({
           }
         }}
       />
-      {type === "url" && value && (
+      {href && (
         <a
-          href={value}
+          href={href}
           target="_blank"
           rel="noreferrer"
           title={t("Open the link")}
