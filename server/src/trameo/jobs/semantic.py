@@ -8,6 +8,8 @@ of pages that must no longer be indexed are removed first.
 
 import logging
 import time
+from array import array
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from uuid import UUID
 
@@ -54,26 +56,46 @@ class IndexReport:
     error: str | None = None
 
 
+# Vectors received for pages not stored yet, per model and text. A page longer than what a
+# provider accepts in a minute is embedded over several runs: what was received is never
+# asked (nor paid) again. Kept small, as float32 arrays.
+CACHE_SIZE = 512
+_received: OrderedDict[tuple[str, str], array[float]] = OrderedDict()
+
+
+def _remember(tag: str, text: str, vector: list[float]) -> None:
+    _received[(tag, text)] = array("f", vector)
+    _received.move_to_end((tag, text))
+    while len(_received) > CACHE_SIZE:
+        _received.popitem(last=False)
+
+
+def _recall(tag: str, text: str) -> list[float] | None:
+    found = _received.get((tag, text))
+    return found.tolist() if found is not None else None
+
+
 @dataclass(slots=True)
 class _Batch:
-    """Pages being embedded, their chunks, and the vectors received so far."""
+    """Pages being embedded, their chunks, and the vectors received so far (in the order of
+    the chunks; None until received)."""
 
     pages: list[PendingPage]
     chunks: dict[UUID, list[str]]
-    vectors: list[list[float]] = field(default_factory=list)
+    vectors: list[list[float] | None] = field(default_factory=list)
     written: int = 0
     position: int = 0
 
     async def store_done(self, index: SemanticIndex, tag: str, report: IndexReport) -> None:
-        """Stores every page whose chunks all have their vector: a refusal later in the
-        batch does not lose them."""
+        """Stores, in order, every page whose chunks all have their vector: a refusal later
+        in the batch does not lose them."""
         while self.written < len(self.pages):
             page = self.pages[self.written]
             parts = self.chunks[page.page_id]
             end = self.position + len(parts)
-            if end > len(self.vectors):
+            vectors = [v for v in self.vectors[self.position : end] if v is not None]
+            if len(vectors) < len(parts):
                 return
-            vectors = self.vectors[self.position : end]
             await index.write(
                 page.page_id, tag, page.source_hash, list(zip(parts, vectors, strict=True))
             )
@@ -112,12 +134,15 @@ async def run_semantic_index(
             for page in pending
             for chunk in batch.chunks[page.page_id]
         ]
-        await batch.store_done(index, tag, report)  # pages without text
+        batch.vectors = [_recall(tag, text) for text in inputs]
+        missing = [i for i, vector in enumerate(batch.vectors) if vector is None]
+        await batch.store_done(index, tag, report)
         start = 0
-        while start < len(inputs):
+        while start < len(missing):
             if time.monotonic() >= deadline:
                 return report
-            part = inputs[start : start + call_size(tag)]
+            positions = missing[start : start + call_size(tag)]
+            part = [inputs[i] for i in positions]
             try:
                 embedded = await ai.embed(key, model.id, part, settings)
             except (ProviderError, BlockedAddress, Unreadable) as exc:
@@ -132,7 +157,9 @@ async def run_semantic_index(
                 break
             calls += 1
             start += len(part)
-            batch.vectors += embedded.vectors
+            for i, vector in zip(positions, embedded.vectors, strict=True):
+                batch.vectors[i] = vector
+                _remember(tag, inputs[i], vector)
             tokens = embedded.usage.input_tokens + embedded.usage.output_tokens
             report.tokens += tokens
             if tokens:

@@ -225,6 +225,9 @@ class Embedder:
     fail: bool = False
     # Refuses calls of more texts, like a provider's rate limit on tokens per minute.
     limit: int | None = None
+    # Refuses every call after this many (then accepts again): a limit per minute.
+    fail_after: int | None = None
+    _calls: int = 0
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         if request.url.path.endswith("/models"):
@@ -235,6 +238,11 @@ class Embedder:
                 return httpx.Response(503)
             if self.limit is not None and len(body["input"]) > self.limit:
                 return httpx.Response(429)
+            if self.fail_after is not None:
+                self._calls += 1
+                if self._calls > self.fail_after:
+                    self._calls = 0
+                    return httpx.Response(429)
             self.embedded += body["input"]
             return httpx.Response(
                 200,
@@ -583,7 +591,8 @@ async def test_passages_carry_the_path_and_calls_shrink_on_rate_limits(
     # sends smaller calls next time, until they fit; then everything is indexed.
     embedder.limit = 2
     first = await run_semantic_index(services.engine, services.ai)
-    assert (first.error, first.pages, call_size(tag)) == ("rate_limited", 0, 16)
+    # (Only pages without text, which need no call, may be stored.)
+    assert (first.error, first.chunks, call_size(tag)) == ("rate_limited", 0, 16)
     for _ in range(5):
         report = await run_semantic_index(services.engine, services.ai)
         if report.error is None:
@@ -604,6 +613,39 @@ async def test_passages_carry_the_path_and_calls_shrink_on_rate_limits(
     )
     lundi = next(p for p in found if p.page_id == space.pages["lundi"])
     assert lundi.path == "Réunions"
+
+    # A page longer than a call is accepted is embedded over several runs: what was
+    # received is never asked again.
+    long_text = "\n\n".join(f"Paragraphe {i} sur le budget. " + "mot " * 250 for i in range(6))
+    await _write(app, str(space.pages["budget"]), _page_doc(long_text))
+    await _settle(app)
+    parts = len(chunk_text(long_text))
+    assert parts >= 3
+    embedder.embedded.clear()
+    embedder.limit = None
+    embedder.fail_after = 1  # one call per run, then refused
+
+    async def stored() -> int:
+        async with services.engine.connect() as conn:
+            found = await conn.scalar(
+                text(
+                    "SELECT count(*) FROM page_embeddings"
+                    " WHERE page_id = :p AND content LIKE 'Paragraphe%'"
+                ),
+                {"p": space.pages["budget"]},
+            )
+        return int(found or 0)
+
+    runs = 0
+    while await stored() == 0:
+        await run_semantic_index(services.engine, services.ai)
+        runs += 1
+        assert runs < 20
+    assert await stored() == parts
+    assert runs > 1
+    sent = [t for t in embedder.embedded if t.startswith("Budget\n\n")]
+    assert len(sent) == len(set(sent)) == parts
+    embedder.fail_after = None
 
 
 @pytest.mark.db

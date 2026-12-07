@@ -44,7 +44,7 @@ The writing assistant also ignores the template a folder gives its new pages (AD
 
 - A periodic job `trameo.semantic_index` (every minute, one at a time) compares `page_search` with `page_embedding_sources` and embeds the pages that changed, a batch at a time, for at most about 20 seconds per run (the worker runs one job at a time: exports and backups do not wait longer). Creating, editing, moving (the workspace of a page is read at search time), trashing and deleting a page are all caught this way: typing is grouped for free, and the API never waits for a provider.
 - A provider error stops the run; the next run tries again. Each page is stored as soon as all its chunks are embedded, so a refusal in the middle of a batch keeps the pages before it.
-- **Rate limits**: a provider that refuses the first call of a run for its rate limit (often tokens per minute, as on a free account) gets calls of half as many texts from the next run on, down to one; a run without refusal lets them grow back, up to 32. A refusal later in a run only stops it. Indexing then goes as fast as the account allows, without any setting.
+- **Rate limits**: a provider that refuses the first call of a run for its rate limit (often tokens per minute, as on a free account) gets calls of half as many texts from the next run on, down to one; a run without refusal lets them grow back, up to 32. A refusal later in a run only stops it. Indexing then goes as fast as the account allows, without any setting. The worker keeps the vectors received for pages not stored yet (a few hundred, in memory): a page longer than what the provider accepts in a minute is embedded over several runs, and no text is sent, nor paid, twice.
 
 ### Usage and quotas
 
