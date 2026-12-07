@@ -6,12 +6,13 @@ drives) are refused, and limits bound the number of entries, the size of each on
 the total uncompressed size.
 
 Formats: zip (Obsidian, Notion, AFFiNE, Joplin as Markdown) and tar (Joplin's JEX). A
-zip that only holds zips (Notion export in several parts) is opened flat.
+zip that only holds zips (Notion export in several parts) is opened flat: each part is
+spooled to an anonymous temporary file next to the archive, never held in memory.
 """
 
-import io
 import posixpath
 import tarfile
+import tempfile
 import unicodedata
 import zipfile
 from collections.abc import Iterator
@@ -24,8 +25,9 @@ from trameo.core.errors import UserError
 MAX_ENTRIES = 50_000
 MAX_TOTAL = 5 * 1024**3
 MAX_RATIO = 10
-# A nested zip is read in memory: its size is bounded.
+# A nested zip is spooled to disk: its size is bounded.
 MAX_NESTED = 2 * 1024**3
+_CHUNK = 1024**2
 
 
 class ArchiveError(UserError, ValueError):
@@ -50,6 +52,8 @@ def clean_path(name: str) -> str | None:
 class _Source(Protocol):
     def read(self, member: str) -> bytes: ...
 
+    def open(self, member: str) -> IO[bytes]: ...
+
 
 @dataclass(frozen=True, slots=True)
 class Entry:
@@ -60,6 +64,10 @@ class Entry:
 
     def read(self) -> bytes:
         return self._source.read(self._member)
+
+    def open(self) -> IO[bytes]:
+        """A stream over the entry, read piece by piece."""
+        return self._source.open(self._member)
 
     @property
     def name(self) -> str:
@@ -77,18 +85,25 @@ class _Zip:
     def read(self, member: str) -> bytes:
         return self.zip.read(member)
 
+    def open(self, member: str) -> IO[bytes]:
+        return self.zip.open(member)
+
 
 class _Tar:
     def __init__(self, file: IO[bytes]) -> None:
         self.tar = tarfile.open(fileobj=file, mode="r:*")  # noqa: SIM115 - closed with the archive
 
     def read(self, member: str) -> bytes:
+        with self.open(member) as extracted:
+            return extracted.read()
+
+    def open(self, member: str) -> IO[bytes]:
         extracted = self.tar.extractfile(member)
         if extracted is None:
             raise ArchiveError(
                 f"Unreadable entry: {member}", code="archive_entry_unreadable", name=member
             )
-        return extracted.read()
+        return extracted
 
 
 class Archive:
@@ -96,6 +111,7 @@ class Archive:
 
     def __init__(self, path: Path, archive_size: int | None = None) -> None:
         self._files: list[IO[bytes]] = []
+        self._spool_dir = path.parent
         self.entries: dict[str, Entry] = {}
         self._budget = min(MAX_TOTAL, MAX_RATIO * (archive_size or path.stat().st_size))
         self._total = 0
@@ -111,7 +127,11 @@ class Archive:
         except Exception:
             self.close()
             raise
-        self._flatten_nested_zips()
+        try:
+            self._flatten_nested_zips()
+        except Exception:
+            self.close()
+            raise
 
     def _add(self, file: IO[bytes], prefix: str) -> None:
         source: _Zip | _Tar
@@ -154,9 +174,33 @@ class Archive:
                 raise ArchiveError(
                     f"Part too large: {entry.name}", code="archive_part_too_large", name=entry.name
                 )
-            buffer = io.BytesIO(entry.read())
-            self._files.append(buffer)
-            self._add(buffer, prefix="")
+            spool = self._spool(entry)
+            try:
+                self._add(spool, prefix="")
+            except (zipfile.BadZipFile, tarfile.TarError) as exc:
+                raise ArchiveError(
+                    f"Unreadable part: {entry.name}", code="archive_unreadable"
+                ) from exc
+
+    def _spool(self, entry: Entry) -> IO[bytes]:
+        """Copy a nested part to an anonymous temporary file, by chunks, without going
+        past its declared size (the budget already counts it)."""
+        spool = tempfile.TemporaryFile(dir=self._spool_dir)  # noqa: SIM115 - closed with the archive
+        self._files.append(spool)
+        written = 0
+        with entry.open() as source:
+            while chunk := source.read(_CHUNK):
+                written += len(chunk)
+                if written > entry.size:
+                    raise ArchiveError(
+                        f"Part too large: {entry.name}",
+                        code="archive_part_too_large",
+                        name=entry.name,
+                    )
+                spool.write(chunk)
+        spool.flush()
+        spool.seek(0)
+        return spool
 
     def __iter__(self) -> Iterator[Entry]:
         return iter(self.entries.values())

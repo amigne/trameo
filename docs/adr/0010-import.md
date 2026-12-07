@@ -47,7 +47,7 @@ Contraintes :
 
 ### Sécurité de l'archive
 
-- On ne décompresse jamais sur le disque : chaque entrée est lue en mémoire, par son nom normalisé (`..`, chemins absolus et lecteurs Windows refusés).
+- On ne décompresse jamais sur le disque : chaque entrée est lue en mémoire, par son nom normalisé (`..`, chemins absolus et lecteurs Windows refusés). Seule exception : les parties d'un export Notion en plusieurs `.zip` sont recopiées, morceau par morceau et dans la limite de leur taille déclarée, dans un fichier temporaire anonyme du dossier des imports, jamais en mémoire.
 - Limites : taille de l'archive (`TRAMEO_MAX_IMPORT_MB`, 500 Mo par défaut), taille totale décompressée (dix fois l'archive, 5 Go au plus), nombre d'entrées (50 000), taille d'une page (5 Mo de texte). La taille maximale d'un fichier joint (`TRAMEO_MAX_UPLOAD_MB`) s'applique à chaque pièce jointe ; une pièce trop grosse est ignorée et signalée.
 - Le HTML importé n'est jamais interprété par l'interface : il est montré comme du texte dans le bloc importé.
 
