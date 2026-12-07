@@ -1,5 +1,6 @@
 # A release (#153): a vX.Y.Z tag on a commit of dev publishes the Docker images on GHCR
-# (ghcr.io/<owner>/trameo-server and trameo-web), then creates the GitHub release.
+# (ghcr.io/<owner>/trameo-server and trameo-web), then creates the GitHub release, with
+# the notes of docs/releases/<tag>.md when they exist.
 # Actions are pinned to commit SHAs (#130): this workflow can write packages.
 name: Release
 
@@ -137,7 +138,9 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Create the release, notes from the merged pull requests
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # docs/releases/<tag>.md when it exists, else notes from the merged pull requests.
+      - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
           PRERELEASE: ${{ needs.check.outputs.prerelease }}
@@ -151,5 +154,12 @@ jobs:
             "Update: \`TRAMEO_VERSION=${VERSION}\` in \`.env\`, then \`docker compose pull && docker compose up -d\`.")
           flags=()
           if [ "$PRERELEASE" = "true" ]; then flags+=(--prerelease); else flags+=(--latest); fi
+          notes="docs/releases/${GITHUB_REF_NAME}.md"
+          if [ -f "$notes" ]; then
+            printf '%s\n\n%s\n' "$(cat "$notes")" "$images" > "$RUNNER_TEMP/notes.md"
+            flags+=(--notes-file "$RUNNER_TEMP/notes.md")
+          else
+            flags+=(--generate-notes --notes "$images")
+          fi
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "Trameo $VERSION" --generate-notes --notes "$images" "${flags[@]}"
+            --title "Trameo $VERSION" "${flags[@]}"
