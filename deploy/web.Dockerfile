@@ -22,6 +22,9 @@ RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
 COPY apps/web apps/web
 COPY packages packages
 COPY extensions extensions
+# Shown in the About window (#151): the context has no .git, so they come from outside.
+ARG TRAMEO_BUILD_COMMIT=""
+ARG TRAMEO_BUILD_RELEASE=""
 RUN pnpm --filter @trameo/web build
 
 FROM caddy:2

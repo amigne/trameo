@@ -92,6 +92,10 @@ Votre compte ne peut pas être supprimé tant que :
 - vous êtes seul propriétaire d'un espace partagé : nommez d'abord un autre membre propriétaire (voir [Membres et rôles](workspaces-and-sharing.md#membres-et-rôles)) ou supprimez l'espace (voir [Supprimer un espace partagé](workspaces-and-sharing.md#supprimer-un-espace-partagé)) ;
 - vous êtes le seul administrateur du serveur : nommez d'abord un autre compte administrateur (voir [Comptes](administration.md#comptes)).
 
+## À propos de Trameo
+
+Pour savoir quelle version de Trameo vous utilisez, cliquez sur votre nom en bas de la barre latérale, puis sur **À propos de Trameo**. La fenêtre indique la **Version** et, selon la façon dont le serveur a été installé, la **Date de compilation** ou le **Commit** dont elle est issue. Donnez-les quand vous signalez un problème.
+
 ## Se déconnecter
 
 Cliquez sur votre nom en bas de la barre latérale, puis sur **Se déconnecter**.
