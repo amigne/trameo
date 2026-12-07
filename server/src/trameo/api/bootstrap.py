@@ -48,7 +48,13 @@ from trameo.documents.search_text import body_text, page_content, root_props, ro
 from trameo.files import AttachmentInfo, FileService, LocalStorage, ReferenceProjector
 from trameo.identity import IdentityService, SessionUser, UserInfo
 from trameo.jobs.reading import readable_file, synced_loader
-from trameo.search import DocumentTexts, IndexedBody, SearchIndexer, SearchService
+from trameo.search import (
+    DocumentTexts,
+    IndexedBody,
+    SearchIndexer,
+    SearchService,
+    SemanticIndex,
+)
 from trameo.sync import Decision, DocStore, SyncHub
 from trameo.sync.hub import Action
 from trameo.transfer import ImportJobs
@@ -206,6 +212,8 @@ class Services:
     # Full-text search (ADR 0021).
     search: SearchService
     indexer: SearchIndexer
+    # Index by meaning (ADR 0033), filled by the worker.
+    semantic: SemanticIndex
     # Comments and notifications (ADR 0031).
     comments: CommentService
     comment_projector: CommentProjector
@@ -352,6 +360,7 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
         imports=ImportJobs(engine),
         search=search,
         indexer=indexer,
+        semantic=SemanticIndex(engine),
         comments=comments,
         comment_projector=comment_projector,
         ai=AiService(engine, ai_box(settings)),

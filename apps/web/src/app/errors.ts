@@ -118,6 +118,9 @@ const MESSAGES: Record<string, (params: Params) => string> = {
   ai_conversation_not_found: () => t("Conversation not found"),
   ai_bad_order: () => t("Each level of keys must appear once."),
   ai_bad_network: () => t("Invalid host or network"),
+  ai_bad_embedding: () => t("Choose an embedding model of an instance key."),
+  ai_embedding_only: () =>
+    t("This provider only serves semantic search: add it as an instance key."),
   workspace_required: () => t("Workspace required"),
 };
 

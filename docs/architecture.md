@@ -2,15 +2,15 @@
 
 Trameo est une application de notes et de connaissances **local-first** et auto-hébergée, sous licence BSD 3-Clause ([ADR 0004](adr/0004-licence-bsd-3-clause.md)). Elle est construite comme un **monolithe modulaire** : un serveur Python, une application web TypeScript utilisée hors ligne et une base PostgreSQL. Ces choix permettent de livrer la phase 1 simplement, sans fermer la porte aux phases 2 et 3 (collaboration, clients natifs, IA, extensions).
 
-| Couche           | Choix                                                                                                |
-| ---------------- | ---------------------------------------------------------------------------------------------------- |
-| Frontend         | TypeScript 7, React 19, Vite, TipTap/ProseMirror                                                     |
-| Synchro          | CRDT Yjs côté client, `pycrdt` côté serveur (format binaire compatible)                              |
-| Backend          | Python 3.15, FastAPI, SQLAlchemy 2 (async) + asyncpg, Alembic                                        |
-| Outillage Python | `uv` pour installer Python 3.15, l'environnement virtuel et les paquets (`uv.lock`)                  |
-| Base             | PostgreSQL 19 (données, recherche plein texte, file de tâches, notifications)                        |
-| Fichiers         | Rangés par empreinte SHA-256 derrière une interface : disque local en V1, S3 compatible plus tard    |
-| Déploiement      | `docker-compose.yml` à la racine, avec toutes les dépendances : `caddy`, `api`, `worker`, `postgres` |
+| Couche           | Choix                                                                                                  |
+| ---------------- | ------------------------------------------------------------------------------------------------------ |
+| Frontend         | TypeScript 7, React 19, Vite, TipTap/ProseMirror                                                       |
+| Synchro          | CRDT Yjs côté client, `pycrdt` côté serveur (format binaire compatible)                                |
+| Backend          | Python 3.15, FastAPI, SQLAlchemy 2 (async) + asyncpg, Alembic                                          |
+| Outillage Python | `uv` pour installer Python 3.15, l'environnement virtuel et les paquets (`uv.lock`)                    |
+| Base             | PostgreSQL 19 + pgvector (données, recherche plein texte et sémantique, file de tâches, notifications) |
+| Fichiers         | Rangés par empreinte SHA-256 derrière une interface : disque local en V1, S3 compatible plus tard      |
+| Déploiement      | `docker-compose.yml` à la racine, avec toutes les dépendances : `caddy`, `api`, `worker`, `postgres`   |
 
 Les décisions structurantes sont détaillées dans des ADR : [0001 Yjs comme format de référence](adr/0001-yjs-format-de-reference.md), [0002 Monolithe modulaire](adr/0002-monolithe-modulaire.md), [0003 PostgreSQL sans Redis](adr/0003-postgresql-sans-redis.md), [0004 Licence BSD 3-Clause](adr/0004-licence-bsd-3-clause.md), [0005 Modules de blocs](adr/0005-modules-de-blocs.md), [0006 Comptes et droits](adr/0006-comptes-et-droits.md), [0007 Dossiers, tags et bases de données](adr/0007-dossiers-tags-et-bases.md), [0008 Fichiers joints](adr/0008-fichiers-joints.md), [0009 Blocs de texte enrichis](adr/0009-blocs-de-texte.md), [0010 Import](adr/0010-import.md).
 
@@ -151,15 +151,15 @@ doc_snapshots(id, doc_id, upto_update_id, state bytea, created_at) -- état comp
 
 Quand une page change, le serveur publie l'événement `doc.changed`. Le worker, qui l'écoute, recalcule les tables suivantes :
 
-| Projection         | Table ou sortie                                                                          | Sert à                                                          |
-| ------------------ | ---------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| Arborescence       | `pages` (module `documents`) : type, parent effectif, titre, corbeille                   | Droits (remonter jusqu'à l'espace), recherche, tâches serveur   |
-| Tags               | `tags`, `page_tags` (module `documents`)                                                 | Liste des tags, filtres, recherche, export                      |
-| Fichiers cités     | `attachment_refs` (module `files`) : `fileId` relevés dans chaque page                   | Droit de lecture d'un fichier copié, ménage, export zip         |
-| Texte brut + titre | `page_search` (`tsvector`, configuration `trameo_fr` = `french` + `unaccent`, `pg_trgm`) | Recherche plein texte ([ADR 0021](adr/0021-search.md))          |
-| Liens entre pages  | `page_links(source, target, block_id)`                                                   | Liens bidirectionnels, liens entrants (phase 2), ménage assisté |
-| Markdown / CSV     | Volume `mirror/`                                                                         | Miroir en fichiers ouverts                                      |
-| Vecteurs (phase 3) | `page_embeddings` (pgvector)                                                             | Assistant IA, recherche sémantique                              |
+| Projection         | Table ou sortie                                                                          | Sert à                                                                    |
+| ------------------ | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Arborescence       | `pages` (module `documents`) : type, parent effectif, titre, corbeille                   | Droits (remonter jusqu'à l'espace), recherche, tâches serveur             |
+| Tags               | `tags`, `page_tags` (module `documents`)                                                 | Liste des tags, filtres, recherche, export                                |
+| Fichiers cités     | `attachment_refs` (module `files`) : `fileId` relevés dans chaque page                   | Droit de lecture d'un fichier copié, ménage, export zip                   |
+| Texte brut + titre | `page_search` (`tsvector`, configuration `trameo_fr` = `french` + `unaccent`, `pg_trgm`) | Recherche plein texte ([ADR 0021](adr/0021-search.md))                    |
+| Liens entre pages  | `page_links(source, target, block_id)`                                                   | Liens bidirectionnels, liens entrants (phase 2), ménage assisté           |
+| Markdown / CSV     | Volume `mirror/`                                                                         | Miroir en fichiers ouverts                                                |
+| Vecteurs           | `page_embeddings`, `page_embedding_sources` (pgvector), remplies par le `worker`         | Recherche sémantique, assistant ([ADR 0033](adr/0033-semantic-search.md)) |
 
 Les projections de l'arborescence, des tags et des fichiers cités sont déjà en place. Les fichiers cités sont relevés 2 secondes après la dernière modification d'une page (`ReferenceProjector`). Pour l'instant, elle est recalculée par le processus `api` lui-même, 300 ms après la dernière modification du document racine (`TreeProjector`), puis à chaque démarrage. Elle passera au worker avec la table _outbox_.
 
@@ -179,7 +179,7 @@ server/src/trameo/
   documents/     métadonnées des pages, arborescence, corbeille
   blocks/        contenu des pages : lecture Yjs, Markdown, texte brut, modules de blocs
   sync/          passerelle WebSocket, persistance Yjs, compactage, instantanés
-  search/        indexation et requêtes
+  search/        indexation et requêtes (plein texte, sens)
   links/         extraction et requêtes des liens
   comments/      commentaires (ADR 0031) : contrôle des mises à jour, projection, notifications
   files/         fichiers joints : envoi, stockage par empreinte, références, ménage (vignettes plus tard)
@@ -391,7 +391,7 @@ Le fichier `docker-compose.yml` à la racine décrit tout ce qu'il faut pour fai
 
 | Service    | Image                                                                           | Rôle                                                              | Volumes                      |
 | ---------- | ------------------------------------------------------------------------------- | ----------------------------------------------------------------- | ---------------------------- |
-| `postgres` | `postgres:19`                                                                   | Base de données, recherche, file de tâches                        | `pgdata`                     |
+| `postgres` | `pgvector/pgvector:0.8.7-pg19-trixie` (PostgreSQL 19 + pgvector)                | Base de données, recherche, file de tâches                        | `pgdata`                     |
 | `api`      | `trameo-server` (construite depuis `server/Dockerfile`)                         | API REST et synchro WebSocket ; lance les migrations au démarrage | `files`                      |
 | `worker`   | `trameo-server` (même image, autre commande)                                    | Projections, imports et exports, sauvegardes                      | `files`, `mirror`, `backups` |
 | `caddy`    | `trameo-web` (construite depuis `deploy/web.Dockerfile`, sur la base `caddy:2`) | Frontend statique, TLS, proxy vers `api`                          | `caddy_data`                 |

@@ -983,6 +983,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/search/semantic": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search By Meaning
+         * @description Pages found by meaning (ADR 0033): their passages closest to `q`, merged with the
+         *     full-text rank of the passages. Asked once typing pauses: embedding the query is a
+         *     request on the embedding key, counted in the person's quota of that key. Trash,
+         *     templates and workspaces where AI is off are left out.
+         */
+        get: operations["searchPagesByMeaning"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ai": {
         parameters: {
             query?: never;
@@ -1454,7 +1477,7 @@ export interface components {
              * Provider
              * @enum {string}
              */
-            provider: "anthropic" | "openai" | "gemini" | "mistral" | "deepseek" | "custom";
+            provider: "anthropic" | "openai" | "gemini" | "mistral" | "deepseek" | "voyage" | "custom";
             /**
              * Level
              * @enum {string}
@@ -1489,6 +1512,14 @@ export interface components {
              * @description The pages a question would send.
              */
             pages: components["schemas"]["ContextPageOut"][];
+            /**
+             * Semantic
+             * @description The passages of the workspace closest to the question are added.
+             * @default false
+             */
+            semantic: boolean;
+            /** @description The template of new pages at this location, sent too. */
+            template?: components["schemas"]["ContextPageOut"] | null;
         };
         /** ColumnOut */
         ColumnOut: {
@@ -1823,6 +1854,21 @@ export interface components {
             /** Finished At */
             finished_at: string | null;
         };
+        /** IndexStatusOut */
+        IndexStatusOut: {
+            /**
+             * Indexed
+             * @description Pages indexed with the current model.
+             */
+            indexed: number;
+            /**
+             * Pending
+             * @description Pages waiting to be indexed or indexed again.
+             */
+            pending: number;
+            /** Chunks */
+            chunks: number;
+        };
         /** InstanceInfo */
         InstanceInfo: {
             /** Name */
@@ -1942,7 +1988,7 @@ export interface components {
              * Provider
              * @enum {string}
              */
-            provider: "anthropic" | "openai" | "gemini" | "mistral" | "deepseek" | "custom";
+            provider: "anthropic" | "openai" | "gemini" | "mistral" | "deepseek" | "voyage" | "custom";
             /**
              * Label
              * @default
@@ -1980,7 +2026,7 @@ export interface components {
              * Provider
              * @enum {string}
              */
-            provider: "anthropic" | "openai" | "gemini" | "mistral" | "deepseek" | "custom";
+            provider: "anthropic" | "openai" | "gemini" | "mistral" | "deepseek" | "voyage" | "custom";
             /** Label */
             label: string;
             /** Base Url */
@@ -2121,6 +2167,12 @@ export interface components {
              * @default false
              */
             image: boolean;
+            /**
+             * Embedding
+             * @description Embeds texts (semantic search).
+             * @default false
+             */
+            embedding: boolean;
         };
         /** NotificationOut */
         NotificationOut: {
@@ -2319,7 +2371,7 @@ export interface components {
              * Id
              * @enum {string}
              */
-            id: "anthropic" | "openai" | "gemini" | "mistral" | "deepseek" | "custom";
+            id: "anthropic" | "openai" | "gemini" | "mistral" | "deepseek" | "voyage" | "custom";
             /** Label */
             label: string;
             /** Default Url */
@@ -2328,6 +2380,11 @@ export interface components {
             key_required: boolean;
             /** Url Required */
             url_required: boolean;
+            /**
+             * Embedding Only
+             * @default false
+             */
+            embedding_only: boolean;
         };
         /** QuotaIn */
         QuotaIn: {
@@ -2482,6 +2539,38 @@ export interface components {
              */
             mark_end: string;
         };
+        /** SemanticHitOut */
+        SemanticHitOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Workspace Id
+             * Format: uuid
+             */
+            workspace_id: string;
+            /** Title */
+            title: string;
+            /** Icon */
+            icon: string | null;
+            /** Kind */
+            kind: string;
+            /** Parent Id */
+            parent_id: string | null;
+            /** Snippet */
+            snippet: string;
+            /** Score */
+            score: number;
+        };
+        /** SemanticOut */
+        SemanticOut: {
+            /** Available */
+            available: boolean;
+            /** Hits */
+            hits: components["schemas"]["SemanticHitOut"][];
+        };
         /** SessionOut */
         SessionOut: {
             user: components["schemas"]["UserOut"] | null;
@@ -2510,6 +2599,15 @@ export interface components {
             };
             /** Retention Months */
             retention_months: number;
+            /** Embedding Key */
+            embedding_key?: string | null;
+            /** Embedding Model */
+            embedding_model?: string | null;
+            /**
+             * Semantic Enabled
+             * @default true
+             */
+            semantic_enabled: boolean;
         };
         /** SettingsOut */
         SettingsOut: {
@@ -2535,6 +2633,17 @@ export interface components {
             };
             /** Retention Months */
             retention_months: number;
+            /**
+             * Embedding Key
+             * @description The global key of semantic search.
+             */
+            embedding_key: string | null;
+            /** Embedding Model */
+            embedding_model: string | null;
+            /** Semantic Enabled */
+            semantic_enabled: boolean;
+            /** @description Where the index stands, when semantic search is on. */
+            index?: components["schemas"]["IndexStatusOut"] | null;
         };
         /** SetupIn */
         SetupIn: {
@@ -2646,6 +2755,12 @@ export interface components {
              * @default 0
              */
             images: number;
+            /**
+             * Indexing
+             * @description Indexing for semantic search: requests of no person.
+             * @default false
+             */
+            indexing: boolean;
         };
         /** UserOut */
         UserOut: {
@@ -2763,6 +2878,8 @@ export interface components {
              * @description The pages sent when context is on.
              */
             pages: components["schemas"]["ContextPageOut"][];
+            /** @description The template the location gives to new pages: always sent, followed. */
+            template?: components["schemas"]["ContextPageOut"] | null;
         };
     };
     responses: never;
@@ -4898,6 +5015,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SearchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    searchPagesByMeaning: {
+        parameters: {
+            query: {
+                q: string;
+                workspace_id?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SemanticOut"];
                 };
             };
             /** @description Validation Error */

@@ -1,10 +1,13 @@
 """AI providers (ADR 0032): keys at three levels, provider adapters, chatbot, writing,
-editing, images."""
+editing, images, embeddings for semantic search (ADR 0033)."""
 
 from trameo.ai.crypto import KeyBox, MasterKeyError, Unreadable, generate_master_key
 from trameo.ai.network import BlockedAddress, InvalidUrl, check_url
 from trameo.ai.prompts import (
     ContextPage,
+    ContextPassage,
+    ContextTemplate,
+    TemplateValues,
     edit_prompt,
     fit_history,
     fit_pages,
@@ -17,6 +20,7 @@ from trameo.ai.providers import (
     PROVIDERS,
     Delta,
     Done,
+    Embedded,
     GeneratedImage,
     Message,
     ModelInfo,
@@ -49,9 +53,12 @@ __all__ = [
     "AiUnavailable",
     "BlockedAddress",
     "ContextPage",
+    "ContextPassage",
+    "ContextTemplate",
     "ConversationInfo",
     "Delta",
     "Done",
+    "Embedded",
     "Feature",
     "GeneratedImage",
     "InvalidUrl",
@@ -68,6 +75,7 @@ __all__ = [
     "Quota",
     "QuotaState",
     "Shape",
+    "TemplateValues",
     "Unreadable",
     "UsageLine",
     "check_url",

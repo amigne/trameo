@@ -1,6 +1,6 @@
 # Assistant IA
 
-Interrogez un modèle d'IA sur la page que vous lisez et ses sous-pages : les résumer, y retrouver une information, préparer la suite. L'assistant peut aussi écrire une nouvelle page, retravailler votre texte ou dessiner une image, que vous relisez avant de la garder. Il fonctionne avec une clé d'API d'un fournisseur (Anthropic, OpenAI, Google Gemini, Mistral, DeepSeek) ou avec un modèle auto-hébergé.
+Interrogez un modèle d'IA sur la page que vous lisez et ses sous-pages, ou sur tout l'espace : les résumer, y retrouver une information, préparer la suite. L'assistant peut aussi écrire une nouvelle page, retravailler votre texte ou dessiner une image, que vous relisez avant de la garder. Il fonctionne avec une clé d'API d'un fournisseur (Anthropic, OpenAI, Google Gemini, Mistral, DeepSeek) ou avec un modèle auto-hébergé.
 
 ![L'assistant répond à une question sur une page](images/assistant.png)
 
@@ -16,7 +16,20 @@ Quand plusieurs clés sont utilisables, **Clé et modèle** choisit laquelle et 
 
 Rien ne quitte Trameo avant que vous envoyiez une question. Au-dessus du champ de la question, une ligne indique ce qui partira avec elle, par exemple **Envoie : « Voyage à Lisbonne » et 2 sous-pages** : la question, la page où vous êtes et ses sous-pages, et les messages précédents de la conversation. Une page longue ou une page aux nombreuses sous-pages peut être coupée pour tenir dans ce que le modèle sait lire.
 
+Quand l'administrateur a activé la recherche sémantique, la ligne mentionne aussi les **passages de l'espace** : les passages d'autres pages de l'espace les plus proches de votre question partent aussi (voir [Réponses sur tout l'espace](#réponses-sur-tout-lespace)). Quand les nouvelles pages de cet endroit sont créées à partir d'un modèle, la ligne le nomme, et il part aussi.
+
 Pour vérifier chaque requête avant son départ, cochez **Confirmer chaque requête à l'assistant, avec les pages envoyées** dans **Mon compte** › **Assistant IA**. Chaque question affiche alors le fournisseur, le modèle et la liste des pages, et attend votre confirmation.
+
+## Réponses sur tout l'espace
+
+Quand l'administrateur a activé la recherche sémantique, l'assistant répond aussi à partir du reste de l'espace : demandez « comment résilier l'abonnement à la salle de sport ? » depuis n'importe quelle page, et il retrouve les passages qui en parlent, où qu'ils soient.
+
+![Une réponse avec les pages dont elle provient](images/ai-sources.png)
+
+- Sous la réponse, **Sources** liste les pages dont des passages ont été envoyés avec votre question ; cliquez sur l'une d'elles pour l'ouvrir.
+- Dans sa réponse, l'assistant met un lien vers les pages qu'il a utilisées : cliquez sur un lien pour ouvrir la page.
+- Seules les pages que vous pouvez lire sont utilisées. Les modèles et la corbeille sont laissés de côté.
+- Les passages viennent uniquement de l'espace où vous êtes.
 
 ## Conversations
 
@@ -32,6 +45,10 @@ L'assistant peut écrire une page à partir d'une demande : un plan, un brouillo
 - Dans la barre latérale, ouvrez le menu d'une page et choisissez **Écrire une sous-page avec l'assistant…** : une nouvelle sous-page s'ouvre avec la demande.
 
 Décrivez ce que la page doit contenir, puis cliquez sur **Écrire** (ou appuyez sur <kbd>Ctrl</kbd> + <kbd>Entrée</kbd>). Quand la page a une page parente, **Utiliser la page parente et ses sous-pages** les envoie aussi, pour que l'assistant s'en serve ; décochez-la pour n'envoyer que votre demande.
+
+Quand le dossier ou la base de données de la page donne un modèle à ses nouvelles pages, la fenêtre nomme ce modèle : l'assistant écrit la page avec les titres et les sections de ce modèle, et remplit sa date, son heure, son titre et son auteur. Quand vous acceptez, la page prend aussi les propriétés, les tags et l'icône du modèle, comme si elle avait été créée à partir de lui.
+
+![Écrire une page dans un dossier qui a un modèle](images/ai-write-template.png)
 
 La proposition s'affiche sous le titre au fil de son écriture, mise en évidence ; **Arrêter** l'interrompt. Vous seul la voyez.
 
@@ -127,7 +144,7 @@ Une clé n'est plus jamais affichée une fois ajoutée : seuls ses quatre dernie
 - **Quota par personne** (clés de l'espace et de l'instance) : les jetons que chaque personne peut utiliser avec elle, en **jetons par jour**, **jetons par semaine** ou **jetons par mois**. Vide : pas de limite.
 - **Lister à nouveau les modèles**, quand le fournisseur propose de nouveaux modèles.
 - **Remplacer la clé**, par exemple quand le fournisseur vous en a donné une nouvelle.
-- **Consommation** : les requêtes, les jetons et les images des 30 derniers jours, par personne pour une clé de l'espace ou de l'instance.
+- **Consommation** : les requêtes, les jetons et les images des 30 derniers jours, par personne pour une clé de l'espace ou de l'instance. Pour la clé de la recherche sémantique, **Indexation (recherche sémantique)** compte les pages envoyées pour être indexées.
 - **Supprimer la clé**.
 
 La consommation de toutes les clés que vous avez utilisées, quel que soit celui qui les a ajoutées, figure dans **Mon compte** › **Assistant IA**.
@@ -159,13 +176,19 @@ Les réglages de l'instance sont dans **Administration** › **Assistant IA** :
 - **Modèle préféré pour modifier du texte** : de même pour la modification de texte ; vide, le modèle préféré de l'assistant est utilisé.
 - **Modèle préféré pour les images** : le modèle utilisé pour les images quand une clé y donne accès ; vide, le premier modèle d'images de la clé.
 - Les modèles autorisés de chaque fournisseur, séparés par des virgules : laissez vide pour les autoriser tous.
+- **Recherche sémantique** : choisissez un **Modèle d'embedding** parmi ceux des clés de l'instance pour trouver les pages par le sens dans la recherche et permettre à l'assistant de répondre à partir de tout l'espace. Le texte de chaque page des espaces où l'IA est active est alors envoyé au fournisseur de cette clé pour être indexé, puis tenu à jour ; la ligne en dessous indique combien de pages sont indexées et combien attendent. Changer de modèle réindexe toutes les pages ; **Aucun : pas de recherche sémantique** supprime l'index. **La recherche sémantique est active** la met en pause sans supprimer l'index. Pour une clé ajoutée avant, utilisez **Lister à nouveau les modèles** pour que ses modèles d'embedding apparaissent.
 - **Conserver les conversations de l'assistant (mois)** : 0 les garde pour toujours.
 - **Clés de l'instance** : les clés que vous offrez à toute l'instance.
 
 ## Limitations
 
 - L'assistant a besoin du réseau, et le fournisseur ou le modèle auto-hébergé doit être joignable depuis le serveur Trameo.
-- L'assistant ne lit que la page où vous êtes et ses sous-pages, ni le reste de l'espace, ni les fichiers et images joints.
+- Sans recherche sémantique, l'assistant ne lit que la page où vous êtes et ses sous-pages, pas le reste de l'espace. Il ne lit jamais les fichiers et images joints.
+- La recherche sémantique ne trouve que les passages les plus proches de la question : une réponse qui demande beaucoup de pages à la fois peut en manquer.
+- La recherche sémantique demande un fournisseur qui propose des modèles d'embedding (OpenAI, Mistral, Google Gemini, Voyage AI ou un modèle auto-hébergé) : Anthropic et DeepSeek n'en proposent pas.
+- Voyage AI ne sert qu'à la recherche sémantique : il ne peut être ajouté que comme clé de l'instance, et n'est jamais proposé pour les questions, la rédaction ou les images.
+- La toute fin d'une très longue page n'est pas utilisée par la recherche sémantique.
+- Avec un compte de fournisseur aux limites basses (un compte gratuit, par exemple), la première indexation peut prendre du temps.
 - L'assistant modifie seulement du texte, des listes et des tableaux : un passage qui contient des fichiers, des images, des bases de données, des blocs synchronisés ou des mentions est refusé.
 - Les couleurs et surlignages du texte d'un passage modifié ne sont pas conservés.
 - Les modèles d'images sont reconnus à leur nom : un modèle auto-hébergé dont le nom ne dit pas qu'il dessine n'est pas proposé pour les images.

@@ -9,6 +9,10 @@ export type ChatEvent =
       model: string;
       pages: { id: string; title: string }[];
       truncated: boolean;
+      /** Chat with semantic search (ADR 0033): pages of the passages found and sent. */
+      sources?: { id: string; title: string }[];
+      /** The template of the location, sent with the request (ADR 0033). */
+      template?: { id: string; title: string } | null;
     }
   | { kind: "delta"; text: string }
   | {

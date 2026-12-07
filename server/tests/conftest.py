@@ -1,4 +1,4 @@
-"""Fixtures: a real PostgreSQL 19 in a container, migrated, for the whole test session."""
+"""Fixtures: a real PostgreSQL 19 (with pgvector) in a container, migrated, for the session."""
 
 import os
 import tempfile
@@ -15,7 +15,7 @@ from testcontainers.community.postgres import PostgresContainer
 from trameo.api.security import COOKIE
 from trameo.core.config import Settings, get_settings
 
-POSTGRES_IMAGE = "postgres:19"
+POSTGRES_IMAGE = "pgvector/pgvector:0.8.7-pg19-trixie"
 
 
 @pytest.fixture(scope="session")

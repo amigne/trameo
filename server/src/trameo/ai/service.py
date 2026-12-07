@@ -28,13 +28,16 @@ from trameo.ai.models import (
 from trameo.ai.network import AddressPolicy, client_for
 from trameo.ai.providers import (
     PRESETS,
+    Embedded,
     Endpoint,
     GeneratedImage,
     Message,
     ModelInfo,
     Provider,
+    Purpose,
     Shape,
     StreamEvent,
+    embed,
     generate_image,
     list_models,
     stream_chat,
@@ -178,6 +181,8 @@ class UsageLine:
     input_tokens: int
     output_tokens: int
     images: int = 0
+    # Indexing for semantic search (ADR 0033): requests of no person.
+    indexing: bool = False
 
 
 class AiUnavailable(Exception):
@@ -234,6 +239,14 @@ class AiService:
                 )
             )
         return bool(found)
+
+    async def disabled_workspaces(self) -> set[UUID]:
+        """Workspaces whose owner turned AI off."""
+        async with self._engine.connect() as conn:
+            found = await conn.scalars(
+                select(AiWorkspaceSettings.workspace_id).where(AiWorkspaceSettings.disabled)
+            )
+        return set(found)
 
     async def set_workspace_disabled(self, workspace_id: UUID, disabled: bool, by: UUID) -> None:
         async with self._engine.begin() as conn:
@@ -544,6 +557,37 @@ class AiService:
                 self.endpoint(key, secret, settings, client), model, prompt, shape
             )
 
+    # --- Embeddings (ADR 0033) -------------------------------------------------------------
+
+    async def embedding_key(self, settings: AiSettings) -> tuple[KeyInfo, ModelInfo] | None:
+        """The global key and model chosen for semantic search, when it is on and usable."""
+        if not self.available or not settings.enabled or settings.embedding is None:
+            return None
+        key_id, model_id = settings.embedding
+        try:
+            key = await self.get_key(UUID(key_id))
+        except ValueError:
+            return None
+        if key is None or key.level != "global" or not self.key_allowed(key, settings):
+            return None
+        model = next((m for m in key.models if m.id == model_id and m.embedding), None)
+        if model is None or not settings.model_allowed(key.provider, model.id):
+            return None
+        return key, model
+
+    async def embed(
+        self,
+        key: KeyInfo,
+        model: str,
+        texts: list[str],
+        settings: AiSettings,
+        purpose: Purpose = "document",
+    ) -> Embedded:
+        secret = await self.key_secret(key.id)
+        policy = self.policy(key.level, key.base_url, settings)
+        async with client_for(policy, self.transport) as client:
+            return await embed(self.endpoint(key, secret, settings, client), model, texts, purpose)
+
     async def start_conversation(
         self, user_id: UUID, workspace_id: UUID, page_id: UUID | None, question: str
     ) -> ConversationInfo:
@@ -655,8 +699,8 @@ class AiService:
     async def record_usage(
         self,
         *,
-        user_id: UUID,
-        workspace_id: UUID,
+        user_id: UUID | None,
+        workspace_id: UUID | None,
         key: KeyInfo,
         model: str,
         feature: str,
@@ -687,6 +731,7 @@ class AiService:
     ) -> list[UsageLine]:
         """Tokens per person over the last `days`: of some keys, or of one person."""
         since = datetime.now(UTC) - timedelta(days=days)
+        indexing = (AiUsage.user_id.is_(None) & (AiUsage.feature == "embed")).label("indexing")
         query = (
             select(
                 AiUsage.user_id,
@@ -694,9 +739,10 @@ class AiService:
                 func.coalesce(func.sum(AiUsage.input_tokens), 0),
                 func.coalesce(func.sum(AiUsage.output_tokens), 0),
                 func.coalesce(func.sum(AiUsage.images), 0),
+                indexing,
             )
             .where(AiUsage.created_at >= since)
-            .group_by(AiUsage.user_id)
+            .group_by(AiUsage.user_id, indexing)
         )
         if key_ids is not None:
             if not key_ids:
@@ -706,7 +752,10 @@ class AiService:
             query = query.where(AiUsage.user_id == user_id)
         async with self._engine.connect() as conn:
             rows = await conn.execute(query)
-            return [UsageLine(r[0], int(r[1]), int(r[2]), int(r[3]), int(r[4])) for r in rows]
+            return [
+                UsageLine(r[0], int(r[1]), int(r[2]), int(r[3]), int(r[4]), bool(r[5]))
+                for r in rows
+            ]
 
 
 def _conversation(row: Any) -> ConversationInfo:

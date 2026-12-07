@@ -1,6 +1,6 @@
 /**
  * Search results of the palette (ADR 0021): titles found in the local tree (instant, offline)
- * merged with the full-text hits of the server.
+ * merged with the full-text hits of the server, then the pages found by meaning (ADR 0033).
  */
 import { collator } from "@trameo/i18n";
 import type { PageRecord, TreeSnapshot } from "@trameo/workspace";
@@ -23,6 +23,8 @@ export interface SearchResult {
   path: string;
   /** Text around the matched words, as plain and highlighted pieces. */
   snippet: Array<{ text: string; mark: boolean }>;
+  /** Found by meaning (ADR 0033), not by its words. */
+  byMeaning?: boolean;
 }
 
 export function fold(text: string): string {
@@ -174,4 +176,34 @@ export function mergeResults(
     });
   }
   return out.slice(0, limit);
+}
+
+/**
+ * Pages found by meaning, after the results already listed: those pages are left out, and
+ * so are pages in the local trash and templates.
+ */
+export function meaningResults(
+  tree: TreeSnapshot,
+  hits: readonly ServerHit[] | null,
+  listed: readonly SearchResult[],
+  limit = 8,
+): SearchResult[] {
+  const seen = new Set(listed.map((r) => r.id));
+  const out: SearchResult[] = [];
+  for (const hit of hits ?? []) {
+    const record = tree.get(hit.id);
+    if (seen.has(hit.id) || (record && (record.isTemplate || tree.isInTrash(hit.id)))) continue;
+    seen.add(hit.id);
+    out.push({
+      id: hit.id,
+      title: pageLabel(record?.title ?? hit.title),
+      icon: record ? record.icon : hit.icon,
+      kind: record?.kind ?? hit.kind,
+      path: record ? pathOf(tree, hit.id) : "",
+      snippet: hit.snippet ? [{ text: hit.snippet, mark: false }] : [],
+      byMeaning: true,
+    });
+    if (out.length >= limit) break;
+  }
+  return out;
 }

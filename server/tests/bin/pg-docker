@@ -6,4 +6,4 @@ tool="$1"
 shift
 exec docker run --rm -i --network host -u "$(id -u):$(id -g)" \
   -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD -e HOME=/tmp \
-  -v /tmp:/tmp postgres:19 "$tool" "$@"
+  -v /tmp:/tmp pgvector/pgvector:0.8.7-pg19-trixie "$tool" "$@"

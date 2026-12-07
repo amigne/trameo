@@ -3,6 +3,9 @@ the code.
 
 The context is a page and its child pages, as Markdown, cut to fit the model:
 the pages come first in tree order, and a page that no longer fits is cut, then left out.
+With semantic search (ADR 0033), the passages of the workspace closest to the question are
+added, and the answer cites their pages. The template of the location (ADR 0026) is given
+when the assistant writes there.
 """
 
 from collections.abc import Sequence
@@ -14,6 +17,8 @@ from trameo.ai.providers import Message, estimate_tokens
 # Share of the model's context given to the pages, the rest goes to the conversation
 # and the answer.
 PAGES_SHARE = 0.5
+# With semantic search, the pages leave this share of the context to the passages.
+PASSAGES_SHARE = 0.15
 HISTORY_SHARE = 0.25
 MIN_PAGE_CHARS = 400
 
@@ -28,14 +33,46 @@ class ContextPage:
 
 
 @dataclass(frozen=True, slots=True)
+class ContextPassage:
+    """A passage of a page found by meaning (ADR 0033)."""
+
+    page_id: UUID
+    title: str
+    text: str
+
+
+@dataclass(frozen=True, slots=True)
+class ContextTemplate:
+    """The template a location gives to its new pages (ADR 0026)."""
+
+    id: UUID
+    title: str
+    markdown: str
+    # The folder or database it belongs to.
+    location: str
+
+
+@dataclass(frozen=True, slots=True)
+class TemplateValues:
+    """Values of the template variables when a page is written."""
+
+    date: str
+    time: str
+    title: str
+    author: str
+
+
+@dataclass(frozen=True, slots=True)
 class Context:
     pages: tuple[ContextPage, ...]
     # Pages left out or cut for lack of room.
     truncated: bool
 
 
-def fit_pages(pages: Sequence[ContextPage], context_tokens: int) -> Context:
-    budget = int(context_tokens * PAGES_SHARE) * 4
+def fit_pages(
+    pages: Sequence[ContextPage], context_tokens: int, share: float = PAGES_SHARE
+) -> Context:
+    budget = int(context_tokens * share) * 4
     kept: list[ContextPage] = []
     truncated = False
     for page in pages:
@@ -51,16 +88,25 @@ def fit_pages(pages: Sequence[ContextPage], context_tokens: int) -> Context:
     return Context(tuple(kept), truncated or len(kept) < len(pages))
 
 
-def system_prompt(language: str, context: Context, workspace: str) -> str:
+def system_prompt(
+    language: str,
+    context: Context,
+    workspace: str,
+    passages: Sequence[ContextPassage] | None = None,
+    template: ContextTemplate | None = None,
+) -> str:
+    """The prompt of the chatbot. `passages` is None without semantic search; a list, even
+    empty, when the workspace was searched for the question."""
     name = LANGUAGES.get(language, "English")
+    searched = passages is not None
     parts = [
         "You are the assistant of Trameo, a notes application. You help the person with "
         f"the pages of their workspace “{workspace}”.",
         f"Answer in {name}, unless the person asks for another language or writes in one.",
         "Answer with Markdown. Be concise.",
-        "Base your answers on the pages below when the question is about them; say so when "
-        "they do not hold the answer. You cannot change pages, open links, nor see other "
-        "pages of the workspace.",
+        "Base your answers on the pages and passages below when the question is about them; "
+        "say so when they do not hold the answer. You cannot change pages nor open links."
+        + ("" if searched else " You cannot see other pages of the workspace."),
     ]
     if context.truncated:
         parts.append("Some pages were cut or left out to fit: say so if it matters.")
@@ -70,13 +116,60 @@ def system_prompt(language: str, context: Context, workspace: str) -> str:
             parts.append(
                 f'<page id="{page.id}" title="{_attr(page.title)}">\n{page.markdown}\n</page>'
             )
-    else:
+    elif not passages:
         parts.append("No page is shared with you for this question.")
+    if passages:
+        parts.append(
+            "The passages below were found in the rest of the workspace as the closest to the "
+            "question; they may be partial or unrelated. When you use a page or a passage, "
+            "cite its page as a Markdown link whose target is `page:` followed by the page id, "
+            "for example [Budget 2026](page:0b6f…): the person opens it with a click. Never "
+            "invent a page id."
+        )
+        for passage in passages:
+            parts.append(
+                f'<passage page="{passage.page_id}" title="{_attr(passage.title)}">\n'
+                f"{passage.text}\n</passage>"
+            )
+    elif context.pages:
+        parts.append(
+            "When you use a page, you may cite it as a Markdown link whose target is `page:` "
+            "followed by its id."
+        )
+    if template is not None:
+        parts.append(_template_part(template, None))
     return "\n\n".join(parts)
 
 
-def write_prompt(language: str, context: Context, workspace: str, title: str) -> str:
-    """The prompt for writing a new page: the answer is the page itself, in Markdown."""
+def _template_part(template: ContextTemplate, values: TemplateValues | None) -> str:
+    lines = [
+        f"New pages in “{template.location}” are made from the template “{template.title}” "
+        "below. When you write such a page, follow its structure: keep its headings, "
+        "sections, lists and tables in the same order, fill them from the request, and leave "
+        "a section empty rather than inventing facts. Do not copy its instructions or "
+        "placeholder text as content.",
+    ]
+    if values is not None:
+        lines.append(
+            "Replace its variables: {{date}} with "
+            f"{values.date}, {{{{time}}}} with {values.time}, {{{{title}}}} with "
+            f"“{values.title}”, {{{{author}}}} with {values.author}. Write the date in the "
+            "usual format of the language of the page."
+        )
+    lines.append(f'<template title="{_attr(template.title)}">\n{template.markdown}\n</template>')
+    return "\n".join(lines)
+
+
+def write_prompt(
+    language: str,
+    context: Context,
+    workspace: str,
+    title: str,
+    template: ContextTemplate | None = None,
+    values: TemplateValues | None = None,
+) -> str:
+    """The prompt for writing a new page: the answer is the page itself, in Markdown,
+    following the template of its location when there is one."""
     name = LANGUAGES.get(language, "English")
     parts = [
         "You are the writing assistant of Trameo, a notes application. You write a new page "
@@ -103,6 +196,8 @@ def write_prompt(language: str, context: Context, workspace: str, title: str) ->
             parts.append(
                 f'<page id="{page.id}" title="{_attr(page.title)}">\n{page.markdown}\n</page>'
             )
+    if template is not None:
+        parts.append(_template_part(template, values))
     return "\n\n".join(parts)
 
 

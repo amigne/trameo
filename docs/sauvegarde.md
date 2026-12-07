@@ -189,7 +189,7 @@ La preuve automatique restaure chaque sauvegarde, mais pas sur une machine neuve
 
 | Message                                         | Cause et solution                                                                                                                                                                       |
 | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pg_dump a échoué : … server version mismatch`  | client et serveur PostgreSQL de versions majeures différentes ; garder `postgres:19` avec cette image                                                                                   |
+| `pg_dump a échoué : … server version mismatch`  | client et serveur PostgreSQL de versions majeures différentes ; garder `pgvector/pgvector:0.8.7-pg19-trixie` (PostgreSQL 19) avec cette image                                           |
 | `permission denied to create database`          | le compte PostgreSQL ne peut pas créer la base jetable : lui donner `CREATEDB`                                                                                                          |
 | `… fichier(s) joint(s) absent(s) de l'instance` | le volume `files` a perdu des fichiers : restaurer ceux-ci depuis une sauvegarde précédente                                                                                             |
 | `fichiers joints : … abîmé(s)` (preuve)         | le disque des sauvegardes a corrompu un fichier : il est retiré, et la sauvegarde suivante le recopie depuis l'instance (lancer **Sauvegarder maintenant**) ; vérifier l'état du disque |
