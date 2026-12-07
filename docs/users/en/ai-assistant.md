@@ -1,6 +1,6 @@
 # AI assistant
 
-Ask an AI model about the page you are reading and its subpages: summarize them, find a piece of information, prepare what comes next. The assistant can also write a new page, rework your text or draw an image, which you review before keeping it. It works with an API key from a provider (Anthropic, OpenAI, Google Gemini, Mistral, DeepSeek) or with a self-hosted model.
+Ask an AI model about the page you are reading and its subpages, or about the whole workspace: summarize them, find a piece of information, prepare what comes next. The assistant can also write a new page, rework your text or draw an image, which you review before keeping it. It works with an API key from a provider (Anthropic, OpenAI, Google Gemini, Mistral, DeepSeek) or with a self-hosted model.
 
 ![The assistant answering a question about a page](images/assistant.png)
 
@@ -16,7 +16,20 @@ When several keys can be used, **Key and model** chooses which one and which mod
 
 Nothing leaves Trameo until you send a question. Above the question field, a line says what will be sent with it, for example **Sends: “Trip to Lisbon” and 2 subpages**: the question, the page you are on and its subpages, and the previous messages of the conversation. A long page or a page with many subpages may be cut to fit what the model can read.
 
+When the administrator has turned on semantic search, the line also mentions the **passages of the workspace**: the passages of other pages of the workspace closest to your question are sent too (see [Answers from the whole workspace](#answers-from-the-whole-workspace)). When new pages at this place are made from a template, the line names it, and it is sent too.
+
 To check each request before it leaves, tick **Confirm each request to the assistant, with the pages it sends** in **My account** › **AI assistant**. Each question then shows the provider, the model and the list of the pages, and waits for you to confirm.
+
+## Answers from the whole workspace
+
+When the administrator has turned on semantic search, the assistant also answers from the rest of the workspace: ask “how do I cancel the gym subscription?” from any page, and it finds the passages that talk about it, wherever they are.
+
+![An answer with the pages it comes from](images/ai-sources.png)
+
+- Under the answer, **Sources** lists the pages whose passages were sent with your question; click one to open it.
+- In its answer, the assistant links the pages it used: click a link to open the page.
+- Only pages you can read are ever used. Templates and the trash are left out.
+- The passages come from the workspace you are in only.
 
 ## Conversations
 
@@ -32,6 +45,10 @@ The assistant can write a page from a request: an outline, a draft, a list, a su
 - In the sidebar, open the menu of a page and choose **Write a subpage with the assistant…**: a new subpage opens with the request.
 
 Describe what the page should contain, then click **Write** (or press <kbd>Ctrl</kbd> + <kbd>Enter</kbd>). When the page has a parent page, **Use the parent page and its subpages** sends them along, so that the assistant can build on them; untick it to send only your request.
+
+When the folder or the database of the page gives a template to its new pages, the window names that template: the assistant writes the page with the headings and sections of that template, and fills in its date, time, title and author. When you accept, the page also takes the properties, tags and icon of the template, as if it had been created from it.
+
+![Writing a page in a folder that has a template](images/ai-write-template.png)
 
 The proposal appears below the title as it is written, highlighted; **Stop** interrupts it. Only you see it.
 
@@ -127,7 +144,7 @@ A key is never shown again once added: only its last four characters are. Each k
 - **Quota per person** (workspace and instance keys): the tokens each person may use with it, in **tokens per day**, **tokens per week** or **tokens per month**. Empty: no limit.
 - **List the models again**, when the provider offers new models.
 - **Replace the key**, for example when the provider gave you a new one.
-- **Usage**: the requests, tokens and images of the last 30 days, per person for a workspace or instance key.
+- **Usage**: the requests, tokens and images of the last 30 days, per person for a workspace or instance key. For the key of semantic search, **Indexing (semantic search)** counts the pages sent to be indexed.
 - **Delete the key**.
 
 The usage of all the keys you used, whoever added them, is shown in **My account** › **AI assistant**.
@@ -159,13 +176,17 @@ The settings of the instance are in **Administration** › **AI assistant**:
 - **Preferred model for editing text**: the same for editing text; empty, the preferred model of the assistant is used.
 - **Preferred model for images**: the model used for images when a key has it; empty, the first image model of the key.
 - The allowed models of each provider, separated by commas: leave empty to allow all of them.
+- **Semantic search**: choose an **Embedding model** among those of the instance keys to find pages by meaning in search and let the assistant answer from the whole workspace. The text of every page of the workspaces where AI is on is then sent to the provider of that key to be indexed, and kept up to date; the line below says how many pages are indexed and how many are waiting. Changing the model indexes every page again; **None: no semantic search** removes the index. **Semantic search is on** pauses it without removing the index.
 - **Keep the assistant conversations (months)**: 0 keeps them forever.
 - **Instance keys**: the keys you offer to the whole instance.
 
 ## Limitations
 
 - The assistant needs the network, and the provider or the self-hosted model must be reachable from the Trameo server.
-- The assistant only reads the page you are on and its subpages, not the rest of the workspace, nor the attached files and images.
+- Without semantic search, the assistant only reads the page you are on and its subpages, not the rest of the workspace. It never reads attached files and images.
+- Semantic search only finds the passages closest to the question: an answer that needs many pages at once may miss some.
+- Semantic search needs a provider that offers embedding models (OpenAI, Mistral, Google Gemini or a self-hosted model): Anthropic and DeepSeek do not.
+- The very end of a very long page is not used by semantic search.
 - The assistant edits text, lists and tables only: a passage holding files, images, databases, synced blocks or mentions is refused.
 - Text colours and highlights of an edited passage are not kept.
 - Image models are recognised by their name: a self-hosted model whose name does not say it draws images is not offered for images.

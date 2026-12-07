@@ -116,7 +116,14 @@ export function parseBlocks(source: string): MdBlock[] {
 const INLINE =
   /(`[^`]+`)|(\*\*[^*]+\*\*|__[^_]+__)|(\*[^*\s][^*]*\*|_[^_\s][^_]*_)|(\[[^\]]+\]\([^)\s]+\))/;
 
-/** Only web and mail links are followed. */
+const PAGE_LINK = /^page:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+
+/** The page a `page:<id>` link of the assistant points to (ADR 0033), or null. */
+export function pageLinkTarget(href: string): string | null {
+  return PAGE_LINK.exec(href.trim())?.[1]?.toLowerCase() ?? null;
+}
+
+/** Only web and mail links are followed, and the assistant's links to pages. */
 export function safeHref(href: string): string | null {
   try {
     const url = new URL(href, window.location.origin);
@@ -151,9 +158,24 @@ export function renderInline(text: string, key = "i"): ReactNode[] {
       out.push(<em key={k}>{renderInline(em.slice(1, -1), k)}</em>);
     } else if (link) {
       const [, label = "", href = ""] = /^\[([^\]]+)\]\(([^)\s]+)\)$/.exec(link) ?? [];
-      const safe = safeHref(href);
+      const page = pageLinkTarget(href);
+      const safe = page ? null : safeHref(href);
       out.push(
-        safe ? (
+        page ? (
+          <a
+            key={k}
+            href={`/p/${page}`}
+            onClick={(event) => {
+              if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+              event.preventDefault();
+              // Loaded when needed: the router listens to the window as soon as it is imported.
+              void import("./navigation.ts").then((router) => router.navigateToPage(page));
+            }}
+            className="text-accent underline"
+          >
+            {label}
+          </a>
+        ) : safe ? (
           <a
             key={k}
             href={safe}

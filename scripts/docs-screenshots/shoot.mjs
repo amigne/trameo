@@ -410,6 +410,7 @@ async function shoot(page, lang, t, data) {
   await journalScene(lang, t, data, out);
   await commentsScene(lang, t, data, out, page);
   await assistantScene(lang, t, data, out, page);
+  await semanticScene(lang, t, data, out, page);
 
   // Deleting one's own account: a member of the workspace, password typed (not confirmed).
   const email = `diana.${lang}@example.com`;
@@ -861,6 +862,93 @@ async function assistantScene(lang, t, data, out, page) {
   await row.screenshot({ path: join(out, "ai-quota.png") });
   console.log(`  ${lang}/images/ai-quota.png`);
   await page.keyboard.press("Escape");
+}
+
+/**
+ * Semantic search (#121): the embedding model of the stand-in, the index filled by the
+ * worker, a page found by meaning in search, an answer of the assistant with its sources,
+ * and a page written in the Journal folder, following its template. Turned off at the end,
+ * so that the other screenshots stay without it.
+ */
+async function semanticScene(lang, t, data, out, page) {
+  if (!process.env.FAKE_LLM_URL) return;
+  const [qwen] = await ok(await data.api.get("/api/v1/ai/keys?level=global"), "AI keys");
+  const settings = await ok(await data.api.get("/api/v1/admin/ai/settings"), "AI settings");
+  const { available: _a, index: _i, ...body } = settings;
+  const put = async (change) =>
+    ok(await data.api.put("/api/v1/admin/ai/settings", { data: { ...body, ...change } }), "save");
+  await put({
+    embedding_key: qwen.id,
+    embedding_model: "nomic-embed-text",
+    semantic_enabled: true,
+  });
+  // The worker indexes every minute.
+  await until(
+    "semantic index",
+    async () => {
+      const { index } = await ok(await data.api.get("/api/v1/admin/ai/settings"), "index");
+      return index && index.indexed > 0 && index.pending === 0;
+    },
+    240_000,
+  );
+
+  // Search: "concert" is in no page, but the fado evening is.
+  const tripTitle = lang === "fr" ? "Voyage à Lisbonne" : "Trip to Lisbon";
+  const trip = await data.byTitle(tripTitle);
+  await page.goto(`${BASE}/p/${trip}`);
+  await page.locator(".ProseMirror").first().waitFor();
+  await page.keyboard.press("Control+k");
+  await page.getByPlaceholder(t("Search pages, their content, their properties…")).fill("concert");
+  await page.getByText(t("Found by meaning"), { exact: true }).waitFor();
+  await page.waitForTimeout(500);
+  await saveShot(page, out, lang, "search-meaning");
+  await page.keyboard.press("Escape");
+
+  // The assistant, from the budget, answers from the rest of the workspace.
+  const budget = await data.byTitle("Budget");
+  await page.goto(`${BASE}/p/${budget}`);
+  await page.locator(".ProseMirror").first().waitFor();
+  await page.getByRole("button", { name: t("Assistant"), exact: true }).click();
+  const panel = page.getByRole("complementary", { name: t("Assistant") });
+  const input = panel.getByLabel(t("Question for the assistant"));
+  await input.waitFor();
+  await input.fill(lang === "fr" ? "Quand a lieu le concert ?" : "When is the concert?");
+  await panel.getByRole("button", { name: t("Send"), exact: true }).click();
+  await panel.getByText(t("Sources"), { exact: true }).waitFor();
+  await page.evaluate(() => document.activeElement?.blur());
+  await saveShot(page, out, lang, "ai-sources");
+  await panel.getByRole("button", { name: t("Close the assistant") }).click();
+
+  // A page written in the Journal folder follows the folder's template.
+  const journal = t("Journal");
+  const journalRow = page.getByRole("treeitem", { name: journal }).first();
+  await journalRow.getByText(journal, { exact: true }).first().hover();
+  await journalRow
+    .getByRole("button", { name: t("Actions on {{name}}", { name: journal }) })
+    .first()
+    .click();
+  await page.getByRole("menuitem", { name: t("Write a subpage with the assistant…") }).click();
+  const writeDialog = page.getByRole("dialog", { name: t("Write this page with the assistant") });
+  const prompt = writeDialog.getByLabel(t("What the page should contain"));
+  await prompt.waitFor();
+  await prompt.fill(
+    lang === "fr"
+      ? "Ma journée à Belém, le fado le soir"
+      : "My day in Belém, with fado in the evening",
+  );
+  await writeDialog.getByText(data.content.daily.title, { exact: false }).first().waitFor();
+  await writeDialog.getByRole("button", { name: t("Write"), exact: true }).click();
+  const proposal = page.getByRole("region", { name: t("Proposal of the assistant") });
+  const accept = proposal.getByRole("button", { name: t("Accept") });
+  await accept.waitFor();
+  const title = page.getByRole("textbox", { name: t("Page title") });
+  await title.fill("Belém");
+  await page.evaluate(() => document.activeElement?.blur());
+  await saveShot(page, out, lang, "ai-write-template");
+  await accept.click();
+  await proposal.waitFor({ state: "detached" });
+
+  await put({ embedding_key: null, embedding_model: null });
 }
 
 async function saveShot(page, out, lang, name) {

@@ -53,7 +53,7 @@ When the last backup failed or is late, a warning (**Backup failing** or **Backu
 
 ## AI assistant
 
-**AI assistant** turns the assistant on or off for the whole instance and sets its keys, the models allowed and how long conversations are kept: see [AI assistant](ai-assistant.md#for-the-administrator).
+**AI assistant** turns the assistant on or off for the whole instance and sets its keys, the models allowed, semantic search and how long conversations are kept: see [AI assistant](ai-assistant.md#for-the-administrator).
 
 ## Limitations
 

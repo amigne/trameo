@@ -5,6 +5,7 @@ import {
   fold,
   linkMatches,
   localMatches,
+  meaningResults,
   mergeResults,
   pathOf,
   splitMarks,
@@ -113,5 +114,35 @@ describe("search results", () => {
       budget,
       other,
     ]);
+  });
+
+  it("lists pages found by meaning after the others, without repeating them", () => {
+    const { tree, budget, exact, trashed } = setup();
+    const listed = mergeResults(tree, "budget", null, { start: "\u0002", end: "\u0003" });
+    const hit = (id: string, title: string) => ({
+      id,
+      title,
+      icon: null,
+      kind: "page",
+      snippet: `passage of ${title}`,
+    });
+    const found = meaningResults(
+      tree,
+      [
+        hit(exact, "Budget"),
+        hit(trashed, "Budget ancien"),
+        hit("elsewhere", "Comptes"),
+        hit("elsewhere", "Comptes"),
+      ],
+      listed,
+    );
+    expect(found.map((r) => r.id)).toEqual(["elsewhere"]);
+    expect(found[0]).toMatchObject({
+      byMeaning: true,
+      title: "Comptes",
+      snippet: [{ text: "passage of Comptes", mark: false }],
+    });
+    expect(meaningResults(tree, null, listed)).toEqual([]);
+    expect(meaningResults(tree, [hit(budget, "x")], [])[0]?.path).toBe("Projets / 2026");
   });
 });

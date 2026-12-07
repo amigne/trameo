@@ -1,0 +1,262 @@
+"""What the assistant is given beyond the current page (ADR 0033):
+
+- the **passages** of the workspace closest to a question, from the index by meaning, in
+  the workspaces the person can read;
+- the **template** a location gives to its new pages (ADR 0026), as Markdown, so that what
+  the assistant writes there follows it.
+
+The embedding of a question is a request of the person on the embedding key: it counts
+against their quota of that key. When it cannot be made (quota used up, provider error),
+only the full-text half of the ranking is used.
+"""
+
+import logging
+import time
+from collections import OrderedDict
+from collections.abc import Iterable
+from dataclasses import dataclass
+from typing import Any
+from uuid import UUID
+
+from pycrdt import XmlFragment
+
+from trameo.ai import (
+    AiSettings,
+    BlockedAddress,
+    ContextPassage,
+    ContextTemplate,
+    ProviderError,
+    Unreadable,
+)
+from trameo.api.bootstrap import Services
+from trameo.blocks import Node, expand_synced, fragment_to_json
+from trameo.core.i18n import tr
+from trameo.documents import CONTENT
+from trameo.documents.models import Page
+from trameo.documents.properties import root_entry
+from trameo.identity import SessionUser
+from trameo.search.semantic import Passage, model_tag
+from trameo.workspaces import root_doc_id
+
+logger = logging.getLogger(__name__)
+
+MAX_QUERY_CHARS = 8000
+CACHE_SECONDS = 300.0
+CACHE_SIZE = 256
+TEMPLATE_DEPTH = 8
+
+# (model, text) → (expiry, vector): the same query does not cost twice.
+_vectors: OrderedDict[tuple[str, str], tuple[float, list[float]]] = OrderedDict()
+
+
+@dataclass(frozen=True, slots=True)
+class Query:
+    """A question ready to be searched: the model of the index, and the question's vector
+    (None: full-text only)."""
+
+    model: str
+    vector: list[float] | None
+    text: str
+
+
+def _cached(key: tuple[str, str]) -> list[float] | None:
+    found = _vectors.get(key)
+    if found is None:
+        return None
+    if found[0] < time.monotonic():
+        del _vectors[key]
+        return None
+    _vectors.move_to_end(key)
+    return found[1]
+
+
+def _remember(key: tuple[str, str], vector: list[float]) -> None:
+    _vectors[key] = (time.monotonic() + CACHE_SECONDS, vector)
+    while len(_vectors) > CACHE_SIZE:
+        _vectors.popitem(last=False)
+
+
+async def semantic_on(services: Services, settings: AiSettings) -> bool:
+    return await services.ai.embedding_key(settings) is not None
+
+
+async def question(
+    services: Services,
+    user: SessionUser,
+    workspace_id: UUID | None,
+    text: str,
+    settings: AiSettings,
+) -> Query | None:
+    """The question embedded with the model of the index; None when there is no index."""
+    chosen = await services.ai.embedding_key(settings)
+    if chosen is None:
+        return None
+    key, model = chosen
+    tag = model_tag(key.id, model.id)
+    text = " ".join(text.split())[:MAX_QUERY_CHARS]
+    cached = _cached((tag, text))
+    if cached is not None or not text:
+        return Query(tag, cached, text)
+    states = await services.ai.quota_states(user.user.id, [key])
+    state = states.get(key.id)
+    if state is not None and state.exhausted:
+        return Query(tag, None, text)
+    try:
+        embedded = await services.ai.embed(key, model.id, [text], settings)
+    except (ProviderError, BlockedAddress, Unreadable) as exc:
+        logger.info("semantic search: question not embedded (%s)", getattr(exc, "reason", exc))
+        return Query(tag, None, text)
+    if embedded.usage.input_tokens or embedded.usage.output_tokens:
+        await services.ai.record_usage(
+            user_id=user.user.id,
+            workspace_id=workspace_id,
+            key=key,
+            model=model.id,
+            feature="embed",
+            input_tokens=embedded.usage.input_tokens,
+            output_tokens=embedded.usage.output_tokens,
+            estimated=embedded.usage.estimated,
+        )
+    vector = embedded.vectors[0]
+    _remember((tag, text), vector)
+    return Query(tag, vector, text)
+
+
+async def chat_passages(
+    services: Services,
+    query: Query,
+    workspace_id: UUID,
+    exclude: Iterable[UUID],
+    budget_chars: int,
+) -> list[ContextPassage]:
+    """The passages of the workspace closest to the question, outside the pages already
+    sent, best first, while they fit."""
+    found = await services.semantic.passages(
+        model=query.model,
+        vector=query.vector,
+        query=query.text,
+        workspaces=[workspace_id],
+        exclude=exclude,
+        limit=16,
+    )
+    kept: list[ContextPassage] = []
+    for passage in found:
+        size = len(passage.content) + len(passage.title) + 40
+        if size > budget_chars:
+            continue
+        kept.append(
+            ContextPassage(
+                passage.page_id, passage.title.strip() or tr("Untitled"), passage.content
+            )
+        )
+        budget_chars -= size
+    return kept
+
+
+async def page_hits(
+    services: Services, query: Query, workspaces: Iterable[UUID], limit: int
+) -> list[Passage]:
+    """Pages found by meaning, each with its best passage, best first."""
+    found = await services.semantic.passages(
+        model=query.model,
+        vector=query.vector,
+        query=query.text,
+        workspaces=workspaces,
+        limit=limit * 4,
+    )
+    seen: set[UUID] = set()
+    hits: list[Passage] = []
+    for passage in found:
+        if passage.page_id in seen:
+            continue
+        seen.add(passage.page_id)
+        hits.append(passage)
+        if len(hits) >= limit:
+            break
+    return hits
+
+
+# --- Templates of a location ----------------------------------------------------------------
+
+_PARENT_MACRO = "{{parent}}"
+
+
+def _plain(node: Node) -> str:
+    if node.get("type") == "text":
+        return str(node.get("text") or "")
+    return "".join(_plain(child) for child in node.get("content") or [])
+
+
+def _is_parent_macro(node: Node) -> bool:
+    return node.get("type") == "paragraph" and "".join(
+        _plain(node).split()
+    ).lower() == _PARENT_MACRO.replace(" ", "")
+
+
+async def location_template(
+    services: Services, workspace_id: UUID, location_id: UUID | None
+) -> ContextTemplate | None:
+    """The template a folder or a database gives to its new pages or rows, its `{{PARENT}}`
+    chain expanded (ADR 0026); None when the location has none, or it is trashed."""
+    if location_id is None:
+        return None
+    root = await services.load_doc(root_doc_id(workspace_id))
+    location = root_entry(root, location_id)
+    template_id = location.get("defaultTemplate") if location is not None else None
+    if not isinstance(template_id, str):
+        return None
+
+    async def usable(item_id: str) -> Page | None:
+        try:
+            page = await services.documents.get_page(UUID(item_id))
+        except ValueError:
+            return None
+        entry = root_entry(root, UUID(item_id))
+        if page is None or page.trashed_at is not None or page.workspace_id != workspace_id:
+            return None
+        if entry is None or entry.get("template") is not True:
+            return None
+        return page
+
+    template = await usable(template_id)
+    if template is None:
+        return None
+    loader = services.synced_loader(workspace_id)
+
+    async def expand(item_id: str, seen: frozenset[str]) -> list[Node]:
+        page = await usable(item_id)
+        if page is None or len(seen) > TEMPLATE_DEPTH:
+            return []
+        doc = await services.load_doc(item_id)
+        content: Node = fragment_to_json(doc.get(CONTENT, type=XmlFragment))
+        content = await expand_synced(content, loader)
+        entry = root_entry(root, UUID(item_id))
+        parent = entry.get("templateParent") if entry is not None else None
+        out: list[Node] = []
+        for node in content.get("content") or []:
+            if _is_parent_macro(node):
+                if isinstance(parent, str) and parent not in seen:
+                    out += await expand(parent, seen | {parent})
+                continue
+            out.append(node)
+        return out
+
+    nodes = await expand(template_id, frozenset({template_id}))
+    every = await services.documents.list_pages(workspace_id)
+    titles: dict[str, Any] = {str(p.id): p.title.strip() or tr("Untitled") for p in every}
+    markdown = services.blocks.to_markdown({"type": "doc", "content": nodes}, titles.get)
+    location_page = await services.documents.get_page(location_id)
+    return ContextTemplate(
+        id=template.id,
+        title=template.title.strip() or tr("Untitled"),
+        markdown=markdown.strip(),
+        location=(location_page.title.strip() if location_page else "") or tr("Untitled"),
+    )
+
+
+def chat_location(page: Page | None) -> UUID | None:
+    """Where a page drafted from the chat would go: in the current page when it is a folder
+    or a database, else next to it."""
+    if page is None:
+        return None
+    return page.id if page.kind in ("folder", "database") else page.parent_id

@@ -632,6 +632,8 @@ async def test_ai_unavailable_without_master_key(client: httpx.AsyncClient, alic
         "reason": "no_master_key",
         "keys": [],
         "pages": [],
+        "semantic": False,
+        "template": None,
     }
 
 

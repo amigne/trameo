@@ -4,7 +4,9 @@
   personal (only its account). A key is never sent back: only its provider, label, models
   and last four characters.
 - The chatbot reads the current page and its child pages itself, with the rights of the
-  person, and streams the answer as server-sent events.
+  person, and streams the answer as server-sent events. With semantic search (ADR 0033),
+  the passages of the workspace closest to the question are added, and listed as sources.
+- Writing a page follows the template its location gives to new pages (ADR 0026, 0033).
 - Writing a page streams Markdown the same way, then sends it as Trameo blocks: the
   person's editor inserts them if they accept (ADR 0032, proposals). The server never
   writes the page.
@@ -19,7 +21,7 @@ import logging
 import time
 import uuid
 from collections.abc import AsyncIterator
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
@@ -37,6 +39,8 @@ from trameo.ai import (
     AiUnavailable,
     BlockedAddress,
     ContextPage,
+    ContextPassage,
+    ContextTemplate,
     Delta,
     Feature,
     InvalidUrl,
@@ -50,6 +54,7 @@ from trameo.ai import (
     Quota,
     QuotaState,
     Shape,
+    TemplateValues,
     Unreadable,
     check_url,
     edit_prompt,
@@ -59,7 +64,9 @@ from trameo.ai import (
     system_prompt,
     write_prompt,
 )
+from trameo.ai.prompts import PAGES_SHARE, PASSAGES_SHARE
 from trameo.ai.providers import Usage, estimate_tokens
+from trameo.api import ai_context
 from trameo.api.bootstrap import Services
 from trameo.api.errors import ApiError
 from trameo.api.security import CurrentAdmin, CurrentUser, ServicesDep
@@ -72,6 +79,7 @@ from trameo.documents.models import Page
 from trameo.documents.properties import root_entry
 from trameo.files import TooLarge
 from trameo.identity import SessionUser
+from trameo.search.semantic import model_tag
 from trameo.transfer.markdown_in import Options as MarkdownOptions
 from trameo.transfer.markdown_in import PageTarget
 from trameo.transfer.markdown_in import convert as markdown_to_blocks
@@ -111,6 +119,7 @@ class ModelOut(BaseModel):
     context: int
     chat: bool
     image: bool = Field(default=False, description="Generates images.")
+    embedding: bool = Field(default=False, description="Embeds texts (semantic search).")
 
 
 class QuotaIn(BaseModel):
@@ -182,6 +191,15 @@ class UsageOut(BaseModel):
     input_tokens: int
     output_tokens: int
     images: int = 0
+    indexing: bool = Field(
+        default=False, description="Indexing for semantic search: requests of no person."
+    )
+
+
+class IndexStatusOut(BaseModel):
+    indexed: int = Field(description="Pages indexed with the current model.")
+    pending: int = Field(description="Pages waiting to be indexed or indexed again.")
+    chunks: int
 
 
 class SettingsOut(BaseModel):
@@ -194,6 +212,12 @@ class SettingsOut(BaseModel):
     allowed_models: dict[str, list[str]]
     default_models: dict[str, str]
     retention_months: int
+    embedding_key: UUID | None = Field(description="The global key of semantic search.")
+    embedding_model: str | None
+    semantic_enabled: bool
+    index: IndexStatusOut | None = Field(
+        default=None, description="Where the index stands, when semantic search is on."
+    )
 
 
 class SettingsIn(BaseModel):
@@ -205,6 +229,9 @@ class SettingsIn(BaseModel):
     allowed_models: dict[Provider, list[str]] = Field(default_factory=dict)
     default_models: dict[Feature, str] = Field(default_factory=dict)
     retention_months: int = Field(ge=0, le=1200)
+    embedding_key: UUID | None = None
+    embedding_model: str | None = Field(default=None, max_length=200)
+    semantic_enabled: bool = True
 
 
 class WorkspaceSettingsOut(BaseModel):
@@ -240,6 +267,13 @@ class ChatStatusOut(BaseModel):
     )
     keys: list[ChatKeyOut]
     pages: list[ContextPageOut] = Field(description="The pages a question would send.")
+    semantic: bool = Field(
+        default=False,
+        description="The passages of the workspace closest to the question are added.",
+    )
+    template: ContextPageOut | None = Field(
+        default=None, description="The template of new pages at this location, sent too."
+    )
 
 
 class ChatIn(BaseModel):
@@ -346,6 +380,10 @@ class WriteStatusOut(BaseModel):
     ) = None
     keys: list[ChatKeyOut]
     pages: list[ContextPageOut] = Field(description="The pages sent when context is on.")
+    template: ContextPageOut | None = Field(
+        default=None,
+        description="The template the location gives to new pages: always sent, followed.",
+    )
 
 
 class ConversationOut(BaseModel):
@@ -377,7 +415,12 @@ class ConversationDetailOut(BaseModel):
 
 def _model_out(model: ModelInfo) -> ModelOut:
     return ModelOut(
-        id=model.id, label=model.label, context=model.context, chat=model.chat, image=model.image
+        id=model.id,
+        label=model.label,
+        context=model.context,
+        chat=model.chat,
+        image=model.image,
+        embedding=model.embedding,
     )
 
 
@@ -554,6 +597,7 @@ async def _usage_out(services: Services, lines: list[Any]) -> list[UsageOut]:
             input_tokens=line.input_tokens,
             output_tokens=line.output_tokens,
             images=line.images,
+            indexing=line.indexing,
         )
         for line in sorted(lines, key=lambda line: -(line.input_tokens + line.output_tokens))
     ]
@@ -585,14 +629,22 @@ async def ai_meta(services: ServicesDep, user: CurrentUser) -> MetaOut:
     )
 
 
-def _settings_out(services: Services, settings: AiSettings) -> SettingsOut:
-    return SettingsOut(available=services.ai.available, **settings.as_json())
+async def _settings_out(services: Services, settings: AiSettings) -> SettingsOut:
+    index = None
+    chosen = await services.ai.embedding_key(settings)
+    if chosen is not None:
+        key, model = chosen
+        status = await services.semantic.status(
+            model_tag(key.id, model.id), await services.ai.disabled_workspaces()
+        )
+        index = IndexStatusOut(indexed=status.indexed, pending=status.pending, chunks=status.chunks)
+    return SettingsOut(available=services.ai.available, index=index, **settings.as_json())
 
 
 @router.get("/admin/ai/settings", operation_id="getAiSettings")
 async def get_settings(services: ServicesDep, admin: CurrentAdmin) -> SettingsOut:
     del admin
-    return _settings_out(services, await services.ai.settings())
+    return await _settings_out(services, await services.ai.settings())
 
 
 @router.put("/admin/ai/settings", operation_id="saveAiSettings")
@@ -606,14 +658,24 @@ async def save_settings(
     for entry in body.allowed_networks:
         if len(entry) > 255:
             raise ApiError(422, "ai_bad_network", "Invalid host or network", {"entry": entry[:40]})
+    if (body.embedding_key is None) != (body.embedding_model is None):
+        raise ApiError(422, "ai_bad_embedding", "Choose both the key and the model")
+    if body.embedding_key is not None:
+        key = await services.ai.get_key(body.embedding_key)
+        if (
+            key is None
+            or key.level != "global"
+            or not any(m.id == body.embedding_model and m.embedding for m in key.models)
+        ):
+            raise ApiError(422, "ai_bad_embedding", "Not an embedding model of a global key")
     previous = await services.ai.settings()
-    settings = AiSettings.of(body.model_dump())
+    settings = AiSettings.of(body.model_dump(mode="json"))
     await services.ai.save_settings(settings)
     if settings.order != previous.order:
         owners = await services.ai.key_owners(("workspace", "personal"))
         owners.discard(admin.user.id)
         await services.comments.notify(owners, "ai_key_order", admin.user.id)
-    return _settings_out(services, settings)
+    return await _settings_out(services, settings)
 
 
 @router.get("/ai/workspaces/{workspace_id}/settings", operation_id="getAiWorkspaceSettings")
@@ -891,12 +953,23 @@ async def chat_status(
     settings, _, keys, reason = await _chat_state(services, user, workspace_id)
     page = await _chat_page(services, workspace_id, page_id)
     pages = await _context_pages(services, page) if reason is None else []
+    template = (
+        await ai_context.location_template(services, workspace_id, ai_context.chat_location(page))
+        if reason is None
+        else None
+    )
     return ChatStatusOut(
         available=reason is None,
         reason=reason,  # type: ignore[arg-type]
         keys=await _keys_out(services, user, keys, settings, "chat"),
         pages=[ContextPageOut(id=p.id, title=p.title.strip() or tr("Untitled")) for p in pages],
+        semantic=reason is None and await ai_context.semantic_on(services, settings),
+        template=_template_out(template),
     )
+
+
+def _template_out(template: ContextTemplate | None) -> ContextPageOut | None:
+    return ContextPageOut(id=template.id, title=template.title) if template else None
 
 
 def _event(name: str, data: dict[str, Any]) -> bytes:
@@ -979,17 +1052,39 @@ async def chat(body: ChatIn, services: ServicesDep, user: CurrentUser) -> Stream
             for m in await services.ai.messages(conversation.id)
         ]
     pages = await _context_pages(services, page)
-    context = fit_pages(await _markdown(services, page, pages) if page else [], model.context)
+    query = await ai_context.question(services, user, body.workspace_id, body.message, settings)
+    share = PAGES_SHARE - PASSAGES_SHARE if query is not None else PAGES_SHARE
+    context = fit_pages(
+        await _markdown(services, page, pages) if page else [], model.context, share
+    )
+    passages: list[ContextPassage] | None = None
+    if query is not None:
+        passages = await ai_context.chat_passages(
+            services,
+            query,
+            body.workspace_id,
+            [p.id for p in pages],
+            int(model.context * PASSAGES_SHARE) * 4,
+        )
+    template = await ai_context.location_template(
+        services, body.workspace_id, ai_context.chat_location(page)
+    )
     workspace = await services.workspaces.get(body.workspace_id)
     language = language_of(user.user.preferences.locale) or current_language()
-    system = system_prompt(language, context, workspace.name if workspace else "")
+    system = system_prompt(
+        language, context, workspace.name if workspace else "", passages, template
+    )
     messages = fit_history(history, body.message, model.context)
     if conversation is None:
         conversation = await services.ai.start_conversation(
             user.user.id, body.workspace_id, page.id if page else None, body.message
         )
     sent = [p.id for p in context.pages]
-    await services.ai.add_message(conversation.id, "user", body.message, pages=sent)
+    sources: dict[UUID, str] = {}
+    for passage in passages or []:
+        if passage.page_id not in sources and passage.page_id not in sent:
+            sources[passage.page_id] = passage.title
+    await services.ai.add_message(conversation.id, "user", body.message, pages=[*sent, *sources])
     titles = {p.id: p.title for p in context.pages}
 
     async def events() -> AsyncIterator[bytes]:
@@ -1005,6 +1100,10 @@ async def chat(body: ChatIn, services: ServicesDep, user: CurrentUser) -> Stream
                 "model": model.id,
                 "pages": [{"id": str(i), "title": titles[i]} for i in sent],
                 "truncated": context.truncated,
+                "sources": [{"id": str(i), "title": t} for i, t in sources.items()],
+                "template": (
+                    {"id": str(template.id), "title": template.title} if template else None
+                ),
             },
         )
         try:
@@ -1127,11 +1226,17 @@ async def write_status(
     settings, keys, reason = await _write_state(services, user, workspace_id)
     page = await _write_target(services, workspace_id, page_id)
     pages = await _write_context(services, page) if reason is None else []
+    template = (
+        await ai_context.location_template(services, workspace_id, page.parent_id)
+        if reason is None
+        else None
+    )
     return WriteStatusOut(
         available=reason is None,
         reason=reason,  # type: ignore[arg-type]
         keys=await _keys_out(services, user, keys, settings, "write"),
         pages=[ContextPageOut(id=p.id, title=p.title.strip() or tr("Untitled")) for p in pages],
+        template=_template_out(template),
     )
 
 
@@ -1148,9 +1253,19 @@ async def write(body: WriteIn, services: ServicesDep, user: CurrentUser) -> Stre
     page = await _write_target(services, body.workspace_id, body.page_id)
     pages = await _write_context(services, page) if body.context else []
     context = fit_pages(await _markdown(services, page, pages) if pages else [], model.context)
+    template = await ai_context.location_template(services, body.workspace_id, page.parent_id)
     workspace = await services.workspaces.get(body.workspace_id)
     language = language_of(user.user.preferences.locale) or current_language()
-    system = write_prompt(language, context, workspace.name if workspace else "", page.title)
+    now = datetime.now(UTC)
+    values = TemplateValues(
+        date=now.date().isoformat(),
+        time=now.strftime("%H:%M UTC"),
+        title=page.title.strip(),
+        author=(user.user.name or "").strip(),
+    )
+    system = write_prompt(
+        language, context, workspace.name if workspace else "", page.title, template, values
+    )
     return await _blocks_stream(
         services,
         user=user,
@@ -1164,6 +1279,7 @@ async def write(body: WriteIn, services: ServicesDep, user: CurrentUser) -> Stre
         meta={
             "pages": [{"id": str(p.id), "title": p.title} for p in context.pages],
             "truncated": context.truncated,
+            "template": {"id": str(template.id), "title": template.title} if template else None,
         },
     )
 

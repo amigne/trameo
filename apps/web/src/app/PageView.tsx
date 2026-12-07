@@ -13,6 +13,7 @@ import {
   MenuTrigger,
 } from "@trameo/ui";
 import {
+  copyTemplateChain,
   databaseOf,
   ensureRow,
   isKnownKind,
@@ -20,6 +21,7 @@ import {
   PAGE_WIDTHS,
   type PageWidth,
   purgePage,
+  readTree,
   restorePage,
   setAliases,
   setDescription,
@@ -746,8 +748,17 @@ function PageContent({
                 onAccept={() => {
                   const blocks = writer.proposal?.blocks;
                   if (!editor || !blocks || !editable) return;
-                  if (insertBlocks(editor, blocks)) writer.clear();
-                  else writer.fail("insert_failed");
+                  if (!insertBlocks(editor, blocks)) {
+                    writer.fail("insert_failed");
+                    return;
+                  }
+                  // A page written from the template of its location takes its attributes,
+                  // as if it had been made from it (ADR 0033).
+                  const template = writer.proposal?.template;
+                  if (template && readTree(root).get(template)?.isTemplate) {
+                    copyTemplateChain(root, readTree(root), template, pageId, true);
+                  }
+                  writer.clear();
                 }}
               />
             )}

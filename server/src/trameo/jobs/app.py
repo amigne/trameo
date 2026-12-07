@@ -68,6 +68,38 @@ async def ai_retention(timestamp: int) -> None:
         logger.info("AI chat messages past their retention removed: %d", removed)
 
 
+@app.periodic(cron="* * * * *")
+@app.task(
+    name="trameo.semantic_index",
+    queue="maintenance",
+    lock="semantic_index",
+    queueing_lock="semantic_index",
+)
+async def semantic_index(timestamp: int) -> None:
+    """Embeds the pages changed since the last run, for semantic search (ADR 0033)."""
+    del timestamp
+    from trameo.ai import AiService, KeyBox
+    from trameo.db.engine import lifespan_engine
+    from trameo.jobs.semantic import run_semantic_index
+
+    settings = get_settings()
+    box = KeyBox.from_settings(
+        settings.ai_key.get_secret_value() if settings.ai_key else None,
+        settings.ai_key_previous.get_secret_value() if settings.ai_key_previous else None,
+    )
+    async with lifespan_engine(str(settings.database_url)) as engine:
+        report = await run_semantic_index(engine, AiService(engine, box))
+    if report.pages or report.removed or report.error:
+        logger.info(
+            "semantic index: %d pages (%d chunks, %d tokens), %d chunks removed%s",
+            report.pages,
+            report.chunks,
+            report.tokens,
+            report.removed,
+            f", stopped: {report.error}" if report.error else "",
+        )
+
+
 @app.periodic(cron=get_settings().backup_cron)
 @app.task(name="trameo.backup", queue="backup", queueing_lock="backup")
 async def scheduled_backup(timestamp: int) -> None:

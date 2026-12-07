@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseBlocks } from "./ai-markdown.tsx";
+import { pageLinkTarget, parseBlocks } from "./ai-markdown.tsx";
 import { type ChatEvent, parseEvents } from "./ai-stream.ts";
 
 describe("assistant answers", () => {
@@ -58,5 +58,13 @@ describe("assistant answers", () => {
       // Still streaming: the code block is not closed yet.
       { kind: "code", lang: "py", text: "print(1)" },
     ]);
+  });
+
+  it("recognises the assistant's links to pages", () => {
+    const id = "0b6f7c1e-2d3a-4b5c-8d9e-0f1a2b3c4d5e";
+    expect(pageLinkTarget(`page:${id}`)).toBe(id);
+    expect(pageLinkTarget(`page:${id.toUpperCase()}`)).toBe(id);
+    expect(pageLinkTarget("page:not-an-id")).toBeNull();
+    expect(pageLinkTarget(`https://x/page:${id}`)).toBeNull();
   });
 });

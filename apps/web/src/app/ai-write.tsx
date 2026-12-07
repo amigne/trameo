@@ -93,6 +93,9 @@ export interface Proposal {
   remarks: string[];
   /** The version shown, when not writing. */
   shown: number;
+  /** The template of the location the page was written from (ADR 0033): its attributes
+   * are given to the page on accepting. */
+  template: string | null;
 }
 
 /** A proposal being written for a page, with what refines, stops and forgets it. */
@@ -127,6 +130,7 @@ export function useWriter() {
         versions: previous?.versions ?? [],
         remarks: previous?.remarks ?? [],
         shown: previous?.shown ?? 0,
+        template: previous?.template ?? null,
       });
       // React runs these updates later: they test the request of the proposal itself.
       const update = (change: (p: Proposal) => Proposal) =>
@@ -140,7 +144,8 @@ export function useWriter() {
       };
       try {
         const emit = (event: ChatEvent) => {
-          if (event.kind === "meta") update((p) => ({ ...p, model: event.model }));
+          if (event.kind === "meta")
+            update((p) => ({ ...p, model: event.model, template: event.template?.id ?? null }));
           else if (event.kind === "delta")
             update((p) => ({ ...p, markdown: p.markdown + event.text }));
           else if (event.kind === "error") update((p) => failed(p, event.reason));
@@ -276,7 +281,8 @@ export function WriteDialog({
   const keys = status.data?.keys ?? [];
   const { key, model } = pickKey(keys, choice);
   const pages = status.data?.pages ?? [];
-  const sent = context ? pages : [];
+  const template = status.data?.template ?? null;
+  const sent = [...(context ? pages : []), ...(template ? [template] : [])];
   const available = online && status.data?.available === true;
 
   const submit = (event: FormEvent) => {
@@ -337,8 +343,17 @@ export function WriteDialog({
                 />
                 {t("Use the parent page and its subpages")}
               </label>
-              {context && !user.preferences.ai_confirm && <ContextLine pages={pages} />}
+              {context && !user.preferences.ai_confirm && (
+                <ContextLine pages={pages} template={template} />
+              )}
             </div>
+          )}
+          {template && (
+            <p className="text-[12px] text-fg-muted">
+              {t("The page follows the template “{{template}}” of this location.", {
+                template: template.title,
+              })}
+            </p>
           )}
           {user.preferences.ai_confirm && (
             <div className="flex flex-col gap-2 rounded-md border border-border p-2">

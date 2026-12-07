@@ -1,6 +1,8 @@
 /**
  * The assistant (ADR 0032): a side panel beside the page that answers with the current page
- * and its child pages as context. Answers stream from the server; the keys stay there.
+ * and its child pages as context, plus the passages of the workspace closest to the question
+ * when semantic search is on (ADR 0033), listed as sources. Answers stream from the server;
+ * the keys stay there.
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Schemas } from "@trameo/api-client";
@@ -32,6 +34,7 @@ import { type ChatEvent, parseEvents } from "./ai-stream.ts";
 import { api } from "./api.ts";
 import { reasonText, serverMessage } from "./errors.ts";
 import { t } from "./i18n.ts";
+import { navigateToPage, pagePath } from "./navigation.ts";
 import { useUser } from "./session.tsx";
 import { useConnectionStatus } from "./sync.ts";
 
@@ -43,6 +46,8 @@ export interface ChatMessage {
   role: "user" | "assistant";
   content: string;
   pages?: { id: string; title: string }[];
+  /** An answer: the pages whose passages were found and sent (ADR 0033). */
+  sources?: { id: string; title: string }[];
   error?: string | null;
   pending?: boolean;
 }
@@ -241,6 +246,8 @@ export function AssistantPanel({
   const keys = status.data?.keys ?? [];
   const { key, model } = pickKey(keys, choice);
   const pages = status.data?.pages ?? [];
+  const semantic = status.data?.semantic === true;
+  const template = status.data?.template ?? null;
 
   const openConversation = async (id: string | null) => {
     streaming?.abort();
@@ -299,7 +306,13 @@ export function AssistantPanel({
           if (event.kind === "meta") {
             setConversation(event.conversation_id ?? null);
             setMessages((list) =>
-              list.map((m, i) => (i === list.length - 2 ? { ...m, pages: event.pages } : m)),
+              list.map((m, i) =>
+                i === list.length - 2
+                  ? { ...m, pages: event.pages }
+                  : m.id === answerId
+                    ? { ...m, sources: event.sources ?? [] }
+                    : m,
+              ),
             );
           } else if (event.kind === "delta") {
             update((m) => ({ ...m, content: m.content + event.text }));
@@ -404,7 +417,11 @@ export function AssistantPanel({
           <p className="text-fg-muted">{unavailableText(status.data?.reason ?? "no_key")}</p>
         ) : messages.length === 0 ? (
           <p className="text-fg-faint">
-            {t("Ask a question about this page and its subpages. Nothing is sent until you do.")}
+            {semantic
+              ? t(
+                  "Ask a question about this page or the whole workspace. Nothing is sent until you do.",
+                )
+              : t("Ask a question about this page and its subpages. Nothing is sent until you do.")}
           </p>
         ) : (
           messages.map((message) => <Bubble key={message.id} message={message} />)
@@ -414,7 +431,7 @@ export function AssistantPanel({
 
       {available && (
         <form onSubmit={submit} className="flex flex-col gap-2 border-t border-border p-3">
-          <ContextLine pages={pages} />
+          <ContextLine pages={pages} semantic={semantic} template={template} />
           <textarea
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
@@ -471,7 +488,12 @@ export function AssistantPanel({
         })}
       >
         <div className="flex flex-col gap-4">
-          <PageList pages={pages} />
+          <PageList pages={template ? [...pages, template] : pages} />
+          {semantic && (
+            <p className="text-[12px] text-fg-muted">
+              {t("Passages of the workspace closest to the question are added.")}
+            </p>
+          )}
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setConfirming(null)}>
               {t("Cancel")}
@@ -525,6 +547,36 @@ function Bubble({ message }: { message: ChatMessage }) {
           {reasonText(message.error)}
         </p>
       )}
+      {!message.pending && message.sources && message.sources.length > 0 && (
+        <Sources pages={message.sources} />
+      )}
+    </div>
+  );
+}
+
+/** The pages whose passages were sent with a question, as links. */
+function Sources({ pages }: { pages: { id: string; title: string }[] }) {
+  return (
+    <div className="mt-1 flex flex-col gap-1 text-[12px]">
+      <span className="text-fg-faint">{t("Sources")}</span>
+      <ul className="flex flex-wrap gap-1">
+        {pages.map((page) => (
+          <li key={page.id}>
+            <a
+              href={pagePath(page.id)}
+              onClick={(event) => {
+                if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+                event.preventDefault();
+                navigateToPage(page.id);
+              }}
+              className="flex max-w-56 items-center gap-1 rounded-md border border-border bg-bg px-1.5 py-0.5 text-fg-muted hover:bg-bg-hover hover:text-fg"
+            >
+              <FileText className="size-3 shrink-0" aria-hidden />
+              <span className="truncate">{page.title}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -543,15 +595,33 @@ export function PageList({ pages }: { pages: { id: string; title: string }[] }) 
   );
 }
 
-/** The discreet indicator of what a question sends. */
-export function ContextLine({ pages }: { pages: { id: string; title: string }[] }) {
+/**
+ * The discreet indicator of what a question sends: pages, passages found by meaning, the
+ * template of the location (ADR 0033).
+ */
+export function ContextLine({
+  pages,
+  semantic = false,
+  template = null,
+}: {
+  pages: { id: string; title: string }[];
+  semantic?: boolean;
+  template?: { id: string; title: string } | null;
+}) {
   const [open, setOpen] = useState(false);
   const first = pages[0]?.title;
-  const label = !first
-    ? t("Sends: the question only")
+  const base = !first
+    ? semantic
+      ? t("Sends: the question and passages of the workspace")
+      : t("Sends: the question only")
     : pages.length === 1
       ? t("Sends: “{{page}}”", { page: first })
       : t("Sends: “{{page}}” and {{count}} subpages", { page: first, count: pages.length - 1 });
+  const extras = [
+    first && semantic ? t("passages of the workspace") : null,
+    template ? t("template “{{template}}”", { template: template.title }) : null,
+  ].filter(Boolean);
+  const label = extras.length ? `${base} + ${extras.join(" + ")}` : base;
   return (
     <div className="text-[12px] text-fg-faint">
       <button
@@ -563,9 +633,9 @@ export function ContextLine({ pages }: { pages: { id: string; title: string }[] 
         <FileText className="size-3 shrink-0" aria-hidden />
         <span className="truncate">{label}</span>
       </button>
-      {open && pages.length > 1 && (
+      {open && (pages.length > 1 || template) && (
         <div className="mt-1 rounded-md border border-border bg-bg p-2">
-          <PageList pages={pages} />
+          <PageList pages={template ? [...pages, template] : pages} />
         </div>
       )}
     </div>

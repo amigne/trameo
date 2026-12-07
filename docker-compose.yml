@@ -36,7 +36,9 @@ x-server-env: &server-env
 
 services:
   postgres:
-    image: postgres:19
+    # PostgreSQL 19 with pgvector (semantic search, ADR 0033): the official image plus the
+    # extension, same data directory.
+    image: pgvector/pgvector:0.8.7-pg19-trixie
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-trameo}

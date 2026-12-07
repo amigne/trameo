@@ -64,7 +64,7 @@ People want AI help inside a workspace: a chatbot that knows the page they are o
 
 - Nothing is sent without an **explicit action** of the person (a message sent, a button pressed).
 - The browser calls `POST /api/v1/ai/...` with the page and, for edits, the selection. **The server reads the content itself**, through the same rights as the sync (ADR 0006): it never trusts content sent by the browser for pages, and never reads a page the person cannot.
-- **Chatbot context**, until semantic search exists: the current page and its child pages (all levels below it) that the person can read, as Markdown (ADR 0029), cut to fit the model's context. Nothing else of the workspace.
+- **Chatbot context**, until semantic search exists: the current page and its child pages (all levels below it) that the person can read, as Markdown (ADR 0029), cut to fit the model's context. Nothing else of the workspace. With semantic search turned on, the passages of the workspace closest to the question are added ([ADR 0033](0033-semantic-search.md)).
 - **What is sent is shown**: by default a discreet indicator lists the pages (and the selection) a request includes; a person can choose, in their preferences, to confirm every request instead.
 - Answers are **streamed** to the browser (server-sent events over `fetch`).
 - **Language**: the prompts ask for answers in the person's interface language (ADR 0027), unless the person asks otherwise in the request.

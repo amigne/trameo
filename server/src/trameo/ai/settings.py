@@ -35,6 +35,19 @@ class AiSettings:
     """Per feature, the preferred model, as `provider:model`."""
     retention_months: int = DEFAULT_RETENTION_MONTHS
     """How long chat messages are kept; 0: forever."""
+    embedding_key: str | None = None
+    """The global key that embeds pages for semantic search (ADR 0033); None: no index."""
+    embedding_model: str | None = None
+    """The embedding model of that key."""
+    semantic_enabled: bool = True
+    """False: the index is kept but neither updated nor searched."""
+
+    @property
+    def embedding(self) -> tuple[str, str] | None:
+        """The key and model of semantic search, when it is on."""
+        if not self.semantic_enabled or not self.embedding_key or not self.embedding_model:
+            return None
+        return self.embedding_key, self.embedding_model
 
     @classmethod
     def of(cls, raw: object) -> AiSettings:
@@ -77,6 +90,13 @@ class AiSettings:
                     f: m for f, m in defaults.items() if f in FEATURES and isinstance(m, str)
                 },
             )
+        key, model = raw.get("embedding_key"), raw.get("embedding_model")
+        if isinstance(key, str) and isinstance(model, str) and key.strip() and model.strip():
+            found = replace(
+                found, embedding_key=key.strip()[:300], embedding_model=model.strip()[:300]
+            )
+        if isinstance(raw.get("semantic_enabled"), bool):
+            found = replace(found, semantic_enabled=raw["semantic_enabled"])
         months = raw.get("retention_months")
         if isinstance(months, int) and not isinstance(months, bool) and 0 <= months <= 1200:
             found = replace(found, retention_months=months)
@@ -92,6 +112,9 @@ class AiSettings:
             "allowed_models": {p: list(ids) for p, ids in self.allowed_models.items()},
             "default_models": dict(self.default_models),
             "retention_months": self.retention_months,
+            "embedding_key": self.embedding_key,
+            "embedding_model": self.embedding_model,
+            "semantic_enabled": self.semantic_enabled,
         }
 
     def model_allowed(self, provider: str, model: str) -> bool:

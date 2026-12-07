@@ -2774,6 +2774,79 @@
         }
       }
     },
+    "/api/v1/search/semantic": {
+      "get": {
+        "tags": [
+          "search"
+        ],
+        "summary": "Search By Meaning",
+        "description": "Pages found by meaning (ADR 0033): their passages closest to `q`, merged with the\nfull-text rank of the passages. Asked once typing pauses: embedding the query is a\nrequest on the embedding key, counted in the person's quota of that key. Trash,\ntemplates and workspaces where AI is off are left out.",
+        "operationId": "searchPagesByMeaning",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 200,
+              "title": "Q"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 20,
+              "minimum": 1,
+              "default": 8,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SemanticOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/ai": {
       "get": {
         "tags": [
@@ -4312,6 +4385,23 @@
             "type": "array",
             "title": "Pages",
             "description": "The pages a question would send."
+          },
+          "semantic": {
+            "type": "boolean",
+            "title": "Semantic",
+            "description": "The passages of the workspace closest to the question are added.",
+            "default": false
+          },
+          "template": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContextPageOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The template of new pages at this location, sent too."
           }
         },
         "type": "object",
@@ -5152,6 +5242,31 @@
         ],
         "title": "ImportOut"
       },
+      "IndexStatusOut": {
+        "properties": {
+          "indexed": {
+            "type": "integer",
+            "title": "Indexed",
+            "description": "Pages indexed with the current model."
+          },
+          "pending": {
+            "type": "integer",
+            "title": "Pending",
+            "description": "Pages waiting to be indexed or indexed again."
+          },
+          "chunks": {
+            "type": "integer",
+            "title": "Chunks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "indexed",
+          "pending",
+          "chunks"
+        ],
+        "title": "IndexStatusOut"
+      },
       "InstanceInfo": {
         "properties": {
           "name": {
@@ -5991,6 +6106,12 @@
             "type": "boolean",
             "title": "Image",
             "description": "Generates images.",
+            "default": false
+          },
+          "embedding": {
+            "type": "boolean",
+            "title": "Embedding",
+            "description": "Embeds texts (semantic search).",
             "default": false
           }
         },
@@ -7057,6 +7178,92 @@
         ],
         "title": "SearchOut"
       },
+      "SemanticHitOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Workspace Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          },
+          "snippet": {
+            "type": "string",
+            "title": "Snippet"
+          },
+          "score": {
+            "type": "number",
+            "title": "Score"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "workspace_id",
+          "title",
+          "icon",
+          "kind",
+          "parent_id",
+          "snippet",
+          "score"
+        ],
+        "title": "SemanticHitOut"
+      },
+      "SemanticOut": {
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          },
+          "hits": {
+            "items": {
+              "$ref": "#/components/schemas/SemanticHitOut"
+            },
+            "type": "array",
+            "title": "Hits"
+          }
+        },
+        "type": "object",
+        "required": [
+          "available",
+          "hits"
+        ],
+        "title": "SemanticOut"
+      },
       "SessionOut": {
         "properties": {
           "user": {
@@ -7157,6 +7364,35 @@
             "maximum": 1200.0,
             "minimum": 0.0,
             "title": "Retention Months"
+          },
+          "embedding_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Embedding Key"
+          },
+          "embedding_model": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Embedding Model"
+          },
+          "semantic_enabled": {
+            "type": "boolean",
+            "title": "Semantic Enabled",
+            "default": true
           }
         },
         "type": "object",
@@ -7226,6 +7462,45 @@
           "retention_months": {
             "type": "integer",
             "title": "Retention Months"
+          },
+          "embedding_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Embedding Key",
+            "description": "The global key of semantic search."
+          },
+          "embedding_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Embedding Model"
+          },
+          "semantic_enabled": {
+            "type": "boolean",
+            "title": "Semantic Enabled"
+          },
+          "index": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IndexStatusOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the index stands, when semantic search is on."
           }
         },
         "type": "object",
@@ -7238,7 +7513,10 @@
           "allowed_networks",
           "allowed_models",
           "default_models",
-          "retention_months"
+          "retention_months",
+          "embedding_key",
+          "embedding_model",
+          "semantic_enabled"
         ],
         "title": "SettingsOut"
       },
@@ -7510,6 +7788,12 @@
             "type": "integer",
             "title": "Images",
             "default": 0
+          },
+          "indexing": {
+            "type": "boolean",
+            "title": "Indexing",
+            "description": "Indexing for semantic search: requests of no person.",
+            "default": false
           }
         },
         "type": "object",
@@ -7799,6 +8083,17 @@
             "type": "array",
             "title": "Pages",
             "description": "The pages sent when context is on."
+          },
+          "template": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContextPageOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The template the location gives to new pages: always sent, followed."
           }
         },
         "type": "object",

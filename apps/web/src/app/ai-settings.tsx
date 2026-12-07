@@ -2,6 +2,7 @@
  * AI settings (ADR 0032): keys at three levels (personal in My account, workspace in the
  * workspace settings, global in Administration), the instance settings and the switch of
  * a workspace. A key is never shown again once saved: only its last four characters.
+ * Semantic search (ADR 0033): the embedding model, on a global key, and the index's state.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Schemas } from "@trameo/api-client";
@@ -67,8 +68,10 @@ function UsageList({ keyId }: { keyId: string }) {
   return (
     <ul className="flex flex-col gap-0.5 text-[12px] text-fg-muted">
       {usage.data.map((line) => (
-        <li key={line.user_id ?? "gone"} className="flex gap-2">
-          <span className="min-w-0 flex-1 truncate">{line.name ?? t("Former member")}</span>
+        <li key={line.indexing ? "indexing" : (line.user_id ?? "gone")} className="flex gap-2">
+          <span className="min-w-0 flex-1 truncate">
+            {line.indexing ? t("Indexing (semantic search)") : (line.name ?? t("Former member"))}
+          </span>
           <span className="tabular-nums">
             {t("{{count}} requests · {{input}} + {{output}} tokens", {
               count: line.requests,
@@ -642,7 +645,7 @@ export function AiAdminSection({ open }: { open: boolean }) {
 
   const save = async (change: Partial<Settings>) => {
     const next = { ...data, ...change };
-    const { available: _, ...body } = next;
+    const { available: _, index: __, ...body } = next;
     const { data: saved, error } = await api.PUT("/api/v1/admin/ai/settings", { body });
     setError(error ? errorMessage(error) : null);
     if (saved) queryClient.setQueryData(["admin", "ai"], saved);
@@ -828,6 +831,8 @@ export function AiAdminSection({ open }: { open: boolean }) {
         </div>
       </div>
 
+      <SemanticSettings data={data} save={save} />
+
       <Field label={t("Keep the assistant conversations (months)")} hint={t("0: forever.")}>
         {(props) => (
           <Input
@@ -855,6 +860,100 @@ export function AiAdminSection({ open }: { open: boolean }) {
         </p>
         <AiKeys level="global" />
       </div>
+    </div>
+  );
+}
+
+/**
+ * Semantic search (ADR 0033): the embedding model of a global key, the switch, and how far
+ * the index is.
+ */
+function SemanticSettings({
+  data,
+  save,
+}: {
+  data: Settings;
+  save: (change: Partial<Settings>) => Promise<void>;
+}) {
+  const keys = useQuery({
+    queryKey: ["ai", "keys", "global", null],
+    queryFn: async () =>
+      (await api.GET("/api/v1/ai/keys", { params: { query: { level: "global" } } })).data ?? [],
+  });
+  const options = (keys.data ?? []).flatMap((key) =>
+    key.models.filter((m) => m.embedding).map((model) => ({ key, model })),
+  );
+  const current =
+    data.embedding_key && data.embedding_model
+      ? `${data.embedding_key} ${data.embedding_model}`
+      : "";
+  const index = data.index;
+  return (
+    <div className="flex flex-col gap-2">
+      <span className="text-[13px] font-medium">{t("Semantic search")}</span>
+      <p className="text-[12px] text-fg-faint">
+        {t(
+          "Finds pages by meaning in search, and lets the assistant answer from the whole workspace. Once a model is chosen, the text of every page of the workspaces where AI is on is sent to its provider to be indexed, and kept up to date.",
+        )}
+      </p>
+      <Field
+        label={t("Embedding model")}
+        hint={
+          options.length === 0
+            ? t(
+                "Add an instance key whose provider offers embedding models (OpenAI, Mistral, Gemini, self-hosted).",
+              )
+            : t("Changing it indexes every page again.")
+        }
+      >
+        {(props) => (
+          <select
+            {...props}
+            value={current}
+            onChange={(event) => {
+              const [key = "", ...rest] = event.target.value.split(" ");
+              void save(
+                key
+                  ? { embedding_key: key, embedding_model: rest.join(" ") }
+                  : { embedding_key: null, embedding_model: null },
+              );
+            }}
+            className="h-8 max-w-full rounded-md border border-border bg-bg px-2 text-[13px]"
+          >
+            <option value="">{t("None: no semantic search")}</option>
+            {current && !options.some((o) => `${o.key.id} ${o.model.id}` === current) && (
+              <option value={current}>{data.embedding_model}</option>
+            )}
+            {options.map(({ key, model }) => (
+              <option key={`${key.id} ${model.id}`} value={`${key.id} ${model.id}`}>
+                {`${key.label} · ${model.label}`}
+              </option>
+            ))}
+          </select>
+        )}
+      </Field>
+      {current && (
+        <label className="flex items-center gap-2 text-[13px]">
+          <input
+            type="checkbox"
+            checked={data.semantic_enabled}
+            onChange={(event) => void save({ semantic_enabled: event.target.checked })}
+          />
+          {t("Semantic search is on")}
+        </label>
+      )}
+      {current && data.semantic_enabled && (
+        <p className="text-[12px] text-fg-muted">
+          {index
+            ? index.pending
+              ? t("{{indexed}} pages indexed, {{pending}} waiting.", {
+                  indexed: tokens(index.indexed),
+                  pending: tokens(index.pending),
+                })
+              : t("{{indexed}} pages indexed, up to date.", { indexed: tokens(index.indexed) })
+            : t("The key or the model cannot be used: nothing is indexed.")}
+        </p>
+      )}
     </div>
   );
 }

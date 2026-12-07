@@ -3,6 +3,8 @@
  * it lists a chat model and an image model, and streams a fixed answer, a fixed page when
  * asked to write one (with a section for the beach once asked for a change), or a fixed rewrite of the trip's first paragraph when asked to edit,
  * in the expected language. Images are a drawing of a tram in Lisbon, made here.
+ * For semantic search (#121) it also embeds texts by subject, answers from the passages it
+ * is given with links to their pages, and writes a page following the template it is given.
  * It runs next to the disposable Trameo of `run.sh`, never on a real instance.
  */
 import { createServer } from "node:http";
@@ -68,6 +70,65 @@ const EDITS = {
     "consacré à ses tramways, à ses azulejos, à ses pâtisseries et à une soirée de fado.",
   ],
 };
+
+// Words of the same subject share a dimension of the vectors: "concert" is close to "fado".
+const SUBJECTS = [
+  ["fado", "concert", "music", "musique", "chanson", "soirée", "evening"],
+  ["budget", "€", "cost", "coût", "price", "prix"],
+  ["tram", "train", "transport", "metro"],
+  ["hotel", "hôtel", "night", "nuit", "sleep", "dormir"],
+];
+
+function embedding(text) {
+  const folded = text.toLowerCase();
+  return [
+    ...SUBJECTS.map((words) => words.reduce((n, w) => n + folded.split(w).length - 1, 0)),
+    0.1,
+  ];
+}
+
+/** An answer from the passages given: the fado evening, with links to their pages. */
+function sourcedAnswer(system, language) {
+  const pages = [];
+  for (const match of system.matchAll(/<passage page="([^"]+)" title="([^"]+)">/g)) {
+    if (!pages.some((p) => p.id === match[1])) pages.push({ id: match[1], title: match[2] });
+  }
+  const links = pages.slice(0, 2).map((p) => `[${p.title}](page:${p.id})`);
+  return language === "fr"
+    ? [
+        "La soirée fado est prévue le **deuxième jour**, dans l'Alfama, après le tram 28 et le château",
+        links[0] ? ` (${links[0]}).` : ".",
+        "\n\nElle n'est pas encore réservée",
+        links[1] ? ` : c'est dans la liste à faire de ${links[1]}.` : ".",
+      ]
+    : [
+        "The fado evening is planned on **day 2**, in Alfama, after Tram 28 and the castle",
+        links[0] ? ` (${links[0]}).` : ".",
+        "\n\nIt is not booked yet",
+        links[1] ? `: it is on the to-do list of ${links[1]}.` : ".",
+      ];
+}
+
+// What goes under each heading of the day's template, in order.
+const DAY = {
+  en: [
+    "- Morning: Belém tower and pastéis de nata\n- Afternoon: LX Factory\n- Evening: fado in Alfama\n\n",
+    "Tram 3 €, lunch 18 €, fado evening 40 €.\n\n",
+    "The view from the Senhora do Monte viewpoint at sunset.\n\n",
+  ],
+  fr: [
+    "- Matin : tour de Belém et pastéis de nata\n- Après-midi : LX Factory\n- Soir : fado dans l'Alfama\n\n",
+    "Tram 3 €, déjeuner 18 €, soirée fado 40 €.\n\n",
+    "La vue depuis le belvédère de Senhora do Monte au coucher du soleil.\n\n",
+  ],
+};
+
+/** A page following the template given: its headings, each filled in. */
+function templatedPage(system, language) {
+  const template = /<template title="[^"]*">\n([\s\S]*?)\n<\/template>/.exec(system)?.[1] ?? "";
+  const headings = template.split("\n").filter((line) => line.startsWith("## "));
+  return headings.flatMap((heading, i) => [`${heading}\n\n`, DAY[language][i] ?? "\n"]);
+}
 
 /** A tram on a street of Lisbon, by the river at sunset: an RGB PNG of `width` × `height`. */
 function drawing(width, height) {
@@ -166,7 +227,23 @@ function body(request) {
 createServer(async (request, response) => {
   if (request.method === "GET" && request.url === "/v1/models") {
     response.writeHead(200, { "content-type": "application/json" });
-    response.end(JSON.stringify({ data: [{ id: "qwen3:8b" }, { id: "flux-schnell" }] }));
+    response.end(
+      JSON.stringify({
+        data: [{ id: "qwen3:8b" }, { id: "flux-schnell" }, { id: "nomic-embed-text" }],
+      }),
+    );
+    return;
+  }
+  if (request.method === "POST" && request.url === "/v1/embeddings") {
+    const sent = JSON.parse(await body(request));
+    const inputs = Array.isArray(sent.input) ? sent.input : [sent.input];
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(
+      JSON.stringify({
+        data: inputs.map((text, index) => ({ index, embedding: embedding(String(text)) })),
+        usage: { prompt_tokens: inputs.reduce((n, t) => n + Math.ceil(String(t).length / 4), 0) },
+      }),
+    );
     return;
   }
   if (request.method === "POST" && request.url === "/v1/images/generations") {
@@ -193,9 +270,15 @@ createServer(async (request, response) => {
     const language = french ? "fr" : "en";
     // A page refined by conversation: the earlier proposal and the remark follow the request.
     const refined = writing && (sent.messages?.length ?? 0) > 2;
+    const templated = writing && system.includes("<template");
+    const sourced = !writing && !editing && system.includes("<passage");
     const parts = refined
       ? [...PAGES[language], ...BEACH[language]]
-      : (editing ? EDITS : writing ? PAGES : ANSWERS)[language];
+      : templated
+        ? templatedPage(system, language)
+        : sourced
+          ? sourcedAnswer(system, language)
+          : (editing ? EDITS : writing ? PAGES : ANSWERS)[language];
     response.writeHead(200, { "content-type": "text/event-stream" });
     for (const part of parts) {
       response.write(`data: ${JSON.stringify({ choices: [{ delta: { content: part } }] })}\n\n`);
