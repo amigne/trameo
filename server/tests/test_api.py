@@ -1,6 +1,7 @@
 import httpx
 import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import create_async_engine
 
 pytestmark = pytest.mark.db
@@ -60,45 +61,58 @@ async def test_database_at_old_revisions_is_upgraded(migrated: str, old: str) ->
     # A database (or a restored backup) at a head of the squashed revisions: before 0002
     # it has no page ownership nor granted citations yet.
     engine = create_async_engine(migrated)
-    async with engine.begin() as conn:
-        await conn.execute(text("UPDATE alembic_version SET version_num = :old"), {"old": old})
-        # None of the squashed heads had the restore generation (revision 0002_generation).
-        generation = (await conn.execute(text("SELECT generation FROM instance"))).scalar_one()
-        await conn.execute(text("ALTER TABLE instance DROP COLUMN generation"))
-        # Nor what 0007_semantic adds (it depends on the search configuration),
-        for statement in (
-            "DROP TABLE page_embeddings",
-            "DROP TABLE page_embedding_sources",
-            # nor what 0003_search_and_admin adds: the search index,
-            "DROP INDEX ix_pages_title_trgm",
-            "DROP TABLE page_search",
-            "DROP FUNCTION trameo_fold(text)",
-            "DROP TEXT SEARCH CONFIGURATION trameo_fr",
-            # the error codes of imports,
-            "ALTER TABLE import_jobs DROP COLUMN error_code",
-            "ALTER TABLE import_jobs DROP COLUMN error_params",
-            # the workspace exports,
-            "DROP TABLE export_jobs",
-            # the disabled accounts,
-            "ALTER TABLE users DROP COLUMN disabled_at",
-            # and the deleted workspaces.
-            "ALTER TABLE workspaces DROP COLUMN deleted_by",
-            "ALTER TABLE workspaces DROP COLUMN deleted_at",
-            # Nor what 0005_ai and 0006_ai_quotas add,
-            "DROP TABLE ai_usage",
-            "DROP TABLE ai_messages",
-            "DROP TABLE ai_conversations",
-            "DROP TABLE ai_keys",
-            "DROP TABLE ai_workspace_settings",
-            "DROP TABLE ai_settings",
-            # nor what 0004_comments adds.
-            "DROP TABLE notifications",
-            "DROP TABLE comment_index",
-        ):
-            await conn.execute(text(statement))
-        if old != "0002":
-            await conn.execute(text("DROP TABLE page_owners"))
-            await conn.execute(text("ALTER TABLE attachment_refs DROP COLUMN granted"))
+
+    async def rewind() -> object:
+        async with engine.begin() as conn:
+            await conn.execute(text("UPDATE alembic_version SET version_num = :old"), {"old": old})
+            # None of the squashed heads had the restore generation (revision 0002_generation).
+            generation = (await conn.execute(text("SELECT generation FROM instance"))).scalar_one()
+            await conn.execute(text("ALTER TABLE instance DROP COLUMN generation"))
+            # Nor what 0007_semantic adds (it depends on the search configuration),
+            for statement in (
+                "DROP TABLE page_embeddings",
+                "DROP TABLE page_embedding_sources",
+                # nor what 0003_search_and_admin adds: the search index,
+                "DROP INDEX ix_pages_title_trgm",
+                "DROP TABLE page_search",
+                "DROP FUNCTION trameo_fold(text)",
+                "DROP TEXT SEARCH CONFIGURATION trameo_fr",
+                # the error codes of imports,
+                "ALTER TABLE import_jobs DROP COLUMN error_code",
+                "ALTER TABLE import_jobs DROP COLUMN error_params",
+                # the workspace exports,
+                "DROP TABLE export_jobs",
+                # the disabled accounts,
+                "ALTER TABLE users DROP COLUMN disabled_at",
+                # and the deleted workspaces.
+                "ALTER TABLE workspaces DROP COLUMN deleted_by",
+                "ALTER TABLE workspaces DROP COLUMN deleted_at",
+                # Nor what 0005_ai and 0006_ai_quotas add,
+                "DROP TABLE ai_usage",
+                "DROP TABLE ai_messages",
+                "DROP TABLE ai_conversations",
+                "DROP TABLE ai_keys",
+                "DROP TABLE ai_workspace_settings",
+                "DROP TABLE ai_settings",
+                # nor what 0004_comments adds.
+                "DROP TABLE notifications",
+                "DROP TABLE comment_index",
+            ):
+                await conn.execute(text(statement))
+            if old != "0002":
+                await conn.execute(text("DROP TABLE page_owners"))
+                await conn.execute(text("ALTER TABLE attachment_refs DROP COLUMN granted"))
+        return generation
+
+    # The search indexer of an earlier test may still be writing (it locks `page_search`,
+    # then `pages`): PostgreSQL then aborts the rewind on a deadlock, which is tried again.
+    for attempt in range(3):
+        try:
+            generation = await rewind()
+            break
+        except DBAPIError as exc:
+            if "deadlock" not in str(exc) or attempt == 2:
+                raise
     upgrade_head(migrated)
     async with engine.begin() as conn:
         # The other tests (and the shared test server) keep the generation they know.
