@@ -741,6 +741,8 @@ function PageContent({
                 proposal={writer.proposal}
                 onStop={writer.stop}
                 onReject={writer.clear}
+                onRefine={writer.refine}
+                onShow={writer.show}
                 onAccept={() => {
                   const blocks = writer.proposal?.blocks;
                   if (!editor || !blocks || !editable) return;

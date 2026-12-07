@@ -8,6 +8,7 @@ from trameo.ai.prompts import (
     edit_prompt,
     fit_history,
     fit_pages,
+    fit_turns,
     system_prompt,
     write_prompt,
 )
@@ -73,6 +74,7 @@ __all__ = [
     "edit_prompt",
     "fit_history",
     "fit_pages",
+    "fit_turns",
     "generate_master_key",
     "system_prompt",
     "write_prompt",

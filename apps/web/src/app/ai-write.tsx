@@ -8,7 +8,16 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Schemas } from "@trameo/api-client";
 import type { Editor } from "@trameo/editor";
 import { Button, cn, Dialog } from "@trameo/ui";
-import { Check, RotateCcw, Sparkles, Square, X } from "lucide-react";
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  RotateCcw,
+  Send,
+  Sparkles,
+  Square,
+  X,
+} from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import {
   ContextLine,
@@ -59,33 +68,52 @@ export type ProposalRequest =
   | { path: "/api/v1/ai/edit"; body: Schemas["EditIn"] }
   | { path: "/api/v1/ai/image"; body: Schemas["ImageIn"] };
 
+/** A version of a proposal, once fully written. */
+export interface ProposalVersion {
+  markdown: string;
+  blocks: unknown[];
+  model: string;
+}
+
 export interface Proposal {
   /** The request it comes from: a later request replaces it. */
   run: number;
   /** An image to generate rather than text. */
   image: boolean;
   status: "writing" | "ready" | "failed";
+  /** What is shown: the version being written, or the version browsed to. */
   markdown: string;
   blocks: unknown[] | null;
-  /** Why it failed: a provider error, `stopped`, or `insert_failed`. */
+  /** Why the last request failed: a provider error, `stopped`, or `insert_failed`. */
   reason: string | null;
   model: string;
+  /** The versions written so far, oldest first. */
+  versions: ProposalVersion[];
+  /** The remark asked on each version but the last. */
+  remarks: string[];
+  /** The version shown, when not writing. */
+  shown: number;
 }
 
-/** A proposal being written for a page, with what stops and forgets it. */
+/** A proposal being written for a page, with what refines, stops and forgets it. */
 export function useWriter() {
   const [proposal, setProposal] = useState<Proposal | null>(null);
+  const current = useRef<Proposal | null>(null);
+  current.current = proposal;
+  const base = useRef<ProposalRequest | null>(null);
   const controller = useRef<AbortController | null>(null);
   const runs = useRef(0);
   const queryClient = useQueryClient();
 
   useEffect(() => () => controller.current?.abort(), []);
 
-  const start = useCallback(
-    async (request: ProposalRequest) => {
+  /** Streams a version: the first one of a new proposal, or one asked with a remark. */
+  const stream = useCallback(
+    async (request: ProposalRequest, remark: string | null) => {
       controller.current?.abort();
-      const current = new AbortController();
-      controller.current = current;
+      const aborter = new AbortController();
+      controller.current = aborter;
+      const previous = remark === null ? null : current.current;
       runs.current += 1;
       const run = runs.current;
       setProposal({
@@ -96,37 +124,54 @@ export function useWriter() {
         blocks: null,
         reason: null,
         model: request.body.model ?? "",
+        versions: previous?.versions ?? [],
+        remarks: previous?.remarks ?? [],
+        shown: previous?.shown ?? 0,
       });
       // React runs these updates later: they test the request of the proposal itself.
       const update = (change: (p: Proposal) => Proposal) =>
         setProposal((p) => (p && p.run === run ? change(p) : p));
+      // A failed request leaves the versions already written as they were.
+      const failed = (p: Proposal, reason: string): Proposal => {
+        const shown = p.versions[p.shown];
+        return shown
+          ? { ...p, ...shown, status: "failed", reason }
+          : { ...p, status: "failed", reason };
+      };
       try {
         const emit = (event: ChatEvent) => {
           if (event.kind === "meta") update((p) => ({ ...p, model: event.model }));
           else if (event.kind === "delta")
             update((p) => ({ ...p, markdown: p.markdown + event.text }));
-          else if (event.kind === "error") {
-            update((p) => ({ ...p, status: "failed", reason: event.reason }));
-          } else {
-            update((p) => ({ ...p, status: "ready", blocks: event.blocks ?? [] }));
-          }
+          else if (event.kind === "error") update((p) => failed(p, event.reason));
+          else
+            update((p) => {
+              const version = { markdown: p.markdown, blocks: event.blocks ?? [], model: p.model };
+              const versions = [...p.versions, version];
+              return {
+                ...p,
+                ...version,
+                status: "ready",
+                versions,
+                remarks: remark === null ? p.remarks : [...p.remarks, remark],
+                shown: versions.length - 1,
+              };
+            });
         };
         if (request.path === "/api/v1/ai/edit") {
-          await streamAi(request.path, request.body, current.signal, emit);
+          await streamAi(request.path, request.body, aborter.signal, emit);
         } else if (request.path === "/api/v1/ai/image") {
-          await streamAi(request.path, request.body, current.signal, emit);
+          await streamAi(request.path, request.body, aborter.signal, emit);
         } else {
-          await streamAi(request.path, request.body, current.signal, emit);
+          await streamAi(request.path, request.body, aborter.signal, emit);
         }
       } catch (error) {
         const stopped = error instanceof DOMException && error.name === "AbortError";
-        update((p) => ({ ...p, status: "failed", reason: stopped ? "stopped" : "unreachable" }));
+        update((p) => failed(p, stopped ? "stopped" : "unreachable"));
       } finally {
         // A stream that ended without `done` nor `error` (connection cut).
-        update((p) =>
-          p.status === "writing" ? { ...p, status: "failed", reason: "unreachable" } : p,
-        );
-        if (controller.current === current) controller.current = null;
+        update((p) => (p.status === "writing" ? failed(p, "unreachable") : p));
+        if (controller.current === aborter) controller.current = null;
         // What is left of the quotas changed.
         void queryClient.invalidateQueries({ queryKey: ["ai"] });
       }
@@ -134,17 +179,52 @@ export function useWriter() {
     [queryClient],
   );
 
+  const start = useCallback(
+    (request: ProposalRequest) => {
+      base.current = request;
+      return stream(request, null);
+    },
+    [stream],
+  );
+
+  /** Asks for a new version from the last one, sending the whole exchange. */
+  const refine = useCallback(
+    (remark: string) => {
+      const request = base.current;
+      const p = current.current;
+      if (!request || request.path === "/api/v1/ai/image" || !p || p.status === "writing") return;
+      if (p.versions.length === 0) return;
+      const turns = p.versions.map((version, index) => ({
+        proposal: version.markdown,
+        remark: p.remarks[index] ?? remark,
+      }));
+      const next = { ...request, body: { ...request.body, turns } } as ProposalRequest;
+      void stream(next, remark);
+    },
+    [stream],
+  );
+
+  /** Shows another version. */
+  const show = useCallback((index: number) => {
+    setProposal((p) => {
+      const version = p?.versions[index];
+      if (!p || !version || p.status === "writing") return p;
+      return { ...p, ...version, shown: index };
+    });
+  }, []);
+
   const stop = useCallback(() => controller.current?.abort(), []);
   const clear = useCallback(() => {
     controller.current?.abort();
     controller.current = null;
+    base.current = null;
     setProposal(null);
   }, []);
   const fail = useCallback(
     (reason: string) => setProposal((p) => (p ? { ...p, status: "failed", reason } : p)),
     [],
   );
-  return { proposal, start, stop, clear, fail };
+  return { proposal, start, refine, show, stop, clear, fail };
 }
 
 /**
@@ -342,6 +422,8 @@ export function ProposalView({
   outdated = false,
   lost = false,
   onRetry,
+  onRefine,
+  onShow,
 }: {
   proposal: Proposal;
   onAccept: () => void;
@@ -353,8 +435,24 @@ export function ProposalView({
   lost?: boolean;
   /** Asks again on the current text. */
   onRetry?: (() => void) | undefined;
+  /** Asks for a new version with a remark. */
+  onRefine?: ((remark: string) => void) | undefined;
+  /** Shows another version. */
+  onShow?: ((index: number) => void) | undefined;
 }) {
-  const acceptable = proposal.status === "ready" && !outdated && !lost;
+  const writing = proposal.status === "writing";
+  const usable = !writing && !outdated && !lost && proposal.reason !== "insert_failed";
+  const acceptable = usable && proposal.blocks !== null;
+  const refinable = usable && onRefine !== undefined && proposal.versions.length > 0;
+  const count = proposal.versions.length;
+  const [remark, setRemark] = useState("");
+  const send = (event?: FormEvent) => {
+    event?.preventDefault();
+    const text = remark.trim();
+    if (!text || !onRefine) return;
+    onRefine(text);
+    setRemark("");
+  };
   const box = useRef<HTMLElement | null>(null);
   useEffect(() => {
     box.current?.scrollIntoView({ block: "nearest" });
@@ -370,6 +468,31 @@ export function ProposalView({
         <Sparkles className="size-3.5" aria-hidden />
         <span className="font-medium">{t("Proposal of the assistant")}</span>
         {proposal.model && <span className="truncate text-fg-faint">· {proposal.model}</span>}
+        {count > 1 && onShow && (
+          <span className="ml-auto flex shrink-0 items-center gap-0.5">
+            <button
+              type="button"
+              className="rounded p-0.5 hover:bg-bg-hover disabled:opacity-40 disabled:hover:bg-transparent"
+              aria-label={t("Previous version")}
+              disabled={writing || proposal.shown === 0}
+              onClick={() => onShow(proposal.shown - 1)}
+            >
+              <ChevronLeft className="size-3.5" />
+            </button>
+            <span className="tabular-nums">
+              {writing ? `${count + 1}/${count + 1}` : `${proposal.shown + 1}/${count}`}
+            </span>
+            <button
+              type="button"
+              className="rounded p-0.5 hover:bg-bg-hover disabled:opacity-40 disabled:hover:bg-transparent"
+              aria-label={t("Next version")}
+              disabled={writing || proposal.shown === count - 1}
+              onClick={() => onShow(proposal.shown + 1)}
+            >
+              <ChevronRight className="size-3.5" />
+            </button>
+          </span>
+        )}
       </div>
       {proposal.image ? (
         <ImagePreview proposal={proposal} />
@@ -399,8 +522,27 @@ export function ProposalView({
             : reasonText(proposal.reason)}
         </p>
       )}
+      {refinable && (
+        <form id={`trameo-refine-${proposal.run}`} onSubmit={send}>
+          <textarea
+            value={remark}
+            onChange={(event) => setRemark(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+                event.preventDefault();
+                send();
+              }
+            }}
+            rows={2}
+            maxLength={MAX_PROMPT}
+            aria-label={t("Change to ask for")}
+            placeholder={t("Ask for a change…")}
+            className="w-full resize-y rounded-md border border-border bg-bg px-2.5 py-2 text-[13px] outline-none focus:border-accent"
+          />
+        </form>
+      )}
       <div className="flex items-center gap-2">
-        {proposal.status === "writing" ? (
+        {writing ? (
           <Button size="sm" className="gap-1.5" onClick={onStop}>
             <Square className="size-3.5" />
             {t("Stop")}
@@ -421,8 +563,20 @@ export function ProposalView({
             )}
             <Button size="sm" variant="ghost" className="gap-1.5" onClick={onReject}>
               <X className="size-3.5" />
-              {proposal.status === "ready" ? t("Reject") : t("Close")}
+              {proposal.blocks !== null ? t("Reject") : t("Close")}
             </Button>
+            {refinable && (
+              <Button
+                type="submit"
+                form={`trameo-refine-${proposal.run}`}
+                size="sm"
+                className="ml-auto gap-1.5"
+                disabled={!remark.trim()}
+              >
+                <Send className="size-3.5" />
+                {t("Ask for this change")}
+              </Button>
+            )}
           </>
         )}
       </div>

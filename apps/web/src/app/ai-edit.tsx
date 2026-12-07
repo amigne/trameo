@@ -247,6 +247,8 @@ export function useAssistantEdits({
       onReject={forget}
       onStop={writer.stop}
       onRetry={place?.range && !writer.proposal.image ? retry : undefined}
+      onRefine={place?.range && !writer.proposal.image ? writer.refine : undefined}
+      onShow={writer.show}
     />
   ) : null;
   const proposal =

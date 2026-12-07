@@ -62,6 +62,25 @@ If the passage changes before you accept, here or on another device, the proposa
 
 Editing text needs the right to change pages in the workspace, and a key you may use there.
 
+## Refining a proposal
+
+A page or a text proposed by the assistant can be corrected before you accept it, for example “the structure is good, but add a day at the beach”.
+
+1. Under the proposal, write the change in **Ask for a change…**.
+2. Click **Ask for this change** (or press <kbd>Ctrl</kbd> + <kbd>Enter</kbd>).
+
+The new version is written in place of the one shown, from the latest version: the assistant keeps what you did not ask to change. Nothing is put into the page meanwhile. You can ask for as many changes as you like.
+
+![A second version of a proposal, with the field to ask for another change](images/ai-refine.png)
+
+- The arrows next to the counter (for example 2/3) show the earlier versions again.
+- **Accept** keeps the version shown.
+- If a change fails or you stop it, the earlier versions are still there.
+
+For an edited passage, the passage stays struck through, and if it changes meanwhile, the proposal can no longer be accepted nor refined.
+
+Each change counts as a new request to the assistant, in the usage and the quotas.
+
 ## Generating an image
 
 The assistant can draw an image from a description and put it in the page.
@@ -154,6 +173,7 @@ The settings of the instance are in **Administration** › **AI assistant**:
 - Quotas count tokens, not money. An image counts only the tokens its provider reports.
 - Quota periods follow UTC time.
 - Personal keys have no quota.
-- A proposal is lost if you leave the page before accepting it.
+- A proposal is lost if you leave the page before accepting it, with all its versions.
+- An image proposal cannot be refined: ask for a new image with another description.
 - A key cannot be shown again once added: replace it if you lost it.
 - The assistant is unavailable until the administrator of the server has set it up.
