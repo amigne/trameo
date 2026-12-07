@@ -155,6 +155,59 @@ def test_notion_archive_in_several_parts(tmp_path: Path) -> None:
     assert [i.title for i in plan.items] == ["Page"]
 
 
+def test_nested_parts_are_spooled_to_disk(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A part is copied by chunks to a temporary file next to the archive, never read
+    whole in memory; the temporary files go away with the archive."""
+    big = b"x" * (3 * 1024**2)
+    inner = zip_bytes(
+        {"Page 0123456789abcdef0123456789abcdef.md": "# Page\n\nTexte", "big.bin": big}
+    )
+    data = zip_bytes({"Export-Part-1.zip": inner, "Export-Part-2.zip": zip_bytes({"b.md": "b"})})
+    path = tmp_path / "a.zip"
+    path.write_bytes(data)
+    monkeypatch.setattr("trameo.transfer.archive._CHUNK", 64 * 1024)
+    whole_reads: list[str] = []
+    original = zipfile.ZipFile.read
+
+    def read(self: zipfile.ZipFile, name: Any, pwd: bytes | None = None) -> bytes:
+        whole_reads.append(str(name))
+        return original(self, name, pwd)
+
+    monkeypatch.setattr(zipfile.ZipFile, "read", read)
+    with Archive(path) as archive:
+        assert sorted(archive.entries) == [
+            "Page 0123456789abcdef0123456789abcdef.md",
+            "b.md",
+            "big.bin",
+        ]
+        assert whole_reads == []
+        entry = archive.get("big.bin")
+        assert entry is not None
+        assert entry.read() == big
+    assert list(tmp_path.iterdir()) == [path]
+
+
+def test_nested_part_over_the_bound(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("trameo.transfer.archive.MAX_NESTED", 100)
+    data = zip_bytes({"Export-Part-1.zip": zip_bytes({"a.md": "a" * 1000})})
+    path = tmp_path / "a.zip"
+    path.write_bytes(data)
+    with pytest.raises(ArchiveError) as caught:
+        Archive(path)
+    assert caught.value.code == "archive_part_too_large"
+    assert list(tmp_path.iterdir()) == [path]
+
+
+def test_unreadable_nested_part(tmp_path: Path) -> None:
+    data = zip_bytes({"Export-Part-1.zip": b"pas une archive"})
+    path = tmp_path / "a.zip"
+    path.write_bytes(data)
+    with pytest.raises(ArchiveError) as caught:
+        Archive(path)
+    assert caught.value.code == "archive_unreadable"
+    assert list(tmp_path.iterdir()) == [path]
+
+
 def test_archive_that_is_not_one(tmp_path: Path) -> None:
     path = tmp_path / "x.zip"
     path.write_bytes(b"pas une archive")
