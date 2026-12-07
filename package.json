@@ -14,7 +14,7 @@
     "format": "biome check --write .",
     "test": "pnpm -r test",
     "api:generate": "pnpm --filter @trameo/api-client generate",
-    "messages:check": "pnpm -r --if-present messages:check",
+    "messages:check": "node --test scripts/plural-forms.test.mjs && pnpm -r --if-present messages:check",
     "docs:check": "node --test scripts/user-docs.test.mjs scripts/user-wiki.test.mjs && node scripts/check-user-docs.mjs",
     "docs:screenshots": "scripts/docs-screenshots/run.sh"
   },

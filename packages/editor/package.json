@@ -11,7 +11,7 @@
   "scripts": {
     "test": "vitest run --passWithNoTests",
     "messages": "i18next-cli extract",
-    "messages:check": "i18next-cli extract --ci --dry-run && i18next-cli status fr"
+    "messages:check": "i18next-cli extract --ci --dry-run && i18next-cli status fr && node ../../scripts/check-plural-forms.mjs"
   },
   "dependencies": {
     "@floating-ui/dom": "1.8.0",
