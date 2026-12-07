@@ -1,6 +1,8 @@
 # Full deployment of Trameo, dependencies included.
 #   cp .env.example .env   # then change at least POSTGRES_PASSWORD
-#   docker compose up -d
+#   docker compose pull && docker compose up -d
+# The images are those published for each release (TRAMEO_VERSION, #153); to build them
+# from the sources instead: docker compose up -d --build
 # See docs/architecture.md, section 7.
 
 name: trameo
@@ -55,7 +57,7 @@ services:
       retries: 20
 
   api:
-    image: trameo-server:${TRAMEO_VERSION:-latest}
+    image: ${TRAMEO_IMAGES:-ghcr.io/amigne}/trameo-server:${TRAMEO_VERSION:-latest}
     build:
       context: ./server
       # Block modules (Python packages of the extensions/*/python folders).
@@ -73,7 +75,7 @@ services:
         condition: service_healthy
 
   worker:
-    image: trameo-server:${TRAMEO_VERSION:-latest}
+    image: ${TRAMEO_IMAGES:-ghcr.io/amigne}/trameo-server:${TRAMEO_VERSION:-latest}
     restart: unless-stopped
     command: ["trameo", "worker"]
     environment: *server-env
@@ -89,7 +91,7 @@ services:
         condition: service_healthy
 
   caddy:
-    image: trameo-web:${TRAMEO_VERSION:-latest}
+    image: ${TRAMEO_IMAGES:-ghcr.io/amigne}/trameo-web:${TRAMEO_VERSION:-latest}
     build:
       context: .
       dockerfile: deploy/web.Dockerfile
