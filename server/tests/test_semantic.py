@@ -13,14 +13,15 @@ from uuid import UUID, uuid4
 import httpx
 import pytest
 from fastapi import FastAPI
-from pycrdt import Doc, Map
+from pycrdt import Doc, Map, XmlFragment
 from sqlalchemy import text
 
 from tests.conftest import Account, MakeAccount
-from tests.test_search import _page_doc, _settle, _write
+from tests.test_search import _page_doc, _paragraphs, _settle, _write
 from trameo.ai import AiService, AiSettings, KeyBox, ProviderError
 from trameo.ai.providers import Endpoint, ModelInfo, embed, list_models
-from trameo.documents.tree import NewItem, add_items
+from trameo.blocks import write_fragment
+from trameo.documents.tree import CONTENT, NewItem, add_items
 from trameo.jobs.semantic import call_size, run_semantic_index
 from trameo.search.semantic import (
     CHUNK_CHARS,
@@ -369,6 +370,19 @@ async def _workspace(app: FastAPI, client: httpx.AsyncClient, owner: Account) ->
     return Workspace(workspace["id"], workspace["root_doc_id"], ids)
 
 
+async def _edit(app: FastAPI, page_id: UUID, *paragraphs: str) -> None:
+    """Replaces the content of a page, as an editor does. (Writing a new document would add
+    its paragraphs to the old ones, in an order that depends on the random ids of clients.)"""
+    doc: Doc[Any] = Doc()
+    doc.apply_update((await app.state.services.load_doc(str(page_id))).get_update())
+    with doc.transaction():
+        fragment = doc.get(CONTENT, type=XmlFragment)
+        while len(fragment.children):
+            del fragment.children[0]
+        write_fragment(fragment, _paragraphs(*paragraphs))
+    await _write(app, str(page_id), doc)
+
+
 async def _indexed(app: FastAPI, workspace: Workspace) -> dict[UUID, int]:
     async with app.state.services.engine.connect() as conn:
         rows = await conn.execute(
@@ -501,7 +515,7 @@ async def test_index_search_and_permissions(
     # An edit is embedded again, once (the new accounts' own pages first).
     await _settle(app)
     await run_semantic_index(services.engine, services.ai)
-    await _write(app, str(p["budget"]), _page_doc("Le budget de la cuisine : farine."))
+    await _edit(app, p["budget"], "Le budget de la cuisine : farine.")
     await _settle(app)
     embedder.embedded.clear()
     edited = await run_semantic_index(services.engine, services.ai)
@@ -521,7 +535,7 @@ async def test_index_search_and_permissions(
     assert p["recette"] not in await _indexed(app, space)
 
     # A provider error stops the run: the next one tries again.
-    await _write(app, str(p["lundi"]), _page_doc("Réunion : décisions prises."))
+    await _edit(app, p["lundi"], "Réunion : décisions prises.")
     await _settle(app)
     embedder.fail = True
     failed = await run_semantic_index(services.engine, services.ai)
@@ -617,7 +631,7 @@ async def test_passages_carry_the_path_and_calls_shrink_on_rate_limits(
     # A page longer than a call is accepted is embedded over several runs: what was
     # received is never asked again.
     long_text = "\n\n".join(f"Paragraphe {i} sur le budget. " + "mot " * 250 for i in range(6))
-    await _write(app, str(space.pages["budget"]), _page_doc(long_text))
+    await _edit(app, space.pages["budget"], long_text)
     await _settle(app)
     parts = len(chunk_text(long_text))
     assert parts >= 3
