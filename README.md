@@ -17,6 +17,8 @@ cp .env.example .env    # changer au moins POSTGRES_PASSWORD
 docker compose up -d --build
 ```
 
+Pour que la fenêtre « À propos » indique le commit déployé, le donner à la construction : `TRAMEO_BUILD_COMMIT=$(git rev-parse HEAD) docker compose up -d --build`. Une version publiée se construit avec `TRAMEO_BUILD_RELEASE=true` : la fenêtre montre alors sa date de compilation au lieu du commit.
+
 L'application répond sur `http://<hôte>/`. Pour activer le TLS automatique, il suffit de mettre un nom de domaine dans `TRAMEO_SITE_ADDRESS`.
 
 Derrière un autre reverse proxy (Traefik, nginx…) qui termine le TLS : laisser `TRAMEO_SITE_ADDRESS=:80`, faire pointer le proxy vers le service `caddy` (port 80), et donner l'adresse ou le réseau du proxy dans `TRAMEO_TRUSTED_PROXIES`. Pour vérifier : se connecter, contrôler que le cookie `trameo_session` porte `Secure` et que les journaux de `api` ne signalent pas de requête en HTTP simple (voir [architecture, section 7.1](docs/architecture.md#71-déploiement-en-conteneurs)).

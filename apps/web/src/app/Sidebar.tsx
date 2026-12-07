@@ -17,6 +17,7 @@ import {
   FolderPlus,
   House,
   Import,
+  Info,
   Layers,
   LayoutTemplate,
   ListTree,
@@ -36,6 +37,7 @@ import {
 } from "lucide-react";
 import { type ComponentType, type ReactNode, useState } from "react";
 import type * as Y from "yjs";
+import { AboutDialog } from "./About.tsx";
 import { AccountDialog, AdminDialog } from "./AccountDialogs.tsx";
 import { BackupWarning } from "./Backups.tsx";
 import { collectionPath, createCollectionAndOpen, useCollections } from "./collections.tsx";
@@ -445,11 +447,11 @@ function WorkspaceSwitcher() {
   );
 }
 
-/** Signed-in account: profile, administration, sign-out. */
+/** Signed-in account: profile, administration, about, sign-out. */
 function AccountMenu() {
   const user = useUser();
   const { logout } = useSession();
-  const [dialog, setDialog] = useState<"account" | "admin" | null>(null);
+  const [dialog, setDialog] = useState<"account" | "admin" | "about" | null>(null);
   return (
     <>
       {user.is_admin && <BackupWarning onOpen={() => setDialog("admin")} />}
@@ -483,6 +485,9 @@ function AccountMenu() {
               {t("Administration")}
             </MenuItem>
           )}
+          <MenuItem icon={Info} onSelect={() => setDialog("about")}>
+            {t("About Trameo")}
+          </MenuItem>
           <MenuSeparator />
           <MenuItem icon={LogOut} onSelect={() => void logout()}>
             {t("Sign out")}
@@ -494,6 +499,9 @@ function AccountMenu() {
       )}
       {dialog === "admin" && (
         <AdminDialog open onOpenChange={(open) => setDialog(open ? "admin" : null)} />
+      )}
+      {dialog === "about" && (
+        <AboutDialog open onOpenChange={(open) => setDialog(open ? "about" : null)} />
       )}
     </>
   );

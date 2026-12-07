@@ -92,6 +92,10 @@ Your account cannot be deleted while:
 - you are the only owner of a shared workspace: make another member its owner (see [Members and roles](workspaces-and-sharing.md#members-and-roles)) or delete it (see [Deleting a shared workspace](workspaces-and-sharing.md#deleting-a-shared-workspace)) first;
 - you are the only administrator of the server: make another account an administrator first (see [Accounts](administration.md#accounts)).
 
+## About Trameo
+
+To see which version of Trameo you are using, click your name at the bottom of the sidebar, then **About Trameo**. The window shows the **Version** and, depending on how the server was installed, the **Build date** or the **Commit** it was built from. Give them when you report a problem.
+
 ## Signing out
 
 Click your name at the bottom of the sidebar, then **Sign out**.

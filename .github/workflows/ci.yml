@@ -83,6 +83,7 @@ jobs:
           POSTGRES_PASSWORD: ci
           TRAMEO_HTTP_PORT: "8080"
           TRAMEO_HTTPS_PORT: "8443"
+          TRAMEO_BUILD_COMMIT: ${{ github.sha }}
         run: docker compose up -d --build --wait
       - name: Check the application and the API behind Caddy
         run: |

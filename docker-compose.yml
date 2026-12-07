@@ -93,6 +93,11 @@ services:
     build:
       context: .
       dockerfile: deploy/web.Dockerfile
+      # Shown in the About window (#151): a release shows its build date, another build
+      # its commit. TRAMEO_BUILD_COMMIT=$(git rev-parse HEAD) docker compose up -d --build
+      args:
+        TRAMEO_BUILD_COMMIT: ${TRAMEO_BUILD_COMMIT:-}
+        TRAMEO_BUILD_RELEASE: ${TRAMEO_BUILD_RELEASE:-}
     restart: unless-stopped
     environment:
       TRAMEO_SITE_ADDRESS: ${TRAMEO_SITE_ADDRESS:-:80}
