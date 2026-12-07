@@ -10,7 +10,11 @@ from trameo.api import health, sync
 from trameo.api.bootstrap import build_services, prepare_instance
 from trameo.api.errors import install_error_handler
 from trameo.api.importer import Importer, prepare_imports
-from trameo.api.security import LanguageMiddleware, SameOriginMiddleware
+from trameo.api.security import (
+    LanguageMiddleware,
+    PlainHttpWarningMiddleware,
+    SameOriginMiddleware,
+)
 from trameo.api.v1 import router as v1_router
 from trameo.core.config import Settings, get_settings
 from trameo.db.engine import lifespan_engine
@@ -54,6 +58,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     install_error_handler(app)
     app.add_middleware(SameOriginMiddleware)
     app.add_middleware(LanguageMiddleware, default_locale=settings.default_locale)
+    if settings.env == "prod":
+        app.add_middleware(
+            PlainHttpWarningMiddleware, secure_cookies=settings.always_secure_cookies
+        )
     app.include_router(health.router)
     app.include_router(v1_router, prefix="/api/v1")
     app.include_router(sync.router)
