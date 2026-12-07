@@ -28,7 +28,7 @@ Pour construire les images depuis les sources (une branche, un commit qui n'est 
 2. Une fois la CI de ce commit réussie, poser l'étiquette : `git tag v0.2.0 <commit> && git push origin v0.2.0`.
 3. Le workflow `release.yml` vérifie que l'étiquette correspond à la version du serveur, que le commit est sur `dev` et que sa CI a réussi. Il publie ensuite les images (`0.2.0`, `0.2` et `latest`) et crée la release GitHub, avec des notes tirées des pull requests fusionnées. Une préversion ne reçoit que sa propre étiquette d'image (`0.2.0-rc.1`) et est marquée comme telle sur GitHub.
 
-Après la toute première publication, rendre publics les deux paquets une fois pour toutes (GitHub, *Packages*, réglages de chaque paquet, *Change visibility*). Sinon, les serveurs doivent d'abord se connecter avec `docker login ghcr.io`.
+Après la toute première publication, rendre publics les deux paquets une fois pour toutes (GitHub, _Packages_, réglages de chaque paquet, _Change visibility_). Sinon, les serveurs doivent d'abord se connecter avec `docker login ghcr.io`.
 
 L'application répond sur `http://<hôte>/`. Pour activer le TLS automatique, il suffit de mettre un nom de domaine dans `TRAMEO_SITE_ADDRESS`.
 
