@@ -80,6 +80,7 @@ export function usePageHost(): PageHost | null {
           id,
           title: pageLabel(record.title),
           icon: record.icon,
+          kind: record.kind === "database" ? "database" : "page",
           trashed: current.current.isInTrash(id),
           aliases: record.aliases,
         };

@@ -116,9 +116,9 @@ Click a date to change it, add a **Time**, or an **End date** to make a range. *
 
 ## Links to pages
 
-**Link to a page** (`/page-link`), or type `[[` in the text, then search the page by its title or one of its aliases. Type `#` after the name of the page to link to one of its headings.
+**Link to a page** (`/page-link`), or type `[[` in the text, then search the page or the database by its title or one of its aliases. Type `#` after the name of a page to link to one of its headings.
 
-The link always shows the current title of the page. Click it to open the page. A link to a page in the trash, or to a page you have no access to, says so.
+The link always shows the current title of the page or database. Click it to open it. A link to a page in the trash, or to a page you have no access to, says so.
 
 ## Media and files
 
