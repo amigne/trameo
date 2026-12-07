@@ -3031,7 +3031,7 @@
           "ai"
         ],
         "summary": "List Keys",
-        "description": "Personal keys of the account; workspace keys it added (owners); global keys\n(administrators).",
+        "description": "Personal keys of the account; every key of a workspace (owners); global keys\n(administrators).",
         "operationId": "listAiKeys",
         "parameters": [
           {
@@ -3192,6 +3192,7 @@
           "ai"
         ],
         "summary": "Delete Key",
+        "description": "Deletes a key: any owner may delete a key of their workspace.",
         "operationId": "deleteAiKey",
         "parameters": [
           {
@@ -5809,6 +5810,43 @@
             "type": "string",
             "format": "date-time",
             "title": "Created At"
+          },
+          "added_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Added By",
+            "description": "The account that added it."
+          },
+          "added_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Added By Name",
+            "description": "Workspace keys."
+          },
+          "editable": {
+            "type": "boolean",
+            "title": "Editable",
+            "description": "False: another owner added this workspace key: it can be deleted, not changed.",
+            "default": true
+          },
+          "author_owner": {
+            "type": "boolean",
+            "title": "Author Owner",
+            "description": "False: the account that added this workspace key is no longer an owner of the workspace, and the key is not used.",
+            "default": true
           }
         },
         "type": "object",

@@ -121,7 +121,7 @@ Générer une image demande le droit de modifier les pages de l'espace, et une t
 L'assistant a besoin d'une clé. Il en existe trois sortes :
 
 - **Clés personnelles** : vous seul pouvez les utiliser, dans tous les espaces que vous pouvez lire.
-- **Clés de l'espace** : ajoutées par un propriétaire de l'espace, utilisées par les membres dont il choisit le rôle. Seul le propriétaire qui a ajouté une clé la voit.
+- **Clés de l'espace** : ajoutées par un propriétaire de l'espace, utilisées par les membres dont il choisit le rôle. Tous les propriétaires de l'espace les voient et peuvent les supprimer ; seul le propriétaire qui a ajouté une clé peut la modifier. Une clé n'est plus utilisée dès que la personne qui l'a ajoutée n'est plus propriétaire de l'espace.
 - **Clés de l'instance** : ajoutées par l'administrateur, utilisables dans tous les espaces par les rôles qu'il choisit.
 
 Quand aucune clé n'est utilisable, le panneau le signale : ajoutez votre propre clé, ou demandez au propriétaire de l'espace ou à l'administrateur.

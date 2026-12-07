@@ -5,7 +5,7 @@ of the person and the content to send.
 """
 
 import uuid
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Collection, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final, Literal, get_args
@@ -306,14 +306,9 @@ class AiService:
     async def global_keys(self) -> list[KeyInfo]:
         return [self._info(r) for r in await self._rows(AiKey.level == "global")]
 
-    async def workspace_keys(
-        self, workspace_id: UUID, owner_id: UUID | None = None
-    ) -> list[KeyInfo]:
-        """The keys of a workspace; with `owner_id`, those that account added."""
-        conditions = [AiKey.level == "workspace", AiKey.workspace_id == workspace_id]
-        if owner_id is not None:
-            conditions.append(AiKey.owner_id == owner_id)
-        return [self._info(r) for r in await self._rows(*conditions)]
+    async def workspace_keys(self, workspace_id: UUID) -> list[KeyInfo]:
+        rows = await self._rows(AiKey.level == "workspace", AiKey.workspace_id == workspace_id)
+        return [self._info(r) for r in rows]
 
     async def personal_keys(self, user_id: UUID) -> list[KeyInfo]:
         rows = await self._rows(AiKey.level == "personal", AiKey.owner_id == user_id)
@@ -492,12 +487,19 @@ class AiService:
         role: str,
         settings: AiSettings,
         feature: Feature = "chat",
+        *,
+        workspace_authors: Collection[UUID],
     ) -> list[KeyInfo]:
         """The keys this person may use in this workspace for a feature, in the order of the
-        levels set by the administrator."""
+        levels set by the administrator. A workspace key is used only while the account that
+        added it is among `workspace_authors`: the owners of the workspace (#122)."""
         found: dict[str, list[KeyInfo]] = {
             "personal": await self.personal_keys(user_id),
-            "workspace": [k for k in await self.workspace_keys(workspace_id) if role in k.roles],
+            "workspace": [
+                k
+                for k in await self.workspace_keys(workspace_id)
+                if role in k.roles and k.owner_id in workspace_authors
+            ],
             "global": [k for k in await self.global_keys() if role in k.roles],
         }
         ordered = [key for level in settings.order for key in found[level]]

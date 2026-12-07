@@ -219,6 +219,11 @@ function KeyRow({ item, onChanged }: { item: Key; onChanged: () => void }) {
             {item.base_url ? ` · ${item.base_url}` : ""}
             {item.hint ? ` · …${item.hint}` : ""}
           </p>
+          {!item.editable && item.added_by_name && (
+            <p className="truncate text-[12px] text-fg-faint">
+              {t("Added by {{name}}", { name: item.added_by_name })}
+            </p>
+          )}
         </div>
         <Button
           variant="ghost"
@@ -230,15 +235,17 @@ function KeyRow({ item, onChanged }: { item: Key; onChanged: () => void }) {
         >
           <BarChart3 className="size-4" />
         </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={t("List the models again")}
-          title={t("List the models again")}
-          onClick={() => void refresh()}
-        >
-          <RefreshCw className="size-4" />
-        </Button>
+        {item.editable && (
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={t("List the models again")}
+            title={t("List the models again")}
+            onClick={() => void refresh()}
+          >
+            <RefreshCw className="size-4" />
+          </Button>
+        )}
         <Button
           variant="ghost"
           size="icon"
@@ -254,46 +261,55 @@ function KeyRow({ item, onChanged }: { item: Key; onChanged: () => void }) {
           {t("This key can no longer be read: enter it again.")}
         </p>
       )}
-      {item.readable && !item.usable && (
+      {!item.author_owner && (
+        <p className="text-[12px] text-danger">
+          {t(
+            "The person who added this key is no longer an owner of the workspace: it is not used.",
+          )}
+        </p>
+      )}
+      {item.readable && item.author_owner && !item.usable && (
         <p className="text-[12px] text-danger">
           {t("An administrator no longer allows custom URLs here: this key is not used.")}
         </p>
       )}
-      {embeddingOnly ? (
-        <p className="text-[12px] text-fg-faint">
-          {t("Semantic search only: {{count}} embedding models.", {
-            count: item.models.filter((m) => m.embedding).length,
-          })}
-        </p>
-      ) : (
-        <div className="flex flex-wrap items-center gap-2 text-[12px]">
-          <span className="text-fg-muted">{t("Default model")}</span>
-          <Select
-            aria-label={t("Default model of {{label}}", { label: item.label })}
-            className="h-7 w-auto max-w-64 text-[12px]"
-            value={item.default_model ?? ""}
-            onChange={(event) => void patch({ default_model: event.target.value || null })}
-          >
-            <option value="">{t("Automatic")}</option>
-            {chat.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.label}
-              </option>
-            ))}
-          </Select>
-          <span className="text-fg-faint">{t("{{count}} models", { count: chat.length })}</span>
-        </div>
-      )}
-      {item.level !== "personal" && (
-        <div className="flex flex-col gap-1">
-          <span className="text-[12px] text-fg-muted">{t("Who may use it")}</span>
-          <RoleChecks roles={item.roles} onChange={(roles) => void patch({ roles })} />
-        </div>
-      )}
-      {item.level !== "personal" && (
-        <QuotaField item={item} onChange={(quota) => void patch({ quota })} />
-      )}
-      {replacing ? (
+      <fieldset className="flex flex-col gap-2" disabled={!item.editable}>
+        {embeddingOnly ? (
+          <p className="text-[12px] text-fg-faint">
+            {t("Semantic search only: {{count}} embedding models.", {
+              count: item.models.filter((m) => m.embedding).length,
+            })}
+          </p>
+        ) : (
+          <div className="flex flex-wrap items-center gap-2 text-[12px]">
+            <span className="text-fg-muted">{t("Default model")}</span>
+            <Select
+              aria-label={t("Default model of {{label}}", { label: item.label })}
+              className="h-7 w-auto max-w-64 text-[12px]"
+              value={item.default_model ?? ""}
+              onChange={(event) => void patch({ default_model: event.target.value || null })}
+            >
+              <option value="">{t("Automatic")}</option>
+              {chat.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.label}
+                </option>
+              ))}
+            </Select>
+            <span className="text-fg-faint">{t("{{count}} models", { count: chat.length })}</span>
+          </div>
+        )}
+        {item.level !== "personal" && (
+          <div className="flex flex-col gap-1">
+            <span className="text-[12px] text-fg-muted">{t("Who may use it")}</span>
+            <RoleChecks roles={item.roles} onChange={(roles) => void patch({ roles })} />
+          </div>
+        )}
+        {item.level !== "personal" && (
+          <QuotaField item={item} onChange={(quota) => void patch({ quota })} />
+        )}
+      </fieldset>
+      {!item.editable ? null : replacing ? (
         <form
           className="flex items-center gap-2"
           onSubmit={async (event) => {
@@ -637,7 +653,7 @@ export function AiWorkspaceSection({ workspaceId }: { workspaceId: string }) {
       </label>
       <p className="text-[12px] text-fg-faint">
         {t(
-          "Workspace keys are visible to you only. Members with the roles you choose can use them in this workspace.",
+          "Workspace keys are visible to every owner of the workspace, who may delete them; only the owner who added a key can change it. Members with the roles you choose can use them in this workspace, as long as the person who added the key remains an owner.",
         )}
       </p>
       <AiKeys level="workspace" workspaceId={workspaceId} />

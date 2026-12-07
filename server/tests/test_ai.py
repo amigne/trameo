@@ -977,6 +977,93 @@ async def test_workspace_key_levels_roles_and_order(
 
 
 @pytest.mark.db
+@pytest.mark.parametrize("leaves", [False, True], ids=["demoted", "removed"])
+async def test_workspace_key_lives_with_its_author_owner_role(
+    client: httpx.AsyncClient,
+    fake: FakeProvider,
+    alice: Account,
+    make_account: MakeAccount,
+    leaves: bool,
+) -> None:
+    """#122: a workspace key is used only while its author owns the workspace, and every
+    owner sees and deletes it."""
+    workspace, (projet, _, _) = await _team(client, alice)
+    bob = await make_account(workspace, "owner")
+    editor = await make_account(workspace, "editor")
+    added = await _add(client, bob, level="workspace", workspace_id=workspace, label="Bob's")
+    assert added.status_code == 201
+    key_id = added.json()["id"]
+
+    async def listed(account: Account) -> list[dict[str, Any]]:
+        response = await client.get(
+            "/api/v1/ai/keys",
+            headers=account.headers,
+            params={"level": "workspace", "workspace_id": workspace},
+        )
+        assert response.status_code == 200
+        return response.json()
+
+    async def keys_of(account: Account) -> list[str]:
+        response = await client.get(
+            "/api/v1/ai/chat",
+            headers=account.headers,
+            params={"workspace_id": workspace, "page_id": str(projet)},
+        )
+        return [k["label"] for k in response.json()["keys"]]
+
+    # The other owner sees the key, its author and its usage, but cannot change it.
+    [seen] = await listed(alice)
+    assert (seen["label"], seen["added_by"], seen["editable"]) == ("Bob's", bob.user_id, False)
+    assert seen["usable"]
+    assert seen["author_owner"]
+    assert (await listed(bob))[0]["editable"] is True
+    usage = await client.get(f"/api/v1/ai/keys/{key_id}/usage", headers=alice.headers)
+    assert usage.status_code == 200
+    renamed = await client.patch(
+        f"/api/v1/ai/keys/{key_id}", headers=alice.headers, json={"label": "Mine"}
+    )
+    assert renamed.status_code == 404
+    assert await keys_of(editor) == ["Bob's"]
+
+    # Its author stops being an owner: nobody uses the key any longer.
+    if leaves:
+        changed = await client.delete(
+            f"/api/v1/workspaces/{workspace}/members/{bob.user_id}", headers=alice.headers
+        )
+    else:
+        changed = await client.patch(
+            f"/api/v1/workspaces/{workspace}/members/{bob.user_id}",
+            headers=alice.headers,
+            json={"role": "editor"},
+        )
+    assert changed.status_code in (200, 204), changed.text
+    assert await keys_of(editor) == []
+    chat = await client.post(
+        "/api/v1/ai/chat",
+        headers=editor.headers,
+        json={"workspace_id": workspace, "key_id": key_id, "message": "hi"},
+    )
+    assert chat.status_code == 409
+    assert fake.chats == []
+    if not leaves:
+        assert await keys_of(bob) == []
+    # Nor can its former author manage it.
+    for method in ("patch", "delete"):
+        refused = await client.request(
+            method, f"/api/v1/ai/keys/{key_id}", headers=bob.headers, json={"label": "Back"}
+        )
+        assert refused.status_code == 404
+
+    # The remaining owner sees it as unused, and deletes it.
+    [seen] = await listed(alice)
+    assert not seen["usable"]
+    assert not seen["author_owner"]
+    deleted = await client.delete(f"/api/v1/ai/keys/{key_id}", headers=alice.headers)
+    assert deleted.status_code == 204
+    assert await listed(alice) == []
+
+
+@pytest.mark.db
 async def test_allowed_models_and_defaults(
     client: httpx.AsyncClient, fake: FakeProvider, alice: Account, admin: Account
 ) -> None:
