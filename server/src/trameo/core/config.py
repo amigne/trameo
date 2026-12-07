@@ -75,6 +75,17 @@ class Settings(BaseSettings):
     # addresses or CIDR ranges, or "*". Empty: loopback and private networks, where Caddy
     # runs next to the API. Caddy decides which proxies in front of it are trusted.
     forwarded_allow_ips: str = ""
+    # Session cookie always marked `Secure`, whatever scheme the API sees (#146). Unset:
+    # yes in `prod`, so that a misconfigured proxy cannot send it over plain HTTP; elsewhere
+    # only for requests that arrive over HTTPS. `false` for a `prod` instance served over
+    # plain HTTP on purpose (browsers drop a `Secure` cookie on such a site).
+    secure_cookies: bool | None = None
+
+    @field_validator("secure_cookies", mode="before")
+    @classmethod
+    def _unset_when_empty(cls, value: object) -> object:
+        # docker compose passes an empty variable when .env leaves it blank.
+        return None if isinstance(value, str) and not value.strip() else value
 
     @field_validator("time_zone")
     @classmethod
@@ -88,6 +99,10 @@ class Settings(BaseSettings):
     @property
     def trusted_forwarders(self) -> str:
         return self.forwarded_allow_ips.strip() or PRIVATE_NETWORKS
+
+    @property
+    def always_secure_cookies(self) -> bool:
+        return self.secure_cookies if self.secure_cookies is not None else self.env == "prod"
 
     @property
     def max_upload_bytes(self) -> int:

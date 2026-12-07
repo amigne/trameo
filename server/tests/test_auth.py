@@ -1,5 +1,6 @@
 """Accounts, sessions, invitations and rights on workspaces (REST API)."""
 
+import logging
 import uuid
 
 import httpx
@@ -7,8 +8,9 @@ import pytest
 from fastapi import FastAPI
 
 from tests.conftest import PASSWORD, Account, MakeAccount
-from trameo.api.security import COOKIE, RateLimiter, same_origin
+from trameo.api.security import COOKIE, PlainHttpWarningMiddleware, RateLimiter, same_origin
 from trameo.api.v1.auth import account_limiter, login_limiter
+from trameo.core.config import Settings
 from trameo.identity.credentials import normalize_setup_code
 
 pytestmark = pytest.mark.db
@@ -91,6 +93,8 @@ async def test_sign_in_and_sign_out(client: httpx.AsyncClient, alice: Account) -
     set_cookie = ok.headers["set-cookie"].lower()
     assert "httponly" in set_cookie
     assert "samesite=lax" in set_cookie
+    # Outside prod, over plain HTTP: no Secure, so that a local instance works.
+    assert "secure" not in set_cookie
     assert (await client.get("/api/v1/workspaces", headers=cookie(token))).status_code == 200
 
     out = await client.post("/api/v1/auth/logout", headers=cookie(token))
@@ -98,6 +102,57 @@ async def test_sign_in_and_sign_out(client: httpx.AsyncClient, alice: Account) -
     assert (await client.get("/api/v1/workspaces", headers=cookie(token))).status_code == 401
     # The account's other session stays valid.
     assert (await client.get("/api/v1/workspaces", headers=alice.headers)).status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("env", "secure_cookies", "expected"),
+    [
+        ("prod", None, True),
+        ("prod", False, False),
+        ("dev", None, False),
+        ("test", True, True),
+        ("prod", "", True),
+        ("dev", " ", False),
+    ],
+)
+def test_always_secure_cookies(env: str, secure_cookies: bool | str | None, expected: bool) -> None:
+    settings = Settings(env=env, secure_cookies=secure_cookies)  # type: ignore[arg-type]
+    assert settings.always_secure_cookies is expected
+
+
+async def test_cookie_secure_over_plain_http_when_required(
+    app: FastAPI, client: httpx.AsyncClient, alice: Account, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A proxy that ends TLS but whose X-Forwarded-Proto does not get through (#146).
+    monkeypatch.setattr(app.state.services.settings, "secure_cookies", True)
+    ok = await client.post("/api/v1/auth/login", json={"email": alice.email, "password": PASSWORD})
+    assert ok.status_code == 200
+    assert "secure" in ok.headers["set-cookie"].lower()
+    out = await client.post("/api/v1/auth/logout", headers=cookie(ok.cookies[COOKIE]))
+    assert "secure" in out.headers["set-cookie"].lower()
+
+
+async def test_plain_http_warning_once(caplog: pytest.LogCaptureFixture) -> None:
+    calls: list[str] = []
+
+    async def inner(scope, receive, send) -> None:  # type: ignore[no-untyped-def]
+        calls.append(scope["path"])
+
+    middleware = PlainHttpWarningMiddleware(inner, secure_cookies=True)
+
+    async def request(path: str, scheme: str = "http") -> None:
+        scope = {"type": "http", "scheme": scheme, "path": path}
+        await middleware(scope, None, None)  # type: ignore[arg-type]
+
+    with caplog.at_level(logging.WARNING, logger="trameo.api.security"):
+        await request("/healthz")  # health checks of the container: not a client
+        await request("/api/v1/me", scheme="https")
+        assert not caplog.records
+        await request("/api/v1/me")
+        await request("/api/v1/me")
+    assert len(caplog.records) == 1
+    assert "TRAMEO_TRUSTED_PROXIES" in caplog.records[0].getMessage()
+    assert len(calls) == 4
 
 
 async def test_too_many_attempts(client: httpx.AsyncClient, alice: Account) -> None:

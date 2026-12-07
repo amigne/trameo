@@ -2,12 +2,13 @@
 
 - The `trameo_session` cookie holds a random token; the database only keeps its digest.
   It is `HttpOnly`, `SameSite=Lax`, and `Secure` as soon as the request arrives over
-  HTTPS (Caddy forwards the original scheme).
+  HTTPS (Caddy forwards the original scheme), and always in `prod` (`TRAMEO_SECURE_COOKIES`).
 - Requests that change something must come from the same origin: a foreign `Origin`
   header is refused. With `SameSite=Lax`, this shuts the door on CSRF.
 """
 
 import ipaddress
+import logging
 import time
 from collections import deque
 from typing import Annotated, Final
@@ -21,6 +22,8 @@ from trameo.api.bootstrap import Services
 from trameo.api.errors import ApiError
 from trameo.core.i18n import SOURCE_LANGUAGE, best_language, language_of, set_language
 from trameo.identity import SessionUser
+
+logger = logging.getLogger(__name__)
 
 COOKIE: Final = "trameo_session"
 # Lifetime of the cookie in the browser; the real expiry is handled in the database
@@ -38,13 +41,19 @@ def services_of(request: Request) -> Services:
 ServicesDep = Annotated[Services, Depends(services_of)]
 
 
+def cookie_secure(request: Request) -> bool:
+    if request.url.scheme == "https":
+        return True
+    return services_of(request).settings.always_secure_cookies
+
+
 def set_session_cookie(request: Request, response: Response, token: str) -> None:
     response.set_cookie(
         COOKIE,
         token,
         max_age=COOKIE_MAX_AGE,
         httponly=True,
-        secure=request.url.scheme == "https",
+        secure=cookie_secure(request),
         samesite="lax",
         path="/",
     )
@@ -52,7 +61,7 @@ def set_session_cookie(request: Request, response: Response, token: str) -> None
 
 def clear_session_cookie(request: Request, response: Response) -> None:
     response.delete_cookie(
-        COOKIE, httponly=True, secure=request.url.scheme == "https", samesite="lax", path="/"
+        COOKIE, httponly=True, secure=cookie_secure(request), samesite="lax", path="/"
     )
 
 
@@ -121,6 +130,38 @@ class SameOriginMiddleware:
                 )
                 await response(scope, receive, send)
                 return
+        await self.app(scope, receive, send)
+
+
+class PlainHttpWarningMiddleware:
+    """In `prod`, warns once in the logs when a request arrives over plain HTTP (#146):
+    TLS then ends at a proxy whose `X-Forwarded-Proto` does not get through
+    (`TRAMEO_TRUSTED_PROXIES`), or there is no TLS at all."""
+
+    def __init__(self, app: ASGIApp, secure_cookies: bool) -> None:
+        self.app = app
+        self.secure_cookies = secure_cookies
+        self.warned = False
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if not self.warned and scope["type"] == "http" and scope.get("scheme") == "http":
+            path = scope.get("path", "")
+            if path.startswith(("/api/", "/sync")):
+                self.warned = True
+                cookie = (
+                    "The session cookie stays Secure: browsers reject it on a site served"
+                    " over plain HTTP (TRAMEO_SECURE_COOKIES=false for such a site)."
+                    if self.secure_cookies
+                    else "TRAMEO_SECURE_COOKIES=false: the session cookie may travel"
+                    " over plain HTTP."
+                )
+                logger.warning(
+                    "Request received over plain HTTP in prod. Behind a reverse proxy that"
+                    " ends TLS, set TRAMEO_TRUSTED_PROXIES to its address or network:"
+                    " until then every client shares the proxy's address for sign-in"
+                    " limits. %s",
+                    cookie,
+                )
         await self.app(scope, receive, send)
 
 
