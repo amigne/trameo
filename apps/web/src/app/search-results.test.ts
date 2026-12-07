@@ -64,6 +64,15 @@ describe("search results", () => {
     expect(roadmap).toBeTruthy();
   });
 
+  it("offers databases to link, without folders (#135)", () => {
+    const doc = new Y.Doc();
+    const page = createPage(doc, { title: "Tâches du jour" });
+    const base = createPage(doc, { title: "Tâches", kind: "database" });
+    createPage(doc, { title: "Tâches anciennes", kind: "folder" });
+    const tree = readTree(doc);
+    expect(linkMatches(tree, "taches").map((m) => m.record.id)).toEqual([base, page]);
+  });
+
   it("gives the path of parents", () => {
     const { tree, budget, projets } = setup();
     expect(pathOf(tree, budget)).toBe("Projets / 2026");

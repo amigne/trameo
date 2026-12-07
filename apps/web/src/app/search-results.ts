@@ -57,14 +57,17 @@ export function localMatches(tree: TreeSnapshot, query: string, limit = 20): Pag
   return scored.slice(0, limit).map(([, , record]) => record);
 }
 
-/** A page offered by the `[[` search: by its title, or by one of its aliases (#4). */
+/**
+ * A page or a database (#135) offered by the `[[` search: by its title, or by one of its
+ * aliases (#4).
+ */
 export interface LinkMatch {
   readonly record: PageRecord;
   readonly alias: string | null;
 }
 
 /**
- * Pages for the `[[` search, best first. A page found by an alias comes under that alias
+ * Pages and databases (#135) for the `[[` search, best first. A page found by an alias comes under that alias
  * and, unless its title matches as well, again under its title right after: the link can
  * show either name.
  */
@@ -74,7 +77,12 @@ export function linkMatches(tree: TreeSnapshot, query: string, limit = 12): Link
     q === "" ? 1 : name.startsWith(q) ? 0 : name.includes(q) ? 1 : -1;
   const groups: Array<{ rank: number; name: string; matches: LinkMatch[] }> = [];
   for (const record of tree.pages.values()) {
-    if (record.kind !== "page" || record.isTemplate || tree.isInTrash(record.id)) continue;
+    if (
+      (record.kind !== "page" && record.kind !== "database") ||
+      record.isTemplate ||
+      tree.isInTrash(record.id)
+    )
+      continue;
     const title = fold(pageLabel(record.title));
     const titleRank = rankOf(title);
     const aliases =

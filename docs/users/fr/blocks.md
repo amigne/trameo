@@ -116,9 +116,9 @@ Cliquez sur une date pour la changer, ajouter une **Heure**, ou une **Date de fi
 
 ## Liens vers des pages
 
-**Lien vers une page** (`/page-link`), ou tapez `[[` dans le texte, puis cherchez la page par son titre ou l'un de ses alias. Tapez `#` après le nom de la page pour viser l'un de ses titres.
+**Lien vers une page** (`/page-link`), ou tapez `[[` dans le texte, puis cherchez la page ou la base de données par son titre ou l'un de ses alias. Tapez `#` après le nom d'une page pour viser l'un de ses titres.
 
-Le lien affiche toujours le titre actuel de la page. Cliquez dessus pour ouvrir la page. Un lien vers une page à la corbeille, ou vers une page à laquelle vous n'avez pas accès, le signale.
+Le lien affiche toujours le titre actuel de la page ou de la base. Cliquez dessus pour l'ouvrir. Un lien vers une page à la corbeille, ou vers une page à laquelle vous n'avez pas accès, le signale.
 
 ## Médias et fichiers
 

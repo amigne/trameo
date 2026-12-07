@@ -12,6 +12,8 @@ export interface PageRef {
   /** Shown title ("Untitled" for a page without a title). */
   readonly title: string;
   readonly icon?: string | null;
+  /** A database (#135) has no headings to aim at; a page by default. */
+  readonly kind?: "page" | "database";
   /** True for a page in the trash. */
   readonly trashed?: boolean;
   /** In a search result: the other name of the page that matched (#4), shown by the link. */

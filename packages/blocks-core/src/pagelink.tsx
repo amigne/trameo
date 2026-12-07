@@ -1,6 +1,6 @@
 /**
- * Links to a page (ADR 0009): `[[` looks for a page of the workspace, `[[Page#heading`
- * targets one of its headings. The link shows the page's current title and opens it on click.
+ * Links to a page (ADR 0009): `[[` looks for a page or a database (#135) of the workspace,
+ * `[[Page#heading` targets one of a page's headings. The link shows the page's current title and opens it on click.
  */
 import { type Editor, mergeAttributes, Node, type Range } from "@tiptap/core";
 import { PluginKey } from "@tiptap/pm/state";
@@ -25,7 +25,7 @@ import {
   pageHostOf,
   usePage,
 } from "@trameo/editor";
-import { FileSymlink, FileText, Hash } from "lucide-react";
+import { FileSymlink, FileText, Hash, Table2 } from "lucide-react";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { msg, t } from "./i18n.ts";
 
@@ -47,6 +47,14 @@ export function pageHref(pageId: string, anchor: string | null): string {
 /** Readable anchor: "install-trameo" becomes "install trameo". */
 function anchorLabel(anchor: string): string {
   return anchor.replace(/-/g, " ");
+}
+
+/** Icon of a page or database without an icon of its own. */
+function KindIcon({ page, size }: { page: PageRef | null; size: number }) {
+  if (page?.icon)
+    return <IconGlyph icon={page.icon} size={size} strokeWidth={size > 14 ? 1.75 : 2} />;
+  const Icon = page?.kind === "database" ? Table2 : FileText;
+  return <Icon size={size} strokeWidth={size > 14 ? 1.75 : 2} />;
 }
 
 function PageLinkView({ node, editor, selected }: NodeViewProps) {
@@ -93,11 +101,7 @@ function PageLinkView({ node, editor, selected }: NodeViewProps) {
         }}
       >
         <span className="trameo-page-link-icon" aria-hidden>
-          {page?.icon ? (
-            <IconGlyph icon={page.icon} size={14} />
-          ) : (
-            <FileText size={14} strokeWidth={2} />
-          )}
+          <KindIcon page={page} size={14} />
         </span>
         <span className="trameo-page-link-title">{title}</span>
         {anchor && <span className="trameo-page-link-anchor"> › {anchorLabel(anchor)}</span>}
@@ -174,7 +178,11 @@ const PageMenu = forwardRef<MenuHandle, MenuProps>(function PageMenu(
   return (
     <div ref={list} className="trameo-slash" role="listbox" aria-label={t("Link a page")}>
       <div className="trameo-slash-group">
-        {choices[0]?.kind === "heading" ? t("Headings of the page") : t("Pages")}
+        {choices[0]?.kind === "heading"
+          ? t("Headings of the page")
+          : choices.some((item) => item.kind === "page" && item.page.kind === "database")
+            ? t("Pages and databases")
+            : t("Pages")}
       </div>
       {choices.map((item, index) => {
         const key = item.kind === "heading" ? `${item.page.id}#${item.heading.anchor}` : "";
@@ -197,11 +205,9 @@ const PageMenu = forwardRef<MenuHandle, MenuProps>(function PageMenu(
             <span className="trameo-slash-icon">
               {item.kind === "heading" ? (
                 <Hash size={16} strokeWidth={1.75} />
-              ) : item.kind === "page" && item.page.icon ? (
-                <IconGlyph icon={item.page.icon} size={16} strokeWidth={1.75} />
-              ) : (
-                <FileText size={16} strokeWidth={1.75} />
-              )}
+              ) : item.kind === "page" ? (
+                <KindIcon page={item.page} size={16} />
+              ) : null}
             </span>
             <span className="trameo-slash-text">
               {item.kind === "heading" ? (
@@ -223,7 +229,9 @@ const PageMenu = forwardRef<MenuHandle, MenuProps>(function PageMenu(
                 <>
                   <span className="trameo-slash-title">{item.page.title}</span>
                   <span className="trameo-slash-description">
-                    {t("Type “#” to aim at a heading")}
+                    {item.page.kind === "database"
+                      ? t("Database")
+                      : t("Type “#” to aim at a heading")}
                   </span>
                 </>
               ) : null}
@@ -257,7 +265,8 @@ async function suggestions(editor: Editor, query: string): Promise<Item[]> {
   }
   const name = query.slice(0, hash);
   const wanted = fold(query.slice(hash + 1));
-  const candidates = host.search(name, 12);
+  // A database has no headings to aim at (#135).
+  const candidates = host.search(name, 12).filter((p) => p.kind !== "database");
   const page =
     candidates.find((p) => fold(p.alias ?? p.title) === fold(name)) ??
     candidates.find((p) => !p.alias) ??
