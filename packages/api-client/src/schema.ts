@@ -2383,6 +2383,8 @@ export interface components {
             number_format?: ("1,234.5" | "1.234,5" | "1 234,5" | "1'234.5") | null;
             /** Ai Confirm */
             ai_confirm?: boolean | null;
+            /** Show Properties */
+            show_properties?: boolean | null;
         };
         /**
          * PreferencesOut
@@ -2408,6 +2410,11 @@ export interface components {
             number_format: ("1,234.5" | "1.234,5" | "1 234,5" | "1'234.5") | null;
             /** Ai Confirm */
             ai_confirm: boolean;
+            /**
+             * Show Properties
+             * @default false
+             */
+            show_properties: boolean;
         };
         /** ProfileIn */
         ProfileIn: {

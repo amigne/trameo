@@ -11,6 +11,14 @@ Cliquez sur **Ajouter une propriété** sous le titre. Ensuite :
 - choisissez une propriété qui existe déjà dans l'espace (les plus utilisées viennent en premier) ;
 - ou saisissez un nouveau nom (**Nom de la propriété…**), choisissez son **Type**, et cliquez sur **Créer**.
 
+## Afficher et masquer les propriétés
+
+Au départ, les propriétés d'une page sont masquées : un bouton sous le titre indique combien la page en a, par exemple **4 propriétés**. Cliquez dessus pour les afficher ; **Masquer les propriétés** les masque de nouveau.
+
+![Les propriétés d'une page, masquées derrière leur bouton](../images/properties-hidden.png)
+
+Votre choix vaut pour toutes les pages, et il est gardé dans votre compte, sur tous vos appareils.
+
 Chaque page n'affiche que les propriétés qu'elle porte, même vides. **Masquer les propriétés vides** masque les propriétés vides sur cette page.
 
 ## Types de propriétés

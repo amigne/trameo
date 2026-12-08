@@ -55,6 +55,8 @@ class PreferencesOut(BaseModel):
     number_format: NumberFormat | None
     # Confirm each AI request instead of a discreet indicator (ADR 0032).
     ai_confirm: bool
+    # Properties shown at the top of pages, instead of behind a button (#157).
+    show_properties: bool = False
 
 
 class UserOut(BaseModel):
@@ -109,6 +111,7 @@ class PreferencesIn(BaseModel):
     hour_cycle: HourCycle | None = None
     number_format: NumberFormat | None = None
     ai_confirm: bool | None = None
+    show_properties: bool | None = None
 
     @field_validator("time_zone")
     @classmethod
