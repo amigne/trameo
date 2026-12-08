@@ -287,6 +287,14 @@ async function shoot(page, lang, t, data) {
   await showProperties.click();
   await page.getByRole("region", { name: t("Properties") }).waitFor();
 
+  // Locked with the padlock of the header (#182), then unlocked again.
+  await page.getByRole("button", { name: t("Page unlocked — lock it") }).click();
+  const unlock = page.getByRole("button", { name: t("Page locked — unlock it") });
+  await unlock.waitFor();
+  await save("locked-page");
+  await unlock.click();
+  await page.getByRole("button", { name: t("Page unlocked — lock it") }).waitFor();
+
   // The database, as a table, as a kanban board and one record at a time.
   await page.goto(`${BASE}/p/${data.databaseId}`);
   await page
