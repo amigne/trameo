@@ -1847,9 +1847,11 @@ body.trameo-resizing {
 }
 
 /* --- Synced block (ADR 0028) ------------------------------------------------------------ */
+/* The frame lies outside the content: the negative inline margin takes back the padding and
+   the border, so that the content lines up with the surrounding blocks (#178). */
 .trameo-prose .trameo-synced {
   position: relative;
-  margin: 0.5rem 0;
+  margin: 0.5rem calc(-0.5rem - 1px);
   padding: 0.125rem 0.5rem;
   border: 1px solid transparent;
   border-radius: 6px;
@@ -1969,6 +1971,7 @@ body.trameo-resizing {
   .trameo-prose .trameo-synced[data-selected] {
     border-color: transparent;
     outline: none;
+    margin-inline: 0;
     padding: 0;
   }
 }
