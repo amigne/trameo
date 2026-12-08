@@ -64,16 +64,16 @@ To hide the sidebar, click **Collapse the sidebar** at its top, or press <kbd>Ct
 
 ## Your account
 
-Click your name at the bottom of the sidebar, then **My account**.
+Click your name at the bottom of the sidebar, then **My account**. The tabs on the left are grouped into **Account** (**Profile**, **Password**, **Delete my account**) and **Preferences** (**Display**, **AI assistant**). On a narrow screen, choose the tab in the list at the top of the window.
 
 ### Profile and password
 
-- **Display name**: the name others see (in mentions, in the members of a workspace). Click **Save** after changing it.
-- **Password**: type your **Current password**, a **New password** of at least 8 characters and the same password once more in **Confirm password**, then click **Change password**. Your other devices are signed out.
+- **Display name** (**Profile** tab): the name others see (in mentions, in the members of a workspace). Click **Save** after changing it.
+- **Password** (**Password** tab): type your **Current password**, a **New password** of at least 8 characters and the same password once more in **Confirm password**, then click **Change password**. Your other devices are signed out.
 
 ### Language, region and formats
 
-In the **Display** section:
+In the **Display** tab:
 
 | Setting                                                    | What it changes                                                                                |
 | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
@@ -88,7 +88,7 @@ Changes apply at once, to open pages too.
 
 ### Deleting your account
 
-In the **Delete my account** section, click **Delete my account…**. Trameo first shows what will happen:
+In the **Delete my account** tab, click **Delete my account…**. Trameo first shows what will happen:
 
 - your personal workspace is deleted with its pages. An administrator can still restore it for 30 days, then it is erased for good;
 - you leave the shared workspaces you are a member of.

@@ -2,9 +2,17 @@
 
 This section is for the administrator of the Trameo server. Click your name at the bottom of the sidebar, then **Administration**.
 
+The tabs on the left are grouped into sections:
+
+- **Instance**: **Backups**, **AI assistant**;
+- **People**: **Invitations**, **Accounts**;
+- **Workspaces**: **Deleted workspaces**.
+
+Click a tab to show its settings on the right. With the keyboard, the up and down arrows move from one tab to the next. On a narrow screen, such as a phone, choose the tab in the list at the top of the window.
+
 ## Inviting someone
 
-New accounts are created from invitation links. In **Invite someone**:
+New accounts are created from invitation links. In the **Invitations** tab, under **Invite someone**:
 
 1. **Email address** (optional): the person who may use the link. Without an address, anyone can use it.
 2. **Join the workspace**: a shared workspace the new account joins, or **None (personal workspace only)**.
@@ -15,7 +23,7 @@ The link works once and expires after 7 days; it is shown only once. **Pending i
 
 ## Accounts
 
-**Accounts** lists every account of the server, with its name and address. Administrators are marked **Administrator**, disabled accounts **Disabled**, and your own account **you**.
+The **Accounts** tab lists every account of the server, with its name and address. Administrators are marked **Administrator**, disabled accounts **Disabled**, and your own account **you**.
 
 ![The accounts of the server, while deleting one of them](images/admin-accounts.png)
 
@@ -33,7 +41,7 @@ You cannot disable, reset the password of or delete your own account from here. 
 
 ## Deleted workspaces
 
-**Deleted workspaces** lists the shared workspaces their owners deleted, and the personal workspaces of the people who deleted their own account, with who deleted them, when, and the date they will be erased for good, 30 days after their deletion.
+The **Deleted workspaces** tab lists the shared workspaces their owners deleted, and the personal workspaces of the people who deleted their own account, with who deleted them, when, and the date they will be erased for good, 30 days after their deletion.
 
 ![A deleted workspace, in the administration](images/admin-deleted-workspaces.png)
 
@@ -41,7 +49,7 @@ You cannot disable, reset the password of or delete your own account from here. 
 
 ## Backups
 
-**Backups** shows the state of the backups of the server:
+The **Backups** tab shows the state of the backups of the server:
 
 - when backups run, and how many are kept;
 - the alerts set up if a backup fails or is too old;
@@ -53,7 +61,7 @@ When the last backup failed or is late, a warning (**Backup failing** or **Backu
 
 ## AI assistant
 
-**AI assistant** turns the assistant on or off for the whole instance and sets its keys, the models allowed, semantic search and how long conversations are kept: see [AI assistant](ai-assistant.md#for-the-administrator).
+The **AI assistant** tab turns the assistant on or off for the whole instance and sets its keys, the models allowed, semantic search and how long conversations are kept: see [AI assistant](ai-assistant.md#for-the-administrator).
 
 ## Limitations
 

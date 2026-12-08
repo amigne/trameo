@@ -4,7 +4,12 @@ import type { ReactNode } from "react";
 import { cn } from "../cn.ts";
 import { useUiT } from "../i18n.ts";
 
-/** Accessible modal window (Radix): trapped focus, Escape to close, announced title. */
+/**
+ * Accessible modal window (Radix): trapped focus, Escape to close, announced title.
+ *
+ * `size="wide"` is the settings window (`SettingsDialog`): wider, of a fixed height, and
+ * its body lays out its own scrolling.
+ */
 export function Dialog({
   open,
   onOpenChange,
@@ -12,6 +17,7 @@ export function Dialog({
   description,
   children,
   className,
+  size = "default",
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -19,7 +25,9 @@ export function Dialog({
   description?: string;
   children: ReactNode;
   className?: string;
+  size?: "default" | "wide";
 }) {
+  const wide = size === "wide";
   const t = useUiT();
   return (
     <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
@@ -27,7 +35,10 @@ export function Dialog({
         <RadixDialog.Overlay className="fixed inset-0 z-40 bg-black/30" />
         <RadixDialog.Content
           className={cn(
-            "fixed top-[12vh] left-1/2 z-50 flex max-h-[76vh] w-[min(520px,calc(100vw-2rem))] -translate-x-1/2 flex-col rounded-xl border border-border bg-bg text-[13px] shadow-pop outline-none",
+            "fixed left-1/2 z-50 flex -translate-x-1/2 flex-col rounded-xl border border-border bg-bg text-[13px] shadow-pop outline-none",
+            wide
+              ? "top-[max(1rem,6vh)] h-[min(680px,calc(100dvh-2rem),88vh)] w-[min(880px,calc(100vw-2rem))] overflow-hidden"
+              : "top-[12vh] max-h-[76vh] w-[min(520px,calc(100vw-2rem))]",
             className,
           )}
           {...(description ? {} : { "aria-describedby": undefined })}
@@ -50,7 +61,15 @@ export function Dialog({
               <X className="size-4" />
             </RadixDialog.Close>
           </div>
-          <div className="min-h-0 overflow-y-auto px-5 pt-2 pb-5">{children}</div>
+          <div
+            className={
+              wide
+                ? "flex min-h-0 flex-1 flex-col border-t border-border"
+                : "min-h-0 overflow-y-auto px-5 pt-2 pb-5"
+            }
+          >
+            {children}
+          </div>
         </RadixDialog.Content>
       </RadixDialog.Portal>
     </RadixDialog.Root>

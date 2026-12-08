@@ -15,7 +15,7 @@ Dans votre espace personnel, ouvrez le dossier « Voyages ». Pour le faire veni
 
 ## Ajouter des membres
 
-1. Dans le menu de l'espace, choisissez **Membres et réglages**.
+1. Dans le menu de l'espace, choisissez **Membres et réglages**, puis l'onglet **Membres**.
 2. Saisissez l'adresse d'un compagnon qui a un compte dans **Ajouter un compte existant**, choisissez le rôle **Éditeur**, puis cliquez sur **Ajouter**.
 3. Pour quelqu'un qui n'a pas encore de compte, demandez à l'administrateur du serveur un lien d'invitation vers cet espace.
 

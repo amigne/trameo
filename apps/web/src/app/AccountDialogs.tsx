@@ -1,4 +1,4 @@
-/** Account windows: profile, password and deletion, administration (accounts, invitations, deleted workspaces). */
+/** Account windows (side tabs, #172): My account, and Administration of the instance. */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -19,8 +19,27 @@ import {
   type NumberStyle,
   useFormats,
 } from "@trameo/i18n";
-import { Button, Dialog, Field, FormError, Input, Select } from "@trameo/ui";
-import { Trash2 } from "lucide-react";
+import {
+  Button,
+  Field,
+  FormError,
+  Input,
+  Select,
+  SettingsDialog,
+  type SettingsGroup,
+} from "@trameo/ui";
+import {
+  ArchiveRestore,
+  DatabaseBackup,
+  KeyRound,
+  Languages,
+  MailPlus,
+  Sparkles,
+  Trash2,
+  UserRound,
+  UsersRound,
+  UserX,
+} from "lucide-react";
 import { type FormEvent, useRef, useState } from "react";
 import { AccountsSection } from "./AccountAdmin.tsx";
 import { AiAccountSection, AiAdminSection } from "./ai-settings.tsx";
@@ -88,39 +107,41 @@ export function AccountDialog({
     }
   };
 
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title={t("My account")}
-      description={user.email}
-    >
-      <div className="flex flex-col gap-5">
-        <Section title={t("Profile")}>
-          <form className="flex items-end gap-2" onSubmit={saveName}>
-            <div className="flex-1">
-              <Field label={t("Display name")}>
-                {(props) => (
-                  <Input
-                    {...props}
-                    required
-                    value={name}
-                    onChange={(event) => setName(event.target.value)}
-                  />
-                )}
-              </Field>
-            </div>
-            <Button type="submit" disabled={name.trim() === user.name}>
-              {t("Save")}
-            </Button>
-          </form>
-          <FormError>{profileError}</FormError>
-        </Section>
-        <DisplaySection />
-        <Section title={t("AI assistant")}>
-          <AiAccountSection />
-        </Section>
-        <Section title={t("Password")}>
+  const account: SettingsGroup = {
+    label: t("Account"),
+    tabs: [
+      {
+        id: "profile",
+        label: t("Profile"),
+        icon: <UserRound />,
+        content: (
+          <div className="flex flex-col gap-3">
+            <form className="flex items-end gap-2" onSubmit={saveName}>
+              <div className="flex-1">
+                <Field label={t("Display name")}>
+                  {(props) => (
+                    <Input
+                      {...props}
+                      required
+                      value={name}
+                      onChange={(event) => setName(event.target.value)}
+                    />
+                  )}
+                </Field>
+              </div>
+              <Button type="submit" disabled={name.trim() === user.name}>
+                {t("Save")}
+              </Button>
+            </form>
+            <FormError>{profileError}</FormError>
+          </div>
+        ),
+      },
+      {
+        id: "password",
+        label: t("Password"),
+        icon: <KeyRound />,
+        content: (
           <form className="flex flex-col gap-3" onSubmit={savePassword}>
             <Field label={t("Current password")}>
               {(props) => (
@@ -152,12 +173,32 @@ export function AccountDialog({
               <Button type="submit">{t("Change password")}</Button>
             </div>
           </form>
-        </Section>
-        <Section title={t("Delete my account")}>
-          <DeleteAccount />
-        </Section>
-      </div>
-    </Dialog>
+        ),
+      },
+      {
+        id: "delete",
+        label: t("Delete my account"),
+        icon: <UserX />,
+        content: <DeleteAccount />,
+      },
+    ],
+  };
+  const preferences: SettingsGroup = {
+    label: t("Preferences"),
+    tabs: [
+      { id: "display", label: t("Display"), icon: <Languages />, content: <DisplaySection /> },
+      { id: "ai", label: t("AI assistant"), icon: <Sparkles />, content: <AiAccountSection /> },
+    ],
+  };
+
+  return (
+    <SettingsDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={t("My account")}
+      description={user.email}
+      groups={[account, preferences]}
+    />
   );
 }
 
@@ -218,7 +259,7 @@ function DisplaySection() {
     );
   const auto = (value: string | null | undefined) => (value == null ? "" : value);
   return (
-    <Section title={t("Display")}>
+    <div className="flex flex-col gap-3">
       <Field
         label={t("Language and region")}
         hint={t("The region gives the default formats of dates, times and numbers.")}
@@ -337,7 +378,7 @@ function DisplaySection() {
         )}
       </Field>
       <FormError>{error}</FormError>
-    </Section>
+    </div>
   );
 }
 
@@ -396,147 +437,177 @@ export function AdminDialog({
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["admin", "invitations"] }),
   });
 
+  const instanceGroup: SettingsGroup = {
+    label: t("Instance"),
+    tabs: [
+      {
+        id: "backups",
+        label: t("Backups"),
+        icon: <DatabaseBackup />,
+        content: <BackupsSection open={open} />,
+      },
+      {
+        id: "ai",
+        label: t("AI assistant"),
+        icon: <Sparkles />,
+        content: <AiAdminSection open={open} />,
+      },
+    ],
+  };
+  const people: SettingsGroup = {
+    label: t("People"),
+    tabs: [
+      {
+        id: "invitations",
+        label: t("Invitations"),
+        icon: <MailPlus />,
+        content: (
+          <>
+            <Section title={t("Invite someone")}>
+              <form
+                className="flex flex-col gap-3"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  create.mutate();
+                }}
+              >
+                <Field
+                  label={t("Email address")}
+                  hint={t("Optional: without an address, anyone can use the link.")}
+                >
+                  {(props) => (
+                    <Input
+                      {...props}
+                      type="email"
+                      value={email}
+                      onChange={(event) => setEmail(event.target.value)}
+                    />
+                  )}
+                </Field>
+                <div className="flex gap-2">
+                  <div className="flex-1">
+                    <Field label={t("Join the workspace")}>
+                      {(props) => (
+                        <Select
+                          {...props}
+                          value={workspaceId}
+                          onChange={(event) => setWorkspaceId(event.target.value)}
+                        >
+                          <option value="">{t("None (personal workspace only)")}</option>
+                          {shared.map((w) => (
+                            <option key={w.id} value={w.id}>
+                              {w.name}
+                            </option>
+                          ))}
+                        </Select>
+                      )}
+                    </Field>
+                  </div>
+                  {workspaceId && (
+                    <Field label={t("Role")}>
+                      {(props) => (
+                        <Select
+                          {...props}
+                          value={role}
+                          onChange={(event) => setRole(event.target.value as Role)}
+                        >
+                          {(["editor", "viewer", "owner"] as const).map((r) => (
+                            <option key={r} value={r}>
+                              {roleLabel[r]}
+                            </option>
+                          ))}
+                        </Select>
+                      )}
+                    </Field>
+                  )}
+                </div>
+                <FormError>{error}</FormError>
+                <div>
+                  <Button type="submit" variant="primary" disabled={create.isPending}>
+                    {t("Create an invitation link")}
+                  </Button>
+                </div>
+                {created && (
+                  <div className="flex flex-col gap-1.5 rounded-lg bg-accent-subtle p-3">
+                    <p className="text-[12px] text-fg-muted">
+                      {t(
+                        "Send this link to the person you invite. It works once and expires in 7 days; it will not be shown again.",
+                      )}
+                    </p>
+                    <CopyField
+                      value={created}
+                      label={t("Invitation link")}
+                      failedMessage={t("Copy failed: select the link and press Ctrl+C (⌘C).")}
+                    />
+                  </div>
+                )}
+              </form>
+            </Section>
+
+            <Section title={t("Pending invitations")}>
+              {invitations.data?.length ? (
+                <ul className="flex flex-col divide-y divide-border">
+                  {invitations.data.map((invitation) => (
+                    <li key={invitation.id} className="flex items-center gap-2 py-1.5">
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate">{invitation.email ?? t("Open link")}</p>
+                        <p className="text-[12px] text-fg-faint">
+                          {invitation.workspace_name
+                            ? `${invitation.workspace_name} · ${roleLabel[invitation.role ?? "editor"]} · `
+                            : ""}
+                          {t("expires on {{date}}", {
+                            date: dateFormat.format(new Date(invitation.expires_at)),
+                          })}
+                        </p>
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={t("Cancel the invitation")}
+                        title={t("Cancel the invitation")}
+                        onClick={() => revoke.mutate(invitation.id)}
+                      >
+                        <Trash2 className="size-4" />
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-fg-faint">{t("None.")}</p>
+              )}
+            </Section>
+          </>
+        ),
+      },
+      {
+        id: "accounts",
+        label: t("Accounts"),
+        icon: <UsersRound />,
+        content: <AccountsSection open={open} />,
+      },
+    ],
+  };
+  const workspacesGroup: SettingsGroup = {
+    label: t("Workspaces"),
+    tabs: [
+      {
+        id: "deleted-workspaces",
+        label: t("Deleted workspaces"),
+        icon: <ArchiveRestore />,
+        content: <DeletedWorkspacesSection open={open} />,
+      },
+    ],
+  };
+
   return (
-    <Dialog
+    <SettingsDialog
       open={open}
       onOpenChange={(value) => {
         onOpenChange(value);
         if (!value) setCreated(null);
       }}
       title={t("Administration")}
-      description={t("Backups, AI, accounts of the instance, invitations and deleted workspaces.")}
-    >
-      <div className="flex flex-col gap-5">
-        <Section title={t("Backups")}>
-          <BackupsSection open={open} />
-        </Section>
-
-        <Section title={t("AI assistant")}>
-          <AiAdminSection open={open} />
-        </Section>
-
-        <Section title={t("Invite someone")}>
-          <form
-            className="flex flex-col gap-3"
-            onSubmit={(event) => {
-              event.preventDefault();
-              create.mutate();
-            }}
-          >
-            <Field
-              label={t("Email address")}
-              hint={t("Optional: without an address, anyone can use the link.")}
-            >
-              {(props) => (
-                <Input
-                  {...props}
-                  type="email"
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                />
-              )}
-            </Field>
-            <div className="flex gap-2">
-              <div className="flex-1">
-                <Field label={t("Join the workspace")}>
-                  {(props) => (
-                    <Select
-                      {...props}
-                      value={workspaceId}
-                      onChange={(event) => setWorkspaceId(event.target.value)}
-                    >
-                      <option value="">{t("None (personal workspace only)")}</option>
-                      {shared.map((w) => (
-                        <option key={w.id} value={w.id}>
-                          {w.name}
-                        </option>
-                      ))}
-                    </Select>
-                  )}
-                </Field>
-              </div>
-              {workspaceId && (
-                <Field label={t("Role")}>
-                  {(props) => (
-                    <Select
-                      {...props}
-                      value={role}
-                      onChange={(event) => setRole(event.target.value as Role)}
-                    >
-                      {(["editor", "viewer", "owner"] as const).map((r) => (
-                        <option key={r} value={r}>
-                          {roleLabel[r]}
-                        </option>
-                      ))}
-                    </Select>
-                  )}
-                </Field>
-              )}
-            </div>
-            <FormError>{error}</FormError>
-            <div>
-              <Button type="submit" variant="primary" disabled={create.isPending}>
-                {t("Create an invitation link")}
-              </Button>
-            </div>
-            {created && (
-              <div className="flex flex-col gap-1.5 rounded-lg bg-accent-subtle p-3">
-                <p className="text-[12px] text-fg-muted">
-                  {t(
-                    "Send this link to the person you invite. It works once and expires in 7 days; it will not be shown again.",
-                  )}
-                </p>
-                <CopyField
-                  value={created}
-                  label={t("Invitation link")}
-                  failedMessage={t("Copy failed: select the link and press Ctrl+C (⌘C).")}
-                />
-              </div>
-            )}
-          </form>
-        </Section>
-
-        <Section title={t("Pending invitations")}>
-          {invitations.data?.length ? (
-            <ul className="flex flex-col divide-y divide-border">
-              {invitations.data.map((invitation) => (
-                <li key={invitation.id} className="flex items-center gap-2 py-1.5">
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate">{invitation.email ?? t("Open link")}</p>
-                    <p className="text-[12px] text-fg-faint">
-                      {invitation.workspace_name
-                        ? `${invitation.workspace_name} · ${roleLabel[invitation.role ?? "editor"]} · `
-                        : ""}
-                      {t("expires on {{date}}", {
-                        date: dateFormat.format(new Date(invitation.expires_at)),
-                      })}
-                    </p>
-                  </div>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label={t("Cancel the invitation")}
-                    title={t("Cancel the invitation")}
-                    onClick={() => revoke.mutate(invitation.id)}
-                  >
-                    <Trash2 className="size-4" />
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-fg-faint">{t("None.")}</p>
-          )}
-        </Section>
-
-        <Section title={t("Accounts")}>
-          <AccountsSection open={open} />
-        </Section>
-
-        <Section title={t("Deleted workspaces")}>
-          <DeletedWorkspacesSection open={open} />
-        </Section>
-      </div>
-    </Dialog>
+      groups={[instanceGroup, people, workspacesGroup]}
+    />
   );
 }

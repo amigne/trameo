@@ -6,7 +6,7 @@ This guide explains how to use every feature of Trameo. If you are new to it, th
 
 ## Display language
 
-The interface and this guide exist in English and in French. To change the language of the interface, click your name at the bottom of the sidebar, then **My account**, and choose in **Language and region** (section **Display**). The region also sets how dates, times and numbers look; each of these formats can be changed on its own.
+The interface and this guide exist in English and in French. To change the language of the interface, click your name at the bottom of the sidebar, then **My account**, and choose in **Language and region** (**Display** tab). The region also sets how dates, times and numbers look; each of these formats can be changed on its own.
 
 ## Contents
 
