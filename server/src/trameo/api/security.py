@@ -219,6 +219,16 @@ class RateLimiter:
         for key in keys:
             self._hits.pop(key, None)
 
+    def retry_after(self, *keys: str) -> int:
+        """Seconds until every blocked key is under its limit again (for `Retry-After`)."""
+        now = time.monotonic()
+        wait = 0.0
+        for key in keys:
+            hits = self._recent(key)
+            if len(hits) >= self.limit:
+                wait = max(wait, hits[len(hits) - self.limit] + self.window - now)
+        return max(1, int(wait + 0.999))
+
 
 def client_ip(request: Request) -> str:
     """The client address as a rate-limit key. An IPv6 address counts as its /64: one

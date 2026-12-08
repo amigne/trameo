@@ -13,10 +13,14 @@ from pydantic import BaseModel, Field
 from trameo.access import Action, LastOwner, Role, allows
 from trameo.api.bootstrap import Services, create_workspace, delete_workspace
 from trameo.api.errors import ApiError
-from trameo.api.security import CurrentUser, ServicesDep
+from trameo.api.security import CurrentUser, RateLimiter, ServicesDep
 from trameo.workspaces import InvalidWorkspaceName, WorkspaceInfo
 
 router = APIRouter(prefix="/workspaces", tags=["workspaces"])
+
+# Attempts to add a member, per account (#159): enough for filling a workspace, not for
+# testing which addresses have an account.
+member_limiter = RateLimiter(limit=20, window=10 * 60)
 
 
 class WorkspaceOut(BaseModel):
@@ -170,6 +174,17 @@ async def add_member(
             "personal_not_shared",
             "A personal workspace cannot be shared",
         )
+    # Each attempt tells whether an address has an account: limited per account, whatever
+    # the workspace and the answer (#159).
+    key = f"user:{user.user.id}"
+    if member_limiter.blocked(key):
+        raise ApiError(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            "too_many_attempts_wait",
+            "Too many attempts, try again in a few minutes",
+            headers={"Retry-After": str(member_limiter.retry_after(key))},
+        )
+    member_limiter.hit(key)
     member = await services.identity.find_by_email(body.email)
     if member is None:
         raise ApiError(

@@ -48,6 +48,7 @@ The same happens on your devices when you leave a workspace or are removed from 
 
 - A personal workspace cannot be shared, deleted or left.
 - A workspace must keep at least one owner.
+- You can add at most 20 members (or attempts) in 10 minutes, across all your workspaces. Beyond that, the message **Too many attempts, try again in a few minutes** shows; wait, then add the others.
 - Members are not told when a workspace is deleted: it just disappears.
 - Changes made offline in a workspace that was deleted meanwhile are lost.
 - Commenters and readers see pages read-only, and cannot change the tree.
