@@ -158,6 +158,7 @@ When a key has a quota, what is left for you appears next to it in the menu of k
 - When your quota on a key is used up, the assistant uses the next key you may use.
 - If you chose that key yourself, the request is refused until the quota starts again; the menu says when.
 - A request started before the quota is used up is completed, even if it goes beyond it.
+- When little is left on a key, requests you send at the same time (from several tabs or devices) are not all accepted: wait for the first answer, then ask again.
 
 ### Turning the assistant off in a workspace
 

@@ -158,6 +158,7 @@ Quand une clé a un quota, ce qu'il vous reste s'affiche à côté d'elle dans l
 - Quand votre quota sur une clé est épuisé, l'assistant utilise la clé suivante que vous pouvez utiliser.
 - Si vous avez choisi cette clé vous-même, la requête est refusée jusqu'à ce que le quota reparte ; le menu indique quand.
 - Une requête commencée avant l'épuisement du quota va jusqu'au bout, même si elle le dépasse.
+- Quand il reste peu de jetons sur une clé, les requêtes envoyées en même temps (depuis plusieurs onglets ou appareils) ne sont pas toutes acceptées : attendez la première réponse, puis redemandez.
 
 ### Désactiver l'assistant dans un espace
 

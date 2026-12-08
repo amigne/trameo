@@ -2,6 +2,7 @@
 endpoints, the provider adapters, the prompts and the API (keys at three levels, settings,
 chat, history, usage), writing, editing and images (#78-#80)."""
 
+import asyncio
 import base64
 import ipaddress
 import json
@@ -50,6 +51,7 @@ from trameo.ai.providers import (
     stream_chat,
 )
 from trameo.ai.service import period_bounds
+from trameo.api.v1.ai import RESERVED_TOKENS, InFlight, Slot, in_flight
 from trameo.core.network import AddressPolicy, GuardedTransport, client_for, public
 
 KEY = "sk-test-0123456789abcd"
@@ -1667,3 +1669,75 @@ async def test_quota_per_person_and_period(
     assert by_label["Team"]["quota"]["left"] == 50
     await client.patch(path, headers=alice.headers, json={"quota": None})
     assert (await keys())["Team"]["exhausted"] is False
+
+
+@pytest.mark.db
+async def test_parallel_requests_cannot_overrun_a_quota(
+    app: FastAPI, client: httpx.AsyncClient, fake: FakeProvider, alice: Account
+) -> None:
+    """Usage is recorded when a request ends: requests in flight hold tokens (#123)."""
+    workspace, _ = await _team(client, alice)
+    team = (
+        await _add(client, alice, level="workspace", workspace_id=workspace, label="Team")
+    ).json()
+    # Room for one request in flight beside a new one, not for two.
+    tokens = RESERVED_TOKENS + 2_000
+    await client.patch(
+        f"/api/v1/ai/keys/{team['id']}",
+        headers=alice.headers,
+        json={"quota": {"tokens": tokens, "period": "day"}},
+    )
+
+    services = app.state.services
+    gate = asyncio.Event()
+    arrived: list[asyncio.Event] = [asyncio.Event() for _ in range(3)]
+    count = 0
+
+    async def slow(request: httpx.Request) -> httpx.Response:
+        nonlocal count
+        if not request.url.path.endswith("/chat/completions"):
+            return fake(request)
+        arrived[count].set()
+        count += 1
+        await gate.wait()
+        return fake(request)
+
+    # Same key box as the fixture's service, which sealed the key.
+    box = services.ai._box
+    services.ai = AiService(services.engine, box, httpx.MockTransport(slow))
+    body = {"workspace_id": workspace, "message": "Bonjour", "key_id": team["id"]}
+
+    async def ask() -> httpx.Response:
+        return await client.post("/api/v1/ai/chat", headers=alice.headers, json=body)
+
+    first = asyncio.create_task(ask())
+    await asyncio.wait_for(arrived[0].wait(), 10)
+    second = asyncio.create_task(ask())
+    await asyncio.wait_for(arrived[1].wait(), 10)
+    assert in_flight.count(UUID(alice.user_id), UUID(team["id"])) == 2
+
+    third = await ask()
+    assert third.status_code == 429
+    assert third.json()["code"] == "ai_quota_exceeded"
+
+    gate.set()
+    assert (await first).status_code == 200
+    assert (await second).status_code == 200
+    # Released when the answers end: the quota counts what was really used again.
+    assert in_flight.count(UUID(alice.user_id), UUID(team["id"])) == 0
+    again = await client.post("/api/v1/ai/chat", headers=alice.headers, json=body)
+    assert again.status_code == 200
+
+
+def test_requests_in_flight_are_released_once() -> None:
+    registry = InFlight()
+    user, key = uuid4(), uuid4()
+    a, b = Slot(), Slot()
+    registry.take(user, key, a)
+    registry.take(user, key, b)
+    assert registry.count(user, key) == 2
+    a.release()
+    a.release()
+    assert registry.count(user, key) == 1
+    b.release()
+    assert registry.count(user, key) == 0
