@@ -169,3 +169,57 @@ async def test_deleting_an_account(
         await client.get(f"/api/v1/workspaces/{together['id']}/members", headers=admin.headers)
     ).json()
     assert [m["user_id"] for m in members] == [admin.user_id]
+
+
+async def test_temporary_password_must_be_changed_at_sign_in(
+    app: object, client: httpx.AsyncClient, admin: Account, alice: Account
+) -> None:
+    """A temporary password signs in, then only allows choosing a new one (#127)."""
+    reset = await client.post(f"/api/v1/users/{alice.user_id}/password", headers=admin.headers)
+    temporary = reset.json()["password"]
+    signed = await login(client, alice.email, temporary)
+    assert signed.status_code == 200
+    assert signed.json()["must_change_password"] is True
+    token = signed.cookies[COOKIE]
+    headers = cookie(token)
+
+    session = await client.get("/api/v1/auth/session", headers=headers)
+    assert session.json()["user"]["must_change_password"] is True
+    blocked = await client.get("/api/v1/workspaces", headers=headers)
+    assert blocked.status_code == 403
+    assert blocked.json()["code"] == "password_change_required"
+
+    changed = await client.post(
+        "/api/v1/me/password",
+        headers=headers,
+        json={"current_password": temporary, "new_password": "mon nouveau mot de passe"},
+    )
+    assert changed.status_code == 204, changed.text
+    assert (await client.get("/api/v1/workspaces", headers=headers)).status_code == 200
+    session = await client.get("/api/v1/auth/session", headers=headers)
+    assert session.json()["user"]["must_change_password"] is False
+    # The temporary password no longer signs in.
+    assert (await login(client, alice.email, temporary)).status_code == 401
+
+
+async def test_temporary_password_expires(
+    app: object, client: httpx.AsyncClient, admin: Account, alice: Account
+) -> None:
+    from sqlalchemy import text
+
+    reset = await client.post(f"/api/v1/users/{alice.user_id}/password", headers=admin.headers)
+    temporary = reset.json()["password"]
+    services = app.state.services  # type: ignore[attr-defined]
+    async with services.engine.begin() as conn:
+        await conn.execute(
+            text(
+                "UPDATE users SET temporary_password_until = now() - interval '1 minute'"
+                " WHERE id = :id"
+            ),
+            {"id": alice.user_id},
+        )
+    expired = await login(client, alice.email, temporary)
+    assert expired.status_code == 403
+    assert expired.json()["code"] == "temporary_password_expired"
+    # A wrong password still says nothing more.
+    assert (await login(client, alice.email, "pas le bon mot de passe")).status_code == 401

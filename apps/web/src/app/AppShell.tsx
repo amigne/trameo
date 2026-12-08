@@ -1,6 +1,11 @@
 import { Button } from "@trameo/ui";
 import { useCallback, useEffect, useState } from "react";
-import { InvitationScreen, LoginScreen, SetupScreen } from "./AuthScreens.tsx";
+import {
+  InvitationScreen,
+  LoginScreen,
+  PasswordChangeScreen,
+  SetupScreen,
+} from "./AuthScreens.tsx";
 import { CollectionView } from "./collections.tsx";
 import { GenerationDialog } from "./generation.tsx";
 import { CenteredMessage, Header } from "./Header.tsx";
@@ -49,6 +54,7 @@ function Gate() {
     case "anonymous":
       return <LoginScreen />;
     case "user":
+      if (state.user.must_change_password && !state.offline) return <PasswordChangeScreen />;
       return (
         <WorkspaceProvider key={state.user.id}>
           <SessionWatcher />

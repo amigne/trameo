@@ -3947,6 +3947,11 @@
           "preferences": {
             "$ref": "#/components/schemas/PreferencesOut"
           },
+          "must_change_password": {
+            "type": "boolean",
+            "title": "Must Change Password",
+            "default": false
+          },
           "disabled": {
             "type": "boolean",
             "title": "Disabled"
@@ -7874,6 +7879,11 @@
           },
           "preferences": {
             "$ref": "#/components/schemas/PreferencesOut"
+          },
+          "must_change_password": {
+            "type": "boolean",
+            "title": "Must Change Password",
+            "default": false
           }
         },
         "type": "object",

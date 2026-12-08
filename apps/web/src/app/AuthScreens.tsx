@@ -1,4 +1,4 @@
-/** Screens outside the application: sign-in, first account, invitation. */
+/** Screens outside the application: sign-in, first account, invitation, new password. */
 import { useQuery } from "@tanstack/react-query";
 import { Button, Field, FormError, Input } from "@trameo/ui";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
@@ -130,6 +130,48 @@ export function LoginScreen() {
         <p className="text-[12px] text-fg-faint">
           {t("Forgot your password: the administrator of the instance can reset it.")}
         </p>
+      </form>
+    </AuthCard>
+  );
+}
+
+/** Signed in with a temporary password from the administrator: a new one first (#127). */
+export function PasswordChangeScreen() {
+  const { logout } = useSession();
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const { error, busy, submit } = useSubmit(() =>
+    api.POST("/api/v1/me/password", {
+      body: { current_password: current, new_password: next },
+    }),
+  );
+  return (
+    <AuthCard
+      title={t("Choose a new password")}
+      intro={t(
+        "You signed in with a temporary password from the administrator. Choose your own to go on.",
+      )}
+    >
+      <form className="flex flex-col gap-3.5" onSubmit={submit}>
+        <PasswordField
+          value={current}
+          onChange={setCurrent}
+          label={t("Temporary password")}
+          autoComplete="current-password"
+        />
+        <PasswordField
+          value={next}
+          onChange={setNext}
+          label={t("New password")}
+          autoComplete="new-password"
+        />
+        <FormError>{error}</FormError>
+        <Button type="submit" variant="primary" disabled={busy} className="mt-1 justify-center">
+          {t("Change password")}
+        </Button>
+        <Button type="button" variant="ghost" onClick={() => void logout()} className="justify-center">
+          {t("Sign out")}
+        </Button>
       </form>
     </AuthCard>
   );

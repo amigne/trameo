@@ -6,6 +6,14 @@ Ouvrez l'adresse de votre serveur Trameo dans un navigateur. Sur l'écran **Conn
 
 Si vous avez oublié votre mot de passe, demandez à l'administrateur de votre serveur Trameo : il peut le réinitialiser. Si l'écran de connexion indique que votre compte est désactivé, adressez-vous aussi à lui.
 
+### Se connecter avec un mot de passe temporaire
+
+Quand l'administrateur réinitialise votre mot de passe, il vous donne un mot de passe temporaire. Connectez-vous avec dans les 7 jours : l'écran **Choisir un nouveau mot de passe** s'affiche aussitôt. Saisissez de nouveau le **Mot de passe temporaire** et votre **Nouveau mot de passe**, puis cliquez sur **Changer le mot de passe** pour ouvrir Trameo. D'ici là, rien d'autre n'est possible avec ce compte.
+
+![Choix d'un nouveau mot de passe après une connexion avec un mot de passe temporaire](images/password-change.png)
+
+Passé 7 jours, le mot de passe temporaire ne permet plus de se connecter : demandez-en un nouveau à l'administrateur.
+
 ### Créer son compte depuis une invitation
 
 Pour rejoindre Trameo, il faut un lien d'invitation, envoyé par l'administrateur ou par un membre d'un espace partagé. Ouvrez le lien : l'écran **Rejoindre Trameo** indique qui vous invite, et dans quel espace le cas échéant. Remplissez **Votre nom**, **Adresse e-mail** et **Mot de passe**, puis cliquez sur **Créer mon compte**.

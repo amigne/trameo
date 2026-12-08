@@ -462,6 +462,55 @@ async function shoot(page, lang, t, data) {
   } finally {
     await guest.close();
   }
+
+  await passwordChangeScene(lang, t, data, out);
+}
+
+/** Signing in with a temporary password: a new password first (#127). */
+async function passwordChangeScene(lang, t, data, out) {
+  const email = `eva.${lang}@example.com`;
+  const invitation = await ok(
+    await data.api.post("/api/v1/invitations", { data: { email } }),
+    "invitation",
+  );
+  const guest = await data.browser.newContext({
+    baseURL: BASE,
+    viewport: VIEWPORT,
+    deviceScaleFactor: 1,
+    colorScheme: "light",
+    reducedMotion: "reduce",
+    timezoneId: "Europe/Lisbon",
+  });
+  try {
+    const user = await ok(
+      await guest.request.post(`/api/v1/invitations/token/${invitation.token}/accept`, {
+        data: { name: "Eva Lopes", password: "docs-screenshots-47" },
+      }),
+      "accept",
+    );
+    await ok(
+      await guest.request.patch("/api/v1/me", {
+        data: { preferences: { locale: LOCALES[lang] } },
+      }),
+      "locale",
+    );
+    const { password } = await ok(
+      await data.api.post(`/api/v1/users/${user.id}/password`),
+      "temporary password",
+    );
+    await ok(
+      await guest.request.post("/api/v1/auth/login", { data: { email, password } }),
+      "login",
+    );
+    const own = await guest.newPage();
+    await own.goto(`${BASE}/`);
+    await own.getByRole("heading", { name: t("Choose a new password") }).waitFor();
+    await own.getByLabel(t("Temporary password"), { exact: true }).fill(password);
+    await own.evaluate(() => document.activeElement?.blur());
+    await saveShot(own, out, lang, "password-change");
+  } finally {
+    await guest.close();
+  }
 }
 
 /**
