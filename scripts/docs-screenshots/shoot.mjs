@@ -517,6 +517,12 @@ async function passwordChangeScene(lang, t, data, out) {
     await own.goto(`${BASE}/`);
     await own.getByRole("heading", { name: t("Choose a new password") }).waitFor();
     await own.getByLabel(t("Temporary password"), { exact: true }).fill(password);
+    // A typo in the confirmation (#175): the message shows and the form is not sent.
+    await own.getByLabel(t("New password"), { exact: true }).fill("lisbon-in-may-27");
+    await own.getByLabel(t("Confirm password"), { exact: true }).fill("lisbon-in-may-72");
+    await own.getByRole("button", { name: t("Change password") }).click();
+    await own.getByText(t("The two passwords are different.")).waitFor();
+    await own.getByRole("heading", { name: t("Choose a new password") }).waitFor();
     await own.evaluate(() => document.activeElement?.blur());
     await saveShot(own, out, lang, "password-change");
     // Not in the screenshots of the next language (accounts of the instance).

@@ -31,6 +31,7 @@ import { DeleteAccount } from "./DeleteAccount.tsx";
 import { DeletedWorkspacesSection } from "./DeletedWorkspaces.tsx";
 import { useDateSettings } from "./dates.ts";
 import { t, useAppT } from "./i18n.ts";
+import { NewPasswordFields } from "./NewPasswordFields.tsx";
 import { invitationUrl } from "./navigation.ts";
 import { errorMessage, type User, useSession, useUser } from "./session.tsx";
 import { type Role, roleLabel, useWorkspace } from "./workspace.tsx";
@@ -61,6 +62,7 @@ export function AccountDialog({
   const [name, setName] = useState(user.name);
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
+  const [confirmation, setConfirmation] = useState("");
   const [profileError, setProfileError] = useState<string | null>(null);
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [passwordDone, setPasswordDone] = useState(false);
@@ -81,6 +83,7 @@ export function AccountDialog({
     if (!error) {
       setCurrent("");
       setNext("");
+      setConfirmation("");
       setPasswordDone(true);
     }
   };
@@ -131,22 +134,14 @@ export function AccountDialog({
                 />
               )}
             </Field>
-            <Field
+            <NewPasswordFields
+              password={next}
+              confirmation={confirmation}
+              onPasswordChange={setNext}
+              onConfirmationChange={setConfirmation}
               label={t("New password")}
               hint={t("At least 8 characters. Your other devices will be signed out.")}
-            >
-              {(props) => (
-                <Input
-                  {...props}
-                  type="password"
-                  required
-                  minLength={8}
-                  autoComplete="new-password"
-                  value={next}
-                  onChange={(event) => setNext(event.target.value)}
-                />
-              )}
-            </Field>
+            />
             <FormError>{passwordError}</FormError>
             {passwordDone && (
               <p role="status" className="text-[12px] text-success">

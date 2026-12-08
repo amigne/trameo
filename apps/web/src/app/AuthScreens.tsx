@@ -4,10 +4,9 @@ import { Button, Field, FormError, Input } from "@trameo/ui";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { api } from "./api.ts";
 import { t } from "./i18n.ts";
+import { NewPasswordFields } from "./NewPasswordFields.tsx";
 import { navigate } from "./navigation.ts";
 import { errorMessage, useSession } from "./session.tsx";
-
-const MIN_PASSWORD = 8;
 
 function AuthCard({
   title,
@@ -65,33 +64,24 @@ function useSubmit(action: () => Promise<{ error?: unknown } | undefined>) {
   return { error, busy, submit };
 }
 
+/** A password already known (sign-in, temporary password); new ones use `NewPasswordFields`. */
 function PasswordField({
   value,
   onChange,
   label = t("Password"),
-  autoComplete,
 }: {
   value: string;
   onChange: (value: string) => void;
   label?: string;
-  autoComplete: string;
 }) {
   return (
-    <Field
-      label={label}
-      hint={
-        autoComplete === "new-password"
-          ? t("At least {{count}} characters.", { count: MIN_PASSWORD })
-          : undefined
-      }
-    >
+    <Field label={label}>
       {(props) => (
         <Input
           {...props}
           type="password"
           required
-          minLength={autoComplete === "new-password" ? MIN_PASSWORD : undefined}
-          autoComplete={autoComplete}
+          autoComplete="current-password"
           value={value}
           onChange={(event) => onChange(event.target.value)}
         />
@@ -122,7 +112,7 @@ export function LoginScreen() {
             />
           )}
         </Field>
-        <PasswordField value={password} onChange={setPassword} autoComplete="current-password" />
+        <PasswordField value={password} onChange={setPassword} />
         <FormError>{error}</FormError>
         <Button type="submit" variant="primary" disabled={busy} className="mt-1 justify-center">
           {busy ? t("Signing in…") : t("Sign in")}
@@ -140,6 +130,7 @@ export function PasswordChangeScreen() {
   const { logout } = useSession();
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
+  const [confirmation, setConfirmation] = useState("");
   const { error, busy, submit } = useSubmit(() =>
     api.POST("/api/v1/me/password", {
       body: { current_password: current, new_password: next },
@@ -153,17 +144,13 @@ export function PasswordChangeScreen() {
       )}
     >
       <form className="flex flex-col gap-3.5" onSubmit={submit}>
-        <PasswordField
-          value={current}
-          onChange={setCurrent}
-          label={t("Temporary password")}
-          autoComplete="current-password"
-        />
-        <PasswordField
-          value={next}
-          onChange={setNext}
+        <PasswordField value={current} onChange={setCurrent} label={t("Temporary password")} />
+        <NewPasswordFields
+          password={next}
+          confirmation={confirmation}
+          onPasswordChange={setNext}
+          onConfirmationChange={setConfirmation}
           label={t("New password")}
-          autoComplete="new-password"
         />
         <FormError>{error}</FormError>
         <Button type="submit" variant="primary" disabled={busy} className="mt-1 justify-center">
@@ -187,6 +174,7 @@ export function SetupScreen() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmation, setConfirmation] = useState("");
   const { error, busy, submit } = useSubmit(() =>
     api.POST("/api/v1/auth/setup", { body: { setup_code: code, name, email, password } }),
   );
@@ -239,7 +227,12 @@ export function SetupScreen() {
             />
           )}
         </Field>
-        <PasswordField value={password} onChange={setPassword} autoComplete="new-password" />
+        <NewPasswordFields
+          password={password}
+          confirmation={confirmation}
+          onPasswordChange={setPassword}
+          onConfirmationChange={setConfirmation}
+        />
         <FormError>{error}</FormError>
         <Button type="submit" variant="primary" disabled={busy} className="mt-1 justify-center">
           {busy ? t("Creating…") : t("Create the account")}
@@ -265,6 +258,7 @@ export function InvitationScreen({ token }: { token: string }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmation, setConfirmation] = useState("");
   const fixedEmail = preview.data?.email ?? null;
   const { error, busy, submit } = useSubmit(() =>
     api.POST("/api/v1/invitations/token/{token}/accept", {
@@ -346,7 +340,12 @@ export function InvitationScreen({ token }: { token: string }) {
             />
           )}
         </Field>
-        <PasswordField value={password} onChange={setPassword} autoComplete="new-password" />
+        <NewPasswordFields
+          password={password}
+          confirmation={confirmation}
+          onPasswordChange={setPassword}
+          onConfirmationChange={setConfirmation}
+        />
         <FormError>{error}</FormError>
         <Button type="submit" variant="primary" disabled={busy} className="mt-1 justify-center">
           {busy ? t("Creating…") : t("Create my account")}

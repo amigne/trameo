@@ -8,21 +8,25 @@ If you forgot your password, ask the administrator of your Trameo server: they c
 
 ### Signing in with a temporary password
 
-When the administrator resets your password, they give you a temporary password. Sign in with it within 7 days: the screen **Choose a new password** appears at once. Type the **Temporary password** again and your **New password**, then click **Change password** to open Trameo. Until then, nothing else can be done with this account.
+When the administrator resets your password, they give you a temporary password. Sign in with it within 7 days: the screen **Choose a new password** appears at once. Type the **Temporary password** again, your **New password** and the same password once more in **Confirm password**, then click **Change password** to open Trameo. Until then, nothing else can be done with this account.
 
-![Choosing a new password after signing in with a temporary one](images/password-change.png)
+![Choosing a new password after signing in with a temporary one: the confirmation differs](images/password-change.png)
 
 Past 7 days, the temporary password no longer signs in: ask the administrator for a new one.
 
 ### Creating your account from an invitation
 
-To join Trameo, you need an invitation link, sent by the administrator or by a member of a shared workspace. Open the link: the **Join Trameo** screen says who invites you, and to which workspace if any. Fill in **Your name**, **Email address** and **Password**, then click **Create my account**.
+To join Trameo, you need an invitation link, sent by the administrator or by a member of a shared workspace. Open the link: the **Join Trameo** screen says who invites you, and to which workspace if any. Fill in **Your name**, **Email address**, **Password** and **Confirm password**, then click **Create my account**.
 
 An invitation link works once and for a limited time. If it has already been used or has expired, the screen says so: ask for a new one.
 
 ### The very first account
 
-On a new server with no account yet, the screen **Create the administrator account** appears instead. It asks for the **Setup code** given by whoever installed the server, then your name, address and password. This account administers the server.
+On a new server with no account yet, the screen **Create the administrator account** appears instead. It asks for the **Setup code** given by whoever installed the server, then your name, address and password, typed twice. This account administers the server.
+
+### Typing a new password twice
+
+Each time you choose a new password, type it twice: in the password field, then in **Confirm password**. While the two differ, the message *The two passwords are different.* appears under **Confirm password** and the form cannot be sent.
 
 ## A tour of the interface
 
@@ -65,7 +69,7 @@ Click your name at the bottom of the sidebar, then **My account**.
 ### Profile and password
 
 - **Display name**: the name others see (in mentions, in the members of a workspace). Click **Save** after changing it.
-- **Password**: type your **Current password** and a **New password** of at least 8 characters, then click **Change password**. Your other devices are signed out.
+- **Password**: type your **Current password**, a **New password** of at least 8 characters and the same password once more in **Confirm password**, then click **Change password**. Your other devices are signed out.
 
 ### Language, region and formats
 
