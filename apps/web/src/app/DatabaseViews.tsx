@@ -39,6 +39,7 @@ import type * as Y from "yjs";
 import { dayKey, daysOf, moveToDay } from "./calendar.ts";
 import { t } from "./i18n.ts";
 import { navigateToPage } from "./navigation.ts";
+import { externalCoverSrc } from "./PageCover.tsx";
 import { useMembers } from "./people.ts";
 import { PersonChip, TypeIcon, ValueDisplay, ValueEditor } from "./properties.tsx";
 import { RecordPreview } from "./RecordPreview.tsx";
@@ -422,7 +423,11 @@ export function GalleryView({
         {rows.map((row) => {
           const image = row.cover ? null : imageOf(row.id);
           const src = row.cover
-            ? (row.cover.url ?? (row.cover.fileId && files ? files.url(row.cover.fileId) : null))
+            ? row.cover.url
+              ? externalCoverSrc(row.cover.url)
+              : row.cover.fileId && files
+                ? files.url(row.cover.fileId)
+                : null
             : image && files
               ? files.url(image)
               : null;

@@ -149,3 +149,4 @@ Ouvrez **Corbeille** en bas de la barre latérale pour voir tous les éléments 
 - Sans connexion réseau, une copie ne reçoit que le contenu des pages déjà ouvertes sur cet appareil ; un message signale quand une partie du contenu n'a pas pu être copiée.
 - Si votre rôle dans un espace ne permet que la lecture, les pages sont en lecture seule : le message « Lecture seule : votre rôle dans cet espace ne permet pas de modifier les pages. » s'affiche, et l'arbre ne peut pas être modifié. Les commentateurs voient aussi les pages en lecture seule, et peuvent les [commenter](comments.md).
 - Les icônes se cherchent par leur nom anglais, quelle que soit la langue de l'interface.
+- Une couverture donnée par adresse doit être une image PNG, JPEG, GIF, WebP ou AVIF de 10 Mo au plus ; sinon, « Image de couverture indisponible » s'affiche. Elle ne s'affiche que connecté au serveur.
