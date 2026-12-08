@@ -16,8 +16,8 @@ import {
   setJournal,
   type TreeSnapshot,
 } from "@trameo/workspace";
-import { CalendarDays, ChevronLeft, ChevronRight, X } from "lucide-react";
-import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
+import { CalendarDays, ChevronLeft, ChevronRight, Trash2, X } from "lucide-react";
+import { Fragment, useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import type * as Y from "yjs";
 import { api } from "./api.ts";
 import { requestChanges } from "./history.tsx";
@@ -31,6 +31,7 @@ import { fillFromTemplate } from "./templates.tsx";
 import { useWorkspace, type WorkspaceInfo } from "./workspace.tsx";
 
 type ActivityItem = components["schemas"]["ActivityItemOut"];
+type Erased = components["schemas"]["ErasedOut"];
 
 const longDate = {
   format: (date: Date | number) =>
@@ -208,6 +209,22 @@ function actions(item: ActivityItem): string {
   return done.join(" · ");
 }
 
+/** The pages deleted for good from the trash that day, however many. */
+function ErasedLine({ erased }: { erased: Erased }) {
+  const detail = [t("{{count}} item", { count: erased.count }), ...erased.workspace_names].join(
+    " · ",
+  );
+  return (
+    <li className="flex items-center gap-2 px-2 py-1.5 text-fg-muted">
+      <Trash2 aria-hidden className="size-4 shrink-0" />
+      <span className="min-w-0 truncate text-[14px] text-fg">
+        {t("Items deleted from the trash")}
+      </span>
+      <span className="shrink-0 text-[12px] text-fg-faint">{detail}</span>
+    </li>
+  );
+}
+
 /**
  * Under a day's page of the journal: what the person did in Trameo that day, in all their
  * workspaces. Generated, not part of the page.
@@ -226,6 +243,10 @@ export function JournalActivity({ pageId, day }: { pageId: string; day: string }
     },
   });
   const items = (query.data?.items ?? []).filter((item) => item.page_id !== pageId);
+  // Pages deleted for good: one line, in its place in time (the most recent first).
+  const erased = query.data?.erased ?? null;
+  const later = erased ? items.findIndex((item) => item.last_at < erased.last_at) : -1;
+  const erasedAt = later === -1 ? items.length : later;
 
   const open = (item: ActivityItem) => {
     if (item.workspace_id !== info?.id) select(item.workspace_id);
@@ -255,44 +276,39 @@ export function JournalActivity({ pageId, day }: { pageId: string; day: string }
         <p className="text-[13px] text-fg-faint">{t("Loading…")}</p>
       ) : query.isError ? (
         <p className="text-[13px] text-fg-muted">{t("The activity could not be loaded.")}</p>
-      ) : items.length === 0 ? (
+      ) : items.length === 0 && !erased ? (
         <p className="text-[13px] text-fg-faint">{t("Nothing done in Trameo that day.")}</p>
       ) : (
         <ul className="flex flex-col">
-          {items.map((item) => {
-            const label = item.available ? pageLabel(item.title ?? "") : t("Deleted page");
+          {items.map((item, index) => {
             const detail = [
               actions(item),
-              item.workspace_id !== info?.id || !item.available ? item.workspace_name : null,
+              item.workspace_id !== info?.id ? item.workspace_name : null,
               item.trashed ? t("In the trash") : null,
-              item.available ? null : t("No longer available"),
             ]
               .filter(Boolean)
               .join(" · ");
-            const body = (
-              <>
-                <ItemIcon item={{ kind: item.kind ?? "page", icon: item.icon ?? null }} />
-                <span className="min-w-0 truncate text-[14px] text-fg">{label}</span>
-                <span className="shrink-0 text-[12px] text-fg-faint">{detail}</span>
-              </>
-            );
             return (
-              <li key={item.page_id}>
-                {item.available ? (
+              <Fragment key={item.page_id}>
+                {index === erasedAt && erased && <ErasedLine erased={erased} />}
+                <li>
                   <button
                     type="button"
                     data-page-id={item.page_id}
                     onClick={() => open(item)}
                     className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-fg-muted hover:bg-bg-hover"
                   >
-                    {body}
+                    <ItemIcon item={{ kind: item.kind, icon: item.icon ?? null }} />
+                    <span className="min-w-0 truncate text-[14px] text-fg">
+                      {pageLabel(item.title)}
+                    </span>
+                    <span className="shrink-0 text-[12px] text-fg-faint">{detail}</span>
                   </button>
-                ) : (
-                  <div className="flex items-center gap-2 px-2 py-1.5 text-fg-faint">{body}</div>
-                )}
-              </li>
+                </li>
+              </Fragment>
             );
           })}
+          {erasedAt === items.length && erased && <ErasedLine erased={erased} />}
         </ul>
       )}
     </section>

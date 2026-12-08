@@ -1531,11 +1531,11 @@ export interface components {
             /** Workspace Name */
             workspace_name: string;
             /** Title */
-            title: string | null;
+            title: string;
             /** Icon */
             icon: string | null;
             /** Kind */
-            kind: string | null;
+            kind: string;
             /** Created */
             created: boolean;
             /** Edited */
@@ -1544,8 +1544,6 @@ export interface components {
             deleted: boolean;
             /** Trashed */
             trashed: boolean;
-            /** Available */
-            available: boolean;
             /**
              * Last At
              * Format: date-time
@@ -1556,6 +1554,7 @@ export interface components {
         ActivityOut: {
             /** Items */
             items: components["schemas"]["ActivityItemOut"][];
+            erased: components["schemas"]["ErasedOut"] | null;
         };
         /** AnswerBlocksIn */
         AnswerBlocksIn: {
@@ -1982,6 +1981,22 @@ export interface components {
             values: {
                 [key: string]: unknown;
             } | null;
+        };
+        /**
+         * ErasedOut
+         * @description Pages this person deleted for good (from the trash) during the period: one line in
+         *     the journal, however many they were.
+         */
+        ErasedOut: {
+            /** Count */
+            count: number;
+            /** Workspace Names */
+            workspace_names: string[];
+            /**
+             * Last At
+             * Format: date-time
+             */
+            last_at: string;
         };
         /** ExportOut */
         ExportOut: {

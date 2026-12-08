@@ -198,6 +198,7 @@ async def test_activity_of_a_day(
     services = app.state.services
     admin_id = UUID(admin.user_id)
     kept, trashed, edited, made = uuid4(), uuid4(), uuid4(), uuid4()
+    gone, gone_too = uuid4(), uuid4()
     root: Doc[Any] = Doc()
     root.apply_update((await services.store.load(admin.root_doc_id)).doc.get_update())
     before = root.get_state()
@@ -208,12 +209,16 @@ async def test_activity_of_a_day(
     )
     # A page the server wrote for nobody: only its content is changed by the account.
     add_items(root, [NewItem(edited, "page", "Recettes")], None)
+    add_items(root, [NewItem(gone, "page", "Vieux"), NewItem(gone_too, "page", "Ancien")], None)
     await services.hub.apply_server_update(admin.root_doc_id, root.get_update(before), None)
     before = root.get_state()
     pages = root.get(PAGES, type=Map)
     pages[str(trashed)]["trashedAt"] = 1
     # A change of place in the tree alone is not an edit.
     pages[str(kept)]["order"] = "b"
+    # Two pages emptied from the trash: one line, whatever their number.
+    del pages[str(gone)]
+    del pages[str(gone_too)]
     add_items(root, [NewItem(made, "page", "Nouvelle")], None)
     await services.hub.apply_server_update(admin.root_doc_id, root.get_update(b"\x00"), admin_id)
     content: Doc[Any] = Doc()
@@ -233,13 +238,17 @@ async def test_activity_of_a_day(
     assert items[str(made)]["title"] == "Nouvelle"
     assert items[str(trashed)]["deleted"] is True
     assert items[str(trashed)]["trashed"] is True
-    assert items[str(trashed)]["available"] is True
+    assert str(gone) not in items
+    assert str(gone_too) not in items
+    erased = response.json()["erased"]
+    assert erased["count"] == 2
+    assert len(erased["workspace_names"]) == 1
     # The whole root sent again by the account: entries already there are not created.
     assert str(kept) not in items
 
     # Someone else's day: nothing; a period longer than a day: refused.
     other = await client.get("/api/v1/me/activity", params=period, headers=alice.headers)
-    assert other.json()["items"] == []
+    assert other.json() == {"items": [], "erased": None}
     too_long = await client.get(
         "/api/v1/me/activity",
         params={"start": today.isoformat(), "end": (today + timedelta(days=3)).isoformat()},

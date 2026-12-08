@@ -24,6 +24,8 @@ The journal ([ADR 0025](0025-folder-columns-and-journal.md)) created its **Journ
 
 The day is the device's: the client sends the bounds of its local day. The list is drawn under the page by the client, outside the editor: it is not part of the page's document, so it is neither synced as text nor exported.
 
+Pages deleted for good make a single entry (`erased`: their number, their workspaces, the time of the last one) instead of one line each: emptying a trash would otherwise fill the day.
+
 Opening a page from the list shows the person's changes of that day with the history preview (`/history/changes`, ADR 0035).
 
 ## Consequences

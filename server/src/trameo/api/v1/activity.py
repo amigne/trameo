@@ -34,22 +34,29 @@ class ActivityItemOut(BaseModel):
     page_id: UUID
     workspace_id: UUID
     workspace_name: str
-    # Null for a page deleted for good.
-    title: str | None
+    title: str
     icon: str | None
-    kind: str | None
+    kind: str
     created: bool
     edited: bool
     deleted: bool
     # In the trash now.
     trashed: bool
-    # Still in a tree (the trash included): it can be opened.
-    available: bool
+    last_at: datetime
+
+
+class ErasedOut(BaseModel):
+    """Pages this person deleted for good (from the trash) during the period: one line in
+    the journal, however many they were."""
+
+    count: int
+    workspace_names: list[str]
     last_at: datetime
 
 
 class ActivityOut(BaseModel):
     items: list[ActivityItemOut]
+    erased: ErasedOut | None
 
 
 @dataclass
@@ -128,6 +135,7 @@ async def my_activity(
 
     pages = await services.documents.get_pages(list(found))
     items: list[ActivityItemOut] = []
+    erased: list[tuple[str, datetime]] = []
     for page_id, what in found.items():
         page = pages.get(page_id)
         workspace_id = page.workspace_id if page is not None else what.workspace_id
@@ -136,24 +144,8 @@ async def my_activity(
             continue
         if page is None:
             # Gone from the tree: deleted for good, if this person removed it.
-            if not what.removed:
-                continue
-            items.append(
-                ActivityItemOut(
-                    page_id=page_id,
-                    workspace_id=workspace.id,
-                    workspace_name=workspace.name,
-                    title=None,
-                    icon=None,
-                    kind=None,
-                    created=False,
-                    edited=False,
-                    deleted=True,
-                    trashed=False,
-                    available=False,
-                    last_at=what.last_at,
-                )
-            )
+            if what.removed:
+                erased.append((workspace.name, what.last_at))
             continue
         if page.kind == SYNCED_KIND:
             # The content of a synced block (ADR 0028): not an item of the tree.
@@ -176,9 +168,19 @@ async def my_activity(
                 edited=edited,
                 deleted=deleted,
                 trashed=trashed,
-                available=True,
                 last_at=what.last_at,
             )
         )
     items.sort(key=lambda item: item.last_at, reverse=True)
-    return ActivityOut(items=items)
+    return ActivityOut(
+        items=items,
+        erased=(
+            ErasedOut(
+                count=len(erased),
+                workspace_names=sorted({name for name, _ in erased}),
+                last_at=max(at for _, at in erased),
+            )
+            if erased
+            else None
+        ),
+    )

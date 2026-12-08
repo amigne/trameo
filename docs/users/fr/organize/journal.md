@@ -18,7 +18,7 @@ Sous le contenu de la page d'un jour, **Activité du jour** liste les pages que 
 
 - Cliquez sur une page pour l'ouvrir avec vos modifications de ce jour-là surlignées (voir [Historique d'une page](../history.md)).
 - Une page dans la corbeille ouvre la corbeille de son espace.
-- Une page supprimée définitivement s'affiche avec **N'est plus disponible**.
+- Les pages que vous avez supprimées définitivement d'une corbeille ce jour-là forment une seule ligne, **Suppression des éléments de la corbeille**, avec leur nombre.
 
 ![L'activité du jour sous une page du journal](../images/journal-activity.png)
 
