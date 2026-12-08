@@ -116,6 +116,17 @@ class DocStore:
                 for row in rows
             ]
 
+    async def last_touch(self, doc_id: str, item_id: str) -> int | None:
+        """The id of the last update of a document that touched an item's entry: for an
+        entry removed for good, its removal."""
+        async with self._engine.connect() as conn:
+            found = await conn.scalar(
+                select(func.max(DocUpdate.id)).where(
+                    DocUpdate.doc_id == doc_id, DocUpdate.touched.has_key(item_id)
+                )
+            )
+            return int(found) if found is not None else None
+
     async def changes_of(self, item_id: str) -> list[StoredChange]:
         """The updates of an item's own document and those that changed its entry in
         another document (the root document of its workspace, its database), in order."""

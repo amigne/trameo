@@ -15,9 +15,11 @@ from uuid import UUID
 from fastapi import APIRouter, Query
 from pydantic import BaseModel
 
+from trameo.api.bootstrap import Services
 from trameo.api.errors import ApiError
 from trameo.api.security import CurrentUser, ServicesDep
 from trameo.documents import SYNCED_KIND
+from trameo.documents.history import entry_values
 from trameo.sync.touched import WHOLE
 
 router = APIRouter(prefix="/me", tags=["history"])
@@ -42,6 +44,8 @@ class ActivityItemOut(BaseModel):
     deleted: bool
     # In the trash now.
     trashed: bool
+    # Moved to the trash that day, then deleted for good: shown as it was, not opened.
+    purged: bool = False
     last_at: datetime
 
 
@@ -90,6 +94,24 @@ def _entry_changes(found: _Found, fields: Iterable[str]) -> None:
         found.trashed = True
     elif changed:
         found.edited = True
+
+
+async def _entry_before_removal(
+    services: Services, root_doc_id: str, page_id: UUID
+) -> tuple[str, str | None, str] | None:
+    """Title, icon and kind of an entry removed from a root document, as it was before."""
+    removal = await services.store.last_touch(root_doc_id, str(page_id))
+    if removal is None:
+        return None
+    values = entry_values(await services.store.state_at(root_doc_id, removal - 1), str(page_id))
+    if values is None:
+        return None
+    title, icon, kind = values.get("title"), values.get("icon"), values.get("kind")
+    return (
+        title if isinstance(title, str) else "",
+        icon if isinstance(icon, str) else None,
+        kind if isinstance(kind, str) else "page",
+    )
 
 
 @router.get("/activity", operation_id="getMyActivity")
@@ -146,6 +168,27 @@ async def my_activity(
             # Gone from the tree: deleted for good, if this person removed it.
             if what.removed:
                 erased.append((workspace.name, what.last_at))
+            if what.trashed:
+                # Moved to the trash that day, deleted for good since: its deletion stays,
+                # with the entry as it was just before it went.
+                gone = await _entry_before_removal(services, workspace.root_doc_id, page_id)
+                title, icon, kind = gone if gone is not None else ("", None, "page")
+                items.append(
+                    ActivityItemOut(
+                        page_id=page_id,
+                        workspace_id=workspace.id,
+                        workspace_name=workspace.name,
+                        title=title,
+                        icon=icon,
+                        kind=kind,
+                        created=False,
+                        edited=False,
+                        deleted=True,
+                        trashed=False,
+                        purged=True,
+                        last_at=what.last_at,
+                    )
+                )
             continue
         if page.kind == SYNCED_KIND:
             # The content of a synced block (ADR 0028): not an item of the tree.

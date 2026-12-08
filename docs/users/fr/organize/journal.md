@@ -4,7 +4,13 @@ Le journal vous donne une page par jour, pour vos notes quotidiennes, avec en de
 
 ## La page du jour
 
-Cliquez sur **Journal du jour** dans la barre latérale : la page du jour s'ouvre dans votre espace personnel, quel que soit l'espace ouvert, et elle est créée si elle n'existe pas encore. Les pages du journal sont réunies dans un dossier **Journal**, créé la première fois, le jour le plus récent en haut. Le titre d'une page est son jour, écrit en toutes lettres.
+Cliquez sur **Journal du jour** dans la barre latérale : la page du jour s'ouvre dans votre espace personnel, quel que soit l'espace ouvert, et elle est créée si elle n'existe pas encore. Les pages du journal sont réunies dans un dossier **Journal**, créé la première fois. Le titre d'une page est son jour, écrit en toutes lettres.
+
+## Le calendrier
+
+Ouvrez le dossier **Journal** : il affiche un calendrier du mois au lieu d'une liste de pages, et ses jours n'apparaissent pas dans la barre latérale. Les jours qui ont une page sont en gras, avec un point ; aujourd'hui est entouré. Cliquez sur un jour pour ouvrir sa page : s'il n'en a pas encore, elle est créée, à partir du modèle du journal s'il en a un. Les flèches passent au mois précédent et au mois suivant, et **Aujourd'hui** revient au mois en cours. Le dossier ne propose ni **Nouvelle page** ni **Nouveau dossier** : ses pages sont les jours. Les autres pages déplacées dans le dossier sont listées sous le calendrier.
+
+![Le calendrier du journal](../images/journal-calendar.png)
 
 ## Un modèle pour chaque jour
 
@@ -18,6 +24,7 @@ Sous le contenu de la page d'un jour, **Activité du jour** liste les pages que 
 
 - Cliquez sur une page pour l'ouvrir avec vos modifications de ce jour-là surlignées (voir [Historique d'une page](../history.md)).
 - Une page dans la corbeille ouvre la corbeille de son espace.
+- Une page que vous avez mise à la corbeille ce jour-là et qui a été supprimée définitivement depuis garde sa ligne, marquée **purgée** : elle ne s'ouvre plus.
 - Les pages que vous avez supprimées définitivement d'une corbeille ce jour-là forment une seule ligne, **Suppression des éléments de la corbeille**, avec leur nombre.
 
 ![L'activité du jour sous une page du journal](../images/journal-activity.png)

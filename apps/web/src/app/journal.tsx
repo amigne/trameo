@@ -7,7 +7,8 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import type { components } from "@trameo/api-client";
-import { currentFormats, dateTimeFormat } from "@trameo/i18n";
+import { currentFormats, dateTimeFormat, useFormats } from "@trameo/i18n";
+import { cn } from "@trameo/ui";
 import {
   adjacentJournalDay,
   journalPage,
@@ -17,13 +18,13 @@ import {
   type TreeSnapshot,
 } from "@trameo/workspace";
 import { CalendarDays, ChevronLeft, ChevronRight, Trash2, X } from "lucide-react";
-import { Fragment, useCallback, useEffect, useRef, useSyncExternalStore } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type * as Y from "yjs";
 import { api } from "./api.ts";
 import { requestChanges } from "./history.tsx";
 import { ItemIcon } from "./ItemList.tsx";
 import { t } from "./i18n.ts";
-import { dayPeriod } from "./journal-day.ts";
+import { dayPeriod, monthWeeks, weekStart } from "./journal-day.ts";
 import { pageLabel } from "./labels.ts";
 import { navigate, navigateToPage } from "./navigation.ts";
 import { errorMessage, useUser } from "./session.tsx";
@@ -285,25 +286,46 @@ export function JournalActivity({ pageId, day }: { pageId: string; day: string }
               actions(item),
               item.workspace_id !== info?.id ? item.workspace_name : null,
               item.trashed ? t("In the trash") : null,
+              item.purged ? t("purged") : null,
             ]
               .filter(Boolean)
               .join(" · ");
+            const body = (
+              <>
+                <ItemIcon item={{ kind: item.kind, icon: item.icon ?? null }} />
+                <span
+                  className={cn(
+                    "min-w-0 truncate text-[14px]",
+                    item.purged ? "text-fg-muted line-through" : "text-fg",
+                  )}
+                >
+                  {pageLabel(item.title)}
+                </span>
+                <span className="shrink-0 text-[12px] text-fg-faint">{detail}</span>
+              </>
+            );
             return (
               <Fragment key={item.page_id}>
                 {index === erasedAt && erased && <ErasedLine erased={erased} />}
                 <li>
-                  <button
-                    type="button"
-                    data-page-id={item.page_id}
-                    onClick={() => open(item)}
-                    className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-fg-muted hover:bg-bg-hover"
-                  >
-                    <ItemIcon item={{ kind: item.kind, icon: item.icon ?? null }} />
-                    <span className="min-w-0 truncate text-[14px] text-fg">
-                      {pageLabel(item.title)}
-                    </span>
-                    <span className="shrink-0 text-[12px] text-fg-faint">{detail}</span>
-                  </button>
+                  {item.purged ? (
+                    // Deleted for good since: nothing to open.
+                    <div
+                      data-page-id={item.page_id}
+                      className="flex items-center gap-2 px-2 py-1.5 text-fg-muted"
+                    >
+                      {body}
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      data-page-id={item.page_id}
+                      onClick={() => open(item)}
+                      className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-fg-muted hover:bg-bg-hover"
+                    >
+                      {body}
+                    </button>
+                  )}
                 </li>
               </Fragment>
             );
@@ -311,6 +333,146 @@ export function JournalActivity({ pageId, day }: { pageId: string; day: string }
           {erasedAt === items.length && erased && <ErasedLine erased={erased} />}
         </ul>
       )}
+    </section>
+  );
+}
+
+// --- Calendar --------------------------------------------------------------------------
+
+/**
+ * The journal as a calendar (in place of the list of its pages): a month, each day opens
+ * its page, created if missing from the journal's template.
+ */
+export function JournalCalendar({
+  doc,
+  tree,
+  editable,
+}: {
+  doc: Y.Doc;
+  tree: TreeSnapshot;
+  editable: boolean;
+}) {
+  const formats = useFormats();
+  const today = localDay();
+  const [shown, setShown] = useState(() => {
+    const now = new Date();
+    return { year: now.getFullYear(), month: now.getMonth() };
+  });
+  const firstDay = weekStart(formats.locale);
+  const weeks = monthWeeks(shown.year, shown.month, firstDay);
+  const monthLabel = dateTimeFormat(formats, {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(Date.UTC(shown.year, shown.month, 1));
+  const weekday = dateTimeFormat(formats, { weekday: "short", timeZone: "UTC" });
+  const longWeekday = dateTimeFormat(formats, { weekday: "long", timeZone: "UTC" });
+  // 2023-01-01 is a Sunday.
+  const names = Array.from({ length: 7 }, (_, i) => {
+    const date = Date.UTC(2023, 0, 1 + ((firstDay + i) % 7));
+    return { short: weekday.format(date), long: longWeekday.format(date) };
+  });
+  const move = (delta: number) =>
+    setShown(({ year, month }) => {
+      const next = new Date(year, month + delta, 1);
+      return { year: next.getFullYear(), month: next.getMonth() };
+    });
+  const current = new Date();
+  const onCurrentMonth = shown.year === current.getFullYear() && shown.month === current.getMonth();
+
+  return (
+    <section aria-labelledby="journal-calendar" className="mb-8">
+      <div className="mb-3 flex items-center gap-1">
+        <h2 id="journal-calendar" className="mr-auto text-[15px] font-semibold text-fg capitalize">
+          {monthLabel}
+        </h2>
+        {!onCurrentMonth && (
+          <button
+            type="button"
+            className="rounded-md px-2 py-1 text-[13px] font-medium text-accent hover:bg-bg-hover"
+            onClick={() => setShown({ year: current.getFullYear(), month: current.getMonth() })}
+          >
+            {t("Today")}
+          </button>
+        )}
+        <button
+          type="button"
+          aria-label={t("Previous month")}
+          title={t("Previous month")}
+          onClick={() => move(-1)}
+          className="grid size-7 place-items-center rounded-md text-fg-muted hover:bg-bg-hover hover:text-fg"
+        >
+          <ChevronLeft className="size-4" />
+        </button>
+        <button
+          type="button"
+          aria-label={t("Next month")}
+          title={t("Next month")}
+          onClick={() => move(1)}
+          className="grid size-7 place-items-center rounded-md text-fg-muted hover:bg-bg-hover hover:text-fg"
+        >
+          <ChevronRight className="size-4" />
+        </button>
+      </div>
+      <table className="w-full table-fixed border-collapse text-center">
+        <thead>
+          <tr>
+            {names.map((name) => (
+              <th
+                key={name.long}
+                scope="col"
+                abbr={name.long}
+                className="pb-1 text-[12px] font-medium text-fg-faint"
+              >
+                {name.short}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {weeks.map((week) => (
+            <tr key={week.find(Boolean) ?? ""}>
+              {week.map((day, index) => {
+                // An empty cell: keyed by its weekday, unique in the row.
+                if (!day) return <td key={names[index]?.long} />;
+                const page = journalPage(tree, day);
+                const isToday = day === today;
+                const label = page
+                  ? journalTitle(day)
+                  : t("{{day}}, no page yet", { day: journalTitle(day) });
+                return (
+                  <td key={day} className="p-0.5">
+                    <button
+                      type="button"
+                      aria-label={label}
+                      title={label}
+                      aria-current={isToday ? "date" : undefined}
+                      disabled={!page && !editable}
+                      onClick={() =>
+                        page ? navigateToPage(page.id) : void openJournalDay(doc, day)
+                      }
+                      className={cn(
+                        "flex h-14 w-full flex-col items-center justify-center gap-1 rounded-md text-[14px] hover:bg-bg-hover disabled:hover:bg-transparent",
+                        page ? "font-semibold text-fg" : "text-fg-muted",
+                        isToday && "ring-1 ring-accent",
+                      )}
+                    >
+                      <span>{Number(day.slice(8))}</span>
+                      <span
+                        aria-hidden
+                        className={cn(
+                          "size-1.5 rounded-full",
+                          page ? "bg-accent" : "bg-transparent",
+                        )}
+                      />
+                    </button>
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </section>
   );
 }

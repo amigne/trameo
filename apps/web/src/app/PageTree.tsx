@@ -70,7 +70,7 @@ import {
   setExpanded,
   useExpanded,
 } from "./ui-state.ts";
-import { pageLabel } from "./workspace.tsx";
+import { pageLabel, useWorkspace } from "./workspace.tsx";
 
 const DRAG_TYPE = "application/x-trameo-page";
 const INDENT = 12;
@@ -87,18 +87,36 @@ interface VisibleRow {
   hasChildren: boolean;
 }
 
+/**
+ * The children shown under an item in the sidebar: none for a database (its rows are in its
+ * table), not the days of the personal journal (its calendar shows them, #174).
+ */
+function shownChildren(
+  tree: TreeSnapshot,
+  page: PageRecord,
+  personal: boolean,
+): readonly PageRecord[] {
+  if (page.kind === "database") return [];
+  const children = tree.children(page.id);
+  return personal && page.journalHome ? children.filter((child) => !child.journal) : children;
+}
+
 /** The visible rows, in display order (for keyboard navigation). */
-function visibleRows(tree: TreeSnapshot, expanded: ReadonlySet<string>): VisibleRow[] {
+function visibleRows(
+  tree: TreeSnapshot,
+  expanded: ReadonlySet<string>,
+  personal: boolean,
+): VisibleRow[] {
   const rows: VisibleRow[] = [];
-  const walk = (parent: string | null, depth: number) => {
-    for (const page of tree.children(parent)) {
-      // The rows of a database are shown in its table, not in the sidebar.
-      const hasChildren = page.kind !== "database" && tree.children(page.id).length > 0;
-      rows.push({ page, depth, hasChildren });
-      if (hasChildren && expanded.has(page.id)) walk(page.id, depth + 1);
+  const visit = (page: PageRecord, depth: number) => {
+    const children = shownChildren(tree, page, personal);
+    const hasChildren = children.length > 0;
+    rows.push({ page, depth, hasChildren });
+    if (hasChildren && expanded.has(page.id)) {
+      for (const child of children) visit(child, depth + 1);
     }
   };
-  walk(null, 0);
+  for (const page of tree.children(null)) visit(page, 0);
   return rows;
 }
 
@@ -175,7 +193,8 @@ export function PageTree({
     if (currentPageId) expandAll(tree.ancestors(currentPageId).map((p) => p.id));
   }, [currentPageId, tree]);
 
-  const rows = useMemo(() => visibleRows(tree, expanded), [tree, expanded]);
+  const personal = useWorkspace().info?.personal === true;
+  const rows = useMemo(() => visibleRows(tree, expanded, personal), [tree, expanded, personal]);
   const tabStop =
     rows.find((r) => r.page.id === focusedId)?.page.id ??
     rows.find((r) => r.page.id === currentPageId)?.page.id ??
@@ -316,10 +335,9 @@ export function PageTree({
     setDrop(null);
   };
 
-  const renderLevel = (parent: string | null, depth: number) =>
-    tree.children(parent).map((page) => {
-      // The rows of a database are shown in its table, not in the sidebar.
-      const children = page.kind === "database" ? [] : tree.children(page.id);
+  const renderLevel = (pages: readonly PageRecord[], depth: number) =>
+    pages.map((page) => {
+      const children = shownChildren(tree, page, personal);
       const open = children.length > 0 && expanded.has(page.id);
       return (
         <div
@@ -408,7 +426,7 @@ export function PageTree({
           {open && (
             // biome-ignore lint/a11y/useSemanticElements: group of an ARIA tree, not a set of fields
             <div role="group" className="flex flex-col gap-px">
-              {renderLevel(page.id, depth + 1)}
+              {renderLevel(children, depth + 1)}
             </div>
           )}
         </div>
@@ -467,7 +485,7 @@ export function PageTree({
         className="flex flex-col gap-px"
         onKeyDown={onKeyDown}
       >
-        {renderLevel(null, 0)}
+        {renderLevel(tree.children(null), 0)}
       </div>
       {/* Drop zone under the tree: brings a page back to the root, last. */}
       <div

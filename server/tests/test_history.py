@@ -198,7 +198,7 @@ async def test_activity_of_a_day(
     services = app.state.services
     admin_id = UUID(admin.user_id)
     kept, trashed, edited, made = uuid4(), uuid4(), uuid4(), uuid4()
-    gone, gone_too = uuid4(), uuid4()
+    gone, gone_too, toto = uuid4(), uuid4(), uuid4()
     root: Doc[Any] = Doc()
     root.apply_update((await services.store.load(admin.root_doc_id)).doc.get_update())
     before = root.get_state()
@@ -210,10 +210,12 @@ async def test_activity_of_a_day(
     # A page the server wrote for nobody: only its content is changed by the account.
     add_items(root, [NewItem(edited, "page", "Recettes")], None)
     add_items(root, [NewItem(gone, "page", "Vieux"), NewItem(gone_too, "page", "Ancien")], None)
+    add_items(root, [NewItem(toto, "page", "Toto")], None)
     await services.hub.apply_server_update(admin.root_doc_id, root.get_update(before), None)
     before = root.get_state()
     pages = root.get(PAGES, type=Map)
     pages[str(trashed)]["trashedAt"] = 1
+    pages[str(toto)]["trashedAt"] = 1
     # A change of place in the tree alone is not an edit.
     pages[str(kept)]["order"] = "b"
     # Two pages emptied from the trash: one line, whatever their number.
@@ -221,6 +223,10 @@ async def test_activity_of_a_day(
     del pages[str(gone_too)]
     add_items(root, [NewItem(made, "page", "Nouvelle")], None)
     await services.hub.apply_server_update(admin.root_doc_id, root.get_update(b"\x00"), admin_id)
+    # Toto, moved to the trash above, is then deleted for good.
+    before = root.get_state()
+    del pages[str(toto)]
+    await services.hub.apply_server_update(admin.root_doc_id, root.get_update(before), admin_id)
     content: Doc[Any] = Doc()
     write_fragment(content.get(CONTENT, type=XmlFragment), {"type": "doc", "content": [_p("Un")]})
     await _write_page(app, str(edited), content, b"\x00", admin_id)
@@ -240,8 +246,12 @@ async def test_activity_of_a_day(
     assert items[str(trashed)]["trashed"] is True
     assert str(gone) not in items
     assert str(gone_too) not in items
+    # Its deletion stays, as it was, though it cannot be opened any more.
+    assert items[str(toto)]["purged"] is True
+    assert items[str(toto)]["deleted"] is True
+    assert items[str(toto)]["title"] == "Toto"
     erased = response.json()["erased"]
-    assert erased["count"] == 2
+    assert erased["count"] == 3
     assert len(erased["workspace_names"]) == 1
     # The whole root sent again by the account: entries already there are not created.
     assert str(kept) not in items
