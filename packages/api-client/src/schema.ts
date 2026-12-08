@@ -1225,6 +1225,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ai/answer-blocks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer To Blocks
+         * @description The blocks of a chat answer, to insert into the page as a proposal (#132). Nothing
+         *     is sent to a provider, no usage is counted, and nothing is written to the page.
+         */
+        post: operations["aiAnswerBlocks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ai/write": {
         parameters: {
             query?: never;
@@ -1388,6 +1409,35 @@ export interface components {
             disabled: boolean;
             /** Created At */
             created_at: string | null;
+        };
+        /** AnswerBlocksIn */
+        AnswerBlocksIn: {
+            /**
+             * Workspace Id
+             * Format: uuid
+             */
+            workspace_id: string;
+            /**
+             * Page Id
+             * Format: uuid
+             * @description The page the answer is to be inserted into.
+             */
+            page_id: string;
+            /**
+             * Markdown
+             * @description A chat answer.
+             */
+            markdown: string;
+        };
+        /** AnswerBlocksOut */
+        AnswerBlocksOut: {
+            /**
+             * Blocks
+             * @description The blocks to insert, as ProseMirror JSON.
+             */
+            blocks: {
+                [key: string]: unknown;
+            }[];
         };
         /** AttachmentOut */
         AttachmentOut: {
@@ -5577,6 +5627,39 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                     "text/event-stream": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    aiAnswerBlocks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerBlocksIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnswerBlocksOut"];
                 };
             };
             /** @description Validation Error */

@@ -25,6 +25,7 @@ import {
   Send,
   Sparkles,
   Square,
+  TextCursorInput,
   Trash2,
   X,
 } from "lucide-react";
@@ -208,10 +209,16 @@ export function AssistantPanel({
   workspaceId,
   pageId,
   onClose,
+  onInsert,
 }: {
   workspaceId: string;
   pageId: string;
   onClose: () => void;
+  /**
+   * Shows an answer in the page as a proposal (#132), when the person may change the page;
+   * resolves to an error message, or null.
+   */
+  onInsert?: ((markdown: string) => Promise<string | null>) | undefined;
 }) {
   const user = useUser();
   const connection = useConnectionStatus();
@@ -424,7 +431,13 @@ export function AssistantPanel({
               : t("Ask a question about this page and its subpages. Nothing is sent until you do.")}
           </p>
         ) : (
-          messages.map((message) => <Bubble key={message.id} message={message} />)
+          messages.map((message) => (
+            <Bubble
+              key={message.id}
+              message={message}
+              onInsert={status.data?.available ? onInsert : undefined}
+            />
+          ))
         )}
         <div ref={end} />
       </div>
@@ -515,7 +528,15 @@ export function AssistantPanel({
   );
 }
 
-function Bubble({ message }: { message: ChatMessage }) {
+function Bubble({
+  message,
+  onInsert,
+}: {
+  message: ChatMessage;
+  onInsert?: ((markdown: string) => Promise<string | null>) | undefined;
+}) {
+  const [inserting, setInserting] = useState(false);
+  const [insertError, setInsertError] = useState<string | null>(null);
   if (message.role === "user") {
     return (
       <div className="flex flex-col items-end gap-1">
@@ -549,6 +570,25 @@ function Bubble({ message }: { message: ChatMessage }) {
       )}
       {!message.pending && message.sources && message.sources.length > 0 && (
         <Sources pages={message.sources} />
+      )}
+      {onInsert && !message.pending && message.content.trim() && (
+        <div className="mt-1 flex flex-col items-start gap-1">
+          <Button
+            size="sm"
+            variant="ghost"
+            className="gap-1.5"
+            disabled={inserting}
+            onClick={async () => {
+              setInserting(true);
+              setInsertError(await onInsert(message.content));
+              setInserting(false);
+            }}
+          >
+            <TextCursorInput className="size-3.5" />
+            {t("Insert into the page")}
+          </Button>
+          {insertError && <p className="text-[12px] text-danger">{insertError}</p>}
+        </div>
       )}
     </div>
   );

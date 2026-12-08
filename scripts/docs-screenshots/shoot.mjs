@@ -781,6 +781,18 @@ async function assistantScene(lang, t, data, out, page) {
   await panel.getByText(lang === "fr" ? "passeports" : "passports", { exact: false }).waitFor();
   await page.evaluate(() => document.activeElement?.blur());
   await saveShot(page, out, lang, "assistant");
+  // The answer inserted into the page as a proposal (#132), then rejected.
+  await panel
+    .getByRole("button", { name: t("Insert into the page") })
+    .last()
+    .click();
+  const inserted = page.getByRole("region", { name: t("Proposal of the assistant") });
+  await inserted.getByRole("button", { name: t("Accept") }).waitFor();
+  await inserted.scrollIntoViewIfNeeded();
+  await page.evaluate(() => document.activeElement?.blur());
+  await saveShot(page, out, lang, "ai-insert");
+  await inserted.getByRole("button", { name: t("Reject") }).click();
+  await inserted.waitFor({ state: "detached" });
   await panel.getByRole("button", { name: t("Close the assistant") }).click();
 
   // A subpage written by the assistant: the proposal, then accepted into the page.

@@ -1361,6 +1361,35 @@ def answer_blocks(text: str, pages: list[Page]) -> list[Node]:
     return content
 
 
+class AnswerBlocksIn(BaseModel):
+    workspace_id: UUID
+    page_id: UUID = Field(description="The page the answer is to be inserted into.")
+    markdown: str = Field(min_length=1, max_length=200_000, description="A chat answer.")
+
+
+class AnswerBlocksOut(BaseModel):
+    blocks: list[dict[str, Any]] = Field(description="The blocks to insert, as ProseMirror JSON.")
+
+
+@router.post("/ai/answer-blocks", operation_id="aiAnswerBlocks")
+async def answer_to_blocks(
+    body: AnswerBlocksIn, services: ServicesDep, user: CurrentUser
+) -> AnswerBlocksOut:
+    """The blocks of a chat answer, to insert into the page as a proposal (#132). Nothing
+    is sent to a provider, no usage is counted, and nothing is written to the page."""
+    _, _, reason = await _write_state(services, user, body.workspace_id, "chat")
+    if reason is not None:
+        code = "role_forbidden" if reason == "read_only" else f"ai_{reason}"
+        raise ApiError(
+            status.HTTP_403_FORBIDDEN if reason == "read_only" else status.HTTP_409_CONFLICT,
+            code,
+            "AI is unavailable here",
+        )
+    await _write_target(services, body.workspace_id, body.page_id)
+    every = await services.documents.list_pages(body.workspace_id)
+    return AnswerBlocksOut(blocks=[dict(block) for block in answer_blocks(body.markdown, every)])
+
+
 async def _write_state(
     services: Services, user: SessionUser, workspace_id: UUID, feature: Feature = "write"
 ) -> tuple[AiSettings, list[KeyInfo], str | None]:
