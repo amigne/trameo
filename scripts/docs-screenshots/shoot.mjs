@@ -421,6 +421,7 @@ async function shoot(page, lang, t, data) {
   await commentsScene(lang, t, data, out, page);
   await assistantScene(lang, t, data, out, page);
   await semanticScene(lang, t, data, out, page);
+  await trameoArchiveScene(lang, t, data, out, page);
 
   // Deleting one's own account: a member of the workspace, password typed (not confirmed).
   const email = `diana.${lang}@example.com`;
@@ -1022,6 +1023,42 @@ async function semanticScene(lang, t, data, out, page) {
   await proposal.waitFor({ state: "detached" });
 
   await put({ embedding_key: null, embedding_model: null });
+}
+
+/** A whole workspace as a Trameo archive (#11): its export, then its import as a copy. */
+async function trameoArchiveScene(lang, t, data, out, page) {
+  const name = data.workspace.name;
+  const switcher = page.getByRole("button", {
+    name: t("Workspace: {{name}}. Switch workspace", { name }),
+  });
+  await switcher.click();
+  await page.getByRole("menuitem", { name: t("Export as a Trameo archive…") }).click();
+  const exporting = page.getByRole("dialog", { name: t("Export as a Trameo archive") });
+  await exporting.getByRole("button", { name: t("Prepare the export") }).click();
+  await exporting.getByRole("button", { name: t("Download") }).waitFor({ timeout: 120_000 });
+  await saveShot(page, out, lang, "export-trameo");
+  const [job] = await ok(
+    await data.api.get(`/api/v1/workspaces/${data.workspace.id}/exports?format=trameo`),
+    "exports",
+  );
+  const archive = await data.api.get(`/api/v1/exports/${job.id}/archive`);
+  if (!archive.ok()) throw new Error(`archive: ${archive.status()}`);
+  await page.keyboard.press("Escape");
+
+  // The copy stays: deleted, it would show among the deleted workspaces of the
+  // administration in the next language.
+  await switcher.click();
+  await page.getByRole("menuitem", { name: t("Import a Trameo workspace…") }).click();
+  const importing = page.getByRole("dialog", { name: t("Import a Trameo workspace") });
+  await importing.locator('input[type="file"]').setInputFiles({
+    name: `${name}.trameo`,
+    mimeType: "application/zip",
+    buffer: await archive.body(),
+  });
+  await importing.getByRole("button", { name: t("Import"), exact: true }).click();
+  await importing.getByText(t("Import done"), { exact: true }).waitFor({ timeout: 120_000 });
+  await saveShot(page, out, lang, "import-trameo");
+  await page.keyboard.press("Escape");
 }
 
 async function saveShot(page, out, lang, name) {

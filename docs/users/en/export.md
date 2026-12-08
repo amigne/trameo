@@ -27,7 +27,29 @@ Obsidian opens it as a vault, and Trameo can import it again ([Importing notes](
 
 The archive can be downloaded for a limited time (“Available until …”); **Export again** prepares a new one.
 
+## Moving a workspace to another Trameo server
+
+A Trameo archive holds everything in a workspace: pages, folders, databases and their views, tags, properties, collections, templates, comments, the trash and the attached files. Another Trameo server, or the same one, imports it as a new workspace, without losing anything.
+
+### Exporting a Trameo archive
+
+Click the name of the workspace at the top of the sidebar, then **Export as a Trameo archive…**, then **Prepare the export**. The export goes on even if you close the window. When it is ready, click **Download**: you get a `.trameo` file.
+
+![Exporting a workspace as a Trameo archive](images/export-trameo.png)
+
+### Importing a Trameo archive
+
+On the other server, click the name of the workspace at the top of the sidebar, then **Import a Trameo workspace…**. Click **Choose a .trameo file**, pick the file, then click **Import**. The import goes on even if you close the window.
+
+The archive becomes a new shared workspace, with the name it had, and you are its owner. **Open the workspace** opens it.
+
+![Importing a Trameo archive as a new workspace](images/import-trameo.png)
+
+People named in the pages (mentions, person properties, comments) are found again by their email address. Those without an account on this server are listed in the report, and appear as former members.
+
 ## Limitations
 
 - Only an owner of the workspace can export it whole.
-- Databases are exported as pages with a table, their rows as subpages.
+- In a Markdown export, databases are exported as pages with a table, their rows as subpages.
+- A Trameo archive does not carry the members of the workspace and their roles: invite them again. Nor does it carry the assistant settings of the workspace and the conversations with the assistant.
+- An archive made by a newer version of Trameo may be refused by an older server: update it first.

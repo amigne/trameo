@@ -77,6 +77,9 @@ const MESSAGES: Record<string, (params: Params) => string> = {
   archive_entry_unreadable: (p) => t("Unreadable entry: {{name}}", p),
   archive_too_many_files: (p) => t("More than {{max}} files in the archive", p),
   archive_part_too_large: (p) => t("Part too large: {{name}}", p),
+  trameo_archive_invalid: () => t("This is not a Trameo archive, or it is damaged"),
+  trameo_archive_newer: () =>
+    t("This Trameo archive comes from a newer version: update this server first"),
   affine_unreadable: () => t("Unreadable AFFiNE backup"),
   affine_file_missing: (p) => t("File missing from the AFFiNE backup: {{name}}", p),
   affine_too_many_documents: (p) => t("More than {{max}} documents in the backup", p),

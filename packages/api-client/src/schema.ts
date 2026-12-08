@@ -835,6 +835,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspace-imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Workspace
+         * @description Receives a Trameo archive (raw body, #11) and imports it, in the background, into a
+         *     new shared workspace owned by the current person. The import's `workspace_id` is the
+         *     new workspace.
+         */
+        post: operations["importWorkspace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{workspace_id}/imports/notion": {
         parameters: {
             query?: never;
@@ -905,14 +927,16 @@ export interface paths {
         };
         /**
          * List Exports
-         * @description The latest exports of the workspace asked by the current person, newest first.
+         * @description The latest exports of the workspace asked by the current person (in this format, if
+         *     given), newest first.
          */
         get: operations["listExports"];
         put?: never;
         /**
          * Start Export
-         * @description Asks the worker for a Markdown export of the whole workspace. An export of the same
-         *     workspace still waiting or running is given back instead of starting another.
+         * @description Asks the worker for an export of the whole workspace: Markdown files, or a Trameo
+         *     archive. An export of the same workspace in the same format still waiting or running
+         *     is given back instead of starting another.
          */
         post: operations["startExport"];
         delete?: never;
@@ -950,7 +974,7 @@ export interface paths {
         };
         /**
          * Download Export
-         * @description The zip of the export, once ready (kept a day).
+         * @description The archive of the export, once ready (kept a day): a `.zip`, or a `.trameo`.
          */
         get: operations["downloadExport"];
         put?: never;
@@ -1820,6 +1844,11 @@ export interface components {
              * @enum {string}
              */
             status: "pending" | "running" | "done" | "failed" | "expired";
+            /**
+             * Format
+             * @enum {string}
+             */
+            format: "markdown" | "trameo";
             /** Done */
             done: number;
             /** Total */
@@ -4811,6 +4840,51 @@ export interface operations {
             };
         };
     };
+    importWorkspace: {
+        parameters: {
+            query?: {
+                name?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportOut"];
+                };
+            };
+            /** @description not a Trameo archive, damaged, or from a newer version */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description archive too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     startNotionImport: {
         parameters: {
             query?: never;
@@ -4934,7 +5008,9 @@ export interface operations {
     };
     listExports: {
         parameters: {
-            query?: never;
+            query?: {
+                format?: ("markdown" | "trameo") | null;
+            };
             header?: never;
             path: {
                 workspace_id: string;
@@ -4972,7 +5048,9 @@ export interface operations {
     };
     startExport: {
         parameters: {
-            query?: never;
+            query?: {
+                format?: "markdown" | "trameo";
+            };
             header?: never;
             path: {
                 workspace_id: string;

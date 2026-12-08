@@ -21,7 +21,7 @@ The interface and this guide exist in English and in French. To change the langu
 - [Comments](comments.md): discussions on a page or a passage, mentions and notifications.
 - [AI assistant](ai-assistant.md): questions to an AI model about a page and its subpages, pages written or edited by the assistant, generated images, API keys.
 - [Workspaces and sharing](workspaces-and-sharing.md): workspaces, members and roles.
-- [Importing notes](import.md) from other applications, and [exporting](export.md) to Markdown, PDF and CSV.
+- [Importing notes](import.md) from other applications, and [exporting](export.md) to Markdown, PDF and CSV, or as a Trameo archive to move a workspace to another server.
 - [Offline work and synchronization](offline-and-sync.md).
 - [Administration](administration.md): invitations, accounts, backups and AI, for the administrator of the server.
 - [Keyboard shortcuts](shortcuts.md).

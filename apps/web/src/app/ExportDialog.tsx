@@ -1,6 +1,7 @@
 /**
- * Markdown export of the whole workspace (#12, ADR 0029): the worker prepares a zip of
- * `.md` files and attached files; it stays downloadable for a day.
+ * Export of the whole workspace, prepared by the worker and downloadable for a day: a zip
+ * of `.md` files and attached files (#12, ADR 0029), or a Trameo archive that moves the
+ * workspace to another Trameo server (#11, ADR 0034).
  */
 import type { Schemas } from "@trameo/api-client";
 import { formatSize } from "@trameo/editor";
@@ -14,6 +15,7 @@ import { t } from "./i18n.ts";
 import { errorMessage } from "./session.tsx";
 
 type ExportJob = Schemas["ExportOut"];
+export type ExportFormat = ExportJob["format"];
 
 type Stage =
   | { kind: "loading" }
@@ -28,11 +30,13 @@ function waiting(job: ExportJob): boolean {
 export function ExportDialog({
   workspaceId,
   workspaceName,
+  format = "markdown",
   open,
   onOpenChange,
 }: {
   workspaceId: string;
   workspaceName: string;
+  format?: ExportFormat;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -47,7 +51,7 @@ export function ExportDialog({
     setStage({ kind: "loading" });
     void api
       .GET("/api/v1/workspaces/{workspace_id}/exports", {
-        params: { path: { workspace_id: workspaceId } },
+        params: { path: { workspace_id: workspaceId }, query: { format } },
       })
       .then(({ data }) => {
         if (!active) return;
@@ -61,7 +65,7 @@ export function ExportDialog({
     return () => {
       active = false;
     };
-  }, [open, workspaceId]);
+  }, [open, workspaceId, format]);
 
   // Progress: the status is read again every second until the archive is ready.
   useEffect(() => {
@@ -81,7 +85,7 @@ export function ExportDialog({
 
   async function start() {
     const { data, error } = await api.POST("/api/v1/workspaces/{workspace_id}/exports", {
-      params: { path: { workspace_id: workspaceId } },
+      params: { path: { workspace_id: workspaceId }, query: { format } },
     });
     if (data) setStage({ kind: "job", job: data });
     else setStage({ kind: "error", message: errorMessage(error, t("The export failed.")) });
@@ -91,14 +95,18 @@ export function ExportDialog({
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title={t("Export as Markdown")}
+      title={format === "trameo" ? t("Export as a Trameo archive") : t("Export as Markdown")}
       description={workspaceName}
     >
       <div className="flex flex-col gap-4 text-sm">
         <p className="text-fg-muted">
-          {t(
-            "A .zip of the whole workspace: folders and pages as Markdown files (a page with subpages also gets a folder), attached files beside them, links between pages kept. Title, tags, icon, dates and properties are in each file's YAML header. Obsidian opens it as a vault, and Trameo can import it again.",
-          )}
+          {format === "trameo"
+            ? t(
+                "A .trameo file with everything in the workspace: pages, folders, databases, tags, properties, collections, templates, comments, the trash and the attached files. Another Trameo server imports it as a new workspace, without losing anything.",
+              )
+            : t(
+                "A .zip of the whole workspace: folders and pages as Markdown files (a page with subpages also gets a folder), attached files beside them, links between pages kept. Title, tags, icon, dates and properties are in each file's YAML header. Obsidian opens it as a vault, and Trameo can import it again.",
+              )}
         </p>
         {stage.kind === "loading" ? null : stage.kind === "job" ? (
           <JobView job={stage.job} onAgain={start} />
@@ -177,6 +185,7 @@ function JobView({ job, onAgain }: { job: ExportJob; onAgain: () => void }) {
   }
   const report = job.report as {
     pages?: number;
+    databases?: number;
     folders?: number;
     files?: number;
     missing_files?: number;
@@ -192,6 +201,9 @@ function JobView({ job, onAgain }: { job: ExportJob; onAgain: () => void }) {
       <ul className="list-disc pl-5 text-fg-muted">
         <li>{t("{{count}} pages", { count: report.pages ?? 0 })}</li>
         <li>{t("{{count}} folders", { count: report.folders ?? 0 })}</li>
+        {(report.databases ?? 0) > 0 && (
+          <li>{t("{{count}} databases", { count: report.databases ?? 0 })}</li>
+        )}
         <li>{t("{{count}} attached files", { count: report.files ?? 0 })}</li>
         {(report.missing_files ?? 0) > 0 && (
           <li>

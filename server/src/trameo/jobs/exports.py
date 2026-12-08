@@ -1,4 +1,5 @@
-"""Markdown export of a whole workspace (#12, ADR 0029), run by the worker.
+"""Export of a whole workspace, run by the worker: Markdown (#12, ADR 0029), or a Trameo
+archive (#11, ADR 0034, `trameo_export`).
 
 Reads the documents as stored (the hub writes every change to the database), converts
 each page with the block modules, and writes a zip: the tree as directories and `.md`
@@ -250,10 +251,24 @@ async def run_export(
     async def progress(done: int, total: int) -> None:
         await jobs.update(job_id, done=done, total=total)
 
+    target = exports_dir / f"{job_id}.zip"
     try:
-        archive = await exporter.collect(job.workspace_id, job.user_id, progress)
-        top = file_name(await exporter.workspace_name(job.workspace_id))
-        size = await asyncio.to_thread(write_zip, archive, exports_dir / f"{job_id}.zip", top)
+        if job.format == "trameo":
+            from trameo.jobs.trameo_export import write_trameo_archive
+
+            size, report = await write_trameo_archive(
+                exporter, job.workspace_id, job.user_id, target, progress
+            )
+        else:
+            archive = await exporter.collect(job.workspace_id, job.user_id, progress)
+            top = file_name(await exporter.workspace_name(job.workspace_id))
+            size = await asyncio.to_thread(write_zip, archive, target, top)
+            report = {
+                "pages": archive.pages,
+                "folders": archive.folders,
+                "files": len(archive.files),
+                "missing_files": archive.missing_files,
+            }
     except Exception as exc:
         logger.exception("export %s failed", job_id)
         await jobs.update(
@@ -263,17 +278,7 @@ async def run_export(
             error_code="export_failed",
         )
         return
-    await jobs.update(
-        job_id,
-        status="done",
-        size=size,
-        report={
-            "pages": archive.pages,
-            "folders": archive.folders,
-            "files": len(archive.files),
-            "missing_files": archive.missing_files,
-        },
-    )
+    await jobs.update(job_id, status="done", size=size, report=report)
 
 
 def remove_archives(exports_dir: Path, keep: set[UUID]) -> int:
