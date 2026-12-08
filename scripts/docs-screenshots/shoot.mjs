@@ -444,6 +444,7 @@ async function shoot(page, lang, t, data) {
   await semanticScene(lang, t, data, out, page);
   await trameoArchiveScene(lang, t, data, out, page);
   await historyScene(lang, t, data, out, page);
+  await activityScene(lang, t, data, out, page);
 
   // Deleting one's own account: a member of the workspace, password typed (not confirmed).
   const email = `diana.${lang}@example.com`;
@@ -579,35 +580,80 @@ async function journalScene(lang, t, data, out) {
     );
     const page = await context.newPage();
     await page.goto(`${BASE}/`);
-    await page.evaluate(
-      ([key, id]) => localStorage.setItem(key, JSON.stringify(id)),
-      [`trameo.workspace.${data.userId}`, data.workspace.id],
-    );
+    // The workspace the next page load opens.
+    const select = (id) =>
+      page.evaluate(
+        ([key, value]) => localStorage.setItem(key, JSON.stringify(value)),
+        [`trameo.workspace.${data.userId}`, id],
+      );
+    const workspaces = await ok(await context.request.get("/api/v1/workspaces"), "workspaces");
+    const personal = workspaces.find((w) => w.personal);
 
     // The template: headings, and a list under the first one.
-    await page.goto(`${BASE}/modeles`);
-    await page.getByRole("button", { name: t("New template") }).click();
-    const title = page.getByLabel(t("Page title"));
-    await title.waitFor();
-    await title.fill(content.daily.title);
-    await title.press("Enter");
-    const editor = page.locator(".ProseMirror").first();
-    await editor.waitFor();
-    await editor.click();
-    for (const [heading, items] of content.daily.sections) {
-      await page.keyboard.type(`## ${heading}`);
-      await page.keyboard.press("Enter");
-      if (items.length > 0) {
-        await page.keyboard.type("- ");
-        for (const item of items) {
-          await page.keyboard.type(item);
+    const makeTemplate = async () => {
+      await page.goto(`${BASE}/modeles`);
+      await page.getByRole("button", { name: t("New template") }).click();
+      const title = page.getByLabel(t("Page title"));
+      await title.waitFor();
+      await title.fill(content.daily.title);
+      await title.press("Enter");
+      const editor = page.locator(".ProseMirror").first();
+      await editor.waitFor();
+      await editor.click();
+      for (const [heading, items] of content.daily.sections) {
+        await page.keyboard.type(`## ${heading}`);
+        await page.keyboard.press("Enter");
+        if (items.length > 0) {
+          await page.keyboard.type("- ");
+          for (const item of items) {
+            await page.keyboard.type(item);
+            await page.keyboard.press("Enter");
+          }
           await page.keyboard.press("Enter");
         }
-        await page.keyboard.press("Enter");
       }
-    }
-    await settle(page);
+      await settle(page);
+    };
+    // The template of the Journal folder.
+    const setTemplate = async () => {
+      await page
+        .getByRole("treeitem", { name: t("Journal") })
+        .getByText(t("Journal"), { exact: true })
+        .first()
+        .click();
+      await page.getByRole("button", { name: t("Folder actions") }).click();
+      // Whatever template is set already (the personal workspace is shared by the languages).
+      const prefix = t("Template of new pages: {{template}}", { template: "" });
+      await page
+        .getByRole("menuitem", {
+          name: new RegExp(`^${prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`),
+        })
+        .press("ArrowRight");
+      // From the keyboard: a pointer moving to the submenu may close it.
+      const choice = page.getByRole("menuitemradio", { name: content.daily.title });
+      await choice.waitFor();
+      await choice.press("Enter");
+      await until("template set", async () => (await page.getByRole("menu").count()) === 0);
+      await settle(page);
+    };
 
+    // In the shared workspace, a folder of the same kind, for the assistant's scene.
+    await select(data.workspace.id);
+    await makeTemplate();
+    await page
+      .getByRole("button", { name: t("New folder") })
+      .first()
+      .click();
+    const folderTitle = page.getByLabel(t("Folder title"));
+    await folderTitle.waitFor();
+    await folderTitle.fill(t("Journal"));
+    await folderTitle.press("Enter");
+    await settle(page);
+    await setTemplate();
+
+    // The journal itself, in the personal workspace.
+    await select(personal.id);
+    await makeTemplate();
     // A first journal page makes the Journal folder; it goes to the trash.
     const todays = page.getByRole("button", { name: t("Today's journal") });
     await todays.click();
@@ -615,25 +661,23 @@ async function journalScene(lang, t, data, out) {
     await page.getByRole("button", { name: t("Page actions") }).click();
     await page.getByRole("menuitem", { name: t("Move to the trash") }).click();
     await settle(page);
-
-    // The template of the Journal folder.
+    // Back in the personal workspace: the trash may lead to a page of the other one,
+    // which switches to it.
+    await until("personal workspace", async () => {
+      await select(personal.id);
+      await page.goto(`${BASE}/`);
+      await settle(page);
+      await page
+        .getByRole("treeitem", { name: t("Journal") })
+        .first()
+        .waitFor();
+      return (await page.getByRole("treeitem", { name: content.folder }).count()) === 0;
+    });
     await page
       .getByRole("treeitem", { name: t("Journal") })
-      .getByText(t("Journal"), { exact: true })
       .first()
-      .click();
-    await page.getByRole("button", { name: t("Folder actions") }).click();
-    await page
-      .getByRole("menuitem", {
-        name: t("Template of new pages: {{template}}", { template: t("None") }),
-      })
-      .press("ArrowRight");
-    // From the keyboard: a pointer moving to the submenu may close it.
-    const choice = page.getByRole("menuitemradio", { name: content.daily.title });
-    await choice.waitFor();
-    await choice.press("Enter");
-    await until("template set", async () => (await page.getByRole("menu").count()) === 0);
-    await settle(page);
+      .waitFor();
+    await setTemplate();
 
     // Today's page, made from it.
     await todays.click();
@@ -1180,6 +1224,42 @@ async function historyScene(lang, t, data, out, page) {
       (await page.getByRole("textbox", { name: t("Page title") }).inputValue()).trim() ===
       tripTitle,
   );
+  await page.getByRole("button", { name: t("Close the history") }).click();
+}
+
+/**
+ * The activity of the day under today's journal page (#174): the pages Ana changed today,
+ * in all her workspaces; one of them opens on her changes of the day.
+ */
+async function activityScene(lang, t, data, out, page) {
+  const tripTitle = lang === "fr" ? "Voyage à Lisbonne" : "Trip to Lisbon";
+  const todays = page.getByRole("button", { name: t("Today's journal") });
+  // Today's page anew, from the template of this language (the personal workspace is
+  // shared by the languages).
+  await todays.click();
+  await page.getByRole("region", { name: t("Journal") }).waitFor();
+  await page.getByRole("button", { name: t("Page actions") }).click();
+  await page.getByRole("menuitem", { name: t("Move to the trash") }).click();
+  await settle(page);
+  await todays.click();
+  await page.getByRole("region", { name: t("Journal") }).waitFor();
+  await page
+    .locator(".ProseMirror h2", { hasText: data.content.daily.sections[0][0] })
+    .first()
+    .waitFor();
+  const activity = page.getByRole("region", { name: t("Activity of the day") });
+  const trip = activity.locator(`button[data-page-id="${await data.byTitle(tripTitle)}"]`);
+  await trip.waitFor();
+  // The end of the day's notes, the start of the activity under them.
+  await activity.evaluate((node) => {
+    node.scrollIntoView({ block: "start" });
+    node.closest(".overflow-y-auto")?.scrollBy(0, -260);
+  });
+  await saveShot(page, out, lang, "journal-activity");
+
+  await trip.click();
+  await page.getByRole("button", { name: t("Back to the current page") }).waitFor();
+  await page.getByRole("button", { name: t("Back to the current page") }).click();
   await page.getByRole("button", { name: t("Close the history") }).click();
 }
 

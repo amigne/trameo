@@ -10,6 +10,7 @@ import { CollectionView } from "./collections.tsx";
 import { GenerationDialog } from "./generation.tsx";
 import { CenteredMessage, Header } from "./Header.tsx";
 import { t, useAppT } from "./i18n.ts";
+import { JournalOpener, useJournalPending } from "./journal.tsx";
 import { MoveDialog } from "./moves.tsx";
 import { navigateToPage, useRoute } from "./navigation.ts";
 import { createAndOpen } from "./PageTree.tsx";
@@ -58,6 +59,7 @@ function Gate() {
       return (
         <WorkspaceProvider key={state.user.id}>
           <SessionWatcher />
+          <JournalOpener />
           <Layout />
           <Toaster />
           <MoveDialog />
@@ -145,10 +147,12 @@ function Layout() {
 function HomeView({ onExpand }: { onExpand?: (() => void) | undefined }) {
   const { doc, tree, settled, loaded, failed, canWrite } = useWorkspace();
   const first = tree.first();
+  // Today's journal is opening in the personal workspace: it goes there instead.
+  const journalPending = useJournalPending() !== null;
 
   useEffect(() => {
-    if (first) navigateToPage(first.id, { replace: true });
-  }, [first]);
+    if (first && !journalPending) navigateToPage(first.id, { replace: true });
+  }, [first, journalPending]);
 
   useEffect(() => {
     document.title = "Trameo";

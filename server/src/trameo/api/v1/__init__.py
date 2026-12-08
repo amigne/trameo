@@ -3,6 +3,7 @@
 from fastapi import APIRouter
 
 from trameo.api.v1 import (
+    activity,
     ai,
     auth,
     backups,
@@ -34,6 +35,7 @@ router.include_router(workspaces.router)
 router.include_router(deleted_workspaces.router)
 router.include_router(pages.router)
 router.include_router(history.router)
+router.include_router(activity.router)
 router.include_router(comments.router)
 router.include_router(notifications.router)
 router.include_router(databases.router)

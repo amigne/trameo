@@ -46,7 +46,7 @@ import { collectionPath, createCollectionAndOpen, useCollections } from "./colle
 import { ExportDialog } from "./ExportDialog.tsx";
 import { ImportDialog } from "./ImportDialog.tsx";
 import { t } from "./i18n.ts";
-import { openJournalDay } from "./journal.tsx";
+import { useOpenJournal } from "./journal.tsx";
 import { navigate, tagPath } from "./navigation.ts";
 import { NotificationsButton } from "./notifications.tsx";
 import {
@@ -107,6 +107,7 @@ export function Sidebar({
   onSearch,
 }: SidebarProps) {
   const { doc, tree, tags, loaded, canWrite } = useWorkspace();
+  const openJournal = useOpenJournal();
   const ThemeIcon = themeIcon[theme];
   const trashCount = tree.trash.length;
   return (
@@ -135,8 +136,8 @@ export function Sidebar({
           {t("Home")}
         </NavItem>
         <NotificationsButton />
-        {doc && canWrite && (
-          <NavItem icon={CalendarDays} onClick={() => void openJournalDay(doc)}>
+        {openJournal && (
+          <NavItem icon={CalendarDays} onClick={() => openJournal()}>
             {t("Today's journal")}
           </NavItem>
         )}

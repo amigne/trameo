@@ -41,7 +41,7 @@ From top to bottom:
 - The name of the workspace. Click it to switch to another workspace, open its settings, import or export notes, or create a shared workspace.
 - **Search** (<kbd>Ctrl</kbd> + <kbd>K</kbd>) finds pages by their title, content, properties and tags.
 - **Home** opens the first page of the workspace, or offers to create one if there is none.
-- **Today's journal** opens the page of the day, and creates it if needed.
+- **Today's journal** opens the page of the day in your personal workspace, and creates it if needed.
 - **Pages**: the tree of your pages, folders and databases, followed by **New page**, **New folder** and **New database**.
 - **Collections** and **Tags**: lists of pages gathered by rules or by tag.
 - **Properties**: the properties used in the workspace.

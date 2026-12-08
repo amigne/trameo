@@ -1653,6 +1653,64 @@
         }
       }
     },
+    "/api/v1/me/activity": {
+      "get": {
+        "tags": [
+          "history"
+        ],
+        "summary": "My Activity",
+        "description": "The pages the current account created, edited or deleted during a period (a day of\ntheir journal), in all their workspaces, the most recent first.",
+        "operationId": "getMyActivity",
+        "parameters": [
+          {
+            "name": "start",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "description": "Start of the period",
+              "title": "Start"
+            },
+            "description": "Start of the period"
+          },
+          {
+            "name": "end",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "description": "End of the period, excluded",
+              "title": "End"
+            },
+            "description": "End of the period, excluded"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/pages/{page_id}/comments": {
       "get": {
         "tags": [
@@ -4334,6 +4392,114 @@
           "created_at"
         ],
         "title": "AccountOut"
+      },
+      "ActivityItemOut": {
+        "properties": {
+          "page_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Page Id"
+          },
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Workspace Id"
+          },
+          "workspace_name": {
+            "type": "string",
+            "title": "Workspace Name"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "created": {
+            "type": "boolean",
+            "title": "Created"
+          },
+          "edited": {
+            "type": "boolean",
+            "title": "Edited"
+          },
+          "deleted": {
+            "type": "boolean",
+            "title": "Deleted"
+          },
+          "trashed": {
+            "type": "boolean",
+            "title": "Trashed"
+          },
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          },
+          "last_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "page_id",
+          "workspace_id",
+          "workspace_name",
+          "title",
+          "icon",
+          "kind",
+          "created",
+          "edited",
+          "deleted",
+          "trashed",
+          "available",
+          "last_at"
+        ],
+        "title": "ActivityItemOut"
+      },
+      "ActivityOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ActivityItemOut"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "ActivityOut"
       },
       "AnswerBlocksIn": {
         "properties": {

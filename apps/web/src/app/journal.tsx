@@ -1,4 +1,12 @@
-/** Journal (#4, ADR 0025): today's page from the sidebar, days linked from each page. */
+/**
+ * Journal (#4, ADR 0025): today's page from the sidebar, days linked from each page.
+ *
+ * The journal lives in the personal workspace (#174): today's page opens there whichever
+ * workspace is open. Under a day's page in it, the activity of that day: the pages the
+ * person created, edited or deleted, in all their workspaces.
+ */
+import { useQuery } from "@tanstack/react-query";
+import type { components } from "@trameo/api-client";
 import { currentFormats, dateTimeFormat } from "@trameo/i18n";
 import {
   adjacentJournalDay,
@@ -9,10 +17,20 @@ import {
   type TreeSnapshot,
 } from "@trameo/workspace";
 import { CalendarDays, ChevronLeft, ChevronRight, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import type * as Y from "yjs";
+import { api } from "./api.ts";
+import { requestChanges } from "./history.tsx";
+import { ItemIcon } from "./ItemList.tsx";
 import { t } from "./i18n.ts";
-import { navigateToPage } from "./navigation.ts";
+import { dayPeriod } from "./journal-day.ts";
+import { pageLabel } from "./labels.ts";
+import { navigate, navigateToPage } from "./navigation.ts";
+import { errorMessage, useUser } from "./session.tsx";
 import { fillFromTemplate } from "./templates.tsx";
+import { useWorkspace, type WorkspaceInfo } from "./workspace.tsx";
+
+type ActivityItem = components["schemas"]["ActivityItemOut"];
 
 const longDate = {
   format: (date: Date | number) =>
@@ -32,6 +50,75 @@ export async function openJournalDay(doc: Y.Doc, day = localDay()): Promise<void
   const { id, template } = openJournal(doc, day, journalTitle(day));
   if (template) await fillFromTemplate(doc, template, id);
   navigateToPage(id);
+}
+
+/** The account's own personal workspace (listed first). */
+export function personalWorkspace(workspaces: WorkspaceInfo[]): WorkspaceInfo | undefined {
+  const first = workspaces[0];
+  return first?.personal ? first : undefined;
+}
+
+// A day to open once the personal workspace is loaded (asked from another workspace).
+let pendingDay: string | null = null;
+const pendingListeners = new Set<() => void>();
+function setPendingDay(day: string | null): void {
+  pendingDay = day;
+  for (const listener of pendingListeners) listener();
+}
+function subscribePending(listener: () => void): () => void {
+  pendingListeners.add(listener);
+  return () => pendingListeners.delete(listener);
+}
+
+/**
+ * Opens the journal page of a day (today by default) in the personal workspace: at once
+ * when it is the open one, otherwise after switching to it (`JournalOpener`).
+ */
+export function useOpenJournal(): ((day?: string) => void) | null {
+  const { info, workspaces, doc, select } = useWorkspace();
+  const personal = personalWorkspace(workspaces);
+  const open = useCallback(
+    (day = localDay()) => {
+      if (!personal) return;
+      if (info?.id === personal.id && doc) {
+        void openJournalDay(doc, day);
+        return;
+      }
+      setPendingDay(day);
+      // Away from the page open in the other workspace first: it would switch back to it.
+      navigate("/");
+      select(personal.id);
+    },
+    [personal, info, doc, select],
+  );
+  return personal ? open : null;
+}
+
+/** The day waiting for the personal workspace: home does not open its first page then. */
+export function useJournalPending(): string | null {
+  return useSyncExternalStore(subscribePending, () => pendingDay);
+}
+
+/** Opens the day asked from another workspace once the personal workspace is there. */
+export function JournalOpener() {
+  const { info, workspaces, doc, settled, canWrite } = useWorkspace();
+  const day = useJournalPending();
+  const personal = personalWorkspace(workspaces);
+  const opening = useRef(false);
+  useEffect(() => {
+    if (!day || !personal || info?.id !== personal.id || !doc || !settled) return;
+    if (opening.current) return;
+    opening.current = true;
+    void (async () => {
+      try {
+        if (canWrite) await openJournalDay(doc, day);
+      } finally {
+        opening.current = false;
+        setPendingDay(null);
+      }
+    })();
+  }, [day, personal, info, doc, settled, canWrite]);
+  return null;
 }
 
 function DayButton({
@@ -76,6 +163,7 @@ export function JournalBar({
   editable: boolean;
 }) {
   const today = localDay();
+  const openDay = useOpenJournal();
   return (
     <section
       aria-label={t("Journal")}
@@ -85,11 +173,11 @@ export function JournalBar({
       <span>{t("Journal of {{day}}", { day: journalTitle(day) })}</span>
       <DayButton tree={tree} day={day} direction={-1} />
       <DayButton tree={tree} day={day} direction={1} />
-      {day !== today && editable && (
+      {day !== today && editable && openDay && (
         <button
           type="button"
           className="rounded-md px-1.5 py-0.5 font-medium text-accent hover:bg-bg-hover"
-          onClick={() => void openJournalDay(doc, today)}
+          onClick={() => openDay(today)}
         >
           {t("Today")}
         </button>
@@ -104,6 +192,108 @@ export function JournalBar({
         >
           <X className="size-3" />
         </button>
+      )}
+    </section>
+  );
+}
+
+// --- Activity of the day (#174) -------------------------------------------------------
+
+function actions(item: ActivityItem): string {
+  const done = [
+    item.created && t("created"),
+    item.edited && t("edited"),
+    item.deleted && t("deleted"),
+  ].filter(Boolean);
+  return done.join(" · ");
+}
+
+/**
+ * Under a day's page of the journal: what the person did in Trameo that day, in all their
+ * workspaces. Generated, not part of the page.
+ */
+export function JournalActivity({ pageId, day }: { pageId: string; day: string }) {
+  const user = useUser();
+  const { info, select } = useWorkspace();
+  const period = dayPeriod(day);
+  const query = useQuery({
+    queryKey: ["activity", day],
+    staleTime: 0,
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/v1/me/activity", { params: { query: period } });
+      if (error || !data) throw new Error(errorMessage(error));
+      return data;
+    },
+  });
+  const items = (query.data?.items ?? []).filter((item) => item.page_id !== pageId);
+
+  const open = (item: ActivityItem) => {
+    if (item.workspace_id !== info?.id) select(item.workspace_id);
+    if (item.trashed) {
+      navigate("/corbeille");
+      return;
+    }
+    requestChanges(item.page_id, {
+      kind: "changes",
+      author: user.id,
+      name: user.name || user.email,
+      day,
+      ...period,
+    });
+    navigateToPage(item.page_id);
+  };
+
+  return (
+    <section
+      aria-labelledby={`activity-${pageId}`}
+      className="mt-10 border-t border-border pt-4 print:hidden"
+    >
+      <h2 id={`activity-${pageId}`} className="mb-2 text-[13px] font-semibold text-fg-muted">
+        {t("Activity of the day")}
+      </h2>
+      {query.isPending ? (
+        <p className="text-[13px] text-fg-faint">{t("Loading…")}</p>
+      ) : query.isError ? (
+        <p className="text-[13px] text-fg-muted">{t("The activity could not be loaded.")}</p>
+      ) : items.length === 0 ? (
+        <p className="text-[13px] text-fg-faint">{t("Nothing done in Trameo that day.")}</p>
+      ) : (
+        <ul className="flex flex-col">
+          {items.map((item) => {
+            const label = item.available ? pageLabel(item.title ?? "") : t("Deleted page");
+            const detail = [
+              actions(item),
+              item.workspace_id !== info?.id || !item.available ? item.workspace_name : null,
+              item.trashed ? t("In the trash") : null,
+              item.available ? null : t("No longer available"),
+            ]
+              .filter(Boolean)
+              .join(" · ");
+            const body = (
+              <>
+                <ItemIcon item={{ kind: item.kind ?? "page", icon: item.icon ?? null }} />
+                <span className="min-w-0 truncate text-[14px] text-fg">{label}</span>
+                <span className="shrink-0 text-[12px] text-fg-faint">{detail}</span>
+              </>
+            );
+            return (
+              <li key={item.page_id}>
+                {item.available ? (
+                  <button
+                    type="button"
+                    data-page-id={item.page_id}
+                    onClick={() => open(item)}
+                    className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-fg-muted hover:bg-bg-hover"
+                  >
+                    {body}
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-2 px-2 py-1.5 text-fg-faint">{body}</div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
       )}
     </section>
   );

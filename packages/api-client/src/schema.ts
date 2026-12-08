@@ -636,6 +636,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My Activity
+         * @description The pages the current account created, edited or deleted during a period (a day of
+         *     their journal), in all their workspaces, the most recent first.
+         */
+        get: operations["getMyActivity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pages/{page_id}/comments": {
         parameters: {
             query?: never;
@@ -1494,6 +1515,47 @@ export interface components {
             disabled: boolean;
             /** Created At */
             created_at: string | null;
+        };
+        /** ActivityItemOut */
+        ActivityItemOut: {
+            /**
+             * Page Id
+             * Format: uuid
+             */
+            page_id: string;
+            /**
+             * Workspace Id
+             * Format: uuid
+             */
+            workspace_id: string;
+            /** Workspace Name */
+            workspace_name: string;
+            /** Title */
+            title: string | null;
+            /** Icon */
+            icon: string | null;
+            /** Kind */
+            kind: string | null;
+            /** Created */
+            created: boolean;
+            /** Edited */
+            edited: boolean;
+            /** Deleted */
+            deleted: boolean;
+            /** Trashed */
+            trashed: boolean;
+            /** Available */
+            available: boolean;
+            /**
+             * Last At
+             * Format: date-time
+             */
+            last_at: string;
+        };
+        /** ActivityOut */
+        ActivityOut: {
+            /** Items */
+            items: components["schemas"]["ActivityItemOut"][];
         };
         /** AnswerBlocksIn */
         AnswerBlocksIn: {
@@ -4423,6 +4485,40 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getMyActivity: {
+        parameters: {
+            query: {
+                /** @description Start of the period */
+                start: string;
+                /** @description End of the period, excluded */
+                end: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityOut"];
+                };
             };
             /** @description Validation Error */
             422: {

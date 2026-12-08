@@ -190,3 +190,59 @@ async def test_history_of_a_page(
     assert refused.status_code == 404
     unknown = await client.get(f"/api/v1/pages/{page}/history/versions/1", headers=admin.headers)
     assert unknown.status_code == 404
+
+
+async def test_activity_of_a_day(
+    app: FastAPI, client: httpx.AsyncClient, admin: Account, alice: Account
+) -> None:
+    services = app.state.services
+    admin_id = UUID(admin.user_id)
+    kept, trashed, edited, made = uuid4(), uuid4(), uuid4(), uuid4()
+    root: Doc[Any] = Doc()
+    root.apply_update((await services.store.load(admin.root_doc_id)).doc.get_update())
+    before = root.get_state()
+    add_items(
+        root,
+        [NewItem(kept, "page", "Carnet"), NewItem(trashed, "page", "Brouillon")],
+        None,
+    )
+    # A page the server wrote for nobody: only its content is changed by the account.
+    add_items(root, [NewItem(edited, "page", "Recettes")], None)
+    await services.hub.apply_server_update(admin.root_doc_id, root.get_update(before), None)
+    before = root.get_state()
+    pages = root.get(PAGES, type=Map)
+    pages[str(trashed)]["trashedAt"] = 1
+    # A change of place in the tree alone is not an edit.
+    pages[str(kept)]["order"] = "b"
+    add_items(root, [NewItem(made, "page", "Nouvelle")], None)
+    await services.hub.apply_server_update(admin.root_doc_id, root.get_update(b"\x00"), admin_id)
+    content: Doc[Any] = Doc()
+    write_fragment(content.get(CONTENT, type=XmlFragment), {"type": "doc", "content": [_p("Un")]})
+    await _write_page(app, str(edited), content, b"\x00", admin_id)
+    await services.projector.flush()
+
+    today = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    period = {"start": today.isoformat(), "end": (today + timedelta(days=1)).isoformat()}
+    response = await client.get("/api/v1/me/activity", params=period, headers=admin.headers)
+    assert response.status_code == 200, response.text
+    items = {item["page_id"]: item for item in response.json()["items"]}
+    assert items[str(edited)]["edited"] is True
+    assert items[str(edited)]["created"] is False
+    assert items[str(edited)]["workspace_id"] == admin.workspace_id
+    assert items[str(made)]["created"] is True
+    assert items[str(made)]["title"] == "Nouvelle"
+    assert items[str(trashed)]["deleted"] is True
+    assert items[str(trashed)]["trashed"] is True
+    assert items[str(trashed)]["available"] is True
+    # The whole root sent again by the account: entries already there are not created.
+    assert str(kept) not in items
+
+    # Someone else's day: nothing; a period longer than a day: refused.
+    other = await client.get("/api/v1/me/activity", params=period, headers=alice.headers)
+    assert other.json()["items"] == []
+    too_long = await client.get(
+        "/api/v1/me/activity",
+        params={"start": today.isoformat(), "end": (today + timedelta(days=3)).isoformat()},
+        headers=admin.headers,
+    )
+    assert too_long.status_code == 400
