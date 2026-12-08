@@ -169,7 +169,12 @@ export function PasswordChangeScreen() {
         <Button type="submit" variant="primary" disabled={busy} className="mt-1 justify-center">
           {t("Change password")}
         </Button>
-        <Button type="button" variant="ghost" onClick={() => void logout()} className="justify-center">
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={() => void logout()}
+          className="justify-center"
+        >
           {t("Sign out")}
         </Button>
       </form>
