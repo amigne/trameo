@@ -4410,14 +4410,7 @@
             "title": "Workspace Name"
           },
           "title": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "string",
             "title": "Title"
           },
           "icon": {
@@ -4432,14 +4425,7 @@
             "title": "Icon"
           },
           "kind": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "string",
             "title": "Kind"
           },
           "created": {
@@ -4457,10 +4443,6 @@
           "trashed": {
             "type": "boolean",
             "title": "Trashed"
-          },
-          "available": {
-            "type": "boolean",
-            "title": "Available"
           },
           "last_at": {
             "type": "string",
@@ -4480,7 +4462,6 @@
           "edited",
           "deleted",
           "trashed",
-          "available",
           "last_at"
         ],
         "title": "ActivityItemOut"
@@ -4493,11 +4474,22 @@
             },
             "type": "array",
             "title": "Items"
+          },
+          "erased": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErasedOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "erased"
         ],
         "title": "ActivityOut"
       },
@@ -5573,6 +5565,34 @@
           "values"
         ],
         "title": "EntryOut"
+      },
+      "ErasedOut": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "workspace_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Workspace Names"
+          },
+          "last_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "count",
+          "workspace_names",
+          "last_at"
+        ],
+        "title": "ErasedOut",
+        "description": "Pages this person deleted for good (from the trash) during the period: one line in\nthe journal, however many they were."
       },
       "ExportOut": {
         "properties": {
