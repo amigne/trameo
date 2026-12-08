@@ -20,6 +20,11 @@ export interface PageRef {
   readonly alias?: string | null;
   /** Other names of the page (#4): a link chosen by one of them shows it while it lasts. */
   readonly aliases?: readonly string[];
+  /**
+   * In a search result: the parents of the page, from the top ("Projects / 2026"), empty at
+   * the top level of the workspace (#180). Tells apart pages that share a title.
+   */
+  readonly path?: string;
 }
 
 /**

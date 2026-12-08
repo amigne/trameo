@@ -67,15 +67,56 @@ export interface LinkMatch {
 }
 
 /**
+ * Steps from the page `from` to each page of the tree (#180): up to the closest common
+ * ancestor, then down. Children and the parent are 1 step away, siblings 2, and so on;
+ * the workspace's top level counts as the common ancestor of every page.
+ */
+function closeness(tree: TreeSnapshot, from: string | null): (id: string) => [number, number] {
+  if (!from || !tree.get(from)) return () => [0, 0];
+  const up = new Map<string | null, number>();
+  let node: string | null = from;
+  for (let steps = 0; steps < 50; steps++) {
+    up.set(node, steps);
+    if (node === null) break;
+    node = tree.get(node)?.parent ?? null;
+  }
+  return (id) => {
+    // The page being edited: after the others, rarely the one looked for.
+    if (id === from) return [Number.MAX_SAFE_INTEGER, 0];
+    let current: string | null = id;
+    for (let down = 0; down < 50; down++) {
+      const steps = up.get(current);
+      if (steps !== undefined) return [steps + down, steps];
+      if (current === null) break;
+      current = tree.get(current)?.parent ?? null;
+    }
+    return [Number.MAX_SAFE_INTEGER - 1, 0];
+  };
+}
+
+/**
  * Pages and databases (#135) for the `[[` search, best first. A page found by an alias comes under that alias
  * and, unless its title matches as well, again under its title right after: the link can
- * show either name.
+ * show either name. An exact name beats a name that starts with the query, which beats one
+ * that holds it; among equal matches, the pages closest to `from` in the tree come first
+ * (#180).
  */
-export function linkMatches(tree: TreeSnapshot, query: string, limit = 12): LinkMatch[] {
+export function linkMatches(
+  tree: TreeSnapshot,
+  query: string,
+  limit = 12,
+  from: string | null = null,
+): LinkMatch[] {
   const q = fold(query);
   const rankOf = (name: string) =>
-    q === "" ? 1 : name.startsWith(q) ? 0 : name.includes(q) ? 1 : -1;
-  const groups: Array<{ rank: number; name: string; matches: LinkMatch[] }> = [];
+    q === "" ? 1 : name === q ? 0 : name.startsWith(q) ? 1 : name.includes(q) ? 2 : -1;
+  const distance = closeness(tree, from);
+  const groups: Array<{
+    rank: number;
+    distance: [number, number];
+    name: string;
+    matches: LinkMatch[];
+  }> = [];
   for (const record of tree.pages.values()) {
     if (
       (record.kind !== "page" && record.kind !== "database") ||
@@ -95,17 +136,30 @@ export function linkMatches(tree: TreeSnapshot, query: string, limit = 12): Link
     const titleEntry = { record, alias: null };
     const aliasEntries = aliases.map(({ alias }) => ({ record, alias }));
     const [firstAlias] = aliases;
+    const away = distance(record.id);
     if (titleRank >= 0 && (!firstAlias || titleRank <= firstAlias.rank)) {
-      groups.push({ rank: titleRank, name: title, matches: [titleEntry, ...aliasEntries] });
+      groups.push({
+        rank: titleRank,
+        distance: away,
+        name: title,
+        matches: [titleEntry, ...aliasEntries],
+      });
     } else if (firstAlias) {
       groups.push({
         rank: firstAlias.rank,
+        distance: away,
         name: firstAlias.name,
         matches: [...aliasEntries, titleEntry],
       });
     }
   }
-  groups.sort((a, b) => a.rank - b.rank || collator().compare(a.name, b.name));
+  groups.sort(
+    (a, b) =>
+      a.rank - b.rank ||
+      a.distance[0] - b.distance[0] ||
+      a.distance[1] - b.distance[1] ||
+      collator().compare(a.name, b.name),
+  );
   return groups.flatMap((g) => g.matches).slice(0, limit);
 }
 

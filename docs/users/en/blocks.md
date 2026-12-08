@@ -118,6 +118,10 @@ Click a date to change it, add a **Time**, or an **End date** to make a range. *
 
 **Link to a page** (`/page-link`), or type `[[` in the text, then search the page or the database by its title or one of its aliases. Type `#` after the name of a page to link to one of its headings.
 
+Under each suggestion, the menu shows where the page is: its parent folders and pages, or “Top level of the workspace”. A long path is shortened from the start; point at it to read it in full. This tells apart pages that share a title. Among equally good matches, the pages closest to the one you are editing come first: its subpages, its parent and the pages next to it, then the pages further away in the tree. Headings offered after `#` show the page and its place in the same way.
+
+![The [[ menu, with the place of each page under its title](images/page-link-menu.png)
+
 The link always shows the current title of the page or database. Click it to open it. A link to a page in the trash, or to a page you have no access to, says so.
 
 ## Media and files
