@@ -13,6 +13,7 @@ import { ItemIcon } from "./ItemList.tsx";
 import { t } from "./i18n.ts";
 import { navigateToPage } from "./navigation.ts";
 import { meaningResults, mergeResults, type SearchResult } from "./search-results.ts";
+import { openPageInNewTab } from "./tabs.tsx";
 import { useWorkspace } from "./workspace.tsx";
 
 const DEBOUNCE_MS = 180;
@@ -104,10 +105,12 @@ function SearchBody({ onClose }: { onClose: () => void }) {
       ?.scrollIntoView({ block: "nearest" });
   }, [active]);
 
-  const open = (result: SearchResult | undefined) => {
+  /** Opens a result; in a new tab (#186) with Ctrl/⌘ or the middle button. */
+  const open = (result: SearchResult | undefined, newTab = false) => {
     if (!result) return;
     onClose();
-    navigateToPage(result.id);
+    if (newTab) openPageInNewTab(result.id);
+    else navigateToPage(result.id);
   };
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
@@ -119,7 +122,7 @@ function SearchBody({ onClose }: { onClose: () => void }) {
       setActive((i) => Math.max(i - 1, 0));
     } else if (event.key === "Enter" && !event.nativeEvent.isComposing) {
       event.preventDefault();
-      open(results[active]);
+      open(results[active], event.ctrlKey || event.metaKey);
     }
   };
 
@@ -171,7 +174,10 @@ function SearchBody({ onClose }: { onClose: () => void }) {
                   : "flex cursor-pointer gap-2.5 rounded-md px-2.5 py-2 hover:bg-bg-hover"
               }
               onMouseMove={() => setActive(index)}
-              onClick={() => open(result)}
+              onClick={(event) => open(result, event.ctrlKey || event.metaKey)}
+              onAuxClick={(event) => {
+                if (event.button === 1) open(result, true);
+              }}
               onKeyDown={() => {}}
             >
               <ItemIcon item={result} className="mt-0.5 text-fg-faint" />

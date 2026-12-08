@@ -185,7 +185,7 @@ export function FolderView({
           }}
         />
       )}
-      <main className="flex-1 overflow-y-auto">
+      <main data-tab-scroll className="flex-1 overflow-y-auto">
         <div className="mx-auto max-w-[960px] px-6 pt-16 pb-32 sm:px-12">
           <IconHeader
             icon={record.icon}

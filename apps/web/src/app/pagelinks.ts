@@ -16,6 +16,7 @@ import { t } from "./i18n.ts";
 import { navigateToPage, useHash } from "./navigation.ts";
 import { linkMatches, pathOf } from "./search-results.ts";
 import { readDocument } from "./sync.ts";
+import { openPageInNewTab } from "./tabs.tsx";
 import { notify } from "./toasts.tsx";
 import { pageLabel, useWorkspace } from "./workspace.tsx";
 
@@ -93,8 +94,9 @@ export function usePageHost(from: string | null = null): PageHost | null {
         listeners.current.add(listener);
         return () => listeners.current.delete(listener);
       },
-      open(id, anchor) {
-        navigateToPage(id, { anchor: anchor ?? null });
+      open(id, anchor, options) {
+        if (options?.newTab) openPageInNewTab(id, anchor ?? null);
+        else navigateToPage(id, { anchor: anchor ?? null });
       },
       headings: (id) =>
         readDocument(id, (pageDoc) => headingsOfFragment(pageDoc.getXmlFragment("content"))),

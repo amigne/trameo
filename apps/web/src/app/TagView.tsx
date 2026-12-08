@@ -70,7 +70,7 @@ export function TagView({
         crumbs={[{ id: `tag-${tag.id}`, label: t("Tag: {{name}}", { name: tag.name }) }]}
         synced={synced}
       />
-      <main className="flex-1 overflow-y-auto">
+      <main data-tab-scroll className="flex-1 overflow-y-auto">
         <div className="mx-auto max-w-[960px] px-6 pt-16 pb-32 sm:px-12">
           <div className="mb-2 flex items-center gap-2 text-[13px] text-fg-muted">
             <Tag className="size-4" />

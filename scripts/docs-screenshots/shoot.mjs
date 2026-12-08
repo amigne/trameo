@@ -183,6 +183,22 @@ async function shoot(page, lang, t, data) {
   await page.locator(".ProseMirror").first().waitFor();
   await save("interface");
 
+  // Tabs (#186): two pages of the tree opened in new tabs with the middle button, then
+  // closed again.
+  for (const title of ["Budget", cityTitle]) {
+    await page
+      .getByRole("treeitem", { name: title })
+      .getByText(title, { exact: true })
+      .first()
+      .click({ button: "middle" });
+    await page.getByRole("tab", { name: title, selected: true }).waitFor();
+  }
+  await page.locator(".ProseMirror").first().waitFor();
+  await save("tabs");
+  for (let i = 0; i < 2; i++) await page.keyboard.press("Alt+KeyW");
+  await page.getByRole("tab", { name: tripTitle, selected: true }).waitFor();
+  await page.waitForURL(`**/p/${trip}`);
+
   // The slash menu, on a new empty line above the first heading.
   const editor = page.locator(".ProseMirror").first();
   await editor.locator("h2").first().click();

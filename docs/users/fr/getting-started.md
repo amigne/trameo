@@ -62,6 +62,28 @@ Pour masquer la barre latérale, cliquez sur **Replier la barre latérale** en h
   - **Hors ligne** : le serveur est injoignable. Vos modifications sont gardées sur votre appareil et envoyées au retour du réseau.
 - **Actions sur la page** (le bouton « ⋯ ») : tout ce qu'on peut faire de la page.
 
+## Onglets
+
+Les onglets gardent plusieurs pages, dossiers et bases de données ouverts, de n'importe lequel de vos espaces, et permettent de passer de l'un à l'autre. La barre d'onglets se trouve au-dessus de la page.
+
+- **Nouvel onglet** : le bouton « + » au bout de la barre d'onglets, ou <kbd>Alt</kbd> + <kbd>T</kbd>. Le nouvel onglet s'ouvre sur l'accueil de l'espace ; ouvrez-y ensuite une page comme d'habitude.
+- **Ouvrir dans un nouvel onglet** : dans **Actions sur la page**, ou dans le menu d'une page dans l'arbre. Un clic avec le bouton du milieu sur une page de l'arbre, sur un lien vers une page ou sur un résultat de recherche fait de même, tout comme <kbd>Ctrl</kbd> + clic sur un lien vers une page et <kbd>Ctrl</kbd> + <kbd>Entrée</kbd> dans la recherche.
+- Ouvrir une page depuis la barre latérale, la recherche ou un lien l'affiche dans l'onglet en cours.
+- Pour changer d'onglet, cliquez sur un onglet, ou appuyez sur <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>→</kbd> ou <kbd>←</kbd> pour le suivant ou le précédent, et sur <kbd>Alt</kbd> + <kbd>1</kbd> à <kbd>8</kbd> pour un onglet donné (<kbd>Alt</kbd> + <kbd>9</kbd> : le dernier).
+- Pour fermer un onglet : sa croix de l'onglet, un clic avec le bouton du milieu sur l'onglet, ou <kbd>Alt</kbd> + <kbd>W</kbd>.
+- Pour réordonner les onglets, faites glisser un onglet à sa nouvelle place.
+- Un onglet peut afficher une page d'un autre espace : le nom de cet espace s'affiche à côté du titre, et passer sur cet onglet fait aussi passer la barre latérale sur son espace.
+- Chaque onglet a son propre historique : les flèches au début de la barre d'onglets reviennent en arrière ou vont en avant dans l'onglet. Un onglet que vous retrouvez montre sa page là où vous l'aviez laissée.
+- Vos onglets sont gardés sur cet appareil : ils reviennent quand vous rechargez Trameo ou vous reconnectez. Avec Trameo ouvert dans plusieurs fenêtres du navigateur, chaque fenêtre a ses propres onglets, et ceux qui reviennent sont ceux de la dernière fenêtre utilisée. Se déconnecter les ferme.
+
+Sur un écran étroit, le nombre d'onglets ouverts s'affiche en haut de la page : touchez-le pour voir la liste des onglets, passer sur l'un d'eux, en fermer un ou ouvrir un nouvel onglet.
+
+![La barre d'onglets au-dessus d'une page, avec plusieurs onglets ouverts](images/tabs.png)
+
+Limites :
+
+- Vous pouvez ouvrir jusqu'à 20 onglets à la fois.
+
 ## Votre compte
 
 Cliquez sur votre nom en bas de la barre latérale, puis sur **Mon compte**. Les onglets de gauche sont regroupés en **Compte** (**Profil**, **Mot de passe**, **Supprimer mon compte**) et **Préférences** (**Affichage**, **Assistant IA**). Sur un écran étroit, choisissez l'onglet dans la liste en haut de la fenêtre.

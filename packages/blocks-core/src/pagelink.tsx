@@ -71,8 +71,8 @@ function PageLinkView({ node, editor, selected }: NodeViewProps) {
   // A link shown under another name (an alias, #4) still tells which page it opens.
   const realTitle = page?.title ?? stored;
 
-  const open = () => {
-    if (pageId && host && !missing) host.open(pageId, anchor);
+  const open = (newTab = false) => {
+    if (pageId && host && !missing) host.open(pageId, anchor, { newTab });
   };
 
   return (
@@ -95,9 +95,16 @@ function PageLinkView({ node, editor, selected }: NodeViewProps) {
                 : undefined
         }
         onClick={(event) => {
-          if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+          // Shift: the browser's own new window.
+          if (event.shiftKey || event.button !== 0) return;
           event.preventDefault();
-          open();
+          // Ctrl/⌘: a new tab of the application (#186).
+          open(event.metaKey || event.ctrlKey);
+        }}
+        onAuxClick={(event) => {
+          if (event.button !== 1) return;
+          event.preventDefault();
+          open(true);
         }}
       >
         <span className="trameo-page-link-icon" aria-hidden>
