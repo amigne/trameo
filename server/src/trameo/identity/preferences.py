@@ -55,6 +55,8 @@ class Preferences:
     ai_confirm: bool = False
     """Confirm each AI request and the pages it sends, instead of a discreet indicator
     (ADR 0032)."""
+    show_properties: bool = False
+    """Show the properties at the top of pages; hidden behind a button by default (#157)."""
 
     @classmethod
     def of(cls, raw: object) -> Preferences:
@@ -85,6 +87,9 @@ class Preferences:
         confirm = raw.get("ai_confirm")
         if isinstance(confirm, bool):
             prefs = replace(prefs, ai_confirm=confirm)
+        shown = raw.get("show_properties")
+        if isinstance(shown, bool):
+            prefs = replace(prefs, show_properties=shown)
         return prefs
 
     def as_json(self) -> dict[str, Any]:
@@ -97,6 +102,7 @@ class Preferences:
             "hour_cycle": self.hour_cycle,
             "number_format": self.number_format,
             "ai_confirm": self.ai_confirm,
+            "show_properties": self.show_properties,
         }
 
 

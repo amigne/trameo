@@ -264,6 +264,7 @@ async def test_display_preferences(client: httpx.AsyncClient, alice: Account) ->
         "hour_cycle": None,
         "number_format": None,
         "ai_confirm": False,
+        "show_properties": False,
     }
 
     changed = await client.patch(
@@ -279,6 +280,7 @@ async def test_display_preferences(client: httpx.AsyncClient, alice: Account) ->
         "hour_cycle": None,
         "number_format": None,
         "ai_confirm": False,
+        "show_properties": False,
     }
     # A single field changes; the name is not touched.
     changed = await client.patch(
@@ -293,11 +295,19 @@ async def test_display_preferences(client: httpx.AsyncClient, alice: Account) ->
         "hour_cycle": None,
         "number_format": None,
         "ai_confirm": False,
+        "show_properties": False,
     }
     toned = await client.patch(
         "/api/v1/me", headers=alice.headers, json={"preferences": {"emoji_skin_tone": 3}}
     )
     assert toned.json()["preferences"]["emoji_skin_tone"] == 3
+    # Properties at the top of pages (#157): hidden by default, kept once shown.
+    shown = await client.patch(
+        "/api/v1/me", headers=alice.headers, json={"preferences": {"show_properties": True}}
+    )
+    assert shown.json()["preferences"]["show_properties"] is True
+    kept = (await client.get("/api/v1/auth/session", headers=alice.headers)).json()
+    assert kept["user"]["preferences"]["show_properties"] is True
     out_of_range = await client.patch(
         "/api/v1/me", headers=alice.headers, json={"preferences": {"emoji_skin_tone": 6}}
     )

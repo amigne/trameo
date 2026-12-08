@@ -69,7 +69,10 @@ const settle = (page) => page.waitForTimeout(800);
 async function prepare(api, lang, t, page) {
   const content = contentOf(lang);
   await ok(
-    await api.patch("/api/v1/me", { data: { preferences: { locale: LOCALES[lang] } } }),
+    // Properties shown on pages (#157), as in most screenshots.
+    await api.patch("/api/v1/me", {
+      data: { preferences: { locale: LOCALES[lang], show_properties: true } },
+    }),
     "locale",
   );
   const workspace = await ok(
@@ -276,6 +279,13 @@ async function shoot(page, lang, t, data) {
   await page.goto(`${BASE}/p/${city}`);
   await page.getByRole("region", { name: t("Properties") }).waitFor();
   await save("properties");
+  // Hidden behind their button (#157), then shown again for the next screenshots.
+  await page.getByRole("button", { name: t("Hide properties") }).click();
+  const showProperties = page.locator("button[data-properties-toggle][aria-expanded=false]");
+  await showProperties.waitFor();
+  await save("properties-hidden");
+  await showProperties.click();
+  await page.getByRole("region", { name: t("Properties") }).waitFor();
 
   // The database, as a table, as a kanban board and one record at a time.
   await page.goto(`${BASE}/p/${data.databaseId}`);
@@ -508,6 +518,8 @@ async function passwordChangeScene(lang, t, data, out) {
     await own.getByLabel(t("Temporary password"), { exact: true }).fill(password);
     await own.evaluate(() => document.activeElement?.blur());
     await saveShot(own, out, lang, "password-change");
+    // Not in the screenshots of the next language (accounts of the instance).
+    await ok(await data.api.delete(`/api/v1/users/${user.id}`), "delete account");
   } finally {
     await guest.close();
   }

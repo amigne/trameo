@@ -6729,6 +6729,17 @@
               }
             ],
             "title": "Ai Confirm"
+          },
+          "show_properties": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Show Properties"
           }
         },
         "type": "object",
@@ -6818,6 +6829,11 @@
           "ai_confirm": {
             "type": "boolean",
             "title": "Ai Confirm"
+          },
+          "show_properties": {
+            "type": "boolean",
+            "title": "Show Properties",
+            "default": false
           }
         },
         "type": "object",

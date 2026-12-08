@@ -7,6 +7,7 @@
  * with a value, `hidden` only with "show all").
  */
 
+import { useQueryClient } from "@tanstack/react-query";
 import { formatDateRange, parseDateValue, safeLinkHref } from "@trameo/editor";
 import { currentFormats, formatNumber as formatLocaleNumber, parseNumber } from "@trameo/i18n";
 import {
@@ -69,6 +70,7 @@ import {
   CalendarPlus,
   CheckSquare,
   ChevronDown,
+  ChevronRight,
   CircleDot,
   ExternalLink,
   Eye,
@@ -88,12 +90,14 @@ import {
 } from "lucide-react";
 import { type ComponentType, useEffect, useId, useMemo, useState } from "react";
 import type * as Y from "yjs";
+import { api } from "./api.ts";
 import { useDateSettings } from "./dates.ts";
 import { FilesDisplay, FilesValue } from "./file-values.tsx";
 import { t } from "./i18n.ts";
 import { formatNumber, NUMBER_FORMAT_LABEL } from "./numbers.ts";
 import { useMembers } from "./people.ts";
 import { RetypeSub } from "./retype.tsx";
+import { type User, useUser } from "./session.tsx";
 import { ColorPicker, tagStyle } from "./tags.tsx";
 
 export const PROPERTY_TYPE_LABEL: Record<KnownPropertyType, string> = {
@@ -199,6 +203,38 @@ export function TypeIcon({ type, className }: { type: string; className?: string
   return <Icon className={cn("size-3.5 shrink-0", className)} />;
 }
 
+/**
+ * Whether the properties at the top of pages are shown (#157): hidden behind a button by
+ * default, the choice kept in the account (shown at once, confirmed by the server).
+ */
+function useShowProperties(): [boolean, (show: boolean) => void] {
+  const user = useUser();
+  const queryClient = useQueryClient();
+  const show = user.preferences?.show_properties ?? false;
+  const set = (next: boolean) => {
+    type SessionData = { user: User | null; setup_required: boolean };
+    const previous = queryClient.getQueryData<SessionData>(["session"]);
+    if (previous?.user) {
+      queryClient.setQueryData<SessionData>(["session"], {
+        ...previous,
+        user: {
+          ...previous.user,
+          preferences: { ...previous.user.preferences, show_properties: next },
+        },
+      });
+    }
+    void api
+      .PATCH("/api/v1/me", { body: { preferences: { show_properties: next } } })
+      .then(({ error }) => {
+        if (error) void queryClient.invalidateQueries({ queryKey: ["session"] });
+      });
+  };
+  return [show, set];
+}
+
+const TOGGLE_CLASS =
+  "inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-[12px] text-fg-faint hover:bg-bg-hover hover:text-fg";
+
 export function PropertiesPanel({
   doc,
   pageId,
@@ -241,7 +277,24 @@ export function PropertiesPanel({
       )
     : properties.carried(raw);
   const hiddenCount = row ? properties.properties.length - shown.length : 0;
+  const [open, setOpen] = useShowProperties();
   if (shown.length === 0 && !editable) return null;
+  if (shown.length > 0 && !open) {
+    return (
+      <div className="mb-5 print:hidden">
+        <button
+          type="button"
+          className={TOGGLE_CLASS}
+          data-properties-toggle=""
+          aria-expanded={false}
+          onClick={() => setOpen(true)}
+        >
+          <ChevronRight className="size-3.5" />
+          {t("{{count}} properties", { count: shown.length })}
+        </button>
+      </div>
+    );
+  }
 
   const set = (property: PropertyRecord, value: PropertyValue | undefined) => {
     if (row) {
@@ -281,6 +334,17 @@ export function PropertiesPanel({
         </div>
       ))}
       <div className="flex items-center gap-2 pt-0.5 print:hidden">
+        {shown.length > 0 && (
+          <button
+            type="button"
+            className={TOGGLE_CLASS}
+            aria-expanded={true}
+            onClick={() => setOpen(false)}
+          >
+            <ChevronDown className="size-3.5" />
+            {t("Hide properties")}
+          </button>
+        )}
         {editable && (
           <AddProperty
             properties={properties}
