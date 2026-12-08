@@ -1,8 +1,11 @@
 """Tables of the sync module: append-only Yjs updates and compacted snapshots."""
 
 from datetime import datetime
+from typing import Any
+from uuid import UUID
 
-from sqlalchemy import BigInteger, DateTime, Identity, Index, LargeBinary, String, func
+from sqlalchemy import BigInteger, DateTime, Identity, Index, LargeBinary, String, Uuid, func
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from trameo.db.models import Base
@@ -17,8 +20,15 @@ class DocUpdate(Base):
     doc_id: Mapped[str] = mapped_column(String(64))
     data: Mapped[bytes] = mapped_column(LargeBinary)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Account whose connection sent it (#87); None: unknown, or the server itself.
+    author_id: Mapped[UUID | None] = mapped_column(Uuid)
+    # Entries of the item map it changed, with their fields (`touched.py`); None: none.
+    touched: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
 
-    __table_args__ = (Index("ix_doc_updates_doc_id_id", "doc_id", "id"),)
+    __table_args__ = (
+        Index("ix_doc_updates_doc_id_id", "doc_id", "id"),
+        Index("ix_doc_updates_touched", "touched", postgresql_using="gin"),
+    )
 
 
 class DocSnapshot(Base):

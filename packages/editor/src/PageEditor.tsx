@@ -12,6 +12,7 @@ import type { DateHost } from "./dates.ts";
 import { EDITABLE_META } from "./editable.ts";
 import { CONTENT_FIELD, editorExtensions } from "./extensions.ts";
 import type { FileHost } from "./files.ts";
+import type { HistoryMark } from "./history-marks.ts";
 import { t, useEditorT } from "./i18n.ts";
 import type { PageHost } from "./pages.ts";
 import type { PeopleHost } from "./people.ts";
@@ -50,6 +51,8 @@ export interface PageEditorProps {
   comments?: CommentHost | null;
   /** Edits by the assistant, shown as proposals (#79). */
   assistant?: EditHost | null;
+  /** Blocks a past version changed, in its read-only preview (#87). */
+  historyMarks?: readonly HistoryMark[] | null;
   /** Label of the editable area, for assistive technologies. */
   label?: string;
   /** Receives the editor once created (to give it the focus, for example), then null. */
@@ -101,6 +104,7 @@ export function PageEditor({
   copyBlockLink = null,
   comments = null,
   assistant = null,
+  historyMarks = null,
   label,
   onEditor,
 }: PageEditorProps) {
@@ -125,6 +129,7 @@ export function PageEditor({
         synced,
         comments,
         assistant,
+        historyMarks,
         extra: [
           SlashCommand.configure({
             items: assistant
@@ -147,6 +152,7 @@ export function PageEditor({
       synced,
       comments,
       assistant,
+      historyMarks,
       templates,
       language,
     ],

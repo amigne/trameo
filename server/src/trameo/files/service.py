@@ -12,11 +12,11 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Final
 from uuid import UUID
 
-from sqlalchemy import any_, bindparam, delete, exists, func, select, text, update
+from sqlalchemy import any_, bindparam, delete, exists, func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import ARRAY, insert
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
-from trameo.files.models import Attachment, AttachmentRef, Blob
+from trameo.files.models import Attachment, AttachmentHistoryRef, AttachmentRef, Blob
 from trameo.files.storage import FileStorage, Staged
 
 logger = logging.getLogger(__name__)
@@ -242,6 +242,12 @@ class FileService:
                     )
                     .on_conflict_do_nothing()
                 )
+                # Kept while the page exists: its past versions show these files (#87).
+                await conn.execute(
+                    insert(AttachmentHistoryRef)
+                    .values([{"attachment_id": a, "page_id": page_id} for a in attachment_ids])
+                    .on_conflict_do_nothing()
+                )
 
     async def drop_page_refs(self, page_ids: Collection[UUID]) -> None:
         """The pages are erased for good: they cite nothing any more."""
@@ -251,6 +257,11 @@ class FileService:
                 await conn.execute(
                     delete(AttachmentRef).where(
                         AttachmentRef.page_id.in_(ids[start : start + _BATCH])
+                    )
+                )
+                await conn.execute(
+                    delete(AttachmentHistoryRef).where(
+                        AttachmentHistoryRef.page_id.in_(ids[start : start + _BATCH])
                     )
                 )
 
@@ -279,13 +290,20 @@ class FileService:
         blob_grace: timedelta = timedelta(days=1),
         now: datetime | None = None,
     ) -> GcReport:
-        """Cleanup (ADR 0008): marks the attached files that no existing page holds,
+        """Cleanup (ADR 0008): marks the attached files that no existing page holds, now or in
+        one of its past versions,
         deletes those marked for more than `grace`, then the unused contents."""
         now = now or datetime.now(UTC)
         pages = bindparam("live", value=list(live_pages), type_=ARRAY(AttachmentRef.page_id.type))
-        live = exists().where(
+        cited = exists().where(
             AttachmentRef.attachment_id == Attachment.id, AttachmentRef.page_id == any_(pages)
         )
+        # A file of a past version of an existing page stays (#87, ADR 0035).
+        cited_before = exists().where(
+            AttachmentHistoryRef.attachment_id == Attachment.id,
+            AttachmentHistoryRef.page_id == any_(pages),
+        )
+        live = or_(cited, cited_before)
         async with self._engine.begin() as conn:
             restored = await conn.execute(
                 update(Attachment)
@@ -309,6 +327,9 @@ class FileService:
             if gone:
                 await conn.execute(
                     delete(AttachmentRef).where(AttachmentRef.attachment_id.in_(gone))
+                )
+                await conn.execute(
+                    delete(AttachmentHistoryRef).where(AttachmentHistoryRef.attachment_id.in_(gone))
                 )
         blobs = await self._delete_unused_blobs(now - blob_grace)
         stray = await self._delete_stray_files(blob_grace)

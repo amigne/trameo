@@ -138,7 +138,7 @@ doc_snapshots(id, doc_id, upto_update_id, state bytea, created_at) -- état comp
 
 - Toute mise à jour reçue est **ajoutée** à `doc_updates`, sans écraser l'existant. Un trigger PostgreSQL interdit toute modification d'une ligne. L'auteur de la mise à jour (`actor_id`) sera ajouté avec les comptes.
 - Un **instantané** est écrit toutes les 200 mises à jour d'un document. Le chargement part du dernier instantané, puis applique les mises à jour suivantes (`trameo.sync.store`). Plus tard, ce compactage passera dans le worker.
-- Les instantanés gardés selon une politique (horaire, puis quotidienne, puis hebdomadaire) servent directement à **l'historique des versions** (phase 2) et au **voyage dans le temps** (une idée pour se distinguer). Pour reconstruire l'état d'une page à une date T, il suffit de prendre le dernier instantané avant T et d'y appliquer les mises à jour suivantes jusqu'à T.
+- Les instantanés gardés selon une politique (horaire, puis quotidienne, puis hebdomadaire) servent directement à **l'historique des versions** (phase 2) et au **voyage dans le temps** (une idée pour se distinguer). Pour reconstruire l'état d'une page à une date T, il suffit de prendre le dernier instantané avant T et d'y appliquer les mises à jour suivantes jusqu'à T. L'historique des pages est en place ([ADR 0035](adr/0035-page-history.md)) : pour l'instant, toutes les mises à jour sont gardées, avec leur auteur.
 
 ### 3.4 Hors ligne
 
@@ -459,6 +459,6 @@ Le fichier `docker-compose.yml` à la racine décrit tout ce qu'il faut pour fai
 - **Taille des documents Yjs.** Le compactage et les instantanés sont à mesurer sur des pages de plus de 10 000 blocs avant la phase 2.
 - **Bases de données (phase 2).** Le modèle est fixé par l'ADR 0007 : un document Yjs par base (schéma, vues, valeurs), les lignes étant des pages. Une très grosse base ferait un gros document : il faudra mesurer, et découper par tranches de lignes si besoin.
 - **Fichiers servis par le domaine de l'application.** Ils sont isolés par `Content-Security-Policy: sandbox` et `nosniff`, sauf le PDF, que le lecteur du navigateur ne sait pas ouvrir isolé (ADR 0008). Un domaine séparé pour les fichiers serait plus sûr, au prix d'un second nom de domaine à configurer.
-- **Fichier envoyé dont la page n'arrive jamais** (appareil perdu avant d'avoir synchronisé la page) : supprimé après le délai de grâce. À l'inverse, l'historique des versions (phase 2) devra garder les fichiers des versions conservées.
+- **Fichier envoyé dont la page n'arrive jamais** (appareil perdu avant d'avoir synchronisé la page) : supprimé après le délai de grâce. À l'inverse, les fichiers cités par une version passée d'une page restent tant que la page existe ([ADR 0035](adr/0035-page-history.md)).
 - **Appareils au schéma 1.** Une version antérieure à l'étape 7 voit un dossier comme une page ; l'ouvrir lui créerait un document de contenu vide, sans autre effet.
 - **Synchro sans serveur sur le réseau local.** Elle reste compatible avec ce modèle (échange direct de mises à jour Yjs), mais ce n'est pas prévu avant la phase 3.

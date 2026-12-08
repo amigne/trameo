@@ -12,6 +12,7 @@ from trameo.api.v1 import (
     deleted_workspaces,
     exports,
     files,
+    history,
     imports,
     invitations,
     me,
@@ -32,6 +33,7 @@ router.include_router(users.router)
 router.include_router(workspaces.router)
 router.include_router(deleted_workspaces.router)
 router.include_router(pages.router)
+router.include_router(history.router)
 router.include_router(comments.router)
 router.include_router(notifications.router)
 router.include_router(databases.router)

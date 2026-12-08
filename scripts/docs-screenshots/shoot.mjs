@@ -443,6 +443,7 @@ async function shoot(page, lang, t, data) {
   await assistantScene(lang, t, data, out, page);
   await semanticScene(lang, t, data, out, page);
   await trameoArchiveScene(lang, t, data, out, page);
+  await historyScene(lang, t, data, out, page);
 
   // Deleting one's own account: a member of the workspace, password typed (not confirmed).
   const email = `diana.${lang}@example.com`;
@@ -1085,6 +1086,101 @@ async function trameoArchiveScene(lang, t, data, out, page) {
   await importing.getByText(t("Import done"), { exact: true }).waitFor({ timeout: 120_000 });
   await saveShot(page, out, lang, "import-trameo");
   await page.keyboard.press("Escape");
+}
+
+/**
+ * Page history (#87): Bruno, now an editor, adds a block and renames the page; Ana opens
+ * the history, looks at his version (his block marked), then restores her own version,
+ * which takes his block and the new title away from the page.
+ */
+async function historyScene(lang, t, data, out, page) {
+  const tripTitle = lang === "fr" ? "Voyage à Lisbonne" : "Trip to Lisbon";
+  const renamed = lang === "fr" ? "Voyage à Lisbonne et Porto" : "Trip to Lisbon and Porto";
+  const added =
+    lang === "fr"
+      ? "Une journée à Porto en train, aller-retour."
+      : "A day trip to Porto by train, there and back.";
+  const trip = await data.byTitle(tripTitle);
+  const members = await ok(
+    await data.api.get(`/api/v1/workspaces/${data.workspace.id}/members`),
+    "members",
+  );
+  const member = members.find((m) => m.email === "bruno@example.com");
+  await ok(
+    await data.api.patch(`/api/v1/workspaces/${data.workspace.id}/members/${member.user_id}`, {
+      data: { role: "editor" },
+    }),
+    "editor",
+  );
+  const context = await data.browser.newContext({
+    baseURL: BASE,
+    viewport: VIEWPORT,
+    deviceScaleFactor: 1,
+    colorScheme: "light",
+    reducedMotion: "reduce",
+    timezoneId: "Europe/Lisbon",
+  });
+  try {
+    await ok(
+      await context.request.post("/api/v1/auth/login", {
+        data: { email: "bruno@example.com", password: "docs-screenshots-46" },
+      }),
+      "login",
+    );
+    const bruno = await context.newPage();
+    await bruno.goto(`${BASE}/`);
+    const session = await ok(await context.request.get("/api/v1/auth/session"), "session");
+    await bruno.evaluate(
+      ([key, id]) => localStorage.setItem(key, JSON.stringify(id)),
+      [`trameo.workspace.${session.user.id}`, data.workspace.id],
+    );
+    await bruno.goto(`${BASE}/p/${trip}`);
+    const editor = bruno.locator(".ProseMirror").first();
+    await editor.waitFor();
+    // At the end of the introduction, whatever its lines.
+    const first = editor.locator("p", { hasText: "fado" }).first();
+    const box = await first.boundingBox();
+    if (!box) throw new Error("no first paragraph");
+    // Past the end of its last line.
+    await first.click({ position: { x: box.width - 2, y: box.height - 4 } });
+    await bruno.keyboard.press("End");
+    await bruno.keyboard.press("Enter");
+    await bruno.keyboard.type(added);
+    const title = bruno.getByRole("textbox", { name: t("Page title") });
+    await title.click();
+    await bruno.keyboard.press("End");
+    await bruno.keyboard.type(renamed.slice(tripTitle.length));
+    await until("synced", async () => (await bruno.getByText(t("Synced")).count()) > 0);
+  } finally {
+    await context.close();
+  }
+
+  await page.goto(`${BASE}/p/${trip}`);
+  const live = page.locator(".ProseMirror").first();
+  await live.getByText(added).waitFor();
+  await page.getByRole("button", { name: t("History"), exact: true }).click();
+  const panel = page.getByRole("complementary", { name: t("History") });
+  const versions = panel.getByRole("listitem");
+  await until("versions", async () => (await versions.count()) >= 2);
+  await versions.first().getByRole("button").click();
+  const preview = page.locator(".trameo-history-added", { hasText: added });
+  await preview.waitFor();
+  await saveShot(page, out, lang, "history");
+
+  // Ana's version, before Bruno's: restored as a new change.
+  await versions.nth(1).getByRole("button").click();
+  await page.getByRole("button", { name: t("Restore this version") }).click();
+  await page
+    .getByRole("button", { name: t("Restore this version") })
+    .waitFor({ state: "detached" });
+  await until("restored", async () => (await live.getByText(added).count()) === 0);
+  await until(
+    "title restored",
+    async () =>
+      (await page.getByRole("textbox", { name: t("Page title") }).inputValue()).trim() ===
+      tripTitle,
+  );
+  await page.getByRole("button", { name: t("Close the history") }).click();
 }
 
 async function saveShot(page, out, lang, name) {

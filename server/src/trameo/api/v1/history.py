@@ -1,0 +1,261 @@
+"""Page history (#87, ADR 0035): the versions of a page, one of them as it was, and the
+changes one person made to it on a given day.
+
+A version is an editing session (`trameo.sync.history`): its id is that of its last
+update. Its state is the page's document and the entries of the page in the other
+documents that hold them (the root document of the workspace: title, icon, properties,
+tags; a database: the values of a row), all taken up to that update.
+
+Restoring a version is done by the client, as an ordinary change: it writes the content
+and the entry of the version into the current documents.
+"""
+
+import base64
+from collections.abc import Sequence
+from dataclasses import replace
+from datetime import datetime
+from typing import Annotated, Any, Literal
+from uuid import UUID
+
+from fastapi import APIRouter, Query
+from pycrdt import Doc
+from pydantic import BaseModel
+
+from trameo.api.bootstrap import Services
+from trameo.api.errors import ApiError
+from trameo.api.security import CurrentUser, ServicesDep
+from trameo.api.v1.pages import readable_page
+from trameo.documents.history import ContentChanges, blocks_of, entry_values, marks
+from trameo.sync.history import Session, sessions_of
+from trameo.workspaces import root_doc_id
+
+router = APIRouter(prefix="/pages", tags=["history"])
+
+# Versions listed at most, the most recent ones.
+MAX_VERSIONS = 1000
+# Stamps of an entry (ADR 0022), written by the device along with the change itself: not a
+# change of their own.
+STAMPS = frozenset({"createdBy", "editedAt", "editedBy"})
+
+
+class AuthorOut(BaseModel):
+    id: UUID
+    name: str | None
+
+
+class BlockCountsOut(BaseModel):
+    added: int
+    edited: int
+    removed: int
+
+
+class VersionOut(BaseModel):
+    id: int
+    author: AuthorOut | None
+    started_at: datetime
+    ended_at: datetime
+    # Fields of the page's entry the version changed: `title`, `icon`, `prop:<id>`,
+    # `tag:<id>`…; `*` when the entry itself was created or removed.
+    fields: list[str]
+    content: bool
+    blocks: BlockCountsOut
+
+
+class HistoryOut(BaseModel):
+    versions: list[VersionOut]
+    truncated: bool
+
+
+class EntryOut(BaseModel):
+    doc_id: str
+    kind: Literal["root", "database"]
+    values: dict[str, Any] | None
+
+
+class MarkOut(BaseModel):
+    index: int
+    mark: Literal["added", "edited"]
+
+
+class VersionStateOut(BaseModel):
+    """The page as it was after some versions: its content (a Yjs update, base64), its
+    entries, and the blocks those versions left as they are."""
+
+    versions: list[VersionOut]
+    upto: int
+    content: str
+    entries: list[EntryOut]
+    marks: list[MarkOut]
+
+
+async def _content_changes(
+    services: Services, page_id: str, sessions: Sequence[Session], upto: int
+) -> dict[int, ContentChanges]:
+    """Replays the page's document once, and gathers what each session did to its blocks,
+    run by run of consecutive updates of the same session."""
+    owner = {
+        change.id: session
+        for session in sessions
+        for change in session.changes
+        if change.doc_id == page_id
+    }
+    found: dict[int, ContentChanges] = {}
+    doc: Doc[Any] = Doc()
+    current: Session | None = None
+    before: list[Any] = []
+
+    def close() -> None:
+        if current is not None:
+            found.setdefault(current.id, ContentChanges()).record(before, blocks_of(doc))
+
+    async for update_id, data in services.store.replay(page_id, upto):
+        session = owner.get(update_id)
+        if session is not current:
+            close()
+            current = session
+            before = blocks_of(doc)
+        try:
+            doc.apply_update(data)
+        except ValueError:
+            continue
+    close()
+    return found
+
+
+async def _names(services: Services, sessions: Sequence[Session]) -> dict[UUID, str | None]:
+    ids = list({s.author_id for s in sessions if s.author_id is not None})
+    users = await services.identity.users_by_ids(ids)
+    return {uid: (users[uid].name if uid in users else None) for uid in ids}
+
+
+def _version(
+    session: Session,
+    page_id: str,
+    names: dict[UUID, str | None],
+    content: ContentChanges | None,
+) -> VersionOut:
+    return VersionOut(
+        id=session.id,
+        author=(
+            AuthorOut(id=session.author_id, name=names.get(session.author_id))
+            if session.author_id is not None
+            else None
+        ),
+        started_at=session.started_at,
+        ended_at=session.ended_at,
+        fields=sorted(session.fields()),
+        content=page_id in session.doc_ids(),
+        blocks=BlockCountsOut(
+            added=content.added_count if content else 0,
+            edited=content.edited_count if content else 0,
+            removed=content.removed_count if content else 0,
+        ),
+    )
+
+
+async def _history(
+    services: Services, user: CurrentUser, page_id: UUID
+) -> tuple[str, str, list[Session]]:
+    page, _ = await readable_page(services, user, page_id)
+    item = str(page_id)
+    changes = [
+        replace(change, fields=tuple(f for f in change.fields if f not in STAMPS))
+        for change in await services.store.changes_of(item)
+        if change.doc_id == item or not STAMPS.issuperset(change.fields)
+    ]
+    sessions = sessions_of(changes)
+    return item, root_doc_id(page.workspace_id), sessions
+
+
+@router.get(
+    "/{page_id}/history",
+    operation_id="getPageHistory",
+    responses={404: {"description": "unknown page"}},
+)
+async def page_history(page_id: UUID, services: ServicesDep, user: CurrentUser) -> HistoryOut:
+    """The versions of a page, the most recent first."""
+    item, _, sessions = await _history(services, user, page_id)
+    shown = sessions[-MAX_VERSIONS:]
+    content = await _content_changes(services, item, shown, shown[-1].id) if shown else {}
+    names = await _names(services, shown)
+    return HistoryOut(
+        versions=[_version(s, item, names, content.get(s.id)) for s in reversed(shown)],
+        truncated=len(sessions) > len(shown),
+    )
+
+
+async def _state(
+    services: Services,
+    item: str,
+    root_id: str,
+    sessions: Sequence[Session],
+    chosen: Sequence[Session],
+) -> VersionStateOut:
+    upto = max(s.id for s in chosen)
+    content = await _content_changes(services, item, sessions, upto)
+    names = await _names(services, chosen)
+    page = await services.store.state_at(item, upto)
+    containers = {root_id} | {
+        change.doc_id
+        for session in sessions
+        for change in session.changes
+        if change.doc_id != item and change.id <= upto
+    }
+    entries = []
+    for doc_id in sorted(containers, key=lambda d: (d != root_id, d)):
+        doc = await services.store.state_at(doc_id, upto)
+        entries.append(
+            EntryOut(
+                doc_id=doc_id,
+                kind="root" if doc_id == root_id else "database",
+                values=entry_values(doc, item),
+            )
+        )
+    found = marks(blocks_of(page), [content[s.id] for s in chosen if s.id in content])
+    return VersionStateOut(
+        versions=[_version(s, item, names, content.get(s.id)) for s in chosen],
+        upto=upto,
+        content=base64.b64encode(page.get_update()).decode("ascii"),
+        entries=entries,
+        marks=[MarkOut(index=i, mark=m) for i, m in found],
+    )
+
+
+@router.get(
+    "/{page_id}/history/versions/{version_id}",
+    operation_id="getPageVersion",
+    responses={404: {"description": "unknown page or version"}},
+)
+async def page_version(
+    page_id: UUID, version_id: int, services: ServicesDep, user: CurrentUser
+) -> VersionStateOut:
+    """A version of the page as it was right after it, with the blocks it changed."""
+    item, root_id, sessions = await _history(services, user, page_id)
+    chosen = [s for s in sessions if s.id == version_id]
+    if not chosen:
+        raise ApiError(404, "version_not_found", "Version not found")
+    return await _state(services, item, root_id, sessions, chosen)
+
+
+@router.get(
+    "/{page_id}/history/changes",
+    operation_id="getPageChangesBy",
+    responses={404: {"description": "unknown page, or no change by this person then"}},
+)
+async def page_changes_by(
+    page_id: UUID,
+    services: ServicesDep,
+    user: CurrentUser,
+    author: UUID,
+    start: Annotated[datetime, Query(description="Start of the period")],
+    end: Annotated[datetime, Query(description="End of the period, excluded")],
+) -> VersionStateOut:
+    """The page after the last change one person made to it during a period (a day of
+    the journal, #174), with the blocks they changed then."""
+    item, root_id, sessions = await _history(services, user, page_id)
+    chosen = [
+        s for s in sessions if s.author_id == author and s.started_at < end and s.ended_at >= start
+    ]
+    if not chosen:
+        raise ApiError(404, "version_not_found", "No change by this person then")
+    return await _state(services, item, root_id, sessions, chosen)

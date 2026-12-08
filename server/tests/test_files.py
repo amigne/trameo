@@ -337,8 +337,17 @@ async def test_cleanup_after_the_delay(
     await files.collect_garbage(live, grace=timedelta(days=30), blob_grace=timedelta(0), now=later)
     assert await files.get(uuid.UUID(dropped)) is not None
 
-    # 30 days after the new mark: deleted, content included.
+    # Cited by a past version of the page (#87): kept as long as the page exists.
+    await files.collect_garbage(
+        live, grace=timedelta(days=30), blob_grace=timedelta(0), now=later + timedelta(days=31)
+    )
+    assert await files.get(uuid.UUID(dropped)) is not None
+
+    # The page is erased for good: 30 days after the mark, deleted, content included.
+    await files.drop_page_refs([page])
+    await files.replace_refs(page, uuid.UUID(alice.workspace_id), {uuid.UUID(kept)})
     dropped_sha = (await files.get(uuid.UUID(dropped))).sha256  # type: ignore[union-attr]
+    await files.collect_garbage(live, grace=timedelta(days=30), blob_grace=timedelta(0), now=later)
     report = await files.collect_garbage(
         live, grace=timedelta(days=30), blob_grace=timedelta(0), now=later + timedelta(days=31)
     )

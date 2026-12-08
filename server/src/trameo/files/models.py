@@ -69,3 +69,15 @@ class AttachmentRef(Base):
     granted: Mapped[bool] = mapped_column(Boolean, server_default=false())
 
     __table_args__ = (Index("ix_attachment_refs_page_id", "page_id"),)
+
+
+class AttachmentHistoryRef(Base):
+    """A file a page has cited at some point (#87): its past versions keep showing it, so
+    cleanup keeps it as long as the page exists (ADR 0008, ADR 0035). Grants nothing."""
+
+    __tablename__ = "attachment_history_refs"
+
+    attachment_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    page_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+
+    __table_args__ = (Index("ix_attachment_history_refs_page_id", "page_id"),)
