@@ -26,7 +26,7 @@ On a new server with no account yet, the screen **Create the administrator accou
 
 ### Typing a new password twice
 
-Each time you choose a new password, type it twice: in the password field, then in **Confirm password**. While the two differ, the message *The two passwords are different.* appears under **Confirm password** and the form cannot be sent.
+Each time you choose a new password, type it twice: in the password field, then in **Confirm password**. While the two differ, the message _The two passwords are different._ appears under **Confirm password** and the form cannot be sent.
 
 ## A tour of the interface
 

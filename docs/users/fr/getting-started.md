@@ -26,7 +26,7 @@ Sur un nouveau serveur qui n'a encore aucun compte, c'est l'écran **Créer le c
 
 ### Saisir deux fois un nouveau mot de passe
 
-Chaque fois que vous choisissez un nouveau mot de passe, saisissez-le deux fois : dans le champ du mot de passe, puis dans **Confirmer le mot de passe**. Tant que les deux diffèrent, le message *Les deux mots de passe sont différents.* s'affiche sous **Confirmer le mot de passe** et le formulaire ne peut pas être envoyé.
+Chaque fois que vous choisissez un nouveau mot de passe, saisissez-le deux fois : dans le champ du mot de passe, puis dans **Confirmer le mot de passe**. Tant que les deux diffèrent, le message _Les deux mots de passe sont différents._ s'affiche sous **Confirmer le mot de passe** et le formulaire ne peut pas être envoyé.
 
 ## Tour de l'interface
 
