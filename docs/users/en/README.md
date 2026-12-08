@@ -18,6 +18,7 @@ The interface and this guide exist in English and in French. To change the langu
 - [Templates](templates.md): pages made from a template, variables, inheritance.
 - [Databases](databases.md): rows, columns, views (table, list, kanban, gallery, calendar), filters and sorts, row templates.
 - [Search](search.md).
+- [Page history](history.md): the versions of a page, who changed what, looking at an earlier version and restoring it.
 - [Comments](comments.md): discussions on a page or a passage, mentions and notifications.
 - [AI assistant](ai-assistant.md): questions to an AI model about a page and its subpages, pages written or edited by the assistant, generated images, API keys.
 - [Workspaces and sharing](workspaces-and-sharing.md): workspaces, members and roles.

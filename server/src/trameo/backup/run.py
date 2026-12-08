@@ -50,6 +50,7 @@ TABLES = (
     "blobs",
     "attachments",
     "attachment_refs",
+    "attachment_history_refs",
     "import_jobs",
 )
 MAX_DOCS = 1000

@@ -88,6 +88,22 @@
   animation: trameo-anchor-flash 1.6s ease-out;
 }
 
+/* Blocks a past version changed (#87): a bar in the margin and a light background. */
+.trameo-prose .trameo-history-added,
+.trameo-prose .trameo-history-edited {
+  border-radius: 4px;
+  box-shadow: -8px 0 0 -5px var(--trameo-history-color);
+  background: color-mix(in srgb, var(--trameo-history-color) 12%, transparent);
+}
+
+.trameo-prose .trameo-history-added {
+  --trameo-history-color: var(--tr-success);
+}
+
+.trameo-prose .trameo-history-edited {
+  --trameo-history-color: var(--tr-warning);
+}
+
 @keyframes trameo-anchor-flash {
   from {
     background: var(--tr-accent-subtle);
@@ -1004,4 +1020,27 @@ body.trameo-list-dragging .prosemirror-dropcursor-inline {
 .trameo-comment-button-primary:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+/* Legend of the marks of a past version (#87). */
+.trameo-history-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+}
+
+.trameo-history-chip::before {
+  content: "";
+  width: 0.75em;
+  height: 0.75em;
+  border-radius: 2px;
+  background: var(--trameo-history-color);
+}
+
+.trameo-history-chip-added {
+  --trameo-history-color: var(--tr-success);
+}
+
+.trameo-history-chip-edited {
+  --trameo-history-color: var(--tr-warning);
 }

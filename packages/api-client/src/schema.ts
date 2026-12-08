@@ -575,6 +575,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pages/{page_id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Page History
+         * @description The versions of a page, the most recent first.
+         */
+        get: operations["getPageHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pages/{page_id}/history/versions/{version_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Page Version
+         * @description A version of the page as it was right after it, with the blocks it changed.
+         */
+        get: operations["getPageVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pages/{page_id}/history/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Page Changes By
+         * @description The page after the last change one person made to it during a period (a day of
+         *     the journal, #174), with the blocks they changed then.
+         */
+        get: operations["getPageChangesBy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pages/{page_id}/comments": {
         parameters: {
             query?: never;
@@ -1487,6 +1548,16 @@ export interface components {
              */
             created_at: string;
         };
+        /** AuthorOut */
+        AuthorOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string | null;
+        };
         /** BackupCheckOut */
         BackupCheckOut: {
             /** Name */
@@ -1547,6 +1618,15 @@ export interface components {
             config: components["schemas"]["BackupConfigOut"];
             /** Backups */
             backups: components["schemas"]["BackupOut"][];
+        };
+        /** BlockCountsOut */
+        BlockCountsOut: {
+            /** Added */
+            added: number;
+            /** Edited */
+            edited: number;
+            /** Removed */
+            removed: number;
         };
         /** ChatIn */
         ChatIn: {
@@ -1827,6 +1907,20 @@ export interface components {
             /** Model */
             model?: string | null;
         };
+        /** EntryOut */
+        EntryOut: {
+            /** Doc Id */
+            doc_id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "root" | "database";
+            /** Values */
+            values: {
+                [key: string]: unknown;
+            } | null;
+        };
         /** ExportOut */
         ExportOut: {
             /**
@@ -1885,6 +1979,13 @@ export interface components {
              * @enum {string}
              */
             status: "ok" | "unavailable";
+        };
+        /** HistoryOut */
+        HistoryOut: {
+            /** Versions */
+            versions: components["schemas"]["VersionOut"][];
+            /** Truncated */
+            truncated: boolean;
         };
         /** ImageIn */
         ImageIn: {
@@ -2210,6 +2311,16 @@ export interface components {
             email: string;
             /** Password */
             password: string;
+        };
+        /** MarkOut */
+        MarkOut: {
+            /** Index */
+            index: number;
+            /**
+             * Mark
+             * @enum {string}
+             */
+            mark: "added" | "edited";
         };
         /** MemberIn */
         MemberIn: {
@@ -2927,6 +3038,44 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** VersionOut */
+        VersionOut: {
+            /** Id */
+            id: number;
+            author: components["schemas"]["AuthorOut"] | null;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * Ended At
+             * Format: date-time
+             */
+            ended_at: string;
+            /** Fields */
+            fields: string[];
+            /** Content */
+            content: boolean;
+            blocks: components["schemas"]["BlockCountsOut"];
+        };
+        /**
+         * VersionStateOut
+         * @description The page as it was after some versions: its content (a Yjs update, base64), its
+         *     entries, and the blocks those versions left as they are.
+         */
+        VersionStateOut: {
+            /** Versions */
+            versions: components["schemas"]["VersionOut"][];
+            /** Upto */
+            upto: number;
+            /** Content */
+            content: string;
+            /** Entries */
+            entries: components["schemas"]["EntryOut"][];
+            /** Marks */
+            marks: components["schemas"]["MarkOut"][];
         };
         /** WorkspaceIn */
         WorkspaceIn: {
@@ -4148,6 +4297,127 @@ export interface operations {
                 };
             };
             /** @description unknown page, or an item without content (folder) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getPageHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryOut"];
+                };
+            };
+            /** @description unknown page */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getPageVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page_id: string;
+                version_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionStateOut"];
+                };
+            };
+            /** @description unknown page or version */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getPageChangesBy: {
+        parameters: {
+            query: {
+                author: string;
+                /** @description Start of the period */
+                start: string;
+                /** @description End of the period, excluded */
+                end: string;
+            };
+            header?: never;
+            path: {
+                page_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionStateOut"];
+                };
+            };
+            /** @description unknown page, or no change by this person then */
             404: {
                 headers: {
                     [name: string]: unknown;

@@ -35,6 +35,7 @@ from trameo.core.config import Settings
 from trameo.core.i18n import tr
 from trameo.documents import (
     CONTENT,
+    PAGES,
     DocumentService,
     TreeProjector,
     initial_workspace,
@@ -333,7 +334,13 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
         references.notify(page_id, doc, writer)
         indexer.notify_page(page_id, doc)
 
-    hub = SyncHub(store, authorizer, on_change, authorizer.check)
+    def author_of(principal: object | None) -> UUID | None:
+        writer = writer_of(principal)
+        return None if writer == NOBODY else writer
+
+    hub = SyncHub(
+        store, authorizer, on_change, authorizer.check, author_of=author_of, item_map=PAGES
+    )
     authorizer.hub = hub
 
     async def on_projected(workspace_id: UUID) -> None:

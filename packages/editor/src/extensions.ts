@@ -8,6 +8,7 @@ import { type CommentHost, CommentSupport } from "./comments.ts";
 import { type DatabaseHost, DatabaseSupport } from "./databases.ts";
 import { type DateHost, DateSupport } from "./dates.ts";
 import { type FileHost, FileSupport } from "./files.ts";
+import { type HistoryMark, HistoryMarks } from "./history-marks.ts";
 import { t } from "./i18n.ts";
 import { LinkClick } from "./links.ts";
 import { ListItemDrop } from "./list-drop.ts";
@@ -42,6 +43,8 @@ export interface EditorSetup {
   comments?: CommentHost | null;
   /** Edits by the assistant, shown as proposals (#79). */
   assistant?: EditHost | null;
+  /** Blocks a past version changed, in its read-only preview (#87). */
+  historyMarks?: readonly HistoryMark[] | null;
   extra?: readonly AnyExtension[];
 }
 
@@ -59,6 +62,7 @@ export function editorExtensions({
   synced = null,
   comments = null,
   assistant = null,
+  historyMarks = null,
   extra = [],
 }: EditorSetup): AnyExtension[] {
   return [
@@ -80,6 +84,7 @@ export function editorExtensions({
     CommentSupport.configure({ host: comments }),
     AiProposals.configure({ host: assistant }),
     AnchorFlash,
+    ...(historyMarks?.length ? [HistoryMarks.configure({ marks: historyMarks })] : []),
     LinkClick,
     Placeholder.configure({
       placeholder: ({ node, pos }) =>

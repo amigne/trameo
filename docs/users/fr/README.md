@@ -18,6 +18,7 @@ L'interface et ce guide existent en anglais et en français. Pour changer la lan
 - [Modèles](templates.md) : pages créées depuis un modèle, variables, héritage.
 - [Bases de données](databases.md) : lignes, colonnes, vues (tableau, liste, kanban, galerie, calendrier), filtres et tris, modèles de lignes.
 - [Recherche](search.md).
+- [Historique d'une page](history.md) : les versions d'une page, qui a changé quoi, consulter une version antérieure et la restaurer.
 - [Commentaires](comments.md) : discussions sur une page ou un passage, mentions et notifications.
 - [Assistant IA](ai-assistant.md) : questions à un modèle d'IA sur une page et ses sous-pages, pages écrites ou modifiées par l'assistant, images générées, clés d'API.
 - [Espaces et partage](workspaces-and-sharing.md) : espaces, membres et rôles.

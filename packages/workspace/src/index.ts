@@ -71,6 +71,7 @@ export {
   type Duplication,
   duplicateItem,
 } from "./duplicate.ts";
+export { isRestoredField, restoreEntry } from "./history.ts";
 export {
   adjacentJournalDay,
   isDay,

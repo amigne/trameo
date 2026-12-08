@@ -14,6 +14,7 @@ import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
+from uuid import UUID
 
 from pycrdt import Doc
 
@@ -28,6 +29,7 @@ from trameo.sync.protocol import (
     encode_sync,
 )
 from trameo.sync.store import DocStore
+from trameo.sync.touched import tracking
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +49,9 @@ OnChange = Callable[[str, Doc[Any], object | None], None]
 # ADR 0031): (principal, document id, document as it is, update) -> accepted. The document
 # must be left untouched.
 Check = Callable[[object, str, Doc[Any], bytes], Awaitable[bool]]
+# The account behind a principal, recorded with its updates (page history, #87); None: an
+# unknown writer or the server itself.
+AuthorOf = Callable[[object | None], UUID | None]
 
 
 class Peer(Protocol):
@@ -79,11 +84,16 @@ class SyncHub:
         authorize: Authorize,
         on_change: OnChange | None = None,
         check: Check | None = None,
+        author_of: AuthorOf | None = None,
+        item_map: str | None = None,
     ) -> None:
         self._store = store
         self._authorize = authorize
         self._on_change = on_change
         self._check = check
+        self._author_of = author_of
+        # Name of the map whose entries an update touches is recorded with it (#87).
+        self._item_map = item_map
         self._rooms: dict[str, Room] = {}
         self._loading: dict[str, asyncio.Task[Room]] = {}
         self._peers: set[Peer] = set()
@@ -229,10 +239,14 @@ class SyncHub:
                 logger.warning("sync: update of %s refused by the content check", room.doc_id)
                 return False
             try:
-                room.doc.apply_update(frame.payload)
+                with tracking(room.doc, self._item_map) as tracked:
+                    room.doc.apply_update(frame.payload)
             except ValueError as exc:
                 raise ProtocolError("invalid Yjs update") from exc
-            room.last_update_id = await self._store.append(room.doc_id, frame.payload)
+            author = self._author_of(principal) if self._author_of is not None else None
+            room.last_update_id = await self._store.append(
+                room.doc_id, frame.payload, author, tracked.record()
+            )
             room.updates_since_snapshot += 1
             message = encode_sync(room.doc_id, SyncStep.UPDATE, frame.payload)
             for other in room.peers:

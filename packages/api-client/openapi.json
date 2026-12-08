@@ -1469,6 +1469,190 @@
         }
       }
     },
+    "/api/v1/pages/{page_id}/history": {
+      "get": {
+        "tags": [
+          "history"
+        ],
+        "summary": "Page History",
+        "description": "The versions of a page, the most recent first.",
+        "operationId": "getPageHistory",
+        "parameters": [
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Page Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "unknown page"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pages/{page_id}/history/versions/{version_id}": {
+      "get": {
+        "tags": [
+          "history"
+        ],
+        "summary": "Page Version",
+        "description": "A version of the page as it was right after it, with the blocks it changed.",
+        "operationId": "getPageVersion",
+        "parameters": [
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Page Id"
+            }
+          },
+          {
+            "name": "version_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Version Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionStateOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "unknown page or version"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pages/{page_id}/history/changes": {
+      "get": {
+        "tags": [
+          "history"
+        ],
+        "summary": "Page Changes By",
+        "description": "The page after the last change one person made to it during a period (a day of\nthe journal, #174), with the blocks they changed then.",
+        "operationId": "getPageChangesBy",
+        "parameters": [
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Page Id"
+            }
+          },
+          {
+            "name": "author",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Author"
+            }
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "description": "Start of the period",
+              "title": "Start"
+            },
+            "description": "Start of the period"
+          },
+          {
+            "name": "end",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "description": "End of the period, excluded",
+              "title": "End"
+            },
+            "description": "End of the period, excluded"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionStateOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "unknown page, or no change by this person then"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/pages/{page_id}/comments": {
       "get": {
         "tags": [
@@ -4239,6 +4423,32 @@
         ],
         "title": "AttachmentOut"
       },
+      "AuthorOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "AuthorOut"
+      },
       "BackupCheckOut": {
         "properties": {
           "name": {
@@ -4421,6 +4631,29 @@
           "backups"
         ],
         "title": "BackupStateOut"
+      },
+      "BlockCountsOut": {
+        "properties": {
+          "added": {
+            "type": "integer",
+            "title": "Added"
+          },
+          "edited": {
+            "type": "integer",
+            "title": "Edited"
+          },
+          "removed": {
+            "type": "integer",
+            "title": "Removed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "added",
+          "edited",
+          "removed"
+        ],
+        "title": "BlockCountsOut"
       },
       "ChatIn": {
         "properties": {
@@ -5140,6 +5373,41 @@
         ],
         "title": "EditIn"
       },
+      "EntryOut": {
+        "properties": {
+          "doc_id": {
+            "type": "string",
+            "title": "Doc Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "root",
+              "database"
+            ],
+            "title": "Kind"
+          },
+          "values": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Values"
+          }
+        },
+        "type": "object",
+        "required": [
+          "doc_id",
+          "kind",
+          "values"
+        ],
+        "title": "EntryOut"
+      },
       "ExportOut": {
         "properties": {
           "id": {
@@ -5287,6 +5555,27 @@
           "status"
         ],
         "title": "Health"
+      },
+      "HistoryOut": {
+        "properties": {
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/VersionOut"
+            },
+            "type": "array",
+            "title": "Versions"
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated"
+          }
+        },
+        "type": "object",
+        "required": [
+          "versions",
+          "truncated"
+        ],
+        "title": "HistoryOut"
       },
       "ImageIn": {
         "properties": {
@@ -6191,6 +6480,28 @@
           "password"
         ],
         "title": "LoginIn"
+      },
+      "MarkOut": {
+        "properties": {
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "mark": {
+            "type": "string",
+            "enum": [
+              "added",
+              "edited"
+            ],
+            "title": "Mark"
+          }
+        },
+        "type": "object",
+        "required": [
+          "index",
+          "mark"
+        ],
+        "title": "MarkOut"
       },
       "MemberIn": {
         "properties": {
@@ -8177,6 +8488,102 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "VersionOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "author": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuthorOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At"
+          },
+          "ended_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Ended At"
+          },
+          "fields": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Fields"
+          },
+          "content": {
+            "type": "boolean",
+            "title": "Content"
+          },
+          "blocks": {
+            "$ref": "#/components/schemas/BlockCountsOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "author",
+          "started_at",
+          "ended_at",
+          "fields",
+          "content",
+          "blocks"
+        ],
+        "title": "VersionOut"
+      },
+      "VersionStateOut": {
+        "properties": {
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/VersionOut"
+            },
+            "type": "array",
+            "title": "Versions"
+          },
+          "upto": {
+            "type": "integer",
+            "title": "Upto"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/EntryOut"
+            },
+            "type": "array",
+            "title": "Entries"
+          },
+          "marks": {
+            "items": {
+              "$ref": "#/components/schemas/MarkOut"
+            },
+            "type": "array",
+            "title": "Marks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "versions",
+          "upto",
+          "content",
+          "entries",
+          "marks"
+        ],
+        "title": "VersionStateOut",
+        "description": "The page as it was after some versions: its content (a Yjs update, base64), its\nentries, and the blocks those versions left as they are."
       },
       "WorkspaceIn": {
         "properties": {
