@@ -10,6 +10,7 @@ from fastapi import FastAPI
 from tests.conftest import PASSWORD, Account, MakeAccount
 from trameo.api.security import COOKIE, PlainHttpWarningMiddleware, RateLimiter, same_origin
 from trameo.api.v1.auth import account_limiter, login_limiter
+from trameo.api.v1.workspaces import member_limiter
 from trameo.core.config import Settings
 from trameo.identity.credentials import normalize_setup_code
 
@@ -497,3 +498,49 @@ async def test_invitation_to_a_shared_workspace(
         "/api/v1/invitations", headers=admin.headers, json={"workspace_id": admin.workspace_id}
     )
     assert personal.status_code == 400
+
+
+async def test_adding_members_is_rate_limited_per_account(
+    client: httpx.AsyncClient, alice: Account, make_account: MakeAccount
+) -> None:
+    """Each attempt tells whether an address has an account (#159)."""
+    bob = await make_account()
+    carol = await make_account()
+    created = await client.post("/api/v1/workspaces", headers=alice.headers, json={"name": "A"})
+    url = f"/api/v1/workspaces/{created.json()['id']}/members"
+    key = f"user:{alice.user_id}"
+    try:
+        # Successful additions count too.
+        added = await client.post(
+            url, headers=alice.headers, json={"email": bob.email, "role": "viewer"}
+        )
+        assert added.status_code == 201
+        for i in range(member_limiter.limit - 1):
+            probe = await client.post(
+                url, headers=alice.headers, json={"email": f"p{i}@exemple.fr", "role": "viewer"}
+            )
+            assert probe.status_code == 404
+        blocked = await client.post(
+            url, headers=alice.headers, json={"email": carol.email, "role": "viewer"}
+        )
+        assert blocked.status_code == 429
+        assert blocked.json()["code"] == "too_many_attempts_wait"
+        assert 1 <= int(blocked.headers["retry-after"]) <= member_limiter.window
+
+        # Per account: another owner is not blocked.
+        other = await client.post("/api/v1/workspaces", headers=bob.headers, json={"name": "B"})
+        url_b = f"/api/v1/workspaces/{other.json()['id']}/members"
+        ok = await client.post(
+            url_b, headers=bob.headers, json={"email": carol.email, "role": "viewer"}
+        )
+        assert ok.status_code == 201
+    finally:
+        member_limiter.reset(key, f"user:{bob.user_id}")
+
+
+def test_retry_after_counts_down_to_the_oldest_hit_in_the_window() -> None:
+    limiter = RateLimiter(limit=2, window=60)
+    limiter.hit("k")
+    limiter.hit("k")
+    assert 59 <= limiter.retry_after("k") <= 60
+    assert limiter.retry_after("other") == 1

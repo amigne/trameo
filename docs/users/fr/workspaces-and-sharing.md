@@ -47,7 +47,7 @@ Il en va de même sur vos appareils quand vous quittez un espace ou en êtes ret
 ## Limitations
 
 - Un espace personnel ne peut être ni partagé, ni supprimé, ni quitté.
-- Un espace doit garder au moins un propriétaire.
+- Vous pouvez ajouter au plus 20 membres (ou tentatives) en 10 minutes, tous espaces confondus. Au-delà, le message **Trop de tentatives, réessayez dans quelques minutes** s'affiche ; patientez, puis ajoutez les suivants.
 - Les membres ne sont pas prévenus de la suppression d'un espace : il disparaît simplement.
 - Les modifications faites hors ligne dans un espace supprimé entre-temps sont perdues.
 - Les commentateurs et les lecteurs voient les pages en lecture seule, et ne peuvent pas modifier l'arbre.
