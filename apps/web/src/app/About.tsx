@@ -1,9 +1,12 @@
 /** About window (#151): the version of Trameo and what identifies this build. */
 
 import { Dialog } from "@trameo/ui";
+import { useState } from "react";
 import { useInstance } from "./api.ts";
 import { build, buildDetail } from "./build-info.ts";
+import { confetti, FIRST_RELEASE_DAY, RELEASES, useRepeatedClicks } from "./flourish.tsx";
 import { t } from "./i18n.ts";
+import { journalTitle } from "./journal.tsx";
 
 export function AboutDialog({
   open,
@@ -14,11 +17,20 @@ export function AboutDialog({
 }) {
   const instance = useInstance();
   const detail = buildDetail(build);
+  const [history, setHistory] = useState(false);
+  const onVersionClick = useRepeatedClicks(() => {
+    setHistory(true);
+    confetti();
+  });
+  const version = instance.data?.version;
   return (
     <Dialog open={open} onOpenChange={onOpenChange} title={t("About Trameo")}>
       <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2">
         <dt className="text-fg-muted">{t("Version")}</dt>
-        <dd className="font-medium">{instance.data?.version ?? "…"}</dd>
+        {/* biome-ignore lint/a11y/useKeyWithClickEvents: a pointer-only touch, nothing to reach by keyboard. */}
+        <dd className="font-medium select-none" onClick={onVersionClick}>
+          {version ?? "…"}
+        </dd>
         {detail?.kind === "commit" && (
           <>
             <dt className="text-fg-muted">{t("Commit")}</dt>
@@ -36,6 +48,30 @@ export function AboutDialog({
         <dt className="text-fg-muted">{t("License")}</dt>
         <dd>BSD 3-Clause</dd>
       </dl>
+      {history && (
+        <section className="mt-5 border-t border-border pt-4" aria-label={t("Release history")}>
+          <h3 className="mb-2 text-[12px] font-semibold tracking-wide text-fg-faint uppercase">
+            {t("Release history")}
+          </h3>
+          <ol className="flex flex-col gap-1">
+            {[...RELEASES].reverse().map((release) => (
+              <li key={release.version} className="flex justify-between gap-4">
+                <span className="font-medium">v{release.version}</span>
+                <span className="text-fg-muted">{journalTitle(release.day)}</span>
+              </li>
+            ))}
+            {version && !RELEASES.some((release) => version.startsWith(release.version)) && (
+              <li className="flex justify-between gap-4">
+                <span className="font-medium">v{version}</span>
+                <span className="text-fg-muted">{t("Being woven")}</span>
+              </li>
+            )}
+          </ol>
+          <p className="mt-3 text-[12px] text-fg-faint">
+            {t("Woven thread by thread since {{day}}.", { day: journalTitle(FIRST_RELEASE_DAY) })}
+          </p>
+        </section>
+      )}
     </Dialog>
   );
 }

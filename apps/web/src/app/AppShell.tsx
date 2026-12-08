@@ -7,6 +7,7 @@ import {
   SetupScreen,
 } from "./AuthScreens.tsx";
 import { CollectionView } from "./collections.tsx";
+import { LoomListener } from "./flourish.tsx";
 import { GenerationDialog } from "./generation.tsx";
 import { CenteredMessage, Header } from "./Header.tsx";
 import { t, useAppT } from "./i18n.ts";
@@ -142,6 +143,7 @@ function Layout() {
         {route.kind === "home" && <HomeView onExpand={expand} />}
       </div>
       <SearchPalette open={searching} onOpenChange={setSearching} />
+      <LoomListener />
     </div>
   );
 }
