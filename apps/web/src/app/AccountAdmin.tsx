@@ -236,7 +236,7 @@ function Confirmation({
       <div className="flex flex-col gap-1.5 rounded-lg bg-accent-subtle p-3">
         <p className="text-[12px] text-fg-muted">
           {t(
-            "Temporary password of {{name}}: give it to them so they can sign in, then change it in “My account”. It will not be shown again.",
+            "Temporary password of {{name}}: give it to them so they can sign in within 7 days. They will choose their own password right after. It will not be shown again.",
             { name },
           )}
         </p>

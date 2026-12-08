@@ -35,6 +35,8 @@ SESSION_LIFETIME = timedelta(days=90)
 # The last-visit date is written only once per period, not on every request.
 SESSION_TOUCH = timedelta(hours=1)
 INVITATION_TTL = timedelta(days=7)
+# A temporary password issued by an administrator signs in for this long (#127).
+TEMPORARY_PASSWORD_TTL = timedelta(days=7)
 
 # Advisory lock that serializes the creation of the first account.
 _SETUP_LOCK = 0x7472_616D_656F_0004
@@ -74,6 +76,12 @@ class InvitationInvalid(IdentityError):
     code = "invitation_invalid"
 
 
+class TemporaryPasswordExpired(IdentityError):
+    """The temporary password issued by an administrator is past its lifetime (#127)."""
+
+    code = "temporary_password_expired"
+
+
 class WrongPassword(IdentityError):
     code = "wrong_password"
 
@@ -105,6 +113,12 @@ class UserInfo:
     preferences: Preferences = DEFAULT_PREFERENCES
     disabled: bool = False
     created_at: datetime | None = None
+    # Set while the password is a temporary one (#127).
+    temporary_password_until: datetime | None = None
+
+    @property
+    def must_change_password(self) -> bool:
+        return self.temporary_password_until is not None
 
 
 @dataclass(frozen=True, slots=True)
@@ -136,6 +150,7 @@ def _user(row: object) -> UserInfo:
         preferences=Preferences.of(row.preferences),  # type: ignore[attr-defined]
         disabled=row.disabled_at is not None,  # type: ignore[attr-defined]
         created_at=row.created_at,  # type: ignore[attr-defined]
+        temporary_password_until=row.temporary_password_until,  # type: ignore[attr-defined]
     )
 
 
@@ -160,6 +175,7 @@ _USER_COLUMNS = (
     User.preferences,
     User.disabled_at,
     User.created_at,
+    User.temporary_password_until,
 )
 # An administrator who can act: a disabled one does not count.
 _ACTIVE_ADMIN = User.is_admin.is_(True) & User.disabled_at.is_(None)
@@ -271,15 +287,26 @@ class IdentityService:
             return None
         if row is None:  # impossible: verify_password refuses an unknown account
             return None
+        until = row.temporary_password_until
+        if until is not None and until <= datetime.now(UTC):
+            raise TemporaryPasswordExpired(
+                "This temporary password has expired: ask the administrator for a new one"
+            )
         if needs_rehash(row.password_hash):
-            await self._store_password(row.id, password)
+            await self._store_password(row.id, password, temporary_until=until)
         return _user(row)
 
-    async def _store_password(self, user_id: UUID, password: str) -> None:
+    async def _store_password(
+        self, user_id: UUID, password: str, *, temporary_until: datetime | None = None
+    ) -> None:
+        """Stores a password; `temporary_until` marks it as temporary (#127), otherwise it
+        is the person's own."""
         password_hash = await hash_password(password)
         async with self._engine.begin() as conn:
             await conn.execute(
-                update(User).where(User.id == user_id).values(password_hash=password_hash)
+                update(User)
+                .where(User.id == user_id)
+                .values(password_hash=password_hash, temporary_password_until=temporary_until)
             )
 
     async def change_password(
@@ -366,7 +393,8 @@ class IdentityService:
         if await self.get_user(user_id) is None:
             return None
         password = new_temporary_password()
-        await self._store_password(user_id, password)
+        until = datetime.now(UTC) + TEMPORARY_PASSWORD_TTL
+        await self._store_password(user_id, password, temporary_until=until)
         await self.close_sessions(user_id)
         return password
 

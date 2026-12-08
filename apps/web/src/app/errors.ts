@@ -23,6 +23,9 @@ const MESSAGES: Record<string, (params: Params) => string> = {
   password_too_long: (p) => t("At most {{max}} characters", p),
   too_many_attempts: () => t("Too many attempts"),
   too_many_attempts_wait: () => t("Too many attempts, try again in a few minutes"),
+  password_change_required: () => t("Choose a new password before going on"),
+  temporary_password_expired: () =>
+    t("This temporary password has expired: ask the administrator for a new one"),
   bad_credentials: () => t("Incorrect address or password"),
   account_not_found: () => t("Account not found"),
   login_required: () => t("Sign-in required"),

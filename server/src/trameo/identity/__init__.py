@@ -23,6 +23,7 @@ from trameo.identity.service import (
     LastAdmin,
     SessionUser,
     SetupClosed,
+    TemporaryPasswordExpired,
     UserInfo,
     WrongPassword,
 )
@@ -46,6 +47,7 @@ __all__ = [
     "Preferences",
     "SessionUser",
     "SetupClosed",
+    "TemporaryPasswordExpired",
     "UserInfo",
     "WeakPassword",
     "WrongPassword",

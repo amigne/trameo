@@ -26,6 +26,7 @@ from trameo.identity import (
     NumberFormat,
     Preferences,
     SessionUser,
+    TemporaryPasswordExpired,
     UserInfo,
     WeakPassword,
     WrongPassword,
@@ -62,6 +63,9 @@ class UserOut(BaseModel):
     name: str
     is_admin: bool
     preferences: PreferencesOut
+    # A temporary password issued by an administrator: a new one must be chosen before
+    # anything else (#127).
+    must_change_password: bool = False
 
     @classmethod
     def of(cls, user: UserInfo) -> UserOut:
@@ -72,6 +76,7 @@ class UserOut(BaseModel):
             name=user.name,
             is_admin=user.is_admin,
             preferences=PreferencesOut(**prefs.as_json()),
+            must_change_password=user.must_change_password,
         )
 
 
@@ -168,7 +173,12 @@ async def login(
             "too_many_attempts_wait",
             "Too many attempts, try again in a few minutes",
         )
-    user = await services.identity.authenticate(body.email, body.password)
+    try:
+        user = await services.identity.authenticate(body.email, body.password)
+    except TemporaryPasswordExpired as exc:
+        # Said only to whoever knows the password.
+        account_limiter.reset(account)
+        raise ApiError.of(status.HTTP_403_FORBIDDEN, exc) from exc
     if user is None:
         login_limiter.hit(ip)
         account_limiter.hit(account)

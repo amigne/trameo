@@ -6,6 +6,14 @@ Open the address of your Trameo server in a browser. On the **Sign-in** screen, 
 
 If you forgot your password, ask the administrator of your Trameo server: they can reset it. If the sign-in screen says your account is disabled, ask them too.
 
+### Signing in with a temporary password
+
+When the administrator resets your password, they give you a temporary password. Sign in with it within 7 days: the screen **Choose a new password** appears at once. Type the **Temporary password** again and your **New password**, then click **Change password** to open Trameo. Until then, nothing else can be done with this account.
+
+![Choosing a new password after signing in with a temporary one](images/password-change.png)
+
+Past 7 days, the temporary password no longer signs in: ask the administrator for a new one.
+
 ### Creating your account from an invitation
 
 To join Trameo, you need an invitation link, sent by the administrator or by a member of a shared workspace. Open the link: the **Join Trameo** screen says who invites you, and to which workspace if any. Fill in **Your name**, **Email address** and **Password**, then click **Create my account**.

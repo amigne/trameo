@@ -6,6 +6,10 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 pytestmark = pytest.mark.db
 
+# The last revision; the tests below rewind a database past what it adds.
+HEAD = "0005_temporary_passwords"
+AFTER_0004 = ("ALTER TABLE users DROP COLUMN temporary_password_until",)
+
 
 async def test_healthz(client: httpx.AsyncClient) -> None:
     response = await client.get("/healthz")
@@ -48,7 +52,7 @@ async def test_migrations_are_idempotent_with_extensions(migrated: str) -> None:
         ).scalar_one()
         server = (await conn.execute(text("SHOW server_version"))).scalar_one()
     await engine.dispose()
-    assert version == "0004_comments_and_ai"
+    assert version == HEAD
     assert {"unaccent", "pg_trgm", "vector"} <= extensions
     assert jobs_table
     assert server.startswith("19")
@@ -71,6 +75,8 @@ async def test_database_at_old_revisions_is_upgraded(migrated: str, old: str) ->
             # Nor what 0004_comments_and_ai adds (first: its embeddings depend on the
             # search configuration),
             for statement in (
+                # nor what came after it,
+                *AFTER_0004,
                 "DROP TABLE page_embeddings",
                 "DROP TABLE page_embedding_sources",
                 "DROP TABLE ai_usage",
@@ -133,7 +139,7 @@ async def test_database_at_old_revisions_is_upgraded(migrated: str, old: str) ->
             await conn.execute(text("SELECT to_regclass('page_search') IS NOT NULL"))
         ).scalar_one()
     await engine.dispose()
-    assert (version, owners, granted, search) == ("0004_comments_and_ai", True, 1, True)
+    assert (version, owners, granted, search) == (HEAD, True, 1, True)
 
 
 async def test_database_at_squashed_search_and_admin_head_is_taken_over(migrated: str) -> None:
@@ -160,11 +166,13 @@ async def test_database_at_squashed_search_and_admin_head_is_taken_over(migrated
             "comment_index",
         ):
             await conn.execute(text(f"DROP TABLE {table}"))
+        for statement in AFTER_0004:
+            await conn.execute(text(statement))
     upgrade_head(migrated)
     async with engine.connect() as conn:
         version = (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one()
     await engine.dispose()
-    assert version == "0004_comments_and_ai"
+    assert version == HEAD
 
 
 async def test_database_at_squashed_comments_and_ai_head_is_taken_over(migrated: str) -> None:
@@ -175,8 +183,10 @@ async def test_database_at_squashed_comments_and_ai_head_is_taken_over(migrated:
     engine = create_async_engine(migrated)
     async with engine.begin() as conn:
         await conn.execute(text("UPDATE alembic_version SET version_num = '0007_semantic'"))
+        for statement in AFTER_0004:
+            await conn.execute(text(statement))
     upgrade_head(migrated)
     async with engine.connect() as conn:
         version = (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one()
     await engine.dispose()
-    assert version == "0004_comments_and_ai"
+    assert version == HEAD

@@ -1359,6 +1359,11 @@ export interface components {
             /** Is Admin */
             is_admin: boolean;
             preferences: components["schemas"]["PreferencesOut"];
+            /**
+             * Must Change Password
+             * @default false
+             */
+            must_change_password: boolean;
             /** Disabled */
             disabled: boolean;
             /** Created At */
@@ -2798,6 +2803,11 @@ export interface components {
             /** Is Admin */
             is_admin: boolean;
             preferences: components["schemas"]["PreferencesOut"];
+            /**
+             * Must Change Password
+             * @default false
+             */
+            must_change_password: boolean;
         };
         /** ValidationError */
         ValidationError: {

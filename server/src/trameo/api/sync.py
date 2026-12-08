@@ -76,8 +76,9 @@ async def sync_endpoint(websocket: WebSocket) -> None:
     identity: IdentityService = websocket.app.state.services.identity
     principal = await identity.resolve_session(websocket.cookies.get(COOKIE, ""))
     await websocket.accept()
-    if principal is None:
-        # Accept then close: the browser sees the code, and knows it must sign in.
+    if principal is None or principal.user.must_change_password:
+        # Accept then close: the browser sees the code, and knows it must sign in (or, with
+        # a temporary password, choose its own first: #127).
         await websocket.close(CLOSE_UNAUTHORIZED)
         return
     current = await _generation(websocket)

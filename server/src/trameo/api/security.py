@@ -83,11 +83,23 @@ async def optional_user(request: Request) -> SessionUser | None:
     return user
 
 
+# What an account with a temporary password may do before choosing its own (#127): the
+# session (`/auth/session`) and signing out do not require an account at all.
+PASSWORD_CHANGE_PATHS: Final = frozenset({"/api/v1/me/password"})
+
+
 async def current_user(
+    request: Request,
     user: Annotated[SessionUser | None, Depends(optional_user)],
 ) -> SessionUser:
     if user is None:
         raise ApiError(status.HTTP_401_UNAUTHORIZED, "login_required", "Sign-in required")
+    if user.user.must_change_password and request.url.path not in PASSWORD_CHANGE_PATHS:
+        raise ApiError(
+            status.HTTP_403_FORBIDDEN,
+            "password_change_required",
+            "Choose a new password before going on",
+        )
     return user
 
 
