@@ -21,6 +21,7 @@ import { CalendarDays, ChevronLeft, ChevronRight, Trash2, X } from "lucide-react
 import { Fragment, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type * as Y from "yjs";
 import { api } from "./api.ts";
+import { JournalGreeting } from "./flourish.tsx";
 import { requestChanges } from "./history.tsx";
 import { ItemIcon } from "./ItemList.tsx";
 import { t } from "./i18n.ts";
@@ -167,35 +168,38 @@ export function JournalBar({
   const today = localDay();
   const openDay = useOpenJournal();
   return (
-    <section
-      aria-label={t("Journal")}
-      className="mb-3 flex flex-wrap items-center gap-1 text-[12px] text-fg-muted print:hidden"
-    >
-      <CalendarDays className="size-3.5" aria-hidden />
-      <span>{t("Journal of {{day}}", { day: journalTitle(day) })}</span>
-      <DayButton tree={tree} day={day} direction={-1} />
-      <DayButton tree={tree} day={day} direction={1} />
-      {day !== today && editable && openDay && (
-        <button
-          type="button"
-          className="rounded-md px-1.5 py-0.5 font-medium text-accent hover:bg-bg-hover"
-          onClick={() => openDay(today)}
-        >
-          {t("Today")}
-        </button>
-      )}
-      {editable && (
-        <button
-          type="button"
-          aria-label={t("Remove the page from the journal")}
-          title={t("Remove the page from the journal")}
-          className="ml-1 grid size-6 place-items-center rounded text-fg-faint hover:bg-bg-hover hover:text-fg"
-          onClick={() => setJournal(doc, pageId, null)}
-        >
-          <X className="size-3" />
-        </button>
-      )}
-    </section>
+    <>
+      <section
+        aria-label={t("Journal")}
+        className="mb-3 flex flex-wrap items-center gap-1 text-[12px] text-fg-muted print:hidden"
+      >
+        <CalendarDays className="size-3.5" aria-hidden />
+        <span>{t("Journal of {{day}}", { day: journalTitle(day) })}</span>
+        <DayButton tree={tree} day={day} direction={-1} />
+        <DayButton tree={tree} day={day} direction={1} />
+        {day !== today && editable && openDay && (
+          <button
+            type="button"
+            className="rounded-md px-1.5 py-0.5 font-medium text-accent hover:bg-bg-hover"
+            onClick={() => openDay(today)}
+          >
+            {t("Today")}
+          </button>
+        )}
+        {editable && (
+          <button
+            type="button"
+            aria-label={t("Remove the page from the journal")}
+            title={t("Remove the page from the journal")}
+            className="ml-1 grid size-6 place-items-center rounded text-fg-faint hover:bg-bg-hover hover:text-fg"
+            onClick={() => setJournal(doc, pageId, null)}
+          >
+            <X className="size-3" />
+          </button>
+        )}
+      </section>
+      <JournalGreeting day={day} today={today} />
+    </>
   );
 }
 
