@@ -30,6 +30,8 @@ logger = logging.getLogger(__name__)
 
 # A session without activity for this long expires; each visit extends it.
 SESSION_IDLE = timedelta(days=30)
+# A session expires this long after sign-in, even in daily use (#158).
+SESSION_LIFETIME = timedelta(days=90)
 # The last-visit date is written only once per period, not on every request.
 SESSION_TOUCH = timedelta(hours=1)
 INVITATION_TTL = timedelta(days=7)
@@ -431,6 +433,7 @@ class IdentityService:
                 insert(Session).values(
                     token_hash=token_hash(token),
                     user_id=user_id,
+                    created_at=now,
                     last_seen_at=now,
                     expires_at=now + SESSION_IDLE,
                     user_agent=(user_agent or "")[:300] or None,
@@ -446,11 +449,16 @@ class IdentityService:
         async with self._engine.connect() as conn:
             row = (
                 await conn.execute(
-                    select(*_USER_COLUMNS, Session.last_seen_at)
+                    select(
+                        *_USER_COLUMNS,
+                        Session.last_seen_at,
+                        Session.created_at.label("signed_in_at"),
+                    )
                     .join(Session, Session.user_id == User.id)
                     .where(
                         Session.token_hash == digest,
                         Session.expires_at > now,
+                        Session.created_at > now - SESSION_LIFETIME,
                         User.disabled_at.is_(None),
                     )
                 )
@@ -462,7 +470,10 @@ class IdentityService:
                 await conn.execute(
                     update(Session)
                     .where(Session.token_hash == digest)
-                    .values(last_seen_at=now, expires_at=now + SESSION_IDLE)
+                    .values(
+                        last_seen_at=now,
+                        expires_at=min(now + SESSION_IDLE, row.signed_in_at + SESSION_LIFETIME),
+                    )
                 )
         return SessionUser(_user(row), digest)
 
@@ -478,9 +489,12 @@ class IdentityService:
             await conn.execute(stmt)
 
     async def purge_expired_sessions(self) -> int:
+        now = datetime.now(UTC)
         async with self._engine.begin() as conn:
             result = await conn.execute(
-                delete(Session).where(Session.expires_at <= datetime.now(UTC))
+                delete(Session).where(
+                    (Session.expires_at <= now) | (Session.created_at <= now - SESSION_LIFETIME)
+                )
             )
             return int(result.rowcount or 0)
 

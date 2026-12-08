@@ -99,3 +99,5 @@ To see which version of Trameo you are using, click your name at the bottom of t
 ## Signing out
 
 Click your name at the bottom of the sidebar, then **Sign out**.
+
+You are also signed out on a device after 30 days without using Trameo there, and in any case 90 days after you signed in on it: sign in again to go on.

@@ -22,13 +22,15 @@ from trameo.api.bootstrap import Services
 from trameo.api.errors import ApiError
 from trameo.core.i18n import SOURCE_LANGUAGE, best_language, language_of, set_language
 from trameo.identity import SessionUser
+from trameo.identity.service import SESSION_LIFETIME
 
 logger = logging.getLogger(__name__)
 
 COOKIE: Final = "trameo_session"
-# Lifetime of the cookie in the browser; the real expiry is handled in the database
-# (30 days without activity), and extended on every visit.
-COOKIE_MAX_AGE: Final = 400 * 24 * 3600
+# Lifetime of the cookie in the browser: the absolute lifetime of a session (#158). The real
+# expiry is handled in the database: 30 days without activity, extended on every visit,
+# and never more than 90 days after sign-in.
+COOKIE_MAX_AGE: Final = int(SESSION_LIFETIME.total_seconds())
 
 UNSAFE_METHODS: Final = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
