@@ -146,6 +146,7 @@ const CommentMention = Node.create({
               renderer = new ReactRenderer(PeopleMenu, {
                 props: withEmpty(props),
                 editor: props.editor,
+                className: "trameo-suggestion",
               });
               unmount = props.mount(renderer.element as HTMLElement);
             },

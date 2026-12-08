@@ -287,7 +287,11 @@ export const Mention = Node.create({
           let unmount: (() => void) | null = null;
           return {
             onStart: (props) => {
-              renderer = new ReactRenderer(PeopleMenu, { props, editor: props.editor });
+              renderer = new ReactRenderer(PeopleMenu, {
+                props,
+                editor: props.editor,
+                className: "trameo-suggestion",
+              });
               unmount = props.mount(renderer.element as HTMLElement);
             },
             onUpdate: (props) => renderer?.updateProps(props),
