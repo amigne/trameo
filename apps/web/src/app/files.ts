@@ -32,14 +32,29 @@ function request<T>(req: IDBRequest<T>): Promise<T> {
   });
 }
 
-function openDb(name: string): Promise<IDBDatabase> {
+/**
+ * Opens the queue's database. The connection closes as soon as another tab deletes or
+ * upgrades the database (sign-out): kept open, it would hold that deletion pending, and
+ * every later request on the database would wait behind it (#171).
+ */
+function openDb(name: string, onClose?: () => void): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(name, 1);
     req.onupgradeneeded = () => req.result.createObjectStore(STORE, { keyPath: "id" });
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onversionchange = () => {
+        db.close();
+        onClose?.();
+      };
+      resolve(db);
+    };
     req.onerror = () => reject(req.error);
   });
 }
+
+/** Longest wait for the queue's database before an account starts (ADR 0019 check). */
+const PENDING_NAMES_TIMEOUT_MS = 3000;
 
 /** Result of an upload: `retry` for a passing error (network, server). */
 type Outcome = { kind: "done" } | { kind: "error"; message: string } | { kind: "retry" | "auth" };
@@ -124,7 +139,12 @@ export class FileQueue {
   }
 
   #open(): Promise<IDBDatabase> {
-    this.#db ??= openDb(this.#dbName);
+    if (!this.#db) {
+      const opening = openDb(this.#dbName, () => {
+        if (this.#db === opening) this.#db = null;
+      });
+      this.#db = opening;
+    }
     return this.#db;
   }
 
@@ -293,9 +313,28 @@ export function startFiles(accountId: string): FileQueue {
   return queue;
 }
 
-/** Names of the files an account still has to send (ADR 0019: listed before a reset). */
-export async function pendingFileNames(accountId: string): Promise<string[]> {
+/**
+ * Names of the files an account still has to send (ADR 0019: listed before a reset). An
+ * empty list when the database cannot be read in time: a deletion left pending by another
+ * tab must not keep the account from starting (#171).
+ */
+export async function pendingFileNames(
+  accountId: string,
+  timeout = PENDING_NAMES_TIMEOUT_MS,
+): Promise<string[]> {
   const name = `trameo:${accountId}:fichiers`;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<string[]>((resolve) => {
+    timer = setTimeout(() => resolve([]), timeout);
+  });
+  try {
+    return await Promise.race([readNames(name), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function readNames(name: string): Promise<string[]> {
   try {
     const known = await indexedDB.databases?.();
     if (known && !known.some((db) => db.name === name)) return [];

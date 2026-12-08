@@ -23,13 +23,25 @@ async function databaseNames(prefix: string): Promise<string[]> {
     .filter((name): name is string => !!name?.startsWith(prefix));
 }
 
-function deleteDatabases(names: string[]): Promise<void> {
+/**
+ * Longest wait for one deletion. A deletion queued behind another one that a tab still
+ * holds open gets neither `success` nor `blocked` until that tab lets go (#171): the
+ * caller (sign-out) goes on, and the browser completes the deletion later.
+ */
+const DELETE_TIMEOUT_MS = 2000;
+
+function deleteDatabases(names: string[], timeout = DELETE_TIMEOUT_MS): Promise<void> {
   return Promise.all(
     names.map(
       (name) =>
         new Promise<void>((resolve) => {
+          const timer = setTimeout(resolve, timeout);
+          const done = () => {
+            clearTimeout(timer);
+            resolve();
+          };
           const request = indexedDB.deleteDatabase(name);
-          request.onsuccess = request.onerror = request.onblocked = () => resolve();
+          request.onsuccess = request.onerror = request.onblocked = done;
         }),
     ),
   ).then(() => undefined);
