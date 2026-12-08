@@ -19,6 +19,16 @@ _BATCH = 5000
 
 
 @dataclass(frozen=True, slots=True)
+class AuthoredChange:
+    """An update sent by one account (#174): its document, when, and the entries it
+    changed in that document's item map."""
+
+    doc_id: str
+    at: datetime
+    touched: Touched | None
+
+
+@dataclass(frozen=True, slots=True)
 class StoredChange:
     """An update in the history of an item (#87): of its own document, or of a document
     whose item map holds its entry (`fields`: the fields of the entry it changed)."""
@@ -84,6 +94,27 @@ class DocStore:
                 .returning(DocUpdate.id)
             )
             return int(result.scalar_one())
+
+    async def authored(
+        self, author_id: UUID, start: datetime, end: datetime
+    ) -> list[AuthoredChange]:
+        """The updates one account sent during a period (`end` excluded), in order: the
+        activity of a journal day (#174). Updates that changed nothing are left out."""
+        async with self._engine.connect() as conn:
+            rows = await conn.execute(
+                select(DocUpdate.doc_id, DocUpdate.created_at, DocUpdate.touched)
+                .where(
+                    DocUpdate.author_id == author_id,
+                    DocUpdate.created_at >= start,
+                    DocUpdate.created_at < end,
+                    or_(DocUpdate.touched.is_(None), DocUpdate.touched != cast({}, JSONB)),
+                )
+                .order_by(DocUpdate.id)
+            )
+            return [
+                AuthoredChange(doc_id=row.doc_id, at=row.created_at, touched=row.touched)
+                for row in rows
+            ]
 
     async def changes_of(self, item_id: str) -> list[StoredChange]:
         """The updates of an item's own document and those that changed its entry in

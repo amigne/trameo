@@ -85,7 +85,7 @@ import {
   VersionPreview,
 } from "./history.tsx";
 import { t } from "./i18n.ts";
-import { JournalBar } from "./journal.tsx";
+import { JournalActivity, JournalBar } from "./journal.tsx";
 import { MoveToDialog } from "./moves.tsx";
 import { navigate, navigateToPage } from "./navigation.ts";
 import { AddCoverButton, CoverBanner } from "./PageCover.tsx";
@@ -851,6 +851,9 @@ function PageContent({
                   !writer.proposal && (
                     <TemplateStarter root={root} pageId={pageId} onMore={() => setApplying(true)} />
                   )}
+                {record.journal && workspace.info?.personal && page.denied === null && (
+                  <JournalActivity pageId={pageId} day={record.journal} />
+                )}
                 {edits.proposal}
                 {edits.dialog}
                 {writer.proposal && (

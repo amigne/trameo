@@ -28,6 +28,7 @@ class DocUpdate(Base):
     __table_args__ = (
         Index("ix_doc_updates_doc_id_id", "doc_id", "id"),
         Index("ix_doc_updates_touched", "touched", postgresql_using="gin"),
+        Index("ix_doc_updates_author_id_created_at", "author_id", "created_at"),
     )
 
 

@@ -41,7 +41,7 @@ De haut en bas :
 - Le nom de l'espace. Cliquez dessus pour passer à un autre espace, ouvrir ses réglages, importer ou exporter des notes, ou créer un espace partagé.
 - **Rechercher** (<kbd>Ctrl</kbd> + <kbd>K</kbd>) trouve les pages par leur titre, leur contenu, leurs propriétés et leurs tags.
 - **Accueil** ouvre la première page de l'espace, ou propose d'en créer une s'il n'y en a pas.
-- **Journal du jour** ouvre la page du jour, et la crée si besoin.
+- **Journal du jour** ouvre la page du jour dans votre espace personnel, et la crée si besoin.
 - **Pages** : l'arbre de vos pages, dossiers et bases de données, suivi de **Nouvelle page**, **Nouveau dossier** et **Nouvelle base de données**.
 - **Collections** et **Tags** : des listes de pages réunies par des règles ou par tag.
 - **Propriétés** : les propriétés utilisées dans l'espace.

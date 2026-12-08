@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 pytestmark = pytest.mark.db
 
 # The last revision; the tests below rewind a database past what it adds.
-HEAD = "0007_page_history"
+HEAD = "0008_activity"
 AFTER_0004 = (
     "ALTER TABLE users DROP COLUMN temporary_password_until",
     "ALTER TABLE export_jobs DROP COLUMN format",

@@ -189,6 +189,14 @@ class DocumentService:
             row = (await conn.execute(select(Page).where(Page.id == page_id))).first()
             return None if row is None else Page(**row._mapping)
 
+    async def get_pages(self, page_ids: list[UUID]) -> dict[UUID, Page]:
+        """The pages among `page_ids` still in a tree (trash included)."""
+        if not page_ids:
+            return {}
+        async with self._engine.connect() as conn:
+            rows = await conn.execute(select(Page).where(Page.id.in_(page_ids)))
+            return {row.id: Page(**row._mapping) for row in rows}
+
     async def page_owner(self, page_id: UUID) -> PageClaim | None:
         """Who owns a page id, even after the page left the tree; None if nobody yet."""
         async with self._engine.connect() as conn:
