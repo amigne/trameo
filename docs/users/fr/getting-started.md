@@ -8,21 +8,25 @@ Si vous avez oublié votre mot de passe, demandez à l'administrateur de votre s
 
 ### Se connecter avec un mot de passe temporaire
 
-Quand l'administrateur réinitialise votre mot de passe, il vous donne un mot de passe temporaire. Connectez-vous avec dans les 7 jours : l'écran **Choisir un nouveau mot de passe** s'affiche aussitôt. Saisissez de nouveau le **Mot de passe temporaire** et votre **Nouveau mot de passe**, puis cliquez sur **Changer le mot de passe** pour ouvrir Trameo. D'ici là, rien d'autre n'est possible avec ce compte.
+Quand l'administrateur réinitialise votre mot de passe, il vous donne un mot de passe temporaire. Connectez-vous avec dans les 7 jours : l'écran **Choisir un nouveau mot de passe** s'affiche aussitôt. Saisissez de nouveau le **Mot de passe temporaire**, votre **Nouveau mot de passe** et le même une seconde fois dans **Confirmer le mot de passe**, puis cliquez sur **Changer le mot de passe** pour ouvrir Trameo. D'ici là, rien d'autre n'est possible avec ce compte.
 
-![Choix d'un nouveau mot de passe après une connexion avec un mot de passe temporaire](images/password-change.png)
+![Choix d'un nouveau mot de passe après une connexion avec un mot de passe temporaire : la confirmation diffère](images/password-change.png)
 
 Passé 7 jours, le mot de passe temporaire ne permet plus de se connecter : demandez-en un nouveau à l'administrateur.
 
 ### Créer son compte depuis une invitation
 
-Pour rejoindre Trameo, il faut un lien d'invitation, envoyé par l'administrateur ou par un membre d'un espace partagé. Ouvrez le lien : l'écran **Rejoindre Trameo** indique qui vous invite, et dans quel espace le cas échéant. Remplissez **Votre nom**, **Adresse e-mail** et **Mot de passe**, puis cliquez sur **Créer mon compte**.
+Pour rejoindre Trameo, il faut un lien d'invitation, envoyé par l'administrateur ou par un membre d'un espace partagé. Ouvrez le lien : l'écran **Rejoindre Trameo** indique qui vous invite, et dans quel espace le cas échéant. Remplissez **Votre nom**, **Adresse e-mail**, **Mot de passe** et **Confirmer le mot de passe**, puis cliquez sur **Créer mon compte**.
 
 Un lien d'invitation ne sert qu'une fois et pour une durée limitée. S'il a déjà servi ou s'il a expiré, l'écran le signale : demandez-en un nouveau.
 
 ### Le tout premier compte
 
-Sur un nouveau serveur qui n'a encore aucun compte, c'est l'écran **Créer le compte administrateur** qui s'affiche. Il demande le **Code de configuration** fourni par la personne qui a installé le serveur, puis votre nom, votre adresse et votre mot de passe. Ce compte administre le serveur.
+Sur un nouveau serveur qui n'a encore aucun compte, c'est l'écran **Créer le compte administrateur** qui s'affiche. Il demande le **Code de configuration** fourni par la personne qui a installé le serveur, puis votre nom, votre adresse et votre mot de passe, saisi deux fois. Ce compte administre le serveur.
+
+### Saisir deux fois un nouveau mot de passe
+
+Chaque fois que vous choisissez un nouveau mot de passe, saisissez-le deux fois : dans le champ du mot de passe, puis dans **Confirmer le mot de passe**. Tant que les deux diffèrent, le message _Les deux mots de passe sont différents._ s'affiche sous **Confirmer le mot de passe** et le formulaire ne peut pas être envoyé.
 
 ## Tour de l'interface
 
@@ -65,7 +69,7 @@ Cliquez sur votre nom en bas de la barre latérale, puis sur **Mon compte**.
 ### Profil et mot de passe
 
 - **Nom affiché** : le nom que les autres voient (dans les mentions, dans les membres d'un espace). Cliquez sur **Enregistrer** après l'avoir changé.
-- **Mot de passe** : saisissez votre **Mot de passe actuel** et un **Nouveau mot de passe** d'au moins 8 caractères, puis cliquez sur **Changer le mot de passe**. Vos autres appareils sont déconnectés.
+- **Mot de passe** : saisissez votre **Mot de passe actuel**, un **Nouveau mot de passe** d'au moins 8 caractères et le même une seconde fois dans **Confirmer le mot de passe**, puis cliquez sur **Changer le mot de passe**. Vos autres appareils sont déconnectés.
 
 ### Langue, région et formats
 
