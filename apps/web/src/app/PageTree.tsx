@@ -32,6 +32,7 @@ import {
   FolderPlus,
   Link,
   MoreHorizontal,
+  PanelTop,
   Pencil,
   Plus,
   SmilePlus,
@@ -61,6 +62,7 @@ import { ItemIcon } from "./ItemList.tsx";
 import { t } from "./i18n.ts";
 import { MoveToDialog, movePagesWithValues } from "./moves.tsx";
 import { navigateToPage } from "./navigation.ts";
+import { openPageInNewTab } from "./tabs.tsx";
 import { TagPicker } from "./tags.tsx";
 import { createFromTemplateAndOpen } from "./templates.tsx";
 import {
@@ -588,6 +590,15 @@ function TreeRow({
           onDrop={onDrop}
           onDragEnd={onDragEnd}
           onClick={renaming ? undefined : onClick}
+          // The middle button opens the item in a new tab (#186).
+          onMouseDown={(event) => {
+            if (event.button === 1) event.preventDefault();
+          }}
+          onAuxClick={(event) => {
+            if (event.button !== 1 || renaming) return;
+            event.preventDefault();
+            openPageInNewTab(page.id);
+          }}
           onDoubleClick={renaming || readOnly ? undefined : onRename}
           style={{ paddingLeft: 4 + depth * INDENT }}
           className={cn(
@@ -706,6 +717,9 @@ function TreeRow({
                   )}
                   <MenuItem icon={Link} onSelect={() => void copyPageLink(page.id)}>
                     {t("Copy link")}
+                  </MenuItem>
+                  <MenuItem icon={PanelTop} onSelect={() => openPageInNewTab(page.id)}>
+                    {t("Open in a new tab")}
                   </MenuItem>
                   {!readOnly && (
                     <>

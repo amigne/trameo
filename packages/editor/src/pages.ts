@@ -62,8 +62,8 @@ export interface PageHost {
   get(id: string): PageRef | null;
   /** Notifies when the tree changes (title renamed, page deleted). */
   subscribe(listener: () => void): () => void;
-  /** Opens the page, at the given anchor if there is one. */
-  open(id: string, anchor?: string | null): void;
+  /** Opens the page, at the given anchor if there is one; in a new tab of the application (#186). */
+  open(id: string, anchor?: string | null, options?: { newTab?: boolean }): void;
   /** Headings of a page, to target an anchor. Optional (offline, page never opened). */
   headings?(id: string): Promise<readonly PageHeading[]>;
 }

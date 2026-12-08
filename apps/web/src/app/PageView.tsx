@@ -47,6 +47,7 @@ import {
   LockOpen,
   MessageSquare,
   MoreHorizontal,
+  PanelTop,
   Printer,
   Sparkles,
   Tags,
@@ -100,6 +101,7 @@ import { useDocument } from "./sync.ts";
 import { useSyncedHost } from "./synced.tsx";
 import { TitleInput } from "./TitleInput.tsx";
 import { TrashBanner } from "./TrashBanner.tsx";
+import { openPageInNewTab } from "./tabs.tsx";
 import { TagBar } from "./tags.tsx";
 import {
   ApplyTemplateDialog,
@@ -597,6 +599,9 @@ function PageContent({
                 <MenuItem icon={Link} onSelect={() => void copyPageLink(pageId)}>
                   {t("Copy link")}
                 </MenuItem>
+                <MenuItem icon={PanelTop} onSelect={() => openPageInNewTab(pageId)}>
+                  {t("Open in a new tab")}
+                </MenuItem>
                 <MenuSeparator />
                 <MenuItem
                   icon={FileDown}
@@ -721,7 +726,7 @@ function PageContent({
         </div>
       )}
       <div className="flex min-h-0 flex-1 print:block">
-        <main className="min-w-0 flex-1 overflow-y-auto print:overflow-visible">
+        <main data-tab-scroll className="min-w-0 flex-1 overflow-y-auto print:overflow-visible">
           {historyTarget ? (
             <VersionPreview
               pageId={pageId}

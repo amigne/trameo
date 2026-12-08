@@ -23,6 +23,7 @@ import { SessionProvider, useSession } from "./session.tsx";
 import { useConnectionStatus } from "./sync.ts";
 import { TagView } from "./TagView.tsx";
 import { TrashView } from "./TrashView.tsx";
+import { TabBar, TabsKeeper } from "./tabs.tsx";
 import { TemplatesView } from "./templates.tsx";
 import { applyTheme, nextTheme, readTheme, type Theme } from "./theme.ts";
 import { Toaster } from "./toasts.tsx";
@@ -59,6 +60,7 @@ function Gate() {
       return (
         <WorkspaceProvider key={state.user.id}>
           <SessionWatcher />
+          <TabsKeeper />
           <JournalOpener />
           <Layout />
           <Toaster />
@@ -128,6 +130,7 @@ function Layout() {
         />
       )}
       <div className="flex min-w-0 flex-1 flex-col print:block">
+        <TabBar />
         {route.kind === "page" && <PageView key={route.id} pageId={route.id} onExpand={expand} />}
         {route.kind === "trash" && <TrashView onExpand={expand} />}
         {route.kind === "properties" && <PropertiesView onExpand={expand} />}

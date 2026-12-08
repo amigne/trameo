@@ -878,7 +878,7 @@ export function DatabaseView({
           }}
         />
       )}
-      <main className="flex-1 overflow-y-auto">
+      <main data-tab-scroll className="flex-1 overflow-y-auto">
         {record.cover && (
           <CoverBanner
             doc={root}

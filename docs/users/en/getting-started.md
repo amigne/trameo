@@ -62,6 +62,28 @@ To hide the sidebar, click **Collapse the sidebar** at its top, or press <kbd>Ct
   - **Offline**: the server cannot be reached. Your changes are kept on your device and sent when the network is back.
 - **Page actions** (the “⋯” button): everything you can do with the page.
 
+## Tabs
+
+Tabs keep several pages, folders and databases open, from any of your workspaces, and let you switch between them. The tab bar is above the page.
+
+- **New tab**: the “+” button at the end of the tab bar, or <kbd>Alt</kbd> + <kbd>T</kbd>. The new tab opens on the workspace home; then open a page the usual way.
+- **Open in a new tab**: in **Page actions**, or in the menu of a page in the tree. A click with the middle button on a page of the tree, on a page link or on a search result does the same, as does <kbd>Ctrl</kbd> + click on a page link and <kbd>Ctrl</kbd> + <kbd>Enter</kbd> in the search.
+- Opening a page from the sidebar, the search or a link shows it in the current tab.
+- To switch tabs, click a tab, or press <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>→</kbd> or <kbd>←</kbd> for the next or previous one, and <kbd>Alt</kbd> + <kbd>1</kbd> to <kbd>8</kbd> for a given tab (<kbd>Alt</kbd> + <kbd>9</kbd>: the last one).
+- To close a tab: its cross of the tab, a click with the middle button on the tab, or <kbd>Alt</kbd> + <kbd>W</kbd>.
+- To reorder the tabs, drag a tab to its new place.
+- A tab can show a page of another workspace: its name is shown next to the title, and switching to that tab also switches the sidebar to its workspace.
+- Each tab has its own history: the arrows at the start of the tab bar go back and forward within the tab. A tab you come back to shows its page where you left it.
+- Your tabs are kept on this device: they are back after reloading Trameo or signing in again. With Trameo open in several windows of the browser, each window has its own tabs, and the tabs that come back are those of the last window you used. Signing out closes them.
+
+On a narrow screen, the number of open tabs is shown at the top of the page: tap it to see the list of tabs, switch to one, close one or open a new tab.
+
+![The tab bar above a page, with several tabs open](images/tabs.png)
+
+Limitations:
+
+- Up to 20 tabs can be open at once.
+
 ## Your account
 
 Click your name at the bottom of the sidebar, then **My account**. The tabs on the left are grouped into **Account** (**Profile**, **Password**, **Delete my account**) and **Preferences** (**Display**, **AI assistant**). On a narrow screen, choose the tab in the list at the top of the window.
