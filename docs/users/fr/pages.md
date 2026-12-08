@@ -48,7 +48,13 @@ Dans **Actions sur la page**, **Largeur de la page** règle la largeur du conten
 
 ## Verrouiller une page
 
-**Verrouiller la page** (dans **Actions sur la page**) protège son contenu des modifications accidentelles : la page affiche le message « Page verrouillée : son contenu ne se modifie pas par erreur. » Cliquez sur **Déverrouiller** dans ce message, ou sur **Déverrouiller la page** dans **Actions sur la page**, pour la modifier de nouveau. Une page verrouillée peut toujours être déplacée ou renommée dans l'arbre.
+Le cadenas en haut à droite de la page la verrouille et la déverrouille en un clic : ouvert quand la page peut être modifiée, fermé quand elle est verrouillée. **Verrouiller la page** dans **Actions sur la page** fait la même chose.
+
+Une page verrouillée est protégée des modifications accidentelles : elle affiche le message « Page verrouillée : son contenu ne se modifie pas par erreur. » Cliquez sur le cadenas fermé, sur **Déverrouiller** dans ce message, ou sur **Déverrouiller la page** dans **Actions sur la page**, pour la modifier de nouveau. Une page verrouillée peut toujours être déplacée ou renommée dans l'arbre.
+
+Les membres qui ne peuvent pas modifier la page voient un cadenas fermé quand elle est verrouillée, sans pouvoir la déverrouiller.
+
+![Une page verrouillée, avec le cadenas fermé en haut à droite et son message](images/locked-page.png)
 
 ## Copier le lien d'une page
 

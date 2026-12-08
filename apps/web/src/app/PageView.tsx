@@ -444,6 +444,7 @@ function PageContent({
       1500,
     );
   };
+  const lockLabel = record.locked ? t("Page locked — unlock it") : t("Page unlocked — lock it");
   const crumbs = [
     ...(isTemplate ? [{ id: "templates", label: t("Templates"), href: "/modeles" }] : []),
     ...[...tree.ancestors(pageId), record].map((p) => ({ id: p.id, label: pageLabel(p.title) })),
@@ -457,6 +458,30 @@ function PageContent({
         synced={page.synced && workspace.synced}
         actions={
           <>
+            {/* Lock / unlock in one click (#182); readers only see that the page is locked. */}
+            {canWrite && !inTrash ? (
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={lockLabel}
+                title={lockLabel}
+                onClick={() => setLocked(root, pageId, !record.locked)}
+              >
+                {record.locked ? <Lock className="size-4" /> : <LockOpen className="size-4" />}
+              </Button>
+            ) : (
+              record.locked &&
+              !inTrash && (
+                <span
+                  role="img"
+                  aria-label={t("Page locked")}
+                  title={t("Page locked")}
+                  className="flex size-7 items-center justify-center text-fg-muted"
+                >
+                  <Lock className="size-4" />
+                </span>
+              )
+            )}
             {record.kind === "page" && (
               <Button
                 variant="ghost"
