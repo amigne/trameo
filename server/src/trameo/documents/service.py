@@ -207,6 +207,22 @@ class DocumentService:
             ).first()
             return None if row is None else PageClaim(row.workspace_id)
 
+    async def claim_page(self, page_id: UUID, workspace_id: UUID) -> PageClaim:
+        """Reserves a page id for a workspace unless someone owns it already; returns the
+        owner, which stays the first one (#192)."""
+        async with self._engine.begin() as conn:
+            await conn.execute(
+                insert(PageOwner)
+                .values(page_id=page_id, workspace_id=workspace_id)
+                .on_conflict_do_nothing()
+            )
+            owner = (
+                await conn.execute(
+                    select(PageOwner.workspace_id).where(PageOwner.page_id == page_id)
+                )
+            ).scalar_one()
+        return PageClaim(owner)
+
     async def claim_orphans(self, page_ids: list[UUID]) -> int:
         """Reserves for nobody the page ids not owned yet (content without a known
         workspace): no workspace can then claim them. Returns how many were reserved."""

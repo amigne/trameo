@@ -138,7 +138,12 @@ class DocumentAuthorizer:
             for membership in memberships:
                 root = self.hub.loaded_doc(root_doc_id(membership.workspace_id))
                 if root is not None and page_in_tree(root, page_id):
-                    return membership.workspace_id
+                    # Reserved at once, without waiting for the tree projection: a page
+                    # deleted for good before it would otherwise leave its id free (#192).
+                    owner = await self.documents.claim_page(page_id, membership.workspace_id)
+                    if owner.workspace_id is None:
+                        return False
+                    return self._remember(page_id, owner.workspace_id)
         # The tree is no longer in memory, but its projection may not be written yet.
         if any(self.projector.pending(m.workspace_id) for m in memberships):
             await self.projector.flush()

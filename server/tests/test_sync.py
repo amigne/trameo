@@ -264,7 +264,11 @@ async def test_removing_a_member_closes_their_sync(
 async def test_purged_page_id_cannot_be_claimed_by_another_workspace(
     server_url: str, alice: Account, make_account: MakeAccount
 ) -> None:
-    """A page deleted for good keeps its content: its id stays Alice's workspace's."""
+    """A page deleted for good keeps its content: its id stays Alice's workspace's, even
+    when it is deleted before the tree projection runs (#192)."""
+    import httpx
+
+    base = server_url.replace("ws://", "http://").split("/sync")[0]
     page_id = str(uuid.uuid4())
     async with YClient(server_url, alice.root_doc_id, headers=alice.headers) as root:
         pages = root.doc.get("pages", type=Map)
@@ -273,26 +277,33 @@ async def test_purged_page_id_cannot_be_claimed_by_another_workspace(
         )
         async with YClient(server_url, page_id, headers=alice.headers) as page:
             page.text.insert(0, "Contenu confidentiel")
-            await asyncio.sleep(0.3)
-        del pages[page_id]  # emptied trash
-        await asyncio.sleep(0.6)
+            # The content has reached the server once another device receives it.
+            async with YClient(server_url, page_id, headers=alice.headers) as other:
+                await eventually(lambda: str(other.text) == "Contenu confidentiel")
+        # Emptied trash, at once: no wait for the projection of the tree.
+        del pages[page_id]
+        async with httpx.AsyncClient(base_url=base, headers=alice.headers) as http:
+
+            async def listed() -> set[str]:
+                response = await http.get(f"/api/v1/workspaces/{alice.workspace_id}/pages")
+                return {p["id"] for p in response.json()}
+
+            async with asyncio.timeout(10):
+                while page_id in await listed():  # noqa: ASYNC110 - polling the server
+                    await asyncio.sleep(0.05)
 
     bob = await make_account()
     async with YClient(server_url, bob.root_doc_id, headers=bob.headers) as root:
         root.doc.get("pages", type=Map)[page_id] = Map(
             {"parent": None, "order": "a0", "title": Text("Volée"), "trashedAt": None}
         )
-        await asyncio.sleep(0.6)
         async with YClient(server_url, page_id, headers=bob.headers, wait=False) as stolen:
             await eventually(lambda: stolen.denied == ["read"])
             assert str(stolen.text) == ""
 
-    base = server_url.replace("ws://", "http://").split("/sync")[0]
-    import httpx
-
     async with httpx.AsyncClient(base_url=base, headers=bob.headers) as http:
-        listed = await http.get(f"/api/v1/workspaces/{bob.workspace_id}/pages")
-        assert page_id not in {p["id"] for p in listed.json()}
+        listed_bob = await http.get(f"/api/v1/workspaces/{bob.workspace_id}/pages")
+        assert page_id not in {p["id"] for p in listed_bob.json()}
         assert (await http.get(f"/api/v1/pages/{page_id}/markdown")).status_code == 404
     # Alice's workspace still owns it.
     async with YClient(server_url, page_id, headers=alice.headers) as again:
