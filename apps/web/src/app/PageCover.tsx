@@ -28,6 +28,14 @@ import { t } from "./i18n.ts";
 const noop = () => {};
 const remote = { state: "remote" } as const;
 
+/**
+ * A cover given by address, fetched by the server (#129): the reader's browser never
+ * contacts the image's host.
+ */
+export function externalCoverSrc(url: string): string {
+  return `/api/v1/covers/external?url=${encodeURIComponent(url)}`;
+}
+
 /** Address of the cover image, following the upload of a new file. */
 function useCoverSrc(files: FileHost | null, cover: PageCover | null): string | null {
   const fileId = cover?.fileId ?? null;
@@ -37,7 +45,7 @@ function useCoverSrc(files: FileHost | null, cover: PageCover | null): string | 
     () => (files && fileId ? files.status(fileId) : remote),
   );
   if (!cover) return null;
-  if (cover.url) return cover.url;
+  if (cover.url) return externalCoverSrc(cover.url);
   return files && fileId ? files.url(fileId) : null;
 }
 

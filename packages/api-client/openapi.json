@@ -2185,6 +2185,49 @@
         }
       }
     },
+    "/api/v1/covers/external": {
+      "get": {
+        "tags": [
+          "files"
+        ],
+        "summary": "External Cover",
+        "description": "The image of a cover given by address, fetched by the server for the reader.",
+        "operationId": "externalCover",
+        "parameters": [
+          {
+            "name": "url",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 2000,
+              "title": "Url"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "image/*": {}
+            }
+          },
+          "502": {
+            "description": "image unavailable"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/workspaces/{workspace_id}/imports": {
       "post": {
         "tags": [
