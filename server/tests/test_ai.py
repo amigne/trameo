@@ -41,7 +41,6 @@ from trameo.ai import (
     system_prompt,
 )
 from trameo.ai.crypto import Sealed, hint, master_id, parse_master_key
-from trameo.ai.network import AddressPolicy, GuardedTransport, client_for, public
 from trameo.ai.providers import (
     Endpoint,
     ModelInfo,
@@ -51,6 +50,7 @@ from trameo.ai.providers import (
     stream_chat,
 )
 from trameo.ai.service import period_bounds
+from trameo.core.network import AddressPolicy, GuardedTransport, client_for, public
 
 KEY = "sk-test-0123456789abcd"
 
