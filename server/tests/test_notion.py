@@ -14,10 +14,12 @@ from pycrdt import Map, XmlFragment
 from tests.conftest import Account
 from tests.test_import import PNG, _wait
 from trameo.blocks import fragment_to_json
+from trameo.core.network import BlockedAddress
 from trameo.core.planned import Cover
 from trameo.documents import read_tags, read_tree
 from trameo.documents.properties import page_values, read_properties
 from trameo.transfer.notion import (
+    MAX_FILE_REDIRECTS,
     NOTION_VERSION,
     TRAMEO_ICONS,
     NotionClient,
@@ -26,6 +28,7 @@ from trameo.transfer.notion import (
     property_value,
     trameo_icon_name,
 )
+from trameo.transfer.notion import _Missing as _Missing
 
 TOKEN = "ntn_jeton_de_test"  # noqa: S105 (faux jeton)
 
@@ -796,3 +799,87 @@ def test_notion_dates() -> None:
     mixed = date_node({"start": "2026-09-03", "end": "2026-09-05T10:00:00.000+00:00"})
     assert mixed == {"type": "date", "attrs": {"start": "2026-09-03", "end": "2026-09-05"}}
     assert date_node({"start": None}) is None
+
+
+# --- File downloads: address guard and redirects (#147) ----------------------------------
+
+
+async def test_file_download_follows_redirects_hop_by_hop(tmp_path: Path) -> None:
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(str(request.url))
+        if request.url.path == "/start":
+            return httpx.Response(302, headers={"location": "/next"})
+        if request.url.path == "/next":
+            return httpx.Response(307, headers={"location": "https://cdn.example/final.png"})
+        return httpx.Response(200, content=PNG, headers={"content-type": "image/png"})
+
+    client = NotionClient(TOKEN, transport=httpx.MockTransport(handler))
+    try:
+        size, kind = await client.download(
+            "https://files.example/start", tmp_path / "f", limit=None
+        )
+    finally:
+        await client.close()
+    assert (size, kind) == (len(PNG), "image/png")
+    assert seen == [
+        "https://files.example/start",
+        "https://files.example/next",
+        "https://cdn.example/final.png",
+    ]
+
+
+@pytest.mark.parametrize(
+    "location",
+    ["http://files.example/plain", "file:///etc/passwd", None],
+)
+async def test_file_download_refuses_bad_redirects(tmp_path: Path, location: str | None) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        headers = {"location": location} if location else {}
+        return httpx.Response(302, headers=headers)
+
+    client = NotionClient(TOKEN, transport=httpx.MockTransport(handler))
+    try:
+        with pytest.raises(_Missing):
+            await client.download("https://files.example/a", tmp_path / "f", limit=None)
+    finally:
+        await client.close()
+    assert not (tmp_path / "f").exists()
+
+
+async def test_file_download_stops_after_too_many_redirects(tmp_path: Path) -> None:
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(302, headers={"location": f"/hop{calls}"})
+
+    client = NotionClient(TOKEN, transport=httpx.MockTransport(handler))
+    try:
+        with pytest.raises(_Missing):
+            await client.download("https://files.example/a", tmp_path / "f", limit=None)
+    finally:
+        await client.close()
+    assert calls == MAX_FILE_REDIRECTS + 1
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://127.0.0.1/x",
+        "https://[::1]/x",
+        "https://169.254.169.254/latest",
+        "https://localhost/x",
+    ],
+)
+async def test_file_download_refuses_private_addresses(tmp_path: Path, url: str) -> None:
+    # No test transport: the real guarded client, which refuses before connecting.
+    client = NotionClient(TOKEN)
+    try:
+        with pytest.raises(_Missing) as caught:
+            await client.download(url, tmp_path / "f", limit=None)
+    finally:
+        await client.close()
+    assert isinstance(caught.value.__cause__, BlockedAddress)

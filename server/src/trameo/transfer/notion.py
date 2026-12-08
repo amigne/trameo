@@ -37,12 +37,13 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
-from urllib.parse import unquote, urlsplit
+from urllib.parse import unquote, urljoin, urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import httpx
 
 from trameo.core.i18n import tr
+from trameo.core.network import AddressPolicy, BlockedAddress, GuardedTransport
 from trameo.core.planned import Cover, PlannedColumn, PlannedPerson, PlannedValue, is_cover_url
 from trameo.transfer.archive import MAX_ENTRIES, MAX_TOTAL, ArchiveError
 from trameo.transfer.markdown_in import FileTarget, Node, imported, media_block, paragraph
@@ -56,6 +57,8 @@ NOTION_VERSION = "2026-03-11"
 ORIGIN = "Notion"
 MAX_DEPTH = 40
 MAX_RETRIES = 6
+# Redirects followed for a file download, each hop checked like the first address.
+MAX_FILE_REDIRECTS = 5
 # Number of columns of a `columns` block (like `MIN_COLUMNS` and `MAX_COLUMNS` on the client).
 MIN_COLUMNS = 2
 MAX_COLUMNS = 10
@@ -447,7 +450,14 @@ class NotionClient:
             transport=transport,
             timeout=timeout,
         )
-        self._files = httpx.AsyncClient(transport=transport, timeout=timeout, follow_redirects=True)
+        # File addresses come from Notion's answers: they must not reach the server's own
+        # network, and redirects are followed hop by hop through the same guard (#147).
+        self._files = httpx.AsyncClient(
+            transport=transport or GuardedTransport(AddressPolicy.restricted(())),
+            timeout=timeout,
+            follow_redirects=False,
+            trust_env=False,
+        )
         self.requests = 0
 
     async def close(self) -> None:
@@ -526,30 +536,38 @@ class NotionClient:
 
     async def download(self, url: str, target: Path, limit: int | None) -> tuple[int, str | None]:
         """Downloads a signed file; returns its size and its announced type."""
-        if urlsplit(url).scheme != "https":
-            raise _Missing(url)
         size = 0
         try:
-            async with self._files.stream("GET", url) as response:
-                if response.status_code != 200:
+            for _hop in range(MAX_FILE_REDIRECTS + 1):
+                if urlsplit(url).scheme != "https":
                     raise _Missing(url)
-                out = await asyncio.to_thread(target.open, "wb")
-                try:
-                    async for chunk in response.aiter_bytes():
-                        size += len(chunk)
-                        if limit is not None and size > limit:
-                            raise _TooBig
-                        await asyncio.to_thread(out.write, chunk)
-                finally:
-                    await asyncio.to_thread(out.close)
-                kind = response.headers.get("content-type")
-        except httpx.HTTPError as exc:
+                async with self._files.stream("GET", url) as response:
+                    if response.is_redirect:
+                        location = response.headers.get("location")
+                        if not location:
+                            raise _Missing(url)
+                        url = urljoin(url, location)
+                        continue
+                    if response.status_code != 200:
+                        raise _Missing(url)
+                    out = await asyncio.to_thread(target.open, "wb")
+                    try:
+                        async for chunk in response.aiter_bytes():
+                            size += len(chunk)
+                            if limit is not None and size > limit:
+                                raise _TooBig
+                            await asyncio.to_thread(out.write, chunk)
+                    finally:
+                        await asyncio.to_thread(out.close)
+                    kind = response.headers.get("content-type")
+                    return size, kind.split(";")[0].strip() if kind else None
+            raise _Missing(url)
+        except (httpx.HTTPError, BlockedAddress) as exc:
             await asyncio.to_thread(target.unlink, missing_ok=True)
             raise _Missing(url) from exc
         except BaseException:
             await asyncio.to_thread(target.unlink, missing_ok=True)
             raise
-        return size, kind.split(";")[0].strip() if kind else None
 
 
 class _TooBig(Exception):

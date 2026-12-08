@@ -25,7 +25,6 @@ from trameo.ai.models import (
     AiUsage,
     AiWorkspaceSettings,
 )
-from trameo.ai.network import AddressPolicy, client_for
 from trameo.ai.providers import (
     PRESETS,
     Embedded,
@@ -43,6 +42,7 @@ from trameo.ai.providers import (
     stream_chat,
 )
 from trameo.ai.settings import AiSettings, Feature, Level
+from trameo.core.network import AddressPolicy, client_for
 
 Period = Literal["day", "week", "month"]
 PERIODS: Final[tuple[Period, ...]] = get_args(Period)
