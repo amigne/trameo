@@ -4444,6 +4444,11 @@
             "type": "boolean",
             "title": "Trashed"
           },
+          "purged": {
+            "type": "boolean",
+            "title": "Purged",
+            "default": false
+          },
           "last_at": {
             "type": "string",
             "format": "date-time",

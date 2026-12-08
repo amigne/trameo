@@ -689,6 +689,18 @@ async function journalScene(lang, t, data, out) {
     await settle(page);
     await page.screenshot({ path: join(out, "journal-template.png") });
     console.log(`  ${lang}/images/journal-template.png`);
+
+    // The Journal folder: a calendar of the month, the day with a page marked.
+    await page
+      .getByRole("treeitem", { name: t("Journal") })
+      .getByText(t("Journal"), { exact: true })
+      .first()
+      .click();
+    await page.getByRole("region", { name: /2027/ }).waitFor();
+    await page.mouse.move(VIEWPORT.width - 10, VIEWPORT.height - 10);
+    await settle(page);
+    await page.screenshot({ path: join(out, "journal-calendar.png") });
+    console.log(`  ${lang}/images/journal-calendar.png`);
   } finally {
     await context.close();
   }

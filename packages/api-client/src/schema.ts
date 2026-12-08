@@ -1545,6 +1545,11 @@ export interface components {
             /** Trashed */
             trashed: boolean;
             /**
+             * Purged
+             * @default false
+             */
+            purged: boolean;
+            /**
              * Last At
              * Format: date-time
              */

@@ -17,7 +17,7 @@ La recherche trouve aussi les propriétés, les tags et les lignes des bases de 
 
 ## Tenir un journal
 
-Cliquez sur **Journal du jour** dans la barre latérale : la page du jour s'ouvre. Écrivez ce que vous avez fait pour le voyage aujourd'hui. Demain, le même bouton ouvre une nouvelle page ; les flèches sous le titre passent d'un jour à l'autre.
+Cliquez sur **Journal du jour** dans la barre latérale : la page du jour s'ouvre. Écrivez ce que vous avez fait pour le voyage aujourd'hui. Demain, le même bouton ouvre une nouvelle page ; les flèches sous le titre passent d'un jour à l'autre, et le dossier **Journal** montre tous les jours sur un calendrier.
 
 ## Pour aller plus loin
 
