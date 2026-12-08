@@ -15,7 +15,7 @@ In your personal workspace, open the folder “Travel”. To bring it into the s
 
 ## Add members
 
-1. In the menu of the workspace, choose **Members and settings**.
+1. In the menu of the workspace, choose **Members and settings**, then the **Members** tab.
 2. Type the address of a companion who has an account in **Add an existing account**, choose the role **Editor**, then click **Add**.
 3. For someone with no account yet, ask the administrator of the server for an invitation link to this workspace.
 

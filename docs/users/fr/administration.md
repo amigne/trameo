@@ -2,9 +2,17 @@
 
 Cette section s'adresse à l'administrateur du serveur Trameo. Cliquez sur votre nom en bas de la barre latérale, puis sur **Administration**.
 
+Les onglets de gauche sont regroupés en rubriques :
+
+- **Instance** : **Sauvegardes**, **Assistant IA** ;
+- **Personnes** : **Invitations**, **Comptes** ;
+- **Espaces** : **Espaces supprimés**.
+
+Cliquez sur un onglet pour afficher ses réglages à droite. Au clavier, les flèches haut et bas passent d'un onglet à l'autre. Sur un écran étroit, comme celui d'un téléphone, choisissez l'onglet dans la liste en haut de la fenêtre.
+
 ## Inviter quelqu'un
 
-Les nouveaux comptes se créent depuis des liens d'invitation. Dans **Inviter quelqu'un** :
+Les nouveaux comptes se créent depuis des liens d'invitation. Dans l'onglet **Invitations**, sous **Inviter quelqu'un** :
 
 1. **Adresse e-mail** (facultative) : la personne qui peut utiliser le lien. Sans adresse, n'importe qui peut l'utiliser.
 2. **Rejoindre l'espace** : un espace partagé que le nouveau compte rejoint, ou **Aucun (espace personnel seulement)**.
@@ -15,7 +23,7 @@ Le lien ne sert qu'une fois et expire au bout de 7 jours ; il n'est affiché qu'
 
 ## Comptes
 
-**Comptes** liste tous les comptes du serveur, avec leur nom et leur adresse. Les administrateurs sont signalés par **Administrateur**, les comptes désactivés par **Désactivé**, et votre propre compte par **vous**.
+L'onglet **Comptes** liste tous les comptes du serveur, avec leur nom et leur adresse. Les administrateurs sont signalés par **Administrateur**, les comptes désactivés par **Désactivé**, et votre propre compte par **vous**.
 
 ![Les comptes du serveur, pendant la suppression de l'un d'eux](images/admin-accounts.png)
 
@@ -33,7 +41,7 @@ Vous ne pouvez ni désactiver, ni réinitialiser le mot de passe, ni supprimer v
 
 ## Espaces supprimés
 
-**Espaces supprimés** liste les espaces partagés que leurs propriétaires ont supprimés, et les espaces personnels des personnes qui ont supprimé leur propre compte, avec qui les a supprimés, quand, et la date à laquelle ils seront effacés définitivement, 30 jours après leur suppression.
+L'onglet **Espaces supprimés** liste les espaces partagés que leurs propriétaires ont supprimés, et les espaces personnels des personnes qui ont supprimé leur propre compte, avec qui les a supprimés, quand, et la date à laquelle ils seront effacés définitivement, 30 jours après leur suppression.
 
 ![Un espace supprimé, dans l'administration](images/admin-deleted-workspaces.png)
 
@@ -41,7 +49,7 @@ Vous ne pouvez ni désactiver, ni réinitialiser le mot de passe, ni supprimer v
 
 ## Sauvegardes
 
-**Sauvegardes** montre l'état des sauvegardes du serveur :
+L'onglet **Sauvegardes** montre l'état des sauvegardes du serveur :
 
 - quand les sauvegardes ont lieu, et combien sont gardées ;
 - les alertes prévues si une sauvegarde échoue ou est trop ancienne ;
@@ -53,7 +61,7 @@ Quand la dernière sauvegarde a échoué ou est en retard, un avertissement (**S
 
 ## Assistant IA
 
-**Assistant IA** active ou désactive l'assistant pour toute l'instance et règle ses clés, les modèles autorisés, la recherche sémantique et la durée de conservation des conversations : voir [Assistant IA](ai-assistant.md#pour-ladministrateur).
+L'onglet **Assistant IA** active ou désactive l'assistant pour toute l'instance et règle ses clés, les modèles autorisés, la recherche sémantique et la durée de conservation des conversations : voir [Assistant IA](ai-assistant.md#pour-ladministrateur).
 
 ## Limitations
 

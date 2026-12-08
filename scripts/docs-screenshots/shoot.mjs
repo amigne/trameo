@@ -376,6 +376,7 @@ async function shoot(page, lang, t, data) {
     .click();
   await page.getByRole("menuitem", { name: t("Members and settings") }).click();
   const settings = page.getByRole("dialog", { name: t("Workspace settings") });
+  await settings.getByRole("tab", { name: t("General") }).click();
   await settings.getByRole("button", { name: t("Delete the workspace…") }).click();
   await settings.getByLabel(t("Type the name of the workspace to confirm")).fill(workspaceName);
   await settings
@@ -400,6 +401,7 @@ async function shoot(page, lang, t, data) {
   await page.getByRole("button", { name: t("Account: {{name}}", { name: "Ana" }) }).click();
   await page.getByRole("menuitem", { name: t("Administration") }).click();
   const dialog = page.getByRole("dialog", { name: t("Administration") });
+  await dialog.getByRole("tab", { name: t("Accounts") }).click();
   const carla = t("Actions on {{name}}", { name: "Carla Mendes" });
   await dialog.getByRole("button", { name: carla }).scrollIntoViewIfNeeded();
   await dialog.getByRole("button", { name: carla }).click();
@@ -411,10 +413,29 @@ async function shoot(page, lang, t, data) {
   await dialog.getByRole("button", { name: t("Cancel") }).click();
 
   // Deleted workspaces, restorable from the administration.
+  await dialog.getByRole("tab", { name: t("Deleted workspaces") }).click();
   const restore = dialog.getByRole("button", { name: t("Restore {{name}}", { name: old.name }) });
   await restore.scrollIntoViewIfNeeded();
   await save("admin-deleted-workspaces");
   await restore.click();
+
+  // On a phone (#172): a selector instead of the side tabs, and nothing scrolls sideways.
+  await page.setViewportSize({ width: 390, height: 800 });
+  await dialog
+    .getByRole("combobox", { name: t("Settings section") })
+    .selectOption({ label: t("Accounts") });
+  await dialog.getByRole("tabpanel", { name: t("Accounts") }).waitFor();
+  const sideways = await page.evaluate(
+    () =>
+      [document.documentElement, ...document.querySelectorAll("[role=dialog] *")].some(
+        (node) =>
+          node.scrollWidth > node.clientWidth + 1 &&
+          getComputedStyle(node).overflowX !== "hidden" &&
+          getComputedStyle(node).overflowX !== "visible",
+      ) || document.documentElement.scrollWidth > window.innerWidth,
+  );
+  if (sideways) throw new Error("the settings window scrolls sideways on a phone");
+  await page.setViewportSize(VIEWPORT);
   await page.keyboard.press("Escape");
 
   await journalScene(lang, t, data, out);
@@ -460,6 +481,7 @@ async function shoot(page, lang, t, data) {
       .click();
     await own.getByRole("menuitem", { name: t("My account") }).click();
     const account = own.getByRole("dialog", { name: t("My account") });
+    await account.getByRole("tab", { name: t("Delete my account") }).click();
     await account.getByRole("button", { name: t("Delete my account…") }).click();
     const confirm = account.getByRole("button", { name: t("Delete my account"), exact: true });
     await confirm.waitFor();
@@ -907,13 +929,10 @@ async function assistantScene(lang, t, data, out, page) {
   await page.getByRole("button", { name: t("Account: {{name}}", { name: "Ana" }) }).click();
   await page.getByRole("menuitem", { name: t("My account") }).click();
   const account = page.getByRole("dialog", { name: t("My account") });
+  await account.getByRole("tab", { name: t("AI assistant") }).click();
   await account.getByRole("button", { name: t("Add a key") }).click();
   const form = account.getByRole("button", { name: t("Add the key") });
   await form.waitFor();
-  // The section starts at the top of the dialog, not halfway down the one before.
-  await account
-    .getByText(t("AI assistant"), { exact: true })
-    .evaluate((heading) => heading.scrollIntoView({ block: "start" }));
   await page.evaluate(() => document.activeElement?.blur());
   await page.mouse.move(VIEWPORT.width - 10, VIEWPORT.height - 10);
   await settle(page);
@@ -932,6 +951,7 @@ async function assistantScene(lang, t, data, out, page) {
   await page.getByRole("button", { name: t("Account: {{name}}", { name: "Ana" }) }).click();
   await page.getByRole("menuitem", { name: t("Administration") }).click();
   const admin = page.getByRole("dialog", { name: t("Administration") });
+  await admin.getByRole("tab", { name: t("AI assistant") }).click();
   const quota = admin.getByLabel(t("Tokens per person"));
   await quota.scrollIntoViewIfNeeded();
   const row = admin.locator("li", { has: page.getByLabel(t("Tokens per person")) });

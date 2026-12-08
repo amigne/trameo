@@ -6,7 +6,7 @@ Ce guide explique comment utiliser chacune des fonctionnalités de Trameo. Si vo
 
 ## Langue d'affichage
 
-L'interface et ce guide existent en anglais et en français. Pour changer la langue de l'interface, cliquez sur votre nom en bas de la barre latérale, puis sur **Mon compte**, et choisissez dans **Langue et région** (section **Affichage**). La région fixe aussi l'apparence des dates, des heures et des nombres ; chacun de ces formats peut se changer à part.
+L'interface et ce guide existent en anglais et en français. Pour changer la langue de l'interface, cliquez sur votre nom en bas de la barre latérale, puis sur **Mon compte**, et choisissez dans **Langue et région** (onglet **Affichage**). La région fixe aussi l'apparence des dates, des heures et des nombres ; chacun de ces formats peut se changer à part.
 
 ## Sommaire
 

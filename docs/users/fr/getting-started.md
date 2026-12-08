@@ -64,16 +64,16 @@ Pour masquer la barre latérale, cliquez sur **Replier la barre latérale** en h
 
 ## Votre compte
 
-Cliquez sur votre nom en bas de la barre latérale, puis sur **Mon compte**.
+Cliquez sur votre nom en bas de la barre latérale, puis sur **Mon compte**. Les onglets de gauche sont regroupés en **Compte** (**Profil**, **Mot de passe**, **Supprimer mon compte**) et **Préférences** (**Affichage**, **Assistant IA**). Sur un écran étroit, choisissez l'onglet dans la liste en haut de la fenêtre.
 
 ### Profil et mot de passe
 
-- **Nom affiché** : le nom que les autres voient (dans les mentions, dans les membres d'un espace). Cliquez sur **Enregistrer** après l'avoir changé.
-- **Mot de passe** : saisissez votre **Mot de passe actuel**, un **Nouveau mot de passe** d'au moins 8 caractères et le même une seconde fois dans **Confirmer le mot de passe**, puis cliquez sur **Changer le mot de passe**. Vos autres appareils sont déconnectés.
+- **Nom affiché** (onglet **Profil**) : le nom que les autres voient (dans les mentions, dans les membres d'un espace). Cliquez sur **Enregistrer** après l'avoir changé.
+- **Mot de passe** (onglet **Mot de passe**) : saisissez votre **Mot de passe actuel**, un **Nouveau mot de passe** d'au moins 8 caractères et le même une seconde fois dans **Confirmer le mot de passe**, puis cliquez sur **Changer le mot de passe**. Vos autres appareils sont déconnectés.
 
 ### Langue, région et formats
 
-Dans la section **Affichage** :
+Dans l'onglet **Affichage** :
 
 | Réglage                                                                             | Ce qu'il change                                                                                          |
 | ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
@@ -88,7 +88,7 @@ Les changements s'appliquent aussitôt, y compris aux pages ouvertes.
 
 ### Supprimer votre compte
 
-Dans la section **Supprimer mon compte**, cliquez sur **Supprimer mon compte…**. Trameo indique d'abord ce qui va se passer :
+Dans l'onglet **Supprimer mon compte**, cliquez sur **Supprimer mon compte…**. Trameo indique d'abord ce qui va se passer :
 
 - votre espace personnel est supprimé avec ses pages. Un administrateur peut encore le restaurer pendant 30 jours, puis il est effacé définitivement ;
 - vous quittez les espaces partagés dont vous êtes membre.
