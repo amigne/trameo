@@ -3520,6 +3520,48 @@
         }
       }
     },
+    "/api/v1/ai/answer-blocks": {
+      "post": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Answer To Blocks",
+        "description": "The blocks of a chat answer, to insert into the page as a proposal (#132). Nothing\nis sent to a provider, no usage is counted, and nothing is written to the page.",
+        "operationId": "aiAnswerBlocks",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerBlocksIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnswerBlocksOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/ai/write": {
       "get": {
         "tags": [
@@ -4023,6 +4065,53 @@
           "created_at"
         ],
         "title": "AccountOut"
+      },
+      "AnswerBlocksIn": {
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Workspace Id"
+          },
+          "page_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Page Id",
+            "description": "The page the answer is to be inserted into."
+          },
+          "markdown": {
+            "type": "string",
+            "maxLength": 200000,
+            "minLength": 1,
+            "title": "Markdown",
+            "description": "A chat answer."
+          }
+        },
+        "type": "object",
+        "required": [
+          "workspace_id",
+          "page_id",
+          "markdown"
+        ],
+        "title": "AnswerBlocksIn"
+      },
+      "AnswerBlocksOut": {
+        "properties": {
+          "blocks": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Blocks",
+            "description": "The blocks to insert, as ProseMirror JSON."
+          }
+        },
+        "type": "object",
+        "required": [
+          "blocks"
+        ],
+        "title": "AnswerBlocksOut"
       },
       "AttachmentOut": {
         "properties": {

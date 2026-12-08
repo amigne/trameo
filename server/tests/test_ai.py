@@ -1741,3 +1741,48 @@ def test_requests_in_flight_are_released_once() -> None:
     assert registry.count(user, key) == 1
     b.release()
     assert registry.count(user, key) == 0
+
+
+@pytest.mark.db
+async def test_a_chat_answer_as_blocks(
+    client: httpx.AsyncClient, fake: FakeProvider, alice: Account, make_account: MakeAccount
+) -> None:
+    """Inserting a chat answer into the page (#132): its blocks, no provider request."""
+    workspace, (_, tache, autre) = await _team(client, alice)
+    viewer = await make_account(workspace, "viewer")
+    await _add(client, alice)
+    body = {
+        "workspace_id": workspace,
+        "page_id": str(tache),
+        "markdown": "## Recette\n\n- [ ] Farine\n- [x] Voir [[Autre]]\n\nUn **paragraphe**.",
+    }
+    before = len(fake.chats)
+    got = await client.post("/api/v1/ai/answer-blocks", headers=alice.headers, json=body)
+    assert got.status_code == 200, got.text
+    types = _types(got.json()["blocks"])
+    assert types[0] == "heading"
+    assert {"taskList", "taskItem", "pageLink", "paragraph"} <= set(types)
+    assert str(autre) in json.dumps(got.json()["blocks"])
+    assert len(fake.chats) == before
+    usage = await client.get(
+        "/api/v1/ai/chat", headers=alice.headers, params={"workspace_id": workspace}
+    )
+    assert usage.status_code == 200
+
+    # A reader cannot insert; a page of another workspace is not found.
+    refused = await client.post("/api/v1/ai/answer-blocks", headers=viewer.headers, json=body)
+    assert refused.status_code == 403
+    elsewhere = await client.post(
+        "/api/v1/ai/answer-blocks",
+        headers=alice.headers,
+        json={**body, "workspace_id": alice.workspace_id},
+    )
+    assert elsewhere.status_code == 404
+
+
+def test_the_chat_points_to_the_writing_features() -> None:
+    from trameo.ai.prompts import Context
+
+    prompt = system_prompt("fr", Context((), False), "Équipe")
+    assert "Insert into the page" in prompt
+    assert "/assistant" in prompt

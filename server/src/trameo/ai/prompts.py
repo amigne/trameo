@@ -107,6 +107,12 @@ def system_prompt(
         "Base your answers on the pages and passages below when the question is about them; "
         "say so when they do not hold the answer. You cannot change pages nor open links."
         + ("" if searched else " You cannot see other pages of the workspace."),
+        # #132: the chat only reads; it points to what writes.
+        "When the person asks you to write or change the page, never pretend you did. You "
+        "may give the text in your answer: the button “Insert into the page” under it puts "
+        "it into the page, as a proposal they accept. Tell them they can also use “Write "
+        "with the assistant…” on an empty page, the `/assistant` command in the page, or "
+        "“Edit with the assistant” on selected text.",
     ]
     if context.truncated:
         parts.append("Some pages were cut or left out to fit: say so if it matters.")

@@ -85,6 +85,7 @@ import { useAnchorScroll, usePageHost } from "./pagelinks.ts";
 import { usePeopleHost } from "./people.ts";
 import { PrintNotes, usePrintTitle } from "./print.tsx";
 import { PropertiesPanel } from "./properties.tsx";
+import { errorMessage } from "./session.tsx";
 import { useDocument } from "./sync.ts";
 import { useSyncedHost } from "./synced.tsx";
 import { TitleInput } from "./TitleInput.tsx";
@@ -279,6 +280,21 @@ function PageContent({
   const contentEmpty = useEditorEmpty(editor);
   const writer = useWriter();
   const [writing, setWriting] = useState(() => consumeWriter(pageId));
+  // Where the caret last was in the page: an answer of the chat is inserted there (#132).
+  const lastCaret = useRef<number | null>(null);
+  useEffect(() => {
+    if (!editor) return;
+    lastCaret.current = null;
+    const remember = () => {
+      if (editor.isFocused) lastCaret.current = editor.state.selection.to;
+    };
+    editor.on("selectionUpdate", remember);
+    editor.on("focus", remember);
+    return () => {
+      editor.off("selectionUpdate", remember);
+      editor.off("focus", remember);
+    };
+  }, [editor]);
   // Enter in the title before the editor is ready: it gets the focus when it arrives.
   const pendingFocus = useRef(false);
   const onEditor = useCallback((next: Editor | null) => {
@@ -743,12 +759,13 @@ function PageContent({
                 proposal={writer.proposal}
                 onStop={writer.stop}
                 onReject={writer.clear}
-                onRefine={writer.refine}
+                onRefine={writer.proposal.fromChat ? undefined : writer.refine}
                 onShow={writer.show}
                 onAccept={() => {
                   const blocks = writer.proposal?.blocks;
                   if (!editor || !blocks || !editable) return;
-                  if (!insertBlocks(editor, blocks)) {
+                  const at = writer.proposal?.fromChat ? lastCaret.current : null;
+                  if (!insertBlocks(editor, blocks, at)) {
                     writer.fail("insert_failed");
                     return;
                   }
@@ -792,6 +809,24 @@ function PageContent({
             workspaceId={workspace.info.id}
             pageId={pageId}
             onClose={() => showAssistant(false)}
+            onInsert={
+              editable && editor
+                ? async (markdown) => {
+                    const workspaceId = workspace.info?.id;
+                    if (!workspaceId) return null;
+                    try {
+                      const { data, error } = await api.POST("/api/v1/ai/answer-blocks", {
+                        body: { workspace_id: workspaceId, page_id: pageId, markdown },
+                      });
+                      if (error || !data) return errorMessage(error);
+                      writer.offer(markdown, data.blocks, "");
+                      return null;
+                    } catch {
+                      return t("Cannot reach the server.");
+                    }
+                  }
+                : undefined
+            }
           />
         )}
       </div>
