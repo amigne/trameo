@@ -544,3 +544,58 @@ def test_retry_after_counts_down_to_the_oldest_hit_in_the_window() -> None:
     limiter.hit("k")
     assert 59 <= limiter.retry_after("k") <= 60
     assert limiter.retry_after("other") == 1
+
+
+async def test_sessions_expire_after_their_absolute_lifetime(
+    app: FastAPI, client: httpx.AsyncClient, alice: Account
+) -> None:
+    """Daily use extends a session, never beyond 90 days after sign-in (#158)."""
+    from datetime import UTC, datetime, timedelta
+
+    from sqlalchemy import text
+
+    from trameo.identity.service import SESSION_LIFETIME
+
+    services = app.state.services
+    me = await client.get("/api/v1/auth/session", headers=alice.headers)
+    assert me.json()["user"]["id"] == alice.user_id
+
+    async def age(days: float) -> None:
+        # Signed in `days` ago, seen two hours ago: the next visit extends the session.
+        now = datetime.now(UTC)
+        async with services.engine.begin() as conn:
+            await conn.execute(
+                text(
+                    "UPDATE sessions SET created_at = :created, last_seen_at = :seen,"
+                    " expires_at = :expires WHERE user_id = :user"
+                ),
+                {
+                    "created": now - timedelta(days=days),
+                    "seen": now - timedelta(hours=2),
+                    "expires": now + timedelta(days=29),
+                    "user": alice.user_id,
+                },
+            )
+
+    await age(89)
+    still = await client.get("/api/v1/auth/session", headers=alice.headers)
+    assert still.json()["user"]["id"] == alice.user_id
+    async with services.engine.connect() as conn:
+        row = (
+            await conn.execute(
+                text("SELECT created_at, expires_at FROM sessions WHERE user_id = :user"),
+                {"user": alice.user_id},
+            )
+        ).one()
+    # Extended up to the absolute lifetime, not 30 days further.
+    assert row.expires_at == row.created_at + SESSION_LIFETIME
+
+    await age(91)
+    gone = await client.get("/api/v1/auth/session", headers=alice.headers)
+    assert gone.json()["user"] is None
+    assert await services.identity.purge_expired_sessions() >= 1
+    async with services.engine.connect() as conn:
+        left = await conn.scalar(
+            text("SELECT count(*) FROM sessions WHERE user_id = :user"), {"user": alice.user_id}
+        )
+    assert left == 0

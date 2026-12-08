@@ -99,3 +99,5 @@ Pour savoir quelle version de Trameo vous utilisez, cliquez sur votre nom en bas
 ## Se déconnecter
 
 Cliquez sur votre nom en bas de la barre latérale, puis sur **Se déconnecter**.
+
+Vous êtes aussi déconnecté d'un appareil après 30 jours sans y utiliser Trameo, et dans tous les cas 90 jours après vous y être connecté : reconnectez-vous pour continuer.
