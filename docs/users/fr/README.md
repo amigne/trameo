@@ -21,7 +21,7 @@ L'interface et ce guide existent en anglais et en français. Pour changer la lan
 - [Commentaires](comments.md) : discussions sur une page ou un passage, mentions et notifications.
 - [Assistant IA](ai-assistant.md) : questions à un modèle d'IA sur une page et ses sous-pages, pages écrites ou modifiées par l'assistant, images générées, clés d'API.
 - [Espaces et partage](workspaces-and-sharing.md) : espaces, membres et rôles.
-- [Importer des notes](import.md) depuis d'autres applications, et [exporter](export.md) en Markdown, PDF et CSV.
+- [Importer des notes](import.md) depuis d'autres applications, et [exporter](export.md) en Markdown, PDF et CSV, ou en archive Trameo pour déplacer un espace vers un autre serveur.
 - [Hors ligne et synchronisation](offline-and-sync.md).
 - [Administration](administration.md) : invitations, comptes, sauvegardes et IA, pour l'administrateur du serveur.
 - [Raccourcis clavier](shortcuts.md).

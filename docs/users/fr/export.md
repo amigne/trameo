@@ -27,7 +27,29 @@ Obsidian l'ouvre comme un coffre, et Trameo peut le réimporter ([Importer des n
 
 L'archive se télécharge pendant une durée limitée (« Disponible jusqu'au … ») ; **Exporter à nouveau** en prépare une nouvelle.
 
+## Déplacer un espace vers un autre serveur Trameo
+
+Une archive Trameo contient tout ce qu'il y a dans un espace : pages, dossiers, bases de données et leurs vues, tags, propriétés, collections, modèles, commentaires, corbeille et fichiers joints. Un autre serveur Trameo, ou le même, l'importe comme un nouvel espace, sans rien perdre.
+
+### Exporter une archive Trameo
+
+Cliquez sur le nom de l'espace en haut de la barre latérale, puis sur **Exporter en archive Trameo…**, puis sur **Préparer l'export**. L'export se poursuit même si vous fermez la fenêtre. Quand il est prêt, cliquez sur **Télécharger** : vous obtenez un fichier `.trameo`.
+
+![Export d'un espace en archive Trameo](images/export-trameo.png)
+
+### Importer une archive Trameo
+
+Sur l'autre serveur, cliquez sur le nom de l'espace en haut de la barre latérale, puis sur **Importer un espace Trameo…**. Cliquez sur **Choisir un fichier .trameo**, choisissez le fichier, puis cliquez sur **Importer**. L'import se poursuit même si vous fermez la fenêtre.
+
+L'archive devient un nouvel espace partagé, sous le nom qu'il avait, dont vous êtes propriétaire. **Ouvrir l'espace** l'ouvre.
+
+![Import d'une archive Trameo comme nouvel espace](images/import-trameo.png)
+
+Les personnes citées dans les pages (mentions, propriétés de type personne, commentaires) sont retrouvées par leur adresse e-mail. Celles qui n'ont pas de compte sur ce serveur sont listées dans le rapport, et apparaissent comme anciens membres.
+
 ## Limitations
 
 - Seul un propriétaire de l'espace peut l'exporter en entier.
-- Les bases de données sont exportées comme des pages avec un tableau, leurs lignes en sous-pages.
+- Dans un export Markdown, les bases de données sont exportées comme des pages avec un tableau, leurs lignes en sous-pages.
+- Une archive Trameo ne reprend pas les membres de l'espace et leurs rôles : invitez-les de nouveau. Elle ne reprend pas non plus les réglages de l'assistant de l'espace ni les conversations avec l'assistant.
+- Une archive faite par une version plus récente de Trameo peut être refusée par un serveur plus ancien : mettez-le d'abord à jour.

@@ -1,0 +1,202 @@
+"""Import of a Trameo archive (#11, ADR 0034) into a new workspace.
+
+Run by the import runner (`trameo.api.importer`), like the other imports, in the API
+process where the sync hub lives. Every item of the tree, document and file gets a new
+id, and every mention of the old ones is rewritten: the same archive can be imported
+again, on the same instance too. People are matched to accounts by e-mail address; their
+rights are not carried over (the new workspace has only its owner).
+
+Writing follows the order of the other imports: files, documents, then the root document
+(the tree), so that no link is ever left dangling.
+"""
+
+import asyncio
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+from uuid import UUID, uuid4
+
+from trameo.api.bootstrap import NOBODY
+from trameo.core.i18n import tr
+from trameo.files import TooLarge
+from trameo.transfer import Archive, ArchiveError, ImportInfo
+from trameo.transfer.workspace_archive import (
+    ROOT,
+    Manifest,
+    decode_doc,
+    file_path,
+    read_document,
+    read_manifest,
+    remap,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncIterator, Awaitable, Callable
+
+    from trameo.api.bootstrap import Services
+
+# Documents compress well: an archive may be read up to 10 times this many times its size
+# once uncompressed (`trameo.transfer.archive.MAX_RATIO`), within its overall bound.
+_RATIO = 5
+_CHUNK = 1024**2
+
+
+def open_archive(path: Path) -> Archive:
+    """The archive, with the uncompressed budget of a Trameo archive."""
+    return Archive(path, archive_size=_RATIO * path.stat().st_size)
+
+
+def _decoded(data: dict[str, Any], ids: dict[str, str]) -> Any:
+    return decode_doc(remap(data, ids))
+
+
+def check_archive(path: Path) -> Manifest:
+    """Reads the manifest, before anything is created. Raises `ArchiveError`."""
+    with open_archive(path) as archive:
+        return read_manifest(archive)
+
+
+def _kinds(root: dict[str, Any]) -> list[str]:
+    """Kind of each item of the tree (missing: a page)."""
+    entries = root.get("pages", {}).get("map", {})
+    kinds = []
+    for entry in entries.values() if isinstance(entries, dict) else ():
+        fields = entry.get("map", {}) if isinstance(entry, dict) else {}
+        kind = fields.get("kind", {}).get("value") if isinstance(fields, dict) else None
+        kinds.append(kind if isinstance(kind, str) and kind else "page")
+    return kinds
+
+
+def _tree_ids(root: dict[str, Any]) -> set[str]:
+    """Items of the tree and synced contents: their ids are global, like the pages'."""
+    ids: set[str] = set()
+    for name in ("pages", "synced"):
+        entries = root.get(name, {}).get("map", {})
+        if isinstance(entries, dict):
+            ids.update(str(k).lower() for k in entries)
+    return ids
+
+
+async def _chunks(archive: Archive, path: str) -> AsyncIterator[bytes]:
+    entry = archive.get(path)
+    if entry is None:
+        return
+    stream = await asyncio.to_thread(entry.open)
+    try:
+        while chunk := await asyncio.to_thread(stream.read, _CHUNK):
+            yield chunk
+    finally:
+        stream.close()
+
+
+class TrameoTask:
+    """What the runner holds for a Trameo import: the uploaded archive."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self.archive: Archive | None = None
+
+    async def close(self) -> None:
+        if self.archive is not None:
+            self.archive.close()
+        await asyncio.to_thread(self.path.unlink, missing_ok=True)
+
+    async def write(
+        self,
+        services: Services,
+        job: ImportInfo,
+        progress: Callable[[int, int], Awaitable[None]],
+    ) -> dict[str, Any]:
+        workspace = await services.workspaces.get(job.workspace_id)
+        if workspace is None:
+            raise ArchiveError("The workspace no longer exists", code="workspace_gone")
+        self.archive = archive = await asyncio.to_thread(open_archive, self.path)
+        manifest = await asyncio.to_thread(read_manifest, archive)
+        root = await asyncio.to_thread(read_document, archive, ROOT)
+        if root is None:
+            raise ArchiveError("This Trameo archive is damaged", code="trameo_archive_invalid")
+        warnings: list[str] = []
+        writer = job.user_id or NOBODY
+
+        # New ids for everything global: items of the tree, documents, files, workspace.
+        ids: dict[str, str] = {manifest.workspace_id: str(workspace.id)}
+        for old in (
+            _tree_ids(root)
+            | {d.id for d in manifest.documents if d.id != ROOT}
+            | {f.id for f in manifest.files}
+        ):
+            ids[old.lower()] = str(uuid4())
+        # People: the account with the same e-mail address, if there is one.
+        found: list[str] = []
+        missing: list[str] = []
+        for person in manifest.people:
+            account = await services.identity.find_by_email(person.email) if person.email else None
+            label = person.name or person.email
+            if account is None:
+                missing.append(label)
+                continue
+            found.append(label)
+            if str(account.id) != person.id:
+                ids[person.id.lower()] = str(account.id)
+
+        documents = [d for d in manifest.documents if d.id != ROOT]
+        total = len(manifest.files) + len(documents) + 1
+        done = 0
+        await services.imports.update(job.id, phase="files", total=total, done=0)
+        uploaded = 0
+        for file in manifest.files:
+            if archive.get(file_path(file.id)) is None:
+                warnings.append(tr("Missing file, ignored: {name}", name=file.name))
+            else:
+                try:
+                    await services.files.upload(
+                        workspace.id,
+                        UUID(ids[file.id]),
+                        name=file.name,
+                        media_type=file.media_type,
+                        chunks=_chunks(archive, file_path(file.id)),
+                        user_id=job.user_id,
+                    )
+                    uploaded += 1
+                except TooLarge:
+                    warnings.append(tr("File too large, ignored: {name}", name=file.name))
+            done += 1
+            await progress(done, total)
+
+        await services.imports.update(job.id, phase="pages")
+        written: dict[UUID, Any] = {}
+        for document in documents:
+            data = await asyncio.to_thread(read_document, archive, document.id)
+            if data is None:
+                warnings.append(tr("Missing page, left empty: {id}", id=document.id))
+            else:
+                doc = await asyncio.to_thread(_decoded, data, ids)
+                new_id = ids[document.id]
+                await services.hub.apply_server_update(new_id, doc.get_update(), writer)
+                written[UUID(new_id)] = doc
+            done += 1
+            await progress(done, total)
+
+        await services.imports.update(job.id, phase="tree")
+        tree = await asyncio.to_thread(_decoded, root, ids)
+        await services.hub.apply_server_update(workspace.root_doc_id, tree.get_update(), writer)
+        await services.projector.flush()
+        # File references found before the tree had no workspace.
+        for page_id, doc in written.items():
+            services.references.notify(page_id, doc, writer)
+        await progress(total, total)
+        kinds = _kinds(root)
+        return {
+            "folder_id": None,
+            "pages": kinds.count("page"),
+            "databases": kinds.count("database"),
+            "folders": kinds.count("folder"),
+            "files": uploaded,
+            "imported_blocks": 0,
+            "tags": [],
+            "people_found": found[:200],
+            "people_missing": missing[:200],
+            "warnings": warnings[:500],
+        }
+
+
+__all__ = ["TrameoTask", "check_archive", "open_archive"]

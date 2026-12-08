@@ -1,6 +1,7 @@
-"""Workspace exports (#12, ADR 0029): a zip of Markdown files, prepared by the worker.
+"""Workspace exports, prepared by the worker: a zip of Markdown files (#12, ADR 0029), or a
+Trameo archive to move the workspace to another instance (#11, ADR 0034).
 
-    curl -X POST "https://notes.example.org/api/v1/workspaces/<ws>/exports" \\
+    curl -X POST "https://notes.example.org/api/v1/workspaces/<ws>/exports?format=trameo" \\
          -H "Cookie: trameo_session=…"
     curl "https://notes.example.org/api/v1/exports/<export>/archive" -OJ \\
          -H "Cookie: trameo_session=…"
@@ -23,7 +24,8 @@ from trameo.api.errors import ApiError
 from trameo.api.security import CurrentUser, ServicesDep
 from trameo.api.v1.workspaces import require
 from trameo.transfer import ExportInfo, ExportJobs
-from trameo.transfer.exports import KEEP
+from trameo.transfer.exports import KEEP, ExportFormat
+from trameo.transfer.workspace_archive import SUFFIX
 
 router = APIRouter(tags=["exports"])
 
@@ -32,6 +34,7 @@ class ExportOut(BaseModel):
     id: UUID
     workspace_id: UUID
     status: Literal["pending", "running", "done", "failed", "expired"]
+    format: ExportFormat
     done: int
     total: int
     size: int
@@ -50,6 +53,7 @@ class ExportOut(BaseModel):
             id=job.id,
             workspace_id=job.workspace_id,
             status=job.status,  # type: ignore[arg-type]
+            format=job.format,  # type: ignore[arg-type]
             done=job.done,
             total=job.total,
             size=job.size,
@@ -75,15 +79,21 @@ def _jobs(services: ServicesDep) -> ExportJobs:
         404: {"description": "unknown workspace"},
     },
 )
-async def start_export(workspace_id: UUID, services: ServicesDep, user: CurrentUser) -> ExportOut:
-    """Asks the worker for a Markdown export of the whole workspace. An export of the same
-    workspace still waiting or running is given back instead of starting another."""
+async def start_export(
+    workspace_id: UUID,
+    services: ServicesDep,
+    user: CurrentUser,
+    format: ExportFormat = "markdown",
+) -> ExportOut:
+    """Asks the worker for an export of the whole workspace: Markdown files, or a Trameo
+    archive. An export of the same workspace in the same format still waiting or running
+    is given back instead of starting another."""
     await require(services, user, workspace_id, "manage")
     jobs = _jobs(services)
-    waiting = await jobs.unfinished(workspace_id, user.user.id)
+    waiting = await jobs.unfinished(workspace_id, user.user.id, format)
     if waiting is not None:
         return ExportOut.of(waiting)
-    job = await jobs.create(workspace_id, user.user.id)
+    job = await jobs.create(workspace_id, user.user.id, format)
     from trameo.jobs.app import app, export_workspace
 
     try:
@@ -124,11 +134,16 @@ async def get_export(export_id: UUID, services: ServicesDep, user: CurrentUser) 
     responses={403: {"description": "not an owner of the workspace"}},
 )
 async def list_exports(
-    workspace_id: UUID, services: ServicesDep, user: CurrentUser
+    workspace_id: UUID,
+    services: ServicesDep,
+    user: CurrentUser,
+    format: ExportFormat | None = None,
 ) -> list[ExportOut]:
-    """The latest exports of the workspace asked by the current person, newest first."""
+    """The latest exports of the workspace asked by the current person (in this format, if
+    given), newest first."""
     await require(services, user, workspace_id, "manage")
-    return [ExportOut.of(job) for job in await _jobs(services).recent(workspace_id, user.user.id)]
+    recent = await _jobs(services).recent(workspace_id, user.user.id, format=format)
+    return [ExportOut.of(job) for job in recent]
 
 
 @router.get(
@@ -144,7 +159,7 @@ async def list_exports(
 async def download_export(
     export_id: UUID, services: ServicesDep, user: CurrentUser
 ) -> FileResponse:
-    """The zip of the export, once ready (kept a day)."""
+    """The archive of the export, once ready (kept a day): a `.zip`, or a `.trameo`."""
     job = await _own_export(services, user, export_id)
     path = services.settings.exports_dir / f"{job.id}.zip"
     if job.status != "done" or not path.is_file():
@@ -152,7 +167,8 @@ async def download_export(
     workspace = await services.workspaces.get(job.workspace_id)
     name = (workspace.name if workspace else "Trameo").strip().replace("/", "-") or "Trameo"
     day = job.created_at.date().isoformat()
-    filename = quote(f"{name} {day}.zip")
+    suffix = SUFFIX if job.format == "trameo" else ".zip"
+    filename = quote(f"{name} {day}{suffix}")
     return FileResponse(
         path,
         media_type="application/zip",

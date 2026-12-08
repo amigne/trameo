@@ -8,21 +8,29 @@ API, then progress of the import.
     curl -X POST "https://notes.example.org/api/v1/workspaces/<ws>/imports/notion" \\
          -H "Cookie: trameo_session=…" -H "Content-Type: application/json" \\
          -d '{"token": "ntn_…"}'
+
+    curl -X POST "https://notes.example.org/api/v1/workspace-imports" \\
+         -H "Cookie: trameo_session=…" -H "Content-Type: application/zip" \\
+         --data-binary @workspace.trameo
 """
 
 import asyncio
 from datetime import datetime
+from pathlib import Path
 from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field, SecretStr
 
+from trameo.api.bootstrap import create_workspace
 from trameo.api.errors import ApiError
 from trameo.api.security import CurrentUser, ServicesDep
+from trameo.api.trameo_import import check_archive
 from trameo.api.v1.workspaces import require
-from trameo.transfer import SOURCES, ImportInfo
+from trameo.transfer import SOURCES, ArchiveError, ImportInfo
 from trameo.transfer.notion import NotionDenied, NotionError
+from trameo.workspaces import InvalidWorkspaceName
 
 router = APIRouter(tags=["imports"])
 
@@ -90,6 +98,14 @@ async def start_import(
     """Receives the archive (raw body) and starts the import in the background. Everything
     lands in a new folder, at the root of the workspace or under `parent_id`."""
     await require(services, user, workspace_id, "write")
+    path = await _receive(request, services)
+    job = await services.imports.create(workspace_id, user.user.id, source, name, parent_id)
+    services.importer.submit(job.id, path)
+    return ImportOut.of(job)
+
+
+async def _receive(request: Request, services: ServicesDep) -> Path:
+    """Saves the uploaded archive (raw body) next to the other imports, within the limit."""
     limit = services.settings.max_import_bytes
     length = request.headers.get("content-length")
     if length is not None and length.isdigit() and int(length) > limit:
@@ -112,8 +128,42 @@ async def start_import(
     except BaseException:
         path.unlink(missing_ok=True)
         raise
-    job = await services.imports.create(workspace_id, user.user.id, source, name, parent_id)
-    services.importer.submit(job.id, path)
+    return path
+
+
+@router.post(
+    "/workspace-imports",
+    operation_id="importWorkspace",
+    status_code=status.HTTP_202_ACCEPTED,
+    responses={
+        400: {"description": "not a Trameo archive, damaged, or from a newer version"},
+        413: {"description": "archive too large"},
+    },
+)
+async def import_workspace(
+    request: Request,
+    services: ServicesDep,
+    user: CurrentUser,
+    name: Annotated[str, Query(max_length=500)] = "archive.trameo",
+) -> ImportOut:
+    """Receives a Trameo archive (raw body, #11) and imports it, in the background, into a
+    new shared workspace owned by the current person. The import's `workspace_id` is the
+    new workspace."""
+    path = await _receive(request, services)
+    try:
+        manifest = await asyncio.to_thread(check_archive, path)
+    except ArchiveError as exc:
+        path.unlink(missing_ok=True)
+        raise ApiError.of(status.HTTP_400_BAD_REQUEST, exc) from exc
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
+    try:
+        workspace = await create_workspace(services, manifest.name, user.user, personal=False)
+    except InvalidWorkspaceName:
+        workspace = await create_workspace(services, "Trameo", user.user, personal=False)
+    job = await services.imports.create(workspace.id, user.user.id, "trameo", name, None)
+    services.importer.submit_trameo(job.id, path)
     return ImportOut.of(job)
 
 

@@ -2371,6 +2371,57 @@
         }
       }
     },
+    "/api/v1/workspace-imports": {
+      "post": {
+        "tags": [
+          "imports"
+        ],
+        "summary": "Import Workspace",
+        "description": "Receives a Trameo archive (raw body, #11) and imports it, in the background, into a\nnew shared workspace owned by the current person. The import's `workspace_id` is the\nnew workspace.",
+        "operationId": "importWorkspace",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 500,
+              "default": "archive.trameo",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "not a Trameo archive, damaged, or from a newer version"
+          },
+          "413": {
+            "description": "archive too large"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/workspaces/{workspace_id}/imports/notion": {
       "post": {
         "tags": [
@@ -2516,7 +2567,7 @@
           "exports"
         ],
         "summary": "Start Export",
-        "description": "Asks the worker for a Markdown export of the whole workspace. An export of the same\nworkspace still waiting or running is given back instead of starting another.",
+        "description": "Asks the worker for an export of the whole workspace: Markdown files, or a Trameo\narchive. An export of the same workspace in the same format still waiting or running\nis given back instead of starting another.",
         "operationId": "startExport",
         "parameters": [
           {
@@ -2527,6 +2578,20 @@
               "type": "string",
               "format": "uuid",
               "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "markdown",
+                "trameo"
+              ],
+              "type": "string",
+              "default": "markdown",
+              "title": "Format"
             }
           }
         ],
@@ -2564,7 +2629,7 @@
           "exports"
         ],
         "summary": "List Exports",
-        "description": "The latest exports of the workspace asked by the current person, newest first.",
+        "description": "The latest exports of the workspace asked by the current person (in this format, if\ngiven), newest first.",
         "operationId": "listExports",
         "parameters": [
           {
@@ -2575,6 +2640,26 @@
               "type": "string",
               "format": "uuid",
               "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "markdown",
+                    "trameo"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Format"
             }
           }
         ],
@@ -2662,7 +2747,7 @@
           "exports"
         ],
         "summary": "Download Export",
-        "description": "The zip of the export, once ready (kept a day).",
+        "description": "The archive of the export, once ready (kept a day): a `.zip`, or a `.trameo`.",
         "operationId": "downloadExport",
         "parameters": [
           {
@@ -5078,6 +5163,14 @@
             ],
             "title": "Status"
           },
+          "format": {
+            "type": "string",
+            "enum": [
+              "markdown",
+              "trameo"
+            ],
+            "title": "Format"
+          },
           "done": {
             "type": "integer",
             "title": "Done"
@@ -5152,6 +5245,7 @@
           "id",
           "workspace_id",
           "status",
+          "format",
           "done",
           "total",
           "size",

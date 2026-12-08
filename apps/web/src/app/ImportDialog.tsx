@@ -81,7 +81,7 @@ const SOURCES: readonly [SourceInfo, ...SourceInfo[]] = [
 
 const NOTION_INTEGRATIONS = "https://app.notion.com/developers/connections";
 
-const PHASES: Record<string, string> = {
+export const PHASES: Record<string, string> = {
   get reading() {
     return t("Reading the archive");
   },
@@ -433,7 +433,7 @@ export function ImportDialog({
   );
 }
 
-function Progress({ label, ratio }: { label: string; ratio: number | null }) {
+export function Progress({ label, ratio }: { label: string; ratio: number | null }) {
   return (
     <div className="flex flex-col gap-2 py-2" aria-live="polite">
       <div className="flex justify-between text-fg-muted">
