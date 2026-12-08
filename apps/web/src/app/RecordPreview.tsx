@@ -34,7 +34,7 @@ export function RecordPreview({ rowId, files }: { rowId: string; files: FileHost
   const page = useDocument(rowId);
   const doc = page.document && page.loaded && page.denied !== "read" ? page.document.doc : null;
   const filled = useHasContent(doc);
-  const pages = usePageHost();
+  const pages = usePageHost(rowId);
   const people = usePeopleHost();
   const dates = useDateHost();
   const synced = useSyncedHost(false);

@@ -683,11 +683,44 @@
 }
 
 .trameo-slash-description {
+  display: flex;
+  min-width: 0;
   font-size: 12px;
   color: var(--tr-text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* What the suggestion is: it gives way to the path only when both do not fit. */
+.trameo-slash-lead {
+  flex: 0 1 auto;
+  min-width: 3em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.trameo-slash-separator {
+  flex: none;
+  margin: 0 4px;
+}
+
+/* Parents of a page (#180): a long path loses its start, the closest parents stay. */
+.trameo-slash-path {
+  flex: 0 100 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  direction: rtl;
+  text-align: left;
+}
+
+.trameo-slash-footer {
+  margin-top: 4px;
+  padding: 6px 8px 2px;
+  border-top: 1px solid var(--tr-border);
+  font-size: 12px;
+  color: var(--tr-text-muted);
 }
 
 /* English command, the same in every interface language. */

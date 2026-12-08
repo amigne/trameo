@@ -198,6 +198,13 @@ async function shoot(page, lang, t, data) {
   await save("slash-menu");
   await page.keyboard.press("Escape");
   await page.keyboard.press("Backspace");
+  // The "[[" menu on the same line: the closest pages first, with where they are (#180).
+  await page.keyboard.type("[[");
+  await page.locator(".trameo-slash-footer").waitFor();
+  await save("page-link-menu");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Backspace");
   await page.keyboard.press("Backspace");
   await page.mouse.move(VIEWPORT.width / 2, VIEWPORT.height / 2);
   await page.mouse.wheel(0, -2000);

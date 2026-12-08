@@ -212,7 +212,7 @@ function PageContent({
     canWrite && !(record && tree.isInTrash(pageId)),
     instance.data?.max_upload_bytes ?? null,
   );
-  const pages = usePageHost();
+  const pages = usePageHost(pageId);
   const people = usePeopleHost();
   const dates = useDateHost();
   const templateHost = useTemplateHost(pageId);
