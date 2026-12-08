@@ -614,8 +614,13 @@
 
 /* --- "/" menu -------------------------------------------------------------- */
 
-.trameo-slash {
+/* The positioned wrapper of the "/", "[[" and "@" menus: above everything in the page,
+   line numbers of code blocks included (#181). */
+.trameo-suggestion {
   z-index: 50;
+}
+
+.trameo-slash {
   width: 300px;
   max-height: min(360px, 60vh);
   overflow-y: auto;

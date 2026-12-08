@@ -185,7 +185,11 @@ export const SlashCommand = Extension.create<SlashOptions>({
           let unmount: (() => void) | null = null;
           return {
             onStart: (props) => {
-              renderer = new ReactRenderer(SlashMenu, { props, editor: props.editor });
+              renderer = new ReactRenderer(SlashMenu, {
+                props,
+                editor: props.editor,
+                className: "trameo-suggestion",
+              });
               unmount = props.mount(renderer.element as HTMLElement);
             },
             onUpdate: (props) => renderer?.updateProps(props),
