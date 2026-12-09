@@ -14,8 +14,10 @@ Une base a un titre, une icône, une couverture et une description, comme une pa
 
 - **Nouvelle ligne**, sous le tableau, ajoute une ligne ; saisissez son nom dans la colonne **Nom**.
 - **Nouvelle ligne en page**, dans **Actions sur la base** (« ⋯ » en haut à droite), ajoute une ligne et l'ouvre comme une page.
-- **Ouvrir** (à côté du nom d'une ligne) ouvre la ligne comme une page. La page d'une ligne est une page ordinaire : elle a un contenu, et les colonnes de la base y apparaissent comme ses propriétés.
-- **Mettre à la corbeille** (à côté d'une ligne) la supprime.
+- **Ouvrir** ouvre la ligne comme une page. La page d'une ligne est une page ordinaire : elle a un contenu, et les colonnes de la base y apparaissent comme ses propriétés.
+- **Mettre à la corbeille** supprime la ligne.
+
+Ces deux boutons apparaissent par-dessus la fin du nom d'une ligne quand vous pointez le bord droit de sa cellule, ou quand vous les atteignez avec <kbd>Tab</kbd>. Sur un écran tactile, touchez le bouton « ⋯ » au bout de la cellule pour les afficher.
 
 Cochez les cases à gauche de plusieurs lignes (ou **Sélectionner toutes les lignes**) pour agir sur elles ensemble : **Déplacer…**, **Corbeille** ou **Annuler la sélection**.
 

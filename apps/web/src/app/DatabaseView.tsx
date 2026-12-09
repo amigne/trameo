@@ -223,7 +223,7 @@ function RowTitle({
   }, [row.title]);
   if (!editable) {
     return (
-      <span className={cn("truncate px-1.5", !row.title.trim() && "text-fg-faint")}>
+      <span className={cn("min-w-0 flex-1 truncate px-1.5", !row.title.trim() && "text-fg-faint")}>
         {pageLabel(row.title)}
       </span>
     );
@@ -254,6 +254,79 @@ function RowTitle({
       }}
       className="h-7 w-full min-w-0 rounded-md border border-transparent bg-transparent px-1.5 font-medium outline-none placeholder:font-normal placeholder:text-fg-faint hover:bg-bg-hover focus:border-accent focus:bg-bg"
     />
+  );
+}
+
+/**
+ * Open and Move to the trash for a row of the table (#193), over the end of its first cell:
+ * they take no room from the title. A narrow zone at the end of the cell shows them on
+ * hover, keyboard focus shows them too; on touch screens a handle opens them as a menu.
+ */
+function RowActions({
+  name,
+  onOpen,
+  onTrash,
+}: {
+  name: string;
+  onOpen: () => void;
+  onTrash: (() => void) | null;
+}) {
+  return (
+    <>
+      <div
+        data-row-actions
+        className="group/actions absolute inset-y-0 right-0 w-8 [@media(hover:none)]:hidden"
+      >
+        <div className="pointer-events-none absolute inset-y-0 right-1 flex items-center opacity-0 transition-opacity group-focus-within/actions:pointer-events-auto group-focus-within/actions:opacity-100 group-hover/actions:pointer-events-auto group-hover/actions:opacity-100">
+          <div className="flex items-center gap-1 rounded-md border border-border bg-bg p-0.5 shadow-sm">
+            <button
+              type="button"
+              aria-label={t("Open {{name}}", { name })}
+              title={t("Open as page")}
+              onClick={onOpen}
+              className="flex h-6 shrink-0 items-center gap-1 rounded px-1.5 text-[11px] font-medium text-fg-muted hover:bg-bg-hover hover:text-fg"
+            >
+              <Maximize2 className="size-3" />
+              {t("Open")}
+            </button>
+            {onTrash && (
+              <button
+                type="button"
+                aria-label={t("Move {{name}} to the trash", { name })}
+                title={t("Move to the trash")}
+                onClick={onTrash}
+                className="grid size-6 shrink-0 place-items-center rounded text-fg-faint hover:bg-bg-hover hover:text-fg"
+              >
+                <Trash2 className="size-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+      <div className="absolute inset-y-0 right-1 hidden items-center [@media(hover:none)]:flex">
+        <Menu>
+          <MenuTrigger asChild>
+            <button
+              type="button"
+              aria-label={t("Actions on {{name}}", { name })}
+              className="grid size-6 place-items-center rounded-md border border-border bg-bg text-fg-muted shadow-sm"
+            >
+              <MoreHorizontal className="size-3.5" />
+            </button>
+          </MenuTrigger>
+          <MenuContent align="end">
+            <MenuItem icon={Maximize2} onSelect={onOpen}>
+              {t("Open as page")}
+            </MenuItem>
+            {onTrash && (
+              <MenuItem icon={Trash2} danger onSelect={onTrash}>
+                {t("Move to the trash")}
+              </MenuItem>
+            )}
+          </MenuContent>
+        </Menu>
+      </div>
+    </>
   );
 }
 
@@ -514,7 +587,7 @@ function DatabaseTable({
                   picked.has(row.id) && "bg-accent-subtle hover:bg-accent-subtle",
                 )}
               >
-                <td className="px-1 py-0.5">
+                <td className="relative px-1 py-0.5">
                   <div className="flex items-center gap-1">
                     {editable && (
                       <input
@@ -540,28 +613,12 @@ function DatabaseTable({
                       autoFocus={focusRow === row.id}
                       onEnter={() => addRow()}
                     />
-                    <button
-                      type="button"
-                      aria-label={t("Open {{name}}", { name: pageLabel(row.title) })}
-                      title={t("Open as page")}
-                      onClick={() => navigateToPage(row.id)}
-                      className="flex h-6 shrink-0 items-center gap-1 rounded border border-border bg-bg px-1.5 text-[11px] font-medium text-fg-muted opacity-0 transition-opacity group-hover/row:opacity-100 focus-visible:opacity-100 hover:text-fg [@media(hover:none)]:opacity-100"
-                    >
-                      <Maximize2 className="size-3" />
-                      {t("Open")}
-                    </button>
-                    {editable && (
-                      <button
-                        type="button"
-                        aria-label={t("Move {{name}} to the trash", { name: pageLabel(row.title) })}
-                        title={t("Move to the trash")}
-                        onClick={() => trashPage(root, row.id)}
-                        className="grid size-6 shrink-0 place-items-center rounded text-fg-faint opacity-0 transition-opacity group-hover/row:opacity-100 focus-visible:opacity-100 hover:bg-bg-hover hover:text-fg [@media(hover:none)]:opacity-100"
-                      >
-                        <Trash2 className="size-3.5" />
-                      </button>
-                    )}
                   </div>
+                  <RowActions
+                    name={pageLabel(row.title)}
+                    onOpen={() => navigateToPage(row.id)}
+                    onTrash={editable ? () => trashPage(root, row.id) : null}
+                  />
                 </td>
                 {visible.map((property) => (
                   <td

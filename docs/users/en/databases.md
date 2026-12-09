@@ -14,8 +14,10 @@ A database has a title, an icon, a cover and a description, like a page ([Pages]
 
 - **New row**, under the table, adds a row; type its name in the **Name** column.
 - **New row as page**, in **Database actions** (“⋯” at the top right), adds a row and opens it as a page.
-- **Open** (next to the name of a row) opens the row as a page. A row page is an ordinary page: it has content, and the columns of the database appear as its properties.
-- **Move to the trash** (next to a row) deletes it.
+- **Open** opens the row as a page. A row page is an ordinary page: it has content, and the columns of the database appear as its properties.
+- **Move to the trash** deletes the row.
+
+These two buttons appear over the end of the name of a row when you point at the right edge of its cell, or when you reach them with <kbd>Tab</kbd>. On a touch screen, tap the “⋯” button at the end of the cell to show them.
 
 Check the boxes on the left of several rows (or **Select all rows**) to act on them together: **Move…**, **Trash** or **Cancel the selection**.
 
