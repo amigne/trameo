@@ -3,9 +3,10 @@
 from typing import Any
 from uuid import uuid4
 
+import pytest
 from pycrdt import Doc, Map
 
-from trameo.api.v1.pages import database_csv
+from trameo.api.v1.pages import csv_cell, database_csv
 from trameo.core.planned import PlannedColumn, PlannedValue
 from trameo.documents.properties import write_database
 from trameo.documents.tree import NewItem, add_items
@@ -53,4 +54,47 @@ def test_export_csv() -> None:
         "Name,Pages,Statut,Lu,Fin,Thèmes",
         'Dune,600,Lu,Yes,2026-03-01,"désert, politique"',
         '"Fondation, tome 1",,,No,,',
+    ]
+
+
+@pytest.mark.parametrize("start", ["=", "+", "-", "@", "\t", "\r"])
+def test_csv_cell_neutralizes_formulas(start: str) -> None:
+    assert csv_cell(f"{start}HYPERLINK(1)") == f"'{start}HYPERLINK(1)"
+    assert csv_cell(f"a{start}b") == f"a{start}b"
+
+
+def test_export_csv_neutralizes_formulas_but_keeps_numbers() -> None:
+    """CSV injection (#207): text cells starting a formula get a `'`; numbers stay."""
+    root: Doc[Any] = Doc()
+    db: Doc[Any] = Doc()
+    base, row = uuid4(), uuid4()
+    add_items(
+        root,
+        [
+            NewItem(base, "database", "Comptes"),
+            NewItem(row, "page", "=1+1", parent_id=base),
+        ],
+        None,
+    )
+    write_database(
+        db,
+        [
+            PlannedColumn("@Note", "text"),
+            PlannedColumn("Solde", "number"),
+            PlannedColumn("Tags", "multiSelect"),
+        ],
+        [
+            (
+                row,
+                [
+                    PlannedValue("@Note", "text", '=HYPERLINK("http://x")'),
+                    PlannedValue("Solde", "number", -12.5),
+                    PlannedValue("Tags", "multiSelect", ["-a", "b"]),
+                ],
+            )
+        ],
+    )
+    assert database_csv(root, db, base).splitlines() == [
+        "Name,'@Note,Solde,Tags",
+        '\'=1+1,"\'=HYPERLINK(""http://x"")",-12.5,"\'-a, b"',
     ]

@@ -122,6 +122,8 @@ La copie, intitulée « <nom> (copie) », se place juste après l'original et s'
 
 **Exporter en CSV**, dans **Actions sur la base**, télécharge la base en fichier CSV : le nom de chaque ligne, puis ses colonnes, dans l'ordre de la base.
 
+Un texte qui commence par `=`, `+`, `-` ou `@` reçoit une apostrophe devant lui : un tableur l'affiche comme du texte au lieu de l'exécuter comme une formule. Les nombres restent des nombres.
+
 ## Limitations
 
 - Les colonnes ne peuvent pas être réordonnées.

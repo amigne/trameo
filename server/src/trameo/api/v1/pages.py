@@ -184,6 +184,15 @@ async def export_markdown(
     )
 
 
+# A cell starting with one of these runs as a formula in a spreadsheet (CSV injection).
+_FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
+
+
+def csv_cell(text: str) -> str:
+    """Text a spreadsheet shows as text: a leading `'` neutralizes a formula (OWASP)."""
+    return f"'{text}" if text.startswith(_FORMULA_START) else text
+
+
 def database_csv(
     root: Doc[Any], db: Doc[Any], database_id: UUID, people: dict[str, str] | None = None
 ) -> str:
@@ -193,13 +202,13 @@ def database_csv(
     columns = read_properties(db)
     out = io.StringIO()
     writer = csv.writer(out)
-    writer.writerow([tr("Name"), *(c.name for c in columns)])
+    writer.writerow([csv_cell(tr("Name")), *(csv_cell(c.name) for c in columns)])
     for row in rows:
         values = {
             prop.id: readable_value(prop, value, people)
             for prop, value in page_values(db, row.id, root_entry(root, row.id))
         }
-        cells: list[str] = [row.title.strip()]
+        cells: list[str] = [csv_cell(row.title.strip())]
         for column in columns:
             value = values.get(column.id)
             if isinstance(value, list):
@@ -208,7 +217,13 @@ def database_csv(
                 value = tr("Yes") if value else tr("No")
             elif isinstance(value, float) and value.is_integer():
                 value = int(value)
-            cells.append("" if value is None else str(value))
+            if value is None:
+                cells.append("")
+            elif isinstance(value, int | float):
+                # A number stays a number, negative ones included.
+                cells.append(str(value))
+            else:
+                cells.append(csv_cell(str(value)))
         writer.writerow(cells)
     return out.getvalue()
 
