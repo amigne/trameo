@@ -11,6 +11,7 @@ update received, until it becomes a grant or a refusal.
 
 import asyncio
 import logging
+import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
@@ -38,6 +39,12 @@ SNAPSHOT_EVERY = 200
 # Pending subscriptions per connection beyond which the client is deemed at fault.
 MAX_PENDING = 256
 
+# Awareness frames a connection may send, all documents together (#206): a burst, then a
+# steady rate per second. Beyond it, frames are dropped instead of relayed; a client's own
+# presence changes far less often.
+AWARENESS_BURST = 120
+AWARENESS_PER_SECOND = 30.0
+
 Action = Literal["read", "write"]
 Decision = Literal["allow", "deny", "pending"]
 Authorize = Callable[[object, str, Action], Awaitable[Decision]]
@@ -63,6 +70,25 @@ class Peer(Protocol):
 
     def close(self) -> None:
         """Closes the connection (rights changed): the client reconnects and is authorized again."""
+
+
+class TokenBucket:
+    """`burst` tokens, refilled at `rate` per second: `take` is False once empty."""
+
+    def __init__(self, burst: int, rate: float) -> None:
+        self.burst = burst
+        self.rate = rate
+        self.tokens = float(burst)
+        self.updated = time.monotonic()
+
+    def take(self) -> bool:
+        now = time.monotonic()
+        self.tokens = min(self.burst, self.tokens + (now - self.updated) * self.rate)
+        self.updated = now
+        if self.tokens < 1:
+            return False
+        self.tokens -= 1
+        return True
 
 
 @dataclass(eq=False)
@@ -99,6 +125,8 @@ class SyncHub:
         self._peers: set[Peer] = set()
         # Pending subscriptions: connection -> document -> the client's state vector.
         self._pending: dict[Peer, dict[str, bytes]] = {}
+        self._awareness: dict[Peer, TokenBucket] = {}
+        self.awareness_dropped = 0
         self._retrying = False
 
     @property
@@ -289,6 +317,12 @@ class SyncHub:
         room = self._rooms.get(frame.doc_id)
         if room is None or peer not in room.peers:
             return
+        bucket = self._awareness.get(peer)
+        if bucket is None:
+            bucket = self._awareness[peer] = TokenBucket(AWARENESS_BURST, AWARENESS_PER_SECOND)
+        if not bucket.take():
+            self.awareness_dropped += 1
+            return
         message = encode_awareness(room.doc_id, frame.payload)
         for other in room.peers:
             if other is not peer:
@@ -298,6 +332,7 @@ class SyncHub:
         """Unsubscribes the connection everywhere and frees the documents nobody follows."""
         self._peers.discard(peer)
         self._pending.pop(peer, None)
+        self._awareness.pop(peer, None)
         for doc_id, room in list(self._rooms.items()):
             if peer not in room.peers:
                 continue
