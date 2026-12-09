@@ -1,6 +1,6 @@
 """Users, sessions, passwords, invitations (groups: phase 2)."""
 
-from trameo.identity.credentials import WeakPassword
+from trameo.identity.credentials import PasswordWorkBusy, WeakPassword
 from trameo.identity.preferences import (
     DATE_FORMATS,
     LOCALES,
@@ -21,8 +21,10 @@ from trameo.identity.service import (
     InvitationInfo,
     InvitationInvalid,
     LastAdmin,
+    SessionInfo,
     SessionUser,
     SetupClosed,
+    TemporaryPasswordExpired,
     UserInfo,
     WrongPassword,
 )
@@ -43,9 +45,12 @@ __all__ = [
     "LastAdmin",
     "Locale",
     "NumberFormat",
+    "PasswordWorkBusy",
     "Preferences",
+    "SessionInfo",
     "SessionUser",
     "SetupClosed",
+    "TemporaryPasswordExpired",
     "UserInfo",
     "WeakPassword",
     "WrongPassword",

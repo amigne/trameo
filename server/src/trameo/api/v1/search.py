@@ -115,8 +115,12 @@ async def search_by_meaning(
     if workspace_id is not None:
         readable &= {workspace_id}
     readable -= await services.ai.disabled_workspaces()
+    # Usage is recorded against the workspace only if the person may read it (#210).
+    usage_workspace = workspace_id if workspace_id in readable else None
     query = (
-        await ai_context.question(services, user, workspace_id, q, settings) if q.strip() else None
+        await ai_context.question(services, user, usage_workspace, q, settings)
+        if q.strip()
+        else None
     )
     if query is None:
         return SemanticOut(available=await ai_context.semantic_on(services, settings), hits=[])

@@ -13,7 +13,13 @@ from websockets.exceptions import ConnectionClosed
 from tests.conftest import Account, MakeAccount, attach_page
 from tests.yclient import YClient, eventually
 from trameo.sync.hub import SNAPSHOT_EVERY
-from trameo.sync.protocol import SyncStep, encode_sync, encode_var_string
+from trameo.sync.protocol import (
+    MAX_AWARENESS_BYTES,
+    SyncStep,
+    encode_awareness,
+    encode_sync,
+    encode_var_string,
+)
 
 pytestmark = pytest.mark.db
 
@@ -264,7 +270,11 @@ async def test_removing_a_member_closes_their_sync(
 async def test_purged_page_id_cannot_be_claimed_by_another_workspace(
     server_url: str, alice: Account, make_account: MakeAccount
 ) -> None:
-    """A page deleted for good keeps its content: its id stays Alice's workspace's."""
+    """A page deleted for good keeps its content: its id stays Alice's workspace's, even
+    when it is deleted before the tree projection runs (#192)."""
+    import httpx
+
+    base = server_url.replace("ws://", "http://").split("/sync")[0]
     page_id = str(uuid.uuid4())
     async with YClient(server_url, alice.root_doc_id, headers=alice.headers) as root:
         pages = root.doc.get("pages", type=Map)
@@ -273,27 +283,44 @@ async def test_purged_page_id_cannot_be_claimed_by_another_workspace(
         )
         async with YClient(server_url, page_id, headers=alice.headers) as page:
             page.text.insert(0, "Contenu confidentiel")
-            await asyncio.sleep(0.3)
-        del pages[page_id]  # emptied trash
-        await asyncio.sleep(0.6)
+            # The content has reached the server once another device receives it.
+            async with YClient(server_url, page_id, headers=alice.headers) as other:
+                await eventually(lambda: str(other.text) == "Contenu confidentiel")
+        # Emptied trash, at once: no wait for the projection of the tree.
+        del pages[page_id]
+        async with httpx.AsyncClient(base_url=base, headers=alice.headers) as http:
+
+            async def listed() -> set[str]:
+                response = await http.get(f"/api/v1/workspaces/{alice.workspace_id}/pages")
+                return {p["id"] for p in response.json()}
+
+            async with asyncio.timeout(10):
+                while page_id in await listed():  # noqa: ASYNC110 - polling the server
+                    await asyncio.sleep(0.05)
 
     bob = await make_account()
     async with YClient(server_url, bob.root_doc_id, headers=bob.headers) as root:
         root.doc.get("pages", type=Map)[page_id] = Map(
             {"parent": None, "order": "a0", "title": Text("Volée"), "trashedAt": None}
         )
-        await asyncio.sleep(0.6)
         async with YClient(server_url, page_id, headers=bob.headers, wait=False) as stolen:
             await eventually(lambda: stolen.denied == ["read"])
             assert str(stolen.text) == ""
 
-    base = server_url.replace("ws://", "http://").split("/sync")[0]
-    import httpx
-
     async with httpx.AsyncClient(base_url=base, headers=bob.headers) as http:
-        listed = await http.get(f"/api/v1/workspaces/{bob.workspace_id}/pages")
-        assert page_id not in {p["id"] for p in listed.json()}
+        listed_bob = await http.get(f"/api/v1/workspaces/{bob.workspace_id}/pages")
+        assert page_id not in {p["id"] for p in listed_bob.json()}
         assert (await http.get(f"/api/v1/pages/{page_id}/markdown")).status_code == 404
     # Alice's workspace still owns it.
     async with YClient(server_url, page_id, headers=alice.headers) as again:
         await eventually(lambda: str(again.text) == "Contenu confidentiel")
+
+
+async def test_oversized_awareness_closes_the_connection(server_url: str, alice: Account) -> None:
+    """#206: an awareness update larger than presence needs is refused, not relayed."""
+    async with connect(server_url, additional_headers=alice.headers) as ws:
+        await ws.send(encode_awareness("page", b"x" * (MAX_AWARENESS_BYTES + 1)))
+        with pytest.raises(ConnectionClosed) as info:
+            await ws.recv()
+    assert info.value.rcvd is not None
+    assert info.value.rcvd.code == 1002

@@ -48,7 +48,13 @@ In **Page actions**, **Page width** sets how wide the content is shown: **Narrow
 
 ## Locking a page
 
-**Lock the page** (in **Page actions**) protects its content against accidental changes: the page shows the message “Locked page: its content cannot be changed by mistake.” Click **Unlock** in that message, or **Unlock the page** in **Page actions**, to edit it again. A locked page can still be moved or renamed in the tree.
+The padlock at the top right of the page locks and unlocks it in one click: open when the page can be edited, closed when it is locked. **Lock the page** in **Page actions** does the same.
+
+A locked page is protected against accidental changes: typing in it changes nothing, and the closed padlock lights up a moment. Click the closed padlock, or **Unlock the page** in **Page actions**, to edit it again. A locked page can still be moved or renamed in the tree.
+
+Members who cannot edit the page see a closed padlock when it is locked, without being able to unlock it.
+
+![A locked page, with the closed padlock at the top right](images/locked-page.png)
 
 ## Copying the link of a page
 
@@ -149,3 +155,4 @@ Open **Trash** at the bottom of the sidebar to see every deleted item:
 - Without a network connection, a duplicate only gets the content of the pages already opened on this device; a message says when some content could not be copied.
 - If your role in a workspace only allows reading, pages are read-only: the message “Read only: your role in this workspace does not allow changing pages.” is shown, and the tree cannot be changed. Commenters see pages read-only too, and can [comment](comments.md) on them.
 - Search an icon by its English name, whatever the language of the interface.
+- A cover given by address must be a PNG, JPEG, GIF, WebP or AVIF image of at most 10 MB; otherwise “Cover image unavailable” is shown. It is shown only while connected to the server.

@@ -11,6 +11,7 @@ import { type Editor, mergeAttributes, Node } from "@tiptap/core";
 import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
 import {
   type BlockDefinition,
+  DateInput,
   type DateSettings,
   type DateValue,
   dateTimeValue,
@@ -133,14 +134,14 @@ function DateView({ node, updateAttributes, editor, deleteNode, selected }: Node
         <span className="trameo-date-popover" role="dialog" aria-label={t("Edit the date")}>
           <label className="trameo-date-field" htmlFor={`${id}-start`}>
             <span>{to ? t("Start") : t("Date")}</span>
-            <input
+            <DateInput
               id={`${id}-start`}
-              // biome-ignore lint/a11y/noAutofocus: the panel opens to change the date.
+              // The panel opens to change the date.
               autoFocus
-              type={withTime ? "datetime-local" : "date"}
+              withTime={withTime}
               value={from ? (withTime ? inputDateTime(from) : inputDay(from)) : ""}
-              onChange={(event) => {
-                const value = fromInput(event.target.value, withTime);
+              onCommit={(typed) => {
+                const value = fromInput(typed, withTime);
                 if (value) updateAttributes({ start: value });
               }}
             />
@@ -148,12 +149,12 @@ function DateView({ node, updateAttributes, editor, deleteNode, selected }: Node
           {to && (
             <label className="trameo-date-field" htmlFor={`${id}-end`}>
               <span>{t("End")}</span>
-              <input
+              <DateInput
                 id={`${id}-end`}
-                type={withTime ? "datetime-local" : "date"}
+                withTime={withTime}
                 value={withTime ? inputDateTime(to) : inputDay(to)}
-                onChange={(event) => {
-                  const value = fromInput(event.target.value, withTime);
+                onCommit={(typed) => {
+                  const value = fromInput(typed, withTime);
                   if (value) updateAttributes({ end: value });
                 }}
               />

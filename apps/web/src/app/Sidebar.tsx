@@ -24,6 +24,8 @@ import {
   LogOut,
   Monitor,
   Moon,
+  Package,
+  PackageOpen,
   PanelLeftClose,
   Plus,
   Search,
@@ -44,7 +46,7 @@ import { collectionPath, createCollectionAndOpen, useCollections } from "./colle
 import { ExportDialog } from "./ExportDialog.tsx";
 import { ImportDialog } from "./ImportDialog.tsx";
 import { t } from "./i18n.ts";
-import { openJournalDay } from "./journal.tsx";
+import { useOpenJournal } from "./journal.tsx";
 import { navigate, tagPath } from "./navigation.ts";
 import { NotificationsButton } from "./notifications.tsx";
 import {
@@ -57,6 +59,7 @@ import { useSession, useUser } from "./session.tsx";
 import { TagDot } from "./tags.tsx";
 import type { Theme } from "./theme.ts";
 import { CreateWorkspaceDialog, WorkspaceDialog } from "./WorkspaceDialogs.tsx";
+import { WorkspaceImportDialog } from "./WorkspaceImportDialog.tsx";
 import { roleLabel, useWorkspace } from "./workspace.tsx";
 
 interface SidebarProps {
@@ -104,6 +107,7 @@ export function Sidebar({
   onSearch,
 }: SidebarProps) {
   const { doc, tree, tags, loaded, canWrite } = useWorkspace();
+  const openJournal = useOpenJournal();
   const ThemeIcon = themeIcon[theme];
   const trashCount = tree.trash.length;
   return (
@@ -132,8 +136,8 @@ export function Sidebar({
           {t("Home")}
         </NavItem>
         <NotificationsButton />
-        {doc && canWrite && (
-          <NavItem icon={CalendarDays} onClick={() => void openJournalDay(doc)}>
+        {openJournal && (
+          <NavItem icon={CalendarDays} onClick={() => openJournal()}>
             {t("Today's journal")}
           </NavItem>
         )}
@@ -357,7 +361,9 @@ function Initial({ name, className }: { name: string; className?: string }) {
 /** Name of the current workspace; opens the list of workspaces, creation and settings. */
 function WorkspaceSwitcher() {
   const { info, workspaces, select, canWrite } = useWorkspace();
-  const [dialog, setDialog] = useState<"create" | "settings" | "import" | "export" | null>(null);
+  const [dialog, setDialog] = useState<
+    "create" | "settings" | "import" | "export" | "archive" | "restore" | null
+  >(null);
   const name = info?.name ?? "Trameo";
   return (
     <>
@@ -411,8 +417,16 @@ function WorkspaceSwitcher() {
               {t("Export as Markdown…")}
             </MenuItem>
           )}
+          {info?.role === "owner" && (
+            <MenuItem icon={Package} onSelect={() => setDialog("archive")}>
+              {t("Export as a Trameo archive…")}
+            </MenuItem>
+          )}
           <MenuItem icon={Plus} onSelect={() => setDialog("create")}>
             {t("New shared workspace")}
+          </MenuItem>
+          <MenuItem icon={PackageOpen} onSelect={() => setDialog("restore")}>
+            {t("Import a Trameo workspace…")}
           </MenuItem>
         </MenuContent>
       </Menu>
@@ -424,6 +438,19 @@ function WorkspaceSwitcher() {
           onOpenChange={(open) => setDialog(open ? "export" : null)}
         />
       )}
+      {info?.role === "owner" && (
+        <ExportDialog
+          workspaceId={info.id}
+          workspaceName={info.name}
+          format="trameo"
+          open={dialog === "archive"}
+          onOpenChange={(open) => setDialog(open ? "archive" : null)}
+        />
+      )}
+      <WorkspaceImportDialog
+        open={dialog === "restore"}
+        onOpenChange={(open) => setDialog(open ? "restore" : null)}
+      />
       {info && (
         <ImportDialog
           workspaceId={info.id}

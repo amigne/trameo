@@ -1,33 +1,19 @@
-import { useQuery } from "@tanstack/react-query";
-import { type Editor, PageEditor } from "@trameo/editor";
-import {
-  Button,
-  cn,
-  Menu,
-  MenuContent,
-  MenuItem,
-  MenuLabel,
-  MenuRadioGroup,
-  MenuRadioItem,
-  MenuSeparator,
-  MenuTrigger,
-} from "@trameo/ui";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { type Editor, type JSONContent, PageEditor } from "@trameo/editor";
+import { Button, cn, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@trameo/ui";
 import {
   copyTemplateChain,
   databaseOf,
   ensureRow,
   isKnownKind,
-  isPageWidth,
-  PAGE_WIDTHS,
-  type PageWidth,
   purgePage,
   readTree,
+  restoreEntry,
   restorePage,
   setAliases,
   setDescription,
   setIcon,
   setLocked,
-  setPageWidth,
   titleText,
   trashPage,
 } from "@trameo/workspace";
@@ -39,12 +25,14 @@ import {
   FilePlus,
   FolderInput,
   FolderPlus,
+  History,
   LayoutTemplate,
   Link,
   Lock,
   LockOpen,
   MessageSquare,
   MoreHorizontal,
+  PanelTop,
   Printer,
   Sparkles,
   Tags,
@@ -74,21 +62,32 @@ import { duplicateAndOpen } from "./duplicate.ts";
 import { FolderView, UnsupportedView } from "./FolderView.tsx";
 import { useFileHost } from "./files.ts";
 import { CenteredMessage, Header } from "./Header.tsx";
+import {
+  consumeChangesRequest,
+  HistoryPanel,
+  type HistoryTarget,
+  onChangesRequest,
+  type VersionEntry,
+  VersionPreview,
+} from "./history.tsx";
 import { t } from "./i18n.ts";
-import { JournalBar } from "./journal.tsx";
+import { JournalActivity, JournalBar } from "./journal.tsx";
 import { MoveToDialog } from "./moves.tsx";
 import { navigate, navigateToPage } from "./navigation.ts";
 import { AddCoverButton, CoverBanner } from "./PageCover.tsx";
 import { IconHeader } from "./PageIcon.tsx";
 import { createAndOpen, createFolderAndOpen } from "./PageTree.tsx";
+import { PageWidthChoice, widthClass } from "./page-width.tsx";
 import { useAnchorScroll, usePageHost } from "./pagelinks.ts";
 import { usePeopleHost } from "./people.ts";
 import { PrintNotes, usePrintTitle } from "./print.tsx";
 import { PropertiesPanel } from "./properties.tsx";
+import { errorMessage } from "./session.tsx";
 import { useDocument } from "./sync.ts";
 import { useSyncedHost } from "./synced.tsx";
 import { TitleInput } from "./TitleInput.tsx";
 import { TrashBanner } from "./TrashBanner.tsx";
+import { openPageInNewTab } from "./tabs.tsx";
 import { TagBar } from "./tags.tsx";
 import {
   ApplyTemplateDialog,
@@ -128,25 +127,6 @@ function savePanelPreference(open: boolean, key = PANEL_KEY): void {
     // storage unavailable: the panel is closed next time
   }
 }
-
-/** Maximum content width for each page width. */
-const widthClass: Record<PageWidth, string> = {
-  narrow: "max-w-[760px]",
-  wide: "max-w-[1160px]",
-  full: "max-w-none",
-};
-
-const widthLabel: Record<PageWidth, string> = {
-  get narrow() {
-    return t("Narrow");
-  },
-  get wide() {
-    return t("Wide");
-  },
-  get full() {
-    return t("Full width");
-  },
-};
 
 /** An item of the tree: page, folder, or a kind this version does not support. */
 export function PageView({
@@ -201,7 +181,7 @@ function PageContent({
     canWrite && !(record && tree.isInTrash(pageId)),
     instance.data?.max_upload_bytes ?? null,
   );
-  const pages = usePageHost();
+  const pages = usePageHost(pageId);
   const people = usePeopleHost();
   const dates = useDateHost();
   const templateHost = useTemplateHost(pageId);
@@ -229,12 +209,21 @@ function PageContent({
   const [assistantOpen, setAssistantOpen] = useState(
     () => requested === null && !panelPreference() && panelPreference(ASSISTANT_KEY),
   );
+  // Page history (#87): its panel takes the side of the page too; a version shown takes
+  // the place of the page, read-only.
+  const [historyTarget, setHistoryTarget] = useState<HistoryTarget | null>(() =>
+    consumeChangesRequest(pageId),
+  );
+  const [historyOpen, setHistoryOpen] = useState(() => historyTarget !== null);
+  const queryClient = useQueryClient();
   const showAssistant = useCallback((open: boolean) => {
     setAssistantOpen(open);
     savePanelPreference(open, ASSISTANT_KEY);
     if (open) {
       setPanelOpen(false);
       savePanelPreference(false);
+      setHistoryOpen(false);
+      setHistoryTarget(null);
     }
   }, []);
   const showPanel = useCallback((open: boolean) => {
@@ -244,8 +233,32 @@ function PageContent({
     else {
       setAssistantOpen(false);
       savePanelPreference(false, ASSISTANT_KEY);
+      setHistoryOpen(false);
+      setHistoryTarget(null);
     }
   }, []);
+  const showHistory = useCallback(
+    (open: boolean) => {
+      setHistoryOpen(open);
+      if (!open) {
+        setHistoryTarget(null);
+        return;
+      }
+      showPanel(false);
+      setAssistantOpen(false);
+    },
+    [showPanel],
+  );
+  useEffect(
+    () =>
+      onChangesRequest(() => {
+        const target = consumeChangesRequest(pageId);
+        if (!target) return;
+        showHistory(true);
+        setHistoryTarget(target);
+      }),
+    [pageId, showHistory],
+  );
   const commentHost = useCommentHost(comments.threads, commentUi, mayComment, {
     start: (anchor) => {
       setCommentUi({ active: null, draft: anchor });
@@ -279,14 +292,43 @@ function PageContent({
   const contentEmpty = useEditorEmpty(editor);
   const writer = useWriter();
   const [writing, setWriting] = useState(() => consumeWriter(pageId));
+  // Where the caret last was in the page: an answer of the chat is inserted there (#132).
+  const lastCaret = useRef<number | null>(null);
+  useEffect(() => {
+    if (!editor) return;
+    lastCaret.current = null;
+    const remember = () => {
+      if (editor.isFocused) lastCaret.current = editor.state.selection.to;
+    };
+    editor.on("selectionUpdate", remember);
+    editor.on("focus", remember);
+    return () => {
+      editor.off("selectionUpdate", remember);
+      editor.off("focus", remember);
+    };
+  }, [editor]);
   // Enter in the title before the editor is ready: it gets the focus when it arrives.
   const pendingFocus = useRef(false);
+  // Content of a restored version (#87): the page's editor is not there during the
+  // preview, it gets the content when it comes back.
+  const pendingContent = useRef<JSONContent | null>(null);
   const onEditor = useCallback((next: Editor | null) => {
     editorRef.current = next;
     setEditor(next);
     if (next && pendingFocus.current) {
       pendingFocus.current = false;
       focusEditorStart(next);
+    }
+    const content = pendingContent.current;
+    if (next && content) {
+      pendingContent.current = null;
+      // After the collaboration binding has drawn the document (on the next turn).
+      window.setTimeout(() => {
+        if (next.isDestroyed) return;
+        if (JSON.stringify(next.getJSON()) !== JSON.stringify(content)) {
+          next.commands.setContent(content, { emitUpdate: true });
+        }
+      }, 0);
     }
   }, []);
   const enterContent = useCallback(() => {
@@ -355,6 +397,23 @@ function PageContent({
   };
   // A locked page keeps its content from accidental edits (#4); it can still be moved.
   const editable = canWrite && !inTrash && !record.locked;
+  // Restoring a version (#87): its content and its entries written back as a new change.
+  const restoreVersion = (content: JSONContent, entries: VersionEntry[]) => {
+    if (!editable) return;
+    if (page.denied === null) pendingContent.current = content;
+    for (const entry of entries) {
+      if (!entry.values) continue;
+      const doc = entry.kind === "root" ? root : entry.doc_id === rowOf ? row.document?.doc : null;
+      if (doc) restoreEntry(doc, pageId, entry.values);
+    }
+    setHistoryTarget(null);
+    // The restore is a version of its own: the list shows it once the server has it.
+    window.setTimeout(
+      () => void queryClient.invalidateQueries({ queryKey: ["history", pageId] }),
+      1500,
+    );
+  };
+  const lockLabel = record.locked ? t("Page locked — unlock it") : t("Page unlocked — lock it");
   const crumbs = [
     ...(isTemplate ? [{ id: "templates", label: t("Templates"), href: "/modeles" }] : []),
     ...[...tree.ancestors(pageId), record].map((p) => ({ id: p.id, label: pageLabel(p.title) })),
@@ -368,6 +427,26 @@ function PageContent({
         synced={page.synced && workspace.synced}
         actions={
           <>
+            {/* Lock / unlock in one click (#182); readers only see that the page is locked. */}
+            {canWrite && !inTrash ? (
+              <LockButton
+                locked={record.locked}
+                label={lockLabel}
+                onClick={() => setLocked(root, pageId, !record.locked)}
+              />
+            ) : (
+              record.locked &&
+              !inTrash && (
+                <span
+                  role="img"
+                  aria-label={t("Page locked")}
+                  title={t("Page locked")}
+                  className="flex size-7 items-center justify-center text-fg-muted"
+                >
+                  <Lock className="size-4" />
+                </span>
+              )
+            )}
             {record.kind === "page" && (
               <Button
                 variant="ghost"
@@ -379,6 +458,19 @@ function PageContent({
                 className={cn(assistantOpen && "bg-bg-active")}
               >
                 <Sparkles className="size-4" />
+              </Button>
+            )}
+            {record.kind === "page" && (
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={t("History")}
+                aria-pressed={historyOpen}
+                title={t("History")}
+                onClick={() => showHistory(!historyOpen)}
+                className={cn(historyOpen && "bg-bg-active")}
+              >
+                <History className="size-4" />
               </Button>
             )}
             <Button
@@ -425,19 +517,7 @@ function PageContent({
                 {canWrite && !inTrash && (
                   <>
                     <MenuSeparator />
-                    <MenuLabel>{t("Page width")}</MenuLabel>
-                    <MenuRadioGroup
-                      value={record.width}
-                      onValueChange={(value) => {
-                        if (isPageWidth(value)) setPageWidth(root, pageId, value);
-                      }}
-                    >
-                      {PAGE_WIDTHS.map((width) => (
-                        <MenuRadioItem key={width} value={width}>
-                          {widthLabel[width]}
-                        </MenuRadioItem>
-                      ))}
-                    </MenuRadioGroup>
+                    <PageWidthChoice doc={root} id={pageId} width={record.width} />
                     <MenuSeparator />
                   </>
                 )}
@@ -469,6 +549,9 @@ function PageContent({
                 )}
                 <MenuItem icon={Link} onSelect={() => void copyPageLink(pageId)}>
                   {t("Copy link")}
+                </MenuItem>
+                <MenuItem icon={PanelTop} onSelect={() => openPageInNewTab(pageId)}>
+                  {t("Open in a new tab")}
                 </MenuItem>
                 <MenuSeparator />
                 <MenuItem
@@ -575,205 +658,215 @@ function PageContent({
           }}
         />
       )}
-      {record.locked && !inTrash && (
-        <div
-          role="note"
-          className="flex flex-wrap items-center justify-center gap-2 border-y border-border bg-bg-subtle px-4 py-1.5 text-[12px] text-fg-muted print:hidden"
-        >
-          <Lock className="size-3.5" aria-hidden />
-          {t("Locked page: its content cannot be changed by mistake.")}
-          {canWrite && (
-            <button
-              type="button"
-              className="rounded-md px-1.5 py-0.5 font-medium text-accent hover:bg-bg-hover"
-              onClick={() => setLocked(root, pageId, false)}
-            >
-              {t("Unlock")}
-            </button>
-          )}
-        </div>
-      )}
       <div className="flex min-h-0 flex-1 print:block">
-        <main className="min-w-0 flex-1 overflow-y-auto print:overflow-visible">
-          {record.cover && (
-            <CoverBanner
-              doc={root}
+        <main data-tab-scroll className="min-w-0 flex-1 overflow-y-auto print:overflow-visible">
+          {historyTarget ? (
+            <VersionPreview
               pageId={pageId}
-              cover={record.cover}
-              files={files}
-              editable={editable}
+              target={historyTarget}
+              hosts={{ files, pages, people, dates, databases, synced }}
+              properties={properties}
+              widthClass={widthClass[record.width]}
+              canRestore={editable && page.denied === null}
+              onRestore={restoreVersion}
+              onClose={() => setHistoryTarget(null)}
             />
-          )}
-          <div
-            data-page-width={record.width}
-            className={cn(
-              "mx-auto px-6 pb-32 sm:px-12 print:max-w-none print:p-0",
-              record.cover ? (record.icon ? "pt-0" : "pt-8") : "pt-16",
-              widthClass[record.width],
-            )}
-          >
-            <IconHeader
-              icon={record.icon}
-              editable={editable}
-              onChange={(icon) => setIcon(root, pageId, icon)}
-              label={label}
-              overlap={record.cover !== null}
-              actions={
-                !record.cover && editable ? (
-                  <AddCoverButton doc={root} pageId={pageId} files={files} />
-                ) : undefined
-              }
-            />
-            <h1 className="trameo-print-title hidden print:block">{label}</h1>
-            {text && (
-              <TitleInput
-                text={text}
-                autoFocus={focusTitle && editable}
-                readOnly={!editable}
-                onSubmit={enterContent}
-              />
-            )}
-            <DescriptionInput
-              value={record.description}
-              editable={editable}
-              label={t("Page description")}
-              onChange={(description) => setDescription(root, pageId, description)}
-            />
-            {record.journal && (
-              <JournalBar
-                doc={root}
-                tree={tree}
-                pageId={pageId}
-                day={record.journal}
-                editable={editable}
-              />
-            )}
-            {isTemplate && !rowDatabase && (
-              <TemplateParentBar root={root} templateId={pageId} editable={editable} />
-            )}
-            <AliasesBar
-              aliases={record.aliases}
-              editable={editable}
-              adding={addingAlias}
-              onAddingChange={setAddingAlias}
-              onChange={(aliases) => setAliases(root, pageId, aliases)}
-            />
-            <TagBar
-              doc={root}
-              pageId={pageId}
-              pageTags={record.tags}
-              tags={tags}
-              editable={editable}
-            />
-            {rowOf ? (
-              // A database row: its properties are the columns of the database (#4).
-              row.document && row.loaded ? (
-                <PropertiesPanel
-                  doc={row.document.doc}
+          ) : (
+            <>
+              {record.cover && (
+                <CoverBanner
+                  doc={root}
                   pageId={pageId}
-                  raw={rowValues.get(pageId) ?? NO_VALUES}
-                  page={record}
-                  properties={columns}
-                  editable={editable && row.denied === null}
-                  prepare={() => row.document && ensureRow(row.document.doc, pageId)}
-                />
-              ) : null
-            ) : (
-              <PropertiesPanel
-                doc={root}
-                pageId={pageId}
-                raw={record.props}
-                page={record}
-                properties={properties}
-                editable={editable}
-                usage={usage}
-              />
-            )}
-            {page.denied === "read" ? (
-              <p className="text-fg-muted">
-                {t("You do not have access to the content of this page.")}
-              </p>
-            ) : page.document && page.loaded ? (
-              // While a proposal is shown, the empty editor takes no room above it.
-              <div className={writer.proposal ? "trameo-proposing" : undefined}>
-                <PageEditor
-                  doc={page.document.doc}
-                  registry={registry}
-                  editable={editable && page.denied === null}
-                  autofocus={!focusTitle && editable}
-                  onEditor={onEditor}
+                  cover={record.cover}
                   files={files}
-                  pages={pages}
-                  people={people}
-                  dates={dates}
-                  databases={databases}
-                  templates={templateHost}
-                  synced={synced}
-                  comments={commentHost}
-                  assistant={edits.host}
-                  copyBlockLink={copyBlockLink}
+                  editable={editable}
                 />
-              </div>
-            ) : (
-              <p className="text-fg-faint">{t("Loading…")}</p>
-            )}
-            {editable &&
-              contentEmpty &&
-              page.denied === null &&
-              !writer.proposal &&
-              workspace.info &&
-              record.kind === "page" && (
-                <WriteStarter
-                  workspaceId={workspace.info.id}
+              )}
+              <div
+                data-page-width={record.width}
+                className={cn(
+                  "mx-auto px-6 pb-32 sm:px-12 print:max-w-none print:p-0",
+                  record.cover ? (record.icon ? "pt-0" : "pt-8") : "pt-16",
+                  widthClass[record.width],
+                )}
+              >
+                <IconHeader
+                  icon={record.icon}
+                  editable={editable}
+                  onChange={(icon) => setIcon(root, pageId, icon)}
+                  label={label}
+                  overlap={record.cover !== null}
+                  actions={
+                    !record.cover && editable ? (
+                      <AddCoverButton doc={root} pageId={pageId} files={files} />
+                    ) : undefined
+                  }
+                />
+                <h1 className="trameo-print-title hidden print:block">{label}</h1>
+                {text && (
+                  <TitleInput
+                    text={text}
+                    autoFocus={focusTitle && editable}
+                    readOnly={!editable}
+                    onSubmit={enterContent}
+                  />
+                )}
+                <DescriptionInput
+                  value={record.description}
+                  editable={editable}
+                  label={t("Page description")}
+                  onChange={(description) => setDescription(root, pageId, description)}
+                />
+                {record.journal && (
+                  <JournalBar
+                    doc={root}
+                    tree={tree}
+                    pageId={pageId}
+                    day={record.journal}
+                    editable={editable}
+                  />
+                )}
+                {isTemplate && !rowDatabase && (
+                  <TemplateParentBar root={root} templateId={pageId} editable={editable} />
+                )}
+                <AliasesBar
+                  aliases={record.aliases}
+                  editable={editable}
+                  adding={addingAlias}
+                  onAddingChange={setAddingAlias}
+                  onChange={(aliases) => setAliases(root, pageId, aliases)}
+                />
+                <TagBar
+                  doc={root}
                   pageId={pageId}
-                  onWrite={() => setWriting(true)}
+                  pageTags={record.tags}
+                  tags={tags}
+                  editable={editable}
                 />
-              )}
-            {editable &&
-              !isTemplate &&
-              contentEmpty &&
-              page.denied === null &&
-              !writer.proposal && (
-                <TemplateStarter root={root} pageId={pageId} onMore={() => setApplying(true)} />
-              )}
-            {edits.proposal}
-            {edits.dialog}
-            {writer.proposal && (
-              <ProposalView
-                proposal={writer.proposal}
-                onStop={writer.stop}
-                onReject={writer.clear}
-                onRefine={writer.refine}
-                onShow={writer.show}
-                onAccept={() => {
-                  const blocks = writer.proposal?.blocks;
-                  if (!editor || !blocks || !editable) return;
-                  if (!insertBlocks(editor, blocks)) {
-                    writer.fail("insert_failed");
-                    return;
-                  }
-                  // A page written from the template of its location takes its attributes,
-                  // as if it had been made from it (ADR 0033).
-                  const template = writer.proposal?.template;
-                  if (template && readTree(root).get(template)?.isTemplate) {
-                    copyTemplateChain(root, readTree(root), template, pageId, true);
-                  }
-                  writer.clear();
-                }}
-              />
-            )}
-            {workspace.info && editable && (
-              <WriteDialog
-                open={writing}
-                onOpenChange={setWriting}
-                workspaceId={workspace.info.id}
-                pageId={pageId}
-                onStart={(body) => void writer.start({ path: "/api/v1/ai/write", body })}
-              />
-            )}
-            <PrintNotes editor={editor} />
-          </div>
+                {rowOf ? (
+                  // A database row: its properties are the columns of the database (#4).
+                  row.document && row.loaded ? (
+                    <PropertiesPanel
+                      doc={row.document.doc}
+                      pageId={pageId}
+                      raw={rowValues.get(pageId) ?? NO_VALUES}
+                      page={record}
+                      properties={columns}
+                      editable={editable && row.denied === null}
+                      prepare={() => row.document && ensureRow(row.document.doc, pageId)}
+                    />
+                  ) : null
+                ) : (
+                  <PropertiesPanel
+                    doc={root}
+                    pageId={pageId}
+                    raw={record.props}
+                    page={record}
+                    properties={properties}
+                    editable={editable}
+                    usage={usage}
+                  />
+                )}
+                {page.denied === "read" ? (
+                  <p className="text-fg-muted">
+                    {t("You do not have access to the content of this page.")}
+                  </p>
+                ) : page.document && page.loaded ? (
+                  // While a proposal is shown, the empty editor takes no room above it.
+                  <div className={writer.proposal ? "trameo-proposing" : undefined}>
+                    <PageEditor
+                      doc={page.document.doc}
+                      registry={registry}
+                      editable={editable && page.denied === null}
+                      autofocus={!focusTitle && editable}
+                      onEditor={onEditor}
+                      files={files}
+                      pages={pages}
+                      people={people}
+                      dates={dates}
+                      databases={databases}
+                      templates={templateHost}
+                      synced={synced}
+                      comments={commentHost}
+                      assistant={edits.host}
+                      copyBlockLink={copyBlockLink}
+                    />
+                  </div>
+                ) : (
+                  <p className="text-fg-faint">{t("Loading…")}</p>
+                )}
+                {editable &&
+                  contentEmpty &&
+                  page.denied === null &&
+                  !writer.proposal &&
+                  workspace.info &&
+                  record.kind === "page" && (
+                    <WriteStarter
+                      workspaceId={workspace.info.id}
+                      pageId={pageId}
+                      onWrite={() => setWriting(true)}
+                    />
+                  )}
+                {editable &&
+                  !isTemplate &&
+                  contentEmpty &&
+                  page.denied === null &&
+                  !writer.proposal && (
+                    <TemplateStarter root={root} pageId={pageId} onMore={() => setApplying(true)} />
+                  )}
+                {record.journal && workspace.info?.personal && page.denied === null && (
+                  <JournalActivity pageId={pageId} day={record.journal} />
+                )}
+                {edits.proposal}
+                {edits.dialog}
+                {writer.proposal && (
+                  <ProposalView
+                    proposal={writer.proposal}
+                    onStop={writer.stop}
+                    onReject={writer.clear}
+                    onRefine={writer.proposal.fromChat ? undefined : writer.refine}
+                    onShow={writer.show}
+                    onAccept={() => {
+                      const blocks = writer.proposal?.blocks;
+                      if (!editor || !blocks || !editable) return;
+                      const at = writer.proposal?.fromChat ? lastCaret.current : null;
+                      if (!insertBlocks(editor, blocks, at)) {
+                        writer.fail("insert_failed");
+                        return;
+                      }
+                      // A page written from the template of its location takes its attributes,
+                      // as if it had been made from it (ADR 0033).
+                      const template = writer.proposal?.template;
+                      if (template && readTree(root).get(template)?.isTemplate) {
+                        copyTemplateChain(root, readTree(root), template, pageId, true);
+                      }
+                      writer.clear();
+                    }}
+                  />
+                )}
+                {workspace.info && editable && (
+                  <WriteDialog
+                    open={writing}
+                    onOpenChange={setWriting}
+                    workspaceId={workspace.info.id}
+                    pageId={pageId}
+                    onStart={(body) => void writer.start({ path: "/api/v1/ai/write", body })}
+                  />
+                )}
+                <PrintNotes editor={editor} />
+              </div>
+            </>
+          )}
         </main>
+        {historyOpen && (
+          <HistoryPanel
+            pageId={pageId}
+            selected={historyTarget}
+            properties={properties}
+            onSelect={setHistoryTarget}
+            onClose={() => showHistory(false)}
+          />
+        )}
         {panelOpen && (
           <CommentsPanel
             comments={comments}
@@ -792,6 +885,24 @@ function PageContent({
             workspaceId={workspace.info.id}
             pageId={pageId}
             onClose={() => showAssistant(false)}
+            onInsert={
+              editable && editor
+                ? async (markdown) => {
+                    const workspaceId = workspace.info?.id;
+                    if (!workspaceId) return null;
+                    try {
+                      const { data, error } = await api.POST("/api/v1/ai/answer-blocks", {
+                        body: { workspace_id: workspaceId, page_id: pageId, markdown },
+                      });
+                      if (error || !data) return errorMessage(error);
+                      writer.offer(markdown, data.blocks, "");
+                      return null;
+                    } catch {
+                      return t("Cannot reach the server.");
+                    }
+                  }
+                : undefined
+            }
           />
         )}
       </div>
@@ -852,4 +963,58 @@ function usePageElsewhere(pageId: string, enabled: boolean): "searching" | "none
   }, [known, target, info?.id, select]);
   if (enabled && (query.isPending || (known && target !== info?.id))) return "searching";
   return "none";
+}
+
+/**
+ * The padlock of a page that can be edited (#182). Typing in a locked page does nothing:
+ * the closed padlock lights up a moment, so the reason stays easy to find (#203).
+ */
+function LockButton({
+  locked,
+  label,
+  onClick,
+}: {
+  locked: boolean;
+  label: string;
+  onClick: () => void;
+}) {
+  const [nudged, setNudged] = useState(false);
+  useEffect(() => {
+    if (!locked) return;
+    let timer: number | undefined;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key.length !== 1 || event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        target.closest("input, textarea, [contenteditable=true]")
+      )
+        return;
+      // Keys typed in the page (or with nothing focused), not in the sidebar or a dialog.
+      const inPage =
+        target === document.body ||
+        (target instanceof Node && document.querySelector("main")?.contains(target));
+      if (!inPage) return;
+      setNudged(true);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setNudged(false), 1200);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      window.clearTimeout(timer);
+    };
+  }, [locked]);
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      className={cn("transition-shadow", nudged && "text-accent ring-2 ring-accent")}
+    >
+      {locked ? <Lock className="size-4" /> : <LockOpen className="size-4" />}
+    </Button>
+  );
 }

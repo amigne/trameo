@@ -10,6 +10,8 @@ import {
   DEFAULT_VIEW,
   deleteView,
   duplicateView,
+  moveColumn,
+  orderColumns,
   readViews,
   renameView,
   setColumnWidth,
@@ -160,5 +162,46 @@ describe("database views", () => {
     expect(shown(view)).toEqual(["Dune", "Fondation"]);
     const copy = duplicateView(db, record);
     expect(readViews(db).find((v) => v.id === copy)?.type).toBe("record");
+  });
+});
+
+describe("column order of a view (#199)", () => {
+  const cols = (...ids: string[]) => ids.map((id) => ({ id }));
+  const ids = (list: readonly { id: string }[]) => list.map((c) => c.id);
+
+  it("follows the order of the view, then the database's for the others", () => {
+    expect(ids(orderColumns(cols("a", "b", "c", "d"), []))).toEqual(["a", "b", "c", "d"]);
+    expect(ids(orderColumns(cols("a", "b", "c", "d"), ["c", "gone", "a"]))).toEqual([
+      "c",
+      "a",
+      "b",
+      "d",
+    ]);
+  });
+
+  it("is saved per view, copied with the view, and merges with an added column", () => {
+    const db = new Y.Doc();
+    const a = createColumn(db, "A", "text");
+    const b = createColumn(db, "B", "text");
+    const c = createColumn(db, "C", "text");
+    const order = () => {
+      const view = readViews(db)[0];
+      if (!view) throw new Error("no view");
+      return ids(orderColumns(readProperties(db).properties, view.columns));
+    };
+    expect(order()).toEqual([a, b, c]);
+    moveColumn(db, DEFAULT_VIEW, [a, b, c], c, 0);
+    expect(order()).toEqual([c, a, b]);
+    moveColumn(db, DEFAULT_VIEW, [c, a, b], c, 1);
+    expect(order()).toEqual([a, c, b]);
+    const other = createView(db, "list");
+    expect(
+      ids(orderColumns(readProperties(db).properties, readViews(db)[1]?.columns ?? [])),
+    ).toEqual([a, b, c]);
+    const d = createColumn(db, "D", "text");
+    expect(order()).toEqual([a, c, b, d]);
+    const copy = duplicateView(db, DEFAULT_VIEW);
+    expect(readViews(db).find((v) => v.id === copy)?.columns).toEqual([a, c, b]);
+    expect(readViews(db).find((v) => v.id === other)?.columns).toEqual([]);
   });
 });

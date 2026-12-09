@@ -1,10 +1,17 @@
 import { Button } from "@trameo/ui";
 import { useCallback, useEffect, useState } from "react";
-import { InvitationScreen, LoginScreen, SetupScreen } from "./AuthScreens.tsx";
+import {
+  InvitationScreen,
+  LoginScreen,
+  PasswordChangeScreen,
+  SetupScreen,
+} from "./AuthScreens.tsx";
 import { CollectionView } from "./collections.tsx";
+import { LoomListener } from "./flourish.tsx";
 import { GenerationDialog } from "./generation.tsx";
 import { CenteredMessage, Header } from "./Header.tsx";
 import { t, useAppT } from "./i18n.ts";
+import { JournalOpener, useJournalPending } from "./journal.tsx";
 import { MoveDialog } from "./moves.tsx";
 import { navigateToPage, useRoute } from "./navigation.ts";
 import { createAndOpen } from "./PageTree.tsx";
@@ -17,6 +24,7 @@ import { SessionProvider, useSession } from "./session.tsx";
 import { useConnectionStatus } from "./sync.ts";
 import { TagView } from "./TagView.tsx";
 import { TrashView } from "./TrashView.tsx";
+import { TabBar, TabsKeeper } from "./tabs.tsx";
 import { TemplatesView } from "./templates.tsx";
 import { applyTheme, nextTheme, readTheme, type Theme } from "./theme.ts";
 import { Toaster } from "./toasts.tsx";
@@ -49,9 +57,12 @@ function Gate() {
     case "anonymous":
       return <LoginScreen />;
     case "user":
+      if (state.user.must_change_password && !state.offline) return <PasswordChangeScreen />;
       return (
         <WorkspaceProvider key={state.user.id}>
           <SessionWatcher />
+          <TabsKeeper />
+          <JournalOpener />
           <Layout />
           <Toaster />
           <MoveDialog />
@@ -120,6 +131,7 @@ function Layout() {
         />
       )}
       <div className="flex min-w-0 flex-1 flex-col print:block">
+        <TabBar />
         {route.kind === "page" && <PageView key={route.id} pageId={route.id} onExpand={expand} />}
         {route.kind === "trash" && <TrashView onExpand={expand} />}
         {route.kind === "properties" && <PropertiesView onExpand={expand} />}
@@ -131,6 +143,7 @@ function Layout() {
         {route.kind === "home" && <HomeView onExpand={expand} />}
       </div>
       <SearchPalette open={searching} onOpenChange={setSearching} />
+      <LoomListener />
     </div>
   );
 }
@@ -139,10 +152,12 @@ function Layout() {
 function HomeView({ onExpand }: { onExpand?: (() => void) | undefined }) {
   const { doc, tree, settled, loaded, failed, canWrite } = useWorkspace();
   const first = tree.first();
+  // Today's journal is opening in the personal workspace: it goes there instead.
+  const journalPending = useJournalPending() !== null;
 
   useEffect(() => {
-    if (first) navigateToPage(first.id, { replace: true });
-  }, [first]);
+    if (first && !journalPending) navigateToPage(first.id, { replace: true });
+  }, [first, journalPending]);
 
   useEffect(() => {
     document.title = "Trameo";

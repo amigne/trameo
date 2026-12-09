@@ -88,6 +88,22 @@
   animation: trameo-anchor-flash 1.6s ease-out;
 }
 
+/* Blocks a past version changed (#87): a bar in the margin and a light background. */
+.trameo-prose .trameo-history-added,
+.trameo-prose .trameo-history-edited {
+  border-radius: 4px;
+  box-shadow: -8px 0 0 -5px var(--trameo-history-color);
+  background: color-mix(in srgb, var(--trameo-history-color) 12%, transparent);
+}
+
+.trameo-prose .trameo-history-added {
+  --trameo-history-color: var(--tr-success);
+}
+
+.trameo-prose .trameo-history-edited {
+  --trameo-history-color: var(--tr-warning);
+}
+
 @keyframes trameo-anchor-flash {
   from {
     background: var(--tr-accent-subtle);
@@ -598,8 +614,13 @@
 
 /* --- "/" menu -------------------------------------------------------------- */
 
-.trameo-slash {
+/* The positioned wrapper of the "/", "[[" and "@" menus: above everything in the page,
+   line numbers of code blocks included (#181). */
+.trameo-suggestion {
   z-index: 50;
+}
+
+.trameo-slash {
   width: 300px;
   max-height: min(360px, 60vh);
   overflow-y: auto;
@@ -662,11 +683,44 @@
 }
 
 .trameo-slash-description {
+  display: flex;
+  min-width: 0;
   font-size: 12px;
   color: var(--tr-text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* What the suggestion is: it gives way to the path only when both do not fit. */
+.trameo-slash-lead {
+  flex: 0 1 auto;
+  min-width: 3em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.trameo-slash-separator {
+  flex: none;
+  margin: 0 4px;
+}
+
+/* Parents of a page (#180): a long path loses its start, the closest parents stay. */
+.trameo-slash-path {
+  flex: 0 100 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  direction: rtl;
+  text-align: left;
+}
+
+.trameo-slash-footer {
+  margin-top: 4px;
+  padding: 6px 8px 2px;
+  border-top: 1px solid var(--tr-border);
+  font-size: 12px;
+  color: var(--tr-text-muted);
 }
 
 /* English command, the same in every interface language. */
@@ -1004,4 +1058,27 @@ body.trameo-list-dragging .prosemirror-dropcursor-inline {
 .trameo-comment-button-primary:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+/* Legend of the marks of a past version (#87). */
+.trameo-history-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+}
+
+.trameo-history-chip::before {
+  content: "";
+  width: 0.75em;
+  height: 0.75em;
+  border-radius: 2px;
+  background: var(--trameo-history-color);
+}
+
+.trameo-history-chip-added {
+  --trameo-history-color: var(--tr-success);
+}
+
+.trameo-history-chip-edited {
+  --trameo-history-color: var(--tr-warning);
 }

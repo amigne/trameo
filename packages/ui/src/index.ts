@@ -18,3 +18,8 @@ export {
 } from "./components/Menu.tsx";
 export { Palette } from "./components/Palette.tsx";
 export { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "./components/Popover.tsx";
+export {
+  SettingsDialog,
+  type SettingsGroup,
+  type SettingsTab,
+} from "./components/SettingsDialog.tsx";

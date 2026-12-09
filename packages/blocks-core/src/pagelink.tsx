@@ -71,8 +71,8 @@ function PageLinkView({ node, editor, selected }: NodeViewProps) {
   // A link shown under another name (an alias, #4) still tells which page it opens.
   const realTitle = page?.title ?? stored;
 
-  const open = () => {
-    if (pageId && host && !missing) host.open(pageId, anchor);
+  const open = (newTab = false) => {
+    if (pageId && host && !missing) host.open(pageId, anchor, { newTab });
   };
 
   return (
@@ -95,9 +95,16 @@ function PageLinkView({ node, editor, selected }: NodeViewProps) {
                 : undefined
         }
         onClick={(event) => {
-          if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+          // Shift: the browser's own new window.
+          if (event.shiftKey || event.button !== 0) return;
           event.preventDefault();
-          open();
+          // Ctrl/⌘: a new tab of the application (#186).
+          open(event.metaKey || event.ctrlKey);
+        }}
+        onAuxClick={(event) => {
+          if (event.button !== 1) return;
+          event.preventDefault();
+          open(true);
         }}
       >
         <span className="trameo-page-link-icon" aria-hidden>
@@ -132,6 +139,32 @@ interface MenuHandle {
 }
 
 type MenuProps = SuggestionProps<Item, Item>;
+
+/**
+ * Where a suggested page is (#180): what it is (`lead`), then its parents, cut from the left
+ * when long so that the closest ones stay readable; the whole path on hover.
+ */
+function Context({ lead, page }: { lead: string | null; page: PageRef }) {
+  const path = page.path === undefined ? null : page.path || t("Top level of the workspace");
+  const full = [lead, path].filter(Boolean).join(" · ");
+  if (!full) return null;
+  return (
+    <span className="trameo-slash-description" title={full}>
+      {lead && <span className="trameo-slash-lead">{lead}</span>}
+      {lead && path && (
+        <span className="trameo-slash-separator" aria-hidden>
+          ·
+        </span>
+      )}
+      {path && (
+        <span className="trameo-slash-path">
+          {/* The mark keeps the path in reading order inside its right-to-left box. */}
+          {`\u200e${path}\u200e`}
+        </span>
+      )}
+    </span>
+  );
+}
 
 const PageMenu = forwardRef<MenuHandle, MenuProps>(function PageMenu(
   { items, command, query },
@@ -213,32 +246,37 @@ const PageMenu = forwardRef<MenuHandle, MenuProps>(function PageMenu(
               {item.kind === "heading" ? (
                 <>
                   <span className="trameo-slash-title">{item.heading.text}</span>
-                  <span className="trameo-slash-description">
-                    {t("Heading {{level}} ·", { level: item.heading.level })}{" "}
-                    {item.page.alias ?? item.page.title}
-                  </span>
+                  <Context
+                    lead={`${t("Heading {{level}} ·", { level: item.heading.level })} ${
+                      item.page.alias ?? item.page.title
+                    }`}
+                    page={item.page}
+                  />
                 </>
               ) : item.kind === "page" && item.page.alias ? (
                 <>
                   <span className="trameo-slash-title">{item.page.alias}</span>
-                  <span className="trameo-slash-description">
-                    {t("Alias of “{{title}}”", { title: item.page.title })}
-                  </span>
+                  <Context
+                    lead={t("Alias of “{{title}}”", { title: item.page.title })}
+                    page={item.page}
+                  />
                 </>
               ) : item.kind === "page" ? (
                 <>
                   <span className="trameo-slash-title">{item.page.title}</span>
-                  <span className="trameo-slash-description">
-                    {item.page.kind === "database"
-                      ? t("Database")
-                      : t("Type “#” to aim at a heading")}
-                  </span>
+                  <Context
+                    lead={item.page.kind === "database" ? t("Database") : null}
+                    page={item.page}
+                  />
                 </>
               ) : null}
             </span>
           </div>
         );
       })}
+      {choices.some((item) => item.kind === "page" && item.page.kind !== "database") && (
+        <div className="trameo-slash-footer">{t("Type “#” to aim at a heading")}</div>
+      )}
     </div>
   );
 });
@@ -383,7 +421,11 @@ export const PageLink = Node.create({
           let unmount: (() => void) | null = null;
           return {
             onStart: (props) => {
-              renderer = new ReactRenderer(PageMenu, { props, editor: props.editor });
+              renderer = new ReactRenderer(PageMenu, {
+                props,
+                editor: props.editor,
+                className: "trameo-suggestion",
+              });
               unmount = props.mount(renderer.element as HTMLElement);
             },
             onUpdate: (props) => renderer?.updateProps(props),

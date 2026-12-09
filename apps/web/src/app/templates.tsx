@@ -533,7 +533,7 @@ export function TemplatesView({ onExpand }: { onExpand?: (() => void) | undefine
         crumbs={[{ id: "templates", label: t("Templates") }]}
         synced={settled}
       />
-      <main className="flex-1 overflow-y-auto">
+      <main data-tab-scroll className="flex-1 overflow-y-auto">
         <div className="mx-auto max-w-[760px] px-6 pt-16 pb-32 sm:px-12">
           <div className="mb-2 flex flex-wrap items-center gap-3">
             <h1 className="text-[32px] leading-tight font-semibold tracking-tight">

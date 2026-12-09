@@ -11,6 +11,14 @@ Click **Add a property** under the title. Then:
 - choose a property that already exists in the workspace (the most used come first);
 - or type a new name (**Property name…**), choose its **Type**, and click **Create**.
 
+## Showing and hiding the properties
+
+At first, the properties of a page are hidden: a button under the title says how many the page has, for example **4 properties**. Click it to show them; **Hide properties** hides them again.
+
+![The properties of a page, hidden behind their button](../images/properties-hidden.png)
+
+Your choice applies to every page, and is kept in your account on all your devices.
+
 Each page shows only the properties it carries, even when they are empty. **Hide empty properties** hides the empty ones on that page.
 
 ## Types of properties
@@ -29,6 +37,8 @@ Each page shows only the properties it carries, even when they are empty. **Hide
 | **Files**                         | Attached files.                                                                                                        |
 | **Created time**, **Edited time** | When the page was created and last changed.                                                                            |
 | **Created by**, **Edited by**     | Who created the page and who changed it last.                                                                          |
+
+A date can be chosen in the calendar or typed: a typed date is kept when you press Enter or leave the field.
 
 The last four types are **Filled in automatically**: they cannot be edited.
 

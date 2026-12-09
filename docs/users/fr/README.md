@@ -6,7 +6,7 @@ Ce guide explique comment utiliser chacune des fonctionnalités de Trameo. Si vo
 
 ## Langue d'affichage
 
-L'interface et ce guide existent en anglais et en français. Pour changer la langue de l'interface, cliquez sur votre nom en bas de la barre latérale, puis sur **Mon compte**, et choisissez dans **Langue et région** (section **Affichage**). La région fixe aussi l'apparence des dates, des heures et des nombres ; chacun de ces formats peut se changer à part.
+L'interface et ce guide existent en anglais et en français. Pour changer la langue de l'interface, cliquez sur votre nom en bas de la barre latérale, puis sur **Mon compte**, et choisissez dans **Langue et région** (onglet **Affichage**). La région fixe aussi l'apparence des dates, des heures et des nombres ; chacun de ces formats peut se changer à part.
 
 ## Sommaire
 
@@ -18,10 +18,11 @@ L'interface et ce guide existent en anglais et en français. Pour changer la lan
 - [Modèles](templates.md) : pages créées depuis un modèle, variables, héritage.
 - [Bases de données](databases.md) : lignes, colonnes, vues (tableau, liste, kanban, galerie, calendrier), filtres et tris, modèles de lignes.
 - [Recherche](search.md).
+- [Historique d'une page](history.md) : les versions d'une page, qui a changé quoi, consulter une version antérieure et la restaurer.
 - [Commentaires](comments.md) : discussions sur une page ou un passage, mentions et notifications.
 - [Assistant IA](ai-assistant.md) : questions à un modèle d'IA sur une page et ses sous-pages, pages écrites ou modifiées par l'assistant, images générées, clés d'API.
 - [Espaces et partage](workspaces-and-sharing.md) : espaces, membres et rôles.
-- [Importer des notes](import.md) depuis d'autres applications, et [exporter](export.md) en Markdown, PDF et CSV.
+- [Importer des notes](import.md) depuis d'autres applications, et [exporter](export.md) en Markdown, PDF et CSV, ou en archive Trameo pour déplacer un espace vers un autre serveur.
 - [Hors ligne et synchronisation](offline-and-sync.md).
 - [Administration](administration.md) : invitations, comptes, sauvegardes et IA, pour l'administrateur du serveur.
 - [Raccourcis clavier](shortcuts.md).

@@ -31,6 +31,19 @@ When the administrator has turned on semantic search, the assistant also answers
 - Only pages you can read are ever used. Templates and the trash are left out.
 - The passages come from the workspace you are in only.
 
+## Inserting an answer into the page
+
+The assistant of the panel does not change pages itself, but you can put one of its answers into the page you are on: under the answer, click **Insert into the page**. The answer appears in the page as a proposal:
+
+- on an empty page, in place of its content;
+- otherwise, below the paragraph where your cursor was in the page, or at the end of the page.
+
+**Accept** inserts it, and you can undo it like any change; **Reject** drops it. Inserting an answer sends nothing more to the assistant and does not count in the quotas. The button is shown when you may change the page.
+
+![An answer of the assistant shown in the page as a proposal](images/ai-insert.png)
+
+If you ask the assistant to write or change the page, it points you to **Insert into the page**, **Write with the assistant…** (empty page), `/assistant` and **Edit with the assistant** (selected text).
+
 ## Conversations
 
 Each question and its answer are kept in a conversation that only you can read, not even the owner of the workspace or the administrator. The menu at the top of the panel lists your conversations in this workspace and opens an earlier one; **New conversation** starts a fresh one, and **Delete this conversation** erases it.
@@ -158,6 +171,7 @@ When a key has a quota, what is left for you appears next to it in the menu of k
 - When your quota on a key is used up, the assistant uses the next key you may use.
 - If you chose that key yourself, the request is refused until the quota starts again; the menu says when.
 - A request started before the quota is used up is completed, even if it goes beyond it.
+- When little is left on a key, requests you send at the same time (from several tabs or devices) are not all accepted: wait for the first answer, then ask again.
 
 ### Turning the assistant off in a workspace
 

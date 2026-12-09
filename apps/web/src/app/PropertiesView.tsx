@@ -58,7 +58,7 @@ export function PropertiesView({ onExpand }: { onExpand?: (() => void) | undefin
         crumbs={[{ id: "properties", label: t("Properties") }]}
         synced={settled}
       />
-      <main className="flex-1 overflow-y-auto">
+      <main data-tab-scroll className="flex-1 overflow-y-auto">
         <div className="mx-auto max-w-[760px] px-6 pt-16 pb-32 sm:px-12">
           <h1 className="mb-2 text-[32px] leading-tight font-semibold tracking-tight">
             {t("Workspace properties")}

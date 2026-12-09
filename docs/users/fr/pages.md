@@ -48,7 +48,13 @@ Dans **Actions sur la page**, **Largeur de la page** règle la largeur du conten
 
 ## Verrouiller une page
 
-**Verrouiller la page** (dans **Actions sur la page**) protège son contenu des modifications accidentelles : la page affiche le message « Page verrouillée : son contenu ne se modifie pas par erreur. » Cliquez sur **Déverrouiller** dans ce message, ou sur **Déverrouiller la page** dans **Actions sur la page**, pour la modifier de nouveau. Une page verrouillée peut toujours être déplacée ou renommée dans l'arbre.
+Le cadenas en haut à droite de la page la verrouille et la déverrouille en un clic : ouvert quand la page peut être modifiée, fermé quand elle est verrouillée. **Verrouiller la page** dans **Actions sur la page** fait la même chose.
+
+Une page verrouillée est protégée des modifications accidentelles : y taper ne change rien, et le cadenas fermé s'éclaire un instant. Cliquez sur le cadenas fermé, ou sur **Déverrouiller la page** dans **Actions sur la page**, pour la modifier de nouveau. Une page verrouillée peut toujours être déplacée ou renommée dans l'arbre.
+
+Les membres qui ne peuvent pas modifier la page voient un cadenas fermé quand elle est verrouillée, sans pouvoir la déverrouiller.
+
+![Une page verrouillée, avec le cadenas fermé en haut à droite](images/locked-page.png)
 
 ## Copier le lien d'une page
 
@@ -149,3 +155,4 @@ Ouvrez **Corbeille** en bas de la barre latérale pour voir tous les éléments 
 - Sans connexion réseau, une copie ne reçoit que le contenu des pages déjà ouvertes sur cet appareil ; un message signale quand une partie du contenu n'a pas pu être copiée.
 - Si votre rôle dans un espace ne permet que la lecture, les pages sont en lecture seule : le message « Lecture seule : votre rôle dans cet espace ne permet pas de modifier les pages. » s'affiche, et l'arbre ne peut pas être modifié. Les commentateurs voient aussi les pages en lecture seule, et peuvent les [commenter](comments.md).
 - Les icônes se cherchent par leur nom anglais, quelle que soit la langue de l'interface.
+- Une couverture donnée par adresse doit être une image PNG, JPEG, GIF, WebP ou AVIF de 10 Mo au plus ; sinon, « Image de couverture indisponible » s'affiche. Elle ne s'affiche que connecté au serveur.

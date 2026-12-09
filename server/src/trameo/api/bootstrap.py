@@ -35,6 +35,7 @@ from trameo.core.config import Settings
 from trameo.core.i18n import tr
 from trameo.documents import (
     CONTENT,
+    PAGES,
     DocumentService,
     TreeProjector,
     initial_workspace,
@@ -137,7 +138,12 @@ class DocumentAuthorizer:
             for membership in memberships:
                 root = self.hub.loaded_doc(root_doc_id(membership.workspace_id))
                 if root is not None and page_in_tree(root, page_id):
-                    return membership.workspace_id
+                    # Reserved at once, without waiting for the tree projection: a page
+                    # deleted for good before it would otherwise leave its id free (#192).
+                    owner = await self.documents.claim_page(page_id, membership.workspace_id)
+                    if owner.workspace_id is None:
+                        return False
+                    return self._remember(page_id, owner.workspace_id)
         # The tree is no longer in memory, but its projection may not be written yet.
         if any(self.projector.pending(m.workspace_id) for m in memberships):
             await self.projector.flush()
@@ -333,7 +339,13 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
         references.notify(page_id, doc, writer)
         indexer.notify_page(page_id, doc)
 
-    hub = SyncHub(store, authorizer, on_change, authorizer.check)
+    def author_of(principal: object | None) -> UUID | None:
+        writer = writer_of(principal)
+        return None if writer == NOBODY else writer
+
+    hub = SyncHub(
+        store, authorizer, on_change, authorizer.check, author_of=author_of, item_map=PAGES
+    )
     authorizer.hub = hub
 
     async def on_projected(workspace_id: UUID) -> None:

@@ -10,6 +10,7 @@ import {
   type JSONContent,
   type PassageAnchor,
   type PeopleHost,
+  safeLinkHref,
 } from "@trameo/editor";
 import { currentFormats, dateTimeFormat, relativeTimeFormat, useFormats } from "@trameo/i18n";
 import { deleteLocalDocuments } from "@trameo/sync/indexeddb";
@@ -194,8 +195,9 @@ function Inline({ node, members }: { node: CommentNode; members: Members }): Rea
     else if (mark.type === "strike") out = <s>{out}</s>;
     else if (mark.type === "code") out = <code className="font-mono text-[12px]">{out}</code>;
     else if (mark.type === "link" && typeof mark.attrs?.href === "string") {
-      const href = mark.attrs.href;
-      out = /^(https?:|mailto:|\/)/i.test(href) ? (
+      // Web, mail and phone addresses only, as in pages (#210).
+      const href = safeLinkHref(mark.attrs.href);
+      out = href ? (
         <a href={href} target="_blank" rel="noopener noreferrer" className="text-accent underline">
           {out}
         </a>

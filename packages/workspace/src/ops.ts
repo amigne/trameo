@@ -6,6 +6,7 @@ import { generateKeyBetween } from "fractional-indexing";
 import { uuidv4 } from "lib0/random";
 import * as Y from "yjs";
 import {
+  defaultWidth,
   type KnownKind,
   MAX_DESCRIPTION,
   META,
@@ -229,11 +230,12 @@ export function setDescription(doc: Y.Doc, id: string, text: string): void {
   });
 }
 
-/** Display width. `narrow`, the default, removes the key. */
+/** Display width of a page or a database. The default of its kind removes the key. */
 export function setPageWidth(doc: Y.Doc, id: string, width: PageWidth): void {
   doc.transact(() => {
     const page = entry(doc, id);
-    if (width === "narrow") page.delete("width");
+    const kind = page.get("kind");
+    if (width === defaultWidth(typeof kind === "string" ? kind : "page")) page.delete("width");
     else page.set("width", width);
   });
 }

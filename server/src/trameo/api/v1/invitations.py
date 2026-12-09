@@ -139,16 +139,19 @@ async def preview_invitation(token: str, services: ServicesDep) -> InvitationPre
 async def accept_invitation(
     token: str, body: AcceptIn, request: Request, response: Response, services: ServicesDep
 ) -> UserOut:
-    key = f"ip:{client_ip(request)}"
-    if accept_limiter.blocked(key):
+    tried = accept_limiter.attempt(f"ip:{client_ip(request)}")
+    if tried is None:
         raise ApiError(status.HTTP_429_TOO_MANY_REQUESTS, "too_many_attempts", "Too many attempts")
     try:
         user, invitation = await services.identity.accept_invitation(
             token, email=body.email, name=body.name, password=body.password
         )
     except (IdentityError, WeakPassword) as exc:
-        accept_limiter.hit(key)
         raise bad_request(exc) from exc
+    except BaseException:
+        tried.cancel()
+        raise
+    tried.cancel()
     await create_workspace(services, personal_name(user), user, personal=True)
     role = invitation.role
     if (

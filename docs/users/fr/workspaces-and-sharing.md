@@ -12,7 +12,7 @@ Dans le même menu, choisissez **Nouvel espace partagé**, saisissez le **Nom de
 
 ## Membres et rôles
 
-Dans le menu de l'espace, choisissez **Membres et réglages** (**À propos de cet espace** pour votre espace personnel).
+Dans le menu de l'espace, choisissez **Membres et réglages** (**À propos de cet espace** pour votre espace personnel). Ses onglets sont **Général** (nom de l'espace, suppression) et **Assistant IA** pour les propriétaires, et **Membres** pour tous dans un espace partagé.
 
 | Rôle             | Ce que le membre peut faire      |
 | ---------------- | -------------------------------- |
@@ -25,8 +25,8 @@ Les commentaires sont décrits dans [Commentaires](comments.md).
 
 Un propriétaire peut :
 
-- renommer l'espace (**Nom de l'espace**, puis **Renommer**) ;
-- ajouter un membre qui a déjà un compte : saisissez son adresse dans **Ajouter un compte existant**, choisissez son rôle, puis cliquez sur **Ajouter** ;
+- renommer l'espace (onglet **Général** : **Nom de l'espace**, puis **Renommer**) ;
+- ajouter un membre qui a déjà un compte (onglet **Membres**) : saisissez son adresse dans **Ajouter un compte existant**, choisissez son rôle, puis cliquez sur **Ajouter** ;
 - changer le rôle d'un membre ;
 - retirer un membre (**Retirer de l'espace**).
 
@@ -36,7 +36,7 @@ Pour inviter quelqu'un qui n'a pas encore de compte, demandez à l'administrateu
 
 ## Supprimer un espace partagé
 
-Un propriétaire peut supprimer un espace partagé : dans **Membres et réglages**, cliquez sur **Supprimer l'espace…**, saisissez le nom de l'espace dans **Saisissez le nom de l'espace pour confirmer**, puis cliquez sur **Supprimer l'espace**.
+Un propriétaire peut supprimer un espace partagé : dans **Membres et réglages** › **Général**, cliquez sur **Supprimer l'espace…**, saisissez le nom de l'espace dans **Saisissez le nom de l'espace pour confirmer**, puis cliquez sur **Supprimer l'espace**.
 
 ![Confirmation de la suppression d'un espace partagé](images/delete-workspace.png)
 
@@ -47,7 +47,7 @@ Il en va de même sur vos appareils quand vous quittez un espace ou en êtes ret
 ## Limitations
 
 - Un espace personnel ne peut être ni partagé, ni supprimé, ni quitté.
-- Un espace doit garder au moins un propriétaire.
+- Vous pouvez ajouter au plus 20 membres (ou tentatives) en 10 minutes, tous espaces confondus. Au-delà, le message **Trop de tentatives, réessayez dans quelques minutes** s'affiche ; patientez, puis ajoutez les suivants.
 - Les membres ne sont pas prévenus de la suppression d'un espace : il disparaît simplement.
 - Les modifications faites hors ligne dans un espace supprimé entre-temps sont perdues.
 - Les commentateurs et les lecteurs voient les pages en lecture seule, et ne peuvent pas modifier l'arbre.

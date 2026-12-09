@@ -14,8 +14,10 @@ A database has a title, an icon, a cover and a description, like a page ([Pages]
 
 - **New row**, under the table, adds a row; type its name in the **Name** column.
 - **New row as page**, in **Database actions** (“⋯” at the top right), adds a row and opens it as a page.
-- **Open** (next to the name of a row) opens the row as a page. A row page is an ordinary page: it has content, and the columns of the database appear as its properties.
-- **Move to the trash** (next to a row) deletes it.
+- **Open** opens the row as a page. A row page is an ordinary page: it has content, and the columns of the database appear as its properties.
+- **Move to the trash** deletes the row.
+
+These two buttons appear over the end of the name of a row when you point at the right edge of its cell, or when you reach them with <kbd>Tab</kbd>. On a touch screen, tap the “⋯” button at the end of the cell to show them.
 
 Check the boxes on the left of several rows (or **Select all rows**) to act on them together: **Move…**, **Trash** or **Cancel the selection**.
 
@@ -31,7 +33,7 @@ Only pages can become rows: folders and databases stay outside.
 
 ## Columns
 
-Click **Add a column** (the “+” at the end of the header) to add a column: a property of the workspace, or a new one with its type ([Properties](organize/properties.md#types-of-properties)). Drag the edge of a header to change the width of its column.
+Click **Add a column** (the “+” at the end of the header) to add a column: a property of the workspace, or a new one with its type ([Properties](organize/properties.md#types-of-properties)). Drag the edge of a header to change the width of its column. Drag a header itself to move its column: the order is saved for the current view, and the **Name** column stays first.
 
 Click the name of a column to open its menu:
 
@@ -40,6 +42,7 @@ Click the name of a column to open its menu:
 - **One person only**, for a person column;
 - **Format: Number** (or the current format), for a number column;
 - **Hide in this view**;
+- **Move left** and **Move right**, in the current view;
 - **In row pages: always** (or the current setting): whether the column is shown in the properties of row pages, **Always show**, **Show when filled** or **Hide**. A row page can still show its hidden columns on demand;
 - **Delete the property…**.
 
@@ -53,7 +56,9 @@ Click the tab of the current view to **Rename the view**, **Duplicate the view**
 
 - **Filter**: **Add a filter** to show only the rows that meet all the conditions ([Properties](organize/properties.md#filters)). A row you add stays visible until the filters change.
 - **Sort**: **Add a sort** on a column, **Ascending** or **Descending**. With several sorts, the first one decides first. Without a sort, rows keep the order of the database.
-- **Columns**: check the **Shown columns**.
+- **Columns**: check the **Shown columns**, and move a column up or down with the arrows next to its name. The order of the columns is also used by the list, the kanban, the gallery and the record of this view.
+
+![The Columns list of a view, with the arrows that move a column](images/database-columns.png)
 
 ### Table
 
@@ -107,6 +112,10 @@ A row template is edited like a page; it gives new rows its content and its valu
 
 The database is shown with its views, and can be edited there as on its own page. In a page you can only read, you can still switch views, without saving the choice.
 
+## Width of a database
+
+In **Database actions**, **Page width** sets how wide the database is shown on its own page, for all its views: **Narrow**, **Wide** (by default) or **Full width**. The choice is saved with the database, for everyone.
+
 ## Duplicating a database
 
 In **Database actions**, or in the menu of the database in the tree:
@@ -120,9 +129,10 @@ The copy, titled “<name> (copy)”, goes right after the original and opens. W
 
 **Export as CSV**, in **Database actions**, downloads the database as a CSV file: the name of each row, then its columns, in the order of the database.
 
+A text that starts with `=`, `+`, `-` or `@` gets an apostrophe in front of it, so that a spreadsheet shows it as text instead of running it as a formula. Numbers stay numbers.
+
 ## Limitations
 
-- Columns cannot be reordered.
 - A kanban groups rows by a select or person column only; a row with several people goes in the lane of the first one.
 - The calendar needs a date column.
 - In a record, the preview of the page is read only and does not show the databases it contains.

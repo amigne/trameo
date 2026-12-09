@@ -9,6 +9,18 @@ Sur Mac, utilisez <kbd>⌘</kbd> au lieu de <kbd>Ctrl</kbd>.
 | <kbd>Ctrl</kbd> + <kbd>K</kbd>  | Rechercher                            |
 | <kbd>Ctrl</kbd> + <kbd>\\</kbd> | Masquer ou afficher la barre latérale |
 
+## Onglets
+
+Sur Mac, ces raccourcis utilisent <kbd>Option</kbd> au lieu de <kbd>Alt</kbd>, et <kbd>Ctrl</kbd> reste <kbd>Ctrl</kbd>.
+
+| Touches                                                                     | Action                               |
+| --------------------------------------------------------------------------- | ------------------------------------ |
+| <kbd>Alt</kbd> + <kbd>T</kbd>                                               | Nouvel onglet                        |
+| <kbd>Alt</kbd> + <kbd>W</kbd>                                               | Fermer l'onglet                      |
+| <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>→</kbd> ou <kbd>←</kbd>             | Onglet suivant ou précédent          |
+| <kbd>Alt</kbd> + <kbd>1</kbd> à <kbd>8</kbd>, <kbd>Alt</kbd> + <kbd>9</kbd> | Un onglet donné, le dernier onglet   |
+| <kbd>Ctrl</kbd> + clic sur un lien vers une page                            | Ouvrir la page dans un nouvel onglet |
+
 ## Dans l'arbre des pages
 
 | Touches                                                    | Action                              |

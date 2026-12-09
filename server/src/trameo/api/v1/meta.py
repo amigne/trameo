@@ -7,13 +7,34 @@ from pydantic import BaseModel
 from sqlalchemy import text
 
 from trameo import __version__
+from trameo.api.security import OptionalUser
+from trameo.build_info import RELEASES, build_info
 
 router = APIRouter(tags=["instance"])
 
 
+class BuildDetails(BaseModel):
+    # Commit the server was built from (12 characters), empty when unknown.
+    commit: str
+    # Built from a release tag.
+    release: bool
+    # ISO date of the build, empty when unknown.
+    date: str
+
+
+class Release(BaseModel):
+    version: str
+    # ISO day of the release.
+    day: str
+
+
 class InstanceInfo(BaseModel):
     name: str
-    version: str
+    # What identifies this build, for signed-in accounts only (#210, #236).
+    version: str | None
+    build: BuildDetails | None
+    # Releases of Trameo, oldest first.
+    releases: list[Release] | None
     instance_id: UUID
     # Changes at each backup restore (ADR 0019): local copies of another one are discarded.
     generation: UUID
@@ -25,14 +46,20 @@ class InstanceInfo(BaseModel):
 
 
 @router.get("/instance", operation_id="getInstance")
-async def get_instance(request: Request) -> InstanceInfo:
+async def get_instance(request: Request, user: OptionalUser) -> InstanceInfo:
     async with request.app.state.engine.connect() as conn:
         instance_id, generation = (
             await conn.execute(text("SELECT id, generation FROM instance"))
         ).one()
+    signed_in = user is not None
+    info = build_info()
     return InstanceInfo(
         name="Trameo",
-        version=__version__,
+        version=__version__ if signed_in else None,
+        build=BuildDetails(commit=info.commit, release=info.release, date=info.date)
+        if signed_in
+        else None,
+        releases=[Release(version=v, day=d) for v, d in RELEASES] if signed_in else None,
         instance_id=instance_id,
         generation=generation,
         max_upload_bytes=request.app.state.services.settings.max_upload_bytes,

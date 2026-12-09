@@ -104,9 +104,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       } else {
         remember(freshUser);
       }
-    } else if (loggedOut && cachedUser()) {
-      // Session expired or closed elsewhere.
-      void forgetDevice();
+    } else if (loggedOut) {
+      // Session expired or closed elsewhere (another tab, #171). This tab lets go of the
+      // account at once, even when another tab already erased what the device remembers:
+      // its sync and file queue would otherwise keep the local databases open.
+      stopSync();
+      stopFiles();
+      forgetGenerationCheck();
+      if (cachedUser()) void forgetDevice();
     }
   }, [freshUser, loggedOut]);
 
@@ -128,9 +133,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [queryClient]);
 
   const logout = useCallback(async () => {
-    await api.POST("/api/v1/auth/logout").catch(() => undefined);
-    await forgetDevice();
-    location.assign("/");
+    try {
+      await api.POST("/api/v1/auth/logout").catch(() => undefined);
+      await forgetDevice();
+    } finally {
+      location.assign("/");
+    }
   }, []);
 
   const value = useMemo(() => ({ state, refresh, logout }), [state, refresh, logout]);

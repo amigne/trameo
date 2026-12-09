@@ -1,16 +1,43 @@
 """Reading and writing Yjs documents in PostgreSQL."""
 
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
+from uuid import UUID
 
 from pycrdt import Doc
-from sqlalchemy import delete, func, insert, select
+from sqlalchemy import cast, delete, func, insert, or_, select
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from trameo.sync.models import DocSnapshot, DocUpdate
+from trameo.sync.touched import Touched
 
 # Ids per statement (PostgreSQL limits bound parameters).
 _BATCH = 5000
+
+
+@dataclass(frozen=True, slots=True)
+class AuthoredChange:
+    """An update sent by one account (#174): its document, when, and the entries it
+    changed in that document's item map."""
+
+    doc_id: str
+    at: datetime
+    touched: Touched | None
+
+
+@dataclass(frozen=True, slots=True)
+class StoredChange:
+    """An update in the history of an item (#87): of its own document, or of a document
+    whose item map holds its entry (`fields`: the fields of the entry it changed)."""
+
+    id: int
+    doc_id: str
+    author_id: UUID | None
+    at: datetime
+    fields: tuple[str, ...]
 
 
 @dataclass(slots=True)
@@ -53,12 +80,126 @@ class DocStore:
                 count += 1
         return LoadedDoc(doc=doc, last_update_id=last, updates_since_snapshot=count)
 
-    async def append(self, doc_id: str, data: bytes) -> int:
+    async def append(
+        self,
+        doc_id: str,
+        data: bytes,
+        author_id: UUID | None = None,
+        touched: Touched | None = None,
+    ) -> int:
         async with self._engine.begin() as conn:
             result = await conn.execute(
-                insert(DocUpdate).values(doc_id=doc_id, data=data).returning(DocUpdate.id)
+                insert(DocUpdate)
+                .values(doc_id=doc_id, data=data, author_id=author_id, touched=touched)
+                .returning(DocUpdate.id)
             )
             return int(result.scalar_one())
+
+    async def authored(
+        self, author_id: UUID, start: datetime, end: datetime
+    ) -> list[AuthoredChange]:
+        """The updates one account sent during a period (`end` excluded), in order: the
+        activity of a journal day (#174). Updates that changed nothing are left out."""
+        async with self._engine.connect() as conn:
+            rows = await conn.execute(
+                select(DocUpdate.doc_id, DocUpdate.created_at, DocUpdate.touched)
+                .where(
+                    DocUpdate.author_id == author_id,
+                    DocUpdate.created_at >= start,
+                    DocUpdate.created_at < end,
+                    or_(DocUpdate.touched.is_(None), DocUpdate.touched != cast({}, JSONB)),
+                )
+                .order_by(DocUpdate.id)
+            )
+            return [
+                AuthoredChange(doc_id=row.doc_id, at=row.created_at, touched=row.touched)
+                for row in rows
+            ]
+
+    async def last_touch(self, doc_id: str, item_id: str) -> int | None:
+        """The id of the last update of a document that touched an item's entry: for an
+        entry removed for good, its removal."""
+        async with self._engine.connect() as conn:
+            found = await conn.scalar(
+                select(func.max(DocUpdate.id)).where(
+                    DocUpdate.doc_id == doc_id, DocUpdate.touched.has_key(item_id)
+                )
+            )
+            return int(found) if found is not None else None
+
+    async def changes_of(self, item_id: str) -> list[StoredChange]:
+        """The updates of an item's own document and those that changed its entry in
+        another document (the root document of its workspace, its database), in order."""
+        async with self._engine.connect() as conn:
+            rows = await conn.execute(
+                select(
+                    DocUpdate.id,
+                    DocUpdate.doc_id,
+                    DocUpdate.author_id,
+                    DocUpdate.created_at,
+                    DocUpdate.touched[item_id].label("fields"),
+                )
+                .where(
+                    or_(DocUpdate.doc_id == item_id, DocUpdate.touched.has_key(item_id)),
+                    # Not the updates that changed nothing (`trameo.sync.touched.NOTHING`).
+                    or_(DocUpdate.touched.is_(None), DocUpdate.touched != cast({}, JSONB)),
+                )
+                .order_by(DocUpdate.id)
+            )
+            return [
+                StoredChange(
+                    id=row.id,
+                    doc_id=row.doc_id,
+                    author_id=row.author_id,
+                    at=row.created_at,
+                    fields=tuple(row.fields or ()) if row.doc_id != item_id else (),
+                )
+                for row in rows
+            ]
+
+    async def replay(self, doc_id: str, upto_update_id: int) -> AsyncIterator[tuple[int, bytes]]:
+        """The updates of a document up to an id included, from the start, in order."""
+        async with self._engine.connect() as conn:
+            rows = await conn.stream(
+                select(DocUpdate.id, DocUpdate.data)
+                .where(DocUpdate.doc_id == doc_id, DocUpdate.id <= upto_update_id)
+                .order_by(DocUpdate.id)
+            )
+            async for row in rows:
+                yield row.id, row.data
+
+    async def state_at(self, doc_id: str, upto_update_id: int) -> Doc[Any]:
+        """A document as it was once the update `upto_update_id` was applied: the latest
+        snapshot taken before, then the updates up to it (time travel, #87)."""
+        doc: Doc[Any] = Doc()
+        async with self._engine.connect() as conn:
+            snapshot = (
+                await conn.execute(
+                    select(DocSnapshot.upto_update_id, DocSnapshot.state)
+                    .where(
+                        DocSnapshot.doc_id == doc_id,
+                        DocSnapshot.upto_update_id <= upto_update_id,
+                    )
+                    .order_by(DocSnapshot.upto_update_id.desc())
+                    .limit(1)
+                )
+            ).first()
+            after = 0
+            if snapshot is not None:
+                after = snapshot.upto_update_id
+                doc.apply_update(snapshot.state)
+            rows = await conn.stream(
+                select(DocUpdate.data)
+                .where(
+                    DocUpdate.doc_id == doc_id,
+                    DocUpdate.id > after,
+                    DocUpdate.id <= upto_update_id,
+                )
+                .order_by(DocUpdate.id)
+            )
+            async for row in rows:
+                doc.apply_update(row.data)
+        return doc
 
     async def snapshot(self, doc_id: str, upto_update_id: int, state: bytes) -> None:
         async with self._engine.begin() as conn:

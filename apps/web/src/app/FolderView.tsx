@@ -1,6 +1,7 @@
 /** View of a folder (its content), and of an item of a kind this version does not know. */
 import {
   Button,
+  cn,
   Menu,
   MenuContent,
   MenuItem,
@@ -40,6 +41,7 @@ import { FolderListBar } from "./FolderListBar.tsx";
 import { Header } from "./Header.tsx";
 import { ItemList } from "./ItemList.tsx";
 import { t } from "./i18n.ts";
+import { JournalCalendar } from "./journal.tsx";
 import { navigate } from "./navigation.ts";
 import { IconHeader } from "./PageIcon.tsx";
 import { createAndOpen, createFolderAndOpen } from "./PageTree.tsx";
@@ -75,7 +77,7 @@ export function FolderView({
   folderId: string;
   onExpand?: (() => void) | undefined;
 }) {
-  const { doc: root, tree, tags, properties, canWrite, synced } = useWorkspace();
+  const { doc: root, tree, tags, properties, canWrite, synced, info } = useWorkspace();
   const members = useMembers();
   const record = tree.get(folderId);
   const crumbs = useCrumbs(folderId);
@@ -90,7 +92,9 @@ export function FolderView({
   const inTrash = tree.isInTrash(folderId);
   const editable = canWrite && !inTrash;
   const text = titleText(root, folderId);
-  const children = tree.children(folderId);
+  // The journal of the personal workspace is a calendar (#174): its days are not listed.
+  const calendar = record.journalHome && info?.personal === true;
+  const children = tree.children(folderId).filter((child) => !calendar || !child.journal);
   const view = record.listView;
   const items = listItems(children, view, properties, tags, members.name);
   const columns = listColumns(view, properties);
@@ -113,13 +117,21 @@ export function FolderView({
             <MenuContent align="end">
               {writable && (
                 <>
-                  <MenuItem icon={FilePlus} onSelect={() => createAndOpen(root, folderId)}>
-                    {t("New page in this folder")}
-                  </MenuItem>
-                  <MenuItem icon={FolderPlus} onSelect={() => createFolderAndOpen(root, folderId)}>
-                    {t("New subfolder")}
-                  </MenuItem>
-                  <MenuSeparator />
+                  {/* The journal's pages are made from its calendar (#174). */}
+                  {!calendar && (
+                    <>
+                      <MenuItem icon={FilePlus} onSelect={() => createAndOpen(root, folderId)}>
+                        {t("New page in this folder")}
+                      </MenuItem>
+                      <MenuItem
+                        icon={FolderPlus}
+                        onSelect={() => createFolderAndOpen(root, folderId)}
+                      >
+                        {t("New subfolder")}
+                      </MenuItem>
+                      <MenuSeparator />
+                    </>
+                  )}
                   <MenuSub>
                     <MenuSubTrigger icon={LayoutTemplate}>
                       {t("Template of new pages: {{template}}", {
@@ -173,7 +185,7 @@ export function FolderView({
           }}
         />
       )}
-      <main className="flex-1 overflow-y-auto">
+      <main data-tab-scroll className="flex-1 overflow-y-auto">
         <div className="mx-auto max-w-[960px] px-6 pt-16 pb-32 sm:px-12">
           <IconHeader
             icon={record.icon}
@@ -194,8 +206,14 @@ export function FolderView({
               }}
             />
           )}
+          {calendar && <JournalCalendar doc={root} tree={tree} editable={editable} />}
           <div className="mb-4 flex flex-wrap items-center gap-2">
-            <p className="text-[13px] text-fg-muted">
+            <p
+              className={cn(
+                "text-[13px] text-fg-muted",
+                calendar && children.length === 0 && "hidden",
+              )}
+            >
               {t("Folder ·")}{" "}
               {children.length === 0
                 ? t("empty")
@@ -211,7 +229,7 @@ export function FolderView({
                 tags={tags}
               />
             )}
-            {editable && (
+            {editable && !calendar && (
               <div className="ml-auto flex gap-2">
                 <Button size="sm" onClick={() => createAndOpen(root, folderId)}>
                   <FilePlus className="size-3.5" />
@@ -225,9 +243,11 @@ export function FolderView({
             )}
           </div>
           {children.length === 0 ? (
-            <p className="border-t border-border pt-4 text-fg-faint">
-              {t("This folder is empty.")}
-            </p>
+            calendar ? null : (
+              <p className="border-t border-border pt-4 text-fg-faint">
+                {t("This folder is empty.")}
+              </p>
+            )
           ) : items.length === 0 ? (
             <p className="border-t border-border pt-4 text-fg-faint">
               {t("No item meets the filters.")}

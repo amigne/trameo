@@ -9,6 +9,18 @@ On a Mac, use <kbd>⌘</kbd> instead of <kbd>Ctrl</kbd>.
 | <kbd>Ctrl</kbd> + <kbd>K</kbd>  | Search                   |
 | <kbd>Ctrl</kbd> + <kbd>\\</kbd> | Hide or show the sidebar |
 
+## Tabs
+
+On a Mac, these shortcuts use <kbd>Option</kbd> instead of <kbd>Alt</kbd>, and <kbd>Ctrl</kbd> stays <kbd>Ctrl</kbd>.
+
+| Keys                                                                         | Action                     |
+| ---------------------------------------------------------------------------- | -------------------------- |
+| <kbd>Alt</kbd> + <kbd>T</kbd>                                                | New tab                    |
+| <kbd>Alt</kbd> + <kbd>W</kbd>                                                | Close the tab              |
+| <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>→</kbd> or <kbd>←</kbd>              | Next or previous tab       |
+| <kbd>Alt</kbd> + <kbd>1</kbd> to <kbd>8</kbd>, <kbd>Alt</kbd> + <kbd>9</kbd> | A given tab, the last tab  |
+| <kbd>Ctrl</kbd> + click on a page link                                       | Open the page in a new tab |
+
 ## In the tree of pages
 
 | Keys                                                      | Action                           |

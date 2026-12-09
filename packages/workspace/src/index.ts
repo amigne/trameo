@@ -71,6 +71,7 @@ export {
   type Duplication,
   duplicateItem,
 } from "./duplicate.ts";
+export { isRestoredField, restoreEntry } from "./history.ts";
 export {
   adjacentJournalDay,
   isDay,
@@ -175,6 +176,7 @@ export {
 export { type Person, planRetype, type RetypePlan, retype, valueText } from "./retype.ts";
 export {
   DEFAULT_TEMPLATE,
+  defaultWidth,
   type ItemKind,
   isKnownKind,
   isPageWidth,
@@ -276,6 +278,8 @@ export {
   MAX_WIDTH,
   MIN_WIDTH,
   matchesFilter,
+  moveColumn,
+  orderColumns,
   readViews,
   renameView,
   setColumnWidth,

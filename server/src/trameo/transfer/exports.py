@@ -30,6 +30,8 @@ from sqlalchemy.orm import Mapped, mapped_column
 from trameo.db.models import Base
 
 ExportStatus = Literal["pending", "running", "done", "failed", "expired"]
+# Markdown files (ADR 0029), or a Trameo archive of the whole workspace (ADR 0034).
+ExportFormat = Literal["markdown", "trameo"]
 # How long a finished archive stays downloadable.
 KEEP = timedelta(days=1)
 # An export still running after this long was stopped with its worker.
@@ -45,6 +47,7 @@ class ExportJob(Base):
     )
     user_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="CASCADE"))
     status: Mapped[str] = mapped_column(String(16), default="pending")
+    format: Mapped[str] = mapped_column(String(16), default="markdown", server_default="markdown")
     done: Mapped[int] = mapped_column(Integer, default=0)
     total: Mapped[int] = mapped_column(Integer, default=0)
     size: Mapped[int] = mapped_column(BigInteger, default=0)
@@ -62,6 +65,7 @@ class ExportInfo:
     workspace_id: UUID
     user_id: UUID
     status: str
+    format: str
     done: int
     total: int
     size: int
@@ -80,12 +84,18 @@ class ExportJobs:
     def __init__(self, engine: AsyncEngine) -> None:
         self._engine = engine
 
-    async def create(self, workspace_id: UUID, user_id: UUID) -> ExportInfo:
+    async def create(
+        self, workspace_id: UUID, user_id: UUID, format: ExportFormat = "markdown"
+    ) -> ExportInfo:
         job_id = uuid4()
         async with self._engine.begin() as conn:
             await conn.execute(
                 insert(ExportJob).values(
-                    id=job_id, workspace_id=workspace_id, user_id=user_id, status="pending"
+                    id=job_id,
+                    workspace_id=workspace_id,
+                    user_id=user_id,
+                    status="pending",
+                    format=format,
                 )
             )
         found = await self.get(job_id)
@@ -98,8 +108,10 @@ class ExportJobs:
             row = (await conn.execute(select(ExportJob).where(ExportJob.id == job_id))).first()
         return _info(row) if row is not None else None
 
-    async def unfinished(self, workspace_id: UUID, user_id: UUID) -> ExportInfo | None:
-        """The export of this workspace this person is waiting for, if any."""
+    async def unfinished(
+        self, workspace_id: UUID, user_id: UUID, format: ExportFormat = "markdown"
+    ) -> ExportInfo | None:
+        """The export of this workspace, in this format, this person is waiting for."""
         async with self._engine.connect() as conn:
             row = (
                 await conn.execute(
@@ -107,6 +119,7 @@ class ExportJobs:
                     .where(
                         ExportJob.workspace_id == workspace_id,
                         ExportJob.user_id == user_id,
+                        ExportJob.format == format,
                         ExportJob.status.in_(("pending", "running")),
                     )
                     .order_by(ExportJob.created_at.desc())
@@ -115,15 +128,22 @@ class ExportJobs:
             ).first()
         return _info(row) if row is not None else None
 
-    async def recent(self, workspace_id: UUID, user_id: UUID, limit: int = 10) -> list[ExportInfo]:
-        """The latest exports of a workspace asked by this person, newest first."""
+    async def recent(
+        self,
+        workspace_id: UUID,
+        user_id: UUID,
+        limit: int = 10,
+        format: ExportFormat | None = None,
+    ) -> list[ExportInfo]:
+        """The latest exports of a workspace asked by this person (in this format, if
+        given), newest first."""
+        query = select(ExportJob).where(
+            ExportJob.workspace_id == workspace_id, ExportJob.user_id == user_id
+        )
+        if format is not None:
+            query = query.where(ExportJob.format == format)
         async with self._engine.connect() as conn:
-            rows = await conn.execute(
-                select(ExportJob)
-                .where(ExportJob.workspace_id == workspace_id, ExportJob.user_id == user_id)
-                .order_by(ExportJob.created_at.desc())
-                .limit(limit)
-            )
+            rows = await conn.execute(query.order_by(ExportJob.created_at.desc()).limit(limit))
             return [_info(row) for row in rows]
 
     async def update(self, job_id: UUID, **values: Any) -> None:
@@ -176,4 +196,4 @@ class ExportJobs:
             return set(rows.scalars())
 
 
-__all__ = ["KEEP", "ExportInfo", "ExportJob", "ExportJobs", "ExportStatus"]
+__all__ = ["KEEP", "ExportFormat", "ExportInfo", "ExportJob", "ExportJobs", "ExportStatus"]

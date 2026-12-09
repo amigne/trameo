@@ -3,6 +3,7 @@
 from trameo.documents.service import DocumentService, PageClaim, TagInfo, TreeProjector
 from trameo.documents.tree import (
     CONTENT,
+    PAGES,
     SYNCED_KIND,
     NewItem,
     PageNode,
@@ -21,6 +22,7 @@ from trameo.documents.tree import (
 
 __all__ = [
     "CONTENT",
+    "PAGES",
     "SYNCED_KIND",
     "DocumentService",
     "NewItem",

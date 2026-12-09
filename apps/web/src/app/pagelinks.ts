@@ -14,8 +14,9 @@ import { useEffect, useMemo, useRef } from "react";
 import * as Y from "yjs";
 import { t } from "./i18n.ts";
 import { navigateToPage, useHash } from "./navigation.ts";
-import { linkMatches } from "./search-results.ts";
+import { linkMatches, pathOf } from "./search-results.ts";
 import { readDocument } from "./sync.ts";
+import { openPageInNewTab } from "./tabs.tsx";
 import { notify } from "./toasts.tsx";
 import { pageLabel, useWorkspace } from "./workspace.tsx";
 
@@ -51,12 +52,15 @@ export function headingsOfFragment(fragment: Y.XmlFragment): PageHeading[] {
 
 /**
  * The page links host for the current workspace. It stays the same object while the
- * workspace does not change: a new host would create the editor again.
+ * workspace does not change: a new host would create the editor again. `from` is the page
+ * being edited: the `[[` search lists the pages closest to it first (#180).
  */
-export function usePageHost(): PageHost | null {
+export function usePageHost(from: string | null = null): PageHost | null {
   const { doc, tree } = useWorkspace();
   const current = useRef<TreeSnapshot>(tree);
   current.current = tree;
+  const origin = useRef(from);
+  origin.current = from;
   const listeners = useRef(new Set<() => void>());
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: links are notified on every new tree.
@@ -68,9 +72,10 @@ export function usePageHost(): PageHost | null {
     if (!doc) return null;
     return {
       search(query, limit = 12) {
-        return linkMatches(current.current, query, limit).flatMap(({ record, alias }) => {
+        const tree = current.current;
+        return linkMatches(tree, query, limit, origin.current).flatMap(({ record, alias }) => {
           const page = this.get(record.id);
-          return page ? [{ ...page, alias }] : [];
+          return page ? [{ ...page, alias, path: pathOf(tree, record.id) }] : [];
         });
       },
       get(id) {
@@ -89,8 +94,9 @@ export function usePageHost(): PageHost | null {
         listeners.current.add(listener);
         return () => listeners.current.delete(listener);
       },
-      open(id, anchor) {
-        navigateToPage(id, { anchor: anchor ?? null });
+      open(id, anchor, options) {
+        if (options?.newTab) openPageInNewTab(id, anchor ?? null);
+        else navigateToPage(id, { anchor: anchor ?? null });
       },
       headings: (id) =>
         readDocument(id, (pageDoc) => headingsOfFragment(pageDoc.getXmlFragment("content"))),

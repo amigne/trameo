@@ -1,0 +1,14 @@
+# Keeps the GitHub Actions pinned to commit SHAs up to date (#130): Dependabot updates the
+# SHA and the version comment together. Pull requests target dev, the default branch.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci

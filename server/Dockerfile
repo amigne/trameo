@@ -51,8 +51,16 @@ RUN groupadd --system trameo && useradd --system --gid trameo --home /app trameo
 COPY --from=build /opt/python /opt/python
 COPY --from=build /app/.venv /app/.venv
 ENV PATH=/app/.venv/bin:$PATH \
-    PYTHONUNBUFFERED=1
+    PYTHONUNBUFFERED=1 \
+    TRAMEO_BUILD_FILE=/app/build.json
 WORKDIR /app
+# Shown in the About window to signed-in accounts (#151, #236): the context has no .git,
+# so they come from outside; the date is the one of this build.
+ARG TRAMEO_BUILD_COMMIT=""
+ARG TRAMEO_BUILD_RELEASE=""
+RUN printf '{"commit": "%s", "release": "%s", "date": "%s"}\n' \
+        "$TRAMEO_BUILD_COMMIT" "$TRAMEO_BUILD_RELEASE" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+        > /app/build.json
 USER trameo
 EXPOSE 8000
 HEALTHCHECK --interval=10s --timeout=3s --start-period=20s --retries=5 \

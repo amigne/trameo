@@ -96,6 +96,9 @@ export interface Proposal {
   /** The template of the location the page was written from (ADR 0033): its attributes
    * are given to the page on accepting. */
   template: string | null;
+  /** An answer of the chat to insert (#132): it cannot be refined, and goes where the
+   * caret was. */
+  fromChat: boolean;
 }
 
 /** A proposal being written for a page, with what refines, stops and forgets it. */
@@ -131,6 +134,7 @@ export function useWriter() {
         remarks: previous?.remarks ?? [],
         shown: previous?.shown ?? 0,
         template: previous?.template ?? null,
+        fromChat: false,
       });
       // React runs these updates later: they test the request of the proposal itself.
       const update = (change: (p: Proposal) => Proposal) =>
@@ -229,15 +233,35 @@ export function useWriter() {
     (reason: string) => setProposal((p) => (p ? { ...p, status: "failed", reason } : p)),
     [],
   );
-  return { proposal, start, refine, show, stop, clear, fail };
+  /** Shows an answer of the chat, already turned into blocks, as a ready proposal. */
+  const offer = useCallback((markdown: string, blocks: unknown[], model: string) => {
+    controller.current?.abort();
+    controller.current = null;
+    base.current = null;
+    runs.current += 1;
+    const version = { markdown, blocks, model };
+    setProposal({
+      run: runs.current,
+      image: false,
+      status: "ready",
+      ...version,
+      reason: null,
+      versions: [version],
+      remarks: [],
+      shown: 0,
+      template: null,
+      fromChat: true,
+    });
+  }, []);
+  return { proposal, start, refine, show, stop, clear, fail, offer };
 }
 
 /**
  * Inserts the blocks of an accepted proposal as one transaction of the editor: they replace
- * an empty page, or go at its end if someone wrote meanwhile. False: blocks this editor
- * cannot show (nothing is changed).
+ * an empty page, or go after the top-level block at `at` (where the caret was), else at
+ * its end. False: blocks this editor cannot show (nothing is changed).
  */
-export function insertBlocks(editor: Editor, blocks: unknown[]): boolean {
+export function insertBlocks(editor: Editor, blocks: unknown[], at: number | null = null): boolean {
   let content: ReturnType<Editor["schema"]["nodeFromJSON"]>["content"];
   try {
     const doc = editor.schema.nodeFromJSON({ type: "doc", content: blocks });
@@ -248,11 +272,20 @@ export function insertBlocks(editor: Editor, blocks: unknown[]): boolean {
   }
   if (editor.isDestroyed || !editor.isEditable) return false;
   const { state } = editor;
-  const tr = editor.isEmpty
-    ? state.tr.replaceWith(0, state.doc.content.size, content)
-    : state.tr.insert(state.doc.content.size, content);
+  const size = state.doc.content.size;
+  if (editor.isEmpty) {
+    editor.view.dispatch(state.tr.replaceWith(0, size, content).scrollIntoView());
+    editor.commands.focus("start");
+    return true;
+  }
+  let where = size;
+  if (at !== null) {
+    const $at = state.doc.resolve(Math.max(0, Math.min(at, size)));
+    where = $at.depth >= 1 ? $at.after(1) : $at.pos;
+  }
+  const tr = state.tr.insert(where, content);
   editor.view.dispatch(tr.scrollIntoView());
-  editor.commands.focus(editor.isEmpty ? "start" : "end");
+  editor.commands.focus(where + content.size);
   return true;
 }
 

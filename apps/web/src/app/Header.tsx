@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { t } from "./i18n.ts";
 import { navigate, navigateToPage } from "./navigation.ts";
 import { useConnectionStatus } from "./sync.ts";
+import { TabSwitcher } from "./tabs.tsx";
 import { useWorkspace } from "./workspace.tsx";
 
 export function CenteredMessage({ children }: { children: ReactNode }) {
@@ -40,7 +41,8 @@ export function Header({
           <PanelLeftOpen className="size-4" />
         </Button>
       )}
-      <nav aria-label={t("Breadcrumb")} className="min-w-0">
+      <TabSwitcher />
+      <nav aria-label={t("Breadcrumb")} className="min-w-0 overflow-hidden">
         <ol className="flex min-w-0 items-center gap-1 text-[13px] text-fg-muted">
           <li className="shrink-0">
             <button
@@ -71,7 +73,7 @@ export function Header({
           ))}
         </ol>
       </nav>
-      <div className="ml-auto flex items-center gap-1">
+      <div className="ml-auto flex shrink-0 items-center gap-1">
         <SyncStatus synced={synced} />
         {actions}
       </div>

@@ -19,6 +19,7 @@ import httpx
 from pycrdt import Doc, XmlFragment
 
 from trameo.api.bootstrap import NOBODY
+from trameo.api.trameo_import import TrameoTask
 from trameo.blocks import write_fragment
 from trameo.core.i18n import language_of, speaking, tr
 from trameo.documents import CONTENT, NewItem, add_items, read_tree
@@ -43,8 +44,8 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# Sources without an archive (connectors): their display name.
-CONNECTORS = {"notion-api": "Notion"}
+# Sources without an archive (connectors), or of a whole workspace: their display name.
+CONNECTORS = {"notion-api": "Notion", "trameo": "Trameo"}
 
 
 def folder_title(source: str, root_title: str | None, now: datetime) -> str:
@@ -121,7 +122,7 @@ class _NotionTask:
 class Importer:
     def __init__(self, services: Services) -> None:
         self.services = services
-        self._queue: asyncio.Queue[tuple[UUID, _Task]] = asyncio.Queue()
+        self._queue: asyncio.Queue[tuple[UUID, _Task | TrameoTask]] = asyncio.Queue()
         self._task: asyncio.Task[None] | None = None
         # Tests replace Notion with a simulated server.
         self.notion_transport: httpx.AsyncBaseTransport | None = None
@@ -139,6 +140,10 @@ class Importer:
 
     def submit(self, job_id: UUID, archive: Path) -> None:
         self._queue.put_nowait((job_id, _ArchiveTask(archive)))
+
+    def submit_trameo(self, job_id: UUID, archive: Path) -> None:
+        """A Trameo archive (#11, ADR 0034), into the new workspace of the job."""
+        self._queue.put_nowait((job_id, TrameoTask(archive)))
 
     def notion_client(self, token: str) -> NotionClient:
         return NotionClient(token, transport=self.notion_transport)
@@ -167,14 +172,17 @@ class Importer:
                     logger.exception("import %s : nettoyage impossible", job_id)
                 self._queue.task_done()
 
-    async def run(self, job: ImportInfo, task: _Task) -> None:
+    async def run(self, job: ImportInfo, task: _Task | TrameoTask) -> None:
         jobs = self.services.imports
         await jobs.update(job.id, status="running", phase="reading")
         try:
             # What the import writes (warnings, default titles) is in the language of the
             # person who started it (ADR 0027).
             with speaking(await self._language(job.user_id)):
-                report = await self._run(job, task)
+                if isinstance(task, TrameoTask):
+                    report = await task.write(self.services, job, self._progress(job))
+                else:
+                    report = await self._run(job, task)
         except ArchiveError as exc:
             await jobs.update(
                 job.id,
@@ -205,13 +213,17 @@ class Importer:
         user = (await self.services.identity.users_by_ids([user_id])).get(user_id)
         return (language_of(user.preferences.locale) if user else None) or default
 
+    def _progress(self, job: ImportInfo) -> Progress:
+        async def progress(done: int, total: int) -> None:
+            if done % 10 == 0 or done == total:
+                await self.services.imports.update(job.id, done=done, total=total)
+
+        return progress
+
     async def _run(self, job: ImportInfo, task: _Task) -> dict[str, Any]:
         services = self.services
         settings = services.settings
-
-        async def progress(done: int, total: int) -> None:
-            if done % 10 == 0 or done == total:
-                await services.imports.update(job.id, done=done, total=total)
+        progress = self._progress(job)
 
         plan, root_title = await task.plan(job, settings.max_upload_bytes, progress)
         pages = [i for i in plan.items if i.kind == "page"]

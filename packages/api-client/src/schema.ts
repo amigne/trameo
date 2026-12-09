@@ -181,6 +181,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Sessions */
+        get: operations["listOwnSessions"];
+        put?: never;
+        post?: never;
+        /**
+         * Close Other Sessions
+         * @description Signs out every session of the account but this one.
+         */
+        delete: operations["closeOtherSessions"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/sessions/{session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Close Session
+         * @description Signs out one of one's other sessions (this one signs out with `/auth/logout`).
+         */
+        delete: operations["closeOwnSession"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/invitations": {
         parameters: {
             query?: never;
@@ -575,6 +616,88 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pages/{page_id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Page History
+         * @description The versions of a page, the most recent first.
+         */
+        get: operations["getPageHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pages/{page_id}/history/versions/{version_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Page Version
+         * @description A version of the page as it was right after it, with the blocks it changed.
+         */
+        get: operations["getPageVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pages/{page_id}/history/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Page Changes By
+         * @description The page after the last change one person made to it during a period (a day of
+         *     the journal, #174), with the blocks they changed then.
+         */
+        get: operations["getPageChangesBy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My Activity
+         * @description The pages the current account created, edited or deleted during a period (a day of
+         *     their journal), in all their workspaces, the most recent first.
+         */
+        get: operations["getMyActivity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pages/{page_id}/comments": {
         parameters: {
             query?: never;
@@ -790,6 +913,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/covers/external": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * External Cover
+         * @description The image of a cover given by address, fetched by the server for the reader.
+         */
+        get: operations["externalCover"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{workspace_id}/imports": {
         parameters: {
             query?: never;
@@ -809,6 +952,28 @@ export interface paths {
          *     lands in a new folder, at the root of the workspace or under `parent_id`.
          */
         post: operations["startImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspace-imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Workspace
+         * @description Receives a Trameo archive (raw body, #11) and imports it, in the background, into a
+         *     new shared workspace owned by the current person. The import's `workspace_id` is the
+         *     new workspace.
+         */
+        post: operations["importWorkspace"];
         delete?: never;
         options?: never;
         head?: never;
@@ -885,14 +1050,16 @@ export interface paths {
         };
         /**
          * List Exports
-         * @description The latest exports of the workspace asked by the current person, newest first.
+         * @description The latest exports of the workspace asked by the current person (in this format, if
+         *     given), newest first.
          */
         get: operations["listExports"];
         put?: never;
         /**
          * Start Export
-         * @description Asks the worker for a Markdown export of the whole workspace. An export of the same
-         *     workspace still waiting or running is given back instead of starting another.
+         * @description Asks the worker for an export of the whole workspace: Markdown files, or a Trameo
+         *     archive. An export of the same workspace in the same format still waiting or running
+         *     is given back instead of starting another.
          */
         post: operations["startExport"];
         delete?: never;
@@ -930,7 +1097,7 @@ export interface paths {
         };
         /**
          * Download Export
-         * @description The zip of the export, once ready (kept a day).
+         * @description The archive of the export, once ready (kept a day): a `.zip`, or a `.trameo`.
          */
         get: operations["downloadExport"];
         put?: never;
@@ -1205,6 +1372,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ai/answer-blocks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer To Blocks
+         * @description The blocks of a chat answer, to insert into the page as a proposal (#132). Nothing
+         *     is sent to a provider, no usage is counted, and nothing is written to the page.
+         */
+        post: operations["aiAnswerBlocks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ai/write": {
         parameters: {
             query?: never;
@@ -1359,10 +1547,89 @@ export interface components {
             /** Is Admin */
             is_admin: boolean;
             preferences: components["schemas"]["PreferencesOut"];
+            /**
+             * Must Change Password
+             * @default false
+             */
+            must_change_password: boolean;
             /** Disabled */
             disabled: boolean;
             /** Created At */
             created_at: string | null;
+        };
+        /** ActivityItemOut */
+        ActivityItemOut: {
+            /**
+             * Page Id
+             * Format: uuid
+             */
+            page_id: string;
+            /**
+             * Workspace Id
+             * Format: uuid
+             */
+            workspace_id: string;
+            /** Workspace Name */
+            workspace_name: string;
+            /** Title */
+            title: string;
+            /** Icon */
+            icon: string | null;
+            /** Kind */
+            kind: string;
+            /** Created */
+            created: boolean;
+            /** Edited */
+            edited: boolean;
+            /** Deleted */
+            deleted: boolean;
+            /** Trashed */
+            trashed: boolean;
+            /**
+             * Purged
+             * @default false
+             */
+            purged: boolean;
+            /**
+             * Last At
+             * Format: date-time
+             */
+            last_at: string;
+        };
+        /** ActivityOut */
+        ActivityOut: {
+            /** Items */
+            items: components["schemas"]["ActivityItemOut"][];
+            erased: components["schemas"]["ErasedOut"] | null;
+        };
+        /** AnswerBlocksIn */
+        AnswerBlocksIn: {
+            /**
+             * Workspace Id
+             * Format: uuid
+             */
+            workspace_id: string;
+            /**
+             * Page Id
+             * Format: uuid
+             * @description The page the answer is to be inserted into.
+             */
+            page_id: string;
+            /**
+             * Markdown
+             * @description A chat answer.
+             */
+            markdown: string;
+        };
+        /** AnswerBlocksOut */
+        AnswerBlocksOut: {
+            /**
+             * Blocks
+             * @description The blocks to insert, as ProseMirror JSON.
+             */
+            blocks: {
+                [key: string]: unknown;
+            }[];
         };
         /** AttachmentOut */
         AttachmentOut: {
@@ -1387,6 +1654,16 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /** AuthorOut */
+        AuthorOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string | null;
         };
         /** BackupCheckOut */
         BackupCheckOut: {
@@ -1448,6 +1725,24 @@ export interface components {
             config: components["schemas"]["BackupConfigOut"];
             /** Backups */
             backups: components["schemas"]["BackupOut"][];
+        };
+        /** BlockCountsOut */
+        BlockCountsOut: {
+            /** Added */
+            added: number;
+            /** Edited */
+            edited: number;
+            /** Removed */
+            removed: number;
+        };
+        /** BuildDetails */
+        BuildDetails: {
+            /** Commit */
+            commit: string;
+            /** Release */
+            release: boolean;
+            /** Date */
+            date: string;
         };
         /** ChatIn */
         ChatIn: {
@@ -1728,6 +2023,36 @@ export interface components {
             /** Model */
             model?: string | null;
         };
+        /** EntryOut */
+        EntryOut: {
+            /** Doc Id */
+            doc_id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "root" | "database";
+            /** Values */
+            values: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /**
+         * ErasedOut
+         * @description Pages this person deleted for good (from the trash) during the period: one line in
+         *     the journal, however many they were.
+         */
+        ErasedOut: {
+            /** Count */
+            count: number;
+            /** Workspace Names */
+            workspace_names: string[];
+            /**
+             * Last At
+             * Format: date-time
+             */
+            last_at: string;
+        };
         /** ExportOut */
         ExportOut: {
             /**
@@ -1745,6 +2070,11 @@ export interface components {
              * @enum {string}
              */
             status: "pending" | "running" | "done" | "failed" | "expired";
+            /**
+             * Format
+             * @enum {string}
+             */
+            format: "markdown" | "trameo";
             /** Done */
             done: number;
             /** Total */
@@ -1781,6 +2111,13 @@ export interface components {
              * @enum {string}
              */
             status: "ok" | "unavailable";
+        };
+        /** HistoryOut */
+        HistoryOut: {
+            /** Versions */
+            versions: components["schemas"]["VersionOut"][];
+            /** Truncated */
+            truncated: boolean;
         };
         /** ImageIn */
         ImageIn: {
@@ -1877,7 +2214,10 @@ export interface components {
             /** Name */
             name: string;
             /** Version */
-            version: string;
+            version: string | null;
+            build: components["schemas"]["BuildDetails"] | null;
+            /** Releases */
+            releases: components["schemas"]["Release"][] | null;
             /**
              * Instance Id
              * Format: uuid
@@ -2106,6 +2446,16 @@ export interface components {
             email: string;
             /** Password */
             password: string;
+        };
+        /** MarkOut */
+        MarkOut: {
+            /** Index */
+            index: number;
+            /**
+             * Mark
+             * @enum {string}
+             */
+            mark: "added" | "edited";
         };
         /** MemberIn */
         MemberIn: {
@@ -2358,6 +2708,8 @@ export interface components {
             number_format?: ("1,234.5" | "1.234,5" | "1 234,5" | "1'234.5") | null;
             /** Ai Confirm */
             ai_confirm?: boolean | null;
+            /** Show Properties */
+            show_properties?: boolean | null;
         };
         /**
          * PreferencesOut
@@ -2383,6 +2735,11 @@ export interface components {
             number_format: ("1,234.5" | "1.234,5" | "1 234,5" | "1'234.5") | null;
             /** Ai Confirm */
             ai_confirm: boolean;
+            /**
+             * Show Properties
+             * @default false
+             */
+            show_properties: boolean;
         };
         /** ProfileIn */
         ProfileIn: {
@@ -2464,6 +2821,13 @@ export interface components {
              * @description Without ids: all of them.
              */
             ids?: number[] | null;
+        };
+        /** Release */
+        Release: {
+            /** Version */
+            version: string;
+            /** Day */
+            day: string;
         };
         /** RoleIn */
         RoleIn: {
@@ -2595,12 +2959,6 @@ export interface components {
             available: boolean;
             /** Hits */
             hits: components["schemas"]["SemanticHitOut"][];
-        };
-        /** SessionOut */
-        SessionOut: {
-            user: components["schemas"]["UserOut"] | null;
-            /** Setup Required */
-            setup_required: boolean;
         };
         /** SettingsIn */
         SettingsIn: {
@@ -2798,6 +3156,11 @@ export interface components {
             /** Is Admin */
             is_admin: boolean;
             preferences: components["schemas"]["PreferencesOut"];
+            /**
+             * Must Change Password
+             * @default false
+             */
+            must_change_password: boolean;
         };
         /** ValidationError */
         ValidationError: {
@@ -2811,6 +3174,44 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** VersionOut */
+        VersionOut: {
+            /** Id */
+            id: number;
+            author: components["schemas"]["AuthorOut"] | null;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * Ended At
+             * Format: date-time
+             */
+            ended_at: string;
+            /** Fields */
+            fields: string[];
+            /** Content */
+            content: boolean;
+            blocks: components["schemas"]["BlockCountsOut"];
+        };
+        /**
+         * VersionStateOut
+         * @description The page as it was after some versions: its content (a Yjs update, base64), its
+         *     entries, and the blocks those versions left as they are.
+         */
+        VersionStateOut: {
+            /** Versions */
+            versions: components["schemas"]["VersionOut"][];
+            /** Upto */
+            upto: number;
+            /** Content */
+            content: string;
+            /** Entries */
+            entries: components["schemas"]["EntryOut"][];
+            /** Marks */
+            marks: components["schemas"]["MarkOut"][];
         };
         /** WorkspaceIn */
         WorkspaceIn: {
@@ -2906,6 +3307,31 @@ export interface components {
             /** @description The template the location gives to new pages: always sent, followed. */
             template?: components["schemas"]["ContextPageOut"] | null;
         };
+        /** SessionOut */
+        trameo__api__v1__auth__SessionOut: {
+            user: components["schemas"]["UserOut"] | null;
+            /** Setup Required */
+            setup_required: boolean;
+        };
+        /** SessionOut */
+        trameo__api__v1__sessions__SessionOut: {
+            /** Id */
+            id: string;
+            /** User Agent */
+            user_agent: string | null;
+            /**
+             * Signed In At
+             * Format: date-time
+             */
+            signed_in_at: string;
+            /**
+             * Last Seen At
+             * Format: date-time
+             */
+            last_seen_at: string;
+            /** Current */
+            current: boolean;
+        };
     };
     responses: never;
     parameters: never;
@@ -2999,7 +3425,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SessionOut"];
+                    "application/json": components["schemas"]["trameo__api__v1__auth__SessionOut"];
                 };
             };
         };
@@ -3199,6 +3625,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OwnDeletionPreview"];
+                };
+            };
+        };
+    };
+    listOwnSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trameo__api__v1__sessions__SessionOut"][];
+                };
+            };
+        };
+    };
+    closeOtherSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    closeOwnSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -4049,6 +4542,161 @@ export interface operations {
             };
         };
     };
+    getPageHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryOut"];
+                };
+            };
+            /** @description unknown page */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getPageVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page_id: string;
+                version_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionStateOut"];
+                };
+            };
+            /** @description unknown page or version */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getPageChangesBy: {
+        parameters: {
+            query: {
+                author: string;
+                /** @description Start of the period */
+                start: string;
+                /** @description End of the period, excluded */
+                end: string;
+            };
+            header?: never;
+            path: {
+                page_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionStateOut"];
+                };
+            };
+            /** @description unknown page, or no change by this person then */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getMyActivity: {
+        parameters: {
+            query: {
+                /** @description Start of the period */
+                start: string;
+                /** @description End of the period, excluded */
+                end: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     listComments: {
         parameters: {
             query?: never;
@@ -4599,6 +5247,44 @@ export interface operations {
             };
         };
     };
+    externalCover: {
+        parameters: {
+            query: {
+                url: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description image unavailable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     listImports: {
         parameters: {
             query?: never;
@@ -4663,6 +5349,51 @@ export interface operations {
             };
             /** @description unknown workspace */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description archive too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    importWorkspace: {
+        parameters: {
+            query?: {
+                name?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportOut"];
+                };
+            };
+            /** @description not a Trameo archive, damaged, or from a newer version */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4809,7 +5540,9 @@ export interface operations {
     };
     listExports: {
         parameters: {
-            query?: never;
+            query?: {
+                format?: ("markdown" | "trameo") | null;
+            };
             header?: never;
             path: {
                 workspace_id: string;
@@ -4847,7 +5580,9 @@ export interface operations {
     };
     startExport: {
         parameters: {
-            query?: never;
+            query?: {
+                format?: "markdown" | "trameo";
+            };
             header?: never;
             path: {
                 workspace_id: string;
@@ -5502,6 +6237,39 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                     "text/event-stream": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    aiAnswerBlocks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerBlocksIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnswerBlocksOut"];
                 };
             };
             /** @description Validation Error */

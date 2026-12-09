@@ -1,7 +1,16 @@
 /** Workspace windows: creation, settings and members. */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Button, Dialog, Field, FormError, Input, Select } from "@trameo/ui";
-import { LogOut, Trash2, UserMinus } from "lucide-react";
+import {
+  Button,
+  Dialog,
+  Field,
+  FormError,
+  Input,
+  Select,
+  SettingsDialog,
+  type SettingsTab,
+} from "@trameo/ui";
+import { LogOut, Settings2, Sparkles, Trash2, UserMinus, UsersRound } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { AiWorkspaceSection } from "./ai-settings.tsx";
 import { api } from "./api.ts";
@@ -122,6 +131,7 @@ export function WorkspaceDialog({
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<Role>("editor");
   const [error, setError] = useState<string | null>(null);
+  const [renameError, setRenameError] = useState<string | null>(null);
   const path = { params: { path: { workspace_id: workspace.id } } };
 
   const changed = async (result: { error?: unknown }) => {
@@ -135,7 +145,7 @@ export function WorkspaceDialog({
       ...path,
       body: { name },
     });
-    setError(error ? errorMessage(error) : null);
+    setRenameError(error ? errorMessage(error) : null);
     if (!error) await refresh();
   };
   const add = useMutation({
@@ -167,21 +177,14 @@ export function WorkspaceDialog({
     await changed(result);
   };
 
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title={workspace.personal ? t("Personal workspace") : t("Workspace settings")}
-      description={
-        workspace.personal
-          ? t(
-              "Only you can see your personal workspace. To work with others, create a shared workspace.",
-            )
-          : t("Your role: {{role}}.", { role: roleLabel[workspace.role] })
-      }
-    >
-      <div className="flex flex-col gap-5">
-        {owner && (
+  const tabs: SettingsTab[] = [];
+  if (owner) {
+    tabs.push({
+      id: "general",
+      label: t("General"),
+      icon: <Settings2 />,
+      content: (
+        <div className="flex flex-col gap-3">
           <form className="flex items-end gap-2" onSubmit={rename}>
             <div className="flex-1">
               <Field label={t("Workspace name")}>
@@ -200,134 +203,152 @@ export function WorkspaceDialog({
               {t("Rename")}
             </Button>
           </form>
-        )}
-
-        {!workspace.personal && (
-          <section className="flex flex-col gap-3">
-            <h3 className="text-[12px] font-semibold tracking-wide text-fg-faint uppercase">
-              {t("Members")}
-            </h3>
-            {owner && (
-              <form
-                className="flex flex-wrap items-end gap-2"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  add.mutate();
-                }}
+          <FormError>{renameError}</FormError>
+          {!workspace.personal && (
+            <DeleteWorkspace
+              workspace={workspace}
+              onDeleted={async () => {
+                void queryClient.invalidateQueries({ queryKey: deletedWorkspacesKey });
+                onOpenChange(false);
+                await refresh();
+                navigate("/");
+              }}
+            />
+          )}
+        </div>
+      ),
+    });
+  }
+  if (!workspace.personal) {
+    tabs.push({
+      id: "members",
+      label: t("Members"),
+      icon: <UsersRound />,
+      content: (
+        <div className="flex flex-col gap-3">
+          {owner && (
+            <form
+              className="flex flex-wrap items-end gap-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                add.mutate();
+              }}
+            >
+              <div className="min-w-48 flex-1">
+                <Field label={t("Add an existing account")}>
+                  {(props) => (
+                    <Input
+                      {...props}
+                      type="email"
+                      required
+                      placeholder={t("address@example.com")}
+                      value={email}
+                      onChange={(event) => setEmail(event.target.value)}
+                    />
+                  )}
+                </Field>
+              </div>
+              <Select
+                aria-label={t("Role of the new member")}
+                className="w-auto"
+                value={role}
+                onChange={(event) => setRole(event.target.value as Role)}
               >
-                <div className="min-w-48 flex-1">
-                  <Field label={t("Add an existing account")}>
-                    {(props) => (
-                      <Input
-                        {...props}
-                        type="email"
-                        required
-                        placeholder={t("address@example.com")}
-                        value={email}
-                        onChange={(event) => setEmail(event.target.value)}
-                      />
-                    )}
-                  </Field>
-                </div>
-                <Select
-                  aria-label={t("Role of the new member")}
-                  className="w-auto"
-                  value={role}
-                  onChange={(event) => setRole(event.target.value as Role)}
-                >
-                  {OFFERED_ROLES.map((r) => (
-                    <option key={r} value={r}>
-                      {roleLabel[r]}
-                    </option>
-                  ))}
-                </Select>
-                <Button type="submit" variant="primary" disabled={add.isPending}>
-                  {t("Add")}
-                </Button>
-              </form>
+                {OFFERED_ROLES.map((r) => (
+                  <option key={r} value={r}>
+                    {roleLabel[r]}
+                  </option>
+                ))}
+              </Select>
+              <Button type="submit" variant="primary" disabled={add.isPending}>
+                {t("Add")}
+              </Button>
+            </form>
+          )}
+          <FormError>{error}</FormError>
+          <ul className="flex flex-col divide-y divide-border">
+            {(members.data ?? []).map((member) => {
+              const self = member.user_id === user.id;
+              return (
+                <li key={member.user_id} className="flex items-center gap-2 py-1.5">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate">
+                      {member.name}
+                      {self && <span className="text-fg-faint"> {t("(you)")}</span>}
+                    </p>
+                    <p className="truncate text-[12px] text-fg-faint">{member.email}</p>
+                  </div>
+                  {owner ? (
+                    <Select
+                      aria-label={t("Role of {{name}}", { name: member.name })}
+                      title={roleHint[member.role]}
+                      className="w-auto"
+                      value={member.role}
+                      onChange={(event) =>
+                        setMemberRole(member.user_id, event.target.value as Role)
+                      }
+                    >
+                      {rolesFor(member.role).map((r) => (
+                        <option key={r} value={r}>
+                          {roleLabel[r]}
+                        </option>
+                      ))}
+                    </Select>
+                  ) : (
+                    <span className="text-[12px] text-fg-muted">{roleLabel[member.role]}</span>
+                  )}
+                  {(owner || self) && (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={
+                        self
+                          ? t("Leave the workspace")
+                          : t("Remove {{name}}", { name: member.name })
+                      }
+                      title={self ? t("Leave the workspace") : t("Remove from the workspace")}
+                      onClick={() => remove(member.user_id)}
+                    >
+                      {self ? <LogOut className="size-4" /> : <UserMinus className="size-4" />}
+                    </Button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          <p className="text-[12px] text-fg-faint">
+            {t(
+              "{{roles}}. To invite someone who has no account, ask the administrator for a link.",
+              { roles: OFFERED_ROLES.map((r) => `${roleLabel[r]} : ${roleHint[r]}`).join(" · ") },
             )}
-            <FormError>{error}</FormError>
-            <ul className="flex flex-col divide-y divide-border">
-              {(members.data ?? []).map((member) => {
-                const self = member.user_id === user.id;
-                return (
-                  <li key={member.user_id} className="flex items-center gap-2 py-1.5">
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate">
-                        {member.name}
-                        {self && <span className="text-fg-faint"> {t("(you)")}</span>}
-                      </p>
-                      <p className="truncate text-[12px] text-fg-faint">{member.email}</p>
-                    </div>
-                    {owner ? (
-                      <Select
-                        aria-label={t("Role of {{name}}", { name: member.name })}
-                        title={roleHint[member.role]}
-                        className="w-auto"
-                        value={member.role}
-                        onChange={(event) =>
-                          setMemberRole(member.user_id, event.target.value as Role)
-                        }
-                      >
-                        {rolesFor(member.role).map((r) => (
-                          <option key={r} value={r}>
-                            {roleLabel[r]}
-                          </option>
-                        ))}
-                      </Select>
-                    ) : (
-                      <span className="text-[12px] text-fg-muted">{roleLabel[member.role]}</span>
-                    )}
-                    {(owner || self) && (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label={
-                          self
-                            ? t("Leave the workspace")
-                            : t("Remove {{name}}", { name: member.name })
-                        }
-                        title={self ? t("Leave the workspace") : t("Remove from the workspace")}
-                        onClick={() => remove(member.user_id)}
-                      >
-                        {self ? <LogOut className="size-4" /> : <UserMinus className="size-4" />}
-                      </Button>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-            <p className="text-[12px] text-fg-faint">
-              {t(
-                "{{roles}}. To invite someone who has no account, ask the administrator for a link.",
-                { roles: OFFERED_ROLES.map((r) => `${roleLabel[r]} : ${roleHint[r]}`).join(" · ") },
-              )}
-            </p>
-          </section>
-        )}
+          </p>
+        </div>
+      ),
+    });
+  }
+  if (owner) {
+    tabs.push({
+      id: "ai",
+      label: t("AI assistant"),
+      icon: <Sparkles />,
+      content: <AiWorkspaceSection workspaceId={workspace.id} />,
+    });
+  }
 
-        {owner && (
-          <section className="flex flex-col gap-3">
-            <h3 className="text-[12px] font-semibold tracking-wide text-fg-faint uppercase">
-              {t("AI assistant")}
-            </h3>
-            <AiWorkspaceSection workspaceId={workspace.id} />
-          </section>
-        )}
-
-        {owner && !workspace.personal && (
-          <DeleteWorkspace
-            workspace={workspace}
-            onDeleted={async () => {
-              void queryClient.invalidateQueries({ queryKey: deletedWorkspacesKey });
-              onOpenChange(false);
-              await refresh();
-              navigate("/");
-            }}
-          />
-        )}
-      </div>
-    </Dialog>
+  return (
+    <SettingsDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={workspace.personal ? t("Personal workspace") : t("Workspace settings")}
+      description={
+        workspace.personal
+          ? t(
+              "Only you can see your personal workspace. To work with others, create a shared workspace.",
+            )
+          : t("Your role: {{role}}.", { role: roleLabel[workspace.role] })
+      }
+      groups={[{ tabs }]}
+    />
   );
 }
 

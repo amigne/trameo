@@ -6,15 +6,27 @@ Ouvrez l'adresse de votre serveur Trameo dans un navigateur. Sur l'écran **Conn
 
 Si vous avez oublié votre mot de passe, demandez à l'administrateur de votre serveur Trameo : il peut le réinitialiser. Si l'écran de connexion indique que votre compte est désactivé, adressez-vous aussi à lui.
 
+### Se connecter avec un mot de passe temporaire
+
+Quand l'administrateur réinitialise votre mot de passe, il vous donne un mot de passe temporaire. Connectez-vous avec dans les 7 jours : l'écran **Choisir un nouveau mot de passe** s'affiche aussitôt. Saisissez de nouveau le **Mot de passe temporaire**, votre **Nouveau mot de passe** et le même une seconde fois dans **Confirmer le mot de passe**, puis cliquez sur **Changer le mot de passe** pour ouvrir Trameo. D'ici là, rien d'autre n'est possible avec ce compte.
+
+![Choix d'un nouveau mot de passe après une connexion avec un mot de passe temporaire : la confirmation diffère](images/password-change.png)
+
+Passé 7 jours, le mot de passe temporaire ne permet plus de se connecter : demandez-en un nouveau à l'administrateur.
+
 ### Créer son compte depuis une invitation
 
-Pour rejoindre Trameo, il faut un lien d'invitation, envoyé par l'administrateur ou par un membre d'un espace partagé. Ouvrez le lien : l'écran **Rejoindre Trameo** indique qui vous invite, et dans quel espace le cas échéant. Remplissez **Votre nom**, **Adresse e-mail** et **Mot de passe**, puis cliquez sur **Créer mon compte**.
+Pour rejoindre Trameo, il faut un lien d'invitation, envoyé par l'administrateur ou par un membre d'un espace partagé. Ouvrez le lien : l'écran **Rejoindre Trameo** indique qui vous invite, et dans quel espace le cas échéant. Remplissez **Votre nom**, **Adresse e-mail**, **Mot de passe** et **Confirmer le mot de passe**, puis cliquez sur **Créer mon compte**.
 
 Un lien d'invitation ne sert qu'une fois et pour une durée limitée. S'il a déjà servi ou s'il a expiré, l'écran le signale : demandez-en un nouveau.
 
 ### Le tout premier compte
 
-Sur un nouveau serveur qui n'a encore aucun compte, c'est l'écran **Créer le compte administrateur** qui s'affiche. Il demande le **Code de configuration** fourni par la personne qui a installé le serveur, puis votre nom, votre adresse et votre mot de passe. Ce compte administre le serveur.
+Sur un nouveau serveur qui n'a encore aucun compte, c'est l'écran **Créer le compte administrateur** qui s'affiche. Il demande le **Code de configuration** fourni par la personne qui a installé le serveur, puis votre nom, votre adresse et votre mot de passe, saisi deux fois. Ce compte administre le serveur.
+
+### Saisir deux fois un nouveau mot de passe
+
+Chaque fois que vous choisissez un nouveau mot de passe, saisissez-le deux fois : dans le champ du mot de passe, puis dans **Confirmer le mot de passe**. Tant que les deux diffèrent, le message _Les deux mots de passe sont différents._ s'affiche sous **Confirmer le mot de passe** et le formulaire ne peut pas être envoyé.
 
 ## Tour de l'interface
 
@@ -29,7 +41,7 @@ De haut en bas :
 - Le nom de l'espace. Cliquez dessus pour passer à un autre espace, ouvrir ses réglages, importer ou exporter des notes, ou créer un espace partagé.
 - **Rechercher** (<kbd>Ctrl</kbd> + <kbd>K</kbd>) trouve les pages par leur titre, leur contenu, leurs propriétés et leurs tags.
 - **Accueil** ouvre la première page de l'espace, ou propose d'en créer une s'il n'y en a pas.
-- **Journal du jour** ouvre la page du jour, et la crée si besoin.
+- **Journal du jour** ouvre la page du jour dans votre espace personnel, et la crée si besoin.
 - **Pages** : l'arbre de vos pages, dossiers et bases de données, suivi de **Nouvelle page**, **Nouveau dossier** et **Nouvelle base de données**.
 - **Collections** et **Tags** : des listes de pages réunies par des règles ou par tag.
 - **Propriétés** : les propriétés utilisées dans l'espace.
@@ -50,18 +62,53 @@ Pour masquer la barre latérale, cliquez sur **Replier la barre latérale** en h
   - **Hors ligne** : le serveur est injoignable. Vos modifications sont gardées sur votre appareil et envoyées au retour du réseau.
 - **Actions sur la page** (le bouton « ⋯ ») : tout ce qu'on peut faire de la page.
 
+## Onglets
+
+Les onglets gardent plusieurs pages, dossiers et bases de données ouverts, de n'importe lequel de vos espaces, et permettent de passer de l'un à l'autre. La barre d'onglets se trouve au-dessus de la page.
+
+- **Nouvel onglet** : le bouton « + » au bout de la barre d'onglets, ou <kbd>Alt</kbd> + <kbd>T</kbd>. Le nouvel onglet s'ouvre sur l'accueil de l'espace ; ouvrez-y ensuite une page comme d'habitude.
+- **Ouvrir dans un nouvel onglet** : dans **Actions sur la page**, ou dans le menu d'une page dans l'arbre. Un clic avec le bouton du milieu sur une page de l'arbre, sur un lien vers une page ou sur un résultat de recherche fait de même, tout comme <kbd>Ctrl</kbd> + clic sur un lien vers une page et <kbd>Ctrl</kbd> + <kbd>Entrée</kbd> dans la recherche.
+- Ouvrir une page depuis la barre latérale, la recherche ou un lien l'affiche dans l'onglet en cours.
+- Pour changer d'onglet, cliquez sur un onglet, ou appuyez sur <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>→</kbd> ou <kbd>←</kbd> pour le suivant ou le précédent, et sur <kbd>Alt</kbd> + <kbd>1</kbd> à <kbd>8</kbd> pour un onglet donné (<kbd>Alt</kbd> + <kbd>9</kbd> : le dernier).
+- Pour fermer un onglet : sa croix de l'onglet, un clic avec le bouton du milieu sur l'onglet, ou <kbd>Alt</kbd> + <kbd>W</kbd>.
+- Pour réordonner les onglets, faites glisser un onglet à sa nouvelle place.
+- Un onglet peut afficher une page d'un autre espace : le nom de cet espace s'affiche à côté du titre, et passer sur cet onglet fait aussi passer la barre latérale sur son espace.
+- Chaque onglet a son propre historique : les flèches au début de la barre d'onglets reviennent en arrière ou vont en avant dans l'onglet. Un onglet que vous retrouvez montre sa page là où vous l'aviez laissée.
+- Vos onglets sont gardés sur cet appareil : ils reviennent quand vous rechargez Trameo ou vous reconnectez. Avec Trameo ouvert dans plusieurs fenêtres du navigateur, chaque fenêtre a ses propres onglets, et ceux qui reviennent sont ceux de la dernière fenêtre utilisée. Se déconnecter les ferme.
+
+Sur un écran étroit, le nombre d'onglets ouverts s'affiche en haut de la page : touchez-le pour voir la liste des onglets, passer sur l'un d'eux, en fermer un ou ouvrir un nouvel onglet.
+
+![La barre d'onglets au-dessus d'une page, avec plusieurs onglets ouverts](images/tabs.png)
+
+Limites :
+
+- Vous pouvez ouvrir jusqu'à 20 onglets à la fois.
+
 ## Votre compte
 
-Cliquez sur votre nom en bas de la barre latérale, puis sur **Mon compte**.
+Cliquez sur votre nom en bas de la barre latérale, puis sur **Mon compte**. Les onglets de gauche sont regroupés en **Compte** (**Profil**, **Mot de passe**, **Appareils**, **Supprimer mon compte**) et **Préférences** (**Affichage**, **Assistant IA**). Sur un écran étroit, choisissez l'onglet dans la liste en haut de la fenêtre.
 
 ### Profil et mot de passe
 
-- **Nom affiché** : le nom que les autres voient (dans les mentions, dans les membres d'un espace). Cliquez sur **Enregistrer** après l'avoir changé.
-- **Mot de passe** : saisissez votre **Mot de passe actuel** et un **Nouveau mot de passe** d'au moins 8 caractères, puis cliquez sur **Changer le mot de passe**. Vos autres appareils sont déconnectés.
+- **Nom affiché** (onglet **Profil**) : le nom que les autres voient (dans les mentions, dans les membres d'un espace). Cliquez sur **Enregistrer** après l'avoir changé.
+- **Mot de passe** (onglet **Mot de passe**) : saisissez votre **Mot de passe actuel**, un **Nouveau mot de passe** d'au moins 8 caractères et le même une seconde fois dans **Confirmer le mot de passe**, puis cliquez sur **Changer le mot de passe**. Vos autres appareils sont déconnectés.
+
+### Appareils
+
+L'onglet **Appareils** liste les appareils sur lesquels vous êtes connecté : le navigateur et le système de chacun, quand il s'est connecté et quand il a servi pour la dernière fois. **Cet appareil** signale celui que vous utilisez.
+
+- Cliquez sur **Déconnecter** à côté d'un appareil que vous n'utilisez plus : il est déconnecté aussitôt, pages ouvertes comprises, et doit se reconnecter.
+- **Déconnecter tous les autres appareils** déconnecte tous les appareils sauf celui-ci.
+
+Pour déconnecter cet appareil, utilisez **Se déconnecter** dans le menu sous votre nom.
+
+Un appareil qui ne sert pas pendant 30 jours est déconnecté de lui-même, et chaque appareil se reconnecte 90 jours après sa connexion, même s'il sert tous les jours.
+
+![Les appareils sur lesquels le compte est connecté](images/account-devices.png)
 
 ### Langue, région et formats
 
-Dans la section **Affichage** :
+Dans l'onglet **Affichage** :
 
 | Réglage                                                                             | Ce qu'il change                                                                                          |
 | ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
@@ -76,7 +123,7 @@ Les changements s'appliquent aussitôt, y compris aux pages ouvertes.
 
 ### Supprimer votre compte
 
-Dans la section **Supprimer mon compte**, cliquez sur **Supprimer mon compte…**. Trameo indique d'abord ce qui va se passer :
+Dans l'onglet **Supprimer mon compte**, cliquez sur **Supprimer mon compte…**. Trameo indique d'abord ce qui va se passer :
 
 - votre espace personnel est supprimé avec ses pages. Un administrateur peut encore le restaurer pendant 30 jours, puis il est effacé définitivement ;
 - vous quittez les espaces partagés dont vous êtes membre.
@@ -99,3 +146,5 @@ Pour savoir quelle version de Trameo vous utilisez, cliquez sur votre nom en bas
 ## Se déconnecter
 
 Cliquez sur votre nom en bas de la barre latérale, puis sur **Se déconnecter**.
+
+Vous êtes aussi déconnecté d'un appareil après 30 jours sans y utiliser Trameo, et dans tous les cas 90 jours après vous y être connecté : reconnectez-vous pour continuer.

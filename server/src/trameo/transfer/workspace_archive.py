@@ -1,0 +1,409 @@
+"""Trameo workspace archive (#11, ADR 0034): a whole workspace, without loss, to move it
+to another Trameo instance (or to copy it on the same one).
+
+The archive is a zip:
+
+    manifest.json          format and version, Trameo version, workspace name, the list
+                           of documents, files and people
+    documents/root.json    the root document of the workspace (tree, tags, properties…)
+    documents/<id>.json    every other document: pages, databases, synced contents
+    files/<id>             the attached files the documents cite
+
+Each document is written as the shared types it holds, with their type (`encode_doc`):
+nothing the Yjs schema stores is left out, blocks and fields unknown to this version
+included. On import, the documents and files get new ids, and every mention of the old
+ones is rewritten (`remap`); people are matched to accounts by e-mail.
+
+Pure functions, no database: the export job and the import runner feed them documents.
+"""
+
+import json
+import re
+from collections.abc import Iterator, Mapping
+from dataclasses import dataclass
+from typing import Any
+from uuid import UUID
+
+from pycrdt import Array, Doc, Map, Text, XmlElement, XmlFragment, XmlText
+
+from trameo.transfer.archive import Archive, ArchiveError
+
+FORMAT = "trameo-workspace"
+VERSION = 1
+SUFFIX = ".trameo"
+MANIFEST = "manifest.json"
+ROOT = "root"
+# A manifest is small; this bounds what is read before anything else is checked.
+MAX_MANIFEST = 50 * 1024**2
+# A document is read whole to be rebuilt.
+MAX_DOCUMENT = 200 * 1024**2
+
+# The shared types at the top of Trameo's documents, by name (the schema of
+# `packages/workspace/src`): the root document (pages, tags, properties, collections,
+# synced, meta), a page (content, threads, comments) and a database (pages, properties,
+# views, meta). A Yjs document does not say the type of what it holds: a name missing
+# here could not be read back, and is reported by `unknown_roots`.
+ROOT_TYPES: dict[str, type[Map[Any] | XmlFragment]] = {
+    "pages": Map,
+    "tags": Map,
+    "properties": Map,
+    "collections": Map,
+    "synced": Map,
+    "meta": Map,
+    "views": Map,
+    "threads": Map,
+    "comments": Map,
+    "content": XmlFragment,
+}
+
+_UUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+
+
+def document_path(doc_id: str) -> str:
+    return f"documents/{doc_id}.json"
+
+
+def file_path(file_id: str) -> str:
+    return f"files/{file_id}"
+
+
+# ---------------------------------------------------------------------------- encoding
+
+
+def _diff(text: Text | XmlText) -> list[list[Any]]:
+    return [[chunk, attrs or None] for chunk, attrs in text.diff()]
+
+
+def _encode(value: Any) -> dict[str, Any]:
+    if isinstance(value, Map):
+        return {"map": {str(k): _encode(v) for k, v in value.items()}}
+    if isinstance(value, Array):
+        return {"array": [_encode(v) for v in value]}
+    if isinstance(value, Text):
+        return {"text": _diff(value)}
+    if isinstance(value, XmlElement):
+        # pycrdt's `__iter__` is typed `Iterable` instead of `Iterator`: call it directly.
+        pairs: Iterator[tuple[str, Any]] = iter(value.attributes.__iter__())
+        return {
+            "element": value.tag or "",
+            "attrs": dict(pairs),
+            "children": [_encode(c) for c in value.children],
+        }
+    if isinstance(value, XmlText):
+        return {"xmltext": _diff(value)}
+    if isinstance(value, XmlFragment):
+        return {"xml": [_encode(c) for c in value.children]}
+    return {"value": value}
+
+
+def unknown_roots(doc: Doc[Any]) -> list[str]:
+    """Names at the top of the document this version cannot write out."""
+    return sorted(name for name in doc.keys() if name not in ROOT_TYPES)  # noqa: SIM118 - a Doc
+
+
+def encode_doc(doc: Doc[Any]) -> dict[str, Any]:
+    """The shared types of a document, with their type; empty ones are left out. Numbers
+    keep their kind (a JavaScript number is a float, `1.0`), so they read back as such."""
+    present = set(doc.keys())
+    out: dict[str, Any] = {}
+    for name, kind in ROOT_TYPES.items():
+        if name not in present:
+            continue
+        root = doc.get(name, type=kind)
+        encoded = _encode(root)
+        if encoded.get("map") or encoded.get("xml"):
+            out[name] = encoded
+    return out
+
+
+# ---------------------------------------------------------------------------- decoding
+
+
+class _Bad(ArchiveError):
+    code = "trameo_archive_invalid"
+
+
+def _bad() -> _Bad:
+    return _Bad("This Trameo archive is damaged", code="trameo_archive_invalid")
+
+
+def _prelim(value: Any) -> Any:
+    """A value to insert: a new shared type (filled once attached) or a plain value."""
+    if not isinstance(value, dict) or (len(value) != 1 and "element" not in value):
+        raise _bad()
+    if "value" in value:
+        return value["value"]
+    if "map" in value:
+        return Map()
+    if "array" in value:
+        return Array()
+    if "text" in value:
+        return Text()
+    if "element" in value:
+        attrs = value.get("attrs") or {}
+        if not isinstance(attrs, dict):
+            raise _bad()
+        return XmlElement(str(value["element"]), {k: v for k, v in attrs.items()})
+    if "xmltext" in value:
+        return XmlText()
+    raise _bad()
+
+
+def _insert_runs(text: Text | XmlText, runs: Any) -> None:
+    if not isinstance(runs, list):
+        raise _bad()
+    for run in runs:
+        if not isinstance(run, list) or len(run) != 2:
+            raise _bad()
+        chunk, attrs = run
+        if not isinstance(attrs, dict | None):
+            raise _bad()
+        if isinstance(chunk, str):
+            text.insert(len(text), chunk, attrs)
+        else:
+            text.insert_embed(len(text), chunk, attrs)
+
+
+def _fill(target: Any, value: dict[str, Any]) -> None:
+    """Writes the content of `value` into `target`, once attached to the document."""
+    if isinstance(target, Map):
+        entries = value.get("map")
+        if not isinstance(entries, dict):
+            raise _bad()
+        for key, item in entries.items():
+            target[str(key)] = _prelim(item)
+            _fill_attached(target[str(key)], item)
+    elif isinstance(target, Array):
+        items = value.get("array")
+        if not isinstance(items, list):
+            raise _bad()
+        for item in items:
+            target.append(_prelim(item))
+            _fill_attached(target[len(target) - 1], item)
+    elif isinstance(target, Text | XmlText):
+        _insert_runs(target, value.get("text", value.get("xmltext")))
+    elif isinstance(target, XmlElement | XmlFragment):
+        children = value.get("children" if isinstance(target, XmlElement) else "xml")
+        if not isinstance(children, list):
+            raise _bad()
+        for child in children:
+            if not isinstance(child, dict) or not ({"element", "xmltext"} & child.keys()):
+                raise _bad()
+            target.children.append(_prelim(child))
+            _fill_attached(target.children[len(target.children) - 1], child)
+
+
+def _fill_attached(target: Any, value: dict[str, Any]) -> None:
+    if "value" not in value:
+        _fill(target, value)
+
+
+def decode_doc(data: Mapping[str, Any]) -> Doc[Any]:
+    """A new document holding what `encode_doc` wrote. Raises `ArchiveError` on a value it
+    cannot read."""
+    doc: Doc[Any] = Doc()
+    if not isinstance(data, Mapping):
+        raise _bad()
+    for name, value in data.items():
+        kind = ROOT_TYPES.get(name)
+        if kind is None or not isinstance(value, dict):
+            raise _bad()
+        with doc.transaction():
+            _fill(doc.get(name, type=kind), value)
+    return doc
+
+
+# ----------------------------------------------------------------------------- ids
+
+
+def remap(value: Any, ids: Mapping[str, str]) -> Any:
+    """`value` with every id of `ids` (lowercase keys) replaced, in strings and in keys:
+    links (`/p/<id>`), attributes (`fileId`), keys (`<page id>` in a database)."""
+
+    def swap(text: str) -> str:
+        return _UUID.sub(lambda m: ids.get(m.group(0).lower(), m.group(0)), text)
+
+    if isinstance(value, str):
+        return swap(value)
+    if isinstance(value, dict):
+        return {swap(k): remap(v, ids) for k, v in value.items()}
+    if isinstance(value, list):
+        return [remap(v, ids) for v in value]
+    return value
+
+
+def mentioned_ids(value: Any) -> set[UUID]:
+    """Every id written in a value: the export finds the files it cites this way."""
+    found: set[UUID] = set()
+
+    def walk(item: Any) -> None:
+        if isinstance(item, str):
+            found.update(UUID(m) for m in _UUID.findall(item))
+        elif isinstance(item, dict):
+            for key, child in item.items():
+                walk(key)
+                walk(child)
+        elif isinstance(item, list):
+            for child in item:
+                walk(child)
+
+    walk(value)
+    return found
+
+
+# ------------------------------------------------------------------------- manifest
+
+
+@dataclass(frozen=True, slots=True)
+class ArchivedDocument:
+    id: str
+    # "root", or the kind of the item of the tree ("page", "folder", "database"…), or
+    # "synced" for the content of a synced block.
+    kind: str
+
+
+@dataclass(frozen=True, slots=True)
+class ArchivedFile:
+    id: str
+    name: str
+    media_type: str
+    size: int
+
+
+@dataclass(frozen=True, slots=True)
+class ArchivedPerson:
+    id: str
+    name: str
+    email: str
+
+
+@dataclass(frozen=True, slots=True)
+class Manifest:
+    workspace_id: str
+    name: str
+    trameo: str
+    exported_at: str
+    documents: tuple[ArchivedDocument, ...]
+    files: tuple[ArchivedFile, ...]
+    people: tuple[ArchivedPerson, ...]
+
+    def as_json(self) -> dict[str, Any]:
+        return {
+            "format": FORMAT,
+            "version": VERSION,
+            "trameo": self.trameo,
+            "exported_at": self.exported_at,
+            "workspace": {"id": self.workspace_id, "name": self.name},
+            "documents": [{"id": d.id, "kind": d.kind} for d in self.documents],
+            "files": [
+                {"id": f.id, "name": f.name, "media_type": f.media_type, "size": f.size}
+                for f in self.files
+            ],
+            "people": [{"id": p.id, "name": p.name, "email": p.email} for p in self.people],
+        }
+
+
+def _uuid_text(value: object) -> str:
+    try:
+        return str(UUID(str(value)))
+    except ValueError:
+        raise _bad() from None
+
+
+def parse_manifest(raw: bytes) -> Manifest:
+    """Reads and checks a manifest. Raises `ArchiveError`: not a Trameo archive, damaged,
+    or written by a newer version."""
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        raise _bad() from None
+    if not isinstance(data, dict) or data.get("format") != FORMAT:
+        raise ArchiveError("This is not a Trameo archive", code="trameo_archive_invalid")
+    version = data.get("version")
+    if not isinstance(version, int):
+        raise _bad()
+    if version > VERSION:
+        raise ArchiveError(
+            "This Trameo archive comes from a newer version: update this server first",
+            code="trameo_archive_newer",
+        )
+    try:
+        workspace = data["workspace"]
+        documents = tuple(
+            ArchivedDocument(
+                ROOT if d["id"] == ROOT else _uuid_text(d["id"]), str(d.get("kind") or "page")
+            )
+            for d in data["documents"]
+        )
+        files = tuple(
+            ArchivedFile(_uuid_text(f["id"]), str(f["name"]), str(f["media_type"]), int(f["size"]))
+            for f in data.get("files", [])
+        )
+        people = tuple(
+            ArchivedPerson(_uuid_text(p["id"]), str(p.get("name") or ""), str(p.get("email") or ""))
+            for p in data.get("people", [])
+        )
+        manifest = Manifest(
+            workspace_id=_uuid_text(workspace["id"]),
+            name=str(workspace["name"]),
+            trameo=str(data.get("trameo") or ""),
+            exported_at=str(data.get("exported_at") or ""),
+            documents=documents,
+            files=files,
+            people=people,
+        )
+    except KeyError, TypeError, ValueError:
+        raise _bad() from None
+    if sum(d.id == ROOT for d in manifest.documents) != 1:
+        raise _bad()
+    return manifest
+
+
+def read_manifest(archive: Archive) -> Manifest:
+    """The manifest of an opened archive, checked."""
+    entry = archive.get(MANIFEST)
+    if entry is None:
+        raise ArchiveError("This is not a Trameo archive", code="trameo_archive_invalid")
+    if entry.size > MAX_MANIFEST:
+        raise _bad()
+    return parse_manifest(entry.read())
+
+
+def read_document(archive: Archive, doc_id: str) -> dict[str, Any] | None:
+    """A document of the archive as written by `encode_doc`; None if it is missing."""
+    entry = archive.get(document_path(doc_id))
+    if entry is None:
+        return None
+    if entry.size > MAX_DOCUMENT:
+        raise _bad()
+    try:
+        data = json.loads(entry.read())
+    except ValueError:
+        raise _bad() from None
+    if not isinstance(data, dict):
+        raise _bad()
+    return data
+
+
+__all__ = [
+    "FORMAT",
+    "MANIFEST",
+    "ROOT",
+    "ROOT_TYPES",
+    "SUFFIX",
+    "VERSION",
+    "ArchivedDocument",
+    "ArchivedFile",
+    "ArchivedPerson",
+    "Manifest",
+    "decode_doc",
+    "document_path",
+    "encode_doc",
+    "file_path",
+    "mentioned_ids",
+    "parse_manifest",
+    "read_document",
+    "read_manifest",
+    "remap",
+    "unknown_roots",
+]

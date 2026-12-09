@@ -1,12 +1,14 @@
-"""Outgoing requests to the providers (ADR 0032).
+"""Outgoing requests to addresses the server did not choose (ADR 0032).
 
-A URL given by an administrator is called as is. A URL given by a workspace owner or a
-person must not reach the server's own network: the host is resolved, every address is
+Used for AI providers and for files whose address comes from another service (Notion
+imports, #147). A URL given by an administrator is called as is. Any other URL must not
+reach the server's own network: the host is resolved, every address is
 checked, and the connection is made to the address that was checked, so that a name
 cannot point elsewhere between the check and the connection. The administrator can allow
 given hosts or networks (a self-hosted model on the local network).
 
-Redirects are never followed, whoever gave the URL.
+Redirects are never followed by the client: a caller that accepts them follows each hop
+itself, through the same guard.
 """
 
 import ipaddress
@@ -160,7 +162,7 @@ class GuardedTransport(httpx.AsyncHTTPTransport):
 def client_for(
     policy: AddressPolicy, transport: httpx.AsyncBaseTransport | None = None
 ) -> httpx.AsyncClient:
-    """An HTTP client for one request to a provider. `transport` replaces the network in
+    """An HTTP client for one request to an outside service. `transport` replaces the network in
     tests."""
     if transport is None:
         transport = httpx.AsyncHTTPTransport() if policy.open else GuardedTransport(policy)

@@ -17,6 +17,12 @@ const SETUP_CODE = process.env.TRAMEO_SETUP_CODE;
 const LANGUAGES = (process.env.DOCS_LANGUAGES ?? "en,fr").split(",");
 const LOCALES = { en: "en-US", fr: "fr-FR" };
 const VIEWPORT = { width: 1280, height: 800 };
+// Browsers of the "Devices" screenshot (#148).
+const DESKTOP_AGENT =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36";
+const PHONE_AGENT =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Mobile/15E148 Safari/604.1";
+const LAPTOP_AGENT = "Mozilla/5.0 (X11; Linux x86_64; rv:150.0) Gecko/20100101 Firefox/150.0";
 
 // --- Labels of the interface, in the language of the screenshots ------------------
 
@@ -69,7 +75,10 @@ const settle = (page) => page.waitForTimeout(800);
 async function prepare(api, lang, t, page) {
   const content = contentOf(lang);
   await ok(
-    await api.patch("/api/v1/me", { data: { preferences: { locale: LOCALES[lang] } } }),
+    // Properties shown on pages (#157), as in most screenshots.
+    await api.patch("/api/v1/me", {
+      data: { preferences: { locale: LOCALES[lang], show_properties: true } },
+    }),
     "locale",
   );
   const workspace = await ok(
@@ -180,6 +189,22 @@ async function shoot(page, lang, t, data) {
   await page.locator(".ProseMirror").first().waitFor();
   await save("interface");
 
+  // Tabs (#186): two pages of the tree opened in new tabs with the middle button, then
+  // closed again.
+  for (const title of ["Budget", cityTitle]) {
+    await page
+      .getByRole("treeitem", { name: title })
+      .getByText(title, { exact: true })
+      .first()
+      .click({ button: "middle" });
+    await page.getByRole("tab", { name: title, selected: true }).waitFor();
+  }
+  await page.locator(".ProseMirror").first().waitFor();
+  await save("tabs");
+  for (let i = 0; i < 2; i++) await page.keyboard.press("Alt+KeyW");
+  await page.getByRole("tab", { name: tripTitle, selected: true }).waitFor();
+  await page.waitForURL(`**/p/${trip}`);
+
   // The slash menu, on a new empty line above the first heading.
   const editor = page.locator(".ProseMirror").first();
   await editor.locator("h2").first().click();
@@ -194,6 +219,13 @@ async function shoot(page, lang, t, data) {
   await page.keyboard.type("/");
   await save("slash-menu");
   await page.keyboard.press("Escape");
+  await page.keyboard.press("Backspace");
+  // The "[[" menu on the same line: the closest pages first, with where they are (#180).
+  await page.keyboard.type("[[");
+  await page.locator(".trameo-slash-footer").waitFor();
+  await save("page-link-menu");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Backspace");
   await page.keyboard.press("Backspace");
   await page.keyboard.press("Backspace");
   await page.mouse.move(VIEWPORT.width / 2, VIEWPORT.height / 2);
@@ -276,6 +308,21 @@ async function shoot(page, lang, t, data) {
   await page.goto(`${BASE}/p/${city}`);
   await page.getByRole("region", { name: t("Properties") }).waitFor();
   await save("properties");
+  // Hidden behind their button (#157), then shown again for the next screenshots.
+  await page.getByRole("button", { name: t("Hide properties") }).click();
+  const showProperties = page.locator("button[data-properties-toggle][aria-expanded=false]");
+  await showProperties.waitFor();
+  await save("properties-hidden");
+  await showProperties.click();
+  await page.getByRole("region", { name: t("Properties") }).waitFor();
+
+  // Locked with the padlock of the header (#182), then unlocked again.
+  await page.getByRole("button", { name: t("Page unlocked — lock it") }).click();
+  const unlock = page.getByRole("button", { name: t("Page locked — unlock it") });
+  await unlock.waitFor();
+  await save("locked-page");
+  await unlock.click();
+  await page.getByRole("button", { name: t("Page unlocked — lock it") }).waitFor();
 
   // The database, as a table, as a kanban board and one record at a time.
   await page.goto(`${BASE}/p/${data.databaseId}`);
@@ -284,6 +331,32 @@ async function shoot(page, lang, t, data) {
     .first()
     .waitFor();
   await save("database-table");
+  // The Columns list of the view, with the arrows that move a column (#199).
+  await page.getByRole("button", { name: t("Columns") }).click();
+  const columnsList = page.getByRole("dialog");
+  await columnsList.getByText(t("Shown columns")).waitFor();
+  await columnsList.locator("label").nth(1).hover();
+  await settle(page);
+  await page.screenshot({ path: join(out, "database-columns.png") });
+  console.log(`  ${lang}/images/database-columns.png`);
+  await page.keyboard.press("Escape");
+  await columnsList.waitFor({ state: "detached" });
+  // A header dragged onto another moves its column, "Move right" brings it back.
+  {
+    const headers = page.locator("thead th[data-column]");
+    const order = async () => headers.evaluateAll((ths) => ths.map((th) => th.dataset.column));
+    const before = await order();
+    if (before.length < 3) throw new Error("not enough columns to move");
+    const [first, , last] = before;
+    await headers.nth(2).dragTo(headers.nth(0), { targetPosition: { x: 8, y: 10 } });
+    await until("column dragged", async () => (await order())[0] === last);
+    for (let i = 0; i < 2; i++) {
+      await headers.filter({ hasText: last }).getByRole("button").first().click();
+      await page.getByRole("menuitem", { name: t("Move right") }).click();
+    }
+    await until("column moved back", async () => (await order()).join() === before.join());
+    if ((await order())[0] !== first) throw new Error("column order not restored");
+  }
   await page.getByRole("button", { name: t("Add a view") }).click();
   await page.getByRole("menuitem", { name: t("Kanban") }).click();
   await page.getByRole("region", { name: t("Kanban") }).waitFor();
@@ -366,6 +439,7 @@ async function shoot(page, lang, t, data) {
     .click();
   await page.getByRole("menuitem", { name: t("Members and settings") }).click();
   const settings = page.getByRole("dialog", { name: t("Workspace settings") });
+  await settings.getByRole("tab", { name: t("General") }).click();
   await settings.getByRole("button", { name: t("Delete the workspace…") }).click();
   await settings.getByLabel(t("Type the name of the workspace to confirm")).fill(workspaceName);
   await settings
@@ -390,6 +464,7 @@ async function shoot(page, lang, t, data) {
   await page.getByRole("button", { name: t("Account: {{name}}", { name: "Ana" }) }).click();
   await page.getByRole("menuitem", { name: t("Administration") }).click();
   const dialog = page.getByRole("dialog", { name: t("Administration") });
+  await dialog.getByRole("tab", { name: t("Accounts") }).click();
   const carla = t("Actions on {{name}}", { name: "Carla Mendes" });
   await dialog.getByRole("button", { name: carla }).scrollIntoViewIfNeeded();
   await dialog.getByRole("button", { name: carla }).click();
@@ -401,16 +476,38 @@ async function shoot(page, lang, t, data) {
   await dialog.getByRole("button", { name: t("Cancel") }).click();
 
   // Deleted workspaces, restorable from the administration.
+  await dialog.getByRole("tab", { name: t("Deleted workspaces") }).click();
   const restore = dialog.getByRole("button", { name: t("Restore {{name}}", { name: old.name }) });
   await restore.scrollIntoViewIfNeeded();
   await save("admin-deleted-workspaces");
   await restore.click();
+
+  // On a phone (#172): a selector instead of the side tabs, and nothing scrolls sideways.
+  await page.setViewportSize({ width: 390, height: 800 });
+  await dialog
+    .getByRole("combobox", { name: t("Settings section") })
+    .selectOption({ label: t("Accounts") });
+  await dialog.getByRole("tabpanel", { name: t("Accounts") }).waitFor();
+  const sideways = await page.evaluate(
+    () =>
+      [document.documentElement, ...document.querySelectorAll("[role=dialog] *")].some(
+        (node) =>
+          node.scrollWidth > node.clientWidth + 1 &&
+          getComputedStyle(node).overflowX !== "hidden" &&
+          getComputedStyle(node).overflowX !== "visible",
+      ) || document.documentElement.scrollWidth > window.innerWidth,
+  );
+  if (sideways) throw new Error("the settings window scrolls sideways on a phone");
+  await page.setViewportSize(VIEWPORT);
   await page.keyboard.press("Escape");
 
   await journalScene(lang, t, data, out);
   await commentsScene(lang, t, data, out, page);
   await assistantScene(lang, t, data, out, page);
   await semanticScene(lang, t, data, out, page);
+  await trameoArchiveScene(lang, t, data, out, page);
+  await historyScene(lang, t, data, out, page);
+  await activityScene(lang, t, data, out, page);
 
   // Deleting one's own account: a member of the workspace, password typed (not confirmed).
   const email = `diana.${lang}@example.com`;
@@ -428,6 +525,7 @@ async function shoot(page, lang, t, data) {
     colorScheme: "light",
     reducedMotion: "reduce",
     timezoneId: "Europe/Lisbon",
+    userAgent: DESKTOP_AGENT,
   });
   try {
     await ok(
@@ -449,6 +547,24 @@ async function shoot(page, lang, t, data) {
       .click();
     await own.getByRole("menuitem", { name: t("My account") }).click();
     const account = own.getByRole("dialog", { name: t("My account") });
+
+    // The devices where the account is signed in (#148): a phone and a laptop besides.
+    for (const userAgent of [PHONE_AGENT, LAPTOP_AGENT]) {
+      const device = await data.browser.newContext({ baseURL: BASE, userAgent });
+      await ok(
+        await device.request.post("/api/v1/auth/login", { data: { email, password } }),
+        "login",
+      );
+      await device.close();
+    }
+    await account.getByRole("tab", { name: t("Devices") }).click();
+    await account.getByRole("button", { name: t("Sign out all other devices") }).waitFor();
+    await own.mouse.move(VIEWPORT.width - 10, VIEWPORT.height - 10);
+    await settle(own);
+    await own.screenshot({ path: join(out, "account-devices.png") });
+    console.log(`  ${lang}/images/account-devices.png`);
+
+    await account.getByRole("tab", { name: t("Delete my account") }).click();
     await account.getByRole("button", { name: t("Delete my account…") }).click();
     const confirm = account.getByRole("button", { name: t("Delete my account"), exact: true });
     await confirm.waitFor();
@@ -459,6 +575,63 @@ async function shoot(page, lang, t, data) {
     await settle(own);
     await own.screenshot({ path: join(out, "delete-account.png") });
     console.log(`  ${lang}/images/delete-account.png`);
+  } finally {
+    await guest.close();
+  }
+
+  await passwordChangeScene(lang, t, data, out);
+}
+
+/** Signing in with a temporary password: a new password first (#127). */
+async function passwordChangeScene(lang, t, data, out) {
+  const email = `eva.${lang}@example.com`;
+  const invitation = await ok(
+    await data.api.post("/api/v1/invitations", { data: { email } }),
+    "invitation",
+  );
+  const guest = await data.browser.newContext({
+    baseURL: BASE,
+    viewport: VIEWPORT,
+    deviceScaleFactor: 1,
+    colorScheme: "light",
+    reducedMotion: "reduce",
+    timezoneId: "Europe/Lisbon",
+  });
+  try {
+    const user = await ok(
+      await guest.request.post(`/api/v1/invitations/token/${invitation.token}/accept`, {
+        data: { name: "Eva Lopes", password: "docs-screenshots-47" },
+      }),
+      "accept",
+    );
+    await ok(
+      await guest.request.patch("/api/v1/me", {
+        data: { preferences: { locale: LOCALES[lang] } },
+      }),
+      "locale",
+    );
+    const { password } = await ok(
+      await data.api.post(`/api/v1/users/${user.id}/password`),
+      "temporary password",
+    );
+    await ok(
+      await guest.request.post("/api/v1/auth/login", { data: { email, password } }),
+      "login",
+    );
+    const own = await guest.newPage();
+    await own.goto(`${BASE}/`);
+    await own.getByRole("heading", { name: t("Choose a new password") }).waitFor();
+    await own.getByLabel(t("Temporary password"), { exact: true }).fill(password);
+    // A typo in the confirmation (#175): the message shows and the form is not sent.
+    await own.getByLabel(t("New password"), { exact: true }).fill("lisbon-in-may-27");
+    await own.getByLabel(t("Confirm password"), { exact: true }).fill("lisbon-in-may-72");
+    await own.getByRole("button", { name: t("Change password") }).click();
+    await own.getByText(t("The two passwords are different.")).waitFor();
+    await own.getByRole("heading", { name: t("Choose a new password") }).waitFor();
+    await own.evaluate(() => document.activeElement?.blur());
+    await saveShot(own, out, lang, "password-change");
+    // Not in the screenshots of the next language (accounts of the instance).
+    await ok(await data.api.delete(`/api/v1/users/${user.id}`), "delete account");
   } finally {
     await guest.close();
   }
@@ -488,35 +661,80 @@ async function journalScene(lang, t, data, out) {
     );
     const page = await context.newPage();
     await page.goto(`${BASE}/`);
-    await page.evaluate(
-      ([key, id]) => localStorage.setItem(key, JSON.stringify(id)),
-      [`trameo.workspace.${data.userId}`, data.workspace.id],
-    );
+    // The workspace the next page load opens.
+    const select = (id) =>
+      page.evaluate(
+        ([key, value]) => localStorage.setItem(key, JSON.stringify(value)),
+        [`trameo.workspace.${data.userId}`, id],
+      );
+    const workspaces = await ok(await context.request.get("/api/v1/workspaces"), "workspaces");
+    const personal = workspaces.find((w) => w.personal);
 
     // The template: headings, and a list under the first one.
-    await page.goto(`${BASE}/modeles`);
-    await page.getByRole("button", { name: t("New template") }).click();
-    const title = page.getByLabel(t("Page title"));
-    await title.waitFor();
-    await title.fill(content.daily.title);
-    await title.press("Enter");
-    const editor = page.locator(".ProseMirror").first();
-    await editor.waitFor();
-    await editor.click();
-    for (const [heading, items] of content.daily.sections) {
-      await page.keyboard.type(`## ${heading}`);
-      await page.keyboard.press("Enter");
-      if (items.length > 0) {
-        await page.keyboard.type("- ");
-        for (const item of items) {
-          await page.keyboard.type(item);
+    const makeTemplate = async () => {
+      await page.goto(`${BASE}/modeles`);
+      await page.getByRole("button", { name: t("New template") }).click();
+      const title = page.getByLabel(t("Page title"));
+      await title.waitFor();
+      await title.fill(content.daily.title);
+      await title.press("Enter");
+      const editor = page.locator(".ProseMirror").first();
+      await editor.waitFor();
+      await editor.click();
+      for (const [heading, items] of content.daily.sections) {
+        await page.keyboard.type(`## ${heading}`);
+        await page.keyboard.press("Enter");
+        if (items.length > 0) {
+          await page.keyboard.type("- ");
+          for (const item of items) {
+            await page.keyboard.type(item);
+            await page.keyboard.press("Enter");
+          }
           await page.keyboard.press("Enter");
         }
-        await page.keyboard.press("Enter");
       }
-    }
-    await settle(page);
+      await settle(page);
+    };
+    // The template of the Journal folder.
+    const setTemplate = async () => {
+      await page
+        .getByRole("treeitem", { name: t("Journal") })
+        .getByText(t("Journal"), { exact: true })
+        .first()
+        .click();
+      await page.getByRole("button", { name: t("Folder actions") }).click();
+      // Whatever template is set already (the personal workspace is shared by the languages).
+      const prefix = t("Template of new pages: {{template}}", { template: "" });
+      await page
+        .getByRole("menuitem", {
+          name: new RegExp(`^${prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`),
+        })
+        .press("ArrowRight");
+      // From the keyboard: a pointer moving to the submenu may close it.
+      const choice = page.getByRole("menuitemradio", { name: content.daily.title });
+      await choice.waitFor();
+      await choice.press("Enter");
+      await until("template set", async () => (await page.getByRole("menu").count()) === 0);
+      await settle(page);
+    };
 
+    // In the shared workspace, a folder of the same kind, for the assistant's scene.
+    await select(data.workspace.id);
+    await makeTemplate();
+    await page
+      .getByRole("button", { name: t("New folder") })
+      .first()
+      .click();
+    const folderTitle = page.getByLabel(t("Folder title"));
+    await folderTitle.waitFor();
+    await folderTitle.fill(t("Journal"));
+    await folderTitle.press("Enter");
+    await settle(page);
+    await setTemplate();
+
+    // The journal itself, in the personal workspace.
+    await select(personal.id);
+    await makeTemplate();
     // A first journal page makes the Journal folder; it goes to the trash.
     const todays = page.getByRole("button", { name: t("Today's journal") });
     await todays.click();
@@ -524,25 +742,23 @@ async function journalScene(lang, t, data, out) {
     await page.getByRole("button", { name: t("Page actions") }).click();
     await page.getByRole("menuitem", { name: t("Move to the trash") }).click();
     await settle(page);
-
-    // The template of the Journal folder.
+    // Back in the personal workspace: the trash may lead to a page of the other one,
+    // which switches to it.
+    await until("personal workspace", async () => {
+      await select(personal.id);
+      await page.goto(`${BASE}/`);
+      await settle(page);
+      await page
+        .getByRole("treeitem", { name: t("Journal") })
+        .first()
+        .waitFor();
+      return (await page.getByRole("treeitem", { name: content.folder }).count()) === 0;
+    });
     await page
       .getByRole("treeitem", { name: t("Journal") })
-      .getByText(t("Journal"), { exact: true })
       .first()
-      .click();
-    await page.getByRole("button", { name: t("Folder actions") }).click();
-    await page
-      .getByRole("menuitem", {
-        name: t("Template of new pages: {{template}}", { template: t("None") }),
-      })
-      .press("ArrowRight");
-    // From the keyboard: a pointer moving to the submenu may close it.
-    const choice = page.getByRole("menuitemradio", { name: content.daily.title });
-    await choice.waitFor();
-    await choice.press("Enter");
-    await until("template set", async () => (await page.getByRole("menu").count()) === 0);
-    await settle(page);
+      .waitFor();
+    await setTemplate();
 
     // Today's page, made from it.
     await todays.click();
@@ -554,6 +770,18 @@ async function journalScene(lang, t, data, out) {
     await settle(page);
     await page.screenshot({ path: join(out, "journal-template.png") });
     console.log(`  ${lang}/images/journal-template.png`);
+
+    // The Journal folder: a calendar of the month, the day with a page marked.
+    await page
+      .getByRole("treeitem", { name: t("Journal") })
+      .getByText(t("Journal"), { exact: true })
+      .first()
+      .click();
+    await page.getByRole("region", { name: /2027/ }).waitFor();
+    await page.mouse.move(VIEWPORT.width - 10, VIEWPORT.height - 10);
+    await settle(page);
+    await page.screenshot({ path: join(out, "journal-calendar.png") });
+    console.log(`  ${lang}/images/journal-calendar.png`);
   } finally {
     await context.close();
   }
@@ -720,6 +948,18 @@ async function assistantScene(lang, t, data, out, page) {
   await panel.getByText(lang === "fr" ? "passeports" : "passports", { exact: false }).waitFor();
   await page.evaluate(() => document.activeElement?.blur());
   await saveShot(page, out, lang, "assistant");
+  // The answer inserted into the page as a proposal (#132), then rejected.
+  await panel
+    .getByRole("button", { name: t("Insert into the page") })
+    .last()
+    .click();
+  const inserted = page.getByRole("region", { name: t("Proposal of the assistant") });
+  await inserted.getByRole("button", { name: t("Accept") }).waitFor();
+  await inserted.scrollIntoViewIfNeeded();
+  await page.evaluate(() => document.activeElement?.blur());
+  await saveShot(page, out, lang, "ai-insert");
+  await inserted.getByRole("button", { name: t("Reject") }).click();
+  await inserted.waitFor({ state: "detached" });
   await panel.getByRole("button", { name: t("Close the assistant") }).click();
 
   // A subpage written by the assistant: the proposal, then accepted into the page.
@@ -827,13 +1067,10 @@ async function assistantScene(lang, t, data, out, page) {
   await page.getByRole("button", { name: t("Account: {{name}}", { name: "Ana" }) }).click();
   await page.getByRole("menuitem", { name: t("My account") }).click();
   const account = page.getByRole("dialog", { name: t("My account") });
+  await account.getByRole("tab", { name: t("AI assistant") }).click();
   await account.getByRole("button", { name: t("Add a key") }).click();
   const form = account.getByRole("button", { name: t("Add the key") });
   await form.waitFor();
-  // The section starts at the top of the dialog, not halfway down the one before.
-  await account
-    .getByText(t("AI assistant"), { exact: true })
-    .evaluate((heading) => heading.scrollIntoView({ block: "start" }));
   await page.evaluate(() => document.activeElement?.blur());
   await page.mouse.move(VIEWPORT.width - 10, VIEWPORT.height - 10);
   await settle(page);
@@ -852,6 +1089,7 @@ async function assistantScene(lang, t, data, out, page) {
   await page.getByRole("button", { name: t("Account: {{name}}", { name: "Ana" }) }).click();
   await page.getByRole("menuitem", { name: t("Administration") }).click();
   const admin = page.getByRole("dialog", { name: t("Administration") });
+  await admin.getByRole("tab", { name: t("AI assistant") }).click();
   const quota = admin.getByLabel(t("Tokens per person"));
   await quota.scrollIntoViewIfNeeded();
   const row = admin.locator("li", { has: page.getByLabel(t("Tokens per person")) });
@@ -949,6 +1187,173 @@ async function semanticScene(lang, t, data, out, page) {
   await proposal.waitFor({ state: "detached" });
 
   await put({ embedding_key: null, embedding_model: null });
+}
+
+/** A whole workspace as a Trameo archive (#11): its export, then its import as a copy. */
+async function trameoArchiveScene(lang, t, data, out, page) {
+  const name = data.workspace.name;
+  const switcher = page.getByRole("button", {
+    name: t("Workspace: {{name}}. Switch workspace", { name }),
+  });
+  await switcher.click();
+  await page.getByRole("menuitem", { name: t("Export as a Trameo archive…") }).click();
+  const exporting = page.getByRole("dialog", { name: t("Export as a Trameo archive") });
+  await exporting.getByRole("button", { name: t("Prepare the export") }).click();
+  await exporting.getByRole("button", { name: t("Download") }).waitFor({ timeout: 120_000 });
+  await saveShot(page, out, lang, "export-trameo");
+  const [job] = await ok(
+    await data.api.get(`/api/v1/workspaces/${data.workspace.id}/exports?format=trameo`),
+    "exports",
+  );
+  const archive = await data.api.get(`/api/v1/exports/${job.id}/archive`);
+  if (!archive.ok()) throw new Error(`archive: ${archive.status()}`);
+  await page.keyboard.press("Escape");
+
+  // The copy stays: deleted, it would show among the deleted workspaces of the
+  // administration in the next language.
+  await switcher.click();
+  await page.getByRole("menuitem", { name: t("Import a Trameo workspace…") }).click();
+  const importing = page.getByRole("dialog", { name: t("Import a Trameo workspace") });
+  await importing.locator('input[type="file"]').setInputFiles({
+    name: `${name}.trameo`,
+    mimeType: "application/zip",
+    buffer: await archive.body(),
+  });
+  await importing.getByRole("button", { name: t("Import"), exact: true }).click();
+  await importing.getByText(t("Import done"), { exact: true }).waitFor({ timeout: 120_000 });
+  await saveShot(page, out, lang, "import-trameo");
+  await page.keyboard.press("Escape");
+}
+
+/**
+ * Page history (#87): Bruno, now an editor, adds a block and renames the page; Ana opens
+ * the history, looks at his version (his block marked), then restores her own version,
+ * which takes his block and the new title away from the page.
+ */
+async function historyScene(lang, t, data, out, page) {
+  const tripTitle = lang === "fr" ? "Voyage à Lisbonne" : "Trip to Lisbon";
+  const renamed = lang === "fr" ? "Voyage à Lisbonne et Porto" : "Trip to Lisbon and Porto";
+  const added =
+    lang === "fr"
+      ? "Une journée à Porto en train, aller-retour."
+      : "A day trip to Porto by train, there and back.";
+  const trip = await data.byTitle(tripTitle);
+  const members = await ok(
+    await data.api.get(`/api/v1/workspaces/${data.workspace.id}/members`),
+    "members",
+  );
+  const member = members.find((m) => m.email === "bruno@example.com");
+  await ok(
+    await data.api.patch(`/api/v1/workspaces/${data.workspace.id}/members/${member.user_id}`, {
+      data: { role: "editor" },
+    }),
+    "editor",
+  );
+  const context = await data.browser.newContext({
+    baseURL: BASE,
+    viewport: VIEWPORT,
+    deviceScaleFactor: 1,
+    colorScheme: "light",
+    reducedMotion: "reduce",
+    timezoneId: "Europe/Lisbon",
+  });
+  try {
+    await ok(
+      await context.request.post("/api/v1/auth/login", {
+        data: { email: "bruno@example.com", password: "docs-screenshots-46" },
+      }),
+      "login",
+    );
+    const bruno = await context.newPage();
+    await bruno.goto(`${BASE}/`);
+    const session = await ok(await context.request.get("/api/v1/auth/session"), "session");
+    await bruno.evaluate(
+      ([key, id]) => localStorage.setItem(key, JSON.stringify(id)),
+      [`trameo.workspace.${session.user.id}`, data.workspace.id],
+    );
+    await bruno.goto(`${BASE}/p/${trip}`);
+    const editor = bruno.locator(".ProseMirror").first();
+    await editor.waitFor();
+    // At the end of the introduction, whatever its lines.
+    const first = editor.locator("p", { hasText: "fado" }).first();
+    const box = await first.boundingBox();
+    if (!box) throw new Error("no first paragraph");
+    // Past the end of its last line.
+    await first.click({ position: { x: box.width - 2, y: box.height - 4 } });
+    await bruno.keyboard.press("End");
+    await bruno.keyboard.press("Enter");
+    await bruno.keyboard.type(added);
+    const title = bruno.getByRole("textbox", { name: t("Page title") });
+    await title.click();
+    await bruno.keyboard.press("End");
+    await bruno.keyboard.type(renamed.slice(tripTitle.length));
+    await until("synced", async () => (await bruno.getByText(t("Synced")).count()) > 0);
+  } finally {
+    await context.close();
+  }
+
+  await page.goto(`${BASE}/p/${trip}`);
+  const live = page.locator(".ProseMirror").first();
+  await live.getByText(added).waitFor();
+  await page.getByRole("button", { name: t("History"), exact: true }).click();
+  const panel = page.getByRole("complementary", { name: t("History") });
+  const versions = panel.getByRole("listitem");
+  await until("versions", async () => (await versions.count()) >= 2);
+  await versions.first().getByRole("button").click();
+  const preview = page.locator(".trameo-history-added", { hasText: added });
+  await preview.waitFor();
+  await saveShot(page, out, lang, "history");
+
+  // Ana's version, before Bruno's: restored as a new change.
+  await versions.nth(1).getByRole("button").click();
+  await page.getByRole("button", { name: t("Restore this version") }).click();
+  await page
+    .getByRole("button", { name: t("Restore this version") })
+    .waitFor({ state: "detached" });
+  await until("restored", async () => (await live.getByText(added).count()) === 0);
+  await until(
+    "title restored",
+    async () =>
+      (await page.getByRole("textbox", { name: t("Page title") }).inputValue()).trim() ===
+      tripTitle,
+  );
+  await page.getByRole("button", { name: t("Close the history") }).click();
+}
+
+/**
+ * The activity of the day under today's journal page (#174): the pages Ana changed today,
+ * in all her workspaces; one of them opens on her changes of the day.
+ */
+async function activityScene(lang, t, data, out, page) {
+  const tripTitle = lang === "fr" ? "Voyage à Lisbonne" : "Trip to Lisbon";
+  const todays = page.getByRole("button", { name: t("Today's journal") });
+  // Today's page anew, from the template of this language (the personal workspace is
+  // shared by the languages).
+  await todays.click();
+  await page.getByRole("region", { name: t("Journal") }).waitFor();
+  await page.getByRole("button", { name: t("Page actions") }).click();
+  await page.getByRole("menuitem", { name: t("Move to the trash") }).click();
+  await settle(page);
+  await todays.click();
+  await page.getByRole("region", { name: t("Journal") }).waitFor();
+  await page
+    .locator(".ProseMirror h2", { hasText: data.content.daily.sections[0][0] })
+    .first()
+    .waitFor();
+  const activity = page.getByRole("region", { name: t("Activity of the day") });
+  const trip = activity.locator(`button[data-page-id="${await data.byTitle(tripTitle)}"]`);
+  await trip.waitFor();
+  // The end of the day's notes, the start of the activity under them.
+  await activity.evaluate((node) => {
+    node.scrollIntoView({ block: "start" });
+    node.closest(".overflow-y-auto")?.scrollBy(0, -260);
+  });
+  await saveShot(page, out, lang, "journal-activity");
+
+  await trip.click();
+  await page.getByRole("button", { name: t("Back to the current page") }).waitFor();
+  await page.getByRole("button", { name: t("Back to the current page") }).click();
+  await page.getByRole("button", { name: t("Close the history") }).click();
 }
 
 async function saveShot(page, out, lang, name) {

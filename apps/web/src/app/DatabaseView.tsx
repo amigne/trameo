@@ -17,6 +17,8 @@ import {
   databaseRows,
   ensureRow,
   MIN_WIDTH,
+  moveColumn,
+  orderColumns,
   type PageRecord,
   type PropertySnapshot,
   pagesOf,
@@ -70,6 +72,7 @@ import { MoveToDialog } from "./moves.tsx";
 import { navigateToPage } from "./navigation.ts";
 import { AddCoverButton, CoverBanner } from "./PageCover.tsx";
 import { IconHeader } from "./PageIcon.tsx";
+import { PageWidthChoice, widthClass } from "./page-width.tsx";
 import { useMembers } from "./people.ts";
 import { AddProperty, PropertyName, ValueEditor } from "./properties.tsx";
 import { useDocument } from "./sync.ts";
@@ -130,7 +133,7 @@ function OtherView({
     columns,
     rows: shownRows,
     values: read,
-    visible: columns.properties.filter((p) => !hidden.has(p.id)),
+    visible: orderColumns(columns.properties, view.columns).filter((p) => !hidden.has(p.id)),
     onRowAdded: (id) => setAdded((prev) => new Set([...prev, id])),
   };
   switch (view.type) {
@@ -223,7 +226,7 @@ function RowTitle({
   }, [row.title]);
   if (!editable) {
     return (
-      <span className={cn("truncate px-1.5", !row.title.trim() && "text-fg-faint")}>
+      <span className={cn("min-w-0 flex-1 truncate px-1.5", !row.title.trim() && "text-fg-faint")}>
         {pageLabel(row.title)}
       </span>
     );
@@ -254,6 +257,79 @@ function RowTitle({
       }}
       className="h-7 w-full min-w-0 rounded-md border border-transparent bg-transparent px-1.5 font-medium outline-none placeholder:font-normal placeholder:text-fg-faint hover:bg-bg-hover focus:border-accent focus:bg-bg"
     />
+  );
+}
+
+/**
+ * Open and Move to the trash for a row of the table (#193), over the end of its first cell:
+ * they take no room from the title. A narrow zone at the end of the cell shows them on
+ * hover, keyboard focus shows them too; on touch screens a handle opens them as a menu.
+ */
+function RowActions({
+  name,
+  onOpen,
+  onTrash,
+}: {
+  name: string;
+  onOpen: () => void;
+  onTrash: (() => void) | null;
+}) {
+  return (
+    <>
+      <div
+        data-row-actions
+        className="group/actions absolute inset-y-0 right-0 w-8 [@media(hover:none)]:hidden"
+      >
+        <div className="pointer-events-none absolute inset-y-0 right-1 flex items-center opacity-0 transition-opacity group-focus-within/actions:pointer-events-auto group-focus-within/actions:opacity-100 group-hover/actions:pointer-events-auto group-hover/actions:opacity-100">
+          <div className="flex items-center gap-1 rounded-md border border-border bg-bg p-0.5 shadow-sm">
+            <button
+              type="button"
+              aria-label={t("Open {{name}}", { name })}
+              title={t("Open as page")}
+              onClick={onOpen}
+              className="flex h-6 shrink-0 items-center gap-1 rounded px-1.5 text-[11px] font-medium text-fg-muted hover:bg-bg-hover hover:text-fg"
+            >
+              <Maximize2 className="size-3" />
+              {t("Open")}
+            </button>
+            {onTrash && (
+              <button
+                type="button"
+                aria-label={t("Move {{name}} to the trash", { name })}
+                title={t("Move to the trash")}
+                onClick={onTrash}
+                className="grid size-6 shrink-0 place-items-center rounded text-fg-faint hover:bg-bg-hover hover:text-fg"
+              >
+                <Trash2 className="size-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+      <div className="absolute inset-y-0 right-1 hidden items-center [@media(hover:none)]:flex">
+        <Menu>
+          <MenuTrigger asChild>
+            <button
+              type="button"
+              aria-label={t("Actions on {{name}}", { name })}
+              className="grid size-6 place-items-center rounded-md border border-border bg-bg text-fg-muted shadow-sm"
+            >
+              <MoreHorizontal className="size-3.5" />
+            </button>
+          </MenuTrigger>
+          <MenuContent align="end">
+            <MenuItem icon={Maximize2} onSelect={onOpen}>
+              {t("Open as page")}
+            </MenuItem>
+            {onTrash && (
+              <MenuItem icon={Trash2} danger onSelect={onTrash}>
+                {t("Move to the trash")}
+              </MenuItem>
+            )}
+          </MenuContent>
+        </Menu>
+      </div>
+    </>
   );
 }
 
@@ -339,7 +415,22 @@ function DatabaseTable({
   const workspaceProperties = useProperties(root);
   const offered = workspaceProperties.properties.filter((p) => !shown.has(p.id));
   const hidden = new Set(view.hidden);
-  const visible = allColumns.properties.filter((p) => !hidden.has(p.id));
+  // All the columns in the order of the view, the hidden ones too: a move keeps their place.
+  const ordered = orderColumns(allColumns.properties, view.columns).map((p) => p.id);
+  const visible = orderColumns(allColumns.properties, view.columns).filter(
+    (p) => !hidden.has(p.id),
+  );
+  /** Puts `column` right before (or after) `target` in the order of the view. */
+  const place = (column: string, target: string, after: boolean) => {
+    if (column === target) return;
+    const rest = ordered.filter((id) => id !== column);
+    const at = rest.indexOf(target);
+    if (at < 0) return;
+    moveColumn(db, view.id, ordered, column, after ? at + 1 : at);
+  };
+  // Column being dragged by its header, and where it would land.
+  const [draggedColumn, setDraggedColumn] = useState<string | null>(null);
+  const [dropAt, setDropAt] = useState<{ column: string; after: boolean } | null>(null);
   const rows = useMemo(() => {
     const byId = new Map(allRows.map((row) => [row.id, row]));
     return applyView(
@@ -463,13 +554,52 @@ function DatabaseTable({
               </span>
               {handle(TITLE_COLUMN, t("Name"))}
             </th>
-            {visible.map((property) => (
+            {visible.map((property, index) => (
               <th
                 key={property.id}
                 scope="col"
                 data-column={property.name}
                 style={sized(property.id)}
-                className="relative border-l border-border px-1 py-1 font-normal"
+                draggable={editable}
+                onDragStart={(event) => {
+                  event.dataTransfer.effectAllowed = "move";
+                  event.dataTransfer.setData(COLUMN_DRAG, property.id);
+                  setDraggedColumn(property.id);
+                }}
+                onDragOver={(event) => {
+                  if (!draggedColumn || !event.dataTransfer.types.includes(COLUMN_DRAG)) return;
+                  event.preventDefault();
+                  event.dataTransfer.dropEffect = "move";
+                  const box = event.currentTarget.getBoundingClientRect();
+                  const after = event.clientX > box.left + box.width / 2;
+                  if (dropAt?.column !== property.id || dropAt.after !== after) {
+                    setDropAt({ column: property.id, after });
+                  }
+                }}
+                onDragLeave={(event) => {
+                  if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                    setDropAt((prev) => (prev?.column === property.id ? null : prev));
+                  }
+                }}
+                onDrop={(event) => {
+                  const column = event.dataTransfer.getData(COLUMN_DRAG);
+                  event.preventDefault();
+                  if (column && dropAt) place(column, property.id, dropAt.after);
+                  setDropAt(null);
+                  setDraggedColumn(null);
+                }}
+                onDragEnd={() => {
+                  setDropAt(null);
+                  setDraggedColumn(null);
+                }}
+                className={cn(
+                  "relative border-l border-border px-1 py-1 font-normal",
+                  draggedColumn === property.id && "opacity-50",
+                  dropAt?.column === property.id &&
+                    (dropAt.after
+                      ? "shadow-[inset_-2px_0_0_var(--tr-accent)]"
+                      : "shadow-[inset_2px_0_0_var(--tr-accent)]"),
+                )}
               >
                 <PropertyName
                   doc={db}
@@ -477,6 +607,16 @@ function DatabaseTable({
                   editable={editable}
                   column
                   onHideColumn={() => setViewHidden(db, view.id, [...view.hidden, property.id])}
+                  onMoveColumn={{
+                    left:
+                      index > 0
+                        ? () => place(property.id, visible[index - 1]?.id ?? "", false)
+                        : null,
+                    right:
+                      index < visible.length - 1
+                        ? () => place(property.id, visible[index + 1]?.id ?? "", true)
+                        : null,
+                  }}
                 />
                 {handle(property.id, property.name)}
               </th>
@@ -514,7 +654,7 @@ function DatabaseTable({
                   picked.has(row.id) && "bg-accent-subtle hover:bg-accent-subtle",
                 )}
               >
-                <td className="px-1 py-0.5">
+                <td className="relative px-1 py-0.5">
                   <div className="flex items-center gap-1">
                     {editable && (
                       <input
@@ -540,28 +680,12 @@ function DatabaseTable({
                       autoFocus={focusRow === row.id}
                       onEnter={() => addRow()}
                     />
-                    <button
-                      type="button"
-                      aria-label={t("Open {{name}}", { name: pageLabel(row.title) })}
-                      title={t("Open as page")}
-                      onClick={() => navigateToPage(row.id)}
-                      className="flex h-6 shrink-0 items-center gap-1 rounded border border-border bg-bg px-1.5 text-[11px] font-medium text-fg-muted opacity-0 transition-opacity group-hover/row:opacity-100 focus-visible:opacity-100 hover:text-fg [@media(hover:none)]:opacity-100"
-                    >
-                      <Maximize2 className="size-3" />
-                      {t("Open")}
-                    </button>
-                    {editable && (
-                      <button
-                        type="button"
-                        aria-label={t("Move {{name}} to the trash", { name: pageLabel(row.title) })}
-                        title={t("Move to the trash")}
-                        onClick={() => trashPage(root, row.id)}
-                        className="grid size-6 shrink-0 place-items-center rounded text-fg-faint opacity-0 transition-opacity group-hover/row:opacity-100 focus-visible:opacity-100 hover:bg-bg-hover hover:text-fg [@media(hover:none)]:opacity-100"
-                      >
-                        <Trash2 className="size-3.5" />
-                      </button>
-                    )}
                   </div>
+                  <RowActions
+                    name={pageLabel(row.title)}
+                    onOpen={() => navigateToPage(row.id)}
+                    onTrash={editable ? () => trashPage(root, row.id) : null}
+                  />
                 </td>
                 {visible.map((property) => (
                   <td
@@ -769,6 +893,9 @@ export function useDatabaseHost(pageId: string, canCreate: boolean): DatabaseHos
   }, [root, pageId]);
 }
 
+/** Type of the data dragged with a column header (#199). */
+const COLUMN_DRAG = "application/x-trameo-column";
+
 export function DatabaseView({
   databaseId,
   onExpand,
@@ -843,6 +970,8 @@ export function DatabaseView({
               {editable && (
                 <>
                   <MenuSeparator />
+                  <PageWidthChoice doc={root} id={databaseId} width={record.width} />
+                  <MenuSeparator />
                   <MenuItem icon={Copy} onSelect={() => void duplicateAndOpen(root, databaseId)}>
                     {rows.length > 0 ? t("Duplicate without rows") : t("Duplicate")}
                   </MenuItem>
@@ -878,7 +1007,7 @@ export function DatabaseView({
           }}
         />
       )}
-      <main className="flex-1 overflow-y-auto">
+      <main data-tab-scroll className="flex-1 overflow-y-auto">
         {record.cover && (
           <CoverBanner
             doc={root}
@@ -890,7 +1019,8 @@ export function DatabaseView({
         )}
         <div
           className={cn(
-            "mx-auto max-w-[1200px] px-6 pb-32 sm:px-12",
+            "mx-auto px-6 pb-32 sm:px-12",
+            widthClass[record.width],
             record.cover ? (record.icon ? "pt-0" : "pt-8") : "pt-16",
           )}
         >

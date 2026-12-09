@@ -20,7 +20,7 @@ import json
 import logging
 import time
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
@@ -475,28 +475,100 @@ async def _keys_out(
     ]
 
 
+# Tokens set aside for each request in flight on a key with a quota (#123): usage is
+# recorded only when a request ends, so parallel requests would all see the same tokens
+# left. A request is accepted while it is the person's only one on the key, or while the
+# tokens left cover this much for each request already in flight.
+RESERVED_TOKENS = 8_000
+# A request in flight is forgotten after this long, should its end never be seen.
+IN_FLIGHT_TTL = 30 * 60.0
+
+
+class Slot:
+    """A request in flight on a key with a quota, held until the request ends."""
+
+    def __init__(self) -> None:
+        self._release: Callable[[], None] | None = None
+
+    def hold(self, release: Callable[[], None]) -> None:
+        self.release()
+        self._release = release
+
+    def release(self) -> None:
+        release, self._release = self._release, None
+        if release is not None:
+            release()
+
+
+class InFlight:
+    """Requests in flight per person and key with a quota, in memory: enough for one API
+    process, like the sign-in limits."""
+
+    def __init__(self) -> None:
+        self._started: dict[tuple[UUID, UUID], dict[int, float]] = {}
+        self._next = 0
+
+    def count(self, user_id: UUID, key_id: UUID) -> int:
+        started = self._started.get((user_id, key_id))
+        if not started:
+            return 0
+        horizon = time.monotonic() - IN_FLIGHT_TTL
+        for ident in [i for i, at in started.items() if at < horizon]:
+            del started[ident]
+        if not started:
+            del self._started[(user_id, key_id)]
+        return len(started)
+
+    def take(self, user_id: UUID, key_id: UUID, slot: Slot) -> None:
+        self._next += 1
+        ident = self._next
+        self._started.setdefault((user_id, key_id), {})[ident] = time.monotonic()
+
+        def release() -> None:
+            started = self._started.get((user_id, key_id))
+            if started is not None:
+                started.pop(ident, None)
+                if not started:
+                    del self._started[(user_id, key_id)]
+
+        slot.hold(release)
+
+
+in_flight = InFlight()
+
+
 async def _choose_key(
-    services: Services, user: SessionUser, keys: list[KeyInfo], key_id: UUID | None
+    services: Services,
+    user: SessionUser,
+    keys: list[KeyInfo],
+    key_id: UUID | None,
+    slot: Slot | None = None,
 ) -> KeyInfo:
     """The key of a request: the one asked for, else the first whose quota is not used up.
-    A used-up quota refuses the request until its period ends."""
+    A used-up quota refuses the request until its period ends. With a `slot`, the request
+    is counted in flight on a key with a quota until the slot is released."""
     states = await services.ai.quota_states(user.user.id, keys)
+    # No await from here on: counting and taking the slot are one step.
+    busy = {k.id: in_flight.count(user.user.id, k.id) for k in keys if k.id in states}
     if key_id is None:
-        key = next((k for k in keys if not _exhausted(states.get(k.id))), None)
+        key = next((k for k in keys if not _exhausted(states.get(k.id), busy.get(k.id))), None)
         if key is None:
             raise _quota_exceeded(min(states.values(), key=lambda s: s.resets_at))
-        return key
-    key = next((k for k in keys if k.id == key_id), None)
-    if key is None:
-        raise _key_not_found()
-    state = states.get(key.id)
-    if state is not None and state.exhausted:
-        raise _quota_exceeded(state)
+    else:
+        key = next((k for k in keys if k.id == key_id), None)
+        if key is None:
+            raise _key_not_found()
+        if _exhausted(states.get(key.id), busy.get(key.id)):
+            raise _quota_exceeded(states[key.id])
+    if slot is not None and key.id in states:
+        in_flight.take(user.user.id, key.id, slot)
     return key
 
 
-def _exhausted(state: QuotaState | None) -> bool:
-    return state is not None and state.exhausted
+def _exhausted(state: QuotaState | None, busy: int | None = 0) -> bool:
+    if state is None:
+        return False
+    return state.exhausted or (bool(busy) and state.left <= (busy or 0) * RESERVED_TOKENS)
 
 
 def _quota_exceeded(state: QuotaState) -> ApiError:
@@ -1031,6 +1103,21 @@ def _template_out(template: ContextTemplate | None) -> ContextPageOut | None:
     return ContextPageOut(id=template.id, title=template.title) if template else None
 
 
+def _holding(response: StreamingResponse, slot: Slot) -> StreamingResponse:
+    """The response, with the request counted in flight until its stream ends."""
+    body = response.body_iterator
+
+    async def held() -> AsyncIterator[Any]:
+        try:
+            async for chunk in body:
+                yield chunk
+        finally:
+            slot.release()
+
+    response.body_iterator = held()
+    return response
+
+
 def _event(name: str, data: dict[str, Any]) -> bytes:
     return f"event: {name}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n".encode()
 
@@ -1092,10 +1179,21 @@ async def _finish(
 async def chat(body: ChatIn, services: ServicesDep, user: CurrentUser) -> StreamingResponse:
     """Asks the chatbot. The answer comes as server-sent events: `meta` (conversation,
     key, model, pages sent), `delta` (text), then `done` (tokens) or `error` (reason)."""
+    slot = Slot()
+    try:
+        return _holding(await _chat(body, services, user, slot), slot)
+    except BaseException:
+        slot.release()
+        raise
+
+
+async def _chat(
+    body: ChatIn, services: Services, user: SessionUser, slot: Slot
+) -> StreamingResponse:
     settings, _, keys, reason = await _chat_state(services, user, body.workspace_id)
     if reason is not None:
         raise ApiError(status.HTTP_409_CONFLICT, f"ai_{reason}", "AI is unavailable here")
-    key = await _choose_key(services, user, keys, body.key_id)
+    key = await _choose_key(services, user, keys, body.key_id, slot)
     model = key.pick_model(settings, body.model)
     if model is None:
         raise ApiError(422, "ai_unknown_model", "Unknown model", {"model": body.model or ""})
@@ -1263,6 +1361,35 @@ def answer_blocks(text: str, pages: list[Page]) -> list[Node]:
     return content
 
 
+class AnswerBlocksIn(BaseModel):
+    workspace_id: UUID
+    page_id: UUID = Field(description="The page the answer is to be inserted into.")
+    markdown: str = Field(min_length=1, max_length=200_000, description="A chat answer.")
+
+
+class AnswerBlocksOut(BaseModel):
+    blocks: list[dict[str, Any]] = Field(description="The blocks to insert, as ProseMirror JSON.")
+
+
+@router.post("/ai/answer-blocks", operation_id="aiAnswerBlocks")
+async def answer_to_blocks(
+    body: AnswerBlocksIn, services: ServicesDep, user: CurrentUser
+) -> AnswerBlocksOut:
+    """The blocks of a chat answer, to insert into the page as a proposal (#132). Nothing
+    is sent to a provider, no usage is counted, and nothing is written to the page."""
+    _, _, reason = await _write_state(services, user, body.workspace_id, "chat")
+    if reason is not None:
+        code = "role_forbidden" if reason == "read_only" else f"ai_{reason}"
+        raise ApiError(
+            status.HTTP_403_FORBIDDEN if reason == "read_only" else status.HTTP_409_CONFLICT,
+            code,
+            "AI is unavailable here",
+        )
+    await _write_target(services, body.workspace_id, body.page_id)
+    every = await services.documents.list_pages(body.workspace_id)
+    return AnswerBlocksOut(blocks=[dict(block) for block in answer_blocks(body.markdown, every)])
+
+
 async def _write_state(
     services: Services, user: SessionUser, workspace_id: UUID, feature: Feature = "write"
 ) -> tuple[AiSettings, list[KeyInfo], str | None]:
@@ -1308,7 +1435,18 @@ async def write(body: WriteIn, services: ServicesDep, user: CurrentUser) -> Stre
     """Writes a page as a proposal. Server-sent events: `meta` (key, model, pages sent),
     `delta` (Markdown), then `done` (tokens and the blocks to insert) or `error` (reason).
     Nothing is written to the page: the person's editor inserts the blocks if they accept."""
-    settings, key, model = await _proposal_key(services, user, body, "write")
+    slot = Slot()
+    try:
+        return _holding(await _write(body, services, user, slot), slot)
+    except BaseException:
+        slot.release()
+        raise
+
+
+async def _write(
+    body: WriteIn, services: Services, user: SessionUser, slot: Slot
+) -> StreamingResponse:
+    settings, key, model = await _proposal_key(services, user, body, "write", slot)
     page = await _write_target(services, body.workspace_id, body.page_id)
     pages = await _write_context(services, page) if body.context else []
     context = fit_pages(await _markdown(services, page, pages) if pages else [], model.context)
@@ -1358,7 +1496,11 @@ def _turns(request: str, turns: list[TurnIn], model: ModelInfo) -> list[Message]
 
 
 async def _proposal_key(
-    services: Services, user: SessionUser, body: WriteIn | EditIn | ImageIn, feature: Feature
+    services: Services,
+    user: SessionUser,
+    body: WriteIn | EditIn | ImageIn,
+    feature: Feature,
+    slot: Slot,
 ) -> tuple[AiSettings, KeyInfo, ModelInfo]:
     """The settings, key and model of a proposal, once the person may change pages here."""
     settings, keys, reason = await _write_state(services, user, body.workspace_id, feature)
@@ -1369,7 +1511,7 @@ async def _proposal_key(
             code,
             "AI is unavailable here",
         )
-    key = await _choose_key(services, user, keys, body.key_id)
+    key = await _choose_key(services, user, keys, body.key_id, slot)
     model = key.pick_model(settings, body.model, feature)
     if model is None:
         raise ApiError(422, "ai_unknown_model", "Unknown model", {"model": body.model or ""})
@@ -1480,7 +1622,18 @@ async def edit_status(
 async def edit(body: EditIn, services: ServicesDep, user: CurrentUser) -> StreamingResponse:
     """Rewrites a passage or a page, sent as Markdown by the person's editor, as a proposal.
     Same events as writing a page; nothing is written to the page."""
-    settings, key, model = await _proposal_key(services, user, body, "edit")
+    slot = Slot()
+    try:
+        return _holding(await _edit(body, services, user, slot), slot)
+    except BaseException:
+        slot.release()
+        raise
+
+
+async def _edit(
+    body: EditIn, services: Services, user: SessionUser, slot: Slot
+) -> StreamingResponse:
+    settings, key, model = await _proposal_key(services, user, body, "edit", slot)
     page = await _write_target(services, body.workspace_id, body.page_id)
     instruction = EDIT_ACTIONS[body.action] if body.action else (body.instruction or "").strip()
     if not instruction:
@@ -1543,7 +1696,18 @@ async def image(body: ImageIn, services: ServicesDep, user: CurrentUser) -> Stre
     """Generates an image as a proposal. Server-sent events: `meta` (key, model), comments
     while the provider draws, then `done` (the image block to insert, its file already
     stored in the workspace) or `error` (reason). Nothing is written to the page."""
-    settings, key, model = await _proposal_key(services, user, body, "image")
+    slot = Slot()
+    try:
+        return _holding(await _image(body, services, user, slot), slot)
+    except BaseException:
+        slot.release()
+        raise
+
+
+async def _image(
+    body: ImageIn, services: Services, user: SessionUser, slot: Slot
+) -> StreamingResponse:
+    settings, key, model = await _proposal_key(services, user, body, "image", slot)
     await _write_target(services, body.workspace_id, body.page_id)
     prompt = body.prompt.strip()
     if not prompt:

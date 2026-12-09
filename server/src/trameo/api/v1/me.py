@@ -63,14 +63,19 @@ async def delete_own_account(
     user: CurrentUser,
 ) -> None:
     account = user.user
-    key = f"password:{account.id}"
-    if login_limiter.blocked(key):
+    tried = login_limiter.attempt(f"password:{account.id}")
+    if tried is None:
         raise ApiError(status.HTTP_429_TOO_MANY_REQUESTS, "too_many_attempts", "Too many attempts")
-    if not await services.identity.check_password(account.id, body.password):
-        login_limiter.hit(key)
+    try:
+        right = await services.identity.check_password(account.id, body.password)
+    except BaseException:
+        tried.cancel()
+        raise
+    if not right:
         raise ApiError(
             status.HTTP_400_BAD_REQUEST, "wrong_password", "Current password is incorrect"
         )
+    tried.cancel()
     preview = await _own_preview(services, user)
     if preview.last_admin:
         raise ApiError(

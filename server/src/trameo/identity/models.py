@@ -23,6 +23,9 @@ class User(Base):
     preferences: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
     # Set while an administrator has disabled the account (migration 0007).
     disabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Set while the password is a temporary one issued by an administrator (#127): it must
+    # be changed right after signing in, and no longer signs in past this date.
+    temporary_password_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

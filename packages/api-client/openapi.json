@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Trameo",
-    "version": "0.1.0"
+    "version": "0.1.1"
   },
   "paths": {
     "/healthz": {
@@ -93,7 +93,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SessionOut"
+                  "$ref": "#/components/schemas/trameo__api__v1__auth__SessionOut"
                 }
               }
             }
@@ -318,6 +318,80 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/OwnDeletionPreview"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/sessions": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "List Sessions",
+        "operationId": "listOwnSessions",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/trameo__api__v1__sessions__SessionOut"
+                  },
+                  "type": "array",
+                  "title": "Response Listownsessions"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Close Other Sessions",
+        "description": "Signs out every session of the account but this one.",
+        "operationId": "closeOtherSessions",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        }
+      }
+    },
+    "/api/v1/me/sessions/{session_id}": {
+      "delete": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Close Session",
+        "description": "Signs out one of one's other sessions (this one signs out with `/auth/logout`).",
+        "operationId": "closeOwnSession",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -1469,6 +1543,248 @@
         }
       }
     },
+    "/api/v1/pages/{page_id}/history": {
+      "get": {
+        "tags": [
+          "history"
+        ],
+        "summary": "Page History",
+        "description": "The versions of a page, the most recent first.",
+        "operationId": "getPageHistory",
+        "parameters": [
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Page Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "unknown page"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pages/{page_id}/history/versions/{version_id}": {
+      "get": {
+        "tags": [
+          "history"
+        ],
+        "summary": "Page Version",
+        "description": "A version of the page as it was right after it, with the blocks it changed.",
+        "operationId": "getPageVersion",
+        "parameters": [
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Page Id"
+            }
+          },
+          {
+            "name": "version_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Version Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionStateOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "unknown page or version"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pages/{page_id}/history/changes": {
+      "get": {
+        "tags": [
+          "history"
+        ],
+        "summary": "Page Changes By",
+        "description": "The page after the last change one person made to it during a period (a day of\nthe journal, #174), with the blocks they changed then.",
+        "operationId": "getPageChangesBy",
+        "parameters": [
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Page Id"
+            }
+          },
+          {
+            "name": "author",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Author"
+            }
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "description": "Start of the period",
+              "title": "Start"
+            },
+            "description": "Start of the period"
+          },
+          {
+            "name": "end",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "description": "End of the period, excluded",
+              "title": "End"
+            },
+            "description": "End of the period, excluded"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionStateOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "unknown page, or no change by this person then"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/activity": {
+      "get": {
+        "tags": [
+          "history"
+        ],
+        "summary": "My Activity",
+        "description": "The pages the current account created, edited or deleted during a period (a day of\ntheir journal), in all their workspaces, the most recent first.",
+        "operationId": "getMyActivity",
+        "parameters": [
+          {
+            "name": "start",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "description": "Start of the period",
+              "title": "Start"
+            },
+            "description": "Start of the period"
+          },
+          {
+            "name": "end",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "description": "End of the period, excluded",
+              "title": "End"
+            },
+            "description": "End of the period, excluded"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/pages/{page_id}/comments": {
       "get": {
         "tags": [
@@ -2185,6 +2501,49 @@
         }
       }
     },
+    "/api/v1/covers/external": {
+      "get": {
+        "tags": [
+          "files"
+        ],
+        "summary": "External Cover",
+        "description": "The image of a cover given by address, fetched by the server for the reader.",
+        "operationId": "externalCover",
+        "parameters": [
+          {
+            "name": "url",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 2000,
+              "title": "Url"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "image/*": {}
+            }
+          },
+          "502": {
+            "description": "image unavailable"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/workspaces/{workspace_id}/imports": {
       "post": {
         "tags": [
@@ -2314,6 +2673,57 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspace-imports": {
+      "post": {
+        "tags": [
+          "imports"
+        ],
+        "summary": "Import Workspace",
+        "description": "Receives a Trameo archive (raw body, #11) and imports it, in the background, into a\nnew shared workspace owned by the current person. The import's `workspace_id` is the\nnew workspace.",
+        "operationId": "importWorkspace",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 500,
+              "default": "archive.trameo",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "not a Trameo archive, damaged, or from a newer version"
+          },
+          "413": {
+            "description": "archive too large"
           },
           "422": {
             "description": "Validation Error",
@@ -2473,7 +2883,7 @@
           "exports"
         ],
         "summary": "Start Export",
-        "description": "Asks the worker for a Markdown export of the whole workspace. An export of the same\nworkspace still waiting or running is given back instead of starting another.",
+        "description": "Asks the worker for an export of the whole workspace: Markdown files, or a Trameo\narchive. An export of the same workspace in the same format still waiting or running\nis given back instead of starting another.",
         "operationId": "startExport",
         "parameters": [
           {
@@ -2484,6 +2894,20 @@
               "type": "string",
               "format": "uuid",
               "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "markdown",
+                "trameo"
+              ],
+              "type": "string",
+              "default": "markdown",
+              "title": "Format"
             }
           }
         ],
@@ -2521,7 +2945,7 @@
           "exports"
         ],
         "summary": "List Exports",
-        "description": "The latest exports of the workspace asked by the current person, newest first.",
+        "description": "The latest exports of the workspace asked by the current person (in this format, if\ngiven), newest first.",
         "operationId": "listExports",
         "parameters": [
           {
@@ -2532,6 +2956,26 @@
               "type": "string",
               "format": "uuid",
               "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "markdown",
+                    "trameo"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Format"
             }
           }
         ],
@@ -2619,7 +3063,7 @@
           "exports"
         ],
         "summary": "Download Export",
-        "description": "The zip of the export, once ready (kept a day).",
+        "description": "The archive of the export, once ready (kept a day): a `.zip`, or a `.trameo`.",
         "operationId": "downloadExport",
         "parameters": [
           {
@@ -3477,6 +3921,48 @@
         }
       }
     },
+    "/api/v1/ai/answer-blocks": {
+      "post": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Answer To Blocks",
+        "description": "The blocks of a chat answer, to insert into the page as a proposal (#132). Nothing\nis sent to a provider, no usage is counted, and nothing is written to the page.",
+        "operationId": "aiAnswerBlocks",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerBlocksIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnswerBlocksOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/ai/write": {
       "get": {
         "tags": [
@@ -3947,6 +4433,11 @@
           "preferences": {
             "$ref": "#/components/schemas/PreferencesOut"
           },
+          "must_change_password": {
+            "type": "boolean",
+            "title": "Must Change Password",
+            "default": false
+          },
           "disabled": {
             "type": "boolean",
             "title": "Disabled"
@@ -3975,6 +4466,158 @@
           "created_at"
         ],
         "title": "AccountOut"
+      },
+      "ActivityItemOut": {
+        "properties": {
+          "page_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Page Id"
+          },
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Workspace Id"
+          },
+          "workspace_name": {
+            "type": "string",
+            "title": "Workspace Name"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "created": {
+            "type": "boolean",
+            "title": "Created"
+          },
+          "edited": {
+            "type": "boolean",
+            "title": "Edited"
+          },
+          "deleted": {
+            "type": "boolean",
+            "title": "Deleted"
+          },
+          "trashed": {
+            "type": "boolean",
+            "title": "Trashed"
+          },
+          "purged": {
+            "type": "boolean",
+            "title": "Purged",
+            "default": false
+          },
+          "last_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "page_id",
+          "workspace_id",
+          "workspace_name",
+          "title",
+          "icon",
+          "kind",
+          "created",
+          "edited",
+          "deleted",
+          "trashed",
+          "last_at"
+        ],
+        "title": "ActivityItemOut"
+      },
+      "ActivityOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ActivityItemOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "erased": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErasedOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "erased"
+        ],
+        "title": "ActivityOut"
+      },
+      "AnswerBlocksIn": {
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Workspace Id"
+          },
+          "page_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Page Id",
+            "description": "The page the answer is to be inserted into."
+          },
+          "markdown": {
+            "type": "string",
+            "maxLength": 200000,
+            "minLength": 1,
+            "title": "Markdown",
+            "description": "A chat answer."
+          }
+        },
+        "type": "object",
+        "required": [
+          "workspace_id",
+          "page_id",
+          "markdown"
+        ],
+        "title": "AnswerBlocksIn"
+      },
+      "AnswerBlocksOut": {
+        "properties": {
+          "blocks": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Blocks",
+            "description": "The blocks to insert, as ProseMirror JSON."
+          }
+        },
+        "type": "object",
+        "required": [
+          "blocks"
+        ],
+        "title": "AnswerBlocksOut"
       },
       "AttachmentOut": {
         "properties": {
@@ -4016,6 +4659,32 @@
           "created_at"
         ],
         "title": "AttachmentOut"
+      },
+      "AuthorOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "AuthorOut"
       },
       "BackupCheckOut": {
         "properties": {
@@ -4199,6 +4868,52 @@
           "backups"
         ],
         "title": "BackupStateOut"
+      },
+      "BlockCountsOut": {
+        "properties": {
+          "added": {
+            "type": "integer",
+            "title": "Added"
+          },
+          "edited": {
+            "type": "integer",
+            "title": "Edited"
+          },
+          "removed": {
+            "type": "integer",
+            "title": "Removed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "added",
+          "edited",
+          "removed"
+        ],
+        "title": "BlockCountsOut"
+      },
+      "BuildDetails": {
+        "properties": {
+          "commit": {
+            "type": "string",
+            "title": "Commit"
+          },
+          "release": {
+            "type": "boolean",
+            "title": "Release"
+          },
+          "date": {
+            "type": "string",
+            "title": "Date"
+          }
+        },
+        "type": "object",
+        "required": [
+          "commit",
+          "release",
+          "date"
+        ],
+        "title": "BuildDetails"
       },
       "ChatIn": {
         "properties": {
@@ -4918,6 +5633,69 @@
         ],
         "title": "EditIn"
       },
+      "EntryOut": {
+        "properties": {
+          "doc_id": {
+            "type": "string",
+            "title": "Doc Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "root",
+              "database"
+            ],
+            "title": "Kind"
+          },
+          "values": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Values"
+          }
+        },
+        "type": "object",
+        "required": [
+          "doc_id",
+          "kind",
+          "values"
+        ],
+        "title": "EntryOut"
+      },
+      "ErasedOut": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "workspace_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Workspace Names"
+          },
+          "last_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "count",
+          "workspace_names",
+          "last_at"
+        ],
+        "title": "ErasedOut",
+        "description": "Pages this person deleted for good (from the trash) during the period: one line in\nthe journal, however many they were."
+      },
       "ExportOut": {
         "properties": {
           "id": {
@@ -4940,6 +5718,14 @@
               "expired"
             ],
             "title": "Status"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "markdown",
+              "trameo"
+            ],
+            "title": "Format"
           },
           "done": {
             "type": "integer",
@@ -5015,6 +5801,7 @@
           "id",
           "workspace_id",
           "status",
+          "format",
           "done",
           "total",
           "size",
@@ -5056,6 +5843,27 @@
           "status"
         ],
         "title": "Health"
+      },
+      "HistoryOut": {
+        "properties": {
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/VersionOut"
+            },
+            "type": "array",
+            "title": "Versions"
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated"
+          }
+        },
+        "type": "object",
+        "required": [
+          "versions",
+          "truncated"
+        ],
+        "title": "HistoryOut"
       },
       "ImageIn": {
         "properties": {
@@ -5276,8 +6084,39 @@
             "title": "Name"
           },
           "version": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Version"
+          },
+          "build": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BuildDetails"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "releases": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Release"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Releases"
           },
           "instance_id": {
             "type": "string",
@@ -5310,6 +6149,8 @@
         "required": [
           "name",
           "version",
+          "build",
+          "releases",
           "instance_id",
           "generation",
           "max_upload_bytes",
@@ -5960,6 +6801,28 @@
           "password"
         ],
         "title": "LoginIn"
+      },
+      "MarkOut": {
+        "properties": {
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "mark": {
+            "type": "string",
+            "enum": [
+              "added",
+              "edited"
+            ],
+            "title": "Mark"
+          }
+        },
+        "type": "object",
+        "required": [
+          "index",
+          "mark"
+        ],
+        "title": "MarkOut"
       },
       "MemberIn": {
         "properties": {
@@ -6681,6 +7544,17 @@
               }
             ],
             "title": "Ai Confirm"
+          },
+          "show_properties": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Show Properties"
           }
         },
         "type": "object",
@@ -6770,6 +7644,11 @@
           "ai_confirm": {
             "type": "boolean",
             "title": "Ai Confirm"
+          },
+          "show_properties": {
+            "type": "boolean",
+            "title": "Show Properties",
+            "default": false
           }
         },
         "type": "object",
@@ -6978,6 +7857,24 @@
         },
         "type": "object",
         "title": "ReadIn"
+      },
+      "Release": {
+        "properties": {
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "day": {
+            "type": "string",
+            "title": "Day"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "day"
+        ],
+        "title": "Release"
       },
       "RoleIn": {
         "properties": {
@@ -7310,30 +8207,6 @@
           "hits"
         ],
         "title": "SemanticOut"
-      },
-      "SessionOut": {
-        "properties": {
-          "user": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/UserOut"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "setup_required": {
-            "type": "boolean",
-            "title": "Setup Required"
-          }
-        },
-        "type": "object",
-        "required": [
-          "user",
-          "setup_required"
-        ],
-        "title": "SessionOut"
       },
       "SettingsIn": {
         "properties": {
@@ -7874,6 +8747,11 @@
           },
           "preferences": {
             "$ref": "#/components/schemas/PreferencesOut"
+          },
+          "must_change_password": {
+            "type": "boolean",
+            "title": "Must Change Password",
+            "default": false
           }
         },
         "type": "object",
@@ -7925,6 +8803,102 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "VersionOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "author": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuthorOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At"
+          },
+          "ended_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Ended At"
+          },
+          "fields": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Fields"
+          },
+          "content": {
+            "type": "boolean",
+            "title": "Content"
+          },
+          "blocks": {
+            "$ref": "#/components/schemas/BlockCountsOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "author",
+          "started_at",
+          "ended_at",
+          "fields",
+          "content",
+          "blocks"
+        ],
+        "title": "VersionOut"
+      },
+      "VersionStateOut": {
+        "properties": {
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/VersionOut"
+            },
+            "type": "array",
+            "title": "Versions"
+          },
+          "upto": {
+            "type": "integer",
+            "title": "Upto"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/EntryOut"
+            },
+            "type": "array",
+            "title": "Entries"
+          },
+          "marks": {
+            "items": {
+              "$ref": "#/components/schemas/MarkOut"
+            },
+            "type": "array",
+            "title": "Marks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "versions",
+          "upto",
+          "content",
+          "entries",
+          "marks"
+        ],
+        "title": "VersionStateOut",
+        "description": "The page as it was after some versions: its content (a Yjs update, base64), its\nentries, and the blocks those versions left as they are."
       },
       "WorkspaceIn": {
         "properties": {
@@ -8151,6 +9125,72 @@
           "pages"
         ],
         "title": "WriteStatusOut"
+      },
+      "trameo__api__v1__auth__SessionOut": {
+        "properties": {
+          "user": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "setup_required": {
+            "type": "boolean",
+            "title": "Setup Required"
+          }
+        },
+        "type": "object",
+        "required": [
+          "user",
+          "setup_required"
+        ],
+        "title": "SessionOut"
+      },
+      "trameo__api__v1__sessions__SessionOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "user_agent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Agent"
+          },
+          "signed_in_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Signed In At"
+          },
+          "last_seen_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Seen At"
+          },
+          "current": {
+            "type": "boolean",
+            "title": "Current"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "user_agent",
+          "signed_in_at",
+          "last_seen_at",
+          "current"
+        ],
+        "title": "SessionOut"
       }
     }
   }

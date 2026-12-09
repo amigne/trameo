@@ -37,6 +37,7 @@ export {
   type ToolbarPanelProps,
   type TrameoModule,
 } from "./contract.ts";
+export { DateInput, plausibleDateInput } from "./DateInput.tsx";
 export {
   type DatabaseEmbedProps,
   type DatabaseHost,
@@ -84,6 +85,7 @@ export {
   useFile,
 } from "./files.ts";
 export { insertBelow, isListItem, LIST_ITEM_TYPES, NESTED_HANDLE } from "./handle.ts";
+export { type HistoryMark, HistoryMarks } from "./history-marks.ts";
 export {
   ICON_COLORS,
   type IconColor,

@@ -22,6 +22,9 @@ from dataclasses import dataclass
 from enum import IntEnum
 
 MAX_FRAME_BYTES = 16 * 1024 * 1024
+# Presence (cursor, name, colour) of one client fits in a few hundred bytes: a bigger
+# awareness update is refused, the server would copy it to every peer of the page (#206).
+MAX_AWARENESS_BYTES = 64 * 1024
 DOC_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 
@@ -129,7 +132,10 @@ def decode_frame(data: bytes) -> Frame:
     except ValueError as exc:
         raise ProtocolError("unknown message type") from exc
     if kind is MessageType.AWARENESS:
-        return AwarenessFrame(doc_id, reader.var_bytes())
+        payload = reader.var_bytes()
+        if len(payload) > MAX_AWARENESS_BYTES:
+            raise ProtocolError("awareness update too large")
+        return AwarenessFrame(doc_id, payload)
     if kind is MessageType.AUTH:
         raise ProtocolError("message reserved for the server")
     try:

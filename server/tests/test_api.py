@@ -1,10 +1,25 @@
+import uuid
+
 import httpx
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import create_async_engine
 
+from tests.conftest import Account
+
 pytestmark = pytest.mark.db
+
+# The last revision; the tests below rewind a database past what it adds.
+HEAD = "0005_history_and_activity"
+AFTER_0004 = (
+    "ALTER TABLE users DROP COLUMN temporary_password_until",
+    "ALTER TABLE export_jobs DROP COLUMN format",
+    "DROP TABLE attachment_history_refs",
+    "DROP INDEX ix_doc_updates_touched",
+    "ALTER TABLE doc_updates DROP COLUMN touched",
+    "ALTER TABLE doc_updates DROP COLUMN author_id",
+)
 
 
 async def test_healthz(client: httpx.AsyncClient) -> None:
@@ -48,7 +63,7 @@ async def test_migrations_are_idempotent_with_extensions(migrated: str) -> None:
         ).scalar_one()
         server = (await conn.execute(text("SHOW server_version"))).scalar_one()
     await engine.dispose()
-    assert version == "0004_comments_and_ai"
+    assert version == HEAD
     assert {"unaccent", "pg_trgm", "vector"} <= extensions
     assert jobs_table
     assert server.startswith("19")
@@ -71,6 +86,8 @@ async def test_database_at_old_revisions_is_upgraded(migrated: str, old: str) ->
             # Nor what 0004_comments_and_ai adds (first: its embeddings depend on the
             # search configuration),
             for statement in (
+                # nor what came after it,
+                *AFTER_0004,
                 "DROP TABLE page_embeddings",
                 "DROP TABLE page_embedding_sources",
                 "DROP TABLE ai_usage",
@@ -133,7 +150,7 @@ async def test_database_at_old_revisions_is_upgraded(migrated: str, old: str) ->
             await conn.execute(text("SELECT to_regclass('page_search') IS NOT NULL"))
         ).scalar_one()
     await engine.dispose()
-    assert (version, owners, granted, search) == ("0004_comments_and_ai", True, 1, True)
+    assert (version, owners, granted, search) == (HEAD, True, 1, True)
 
 
 async def test_database_at_squashed_search_and_admin_head_is_taken_over(migrated: str) -> None:
@@ -160,11 +177,13 @@ async def test_database_at_squashed_search_and_admin_head_is_taken_over(migrated
             "comment_index",
         ):
             await conn.execute(text(f"DROP TABLE {table}"))
+        for statement in AFTER_0004:
+            await conn.execute(text(statement))
     upgrade_head(migrated)
     async with engine.connect() as conn:
         version = (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one()
     await engine.dispose()
-    assert version == "0004_comments_and_ai"
+    assert version == HEAD
 
 
 async def test_database_at_squashed_comments_and_ai_head_is_taken_over(migrated: str) -> None:
@@ -175,8 +194,69 @@ async def test_database_at_squashed_comments_and_ai_head_is_taken_over(migrated:
     engine = create_async_engine(migrated)
     async with engine.begin() as conn:
         await conn.execute(text("UPDATE alembic_version SET version_num = '0007_semantic'"))
+        for statement in AFTER_0004:
+            await conn.execute(text(statement))
     upgrade_head(migrated)
     async with engine.connect() as conn:
         version = (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one()
     await engine.dispose()
-    assert version == "0004_comments_and_ai"
+    assert version == HEAD
+
+
+async def test_database_at_squashed_history_and_activity_head_is_taken_over(
+    migrated: str,
+) -> None:
+    from trameo.db.migrate import upgrade_head
+
+    # A database at 0008_activity, the last of the revisions squashed into
+    # 0005_history_and_activity, already has its whole schema: it only changes revision.
+    engine = create_async_engine(migrated)
+    async with engine.begin() as conn:
+        await conn.execute(text("UPDATE alembic_version SET version_num = '0008_activity'"))
+    upgrade_head(migrated)
+    async with engine.connect() as conn:
+        version = (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one()
+    await engine.dispose()
+    assert version == HEAD
+
+
+async def test_instance_version_only_for_signed_in_accounts(
+    client: httpx.AsyncClient, alice: Account
+) -> None:
+    """#210, #236: nothing that gives the exact version before signing in."""
+    from trameo import __version__
+
+    anonymous = (await client.get("/api/v1/instance")).json()
+    assert anonymous["name"] == "Trameo"
+    assert anonymous["version"] is None
+    assert anonymous["build"] is None
+    assert anonymous["releases"] is None
+    signed_in = (await client.get("/api/v1/instance", headers=alice.headers)).json()
+    assert signed_in["version"] == __version__
+    assert set(signed_in["build"]) == {"commit", "release", "date"}
+    assert signed_in["releases"][0] == {"version": "0.1.0", "day": "2026-12-07"}
+
+
+async def test_semantic_search_records_usage_only_on_a_readable_workspace(
+    client: httpx.AsyncClient,
+    alice: Account,
+    admin: Account,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """#210: a workspace the person is not a member of is never charged."""
+    from trameo.api import ai_context
+
+    seen: list[object] = []
+
+    async def question(services: object, user: object, workspace_id: object, *args: object) -> None:
+        seen.append(workspace_id)
+
+    monkeypatch.setattr(ai_context, "question", question)
+    for workspace in (admin.workspace_id, alice.workspace_id):
+        response = await client.get(
+            "/api/v1/search/semantic",
+            params={"q": "test", "workspace_id": workspace},
+            headers=alice.headers,
+        )
+        assert response.status_code == 200, response.text
+    assert seen == [None, uuid.UUID(alice.workspace_id)]

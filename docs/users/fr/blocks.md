@@ -108,7 +108,7 @@ Une **Note de bas de page** (`/footnote`) ajoute un appel numéroté dans le tex
 
 Une **Date** (`/date`) s'affiche dans le format de date propre à chaque lecteur. Vous pouvez aussi taper `@` suivi d'une date : **Aujourd'hui**, **Demain**, **Hier**, **Maintenant**, ou une date comme `3 sept`, `3/9` ou `2026-09-03`.
 
-Cliquez sur une date pour la changer, ajouter une **Heure**, ou une **Date de fin** pour en faire une période. **Supprimer** l'enlève.
+Cliquez sur une date pour la changer, ajouter une **Heure**, ou une **Date de fin** pour en faire une période. **Supprimer** l'enlève. Choisissez la date dans le calendrier, ou tapez-la : une date tapée est gardée quand vous appuyez sur Entrée ou quittez le champ.
 
 ## Mentions de personnes
 
@@ -117,6 +117,10 @@ Cliquez sur une date pour la changer, ajouter une **Heure**, ou une **Date de fi
 ## Liens vers des pages
 
 **Lien vers une page** (`/page-link`), ou tapez `[[` dans le texte, puis cherchez la page ou la base de données par son titre ou l'un de ses alias. Tapez `#` après le nom d'une page pour viser l'un de ses titres.
+
+Sous chaque suggestion, le menu indique où se trouve la page : ses dossiers et pages parents, ou « Racine de l'espace ». Un chemin trop long est raccourci par le début ; survolez-le pour le lire en entier. Vous distinguez ainsi des pages qui portent le même titre. À correspondance égale, les pages les plus proches de celle que vous modifiez viennent en premier : ses sous-pages, sa page parente et ses voisines, puis les pages plus éloignées dans l'arbre. Les titres proposés après `#` indiquent de la même façon la page et son emplacement.
+
+![Le menu [[, avec l'emplacement de chaque page sous son titre](images/page-link-menu.png)
 
 Le lien affiche toujours le titre actuel de la page ou de la base. Cliquez dessus pour l'ouvrir. Un lien vers une page à la corbeille, ou vers une page à laquelle vous n'avez pas accès, le signale.
 

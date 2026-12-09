@@ -23,6 +23,12 @@ const MESSAGES: Record<string, (params: Params) => string> = {
   password_too_long: (p) => t("At most {{max}} characters", p),
   too_many_attempts: () => t("Too many attempts"),
   too_many_attempts_wait: () => t("Too many attempts, try again in a few minutes"),
+  server_busy: () => t("The server is busy, try again in a moment"),
+  session_not_found: () => t("Session not found"),
+  current_session: () => t("To end this session, sign out"),
+  password_change_required: () => t("Choose a new password before going on"),
+  temporary_password_expired: () =>
+    t("This temporary password has expired: ask the administrator for a new one"),
   bad_credentials: () => t("Incorrect address or password"),
   account_not_found: () => t("Account not found"),
   login_required: () => t("Sign-in required"),
@@ -74,6 +80,9 @@ const MESSAGES: Record<string, (params: Params) => string> = {
   archive_entry_unreadable: (p) => t("Unreadable entry: {{name}}", p),
   archive_too_many_files: (p) => t("More than {{max}} files in the archive", p),
   archive_part_too_large: (p) => t("Part too large: {{name}}", p),
+  trameo_archive_invalid: () => t("This is not a Trameo archive, or it is damaged"),
+  trameo_archive_newer: () =>
+    t("This Trameo archive comes from a newer version: update this server first"),
   affine_unreadable: () => t("Unreadable AFFiNE backup"),
   affine_file_missing: (p) => t("File missing from the AFFiNE backup: {{name}}", p),
   affine_too_many_documents: (p) => t("More than {{max}} documents in the backup", p),

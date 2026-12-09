@@ -31,6 +31,19 @@ Quand l'administrateur a activé la recherche sémantique, l'assistant répond a
 - Seules les pages que vous pouvez lire sont utilisées. Les modèles et la corbeille sont laissés de côté.
 - Les passages viennent uniquement de l'espace où vous êtes.
 
+## Insérer une réponse dans la page
+
+L'assistant du panneau ne modifie pas les pages lui-même, mais vous pouvez placer l'une de ses réponses dans la page où vous êtes : sous la réponse, cliquez sur **Insérer dans la page**. La réponse s'affiche dans la page comme une proposition :
+
+- sur une page vide, à la place de son contenu ;
+- sinon, sous le paragraphe où se trouvait votre curseur dans la page, ou à la fin de la page.
+
+**Accepter** l'insère, et vous pouvez l'annuler comme toute modification ; **Rejeter** l'abandonne. Insérer une réponse n'envoie rien de plus à l'assistant et ne compte pas dans les quotas. Le bouton s'affiche quand vous pouvez modifier la page.
+
+![Une réponse de l'assistant affichée dans la page comme une proposition](images/ai-insert.png)
+
+Si vous demandez à l'assistant d'écrire ou de modifier la page, il vous indique **Insérer dans la page**, **Écrire avec l'assistant…** (page vide), `/assistant` et **Modifier avec l'assistant** (texte sélectionné).
+
 ## Conversations
 
 Chaque question et sa réponse sont gardées dans une conversation que vous seul pouvez lire, ni le propriétaire de l'espace ni l'administrateur. Le menu en haut du panneau liste vos conversations dans cet espace et rouvre une conversation précédente ; **Nouvelle conversation** en commence une autre, et **Supprimer cette conversation** l'efface.
@@ -158,6 +171,7 @@ Quand une clé a un quota, ce qu'il vous reste s'affiche à côté d'elle dans l
 - Quand votre quota sur une clé est épuisé, l'assistant utilise la clé suivante que vous pouvez utiliser.
 - Si vous avez choisi cette clé vous-même, la requête est refusée jusqu'à ce que le quota reparte ; le menu indique quand.
 - Une requête commencée avant l'épuisement du quota va jusqu'au bout, même si elle le dépasse.
+- Quand il reste peu de jetons sur une clé, les requêtes envoyées en même temps (depuis plusieurs onglets ou appareils) ne sont pas toutes acceptées : attendez la première réponse, puis redemandez.
 
 ### Désactiver l'assistant dans un espace
 

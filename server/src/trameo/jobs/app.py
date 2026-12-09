@@ -52,6 +52,20 @@ async def workspaces_gc(timestamp: int) -> None:
         logger.info("deleted workspaces erased: %s", erased)
 
 
+@app.periodic(cron="29 3 * * *")
+@app.task(name="trameo.sessions_purge", queue="maintenance")
+async def sessions_purge(timestamp: int) -> None:
+    """Removes the expired sessions (#209): they are refused, but stayed in the database."""
+    del timestamp
+    from trameo.db.engine import lifespan_engine
+    from trameo.identity import IdentityService
+
+    async with lifespan_engine(str(get_settings().database_url)) as engine:
+        removed = await IdentityService(engine).purge_expired_sessions()
+    if removed:
+        logger.info("expired sessions removed: %d", removed)
+
+
 @app.periodic(cron="41 2 * * *")
 @app.task(name="trameo.ai_retention", queue="maintenance")
 async def ai_retention(timestamp: int) -> None:

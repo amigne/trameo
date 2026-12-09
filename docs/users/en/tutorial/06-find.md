@@ -17,7 +17,7 @@ Search also finds properties, tags and the rows of databases, without caring abo
 
 ## Keep a journal
 
-Click **Today's journal** in the sidebar: the page of the day opens. Write what you did for the trip today. Tomorrow, the same button opens a new page; the arrows under the title go from day to day.
+Click **Today's journal** in the sidebar: the page of the day opens. Write what you did for the trip today. Tomorrow, the same button opens a new page; the arrows under the title go from day to day, and the **Journal** folder shows all the days on a calendar.
 
 ## Going further
 

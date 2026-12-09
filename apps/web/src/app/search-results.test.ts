@@ -73,6 +73,34 @@ describe("search results", () => {
     expect(linkMatches(tree, "taches").map((m) => m.record.id)).toEqual([base, page]);
   });
 
+  it("lists the pages closest to the page being edited first, among equal matches (#180)", () => {
+    const doc = new Y.Doc();
+    const docs = createPage(doc, { title: "Docs" });
+    const guide = createPage(doc, { title: "Guide", parent: docs });
+    const here = createPage(doc, { title: "Setup notes", parent: guide });
+    const child = createPage(doc, { title: "Installation", parent: here });
+    const sibling = createPage(doc, { title: "Installation", parent: guide });
+    const cousinParent = createPage(doc, { title: "Admin", parent: docs });
+    const cousin = createPage(doc, { title: "Installation", parent: cousinParent });
+    const far = createPage(doc, { title: "Installation" });
+    const partial = createPage(doc, { title: "Installation steps", parent: guide });
+    const tree = readTree(doc);
+    const ids = (q: string, from: string | null) =>
+      linkMatches(tree, q, 12, from).map((m) => m.record.id);
+    // Exact titles first, closest first: child, sibling, cousin, then the top level.
+    expect(ids("installation", here)).toEqual([child, sibling, cousin, far, partial]);
+    // From elsewhere, the order changes with the place.
+    expect(ids("installation", cousinParent)[0]).toBe(cousin);
+    // The page being edited comes after the others.
+    expect(ids("setup", child)).toEqual([here]);
+    expect(ids("", here).at(-1)).toBe(here);
+    expect(ids("", child)[0]).toBe(here);
+    // Without a page, names only.
+    expect(ids("installation", null).slice(0, 4).sort()).toEqual(
+      [child, sibling, cousin, far].sort(),
+    );
+  });
+
   it("gives the path of parents", () => {
     const { tree, budget, projets } = setup();
     expect(pathOf(tree, budget)).toBe("Projets / 2026");
