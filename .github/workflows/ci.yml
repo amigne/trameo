@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, dev]
+    branches: [master, dev]
   pull_request:
   # Run again by hand, e.g. when GitHub lost the push event: the release workflow needs a
   # successful CI run on the tagged commit.
