@@ -39,6 +39,7 @@ import {
   visit,
 } from "./tabs-model.ts";
 import { notify } from "./toasts.tsx";
+import { newUuid } from "./uuid.ts";
 import { pageLabel, useWorkspace } from "./workspace.tsx";
 
 // --- Store ------------------------------------------------------------------------
@@ -46,10 +47,6 @@ import { pageLabel, useWorkspace } from "./workspace.tsx";
 let state: TabsState | null = null;
 let storageKey: string | null = null;
 const listeners = new Set<() => void>();
-
-function newId(): string {
-  return crypto.randomUUID();
-}
 
 function currentPath(): string {
   return location.pathname;
@@ -148,7 +145,7 @@ export function openInNewTab(path: string, workspaceId: string | null = null): v
     return;
   }
   keepScroll();
-  const opened = openTab(state, newId(), path, workspaceId ?? activeTab(state).workspaceId);
+  const opened = openTab(state, newUuid(), path, workspaceId ?? activeTab(state).workspaceId);
   if (!opened) {
     notify(t("You can open up to {{count}} tabs. Close one to open another.", { count: MAX_TABS }));
     return;
@@ -167,7 +164,7 @@ export function newTabAtHome(): void {
 export function closeTabById(id: string): void {
   if (!state) return;
   const closingActive = id === state.active;
-  const next = closeTab(state, id, newId());
+  const next = closeTab(state, id, newUuid());
   if (closingActive) show(next);
   else set(next);
 }
@@ -213,7 +210,7 @@ export function TabsKeeper() {
     const opened = currentPath();
     const next = saved
       ? restore(saved, opened, workspaceId)
-      : initialTabs(newId(), opened, workspaceId);
+      : initialTabs(newUuid(), opened, workspaceId);
     set(next);
     const tab = activeTab(next);
     if (tab.path !== opened) navigate(tab.path, { replace: true });

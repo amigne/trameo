@@ -10,6 +10,7 @@ import type { FileHost, FileRecord, FileStatus } from "@trameo/editor";
 import { useMemo, useRef } from "react";
 import { t } from "./i18n.ts";
 import { notify } from "./toasts.tsx";
+import { newUuid } from "./uuid.ts";
 
 interface Pending {
   id: string;
@@ -96,19 +97,6 @@ function sleep(ms: number, signal: { stopped: boolean; wake?: () => void }): Pro
       resolve();
     };
   });
-}
-
-/**
- * UUID v4. `crypto.randomUUID` only exists in a secure context (HTTPS or localhost): an
- * instance served over HTTP on the local network must still be able to attach files.
- */
-export function newFileId(): string {
-  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x40;
-  bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80;
-  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
 export function serverUrl(fileId: string, download = false): string {
@@ -198,7 +186,7 @@ export class FileQueue {
       );
     }
     const item: Pending = {
-      id: newFileId(),
+      id: newUuid(),
       workspaceId,
       name: file.name || t("file"),
       mime: file.type || "application/octet-stream",
