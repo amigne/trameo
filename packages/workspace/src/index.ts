@@ -176,6 +176,7 @@ export {
 export { type Person, planRetype, type RetypePlan, retype, valueText } from "./retype.ts";
 export {
   DEFAULT_TEMPLATE,
+  defaultWidth,
   type ItemKind,
   isKnownKind,
   isPageWidth,

@@ -70,6 +70,7 @@ import { MoveToDialog } from "./moves.tsx";
 import { navigateToPage } from "./navigation.ts";
 import { AddCoverButton, CoverBanner } from "./PageCover.tsx";
 import { IconHeader } from "./PageIcon.tsx";
+import { PageWidthChoice, widthClass } from "./page-width.tsx";
 import { useMembers } from "./people.ts";
 import { AddProperty, PropertyName, ValueEditor } from "./properties.tsx";
 import { useDocument } from "./sync.ts";
@@ -900,6 +901,8 @@ export function DatabaseView({
               {editable && (
                 <>
                   <MenuSeparator />
+                  <PageWidthChoice doc={root} id={databaseId} width={record.width} />
+                  <MenuSeparator />
                   <MenuItem icon={Copy} onSelect={() => void duplicateAndOpen(root, databaseId)}>
                     {rows.length > 0 ? t("Duplicate without rows") : t("Duplicate")}
                   </MenuItem>
@@ -947,7 +950,8 @@ export function DatabaseView({
         )}
         <div
           className={cn(
-            "mx-auto max-w-[1200px] px-6 pb-32 sm:px-12",
+            "mx-auto px-6 pb-32 sm:px-12",
+            widthClass[record.width],
             record.cover ? (record.icon ? "pt-0" : "pt-8") : "pt-16",
           )}
         >

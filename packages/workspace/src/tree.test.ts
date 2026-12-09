@@ -94,6 +94,20 @@ describe("page width", () => {
     expect(doc.getMap<Y.Map<unknown>>("pages").get(id)?.has("width")).toBe(false);
   });
 
+  it('is "wide" by default for a database, which can still be narrow (#198)', () => {
+    const doc = new Y.Doc();
+    const id = createPage(doc, { title: "Base", kind: "database" });
+    const get = () => readTree(doc).get(id)?.width;
+    const stored = () => doc.getMap<Y.Map<unknown>>("pages").get(id)?.get("width");
+    expect(get()).toBe("wide");
+    setPageWidth(doc, id, "narrow");
+    expect(get()).toBe("narrow");
+    expect(stored()).toBe("narrow");
+    setPageWidth(doc, id, "wide");
+    expect(get()).toBe("wide");
+    expect(stored()).toBeUndefined();
+  });
+
   it('an unknown value (newer version) reads as "narrow"', () => {
     const doc = new Y.Doc();
     const id = createPage(doc, { title: "A" });

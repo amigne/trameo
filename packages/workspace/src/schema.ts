@@ -96,12 +96,17 @@ export type TagColor = (typeof TAG_COLORS)[number];
 export const MAX_TAG_NAME = 60;
 export const MAX_DESCRIPTION = 2000;
 
-/** Largeurs d'affichage d'une page. `narrow` est la valeur par défaut, jamais écrite. */
+/** Display widths of a page or a database. The default of its kind is never written. */
 export const PAGE_WIDTHS = ["narrow", "wide", "full"] as const;
 export type PageWidth = (typeof PAGE_WIDTHS)[number];
 
 export function isPageWidth(value: unknown): value is PageWidth {
   return typeof value === "string" && (PAGE_WIDTHS as readonly string[]).includes(value);
+}
+
+/** Width when none is set: databases keep the wider layout they always had (#198). */
+export function defaultWidth(kind: string): PageWidth {
+  return kind === "database" ? "wide" : "narrow";
 }
 
 export type PageEntry = Y.Map<unknown>;

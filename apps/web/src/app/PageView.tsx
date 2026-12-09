@@ -1,25 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type Editor, type JSONContent, PageEditor } from "@trameo/editor";
-import {
-  Button,
-  cn,
-  Menu,
-  MenuContent,
-  MenuItem,
-  MenuLabel,
-  MenuRadioGroup,
-  MenuRadioItem,
-  MenuSeparator,
-  MenuTrigger,
-} from "@trameo/ui";
+import { Button, cn, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@trameo/ui";
 import {
   copyTemplateChain,
   databaseOf,
   ensureRow,
   isKnownKind,
-  isPageWidth,
-  PAGE_WIDTHS,
-  type PageWidth,
   purgePage,
   readTree,
   restoreEntry,
@@ -28,7 +14,6 @@ import {
   setDescription,
   setIcon,
   setLocked,
-  setPageWidth,
   titleText,
   trashPage,
 } from "@trameo/workspace";
@@ -92,6 +77,7 @@ import { navigate, navigateToPage } from "./navigation.ts";
 import { AddCoverButton, CoverBanner } from "./PageCover.tsx";
 import { IconHeader } from "./PageIcon.tsx";
 import { createAndOpen, createFolderAndOpen } from "./PageTree.tsx";
+import { PageWidthChoice, widthClass } from "./page-width.tsx";
 import { useAnchorScroll, usePageHost } from "./pagelinks.ts";
 import { usePeopleHost } from "./people.ts";
 import { PrintNotes, usePrintTitle } from "./print.tsx";
@@ -141,25 +127,6 @@ function savePanelPreference(open: boolean, key = PANEL_KEY): void {
     // storage unavailable: the panel is closed next time
   }
 }
-
-/** Maximum content width for each page width. */
-const widthClass: Record<PageWidth, string> = {
-  narrow: "max-w-[760px]",
-  wide: "max-w-[1160px]",
-  full: "max-w-none",
-};
-
-const widthLabel: Record<PageWidth, string> = {
-  get narrow() {
-    return t("Narrow");
-  },
-  get wide() {
-    return t("Wide");
-  },
-  get full() {
-    return t("Full width");
-  },
-};
 
 /** An item of the tree: page, folder, or a kind this version does not support. */
 export function PageView({
@@ -550,19 +517,7 @@ function PageContent({
                 {canWrite && !inTrash && (
                   <>
                     <MenuSeparator />
-                    <MenuLabel>{t("Page width")}</MenuLabel>
-                    <MenuRadioGroup
-                      value={record.width}
-                      onValueChange={(value) => {
-                        if (isPageWidth(value)) setPageWidth(root, pageId, value);
-                      }}
-                    >
-                      {PAGE_WIDTHS.map((width) => (
-                        <MenuRadioItem key={width} value={width}>
-                          {widthLabel[width]}
-                        </MenuRadioItem>
-                      ))}
-                    </MenuRadioGroup>
+                    <PageWidthChoice doc={root} id={pageId} width={record.width} />
                     <MenuSeparator />
                   </>
                 )}
