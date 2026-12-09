@@ -4892,6 +4892,29 @@
         ],
         "title": "BlockCountsOut"
       },
+      "BuildDetails": {
+        "properties": {
+          "commit": {
+            "type": "string",
+            "title": "Commit"
+          },
+          "release": {
+            "type": "boolean",
+            "title": "Release"
+          },
+          "date": {
+            "type": "string",
+            "title": "Date"
+          }
+        },
+        "type": "object",
+        "required": [
+          "commit",
+          "release",
+          "date"
+        ],
+        "title": "BuildDetails"
+      },
       "ChatIn": {
         "properties": {
           "workspace_id": {
@@ -6071,6 +6094,30 @@
             ],
             "title": "Version"
           },
+          "build": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BuildDetails"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "releases": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Release"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Releases"
+          },
           "instance_id": {
             "type": "string",
             "format": "uuid",
@@ -6102,6 +6149,8 @@
         "required": [
           "name",
           "version",
+          "build",
+          "releases",
           "instance_id",
           "generation",
           "max_upload_bytes",
@@ -7808,6 +7857,24 @@
         },
         "type": "object",
         "title": "ReadIn"
+      },
+      "Release": {
+        "properties": {
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "day": {
+            "type": "string",
+            "title": "Day"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "day"
+        ],
+        "title": "Release"
       },
       "RoleIn": {
         "properties": {

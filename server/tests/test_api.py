@@ -206,14 +206,18 @@ async def test_database_at_squashed_comments_and_ai_head_is_taken_over(migrated:
 async def test_instance_version_only_for_signed_in_accounts(
     client: httpx.AsyncClient, alice: Account
 ) -> None:
-    """#210: the exact version is not given before signing in."""
+    """#210, #236: nothing that gives the exact version before signing in."""
     from trameo import __version__
 
     anonymous = (await client.get("/api/v1/instance")).json()
     assert anonymous["name"] == "Trameo"
     assert anonymous["version"] is None
+    assert anonymous["build"] is None
+    assert anonymous["releases"] is None
     signed_in = (await client.get("/api/v1/instance", headers=alice.headers)).json()
     assert signed_in["version"] == __version__
+    assert set(signed_in["build"]) == {"commit", "release", "date"}
+    assert signed_in["releases"][0] == {"version": "0.1.0", "day": "2026-12-07"}
 
 
 async def test_semantic_search_records_usage_only_on_a_readable_workspace(

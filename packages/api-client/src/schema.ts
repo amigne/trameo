@@ -1735,6 +1735,15 @@ export interface components {
             /** Removed */
             removed: number;
         };
+        /** BuildDetails */
+        BuildDetails: {
+            /** Commit */
+            commit: string;
+            /** Release */
+            release: boolean;
+            /** Date */
+            date: string;
+        };
         /** ChatIn */
         ChatIn: {
             /**
@@ -2206,6 +2215,9 @@ export interface components {
             name: string;
             /** Version */
             version: string | null;
+            build: components["schemas"]["BuildDetails"] | null;
+            /** Releases */
+            releases: components["schemas"]["Release"][] | null;
             /**
              * Instance Id
              * Format: uuid
@@ -2809,6 +2821,13 @@ export interface components {
              * @description Without ids: all of them.
              */
             ids?: number[] | null;
+        };
+        /** Release */
+        Release: {
+            /** Version */
+            version: string;
+            /** Day */
+            day: string;
         };
         /** RoleIn */
         RoleIn: {

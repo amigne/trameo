@@ -284,11 +284,6 @@ export function JournalGreeting({ day, today }: { day: string; today: string }) 
 
 // --- About window ------------------------------------------------------------------------
 
-/** Releases of Trameo, oldest first. */
-export const RELEASES: { version: string; day: string }[] = [
-  { version: "0.1.0", day: FIRST_RELEASE_DAY },
-];
-
 const CLICKS = 7;
 const CLICK_GAP_MS = 1500;
 

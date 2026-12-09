@@ -63,6 +63,11 @@ services:
       # Block modules (Python packages of the extensions/*/python folders).
       additional_contexts:
         extensions: ./extensions
+      # Shown in the About window (#151): a release shows its build date, another build
+      # its commit. TRAMEO_BUILD_COMMIT=$(git rev-parse HEAD) docker compose up -d --build
+      args:
+        TRAMEO_BUILD_COMMIT: ${TRAMEO_BUILD_COMMIT:-}
+        TRAMEO_BUILD_RELEASE: ${TRAMEO_BUILD_RELEASE:-}
     restart: unless-stopped
     command: ["trameo", "serve", "--migrate"]
     environment: *server-env
@@ -95,11 +100,6 @@ services:
     build:
       context: .
       dockerfile: deploy/web.Dockerfile
-      # Shown in the About window (#151): a release shows its build date, another build
-      # its commit. TRAMEO_BUILD_COMMIT=$(git rev-parse HEAD) docker compose up -d --build
-      args:
-        TRAMEO_BUILD_COMMIT: ${TRAMEO_BUILD_COMMIT:-}
-        TRAMEO_BUILD_RELEASE: ${TRAMEO_BUILD_RELEASE:-}
     restart: unless-stopped
     # Root in the container, but without its privileges (#210): only binding ports 80 and
     # 443 is kept. Its volumes stay readable and writable as they are.
