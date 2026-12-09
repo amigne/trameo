@@ -1,5 +1,6 @@
 """Public service of the identity module: accounts, sessions, invitations, first account."""
 
+import hashlib
 import logging
 import re
 from dataclasses import dataclass
@@ -127,6 +128,22 @@ class SessionUser:
 
     user: UserInfo
     session: bytes
+
+
+@dataclass(frozen=True, slots=True)
+class SessionInfo:
+    """An open session of an account, as its owner sees it (#148)."""
+
+    id: str
+    user_agent: str | None
+    signed_in_at: datetime
+    last_seen_at: datetime
+    digest: bytes
+
+
+def session_id(digest: bytes) -> str:
+    """Public id of a session: derived from its digest, which never leaves the server."""
+    return hashlib.sha256(b"trameo-session:" + digest).hexdigest()[:32]
 
 
 @dataclass(frozen=True, slots=True)
@@ -469,7 +486,9 @@ class IdentityService:
             )
         return token
 
-    async def resolve_session(self, token: str) -> SessionUser | None:
+    async def resolve_session(self, token: str, *, touch: bool = True) -> SessionUser | None:
+        """The account behind a session token, if the session is still valid. `touch`
+        counts it as activity: the idle expiry moves forward (at most once per hour)."""
         if not token or len(token) > 128:
             return None
         digest = token_hash(token)
@@ -493,7 +512,7 @@ class IdentityService:
             ).first()
         if row is None:
             return None
-        if now - row.last_seen_at > SESSION_TOUCH:
+        if touch and now - row.last_seen_at > SESSION_TOUCH:
             async with self._engine.begin() as conn:
                 await conn.execute(
                     update(Session)
@@ -515,6 +534,37 @@ class IdentityService:
             if keep is not None:
                 stmt = stmt.where(Session.token_hash != keep)
             await conn.execute(stmt)
+
+    async def sessions(self, user_id: UUID) -> list[SessionInfo]:
+        """The account's valid sessions, most recently used first."""
+        now = datetime.now(UTC)
+        async with self._engine.connect() as conn:
+            rows = (
+                await conn.execute(
+                    select(
+                        Session.token_hash,
+                        Session.user_agent,
+                        Session.created_at,
+                        Session.last_seen_at,
+                    )
+                    .where(
+                        Session.user_id == user_id,
+                        Session.expires_at > now,
+                        Session.created_at > now - SESSION_LIFETIME,
+                    )
+                    .order_by(Session.last_seen_at.desc(), Session.created_at.desc())
+                )
+            ).all()
+        return [
+            SessionInfo(
+                session_id(row.token_hash),
+                row.user_agent,
+                row.created_at,
+                row.last_seen_at,
+                row.token_hash,
+            )
+            for row in rows
+        ]
 
     async def purge_expired_sessions(self) -> int:
         now = datetime.now(UTC)

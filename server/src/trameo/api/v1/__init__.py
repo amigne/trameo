@@ -21,6 +21,7 @@ from trameo.api.v1 import (
     notifications,
     pages,
     search,
+    sessions,
     users,
     workspaces,
 )
@@ -29,6 +30,7 @@ router = APIRouter()
 router.include_router(meta.router)
 router.include_router(auth.router)
 router.include_router(me.router)
+router.include_router(sessions.router)
 router.include_router(invitations.router)
 router.include_router(users.router)
 router.include_router(workspaces.router)

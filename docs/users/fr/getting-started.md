@@ -86,12 +86,25 @@ Limites :
 
 ## Votre compte
 
-Cliquez sur votre nom en bas de la barre latérale, puis sur **Mon compte**. Les onglets de gauche sont regroupés en **Compte** (**Profil**, **Mot de passe**, **Supprimer mon compte**) et **Préférences** (**Affichage**, **Assistant IA**). Sur un écran étroit, choisissez l'onglet dans la liste en haut de la fenêtre.
+Cliquez sur votre nom en bas de la barre latérale, puis sur **Mon compte**. Les onglets de gauche sont regroupés en **Compte** (**Profil**, **Mot de passe**, **Appareils**, **Supprimer mon compte**) et **Préférences** (**Affichage**, **Assistant IA**). Sur un écran étroit, choisissez l'onglet dans la liste en haut de la fenêtre.
 
 ### Profil et mot de passe
 
 - **Nom affiché** (onglet **Profil**) : le nom que les autres voient (dans les mentions, dans les membres d'un espace). Cliquez sur **Enregistrer** après l'avoir changé.
 - **Mot de passe** (onglet **Mot de passe**) : saisissez votre **Mot de passe actuel**, un **Nouveau mot de passe** d'au moins 8 caractères et le même une seconde fois dans **Confirmer le mot de passe**, puis cliquez sur **Changer le mot de passe**. Vos autres appareils sont déconnectés.
+
+### Appareils
+
+L'onglet **Appareils** liste les appareils sur lesquels vous êtes connecté : le navigateur et le système de chacun, quand il s'est connecté et quand il a servi pour la dernière fois. **Cet appareil** signale celui que vous utilisez.
+
+- Cliquez sur **Déconnecter** à côté d'un appareil que vous n'utilisez plus : il est déconnecté aussitôt, pages ouvertes comprises, et doit se reconnecter.
+- **Déconnecter tous les autres appareils** déconnecte tous les appareils sauf celui-ci.
+
+Pour déconnecter cet appareil, utilisez **Se déconnecter** dans le menu sous votre nom.
+
+Un appareil qui ne sert pas pendant 30 jours est déconnecté de lui-même, et chaque appareil se reconnecte 90 jours après sa connexion, même s'il sert tous les jours.
+
+![Les appareils sur lesquels le compte est connecté](images/account-devices.png)
 
 ### Langue, région et formats
 

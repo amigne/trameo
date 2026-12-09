@@ -28,6 +28,9 @@ CLOSE_GENERATION: Final = 4410
 
 # Frames waiting to be sent beyond which the client is deemed too slow.
 MAX_PENDING_FRAMES: Final = 1024
+# How often an open connection checks that its session is still valid (#209): expired
+# (idle or absolute lifetime), closed elsewhere, or the account disabled.
+SESSION_CHECK_SECONDS = 300.0
 
 
 class WebSocketPeer:
@@ -36,6 +39,8 @@ class WebSocketPeer:
         self._ws = websocket
         self._queue: asyncio.Queue[bytes] = asyncio.Queue(MAX_PENDING_FRAMES)
         self._closing: asyncio.Task[None] | None = None
+        # A frame came from the client since the last session check: activity.
+        self.active = False
 
     def send(self, data: bytes) -> None:
         if self._closing is not None:
@@ -49,6 +54,10 @@ class WebSocketPeer:
 
     def close(self) -> None:
         self._close(CLOSE_RIGHTS_CHANGED)
+
+    def close_unauthorized(self) -> None:
+        """The session is over: the client stops reconnecting and asks to sign in."""
+        self._close(CLOSE_UNAUTHORIZED)
 
     def _close(self, code: int) -> None:
         if self._closing is None:
@@ -70,11 +79,23 @@ async def _generation(websocket: WebSocket) -> str:
     return str(value)
 
 
+async def watch_session(identity: IdentityService, token: str, peer: WebSocketPeer) -> None:
+    """Closes the connection once its session is no longer valid (#209). Frames sent by
+    the client count as activity, like requests do."""
+    while True:
+        await asyncio.sleep(SESSION_CHECK_SECONDS)
+        active, peer.active = peer.active, False
+        if await identity.resolve_session(token, touch=active) is None:
+            peer.close_unauthorized()
+            return
+
+
 @router.websocket("/sync")
 async def sync_endpoint(websocket: WebSocket) -> None:
     hub: SyncHub = websocket.app.state.sync_hub
     identity: IdentityService = websocket.app.state.services.identity
-    principal = await identity.resolve_session(websocket.cookies.get(COOKIE, ""))
+    token = websocket.cookies.get(COOKIE, "")
+    principal = await identity.resolve_session(token)
     await websocket.accept()
     if principal is None or principal.user.must_change_password:
         # Accept then close: the browser sees the code, and knows it must sign in (or, with
@@ -89,6 +110,7 @@ async def sync_endpoint(websocket: WebSocket) -> None:
     peer = WebSocketPeer(websocket, principal=principal)
     hub.connect(peer)
     writer = asyncio.create_task(peer.run_writer())
+    watcher = asyncio.create_task(watch_session(identity, token, peer))
     close_code: int | None = None
     try:
         while True:
@@ -99,6 +121,7 @@ async def sync_endpoint(websocket: WebSocket) -> None:
             if data is None:
                 close_code = CLOSE_UNSUPPORTED
                 break
+            peer.active = True
             try:
                 await hub.handle(peer, decode_frame(data))
             except ProtocolError as exc:
@@ -110,6 +133,7 @@ async def sync_endpoint(websocket: WebSocket) -> None:
     finally:
         await hub.disconnect(peer)
         writer.cancel()
+        watcher.cancel()
         if close_code is not None:
             with contextlib.suppress(RuntimeError):  # already closed
                 await websocket.close(close_code)
