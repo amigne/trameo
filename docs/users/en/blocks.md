@@ -108,7 +108,7 @@ A **Footnote** (`/footnote`) adds a numbered call in the text. Click it to write
 
 A **Date** (`/date`) is shown in each reader's own date format. You can also type `@` followed by a date: **Today**, **Tomorrow**, **Yesterday**, **Now**, or a date such as `3 sept`, `3/9` or `2026-09-03`.
 
-Click a date to change it, add a **Time**, or an **End date** to make a range. **Delete** removes it.
+Click a date to change it, add a **Time**, or an **End date** to make a range. **Delete** removes it. Choose the date in the calendar, or type it: a typed date is kept when you press Enter or leave the field.
 
 ## Mentions of people
 

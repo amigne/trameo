@@ -37,6 +37,7 @@ export {
   type ToolbarPanelProps,
   type TrameoModule,
 } from "./contract.ts";
+export { DateInput, plausibleDateInput } from "./DateInput.tsx";
 export {
   type DatabaseEmbedProps,
   type DatabaseHost,
