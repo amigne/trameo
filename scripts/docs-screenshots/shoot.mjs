@@ -331,6 +331,32 @@ async function shoot(page, lang, t, data) {
     .first()
     .waitFor();
   await save("database-table");
+  // The Columns list of the view, with the arrows that move a column (#199).
+  await page.getByRole("button", { name: t("Columns") }).click();
+  const columnsList = page.getByRole("dialog");
+  await columnsList.getByText(t("Shown columns")).waitFor();
+  await columnsList.locator("label").nth(1).hover();
+  await settle(page);
+  await page.screenshot({ path: join(out, "database-columns.png") });
+  console.log(`  ${lang}/images/database-columns.png`);
+  await page.keyboard.press("Escape");
+  await columnsList.waitFor({ state: "detached" });
+  // A header dragged onto another moves its column, "Move right" brings it back.
+  {
+    const headers = page.locator("thead th[data-column]");
+    const order = async () => headers.evaluateAll((ths) => ths.map((th) => th.dataset.column));
+    const before = await order();
+    if (before.length < 3) throw new Error("not enough columns to move");
+    const [first, , last] = before;
+    await headers.nth(2).dragTo(headers.nth(0), { targetPosition: { x: 8, y: 10 } });
+    await until("column dragged", async () => (await order())[0] === last);
+    for (let i = 0; i < 2; i++) {
+      await headers.filter({ hasText: last }).getByRole("button").first().click();
+      await page.getByRole("menuitem", { name: t("Move right") }).click();
+    }
+    await until("column moved back", async () => (await order()).join() === before.join());
+    if ((await order())[0] !== first) throw new Error("column order not restored");
+  }
   await page.getByRole("button", { name: t("Add a view") }).click();
   await page.getByRole("menuitem", { name: t("Kanban") }).click();
   await page.getByRole("region", { name: t("Kanban") }).waitFor();

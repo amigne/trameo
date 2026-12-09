@@ -278,6 +278,8 @@ export {
   MAX_WIDTH,
   MIN_WIDTH,
   matchesFilter,
+  moveColumn,
+  orderColumns,
   readViews,
   renameView,
   setColumnWidth,

@@ -19,6 +19,8 @@ import {
   deleteView,
   duplicateView,
   type FilterOp,
+  moveColumn,
+  orderColumns,
   type PropertyRecord,
   type PropertySnapshot,
   readViews,
@@ -35,7 +37,9 @@ import {
   viewsOf,
 } from "@trameo/workspace";
 import {
+  ArrowDown,
   ArrowDownUp,
+  ArrowUp,
   CalendarDays,
   Columns3,
   Copy,
@@ -50,7 +54,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { type ComponentType, useMemo, useState, useSyncExternalStore } from "react";
+import { type ComponentType, type ReactNode, useMemo, useState, useSyncExternalStore } from "react";
 import type * as Y from "yjs";
 import { t } from "./i18n.ts";
 import { useMembers } from "./people.ts";
@@ -472,6 +476,32 @@ function SortSettings({
   );
 }
 
+/** Small button of the Columns list, shown on hover or focus. */
+function IconButton({
+  label,
+  disabled,
+  onClick,
+  children,
+}: {
+  label: string;
+  disabled: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      disabled={disabled}
+      onClick={onClick}
+      className="flex size-6 shrink-0 items-center justify-center rounded text-fg-faint opacity-0 group-hover/column:opacity-100 hover:bg-bg-active hover:text-fg focus-visible:opacity-100 disabled:invisible [@media(hover:none)]:opacity-100"
+    >
+      {children}
+    </button>
+  );
+}
+
 function ColumnSettings({
   db,
   view,
@@ -483,6 +513,8 @@ function ColumnSettings({
 }) {
   const hidden = new Set(view.hidden);
   const shownCount = columns.properties.filter((p) => !hidden.has(p.id)).length;
+  const ordered = orderColumns(columns.properties, view.columns);
+  const ids = ordered.map((p) => p.id);
   return (
     <Popover>
       <SettingButton
@@ -492,26 +524,42 @@ function ColumnSettings({
       />
       <PopoverContent className="flex w-60 flex-col p-1">
         <div className="px-1.5 py-1 text-[12px] text-fg-faint">{t("Shown columns")}</div>
-        {columns.properties.map((property) => (
-          <label
+        {ordered.map((property, index) => (
+          <div
             key={property.id}
-            className="flex h-7 items-center gap-2 rounded-md px-1.5 hover:bg-bg-hover"
+            className="group/column flex h-7 items-center gap-1 rounded-md pr-0.5 pl-1.5 hover:bg-bg-hover"
           >
-            <input
-              type="checkbox"
-              checked={!hidden.has(property.id)}
-              onChange={(event) =>
-                setViewHidden(
-                  db,
-                  view.id,
-                  event.target.checked
-                    ? view.hidden.filter((id) => id !== property.id)
-                    : [...view.hidden, property.id],
-                )
-              }
-            />
-            <span className="truncate">{property.name}</span>
-          </label>
+            <label className="flex min-w-0 flex-1 items-center gap-2">
+              <input
+                type="checkbox"
+                checked={!hidden.has(property.id)}
+                onChange={(event) =>
+                  setViewHidden(
+                    db,
+                    view.id,
+                    event.target.checked
+                      ? view.hidden.filter((id) => id !== property.id)
+                      : [...view.hidden, property.id],
+                  )
+                }
+              />
+              <span className="truncate">{property.name}</span>
+            </label>
+            <IconButton
+              label={t("Move {{name}} up", { name: property.name })}
+              disabled={index === 0}
+              onClick={() => moveColumn(db, view.id, ids, property.id, index - 1)}
+            >
+              <ArrowUp className="size-3.5" />
+            </IconButton>
+            <IconButton
+              label={t("Move {{name}} down", { name: property.name })}
+              disabled={index === ordered.length - 1}
+              onClick={() => moveColumn(db, view.id, ids, property.id, index + 1)}
+            >
+              <ArrowDown className="size-3.5" />
+            </IconButton>
+          </div>
         ))}
         {columns.properties.length === 0 && (
           <p className="px-1.5 py-1 text-fg-faint">{t("No columns.")}</p>

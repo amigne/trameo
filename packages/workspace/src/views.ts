@@ -8,6 +8,8 @@
  *     sorts    JSON       [{ property, direction }]   (replaced as a whole)
  *     filters  JSON       [{ property, op, value? }]  (all must match)
  *     hidden   JSON       property ids not shown
+ *     columns  JSON       property ids in the order of the view (#199); the others follow
+ *                         in the order of the database. The title stays first.
  *     widths   Y.Map      property id (or "title") → width in pixels
  *     group    string     property id grouping a board (slice 4)
  *     date     string     date property of a calendar (slice 4)
@@ -78,6 +80,8 @@ export interface ViewRecord {
   readonly sorts: readonly ViewSort[];
   readonly filters: readonly ViewFilter[];
   readonly hidden: readonly string[];
+  /** Order of the columns chosen for the view (possibly partial, see `orderColumns`). */
+  readonly columns: readonly string[];
   readonly widths: Readonly<Record<string, number>>;
   readonly group: string | null;
   readonly date: string | null;
@@ -138,6 +142,11 @@ function readWidths(raw: unknown): Record<string, number> {
   return out;
 }
 
+function readColumns(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return [...new Set(raw.filter((c): c is string => typeof c === "string"))].slice(0, 500);
+}
+
 function readView(id: string, entry: Y.Map<unknown>): ViewRecord {
   const type = entry.get("type");
   const kind: ViewType = (VIEW_TYPES as readonly unknown[]).includes(type)
@@ -156,6 +165,7 @@ function readView(id: string, entry: Y.Map<unknown>): ViewRecord {
     sorts: readSorts(entry.get("sorts")),
     filters: readFilters(entry.get("filters")),
     hidden: Array.isArray(hidden) ? hidden.filter((h): h is string => typeof h === "string") : [],
+    columns: readColumns(entry.get("columns")),
     widths: readWidths(entry.get("widths")),
     group: typeof group === "string" ? group : null,
     date: typeof date === "string" ? date : null,
@@ -172,6 +182,7 @@ const IMPLICIT: ViewRecord = {
   sorts: [],
   filters: [],
   hidden: [],
+  columns: [],
   widths: {},
   group: null,
   date: null,
@@ -247,6 +258,7 @@ export function duplicateView(db: Y.Doc, id: string): string {
       source.filters.map((f) => ({ ...f })),
     );
     entry.set("hidden", [...source.hidden]);
+    if (source.columns.length > 0) entry.set("columns", [...source.columns]);
     const widths = new Y.Map<number>();
     for (const [key, value] of Object.entries(source.widths)) widths.set(key, value);
     entry.set("widths", widths);
@@ -276,6 +288,47 @@ export function setViewFilters(db: Y.Doc, id: string, filters: readonly ViewFilt
 
 export function setViewHidden(db: Y.Doc, id: string, hidden: readonly string[]): void {
   db.transact(() => viewEntry(db, id).set("hidden", [...new Set(hidden)]));
+}
+
+/**
+ * Columns in the order of a view: those it placed first, in its order, then the others in
+ * the order of the database. Ids of removed properties are ignored.
+ */
+export function orderColumns<T extends { readonly id: string }>(
+  properties: readonly T[],
+  order: readonly string[],
+): T[] {
+  const rank = new Map(order.map((id, index) => [id, index]));
+  return properties
+    .map((property, index) => ({ property, index }))
+    .sort((a, b) => {
+      const ra = rank.get(a.property.id);
+      const rb = rank.get(b.property.id);
+      if (ra !== undefined && rb !== undefined) return ra - rb;
+      if (ra !== undefined) return -1;
+      if (rb !== undefined) return 1;
+      return a.index - b.index;
+    })
+    .map(({ property }) => property);
+}
+
+/**
+ * Moves a column of a view to `index` among `properties` (all the columns of the database
+ * but the title, in the order of the view). The whole order is written.
+ */
+export function moveColumn(
+  db: Y.Doc,
+  id: string,
+  properties: readonly string[],
+  column: string,
+  index: number,
+): void {
+  const from = properties.indexOf(column);
+  if (from < 0) return;
+  const next = properties.filter((p) => p !== column);
+  next.splice(Math.max(0, Math.min(next.length, index)), 0, column);
+  if (next.every((p, i) => p === properties[i])) return;
+  db.transact(() => viewEntry(db, id).set("columns", next));
 }
 
 /** Width of a column in a view (one key per column: two devices resizing merge). */
