@@ -50,11 +50,11 @@ In **Page actions**, **Page width** sets how wide the content is shown: **Narrow
 
 The padlock at the top right of the page locks and unlocks it in one click: open when the page can be edited, closed when it is locked. **Lock the page** in **Page actions** does the same.
 
-A locked page is protected against accidental changes: it shows the message “Locked page: its content cannot be changed by mistake.” Click the closed padlock, **Unlock** in that message, or **Unlock the page** in **Page actions**, to edit it again. A locked page can still be moved or renamed in the tree.
+A locked page is protected against accidental changes: typing in it changes nothing, and the closed padlock lights up a moment. Click the closed padlock, or **Unlock the page** in **Page actions**, to edit it again. A locked page can still be moved or renamed in the tree.
 
 Members who cannot edit the page see a closed padlock when it is locked, without being able to unlock it.
 
-![A locked page, with the closed padlock at the top right and its message](images/locked-page.png)
+![A locked page, with the closed padlock at the top right](images/locked-page.png)
 
 ## Copying the link of a page
 

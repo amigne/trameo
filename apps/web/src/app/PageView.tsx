@@ -462,15 +462,11 @@ function PageContent({
           <>
             {/* Lock / unlock in one click (#182); readers only see that the page is locked. */}
             {canWrite && !inTrash ? (
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={lockLabel}
-                title={lockLabel}
+              <LockButton
+                locked={record.locked}
+                label={lockLabel}
                 onClick={() => setLocked(root, pageId, !record.locked)}
-              >
-                {record.locked ? <Lock className="size-4" /> : <LockOpen className="size-4" />}
-              </Button>
+              />
             ) : (
               record.locked &&
               !inTrash && (
@@ -706,24 +702,6 @@ function PageContent({
             navigate("/corbeille");
           }}
         />
-      )}
-      {record.locked && !inTrash && (
-        <div
-          role="note"
-          className="flex flex-wrap items-center justify-center gap-2 border-y border-border bg-bg-subtle px-4 py-1.5 text-[12px] text-fg-muted print:hidden"
-        >
-          <Lock className="size-3.5" aria-hidden />
-          {t("Locked page: its content cannot be changed by mistake.")}
-          {canWrite && (
-            <button
-              type="button"
-              className="rounded-md px-1.5 py-0.5 font-medium text-accent hover:bg-bg-hover"
-              onClick={() => setLocked(root, pageId, false)}
-            >
-              {t("Unlock")}
-            </button>
-          )}
-        </div>
       )}
       <div className="flex min-h-0 flex-1 print:block">
         <main data-tab-scroll className="min-w-0 flex-1 overflow-y-auto print:overflow-visible">
@@ -1030,4 +1008,58 @@ function usePageElsewhere(pageId: string, enabled: boolean): "searching" | "none
   }, [known, target, info?.id, select]);
   if (enabled && (query.isPending || (known && target !== info?.id))) return "searching";
   return "none";
+}
+
+/**
+ * The padlock of a page that can be edited (#182). Typing in a locked page does nothing:
+ * the closed padlock lights up a moment, so the reason stays easy to find (#203).
+ */
+function LockButton({
+  locked,
+  label,
+  onClick,
+}: {
+  locked: boolean;
+  label: string;
+  onClick: () => void;
+}) {
+  const [nudged, setNudged] = useState(false);
+  useEffect(() => {
+    if (!locked) return;
+    let timer: number | undefined;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key.length !== 1 || event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        target.closest("input, textarea, [contenteditable=true]")
+      )
+        return;
+      // Keys typed in the page (or with nothing focused), not in the sidebar or a dialog.
+      const inPage =
+        target === document.body ||
+        (target instanceof Node && document.querySelector("main")?.contains(target));
+      if (!inPage) return;
+      setNudged(true);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setNudged(false), 1200);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      window.clearTimeout(timer);
+    };
+  }, [locked]);
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      className={cn("transition-shadow", nudged && "text-accent ring-2 ring-accent")}
+    >
+      {locked ? <Lock className="size-4" /> : <LockOpen className="size-4" />}
+    </Button>
+  );
 }
