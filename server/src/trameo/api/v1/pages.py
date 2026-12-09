@@ -39,7 +39,7 @@ from trameo.core.attributes import clean_aliases
 from trameo.core.i18n import tr
 from trameo.documents import CONTENT, SYNCED_KIND
 from trameo.documents.covers import page_cover
-from trameo.documents.markdown_export import front_matter
+from trameo.documents.markdown_export import file_name, front_matter
 from trameo.documents.models import Page
 from trameo.documents.properties import (
     page_properties,
@@ -275,8 +275,9 @@ async def export_archive(page_id: UUID, services: ServicesDep, user: CurrentUser
         source = services.files.storage.path(info.sha256)
         for alias in aliases:
             entries[export_path(file_id, alias)] = source
-    title = _title(page).replace("/", "-")
-    path = await asyncio.to_thread(_write_zip, f"{title}.md", markdown, entries)
+    # A name valid everywhere: no separator, `..` or control character can take the entry
+    # out of the archive's root (#208).
+    path = await asyncio.to_thread(_write_zip, f"{file_name(_title(page))}.md", markdown, entries)
     return FileResponse(
         path,
         media_type="application/zip",
