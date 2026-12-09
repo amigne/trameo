@@ -395,3 +395,34 @@ async def test_zip_export_with_the_files(
     markdown = archive.read("test.md").decode()
     assert f"![Plage]({path})\n\nAu bord de la mer" in markdown
     assert f"[notes.txt]({export_path(missing, 'notes.txt')})" in markdown
+
+
+@pytest.mark.db
+@pytest.mark.parametrize(
+    ("title", "entry"),
+    [
+        ("..\\..\\evil", "Untitled..-..-evil.md"),
+        ("..", "Untitled.md"),
+        ("C:\\Windows\\win.ini", "C--Windows-win.ini.md"),
+        ("a\x01b\x1fc/d", "a-b-c-d.md"),
+    ],
+)
+async def test_page_archive_entry_stays_in_the_root(
+    client: httpx.AsyncClient, migrated: str, alice: Account, title: str, entry: str
+) -> None:
+    """The Markdown entry is named like the workspace export's files (#208)."""
+    from sqlalchemy import text
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    page = await attach_page(migrated, alice.workspace_id)
+    engine = create_async_engine(migrated)
+    async with engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE pages SET title = :t WHERE id = :id"), {"t": title, "id": page}
+        )
+    await engine.dispose()
+    response = await client.get(f"/api/v1/pages/{page}/archive", headers=alice.headers)
+    assert response.status_code == 200, response.text
+    names = zipfile.ZipFile(io.BytesIO(response.content)).namelist()
+    assert names == [entry]
+    assert all("/" not in n and "\\" not in n and not n.startswith(".") for n in names)
