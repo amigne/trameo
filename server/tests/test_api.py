@@ -1,8 +1,12 @@
+import uuid
+
 import httpx
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import create_async_engine
+
+from tests.conftest import Account
 
 pytestmark = pytest.mark.db
 
@@ -197,3 +201,41 @@ async def test_database_at_squashed_comments_and_ai_head_is_taken_over(migrated:
         version = (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one()
     await engine.dispose()
     assert version == HEAD
+
+
+async def test_instance_version_only_for_signed_in_accounts(
+    client: httpx.AsyncClient, alice: Account
+) -> None:
+    """#210: the exact version is not given before signing in."""
+    from trameo import __version__
+
+    anonymous = (await client.get("/api/v1/instance")).json()
+    assert anonymous["name"] == "Trameo"
+    assert anonymous["version"] is None
+    signed_in = (await client.get("/api/v1/instance", headers=alice.headers)).json()
+    assert signed_in["version"] == __version__
+
+
+async def test_semantic_search_records_usage_only_on_a_readable_workspace(
+    client: httpx.AsyncClient,
+    alice: Account,
+    admin: Account,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """#210: a workspace the person is not a member of is never charged."""
+    from trameo.api import ai_context
+
+    seen: list[object] = []
+
+    async def question(services: object, user: object, workspace_id: object, *args: object) -> None:
+        seen.append(workspace_id)
+
+    monkeypatch.setattr(ai_context, "question", question)
+    for workspace in (admin.workspace_id, alice.workspace_id):
+        response = await client.get(
+            "/api/v1/search/semantic",
+            params={"q": "test", "workspace_id": workspace},
+            headers=alice.headers,
+        )
+        assert response.status_code == 200, response.text
+    assert seen == [None, uuid.UUID(alice.workspace_id)]
