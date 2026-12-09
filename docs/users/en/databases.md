@@ -122,6 +122,8 @@ The copy, titled “<name> (copy)”, goes right after the original and opens. W
 
 **Export as CSV**, in **Database actions**, downloads the database as a CSV file: the name of each row, then its columns, in the order of the database.
 
+A text that starts with `=`, `+`, `-` or `@` gets an apostrophe in front of it, so that a spreadsheet shows it as text instead of running it as a formula. Numbers stay numbers.
+
 ## Limitations
 
 - Columns cannot be reordered.
