@@ -33,7 +33,7 @@ Only pages can become rows: folders and databases stay outside.
 
 ## Columns
 
-Click **Add a column** (the “+” at the end of the header) to add a column: a property of the workspace, or a new one with its type ([Properties](organize/properties.md#types-of-properties)). Drag the edge of a header to change the width of its column.
+Click **Add a column** (the “+” at the end of the header) to add a column: a property of the workspace, or a new one with its type ([Properties](organize/properties.md#types-of-properties)). Drag the edge of a header to change the width of its column. Drag a header itself to move its column: the order is saved for the current view, and the **Name** column stays first.
 
 Click the name of a column to open its menu:
 
@@ -42,6 +42,7 @@ Click the name of a column to open its menu:
 - **One person only**, for a person column;
 - **Format: Number** (or the current format), for a number column;
 - **Hide in this view**;
+- **Move left** and **Move right**, in the current view;
 - **In row pages: always** (or the current setting): whether the column is shown in the properties of row pages, **Always show**, **Show when filled** or **Hide**. A row page can still show its hidden columns on demand;
 - **Delete the property…**.
 
@@ -55,7 +56,9 @@ Click the tab of the current view to **Rename the view**, **Duplicate the view**
 
 - **Filter**: **Add a filter** to show only the rows that meet all the conditions ([Properties](organize/properties.md#filters)). A row you add stays visible until the filters change.
 - **Sort**: **Add a sort** on a column, **Ascending** or **Descending**. With several sorts, the first one decides first. Without a sort, rows keep the order of the database.
-- **Columns**: check the **Shown columns**.
+- **Columns**: check the **Shown columns**, and move a column up or down with the arrows next to its name. The order of the columns is also used by the list, the kanban, the gallery and the record of this view.
+
+![The Columns list of a view, with the arrows that move a column](images/database-columns.png)
 
 ### Table
 
@@ -130,7 +133,6 @@ A text that starts with `=`, `+`, `-` or `@` gets an apostrophe in front of it, 
 
 ## Limitations
 
-- Columns cannot be reordered.
 - A kanban groups rows by a select or person column only; a row with several people goes in the lane of the first one.
 - The calendar needs a date column.
 - In a record, the preview of the page is read only and does not show the databases it contains.

@@ -63,6 +63,8 @@ import {
   valueType,
 } from "@trameo/workspace";
 import {
+  ArrowLeft,
+  ArrowRight,
   Asterisk,
   AtSign,
   Calendar,
@@ -393,6 +395,7 @@ export function PropertyName({
   editable,
   column = false,
   onHideColumn,
+  onMoveColumn,
   onRemove,
 }: {
   doc: Y.Doc;
@@ -405,6 +408,8 @@ export function PropertyName({
   column?: boolean;
   /** A table column: it can be hidden in the current view (#41). */
   onHideColumn?: (() => void) | undefined;
+  /** A table column: it can move left or right in the current view (#199). */
+  onMoveColumn?: { left: (() => void) | null; right: (() => void) | null } | undefined;
   /** An ordinary page: the property can be removed from it, and has no display setting. */
   onRemove?: (() => void) | undefined;
 }) {
@@ -512,6 +517,16 @@ export function PropertyName({
         {onHideColumn && (
           <MenuItem icon={EyeOff} onSelect={onHideColumn}>
             {t("Hide in this view")}
+          </MenuItem>
+        )}
+        {onMoveColumn?.left && (
+          <MenuItem icon={ArrowLeft} onSelect={onMoveColumn.left}>
+            {t("Move left")}
+          </MenuItem>
+        )}
+        {onMoveColumn?.right && (
+          <MenuItem icon={ArrowRight} onSelect={onMoveColumn.right}>
+            {t("Move right")}
           </MenuItem>
         )}
         {!onRemove &&

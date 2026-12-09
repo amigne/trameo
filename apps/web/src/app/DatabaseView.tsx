@@ -17,6 +17,8 @@ import {
   databaseRows,
   ensureRow,
   MIN_WIDTH,
+  moveColumn,
+  orderColumns,
   type PageRecord,
   type PropertySnapshot,
   pagesOf,
@@ -131,7 +133,7 @@ function OtherView({
     columns,
     rows: shownRows,
     values: read,
-    visible: columns.properties.filter((p) => !hidden.has(p.id)),
+    visible: orderColumns(columns.properties, view.columns).filter((p) => !hidden.has(p.id)),
     onRowAdded: (id) => setAdded((prev) => new Set([...prev, id])),
   };
   switch (view.type) {
@@ -413,7 +415,22 @@ function DatabaseTable({
   const workspaceProperties = useProperties(root);
   const offered = workspaceProperties.properties.filter((p) => !shown.has(p.id));
   const hidden = new Set(view.hidden);
-  const visible = allColumns.properties.filter((p) => !hidden.has(p.id));
+  // All the columns in the order of the view, the hidden ones too: a move keeps their place.
+  const ordered = orderColumns(allColumns.properties, view.columns).map((p) => p.id);
+  const visible = orderColumns(allColumns.properties, view.columns).filter(
+    (p) => !hidden.has(p.id),
+  );
+  /** Puts `column` right before (or after) `target` in the order of the view. */
+  const place = (column: string, target: string, after: boolean) => {
+    if (column === target) return;
+    const rest = ordered.filter((id) => id !== column);
+    const at = rest.indexOf(target);
+    if (at < 0) return;
+    moveColumn(db, view.id, ordered, column, after ? at + 1 : at);
+  };
+  // Column being dragged by its header, and where it would land.
+  const [draggedColumn, setDraggedColumn] = useState<string | null>(null);
+  const [dropAt, setDropAt] = useState<{ column: string; after: boolean } | null>(null);
   const rows = useMemo(() => {
     const byId = new Map(allRows.map((row) => [row.id, row]));
     return applyView(
@@ -537,13 +554,52 @@ function DatabaseTable({
               </span>
               {handle(TITLE_COLUMN, t("Name"))}
             </th>
-            {visible.map((property) => (
+            {visible.map((property, index) => (
               <th
                 key={property.id}
                 scope="col"
                 data-column={property.name}
                 style={sized(property.id)}
-                className="relative border-l border-border px-1 py-1 font-normal"
+                draggable={editable}
+                onDragStart={(event) => {
+                  event.dataTransfer.effectAllowed = "move";
+                  event.dataTransfer.setData(COLUMN_DRAG, property.id);
+                  setDraggedColumn(property.id);
+                }}
+                onDragOver={(event) => {
+                  if (!draggedColumn || !event.dataTransfer.types.includes(COLUMN_DRAG)) return;
+                  event.preventDefault();
+                  event.dataTransfer.dropEffect = "move";
+                  const box = event.currentTarget.getBoundingClientRect();
+                  const after = event.clientX > box.left + box.width / 2;
+                  if (dropAt?.column !== property.id || dropAt.after !== after) {
+                    setDropAt({ column: property.id, after });
+                  }
+                }}
+                onDragLeave={(event) => {
+                  if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                    setDropAt((prev) => (prev?.column === property.id ? null : prev));
+                  }
+                }}
+                onDrop={(event) => {
+                  const column = event.dataTransfer.getData(COLUMN_DRAG);
+                  event.preventDefault();
+                  if (column && dropAt) place(column, property.id, dropAt.after);
+                  setDropAt(null);
+                  setDraggedColumn(null);
+                }}
+                onDragEnd={() => {
+                  setDropAt(null);
+                  setDraggedColumn(null);
+                }}
+                className={cn(
+                  "relative border-l border-border px-1 py-1 font-normal",
+                  draggedColumn === property.id && "opacity-50",
+                  dropAt?.column === property.id &&
+                    (dropAt.after
+                      ? "shadow-[inset_-2px_0_0_var(--tr-accent)]"
+                      : "shadow-[inset_2px_0_0_var(--tr-accent)]"),
+                )}
               >
                 <PropertyName
                   doc={db}
@@ -551,6 +607,16 @@ function DatabaseTable({
                   editable={editable}
                   column
                   onHideColumn={() => setViewHidden(db, view.id, [...view.hidden, property.id])}
+                  onMoveColumn={{
+                    left:
+                      index > 0
+                        ? () => place(property.id, visible[index - 1]?.id ?? "", false)
+                        : null,
+                    right:
+                      index < visible.length - 1
+                        ? () => place(property.id, visible[index + 1]?.id ?? "", true)
+                        : null,
+                  }}
                 />
                 {handle(property.id, property.name)}
               </th>
@@ -826,6 +892,9 @@ export function useDatabaseHost(pageId: string, canCreate: boolean): DatabaseHos
     } satisfies DatabaseHost;
   }, [root, pageId]);
 }
+
+/** Type of the data dragged with a column header (#199). */
+const COLUMN_DRAG = "application/x-trameo-column";
 
 export function DatabaseView({
   databaseId,

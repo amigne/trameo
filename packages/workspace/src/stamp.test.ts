@@ -141,6 +141,7 @@ describe("edit stamps", () => {
       sorts: [],
       filters: [],
       hidden: [],
+      columns: [],
       widths: {},
       group: null,
       date: null,

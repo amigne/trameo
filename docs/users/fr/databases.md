@@ -33,7 +33,7 @@ Seules les pages peuvent devenir des lignes : les dossiers et les bases restent 
 
 ## Colonnes
 
-Cliquez sur **Ajouter une colonne** (le « + » au bout de l'en-tête) pour ajouter une colonne : une propriété de l'espace, ou une nouvelle avec son type ([Propriétés](organize/properties.md#types-de-propriétés)). Faites glisser le bord d'un en-tête pour changer la largeur de sa colonne.
+Cliquez sur **Ajouter une colonne** (le « + » au bout de l'en-tête) pour ajouter une colonne : une propriété de l'espace, ou une nouvelle avec son type ([Propriétés](organize/properties.md#types-de-propriétés)). Faites glisser le bord d'un en-tête pour changer la largeur de sa colonne. Faites glisser l'en-tête lui-même pour déplacer sa colonne : l'ordre est enregistré pour la vue actuelle, et la colonne **Nom** reste la première.
 
 Cliquez sur le nom d'une colonne pour ouvrir son menu :
 
@@ -42,6 +42,7 @@ Cliquez sur le nom d'une colonne pour ouvrir son menu :
 - **Une seule personne**, pour une colonne personne ;
 - **Format : Nombre** (ou le format actuel), pour une colonne nombre ;
 - **Masquer dans cette vue** ;
+- **Déplacer à gauche** et **Déplacer à droite**, dans la vue actuelle ;
 - **Dans les pages des lignes : toujours** (ou le réglage actuel) : si la colonne s'affiche dans les propriétés des pages des lignes, **Toujours afficher**, **Afficher si remplie** ou **Masquer**. La page d'une ligne peut toujours afficher ses colonnes masquées à la demande ;
 - **Supprimer la propriété…**.
 
@@ -55,7 +56,9 @@ Cliquez sur l'onglet de la vue actuelle pour **Renommer la vue**, **Dupliquer la
 
 - **Filtrer** : **Ajouter un filtre** pour n'afficher que les lignes qui remplissent toutes les conditions ([Propriétés](organize/properties.md#filtres)). Une ligne que vous ajoutez reste visible jusqu'à ce que les filtres changent.
 - **Trier** : **Ajouter un tri** sur une colonne, **Croissant** ou **Décroissant**. Avec plusieurs tris, le premier décide d'abord. Sans tri, les lignes gardent l'ordre de la base.
-- **Colonnes** : cochez les **Colonnes affichées**.
+- **Colonnes** : cochez les **Colonnes affichées**, et montez ou descendez une colonne avec les flèches à côté de son nom. L'ordre des colonnes sert aussi à la liste, au kanban, à la galerie et à la fiche de cette vue.
+
+![La liste Colonnes d'une vue, avec les flèches qui déplacent une colonne](images/database-columns.png)
 
 ### Tableau
 
@@ -130,7 +133,6 @@ Un texte qui commence par `=`, `+`, `-` ou `@` reçoit une apostrophe devant lui
 
 ## Limitations
 
-- Les colonnes ne peuvent pas être réordonnées.
 - Un kanban ne regroupe les lignes que par une colonne sélection ou personne ; une ligne avec plusieurs personnes va dans le couloir de la première.
 - Le calendrier a besoin d'une colonne date.
 - Dans une fiche, l'aperçu de la page est en lecture seule et n'affiche pas les bases de données qu'elle contient.

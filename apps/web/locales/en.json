@@ -632,6 +632,8 @@
   "Move {{page}}": "Move {{page}}",
   "Move down": "Move down",
   "Move impossible: {{error}}": "Move impossible: {{error}}",
+  "Move left": "Move left",
+  "Move right": "Move right",
   "Move the image down": "Move the image down",
   "Move the image up": "Move the image up",
   "Move through time": "Move through time",

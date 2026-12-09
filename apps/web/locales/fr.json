@@ -674,6 +674,8 @@
   "Move {{page}}": "Déplacer {{page}}",
   "Move down": "Descendre",
   "Move impossible: {{error}}": "Déplacement impossible : {{error}}",
+  "Move left": "Déplacer à gauche",
+  "Move right": "Déplacer à droite",
   "Move the image down": "Descendre l'image",
   "Move the image up": "Monter l'image",
   "Move through time": "Remonter le temps",
