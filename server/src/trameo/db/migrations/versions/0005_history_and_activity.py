@@ -1,9 +1,18 @@
-"""Page history (#87, ADR 0035)
+"""Temporary passwords, workspace archives, page history and journal activity
+(#127, #11, #87, #174; ADR 0034, 0035, 0036)
 
-Revision: 0007_page_history
-Previous: 0006_export_format
-Created: 2026-12-08
+Revision: 0005_history_and_activity
+Previous: 0004_comments_and_ai
+Created: 2026-12-09
 
+Squashes the revisions 0005_temporary_passwords to 0008_activity, written before they
+reached a production server; `trameo.db.migrate` takes over a database at 0008_activity.
+
+- `users.temporary_password_until`: set when an administrator issues a temporary password.
+  While it is set, the account must choose a new password right after signing in; past
+  that date, the temporary password no longer signs in.
+- `export_jobs.format`: `markdown` (ADR 0029) or `trameo`, the archive that moves a whole
+  workspace to another Trameo instance (ADR 0034).
 - `doc_updates.author_id`: the account whose connection sent the update (absent: unknown,
   every update stored before this revision, or one written by the server itself). No
   foreign key: the table is append-only, an account deleted later stays named by its id.
@@ -13,6 +22,7 @@ Created: 2026-12-08
   nothing (sent again by a device) is marked `{}`: it belongs to nobody's history.
 - `attachment_history_refs`: every file a page has ever cited, so that cleanup keeps the
   files of its past versions (ADR 0008).
+- `ix_doc_updates_author_id_created_at`: the updates one account sent during a day.
 """
 
 from collections.abc import Sequence
@@ -23,8 +33,8 @@ from alembic import op
 from pycrdt import Doc, Map
 from sqlalchemy.dialects.postgresql import JSONB
 
-revision: str = "0007_page_history"
-down_revision: str | None = "0006_export_format"
+revision: str = "0005_history_and_activity"
+down_revision: str | None = "0004_comments_and_ai"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
@@ -93,6 +103,15 @@ def _backfill(conn: sa.Connection) -> None:
 
 
 def upgrade() -> None:
+    op.add_column(
+        "users",
+        sa.Column("temporary_password_until", sa.DateTime(timezone=True), nullable=True),
+    )
+    op.add_column(
+        "export_jobs",
+        sa.Column("format", sa.String(16), nullable=False, server_default="markdown"),
+    )
+
     op.add_column("doc_updates", sa.Column("author_id", sa.Uuid(), nullable=True))
     op.add_column("doc_updates", sa.Column("touched", JSONB(), nullable=True))
     op.create_index("ix_doc_updates_touched", "doc_updates", ["touched"], postgresql_using="gin")
@@ -113,10 +132,17 @@ def upgrade() -> None:
         "SELECT attachment_id, page_id FROM attachment_refs ON CONFLICT DO NOTHING"
     )
 
+    op.create_index(
+        "ix_doc_updates_author_id_created_at", "doc_updates", ["author_id", "created_at"]
+    )
+
 
 def downgrade() -> None:
+    op.drop_index("ix_doc_updates_author_id_created_at", "doc_updates")
     op.drop_index("ix_attachment_history_refs_page_id", "attachment_history_refs")
     op.drop_table("attachment_history_refs")
     op.drop_index("ix_doc_updates_touched", "doc_updates")
     op.drop_column("doc_updates", "touched")
     op.drop_column("doc_updates", "author_id")
+    op.drop_column("export_jobs", "format")
+    op.drop_column("users", "temporary_password_until")
