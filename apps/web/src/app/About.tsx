@@ -4,8 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Dialog } from "@trameo/ui";
 import { useState } from "react";
 import { api } from "./api.ts";
-import { build, buildDetail } from "./build-info.ts";
-import { confetti, FIRST_RELEASE_DAY, RELEASES, useRepeatedClicks } from "./flourish.tsx";
+import { buildDetail } from "./build-info.ts";
+import { confetti, FIRST_RELEASE_DAY, useRepeatedClicks } from "./flourish.tsx";
 import { t } from "./i18n.ts";
 import { journalTitle } from "./journal.tsx";
 
@@ -16,8 +16,8 @@ export function AboutDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  // Asked again here: the version is given to signed-in accounts only (#210), and the
-  // instance may have been read before signing in.
+  // Asked again here: the version, the build and the releases are given to signed-in
+  // accounts only (#210, #236), and the instance may have been read before signing in.
   const instance = useQuery({
     queryKey: ["instance", "signed-in"],
     queryFn: async () => {
@@ -27,7 +27,9 @@ export function AboutDialog({
     },
     enabled: open,
   });
-  const detail = buildDetail(build);
+  const build = instance.data?.build ?? null;
+  const releases = instance.data?.releases ?? [];
+  const detail = build ? buildDetail(build) : null;
   const [history, setHistory] = useState(false);
   const onVersionClick = useRepeatedClicks(() => {
     setHistory(true);
@@ -45,7 +47,7 @@ export function AboutDialog({
         {detail?.kind === "commit" && (
           <>
             <dt className="text-fg-muted">{t("Commit")}</dt>
-            <dd className="font-mono text-[12px]" title={build.commit}>
+            <dd className="font-mono text-[12px]" title={build?.commit}>
               {detail.value}
             </dd>
           </>
@@ -65,13 +67,13 @@ export function AboutDialog({
             {t("Release history")}
           </h3>
           <ol className="flex flex-col gap-1">
-            {[...RELEASES].reverse().map((release) => (
+            {[...releases].reverse().map((release) => (
               <li key={release.version} className="flex justify-between gap-4">
                 <span className="font-medium">v{release.version}</span>
                 <span className="text-fg-muted">{journalTitle(release.day)}</span>
               </li>
             ))}
-            {version && !RELEASES.some((release) => version.startsWith(release.version)) && (
+            {version && !releases.some((release) => version.startsWith(release.version)) && (
               <li className="flex justify-between gap-4">
                 <span className="font-medium">v{version}</span>
                 <span className="text-fg-muted">{t("Being woven")}</span>

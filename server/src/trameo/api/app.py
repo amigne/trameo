@@ -51,7 +51,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         title="Trameo",
         version=__version__,
         lifespan=lifespan,
-        openapi_url="/api/v1/openapi.json",
+        # Not served in production: it gives the exact version (#236). The repository
+        # holds it for tooling (packages/api-client/openapi.json).
+        openapi_url="/api/v1/openapi.json" if settings.env != "prod" else None,
         docs_url="/api/docs" if settings.env != "prod" else None,
         redoc_url=None,
     )

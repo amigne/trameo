@@ -1,22 +1,18 @@
-/** What identifies this build of the frontend (#151), fixed by vite.config.ts. */
+/**
+ * What identifies this build (#151). The server gives it to signed-in accounts only
+ * (#236): nothing in the public bundle tells the version.
+ */
 
 import { currentFormats, dateTimeFormat } from "@trameo/i18n";
 
 export interface BuildInfo {
-  /** Commit the frontend was built from (12 characters), empty when unknown. */
+  /** Commit the server was built from (12 characters), empty when unknown. */
   commit: string;
   /** Built from a release tag. */
   release: boolean;
   /** ISO date of the build. */
   date: string;
 }
-
-declare const __TRAMEO_BUILD__: BuildInfo | undefined;
-
-export const build: BuildInfo =
-  typeof __TRAMEO_BUILD__ === "undefined"
-    ? { commit: "", release: false, date: "" }
-    : __TRAMEO_BUILD__;
 
 /**
  * What tells this build apart: a release shows its build date, another build its

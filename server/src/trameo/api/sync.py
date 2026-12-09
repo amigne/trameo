@@ -31,6 +31,9 @@ MAX_PENDING_FRAMES: Final = 1024
 # How often an open connection checks that its session is still valid (#209): expired
 # (idle or absolute lifetime), closed elsewhere, or the account disabled.
 SESSION_CHECK_SECONDS = 300.0
+# Session checks that may fail in a row (database unreachable...) before the connection is
+# closed: the client reconnects and is authorized again (#237).
+MAX_FAILED_SESSION_CHECKS: Final = 3
 
 
 class WebSocketPeer:
@@ -82,10 +85,24 @@ async def _generation(websocket: WebSocket) -> str:
 async def watch_session(identity: IdentityService, token: str, peer: WebSocketPeer) -> None:
     """Closes the connection once its session is no longer valid (#209). Frames sent by
     the client count as activity, like requests do."""
+    failures = 0
     while True:
         await asyncio.sleep(SESSION_CHECK_SECONDS)
         active, peer.active = peer.active, False
-        if await identity.resolve_session(token, touch=active) is None:
+        try:
+            principal = await identity.resolve_session(token, touch=active)
+        except Exception:
+            # Never end silently (#237): the connection would stay open without checks.
+            failures += 1
+            peer.active = peer.active or active  # this activity is reported next time
+            if failures >= MAX_FAILED_SESSION_CHECKS:
+                logger.exception("sync: session check failed %d times, connection closed", failures)
+                peer.close()
+                return
+            logger.exception("sync: session check failed, retrying at the next interval")
+            continue
+        failures = 0
+        if principal is None:
             peer.close_unauthorized()
             return
 
