@@ -13,7 +13,13 @@ from websockets.exceptions import ConnectionClosed
 from tests.conftest import Account, MakeAccount, attach_page
 from tests.yclient import YClient, eventually
 from trameo.sync.hub import SNAPSHOT_EVERY
-from trameo.sync.protocol import SyncStep, encode_sync, encode_var_string
+from trameo.sync.protocol import (
+    MAX_AWARENESS_BYTES,
+    SyncStep,
+    encode_awareness,
+    encode_sync,
+    encode_var_string,
+)
 
 pytestmark = pytest.mark.db
 
@@ -308,3 +314,13 @@ async def test_purged_page_id_cannot_be_claimed_by_another_workspace(
     # Alice's workspace still owns it.
     async with YClient(server_url, page_id, headers=alice.headers) as again:
         await eventually(lambda: str(again.text) == "Contenu confidentiel")
+
+
+async def test_oversized_awareness_closes_the_connection(server_url: str, alice: Account) -> None:
+    """#206: an awareness update larger than presence needs is refused, not relayed."""
+    async with connect(server_url, additional_headers=alice.headers) as ws:
+        await ws.send(encode_awareness("page", b"x" * (MAX_AWARENESS_BYTES + 1)))
+        with pytest.raises(ConnectionClosed) as info:
+            await ws.recv()
+    assert info.value.rcvd is not None
+    assert info.value.rcvd.code == 1002

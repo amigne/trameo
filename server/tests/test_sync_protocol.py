@@ -3,6 +3,7 @@
 import pytest
 
 from trameo.sync.protocol import (
+    MAX_AWARENESS_BYTES,
     AwarenessFrame,
     ProtocolError,
     SyncFrame,
@@ -57,3 +58,10 @@ def test_awareness_round_trip() -> None:
 def test_invalid_frames(data: bytes) -> None:
     with pytest.raises(ProtocolError):
         decode_frame(data)
+
+
+def test_awareness_update_size_is_limited() -> None:
+    """#206: presence is small; a bigger update would be copied to every peer."""
+    assert decode_frame(encode_awareness("page-1", b"x" * MAX_AWARENESS_BYTES)).payload
+    with pytest.raises(ProtocolError):
+        decode_frame(encode_awareness("page-1", b"x" * (MAX_AWARENESS_BYTES + 1)))
