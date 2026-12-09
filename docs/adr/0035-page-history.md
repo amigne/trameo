@@ -20,7 +20,7 @@ The journal (#174) also needs "the changes one person made to a page on a given 
 
 Every update stays, as before; nothing is compacted away. The history is therefore complete, down to each update, and needs no new storage beyond two columns. The planned policy (every version for a while, then one an hour, a day, a week) is left for later: it will be worth it once the volume of `doc_updates` justifies it, and will then have to merge old updates while keeping their authors and the entries they touched.
 
-### Recorded with each update (migration `0007_page_history`)
+### Recorded with each update (migration `0005_history_and_activity`)
 
 - `author_id`: the account whose connection sent the update, or for which the server wrote it (an import). Null for the server itself and for every update stored before this revision: "unknown author". No foreign key: the table is append-only, and an account deleted later stays an id without a name ("former member").
 - `touched` (JSONB, GIN index): for a document whose `pages` map holds entries (a root document, a database), the entries the update changed and their fields: `{"<item id>": ["title", "prop:<id>"]}`, `*` for an entry created, removed or replaced. The hub collects it while applying the update, by observing the `pages` map deeply (`trameo.sync.touched`); the migration fills it for the updates already stored by replaying each document once.

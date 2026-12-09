@@ -20,7 +20,7 @@ In the personal workspace, the journal's folder (`journalHome`) shows a calendar
 
 ### Activity of the day: derived from the updates, not stored
 
-`GET /api/v1/me/activity?start=&end=` (a day at most) reads the updates the account sent during the period (`DocStore.authored`, index on `doc_updates (author_id, created_at)`, migration `0008_activity`):
+`GET /api/v1/me/activity?start=&end=` (a day at most) reads the updates the account sent during the period (`DocStore.authored`, index on `doc_updates (author_id, created_at)`, migration `0005_history_and_activity`):
 
 - an update of a page's own document **edits** it; one of a database's document edits the rows it touched;
 - in the root document of a workspace, an entry touched as a whole (`*`) was **created**, or **deleted for good** when it is no longer in the tree; `trashedAt` touched on a page now in the trash means **deleted**; other fields (but the stamps, `order` and `parent`) mean **edited**;

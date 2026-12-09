@@ -31,7 +31,7 @@ files/<id>             the attached files the documents cite
 
 ### Export
 
-The Markdown export's mechanism, with a new `export_jobs.format` (`markdown` or `trameo`, migration `0006_export_format`): `POST /api/v1/workspaces/{id}/exports?format=trameo`, run by the worker (`trameo.jobs.trameo_export`), kept a day, owners only, an export belonging to the owner who asked for it. The download is named `<workspace> <day>.trameo`.
+The Markdown export's mechanism, with a new `export_jobs.format` (`markdown` or `trameo`, migration `0005_history_and_activity`): `POST /api/v1/workspaces/{id}/exports?format=trameo`, run by the worker (`trameo.jobs.trameo_export`), kept a day, owners only, an export belonging to the owner who asked for it. The download is named `<workspace> <day>.trameo`.
 
 ### Import
 

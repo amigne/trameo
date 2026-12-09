@@ -16,7 +16,7 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 
 # Releases of Trameo, oldest first: (version, day).
-RELEASES: tuple[tuple[str, str], ...] = (("0.1.0", "2026-12-07"),)
+RELEASES: tuple[tuple[str, str], ...] = (("0.1.0", "2026-12-07"), ("0.1.1", "2026-12-09"))
 
 
 @dataclass(frozen=True)

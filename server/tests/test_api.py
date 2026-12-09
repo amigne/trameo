@@ -11,7 +11,7 @@ from tests.conftest import Account
 pytestmark = pytest.mark.db
 
 # The last revision; the tests below rewind a database past what it adds.
-HEAD = "0008_activity"
+HEAD = "0005_history_and_activity"
 AFTER_0004 = (
     "ALTER TABLE users DROP COLUMN temporary_password_until",
     "ALTER TABLE export_jobs DROP COLUMN format",
@@ -196,6 +196,23 @@ async def test_database_at_squashed_comments_and_ai_head_is_taken_over(migrated:
         await conn.execute(text("UPDATE alembic_version SET version_num = '0007_semantic'"))
         for statement in AFTER_0004:
             await conn.execute(text(statement))
+    upgrade_head(migrated)
+    async with engine.connect() as conn:
+        version = (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one()
+    await engine.dispose()
+    assert version == HEAD
+
+
+async def test_database_at_squashed_history_and_activity_head_is_taken_over(
+    migrated: str,
+) -> None:
+    from trameo.db.migrate import upgrade_head
+
+    # A database at 0008_activity, the last of the revisions squashed into
+    # 0005_history_and_activity, already has its whole schema: it only changes revision.
+    engine = create_async_engine(migrated)
+    async with engine.begin() as conn:
+        await conn.execute(text("UPDATE alembic_version SET version_num = '0008_activity'"))
     upgrade_head(migrated)
     async with engine.connect() as conn:
         version = (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one()

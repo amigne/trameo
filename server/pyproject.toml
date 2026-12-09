@@ -1,6 +1,6 @@
 [project]
 name = "trameo"
-version = "0.1.0"
+version = "0.1.1"
 description = "Trameo server: API, Yjs sync and background jobs"
 readme = "README.md"
 license = "BSD-3-Clause"
