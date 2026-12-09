@@ -181,6 +181,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Sessions */
+        get: operations["listOwnSessions"];
+        put?: never;
+        post?: never;
+        /**
+         * Close Other Sessions
+         * @description Signs out every session of the account but this one.
+         */
+        delete: operations["closeOtherSessions"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/sessions/{session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Close Session
+         * @description Signs out one of one's other sessions (this one signs out with `/auth/logout`).
+         */
+        delete: operations["closeOwnSession"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/invitations": {
         parameters: {
             query?: never;
@@ -2900,12 +2941,6 @@ export interface components {
             /** Hits */
             hits: components["schemas"]["SemanticHitOut"][];
         };
-        /** SessionOut */
-        SessionOut: {
-            user: components["schemas"]["UserOut"] | null;
-            /** Setup Required */
-            setup_required: boolean;
-        };
         /** SettingsIn */
         SettingsIn: {
             /** Enabled */
@@ -3253,6 +3288,31 @@ export interface components {
             /** @description The template the location gives to new pages: always sent, followed. */
             template?: components["schemas"]["ContextPageOut"] | null;
         };
+        /** SessionOut */
+        trameo__api__v1__auth__SessionOut: {
+            user: components["schemas"]["UserOut"] | null;
+            /** Setup Required */
+            setup_required: boolean;
+        };
+        /** SessionOut */
+        trameo__api__v1__sessions__SessionOut: {
+            /** Id */
+            id: string;
+            /** User Agent */
+            user_agent: string | null;
+            /**
+             * Signed In At
+             * Format: date-time
+             */
+            signed_in_at: string;
+            /**
+             * Last Seen At
+             * Format: date-time
+             */
+            last_seen_at: string;
+            /** Current */
+            current: boolean;
+        };
     };
     responses: never;
     parameters: never;
@@ -3346,7 +3406,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SessionOut"];
+                    "application/json": components["schemas"]["trameo__api__v1__auth__SessionOut"];
                 };
             };
         };
@@ -3546,6 +3606,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OwnDeletionPreview"];
+                };
+            };
+        };
+    };
+    listOwnSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["trameo__api__v1__sessions__SessionOut"][];
+                };
+            };
+        };
+    };
+    closeOtherSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    closeOwnSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

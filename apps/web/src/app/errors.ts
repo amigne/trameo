@@ -24,6 +24,8 @@ const MESSAGES: Record<string, (params: Params) => string> = {
   too_many_attempts: () => t("Too many attempts"),
   too_many_attempts_wait: () => t("Too many attempts, try again in a few minutes"),
   server_busy: () => t("The server is busy, try again in a moment"),
+  session_not_found: () => t("Session not found"),
+  current_session: () => t("To end this session, sign out"),
   password_change_required: () => t("Choose a new password before going on"),
   temporary_password_expired: () =>
     t("This temporary password has expired: ask the administrator for a new one"),

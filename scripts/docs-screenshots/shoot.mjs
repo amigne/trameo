@@ -17,6 +17,12 @@ const SETUP_CODE = process.env.TRAMEO_SETUP_CODE;
 const LANGUAGES = (process.env.DOCS_LANGUAGES ?? "en,fr").split(",");
 const LOCALES = { en: "en-US", fr: "fr-FR" };
 const VIEWPORT = { width: 1280, height: 800 };
+// Browsers of the "Devices" screenshot (#148).
+const DESKTOP_AGENT =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36";
+const PHONE_AGENT =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Mobile/15E148 Safari/604.1";
+const LAPTOP_AGENT = "Mozilla/5.0 (X11; Linux x86_64; rv:150.0) Gecko/20100101 Firefox/150.0";
 
 // --- Labels of the interface, in the language of the screenshots ------------------
 
@@ -493,6 +499,7 @@ async function shoot(page, lang, t, data) {
     colorScheme: "light",
     reducedMotion: "reduce",
     timezoneId: "Europe/Lisbon",
+    userAgent: DESKTOP_AGENT,
   });
   try {
     await ok(
@@ -514,6 +521,23 @@ async function shoot(page, lang, t, data) {
       .click();
     await own.getByRole("menuitem", { name: t("My account") }).click();
     const account = own.getByRole("dialog", { name: t("My account") });
+
+    // The devices where the account is signed in (#148): a phone and a laptop besides.
+    for (const userAgent of [PHONE_AGENT, LAPTOP_AGENT]) {
+      const device = await data.browser.newContext({ baseURL: BASE, userAgent });
+      await ok(
+        await device.request.post("/api/v1/auth/login", { data: { email, password } }),
+        "login",
+      );
+      await device.close();
+    }
+    await account.getByRole("tab", { name: t("Devices") }).click();
+    await account.getByRole("button", { name: t("Sign out all other devices") }).waitFor();
+    await own.mouse.move(VIEWPORT.width - 10, VIEWPORT.height - 10);
+    await settle(own);
+    await own.screenshot({ path: join(out, "account-devices.png") });
+    console.log(`  ${lang}/images/account-devices.png`);
+
     await account.getByRole("tab", { name: t("Delete my account") }).click();
     await account.getByRole("button", { name: t("Delete my account…") }).click();
     const confirm = account.getByRole("button", { name: t("Delete my account"), exact: true });

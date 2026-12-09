@@ -34,6 +34,7 @@ import {
   KeyRound,
   Languages,
   MailPlus,
+  MonitorSmartphone,
   Sparkles,
   Trash2,
   UserRound,
@@ -52,6 +53,7 @@ import { useDateSettings } from "./dates.ts";
 import { t, useAppT } from "./i18n.ts";
 import { NewPasswordFields } from "./NewPasswordFields.tsx";
 import { invitationUrl } from "./navigation.ts";
+import { SessionsSection } from "./Sessions.tsx";
 import { errorMessage, type User, useSession, useUser } from "./session.tsx";
 import { type Role, roleLabel, useWorkspace } from "./workspace.tsx";
 
@@ -174,6 +176,12 @@ export function AccountDialog({
             </div>
           </form>
         ),
+      },
+      {
+        id: "sessions",
+        label: t("Devices"),
+        icon: <MonitorSmartphone />,
+        content: <SessionsSection />,
       },
       {
         id: "delete",

@@ -86,12 +86,25 @@ Limitations:
 
 ## Your account
 
-Click your name at the bottom of the sidebar, then **My account**. The tabs on the left are grouped into **Account** (**Profile**, **Password**, **Delete my account**) and **Preferences** (**Display**, **AI assistant**). On a narrow screen, choose the tab in the list at the top of the window.
+Click your name at the bottom of the sidebar, then **My account**. The tabs on the left are grouped into **Account** (**Profile**, **Password**, **Devices**, **Delete my account**) and **Preferences** (**Display**, **AI assistant**). On a narrow screen, choose the tab in the list at the top of the window.
 
 ### Profile and password
 
 - **Display name** (**Profile** tab): the name others see (in mentions, in the members of a workspace). Click **Save** after changing it.
 - **Password** (**Password** tab): type your **Current password**, a **New password** of at least 8 characters and the same password once more in **Confirm password**, then click **Change password**. Your other devices are signed out.
+
+### Devices
+
+The **Devices** tab lists the devices where you are signed in: the browser and system of each one, when it signed in and when it was last used. **This device** marks the one you are using.
+
+- Click **Sign out device** next to a device you no longer use: it is signed out at once, open pages included, and must sign in again.
+- **Sign out all other devices** signs out every device but this one.
+
+To sign out this device, use **Sign out** in the menu under your name.
+
+A device that is not used for 30 days is signed out on its own, and every device signs in again 90 days after signing in, even when it is used every day.
+
+![The devices where the account is signed in](images/account-devices.png)
 
 ### Language, region and formats
 

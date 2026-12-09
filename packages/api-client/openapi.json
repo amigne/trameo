@@ -93,7 +93,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SessionOut"
+                  "$ref": "#/components/schemas/trameo__api__v1__auth__SessionOut"
                 }
               }
             }
@@ -318,6 +318,80 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/OwnDeletionPreview"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/sessions": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "List Sessions",
+        "operationId": "listOwnSessions",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/trameo__api__v1__sessions__SessionOut"
+                  },
+                  "type": "array",
+                  "title": "Response Listownsessions"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Close Other Sessions",
+        "description": "Signs out every session of the account but this one.",
+        "operationId": "closeOtherSessions",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        }
+      }
+    },
+    "/api/v1/me/sessions/{session_id}": {
+      "delete": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Close Session",
+        "description": "Signs out one of one's other sessions (this one signs out with `/auth/logout`).",
+        "operationId": "closeOwnSession",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -8060,30 +8134,6 @@
         ],
         "title": "SemanticOut"
       },
-      "SessionOut": {
-        "properties": {
-          "user": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/UserOut"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "setup_required": {
-            "type": "boolean",
-            "title": "Setup Required"
-          }
-        },
-        "type": "object",
-        "required": [
-          "user",
-          "setup_required"
-        ],
-        "title": "SessionOut"
-      },
       "SettingsIn": {
         "properties": {
           "enabled": {
@@ -9001,6 +9051,72 @@
           "pages"
         ],
         "title": "WriteStatusOut"
+      },
+      "trameo__api__v1__auth__SessionOut": {
+        "properties": {
+          "user": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "setup_required": {
+            "type": "boolean",
+            "title": "Setup Required"
+          }
+        },
+        "type": "object",
+        "required": [
+          "user",
+          "setup_required"
+        ],
+        "title": "SessionOut"
+      },
+      "trameo__api__v1__sessions__SessionOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "user_agent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Agent"
+          },
+          "signed_in_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Signed In At"
+          },
+          "last_seen_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Seen At"
+          },
+          "current": {
+            "type": "boolean",
+            "title": "Current"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "user_agent",
+          "signed_in_at",
+          "last_seen_at",
+          "current"
+        ],
+        "title": "SessionOut"
       }
     }
   }
