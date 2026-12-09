@@ -444,7 +444,8 @@ Le fichier `docker-compose.yml` à la racine décrit tout ce qu'il faut pour fai
 ## 9. Risques et points ouverts
 
 - **Droits relus avec retard sur une autre instance.** Le rôle est gardé 30 secondes en mémoire. Avec plusieurs processus API, un retrait de droits fait sur l'un ne s'applique aux connexions de l'autre qu'après ce délai. La V1 n'a qu'un processus API ; la diffusion entre instances (phase 2) devra aussi porter ces changements.
-- **Limite de tentatives en mémoire.** Elle vaut par processus et repart de zéro au redémarrage. C'est suffisant pour une instance ; à plusieurs instances, il faudra la stocker dans Postgres.
+- **Limite de tentatives en mémoire.** Elle vaut par processus et repart de zéro au redémarrage. C'est suffisant pour une instance, qui n'a qu'un processus API (la synchro l'exige déjà) ; à plusieurs instances, il faudra la stocker dans Postgres (#148). Une tentative est comptée avant la vérification du mot de passe et rendue si elle réussit : des requêtes parallèles ne dépassent pas la limite (#205).
+- **Calcul Argon2 plafonné.** Les vérifications de mot de passe tournent dans un pool de threads dédié (autant que de processeurs, 4 au plus) avec une file courte ; au-delà, l'API répond 503 avec `Retry-After` (#205).
 - **Pas de récupération de mot de passe par e-mail.** L'envoi d'e-mails n'existe pas encore : l'administrateur de la machine utilise `trameo reset-password`.
 - **Abonnements en attente.** Une page jamais rattachée à un arbre (client défaillant) reste en attente jusqu'à la déconnexion, dans la limite de 256 par connexion.
 - **Attributs ajoutés par une version plus récente d'un bloc.** Un bloc connu dont un attribut est inconnu (module plus récent sur un autre appareil) perd cet attribut si on modifie ce bloc précisément. Les blocs inconnus, eux, sont entièrement conservés. Les migrations prévues par `version` traiteront ce cas.

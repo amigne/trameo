@@ -198,10 +198,14 @@ class LanguageMiddleware:
 
 
 class RateLimiter:
-    """Sliding window in memory: `limit` failures per key and per `window` seconds.
+    """Sliding window in memory: `limit` attempts per key and per `window` seconds.
 
     Enough for one instance (one API process). Slows down password guessing in series,
     per IP address and per targeted account.
+
+    An attempt is counted before it is checked (`attempt`), in the same step as the test
+    against the limit, then given back (`Attempt.cancel`) when it turns out not to count:
+    parallel requests cannot all pass the test before the first failure is recorded (#205).
     """
 
     def __init__(self, limit: int, window: float) -> None:
@@ -221,13 +225,33 @@ class RateLimiter:
     def blocked(self, *keys: str) -> bool:
         return any(len(self._recent(key)) >= self.limit for key in keys)
 
-    def hit(self, *keys: str) -> None:
+    def hit(self, *keys: str) -> float:
         now = time.monotonic()
         for key in keys:
             self._hits.setdefault(key, deque()).append(now)
         if len(self._hits) > 10_000:
             for key in list(self._hits)[:5_000]:
                 self._recent(key)
+        return now
+
+    def attempt(self, *keys: str) -> Attempt | None:
+        """Counts an attempt on every key, or returns `None` if one of them is at its limit
+        (nothing is counted then). Atomic: no `await` between the test and the count."""
+        if self.blocked(*keys):
+            return None
+        return Attempt(((self, keys, self.hit(*keys)),))
+
+    def unhit(self, stamp: float, *keys: str) -> None:
+        for key in keys:
+            hits = self._hits.get(key)
+            if hits is None:
+                continue
+            try:
+                hits.remove(stamp)
+            except ValueError:
+                continue
+            if not hits:
+                self._hits.pop(key, None)
 
     def reset(self, *keys: str) -> None:
         for key in keys:
@@ -242,6 +266,25 @@ class RateLimiter:
             if len(hits) >= self.limit:
                 wait = max(wait, hits[len(hits) - self.limit] + self.window - now)
         return max(1, int(wait + 0.999))
+
+
+class Attempt:
+    """An attempt counted ahead by one or more limiters, given back by `cancel`."""
+
+    def __init__(self, counted: tuple[tuple[RateLimiter, tuple[str, ...], float], ...]) -> None:
+        self._counted = counted
+
+    def cancel(self) -> None:
+        for limiter, keys, stamp in self._counted:
+            limiter.unhit(stamp, *keys)
+        self._counted = ()
+
+
+def attempt(*limits: tuple[RateLimiter, str]) -> Attempt | None:
+    """Counts one attempt against several limiters at once, or none if any is at its limit."""
+    if any(limiter.blocked(key) for limiter, key in limits):
+        return None
+    return Attempt(tuple((limiter, (key,), limiter.hit(key)) for limiter, key in limits))
 
 
 def client_ip(request: Request) -> str:
