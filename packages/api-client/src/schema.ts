@@ -2205,7 +2205,7 @@ export interface components {
             /** Name */
             name: string;
             /** Version */
-            version: string;
+            version: string | null;
             /**
              * Instance Id
              * Format: uuid

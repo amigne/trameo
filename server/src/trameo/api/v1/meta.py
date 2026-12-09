@@ -7,13 +7,15 @@ from pydantic import BaseModel
 from sqlalchemy import text
 
 from trameo import __version__
+from trameo.api.security import OptionalUser
 
 router = APIRouter(tags=["instance"])
 
 
 class InstanceInfo(BaseModel):
     name: str
-    version: str
+    # The exact version, for signed-in accounts only (#210).
+    version: str | None
     instance_id: UUID
     # Changes at each backup restore (ADR 0019): local copies of another one are discarded.
     generation: UUID
@@ -25,14 +27,14 @@ class InstanceInfo(BaseModel):
 
 
 @router.get("/instance", operation_id="getInstance")
-async def get_instance(request: Request) -> InstanceInfo:
+async def get_instance(request: Request, user: OptionalUser) -> InstanceInfo:
     async with request.app.state.engine.connect() as conn:
         instance_id, generation = (
             await conn.execute(text("SELECT id, generation FROM instance"))
         ).one()
     return InstanceInfo(
         name="Trameo",
-        version=__version__,
+        version=__version__ if user is not None else None,
         instance_id=instance_id,
         generation=generation,
         max_upload_bytes=request.app.state.services.settings.max_upload_bytes,

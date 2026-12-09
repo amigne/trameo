@@ -1,8 +1,9 @@
 /** About window (#151): the version of Trameo and what identifies this build. */
 
+import { useQuery } from "@tanstack/react-query";
 import { Dialog } from "@trameo/ui";
 import { useState } from "react";
-import { useInstance } from "./api.ts";
+import { api } from "./api.ts";
 import { build, buildDetail } from "./build-info.ts";
 import { confetti, FIRST_RELEASE_DAY, RELEASES, useRepeatedClicks } from "./flourish.tsx";
 import { t } from "./i18n.ts";
@@ -15,7 +16,17 @@ export function AboutDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const instance = useInstance();
+  // Asked again here: the version is given to signed-in accounts only (#210), and the
+  // instance may have been read before signing in.
+  const instance = useQuery({
+    queryKey: ["instance", "signed-in"],
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/v1/instance");
+      if (error || !data) throw new Error("instance unavailable");
+      return data;
+    },
+    enabled: open,
+  });
   const detail = buildDetail(build);
   const [history, setHistory] = useState(false);
   const onVersionClick = useRepeatedClicks(() => {

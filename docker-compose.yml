@@ -101,6 +101,11 @@ services:
         TRAMEO_BUILD_COMMIT: ${TRAMEO_BUILD_COMMIT:-}
         TRAMEO_BUILD_RELEASE: ${TRAMEO_BUILD_RELEASE:-}
     restart: unless-stopped
+    # Root in the container, but without its privileges (#210): only binding ports 80 and
+    # 443 is kept. Its volumes stay readable and writable as they are.
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
     environment:
       TRAMEO_SITE_ADDRESS: ${TRAMEO_SITE_ADDRESS:-:80}
       # Proxy in front of Caddy (Traefik…): its address or network, see .env.example.
