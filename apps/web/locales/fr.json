@@ -1104,6 +1104,7 @@
   "The region gives the default formats of dates, times and numbers.": "La région donne les formats par défaut des dates, des heures et des nombres.",
   "The region's ({{example}})": "Celui de la région ({{example}})",
   "The request and these pages go to {{provider}} ({{model}}).": "La demande et ces pages partent chez {{provider}} ({{model}}).",
+  "The server is busy, try again in a moment": "Le serveur est occupé, réessayez dans un instant",
   "The server refused the archive ({{status}}).": "Le serveur a refusé l'archive ({{status}}).",
   "The server refused the import ({{status}}).": "Le serveur a refusé l'import ({{status}}).",
   "The server restarted during the import: send the archive again.": "Le serveur a redémarré pendant l'import : renvoyez l'archive.",

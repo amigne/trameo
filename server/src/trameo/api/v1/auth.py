@@ -12,6 +12,7 @@ from trameo.api.security import (
     OptionalUser,
     RateLimiter,
     ServicesDep,
+    attempt,
     clear_session_cookie,
     client_ip,
     set_session_cookie,
@@ -147,17 +148,21 @@ async def get_session(services: ServicesDep, user: OptionalUser) -> SessionOut:
 async def setup(
     body: SetupIn, request: Request, response: Response, services: ServicesDep
 ) -> UserOut:
-    ip = client_ip(request)
-    if login_limiter.blocked(f"ip:{ip}"):
+    tried = login_limiter.attempt(f"ip:{client_ip(request)}")
+    if tried is None:
         raise ApiError(status.HTTP_429_TOO_MANY_REQUESTS, "too_many_attempts", "Too many attempts")
     try:
         user = await services.identity.create_first_admin(
             body.setup_code, body.email, body.name, body.password
         )
     except (IdentityError, WeakPassword) as exc:
-        if isinstance(exc, BadSetupCode):
-            login_limiter.hit(f"ip:{ip}")
+        if not isinstance(exc, BadSetupCode):
+            tried.cancel()
         raise bad_request(exc) from exc
+    except BaseException:
+        tried.cancel()
+        raise
+    tried.cancel()
     await adopt_or_create_personal(services, user)
     token = await services.identity.open_session(user.id, request.headers.get("user-agent"))
     set_session_cookie(request, response, token)
@@ -170,7 +175,9 @@ async def login(
 ) -> UserOut:
     ip = f"ip:{client_ip(request)}"
     account = f"email:{body.email.strip().lower()}"
-    if login_limiter.blocked(ip) or account_limiter.blocked(account):
+    # Counted before the password check, given back when the password is right (#205).
+    tried = attempt((login_limiter, ip), (account_limiter, account))
+    if tried is None:
         raise ApiError(
             status.HTTP_429_TOO_MANY_REQUESTS,
             "too_many_attempts_wait",
@@ -180,14 +187,17 @@ async def login(
         user = await services.identity.authenticate(body.email, body.password)
     except TemporaryPasswordExpired as exc:
         # Said only to whoever knows the password.
+        tried.cancel()
         account_limiter.reset(account)
         raise ApiError.of(status.HTTP_403_FORBIDDEN, exc) from exc
+    except BaseException:
+        tried.cancel()
+        raise
     if user is None:
-        login_limiter.hit(ip)
-        account_limiter.hit(account)
         raise ApiError(
             status.HTTP_401_UNAUTHORIZED, "bad_credentials", "Incorrect address or password"
         )
+    tried.cancel()
     account_limiter.reset(account)
     if user.disabled:
         # Said only to whoever knows the password.
@@ -234,17 +244,21 @@ async def change_password(
     services: ServicesDep,
     user: CurrentUser,
 ) -> None:
-    key = f"password:{user.user.id}"
-    if login_limiter.blocked(key):
+    tried = login_limiter.attempt(f"password:{user.user.id}")
+    if tried is None:
         raise ApiError(status.HTTP_429_TOO_MANY_REQUESTS, "too_many_attempts", "Too many attempts")
     try:
         await services.identity.change_password(
             user.user.id, body.current_password, body.new_password, keep_session=user.session
         )
     except (IdentityError, WeakPassword) as exc:
-        if isinstance(exc, WrongPassword):
-            login_limiter.hit(key)
+        if not isinstance(exc, WrongPassword):
+            tried.cancel()
         raise bad_request(exc) from exc
+    except BaseException:
+        tried.cancel()
+        raise
+    tried.cancel()
     # The other devices are signed out: their sync connections too.
     services.hub.revoke(
         lambda p: (

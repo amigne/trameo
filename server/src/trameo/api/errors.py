@@ -6,6 +6,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from trameo.core.errors import UserError
+from trameo.identity import PasswordWorkBusy
 
 
 class ApiError(HTTPException):
@@ -39,5 +40,16 @@ async def _handle(request: Request, exc: Exception) -> JSONResponse:
     )
 
 
+async def _busy(request: Request, exc: Exception) -> JSONResponse:
+    """Too many password checks at once (#205): the client may try again shortly."""
+    if not isinstance(exc, PasswordWorkBusy):
+        raise exc
+    return await _handle(
+        request,
+        ApiError(503, exc.code, exc.message, exc.params, headers={"Retry-After": "2"}),
+    )
+
+
 def install_error_handler(app: FastAPI) -> None:
     app.add_exception_handler(ApiError, _handle)
+    app.add_exception_handler(PasswordWorkBusy, _busy)

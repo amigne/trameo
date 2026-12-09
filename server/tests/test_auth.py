@@ -1,6 +1,8 @@
 """Accounts, sessions, invitations and rights on workspaces (REST API)."""
 
+import asyncio
 import logging
+import threading
 import uuid
 
 import httpx
@@ -8,11 +10,18 @@ import pytest
 from fastapi import FastAPI
 
 from tests.conftest import PASSWORD, Account, MakeAccount
-from trameo.api.security import COOKIE, PlainHttpWarningMiddleware, RateLimiter, same_origin
+from trameo.api.security import (
+    COOKIE,
+    PlainHttpWarningMiddleware,
+    RateLimiter,
+    attempt,
+    same_origin,
+)
 from trameo.api.v1.auth import account_limiter, login_limiter
+from trameo.api.v1.invitations import accept_limiter
 from trameo.api.v1.workspaces import member_limiter
 from trameo.core.config import Settings
-from trameo.identity.credentials import normalize_setup_code
+from trameo.identity.credentials import PasswordWork, PasswordWorkBusy, normalize_setup_code
 
 pytestmark = pytest.mark.db
 
@@ -609,3 +618,164 @@ async def test_sessions_expire_after_their_absolute_lifetime(
             text("SELECT count(*) FROM sessions WHERE user_id = :user"), {"user": alice.user_id}
         )
     assert left == 0
+
+
+# --- Attempts counted before the check (#205) -------------------------------------
+
+
+def test_an_attempt_is_counted_before_the_check_and_given_back() -> None:
+    limiter = RateLimiter(limit=2, window=60)
+    first = limiter.attempt("k")
+    second = limiter.attempt("k")
+    assert first is not None
+    assert second is not None
+    assert limiter.attempt("k") is None
+    first.cancel()
+    first.cancel()  # a second cancel gives nothing more back
+    assert limiter.attempt("k") is not None
+    assert limiter.attempt("k") is None
+
+
+def test_attempt_against_several_limiters_counts_none_when_one_is_full() -> None:
+    by_ip = RateLimiter(limit=1, window=60)
+    by_account = RateLimiter(limit=5, window=60)
+    assert attempt((by_ip, "ip"), (by_account, "acc")) is not None
+    assert attempt((by_ip, "ip"), (by_account, "acc")) is None
+    assert not by_account.blocked("acc")
+    assert len(by_account._recent("acc")) == 1
+
+
+Route = tuple[str, str, str, dict[str, str], RateLimiter]
+
+
+def _routes(alice: Account) -> list[Route]:
+    """Each route with a password check: method of the identity service it calls, path,
+    body, and the limiter that holds it."""
+    return [
+        (
+            "authenticate",
+            "/api/v1/auth/login",
+            "POST",
+            {"email": alice.email, "password": "mauvais mot"},
+            login_limiter,
+        ),
+        (
+            "create_first_admin",
+            "/api/v1/auth/setup",
+            "POST",
+            {"setup_code": "AAAA", "email": "x@exemple.fr", "name": "X", "password": PASSWORD},
+            login_limiter,
+        ),
+        (
+            "change_password",
+            "/api/v1/me/password",
+            "POST",
+            {"current_password": "mauvais mot", "new_password": "nouveau mot de passe"},
+            login_limiter,
+        ),
+        ("check_password", "/api/v1/me", "DELETE", {"password": "mauvais mot"}, login_limiter),
+        (
+            "accept_invitation",
+            "/api/v1/invitations/token/inconnu/accept",
+            "POST",
+            {"email": "y@exemple.fr", "name": "Y", "password": PASSWORD},
+            accept_limiter,
+        ),
+    ]
+
+
+@pytest.mark.parametrize("index", range(5))
+async def test_parallel_failures_stay_within_the_limit(
+    app: FastAPI, alice: Account, monkeypatch: pytest.MonkeyPatch, index: int
+) -> None:
+    from trameo.identity import BadSetupCode, InvitationInvalid, WrongPassword
+
+    method, path, verb, body, limiter = _routes(alice)[index]
+    failures: dict[str, object] = {
+        "authenticate": None,
+        "create_first_admin": BadSetupCode("Incorrect setup code"),
+        "change_password": WrongPassword("Current password is incorrect"),
+        "check_password": False,
+        "accept_invitation": InvitationInvalid("Invalid or expired invitation"),
+    }
+    checks = 0
+
+    async def slow_failure(*args: object, **kwargs: object) -> object:
+        nonlocal checks
+        checks += 1
+        await asyncio.sleep(0.05)
+        failure = failures[method]
+        if isinstance(failure, Exception):
+            raise failure
+        return failure
+
+    monkeypatch.setattr(app.state.services.identity, method, slow_failure)
+    host = f"192.0.2.{10 + index}"
+    keys = (f"ip:{host}", f"email:{alice.email}", f"password:{alice.user_id}")
+    for key in keys:
+        limiter.reset(key)
+        account_limiter.reset(key)
+    transport = httpx.ASGITransport(app=app, client=(host, 4000))
+    try:
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://test", headers=alice.headers
+        ) as c:
+            sent = limiter.limit * 3
+            answers = await asyncio.gather(*(c.request(verb, path, json=body) for _ in range(sent)))
+        assert checks == limiter.limit
+        assert sum(a.status_code == 429 for a in answers) == sent - limiter.limit
+    finally:
+        for key in keys:
+            limiter.reset(key)
+            account_limiter.reset(key)
+
+
+async def test_a_right_password_gives_its_attempt_back(app: FastAPI, alice: Account) -> None:
+    host = "192.0.2.40"
+    login_limiter.reset(f"ip:{host}")
+    account_limiter.reset(f"email:{alice.email}")
+    transport = httpx.ASGITransport(app=app, client=(host, 4000))
+    try:
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+            for _ in range(login_limiter.limit + 2):
+                ok = await c.post(
+                    "/api/v1/auth/login", json={"email": alice.email, "password": PASSWORD}
+                )
+                assert ok.status_code == 200
+    finally:
+        login_limiter.reset(f"ip:{host}")
+
+
+async def test_password_work_is_capped() -> None:
+    work = PasswordWork(workers=1, queue=1)
+    gate = threading.Event()
+
+    def blocked() -> str:
+        gate.wait(5)
+        return "done"
+
+    first = asyncio.create_task(work.run(blocked))
+    second = asyncio.create_task(work.run(blocked))
+    await asyncio.sleep(0.01)
+    with pytest.raises(PasswordWorkBusy):
+        await work.run(blocked)
+    gate.set()
+    assert await asyncio.gather(first, second) == ["done", "done"]
+    assert work.pending == 0
+    assert await work.run(lambda: "again") == "again"
+
+
+async def test_a_busy_server_answers_503(
+    client: httpx.AsyncClient, alice: Account, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from trameo.identity import credentials
+
+    monkeypatch.setattr(credentials.password_work, "capacity", 0)
+    host_key = "ip:127.0.0.1"
+    busy = await client.post(
+        "/api/v1/auth/login", json={"email": alice.email, "password": PASSWORD}
+    )
+    assert busy.status_code == 503
+    assert busy.json()["code"] == "server_busy"
+    assert busy.headers["retry-after"] == "2"
+    assert not login_limiter.blocked(host_key)
