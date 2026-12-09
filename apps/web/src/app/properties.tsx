@@ -8,7 +8,7 @@
  */
 
 import { useQueryClient } from "@tanstack/react-query";
-import { formatDateRange, parseDateValue, safeLinkHref } from "@trameo/editor";
+import { DateInput, formatDateRange, parseDateValue, safeLinkHref } from "@trameo/editor";
 import { currentFormats, formatNumber as formatLocaleNumber, parseNumber } from "@trameo/i18n";
 import {
   cn,
@@ -1032,13 +1032,13 @@ function DateValue({
       <PopoverContent className="flex w-72 flex-col gap-2 p-2">
         <label className="flex items-center gap-2" htmlFor={`${id}-start`}>
           <span className="w-12 text-fg-muted">{value?.end ? t("Start") : t("Date")}</span>
-          <input
+          <DateInput
             id={`${id}-start`}
-            type={withTime ? "datetime-local" : "date"}
+            withTime={withTime}
             className="h-7 flex-1 rounded-md border border-border bg-bg px-1.5"
             value={value ? (withTime ? localDateTime(value.start) : localDay(value.start)) : ""}
-            onChange={(event) => {
-              const start = fromInput(event.target.value, withTime);
+            onCommit={(typed) => {
+              const start = fromInput(typed, withTime);
               if (start) onChange(value?.end ? { start, end: value.end } : { start });
             }}
           />
@@ -1046,13 +1046,13 @@ function DateValue({
         {value?.end && (
           <label className="flex items-center gap-2" htmlFor={`${id}-end`}>
             <span className="w-12 text-fg-muted">{t("End")}</span>
-            <input
+            <DateInput
               id={`${id}-end`}
-              type={withTime ? "datetime-local" : "date"}
+              withTime={withTime}
               className="h-7 flex-1 rounded-md border border-border bg-bg px-1.5"
               value={withTime ? localDateTime(value.end) : localDay(value.end)}
-              onChange={(event) => {
-                const end = fromInput(event.target.value, withTime);
+              onCommit={(typed) => {
+                const end = fromInput(typed, withTime);
                 if (end) onChange({ start: value.start, end });
               }}
             />

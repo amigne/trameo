@@ -38,6 +38,8 @@ Chaque page n'affiche que les propriétés qu'elle porte, même vides. **Masquer
 | **Date de création**, **Date de modification** | Quand la page a été créée et modifiée pour la dernière fois.                                                                                             |
 | **Créé par**, **Modifié par**                  | Qui a créé la page et qui l'a modifiée en dernier.                                                                                                       |
 
+Une date se choisit dans le calendrier ou se tape : une date tapée est gardée quand vous appuyez sur Entrée ou quittez le champ.
+
 Les quatre derniers types sont **Renseignée automatiquement** : ils ne se modifient pas.
 
 ### Options d'une sélection

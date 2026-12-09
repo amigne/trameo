@@ -108,7 +108,7 @@ Une **Note de bas de page** (`/footnote`) ajoute un appel numéroté dans le tex
 
 Une **Date** (`/date`) s'affiche dans le format de date propre à chaque lecteur. Vous pouvez aussi taper `@` suivi d'une date : **Aujourd'hui**, **Demain**, **Hier**, **Maintenant**, ou une date comme `3 sept`, `3/9` ou `2026-09-03`.
 
-Cliquez sur une date pour la changer, ajouter une **Heure**, ou une **Date de fin** pour en faire une période. **Supprimer** l'enlève.
+Cliquez sur une date pour la changer, ajouter une **Heure**, ou une **Date de fin** pour en faire une période. **Supprimer** l'enlève. Choisissez la date dans le calendrier, ou tapez-la : une date tapée est gardée quand vous appuyez sur Entrée ou quittez le champ.
 
 ## Mentions de personnes
 

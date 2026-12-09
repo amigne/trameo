@@ -38,6 +38,8 @@ Each page shows only the properties it carries, even when they are empty. **Hide
 | **Created time**, **Edited time** | When the page was created and last changed.                                                                            |
 | **Created by**, **Edited by**     | Who created the page and who changed it last.                                                                          |
 
+A date can be chosen in the calendar or typed: a typed date is kept when you press Enter or leave the field.
+
 The last four types are **Filled in automatically**: they cannot be edited.
 
 ### Options of a select
