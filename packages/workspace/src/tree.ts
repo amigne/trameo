@@ -9,6 +9,7 @@ import { LIST_VIEW, type ListView, readListView } from "./listview.ts";
 import { rawValues } from "./properties.ts";
 import {
   DEFAULT_TEMPLATE,
+  defaultWidth,
   type ItemKind,
   isPageWidth,
   MAX_DESCRIPTION,
@@ -93,9 +94,10 @@ function readRaw(doc: Y.Doc): RawPage[] {
       const tagId = key.slice(TAG_PREFIX.length);
       if (PAGE_ID_PATTERN.test(tagId)) tags.push(tagId);
     }
+    const itemKind = typeof kind === "string" && kind !== "" ? kind.slice(0, MAX_KIND) : "page";
     raw.push({
       id,
-      kind: typeof kind === "string" && kind !== "" ? kind.slice(0, MAX_KIND) : "page",
+      kind: itemKind,
       tags: tags.sort(),
       props: rawValues(entry),
       parent: typeof parent === "string" && PAGE_ID_PATTERN.test(parent) ? parent : null,
@@ -107,7 +109,7 @@ function readRaw(doc: Y.Doc): RawPage[] {
         typeof entry.get("description") === "string"
           ? (entry.get("description") as string).slice(0, MAX_DESCRIPTION)
           : "",
-      width: isPageWidth(width) ? width : "narrow",
+      width: isPageWidth(width) ? width : defaultWidth(itemKind),
       trashedAt: typeof trashedAt === "number" ? trashedAt : null,
       createdAt: typeof createdAt === "number" ? createdAt : 0,
       createdBy:

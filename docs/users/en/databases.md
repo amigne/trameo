@@ -109,6 +109,10 @@ A row template is edited like a page; it gives new rows its content and its valu
 
 The database is shown with its views, and can be edited there as on its own page. In a page you can only read, you can still switch views, without saving the choice.
 
+## Width of a database
+
+In **Database actions**, **Page width** sets how wide the database is shown on its own page, for all its views: **Narrow**, **Wide** (by default) or **Full width**. The choice is saved with the database, for everyone.
+
 ## Duplicating a database
 
 In **Database actions**, or in the menu of the database in the tree:

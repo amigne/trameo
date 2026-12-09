@@ -109,6 +109,10 @@ Un modèle de ligne se modifie comme une page ; il donne aux nouvelles lignes so
 
 La base s'affiche avec ses vues, et se modifie là comme sur sa propre page. Dans une page que vous pouvez seulement lire, vous pouvez quand même changer de vue, sans que ce choix soit enregistré.
 
+## Largeur d'une base
+
+Dans **Actions sur la base**, **Largeur de la page** règle la largeur de la base affichée sur sa propre page, pour toutes ses vues : **Étroite**, **Large** (par défaut) ou **Pleine largeur**. Le choix est enregistré avec la base, pour tout le monde.
+
 ## Dupliquer une base
 
 Dans **Actions sur la base**, ou dans le menu de la base dans l'arbre :
