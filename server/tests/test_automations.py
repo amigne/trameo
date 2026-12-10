@@ -632,3 +632,48 @@ async def test_purge(engine_of: Any, clock: Clock, make_account: MakeAccount) ->
     clock.now += timedelta(days=91)
     assert await service.purge() >= 1
     assert await service.runs(automation.id) == []
+
+
+# --- Modules (#226) --------------------------------------------------------------------
+
+
+def test_modules_add_entries() -> None:
+    from trameo.automations import AutomationModule, Condition, Trigger, add_modules
+
+    async def check(context: Context, config: dict[str, Any]) -> bool:
+        return True
+
+    registry = core_registry()
+    good = AutomationModule(
+        "demo",
+        "Demo",
+        triggers=(Trigger("x.demo.ping", "Ping", where="both"),),
+        conditions=(Condition("x.demo.always", "Always", check=check, where="local"),),
+        actions=(Action("x.demo.write", "Write", run=_write),),
+    )
+    unprefixed = AutomationModule("bad", "Bad", actions=(Action("demo.write", "Write"),))
+    clash = AutomationModule("other", "Other", actions=(Action("x.demo.write", "Again"),))
+    twice = AutomationModule(
+        "twice", "Twice", actions=(Action("x.twice.a", "A"), Action("x.twice.a", "A again"))
+    )
+    refused = add_modules(registry, [good, unprefixed, clash, twice])
+    assert registry.actions["x.demo.write"].module == "demo"
+    assert registry.triggers["x.demo.ping"].where == "both"
+    assert registry.conditions["x.demo.always"].module == "demo"
+    assert registry.actions["core.notify"].module == "core"
+    assert len(refused) == 3
+    assert "must start with “x.”" in refused[0]
+    assert "already declared by “demo”" in refused[1]
+    assert "x.twice.a" not in registry.actions
+    # A module's entries are used like Trameo's own.
+    registry.check_trigger({"type": "x.demo.ping"})
+    registry.check_steps(
+        [
+            {
+                "id": "c",
+                "type": "if",
+                "condition": {"type": "x.demo.always"},
+                "then": [{"id": "w", "type": "action", "action": "x.demo.write", "config": {}}],
+            }
+        ]
+    )

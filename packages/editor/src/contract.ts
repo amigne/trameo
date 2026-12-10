@@ -144,6 +144,73 @@ export interface MarkDefinition {
   readonly toolbar?: ToolbarItem;
 }
 
+/** A setting of an automation trigger, condition or action (ADR 0038). */
+export interface AutomationSetting {
+  readonly name: string;
+  readonly kind?: "text" | "number" | "boolean" | "choice" | "members" | "page" | "any";
+  /** English, marked with `msg`; translated when shown. */
+  readonly label?: string;
+  readonly required?: boolean;
+  /** Stored encrypted on the server and never sent to devices. */
+  readonly secret?: boolean;
+  readonly choices?: readonly string[];
+}
+
+/** What a step gets when it runs on the device (#246). */
+export interface AutomationLocalContext {
+  readonly workspaceId: string;
+  readonly automationId: string;
+  readonly runId: string;
+  /** The account the run acts for. */
+  readonly actingId: string;
+  readonly variables: Readonly<Record<string, unknown>>;
+  readonly now: Date;
+}
+
+/**
+ * An entry of the automation catalogs. Ids of modules other than the core start with
+ * `x.` (`x.progress.set`), like their "/" commands start with `x`.
+ */
+export interface AutomationEntry {
+  readonly id: string;
+  /** English, marked with `msg`; translated when shown. */
+  readonly label: string;
+  readonly description?: string;
+  readonly settings?: readonly AutomationSetting[];
+  /** Names the next steps can read as `{{steps.<id>.<name>}}`. */
+  readonly outputs?: readonly string[];
+  /** `local`: a device can run it alone, without a network; `server`; or `both`. */
+  readonly where: "local" | "server" | "both";
+}
+
+export interface AutomationTrigger extends AutomationEntry {
+  /** A person is behind each run (a button, a page change): it uses their rights. */
+  readonly personal?: boolean;
+}
+
+export interface AutomationCondition extends AutomationEntry {
+  /** How the device checks it, for `local` and `both` conditions. */
+  readonly check?: (
+    context: AutomationLocalContext,
+    config: Readonly<Record<string, unknown>>,
+  ) => boolean | Promise<boolean>;
+}
+
+export interface AutomationAction extends AutomationEntry {
+  /** How the device runs it, for `local` and `both` actions. */
+  readonly run?: (
+    context: AutomationLocalContext,
+    config: Readonly<Record<string, unknown>>,
+  ) => Promise<Readonly<Record<string, unknown>> | undefined>;
+}
+
+/** What a module adds to the automation catalogs; the server side declares the same ids. */
+export interface AutomationContributions {
+  readonly triggers?: readonly AutomationTrigger[];
+  readonly conditions?: readonly AutomationCondition[];
+  readonly actions?: readonly AutomationAction[];
+}
+
 export interface TrameoModule {
   /** Stable id, for example "core" or "progress". */
   readonly id: string;
@@ -161,6 +228,8 @@ export interface TrameoModule {
    * `msg`) and are translated when shown.
    */
   readonly messages?: Catalogs;
+  /** Triggers, conditions and actions for automations (#226, ADR 0038). */
+  readonly automations?: AutomationContributions;
 }
 
 /** Typing helper to write a module. */

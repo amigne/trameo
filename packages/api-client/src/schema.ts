@@ -2149,6 +2149,8 @@ export interface components {
              * @enum {string}
              */
             where: "local" | "server" | "both";
+            /** Module */
+            module: string;
         };
         /** ChannelKindOut */
         ChannelKindOut: {
