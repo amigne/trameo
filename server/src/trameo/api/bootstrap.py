@@ -8,13 +8,14 @@ invitation…) therefore live here too.
 import logging
 import time
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import Any, Literal, cast
 from uuid import UUID
 
 from pycrdt import Doc, XmlFragment
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from trameo.access import AccessService, Membership, Role, allows
+from trameo.access import Action as RoleAction
 from trameo.ai import AiService, KeyBox
 from trameo.automations import AutomationService, Limits, full_registry
 from trameo.blocks import (
@@ -377,7 +378,7 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
             max_seconds=settings.automation_max_seconds,
         ),
     )
-    return Services(
+    services = Services(
         engine=engine,
         store=store,
         identity=identity,
@@ -402,6 +403,12 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
         ai=AiService(engine, secrets_box(settings)),
         automations=automations,
     )
+    # The core actions on pages need the services themselves (#249).
+    from trameo.api.automation_actions import page_actions
+
+    for action in page_actions(services):
+        automations.registry.add_action(action)
+    return services
 
 
 class AutomationRights:
@@ -420,6 +427,12 @@ class AutomationRights:
             return False
         role = await self._access.workspace_role(user_id, page.workspace_id)
         return allows(role, "write" if action == "write" else "read")
+
+    async def allows(self, user_id: UUID, workspace_id: UUID, action: str) -> bool:
+        role = await self._access.workspace_role(user_id, workspace_id)
+        return action in ("read", "comment", "write", "manage") and allows(
+            role, cast(RoleAction, action)
+        )
 
     async def members(self, workspace_id: UUID) -> list[UUID]:
         return [m.user_id for m in await self._access.members(workspace_id)]
