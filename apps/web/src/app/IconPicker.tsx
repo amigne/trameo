@@ -1,6 +1,6 @@
 /**
- * Icon picker of pages and folders (#16): an emoji, or a native icon with a color
- * (ADR 0011). The emoji list is loaded on first use; the skin tone is an account
+ * Icon picker of pages and folders (#16): an emoji, a native icon with a color
+ * (ADR 0011), or an image (#22). The emoji list is loaded on first use; the skin tone is an account
  * preference, recently used icons are remembered on this device.
  */
 import { useQueryClient } from "@tanstack/react-query";
@@ -12,12 +12,14 @@ import {
   NATIVE_ICONS,
   nativeIcon,
   parseIcon,
+  useIconFiles,
 } from "@trameo/editor";
 import { cn } from "@trameo/ui";
 import { Trash2 } from "lucide-react";
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api.ts";
 import EMOJI_URL from "./emoji/fr.json?url";
+import { ImageIconPanel } from "./IconImage.tsx";
 import { t } from "./i18n.ts";
 import { fold, matches, rank } from "./icon-search.ts";
 import { type User, useUser } from "./session.tsx";
@@ -148,7 +150,7 @@ function useSkinTone(): [number, (tone: number) => void] {
   return [tone, set];
 }
 
-type Tab = "emoji" | "icons";
+type Tab = "emoji" | "icons" | "image";
 const COLUMNS = 9;
 
 export function IconPicker({
@@ -160,7 +162,10 @@ export function IconPicker({
   onChange: (icon: string | null) => void;
 }) {
   const current = parseIcon(value);
-  const [tab, setTab] = useState<Tab>(current?.kind === "native" ? "icons" : "emoji");
+  const files = useIconFiles();
+  const [tab, setTab] = useState<Tab>(
+    current?.kind === "native" ? "icons" : current?.kind === "file" ? "image" : "emoji",
+  );
   const [query, setQuery] = useState("");
   const [color, setColor] = useState<IconColor>(
     current?.kind === "native" ? current.color : "gray",
@@ -290,6 +295,7 @@ export function IconPicker({
         <div role="tablist" aria-label={t("Icon type")} className="flex gap-1">
           {tabButton("emoji", t("Emojis"))}
           {tabButton("icons", t("Icons"))}
+          {files && tabButton("image", t("Image"))}
         </div>
         {value && (
           <button
@@ -302,61 +308,65 @@ export function IconPicker({
           </button>
         )}
       </div>
-      <div className="flex items-center gap-1">
-        <input
-          // biome-ignore lint/a11y/noAutofocus: the picker opens to search right away
-          autoFocus
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          onKeyDown={onSearchKey}
-          placeholder={tab === "emoji" ? t("Search an emoji") : t("Search an icon (English names)")}
-          aria-label={tab === "emoji" ? t("Search an emoji") : t("Search an icon")}
-          className="h-8 min-w-0 flex-1 rounded-md border border-border bg-bg px-2 text-[13px] outline-none focus:border-accent"
-        />
-        {tab === "emoji" ? (
-          <div className="relative">
-            <button
-              type="button"
-              aria-label={t("Skin tone: {{tone}}", { tone: skinLabel(tone) })}
-              aria-expanded={tonesOpen}
-              onClick={() => setTonesOpen((open) => !open)}
-              className="grid size-8 place-items-center rounded-md text-[18px] hover:bg-bg-hover"
-            >
-              {SKIN_TONES[tone]}
-            </button>
-            {tonesOpen && (
-              <div
-                role="radiogroup"
-                aria-label={t("Skin tone")}
-                className="absolute top-9 right-0 z-10 flex gap-0.5 rounded-md border border-border bg-bg p-1 shadow-pop"
+      {tab !== "image" && (
+        <div className="flex items-center gap-1">
+          <input
+            // biome-ignore lint/a11y/noAutofocus: the picker opens to search right away
+            autoFocus
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={onSearchKey}
+            placeholder={
+              tab === "emoji" ? t("Search an emoji") : t("Search an icon (English names)")
+            }
+            aria-label={tab === "emoji" ? t("Search an emoji") : t("Search an icon")}
+            className="h-8 min-w-0 flex-1 rounded-md border border-border bg-bg px-2 text-[13px] outline-none focus:border-accent"
+          />
+          {tab === "emoji" ? (
+            <div className="relative">
+              <button
+                type="button"
+                aria-label={t("Skin tone: {{tone}}", { tone: skinLabel(tone) })}
+                aria-expanded={tonesOpen}
+                onClick={() => setTonesOpen((open) => !open)}
+                className="grid size-8 place-items-center rounded-md text-[18px] hover:bg-bg-hover"
               >
-                {SKIN_TONES.map((hand, index) => (
-                  // biome-ignore lint/a11y/useSemanticElements: compact tone picker.
-                  <button
-                    // biome-ignore lint/suspicious/noArrayIndexKey: fixed list, the index is the tone
-                    key={index}
-                    type="button"
-                    role="radio"
-                    aria-checked={tone === index}
-                    aria-label={skinLabel(index)}
-                    title={skinLabel(index)}
-                    onClick={() => {
-                      setTone(index);
-                      setTonesOpen(false);
-                    }}
-                    className={cn(
-                      "grid size-7 place-items-center rounded text-[18px] hover:bg-bg-hover",
-                      tone === index && "bg-bg-active",
-                    )}
-                  >
-                    {hand}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        ) : null}
-      </div>
+                {SKIN_TONES[tone]}
+              </button>
+              {tonesOpen && (
+                <div
+                  role="radiogroup"
+                  aria-label={t("Skin tone")}
+                  className="absolute top-9 right-0 z-10 flex gap-0.5 rounded-md border border-border bg-bg p-1 shadow-pop"
+                >
+                  {SKIN_TONES.map((hand, index) => (
+                    // biome-ignore lint/a11y/useSemanticElements: compact tone picker.
+                    <button
+                      // biome-ignore lint/suspicious/noArrayIndexKey: fixed list, the index is the tone
+                      key={index}
+                      type="button"
+                      role="radio"
+                      aria-checked={tone === index}
+                      aria-label={skinLabel(index)}
+                      title={skinLabel(index)}
+                      onClick={() => {
+                        setTone(index);
+                        setTonesOpen(false);
+                      }}
+                      className={cn(
+                        "grid size-7 place-items-center rounded text-[18px] hover:bg-bg-hover",
+                        tone === index && "bg-bg-active",
+                      )}
+                    >
+                      {hand}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : null}
+        </div>
+      )}
       {tab === "icons" && (
         <div role="radiogroup" aria-label={t("Icon color")} className="flex flex-wrap gap-1">
           {ICON_COLORS.map((c) => (
@@ -383,10 +393,12 @@ export function IconPicker({
         ref={grid}
         onKeyDown={onGridKey}
         role="tabpanel"
-        aria-label={tab === "emoji" ? t("Emojis") : t("Icons")}
+        aria-label={tab === "emoji" ? t("Emojis") : tab === "icons" ? t("Icons") : t("Image")}
         className="h-72 overflow-y-auto pr-1"
       >
-        {tab === "emoji" ? (
+        {tab === "image" ? (
+          <ImageIconPanel value={value} onPick={pick} />
+        ) : tab === "emoji" ? (
           data === null ? (
             <p className="p-2 text-fg-faint">
               {failed ? t("The emojis could not be loaded.") : t("Loading…")}

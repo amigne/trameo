@@ -11,9 +11,13 @@ from tests.conftest import Account
 pytestmark = pytest.mark.db
 
 # The last revision; the tests below rewind a database past what it adds.
-HEAD = "0007_instance_settings"
+HEAD = "0008_image_icons"
 # What the revisions after 0005_history_and_activity add, removed to rewind a database.
-AFTER_0005 = ("DROP TABLE instance_settings", "DROP TABLE api_tokens")
+AFTER_0005 = (
+    "ALTER TABLE pages ALTER COLUMN icon TYPE varchar(32)",
+    "DROP TABLE instance_settings",
+    "DROP TABLE api_tokens",
+)
 AFTER_0004 = (
     "ALTER TABLE users DROP COLUMN temporary_password_until",
     "ALTER TABLE export_jobs DROP COLUMN format",

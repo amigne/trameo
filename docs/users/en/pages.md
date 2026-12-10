@@ -14,10 +14,11 @@ A new page opens with its title selected: type it, then press <kbd>Enter</kbd> (
 
 ### Icon
 
-Hover the title and click **Add an icon**, or click the current icon to change it. The picker has two tabs:
+Hover the title and click **Add an icon**, or click the current icon to change it. The picker has three tabs:
 
 - **Emojis**: search an emoji by name; the most recent ones come first. The **Skin tone** button chooses the tone of the emojis that have one.
 - **Icons**: search an icon by its English name, and choose its color with **Icon color**.
+- **Image**: **Upload an image**, or paste or drop it on the tab. It is cropped to a square. **Images of the workspace** offers again the images other pages already have as icon.
 
 **Remove** takes the icon away.
 
@@ -155,4 +156,5 @@ Open **Trash** at the bottom of the sidebar to see every deleted item:
 - Without a network connection, a duplicate only gets the content of the pages already opened on this device; a message says when some content could not be copied.
 - If your role in a workspace only allows reading, pages are read-only: the message “Read only: your role in this workspace does not allow changing pages.” is shown, and the tree cannot be changed. Commenters see pages read-only too, and can [comment](comments.md) on them.
 - Search an icon by its English name, whatever the language of the interface.
+- An image icon does not move: an animated image keeps its first frame.
 - A cover given by address must be a PNG, JPEG, GIF, WebP or AVIF image of at most 10 MB; otherwise “Cover image unavailable” is shown. It is shown only while connected to the server.

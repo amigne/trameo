@@ -9,7 +9,7 @@ the tree (projection) and creates the initial state of a workspace.
       parent     str | None    parent item, None at the root
       order      str           fractional order key among siblings
       title      Text          title (merged character by character)
-      icon       str | None    emoji, or "icon:<name>[:<color>]" (ADR 0011)
+      icon       str | None    emoji, "icon:<name>[:<color>]" (ADR 0011) or "file:<uuid>" (#22)
       cover      dict          cover image (#15, `covers.py`)
       description str          short text under the title (databases, #17)
       locked     True          read-only until unlocked (#4); absent = unlocked
@@ -71,7 +71,7 @@ CONTENT = "content"
 FIRST_ORDER = "a0"
 # Bounds of the projection (the values come from clients).
 MAX_ORDER = 128
-MAX_ICON = 32
+MAX_ICON = 64
 MAX_KIND = 32
 MAX_TAG_NAME = 60
 MAX_DESCRIPTION = 2000

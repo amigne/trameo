@@ -11,6 +11,8 @@ import {
   CONTENT_FIELD,
   type Editor,
   type FileHost,
+  IconFilesProvider,
+  IconGlyph,
   type JSONContent,
   PageEditor,
   type PageHost,
@@ -137,22 +139,26 @@ export function PrintShell({ pageId }: { pageId: string }) {
   }
   if (!content.data || !doc) return null;
   return (
-    <main className="trameo-print-page mx-auto w-full max-w-[820px] px-6 py-10">
-      {content.data.icon && (
-        <p className="mb-2 text-[40px] leading-none" aria-hidden>
-          {content.data.icon}
-        </p>
-      )}
-      <h1 className="mb-4 text-[32px] font-bold tracking-tight">{pageLabel(content.data.title)}</h1>
-      <PageEditor
-        doc={doc}
-        registry={registry}
-        editable={false}
-        files={files}
-        pages={pages}
-        onEditor={setEditor}
-      />
-      <PrintNotes editor={editor} />
-    </main>
+    <IconFilesProvider value={files}>
+      <main className="trameo-print-page mx-auto w-full max-w-[820px] px-6 py-10">
+        {content.data.icon && (
+          <p className="mb-2 text-[40px] leading-none" aria-hidden>
+            <IconGlyph icon={content.data.icon} size={44} strokeWidth={1.5} />
+          </p>
+        )}
+        <h1 className="mb-4 text-[32px] font-bold tracking-tight">
+          {pageLabel(content.data.title)}
+        </h1>
+        <PageEditor
+          doc={doc}
+          registry={registry}
+          editable={false}
+          files={files}
+          pages={pages}
+          onEditor={setEditor}
+        />
+        <PrintNotes editor={editor} />
+      </main>
+    </IconFilesProvider>
   );
 }
