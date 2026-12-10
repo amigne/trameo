@@ -375,16 +375,13 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
         semantic=SemanticIndex(engine),
         comments=comments,
         comment_projector=comment_projector,
-        ai=AiService(engine, ai_box(settings)),
+        ai=AiService(engine, secrets_box(settings)),
     )
 
 
-def ai_box(settings: Settings) -> KeyBox | None:
-    """The master key of the API keys; None (AI unavailable) without one."""
-    return KeyBox.from_settings(
-        settings.ai_key.get_secret_value() if settings.ai_key else None,
-        settings.ai_key_previous.get_secret_value() if settings.ai_key_previous else None,
-    )
+def secrets_box(settings: Settings) -> KeyBox | None:
+    """The master key of the stored secrets; None (AI unavailable) without one."""
+    return KeyBox.from_settings(settings.master_key, settings.master_key_previous)
 
 
 async def create_workspace(
@@ -514,7 +511,6 @@ __all__ = [
     "DocumentAuthorizer",
     "Services",
     "adopt_or_create_personal",
-    "ai_box",
     "build_services",
     "can_read_file",
     "create_workspace",
@@ -524,6 +520,7 @@ __all__ = [
     "prepare_instance",
     "readable_file",
     "restore_workspace",
+    "secrets_box",
     "synced_loader",
     "writer_of",
 ]

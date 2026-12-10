@@ -742,7 +742,7 @@
   "No key yet.": "Aucune clé pour l'instant.",
   "No key you may use here gives access to a model that generates images. Add a key of a provider that offers one, such as OpenAI or Google.": "Aucune clé utilisable ici ne donne accès à un modèle qui génère des images. Ajoutez une clé d'un fournisseur qui en propose, comme OpenAI ou Google.",
   "No limit": "Pas de limite",
-  "No master key: set TRAMEO_AI_KEY in the .env file (trameo generate-ai-key prints one), then restart Trameo.": "Pas de clé maîtresse : renseignez TRAMEO_AI_KEY dans le fichier .env (trameo generate-ai-key en affiche une), puis redémarrez Trameo.",
+  "No master key: set TRAMEO_SECRETS_KEY in the .env file (trameo generate-secrets-key prints one), then restart Trameo.": "Pas de clé maîtresse : renseignez TRAMEO_SECRETS_KEY dans le fichier .env (trameo generate-secrets-key en affiche une), puis redémarrez Trameo.",
   "No match": "Sans équivalent",
   "No member found": "Aucun membre trouvé",
   "No page has this tag.": "Aucune page ne porte ce tag.",

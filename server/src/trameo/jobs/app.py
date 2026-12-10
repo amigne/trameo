@@ -97,10 +97,7 @@ async def semantic_index(timestamp: int) -> None:
     from trameo.jobs.semantic import run_semantic_index
 
     settings = get_settings()
-    box = KeyBox.from_settings(
-        settings.ai_key.get_secret_value() if settings.ai_key else None,
-        settings.ai_key_previous.get_secret_value() if settings.ai_key_previous else None,
-    )
+    box = KeyBox.from_settings(settings.master_key, settings.master_key_previous)
     async with lifespan_engine(str(settings.database_url)) as engine:
         report = await run_semantic_index(engine, AiService(engine, box))
     if report.pages or report.removed or report.error:

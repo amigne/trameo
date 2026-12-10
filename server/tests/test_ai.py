@@ -41,7 +41,6 @@ from trameo.ai import (
     providers,
     system_prompt,
 )
-from trameo.ai.crypto import Sealed, hint, master_id, parse_master_key
 from trameo.ai.providers import (
     Endpoint,
     ModelInfo,
@@ -52,6 +51,14 @@ from trameo.ai.providers import (
 )
 from trameo.ai.service import period_bounds
 from trameo.api.v1.ai import RESERVED_TOKENS, InFlight, Slot, in_flight
+from trameo.core.config import Settings
+from trameo.core.crypto import (
+    Sealed,
+    generate_master_key,
+    hint,
+    master_id,
+    parse_master_key,
+)
 from trameo.core.network import AddressPolicy, GuardedTransport, client_for, public
 
 KEY = "sk-test-0123456789abcd"
@@ -87,6 +94,43 @@ def test_master_key_must_be_32_bytes() -> None:
         parse_master_key("c2hvcnQ=")
     with pytest.raises(ValueError, match="base64"):
         parse_master_key("not base64 !")
+
+
+def test_master_key_former_name_still_works(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`TRAMEO_SECRETS_KEY` replaced `TRAMEO_AI_KEY` in 0.2.0; the former name stays read,
+    with a warning, until 0.3.0. The new name wins when both are set."""
+    for name in ("SECRETS_KEY", "SECRETS_KEY_PREVIOUS", "AI_KEY", "AI_KEY_PREVIOUS"):
+        monkeypatch.delenv(f"TRAMEO_{name}", raising=False)
+    old, new = generate_master_key(), generate_master_key()
+    monkeypatch.setenv("TRAMEO_AI_KEY", old)
+    legacy = Settings(_env_file=None)  # type: ignore[call-arg]
+    assert legacy.master_key == old
+    assert legacy.master_key_previous is None
+    assert legacy.legacy_names == ["TRAMEO_AI_KEY"]
+    monkeypatch.setenv("TRAMEO_SECRETS_KEY", new)
+    monkeypatch.setenv("TRAMEO_SECRETS_KEY_PREVIOUS", old)
+    monkeypatch.delenv("TRAMEO_AI_KEY")
+    both = Settings(_env_file=None)  # type: ignore[call-arg]
+    assert (both.master_key, both.master_key_previous, both.legacy_names) == (new, old, [])
+    monkeypatch.setenv("TRAMEO_SECRETS_KEY", "  ")
+    monkeypatch.setenv("TRAMEO_AI_KEY", old)
+    assert Settings(_env_file=None).master_key == old  # type: ignore[call-arg]
+
+
+def test_secrets_key_commands(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from trameo import cli
+
+    monkeypatch.setattr(cli, "configure_logging", lambda level: None)
+    cli.main(["generate-secrets-key"])
+    out, err = capsys.readouterr()
+    assert parse_master_key(out.strip())
+    assert not err
+    cli.main(["generate-ai-key"])
+    out, err = capsys.readouterr()
+    assert parse_master_key(out.strip())
+    assert "generate-secrets-key" in err
 
 
 def test_hint_shows_the_end_of_long_keys_only() -> None:

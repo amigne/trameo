@@ -18,7 +18,7 @@ TRAMEO_HTTP_PORT=$PORT
 TRAMEO_HTTPS_PORT=$((PORT + 1))
 TRAMEO_SITE_ADDRESS=:80
 TRAMEO_VERSION=docs-screenshots
-TRAMEO_AI_KEY=$(head -c 32 /dev/urandom | base64)
+TRAMEO_SECRETS_KEY=$(head -c 32 /dev/urandom | base64)
 EOF
 compose() {
   docker compose -p "$PROJECT" --env-file "$ENV_DIR/.env" -f "$ROOT/docker-compose.yml" "$@"

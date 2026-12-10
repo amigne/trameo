@@ -63,9 +63,13 @@ class Settings(BaseSettings):
     default_locale: Literal["en-US", "en-GB", "fr-FR", "fr-CH"] = "en-US"
     time_zone: str = "UTC"
 
-    # AI providers (ADR 0032): master key that encrypts the API keys (32 random bytes in
-    # base64, `trameo generate-ai-key`), and the previous one while keys are re-encrypted
-    # (`trameo rotate-ai-key`). Without it, AI is unavailable.
+    # Master key that encrypts the secrets stored by the server (ADR 0032): AI provider keys,
+    # notification channels… 32 random bytes in base64 (`trameo generate-secrets-key`), and
+    # the previous one while secrets are re-encrypted (`trameo rotate-secrets-key`). Without
+    # it, AI and the channels that need a secret are unavailable.
+    secrets_key: SecretStr | None = None
+    secrets_key_previous: SecretStr | None = None
+    # Former names (until 0.2.0), still read when the new ones are empty; see `legacy_names`.
     ai_key: SecretStr | None = None
     ai_key_previous: SecretStr | None = None
 
@@ -126,6 +130,30 @@ class Settings(BaseSettings):
     def database_url_sync(self) -> str:
         """URL for psycopg clients (procrastinate): without the `+asyncpg` suffix."""
         return str(self.database_url).replace("postgresql+asyncpg://", "postgresql://", 1)
+
+    @property
+    def master_key(self) -> str | None:
+        """`TRAMEO_SECRETS_KEY`, or the former `TRAMEO_AI_KEY`."""
+        return _secret(self.secrets_key) or _secret(self.ai_key)
+
+    @property
+    def master_key_previous(self) -> str | None:
+        return _secret(self.secrets_key_previous) or _secret(self.ai_key_previous)
+
+    @property
+    def legacy_names(self) -> list[str]:
+        """Former variable names still set: they work, but should be renamed."""
+        out = []
+        if _secret(self.ai_key):
+            out.append("TRAMEO_AI_KEY")
+        if _secret(self.ai_key_previous):
+            out.append("TRAMEO_AI_KEY_PREVIOUS")
+        return out
+
+
+def _secret(value: SecretStr | None) -> str | None:
+    text = value.get_secret_value().strip() if value else ""
+    return text or None
 
 
 @lru_cache
