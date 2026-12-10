@@ -146,7 +146,7 @@ Open **Trash** at the bottom of the sidebar to see every deleted item:
 
 ## Exporting and printing a page
 
-**Page actions** also offers **Export as Markdown**, **Export with the files (.zip)** and **Export as PDF (print)**. They are described in [Exporting](export.md#exporting-a-page).
+**Page actions** also offers **Export as Markdown**, **Export with the files (.zip)** and **Export as PDF** (or **Export as PDF (print)**). They are described in [Exporting](export.md#exporting-a-page).
 
 ## Limitations
 

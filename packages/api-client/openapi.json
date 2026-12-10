@@ -562,6 +562,66 @@
         }
       }
     },
+    "/api/v1/admin/pdf": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Get Pdf Settings",
+        "operationId": "getPdfSettings",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PdfSettingsOut"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Set Pdf Settings",
+        "operationId": "setPdfSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PdfSettingsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PdfSettingsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/invitations": {
       "get": {
         "tags": [
@@ -1692,6 +1752,105 @@
           },
           "404": {
             "description": "unknown page, or an item without content (folder)"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pages/{page_id}/print-content": {
+      "get": {
+        "tags": [
+          "pages"
+        ],
+        "summary": "Print Content",
+        "description": "What the printable page shows: what the rendering service prints.",
+        "operationId": "getPagePrintContent",
+        "parameters": [
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Page Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrintContentOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "unknown page, or an item without content (folder)"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pages/{page_id}/pdf": {
+      "get": {
+        "tags": [
+          "pages"
+        ],
+        "summary": "Export Pdf",
+        "description": "The page as a PDF, made by the rendering service with the print style sheet.",
+        "operationId": "exportPagePdf",
+        "parameters": [
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Page Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/pdf": {}
+            }
+          },
+          "404": {
+            "description": "unknown page, or an item without content (folder)"
+          },
+          "409": {
+            "description": "the server does not make PDFs (setting, or service down)"
+          },
+          "502": {
+            "description": "the rendering service failed"
+          },
+          "503": {
+            "description": "too many PDFs being made"
           },
           "422": {
             "description": "Validation Error",
@@ -6306,6 +6465,21 @@
           "time_zone": {
             "type": "string",
             "title": "Time Zone"
+          },
+          "pdf_export": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "browser",
+                  "server"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pdf Export"
           }
         },
         "type": "object",
@@ -7792,6 +7966,45 @@
         ],
         "title": "PasswordIn"
       },
+      "PdfSettingsIn": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "browser",
+              "server"
+            ],
+            "title": "Mode"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mode"
+        ],
+        "title": "PdfSettingsIn"
+      },
+      "PdfSettingsOut": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "browser",
+              "server"
+            ],
+            "title": "Mode"
+          },
+          "renderer_available": {
+            "type": "boolean",
+            "title": "Renderer Available"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mode",
+          "renderer_available"
+        ],
+        "title": "PdfSettingsOut"
+      },
       "Person": {
         "properties": {
           "name": {
@@ -8044,6 +8257,45 @@
         ],
         "title": "PreferencesOut",
         "description": "Display preferences: they only change the rendering for this account."
+      },
+      "PrintContentOut": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon"
+          },
+          "content": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Content"
+          },
+          "titles": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Titles"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "icon",
+          "content",
+          "titles"
+        ],
+        "title": "PrintContentOut"
       },
       "ProfileIn": {
         "properties": {

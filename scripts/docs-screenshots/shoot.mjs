@@ -1131,6 +1131,14 @@ async function assistantScene(lang, t, data, out, page) {
   await settle(page);
   await row.screenshot({ path: join(out, "ai-quota.png") });
   console.log(`  ${lang}/images/ai-quota.png`);
+
+  // PDF made by the server (#2): the rendering service runs in the screenshots' stack.
+  await admin.getByRole("tab", { name: t("PDF export") }).click();
+  await admin.getByText(t("The rendering service answers.")).waitFor({ timeout: 60_000 });
+  await page.mouse.move(VIEWPORT.width - 10, VIEWPORT.height - 10);
+  await settle(page);
+  await admin.screenshot({ path: join(out, "admin-pdf.png") });
+  console.log(`  ${lang}/images/admin-pdf.png`);
   await page.keyboard.press("Escape");
 }
 

@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from trameo.access import AccessService, Membership, Role, allows
 from trameo.access.scope import cap_role
 from trameo.ai import AiService, KeyBox
+from trameo.api.print_tickets import PrintTickets
 from trameo.blocks import (
     BlockRegistry,
     LoadSynced,
@@ -50,7 +51,9 @@ from trameo.documents.search_text import body_text, page_content, root_props, ro
 from trameo.files import AttachmentInfo, FileService, LocalStorage, ReferenceProjector
 from trameo.identity import IdentityService, SessionUser, UserInfo
 from trameo.identity.tokens import TokenService
+from trameo.instance import SettingsService
 from trameo.jobs.reading import readable_file, synced_loader
+from trameo.pdf import PdfRenderer
 from trameo.search import (
     DocumentTexts,
     IndexedBody,
@@ -231,6 +234,10 @@ class Services:
     ai: AiService
     # Personal access tokens (ADR 0037).
     tokens: TokenService
+    # Settings of the instance, and the PDF made by the server (ADR 0038).
+    instance: SettingsService
+    pdf: PdfRenderer
+    print_tickets: PrintTickets
     # Import runner (ADR 0010), created once the services are gathered.
     importer: Any = None
 
@@ -383,6 +390,9 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
         comment_projector=comment_projector,
         ai=AiService(engine, secrets_box(settings)),
         tokens=TokenService(engine),
+        instance=SettingsService(engine),
+        pdf=PdfRenderer(settings.pdf_renderer_url, settings.pdf_page_url),
+        print_tickets=PrintTickets(),
     )
 
 

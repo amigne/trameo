@@ -73,6 +73,12 @@ class Settings(BaseSettings):
     ai_key: SecretStr | None = None
     ai_key_previous: SecretStr | None = None
 
+    # PDF made by the server (#2, ADR 0038): the rendering service (Gotenberg, compose
+    # profile `pdf`), and the address at which its Chromium reaches this instance (Caddy's
+    # internal listener). The service is offered only while it answers.
+    pdf_renderer_url: str | None = "http://gotenberg:3000"
+    pdf_page_url: str = "http://caddy:8081"
+
     host: str = "0.0.0.0"  # noqa: S104 - listens inside the container, only Caddy is exposed
     port: int = 8000
     # Peers whose X-Forwarded-For / X-Forwarded-Proto Uvicorn believes: comma-separated
@@ -84,6 +90,11 @@ class Settings(BaseSettings):
     # only for requests that arrive over HTTPS. `false` for a `prod` instance served over
     # plain HTTP on purpose (browsers drop a `Secure` cookie on such a site).
     secure_cookies: bool | None = None
+
+    @field_validator("pdf_renderer_url", mode="before")
+    @classmethod
+    def _no_renderer_when_empty(cls, value: object) -> object:
+        return None if isinstance(value, str) and not value.strip() else value
 
     @field_validator("secure_cookies", mode="before")
     @classmethod

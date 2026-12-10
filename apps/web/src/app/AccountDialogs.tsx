@@ -36,6 +36,7 @@ import {
   Languages,
   MailPlus,
   MonitorSmartphone,
+  Printer,
   Sparkles,
   Trash2,
   UserRound,
@@ -54,6 +55,7 @@ import { useDateSettings } from "./dates.ts";
 import { t, useAppT } from "./i18n.ts";
 import { NewPasswordFields } from "./NewPasswordFields.tsx";
 import { invitationUrl } from "./navigation.ts";
+import { PdfSettingsSection } from "./PdfSettings.tsx";
 import { SessionsSection } from "./Sessions.tsx";
 import { errorMessage, type User, useSession, useUser } from "./session.tsx";
 import { AdminTokensSection, OwnTokensSection } from "./Tokens.tsx";
@@ -467,6 +469,12 @@ export function AdminDialog({
         label: t("AI assistant"),
         icon: <Sparkles />,
         content: <AiAdminSection open={open} />,
+      },
+      {
+        id: "pdf",
+        label: t("PDF export"),
+        icon: <Printer />,
+        content: <PdfSettingsSection open={open} />,
       },
     ],
   };

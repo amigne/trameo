@@ -80,7 +80,7 @@ import { createAndOpen, createFolderAndOpen } from "./PageTree.tsx";
 import { PageWidthChoice, widthClass } from "./page-width.tsx";
 import { useAnchorScroll, usePageHost } from "./pagelinks.ts";
 import { usePeopleHost } from "./people.ts";
-import { PrintNotes, usePrintTitle } from "./print.tsx";
+import { downloadPdf, PrintNotes, usePrintTitle } from "./print.tsx";
 import { PropertiesPanel } from "./properties.tsx";
 import { errorMessage } from "./session.tsx";
 import { useDocument } from "./sync.ts";
@@ -568,12 +568,18 @@ function PageContent({
                 >
                   {t("Export with the files (.zip)")}
                 </MenuItem>
-                <MenuItem
-                  icon={Printer}
-                  onSelect={() => window.setTimeout(() => window.print(), 0)}
-                >
-                  {t("Export as PDF (print)")}
-                </MenuItem>
+                {instance.data?.pdf_export === "server" ? (
+                  <MenuItem icon={Printer} onSelect={() => void downloadPdf(pageId, label)}>
+                    {t("Export as PDF")}
+                  </MenuItem>
+                ) : (
+                  <MenuItem
+                    icon={Printer}
+                    onSelect={() => window.setTimeout(() => window.print(), 0)}
+                  >
+                    {t("Export as PDF (print)")}
+                  </MenuItem>
+                )}
                 {!inTrash && canWrite && (
                   <>
                     <MenuSeparator />

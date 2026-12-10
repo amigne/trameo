@@ -6,7 +6,10 @@ In **Page actions** (“⋯” at the top right of a page):
 
 - **Export as Markdown** opens the page as a Markdown file;
 - **Export with the files (.zip)** downloads the page and its attached files in a `.zip`;
-- **Export as PDF (print)** opens the print window of your browser: choose “Save as PDF” as the printer. Footnotes are printed at the end of the page, and every pane of tabs is printed.
+- **Export as PDF** downloads a PDF of the page, made by the server, when the administrator has chosen so (see [Administration](administration.md#pdf-export));
+- otherwise, **Export as PDF (print)** opens the print window of your browser: choose “Save as PDF” as the printer.
+
+Either way, footnotes are printed at the end of the page, and every pane of tabs is printed.
 
 ## Exporting a database
 
