@@ -23,6 +23,7 @@ The **device making the change** writes them (`packages/workspace/src/stamp.ts`)
 
 - An entry added locally gets `createdBy`.
 - An edit counts when it changes an entry (title, icon, cover, properties, tags…), the content document of a page, or a row's values or the columns of a database document. Moves (`order`, `parent`) and the trash do not count.
+- **Synced contents** (ADR 0028, #36): a change inside a synced block stamps the content's own entry in the root `synced` map (`editedAt`, `editedBy`; `createdBy` is set when it is created). The pages that show it are not stamped: their own content did not change, and one edit would otherwise mark every place edited, moving them all in "recently changed" lists, sorts and the edited columns.
 - An item is re-stamped at most once a minute per account. Typing writes the root document about once a minute, not on every key.
 
 Why the client and not the server: the server only sees whole documents after the fact, so it would have to compare them to find which entries changed. It would also date offline edits at the time they reach the server. A client-written stamp gets the true time and needs no extra round trip. It is not a security boundary: any member who can write could already rewrite the root document.

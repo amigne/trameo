@@ -8,11 +8,16 @@
  *   document marks the item edited, at most once a minute per account and item: typing
  *   does not rewrite the root document on every key.
  *
+ * A change inside a synced content (ADR 0028, #36) stamps the content's own entry in the
+ * `synced` map; the pages that show it are not marked edited (their own content did not
+ * change, and one edit would otherwise move every place in "recently changed" lists).
+ *
  * Only local transactions count: updates received from the server or loaded from the local
  * copy are applied with `local = false`.
  */
 import * as Y from "yjs";
 import { pagesOf } from "./schema.ts";
+import { syncedOf } from "./synced.ts";
 
 /** Origin of the stamps themselves, never counted as an edit. */
 export const STAMP_ORIGIN = Symbol("trameo-stamp");
@@ -67,8 +72,9 @@ export function changedEntries(
   return { created, edited };
 }
 
+/** The root entry of an item, or of a synced content (#36). */
 function entryOf(root: Y.Doc, id: string): Y.Map<unknown> | null {
-  const entry = pagesOf(root).get(id);
+  const entry = pagesOf(root).get(id) ?? syncedOf(root).get(id);
   return entry instanceof Y.Map ? entry : null;
 }
 
