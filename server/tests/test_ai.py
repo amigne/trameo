@@ -97,7 +97,7 @@ def test_master_key_must_be_32_bytes() -> None:
 
 
 def test_master_key_former_name_still_works(monkeypatch: pytest.MonkeyPatch) -> None:
-    """`TRAMEO_SECRETS_KEY` replaced `TRAMEO_AI_KEY` in 0.2.0; the former name stays read,
+    """`TRAMEO_SECRETS_KEY` replaced `TRAMEO_AI_KEY` in 0.1.2; the former name stays read,
     with a warning, until 0.3.0. The new name wins when both are set."""
     for name in ("SECRETS_KEY", "SECRETS_KEY_PREVIOUS", "AI_KEY", "AI_KEY_PREVIOUS"):
         monkeypatch.delenv(f"TRAMEO_{name}", raising=False)

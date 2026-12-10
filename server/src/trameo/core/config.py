@@ -69,7 +69,7 @@ class Settings(BaseSettings):
     # it, AI and the channels that need a secret are unavailable.
     secrets_key: SecretStr | None = None
     secrets_key_previous: SecretStr | None = None
-    # Former names (until 0.2.0), still read when the new ones are empty; see `legacy_names`.
+    # Former names (until 0.1.1), still read when the new ones are empty; see `legacy_names`.
     ai_key: SecretStr | None = None
     ai_key_previous: SecretStr | None = None
 
