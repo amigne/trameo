@@ -6,12 +6,12 @@ An alert that fails to go out is logged, without failing the backup.
 import asyncio
 import logging
 import smtplib
-import ssl
 from dataclasses import dataclass
-from email.message import EmailMessage
 from typing import Literal
 
 import httpx
+
+from trameo.core.mail import send, smtp_config
 
 logger = logging.getLogger(__name__)
 
@@ -70,21 +70,14 @@ class Notifier:
 
     def _mail(self, title: str, message: str) -> None:
         config = self.config
-        mail = EmailMessage()
-        mail["Subject"] = f"[Trameo] {title}"
-        mail["From"] = config.smtp_from or config.smtp_user or f"trameo@{config.smtp_host}"
-        mail["To"] = config.email
-        mail.set_content(message)
-        host = config.smtp_host or "localhost"
-        context = ssl.create_default_context()
-        smtp: smtplib.SMTP
-        if config.smtp_security == "tls":
-            smtp = smtplib.SMTP_SSL(host, config.smtp_port, timeout=30, context=context)
-        else:
-            smtp = smtplib.SMTP(host, config.smtp_port, timeout=30)
-        with smtp:
-            if config.smtp_security == "starttls":
-                smtp.starttls(context=context)
-            if config.smtp_user and config.smtp_password:
-                smtp.login(config.smtp_user, config.smtp_password)
-            smtp.send_message(mail)
+        smtp = smtp_config(
+            config.smtp_host,
+            config.smtp_port,
+            config.smtp_user,
+            config.smtp_password,
+            config.smtp_from,
+            config.smtp_security,
+        )
+        if smtp is None or not config.email:
+            return
+        send(smtp, config.email, f"[Trameo] {title}", message)

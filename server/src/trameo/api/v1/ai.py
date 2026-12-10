@@ -74,11 +74,13 @@ from trameo.api.v1.workspaces import require
 from trameo.blocks import Node, escape_markdown, expand_synced, fragment_to_json
 from trameo.core.attributes import clean_aliases
 from trameo.core.i18n import current_language, language_of, tr
+from trameo.core.notify import Event
 from trameo.documents import CONTENT
 from trameo.documents.models import Page
 from trameo.documents.properties import root_entry
 from trameo.files import TooLarge
 from trameo.identity import SessionUser
+from trameo.notifications import AI_KEY_ORDER
 from trameo.search.semantic import model_tag
 from trameo.transfer.markdown_in import Options as MarkdownOptions
 from trameo.transfer.markdown_in import PageTarget
@@ -780,7 +782,9 @@ async def save_settings(
     if settings.order != previous.order:
         owners = await services.ai.key_owners(("workspace", "personal"))
         owners.discard(admin.user.id)
-        await services.comments.notify(owners, "ai_key_order", admin.user.id)
+        await services.notifications.notify(
+            [Event(AI_KEY_ORDER, owners, actor_id=str(admin.user.id))]
+        )
     return await _settings_out(services, settings)
 
 

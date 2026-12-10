@@ -13,6 +13,7 @@ from trameo.access import AccessService
 from trameo.comments import CommentService, comments_doc_id
 from trameo.documents import DocumentService
 from trameo.files import FileService
+from trameo.notifications import forget_pages
 from trameo.sync import DocStore
 from trameo.workspaces import WorkspaceService, root_doc_id
 
@@ -31,6 +32,8 @@ async def erase_workspace(engine: AsyncEngine, files: FileService, workspace_id:
         ]
     )
     await CommentService(engine).forget_pages(page_ids)
+    async with engine.begin() as conn:
+        await forget_pages(conn, page_ids)
     await files.drop_page_refs(page_ids)
     await AccessService(engine).drop_workspace(workspace_id)
     await WorkspaceService(engine).remove(workspace_id)

@@ -1,115 +1,354 @@
-"""Notifications of the signed-in account (ADR 0031): mentioned in a comment, reply in a
-thread one is in. Those of pages the account can no longer read are left out.
+"""Notifications of the signed-in account (ADR 0031, 0037): the bell, and the settings of
+the channels, the preferences per event type and the quiet hours.
 
-`ai_key_order` (ADR 0032) concerns no page: an administrator changed the order in which the
-levels of AI keys are used."""
+The bell lists the notifications it accepted; those of pages the account can no longer
+read are left out."""
 
-from datetime import datetime
-from typing import Literal
+from datetime import datetime, time
+from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
 from trameo.access import allows
+from trameo.api.bootstrap import Services
+from trameo.api.errors import ApiError
 from trameo.api.security import CurrentUser, ServicesDep
+from trameo.core.i18n import current_language, tr
+from trameo.core.notify import Severity
+from trameo.notifications import (
+    BELL,
+    ChannelInfo,
+    NotFound,
+    QuietHours,
+    Refused,
+    SettingsInfo,
+    mask_of,
+    severities_of,
+)
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
 
 EXCERPT = 200
+HHMM = Annotated[str, Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$", examples=["08:00"])]
 
 
 class NotificationOut(BaseModel):
     id: int
-    kind: Literal["mention", "reply", "ai_key_order"]
+    event_type: str = Field(description="`comments.mention`, `comments.reply`, `ai.key_order`…")
+    severity: Severity
+    title: str = Field(description="The notification in words, in the account's language.")
     workspace_id: UUID | None
     page_id: UUID | None
     page_title: str
     thread_id: str | None
     comment_id: str | None
     actor_id: str | None
-    actor_name: str | None = Field(description="Name of the comment's author, if known.")
+    actor_name: str | None = Field(description="Name of the account that caused it, if known.")
     excerpt: str
-    created_at: datetime
+    count: int = Field(description="How many events were grouped into it.")
+    created_at: datetime = Field(description="Date of its latest event.")
     read: bool
+
+
+class FailingChannelOut(BaseModel):
+    id: UUID
+    kind: str
+    name: str
+    last_error: str | None
 
 
 class NotificationsOut(BaseModel):
     items: list[NotificationOut]
     unread: int
+    failing: list[FailingChannelOut] = Field(description="Channels that keep failing.")
 
 
 class ReadIn(BaseModel):
     ids: list[int] | None = Field(default=None, description="Without ids: all of them.")
 
 
+class NotificationEventTypeOut(BaseModel):
+    id: str
+    label: str
+    description: str
+    default_severity: Severity
+    locked: list[str] = Field(description="Kinds of channels on which it cannot be refused.")
+
+
+class ChannelKindOut(BaseModel):
+    id: str
+    label: str
+    available: bool
+    supports_digest: bool
+
+
+class NotificationChannelOut(BaseModel):
+    id: UUID
+    kind: str
+    name: str
+    builtin: bool
+    enabled: bool
+    available: bool = Field(description="False when the server cannot use it (no SMTP…).")
+    delivery_mode: str = Field(description="`immediate`, `hourly` or `daily`.")
+    digest_time: str
+    failing_since: datetime | None
+    last_error: str | None
+
+    @classmethod
+    def of(cls, c: ChannelInfo) -> NotificationChannelOut:
+        return cls(
+            id=c.id,
+            kind=c.kind,
+            name=c.name,
+            builtin=c.builtin,
+            enabled=c.enabled,
+            available=c.available,
+            delivery_mode=c.delivery_mode,
+            digest_time=c.digest_time.strftime("%H:%M"),
+            failing_since=c.failing_since,
+            last_error=c.last_error,
+        )
+
+
+class NotificationPreferenceOut(BaseModel):
+    event_type: str
+    channel_id: UUID
+    severities: list[Severity]
+    default: bool
+
+
+class QuietHoursIO(BaseModel):
+    enabled: bool
+    start: HHMM
+    end: HHMM
+    urgent: bool = Field(description="Urgent notifications go through the quiet hours.")
+
+
+class NotificationSettingsOut(BaseModel):
+    event_types: list[NotificationEventTypeOut]
+    kinds: list[ChannelKindOut]
+    channels: list[NotificationChannelOut]
+    preferences: list[NotificationPreferenceOut]
+    quiet_hours: QuietHoursIO
+    mail_links: bool = Field(description="Whether e-mails carry links (public URL set).")
+
+
+class NotificationPreferenceIn(BaseModel):
+    event_type: str
+    channel_id: UUID
+    severities: list[Severity] | None = Field(description="None: back to the default.")
+
+
+class NotificationPreferencesIn(BaseModel):
+    cells: list[NotificationPreferenceIn]
+
+
+class NotificationChannelIn(BaseModel):
+    enabled: bool | None = None
+    delivery_mode: str | None = None
+    digest_time: HHMM | None = None
+
+
+class ChannelTestIn(BaseModel):
+    severity: Severity = "normal"
+
+
+class ChannelTestOut(BaseModel):
+    ok: bool
+    error: str | None
+
+
+def _hhmm(value: str) -> time:
+    hours, minutes = value.split(":")
+    return time(int(hours), int(minutes))
+
+
+def _not_found() -> ApiError:
+    return ApiError(404, "notification_channel_not_found", "Channel not found")
+
+
 @router.get("", operation_id="listNotifications")
 async def list_notifications(services: ServicesDep, user: CurrentUser) -> NotificationsOut:
-    """The latest notifications, the most recent first, and how many are unread."""
-    found = await services.comments.notifications(user.user.id)
+    """The latest notifications of the bell, the most recent first, how many are unread,
+    and the channels that keep failing."""
+    notifications = services.notifications
+    found = await notifications.bell(user.user.id)
     pages = {}
     for page_id in {n.page_id for n in found if n.page_id is not None}:
         page = await services.documents.get_page(page_id)
         if page is not None and page.trashed_at is None:
             pages[page_id] = page
     roles = {m.workspace_id: m.role for m in await services.access.memberships_of(user.user.id)}
-    actors: dict[UUID, str] = {}
     ids = []
     for n in found:
         try:
             ids.append(UUID(n.actor_id or ""))
         except ValueError:
             continue
-    for actor_id, info in (await services.identity.users_by_ids(ids)).items():
-        actors[actor_id] = (info.name or "").strip() or info.email
+    actors = {
+        str(actor_id): (info.name or "").strip() or info.email
+        for actor_id, info in (await services.identity.users_by_ids(ids)).items()
+    }
+    language = current_language()
     items: list[NotificationOut] = []
     for n in found:
-        try:
-            actor_name = actors.get(UUID(n.actor_id or ""))
-        except ValueError:
-            actor_name = None
-        if n.kind == "ai_key_order":
-            items.append(
-                NotificationOut(
-                    id=n.id,
-                    kind="ai_key_order",
-                    workspace_id=None,
-                    page_id=None,
-                    page_title="",
-                    thread_id=None,
-                    comment_id=None,
-                    actor_id=n.actor_id,
-                    actor_name=actor_name,
-                    excerpt="",
-                    created_at=n.created_at,
-                    read=n.read_at is not None,
-                )
-            )
-            continue
         page = pages.get(n.page_id) if n.page_id is not None else None
-        if page is None or not allows(roles.get(page.workspace_id), "read"):
+        if n.page_id is not None and (
+            page is None or not allows(roles.get(page.workspace_id), "read")
+        ):
             continue
-        excerpt = " ".join(n.text.split())
+        actor_name = actors.get(n.actor_id or "")
+        event_type = notifications.registry.event_types.get(n.event_type)
+        context: dict[str, Any] = {
+            "actor": actor_name or (tr("A former member") if n.actor_id else None),
+            "page": (page.title.strip() or tr("Untitled")) if page is not None else None,
+            "severity": n.severity,
+        }
+        title = (
+            event_type.render({"payload": n.payload, "count": n.count}, context, language).title
+            if event_type is not None
+            else n.event_type
+        )
+        excerpt = " ".join(str(n.payload.get("excerpt") or "").split())
         items.append(
             NotificationOut(
                 id=n.id,
-                kind="mention" if n.kind == "mention" else "reply",
-                workspace_id=page.workspace_id,
+                event_type=n.event_type,
+                severity=n.severity,
+                title=title,
+                workspace_id=page.workspace_id if page is not None else None,
                 page_id=n.page_id,
-                page_title=page.title,
-                thread_id=n.thread_id,
-                comment_id=n.comment_id,
+                page_title=page.title if page is not None else "",
+                thread_id=n.payload.get("thread_id"),
+                comment_id=n.payload.get("comment_id"),
                 actor_id=n.actor_id,
                 actor_name=actor_name,
                 excerpt=excerpt[:EXCERPT] + ("…" if len(excerpt) > EXCERPT else ""),
-                created_at=n.created_at,
+                count=n.count,
+                created_at=n.updated_at,
                 read=n.read_at is not None,
             )
         )
-    return NotificationsOut(items=items, unread=sum(not i.read for i in items))
+    failing = [
+        FailingChannelOut(id=c.id, kind=c.kind, name=c.name, last_error=c.last_error)
+        for c in await notifications.failing(user.user.id)
+    ]
+    return NotificationsOut(items=items, unread=sum(not i.read for i in items), failing=failing)
 
 
 @router.post("/read", operation_id="markNotificationsRead", status_code=204)
 async def mark_read(body: ReadIn, services: ServicesDep, user: CurrentUser) -> None:
     """Marks notifications read: those given, or all of them."""
-    await services.comments.mark_read(user.user.id, body.ids)
+    await services.notifications.mark_read(user.user.id, body.ids)
+
+
+def _settings_out(services: Services, info: SettingsInfo) -> NotificationSettingsOut:
+    registry = services.notifications.registry
+    return NotificationSettingsOut(
+        event_types=[
+            NotificationEventTypeOut(
+                id=e.id,
+                label=e.label,
+                description=e.description,
+                default_severity=e.default_severity,
+                locked=sorted(e.locked),
+            )
+            for e in registry.event_types.values()
+            if e.configurable
+        ],
+        kinds=[
+            ChannelKindOut(
+                id=k.id,
+                label=k.label,
+                available=k.id == BELL or k.send is not None,
+                supports_digest=k.supports_digest,
+            )
+            for k in registry.kinds.values()
+        ],
+        channels=[NotificationChannelOut.of(c) for c in info.channels],
+        preferences=[
+            NotificationPreferenceOut(
+                event_type=type_id,
+                channel_id=channel_id,
+                severities=severities_of(mask),
+                default=default,
+            )
+            for (type_id, channel_id), (mask, default) in info.preferences.items()
+        ],
+        quiet_hours=QuietHoursIO(
+            enabled=info.quiet.enabled,
+            start=info.quiet.start.strftime("%H:%M"),
+            end=info.quiet.end.strftime("%H:%M"),
+            urgent=info.quiet.urgent,
+        ),
+        mail_links=bool(services.settings.public_url),
+    )
+
+
+@router.get("/settings", operation_id="getNotificationSettings")
+async def get_settings(services: ServicesDep, user: CurrentUser) -> NotificationSettingsOut:
+    """Event types, channels, the grid of accepted severities and the quiet hours."""
+    return _settings_out(services, await services.notifications.settings(user.user.id))
+
+
+@router.put("/preferences", operation_id="setNotificationPreferences")
+async def set_preferences(
+    body: NotificationPreferencesIn, services: ServicesDep, user: CurrentUser
+) -> NotificationSettingsOut:
+    """Sets cells of the grid: the severities accepted for an event type on a channel."""
+    cells = [
+        (c.event_type, c.channel_id, None if c.severities is None else mask_of(c.severities))
+        for c in body.cells
+    ]
+    try:
+        await services.notifications.set_preferences(user.user.id, cells)
+    except NotFound as exc:
+        raise _not_found() from exc
+    except Refused as exc:
+        raise ApiError(422, "notification_refused", str(exc)) from exc
+    return _settings_out(services, await services.notifications.settings(user.user.id))
+
+
+@router.put("/quiet-hours", operation_id="setQuietHours")
+async def set_quiet_hours(
+    body: QuietHoursIO, services: ServicesDep, user: CurrentUser
+) -> NotificationSettingsOut:
+    """Quiet hours, in the account's time zone: channels other than the bell wait."""
+    await services.notifications.set_quiet(
+        user.user.id, QuietHours(body.enabled, _hhmm(body.start), _hhmm(body.end), body.urgent)
+    )
+    return _settings_out(services, await services.notifications.settings(user.user.id))
+
+
+@router.patch("/channels/{channel_id}", operation_id="updateNotificationChannel")
+async def update_channel(
+    channel_id: UUID, body: NotificationChannelIn, services: ServicesDep, user: CurrentUser
+) -> NotificationChannelOut:
+    """Turns a channel on or off, or changes its delivery mode (digests)."""
+    try:
+        channel = await services.notifications.update_channel(
+            user.user.id,
+            channel_id,
+            enabled=body.enabled,
+            delivery_mode=body.delivery_mode,
+            digest_time=_hhmm(body.digest_time) if body.digest_time else None,
+        )
+    except NotFound as exc:
+        raise _not_found() from exc
+    except Refused as exc:
+        raise ApiError(422, "notification_refused", str(exc)) from exc
+    return NotificationChannelOut.of(channel)
+
+
+@router.post("/channels/{channel_id}/test", operation_id="testNotificationChannel")
+async def test_channel(
+    channel_id: UUID, body: ChannelTestIn, services: ServicesDep, user: CurrentUser
+) -> ChannelTestOut:
+    """Sends a test to one channel, whatever the preferences and the quiet hours."""
+    try:
+        error = await services.notifications.test(user.user.id, channel_id, body.severity)
+    except NotFound as exc:
+        raise _not_found() from exc
+    return ChannelTestOut(ok=error is None, error=error)

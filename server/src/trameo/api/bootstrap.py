@@ -48,7 +48,9 @@ from trameo.documents.properties import property_file_ids
 from trameo.documents.search_text import body_text, page_content, root_props, row_props
 from trameo.files import AttachmentInfo, FileService, LocalStorage, ReferenceProjector
 from trameo.identity import IdentityService, SessionUser, UserInfo
+from trameo.jobs.notifications import build_notifications
 from trameo.jobs.reading import readable_file, synced_loader
+from trameo.notifications import NotificationService
 from trameo.search import (
     DocumentTexts,
     IndexedBody,
@@ -220,9 +222,11 @@ class Services:
     indexer: SearchIndexer
     # Index by meaning (ADR 0033), filled by the worker.
     semantic: SemanticIndex
-    # Comments and notifications (ADR 0031).
+    # Comments (ADR 0031).
     comments: CommentService
     comment_projector: CommentProjector
+    # Notifications (ADR 0037).
+    notifications: NotificationService
     # AI providers and chatbot (ADR 0032).
     ai: AiService
     # Import runner (ADR 0010), created once the services are gathered.
@@ -307,7 +311,8 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
         root_doc_id=root_doc_id,
     )
     indexer = SearchIndexer(search, texts, people, workspace_of, load_doc)
-    comments = CommentService(engine)
+    notifications = build_notifications(engine, settings, identity, access, documents)
+    comments = CommentService(engine, notifications)
 
     async def page_readers(page_id: UUID) -> set[str] | None:
         workspace_id = await workspace_of(page_id)
@@ -375,6 +380,7 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
         semantic=SemanticIndex(engine),
         comments=comments,
         comment_projector=comment_projector,
+        notifications=notifications,
         ai=AiService(engine, secrets_box(settings)),
     )
 

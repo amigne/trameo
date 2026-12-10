@@ -86,7 +86,7 @@ Limites :
 
 ## Votre compte
 
-Cliquez sur votre nom en bas de la barre latérale, puis sur **Mon compte**. Les onglets de gauche sont regroupés en **Compte** (**Profil**, **Mot de passe**, **Appareils**, **Supprimer mon compte**) et **Préférences** (**Affichage**, **Assistant IA**). Sur un écran étroit, choisissez l'onglet dans la liste en haut de la fenêtre.
+Cliquez sur votre nom en bas de la barre latérale, puis sur **Mon compte**. Les onglets de gauche sont regroupés en **Compte** (**Profil**, **Mot de passe**, **Appareils**, **Supprimer mon compte**) et **Préférences** (**Affichage**, **Notifications**, **Assistant IA**). Sur un écran étroit, choisissez l'onglet dans la liste en haut de la fenêtre.
 
 ### Profil et mot de passe
 

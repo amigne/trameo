@@ -1,18 +1,20 @@
 /**
- * Notifications (ADR 0031): mentioned in a comment, reply in a thread one is in. Listed in
- * a window opened from the sidebar; reading them needs the network.
+ * Notifications (ADR 0031, 0037): the bell. Lists what the account accepted on the bell
+ * (mentions, replies, failing channels…), and warns when a channel keeps failing. Reading
+ * them needs the network.
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Schemas } from "@trameo/api-client";
 import { currentFormats, dateTimeFormat, useFormats } from "@trameo/i18n";
 import { cn, Popover, PopoverContent, PopoverTrigger } from "@trameo/ui";
-import { AtSign, Bell, MessageSquare, Sparkles } from "lucide-react";
+import { AlertTriangle, AtSign, Bell, MessageSquare, Sparkles } from "lucide-react";
 import { useState } from "react";
 import { api } from "./api.ts";
 import { t } from "./i18n.ts";
 import { navigateToPage } from "./navigation.ts";
+import { kindLabel } from "./notification-settings.tsx";
 import { requestThread } from "./ui-state.ts";
-import { pageLabel, useWorkspace } from "./workspace.tsx";
+import { useWorkspace } from "./workspace.tsx";
 
 type Notification = Schemas["NotificationOut"];
 
@@ -32,15 +34,19 @@ function useNotifications() {
   });
 }
 
-function sentence(item: Notification): string {
-  if (item.kind === "ai_key_order") {
-    return t("An administrator changed the order in which AI keys are used");
+function iconOf(item: Notification) {
+  switch (item.event_type) {
+    case "comments.mention":
+      return AtSign;
+    case "comments.reply":
+      return MessageSquare;
+    case "ai.key_order":
+      return Sparkles;
+    case "notifications.channel_failing":
+      return AlertTriangle;
+    default:
+      return Bell;
   }
-  const name = item.actor_name ?? t("Former member");
-  const page = pageLabel(item.page_title);
-  return item.kind === "mention"
-    ? t("{{name}} mentioned you in “{{page}}”", { name, page })
-    : t("{{name}} replied in “{{page}}”", { name, page });
 }
 
 /** The sidebar entry: a bell, the unread count, and the list. */
@@ -116,50 +122,67 @@ export function NotificationsButton({ className }: { className?: string }) {
             </p>
           ) : !query.data ? (
             <p className="px-2 py-3 text-fg-faint">{t("Loading…")}</p>
-          ) : query.data.items.length === 0 ? (
+          ) : query.data.items.length === 0 && query.data.failing.length === 0 ? (
             <p className="px-2 py-3 text-fg-faint">
               {t(
                 "Nothing yet. You will be told here when someone mentions you or replies to you in a comment.",
               )}
             </p>
           ) : (
-            query.data.items.map((item) => {
-              const Icon =
-                item.kind === "mention"
-                  ? AtSign
-                  : item.kind === "ai_key_order"
-                    ? Sparkles
-                    : MessageSquare;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => openItem(item)}
-                  className="flex w-full gap-2 rounded-md px-2 py-2 text-left hover:bg-bg-hover"
+            <>
+              {query.data.failing.map((channel) => (
+                <p
+                  key={channel.id}
+                  role="alert"
+                  className="flex items-start gap-2 rounded-md bg-danger/10 px-2 py-2 text-[12px] text-danger"
                 >
-                  <Icon className="mt-0.5 size-4 shrink-0 text-fg-muted" aria-hidden />
-                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className={cn("text-[13px]", !item.read && "font-medium")}>
-                      {sentence(item)}
+                  <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+                  {t("Notifications cannot reach “{{channel}}”: {{error}}", {
+                    channel: channel.name || kindLabel(channel.kind),
+                    error: channel.last_error ?? "",
+                  })}
+                </p>
+              ))}
+              {query.data.items.map((item) => {
+                const Icon = iconOf(item);
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => openItem(item)}
+                    className="flex w-full gap-2 rounded-md px-2 py-2 text-left hover:bg-bg-hover"
+                  >
+                    <Icon className="mt-0.5 size-4 shrink-0 text-fg-muted" aria-hidden />
+                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <span className={cn("text-[13px]", !item.read && "font-medium")}>
+                        {item.severity === "urgent" && (
+                          <span className="mr-1 rounded bg-danger/15 px-1 text-[11px] font-medium text-danger">
+                            {t("Urgent")}
+                          </span>
+                        )}
+                        {item.title}
+                      </span>
+                      {item.excerpt && (
+                        <span className="line-clamp-2 text-[12px] text-fg-muted">
+                          {item.excerpt}
+                        </span>
+                      )}
+                      <span className="text-[11px] text-fg-faint">
+                        {dateTimeFormat(currentFormats(), {
+                          dateStyle: "medium",
+                          timeStyle: "short",
+                        }).format(new Date(item.created_at))}
+                      </span>
                     </span>
-                    {item.excerpt && (
-                      <span className="line-clamp-2 text-[12px] text-fg-muted">{item.excerpt}</span>
+                    {!item.read && (
+                      <span className="mt-1.5 size-2 shrink-0 rounded-full bg-accent">
+                        <span className="sr-only">{t("Unread")}</span>
+                      </span>
                     )}
-                    <span className="text-[11px] text-fg-faint">
-                      {dateTimeFormat(currentFormats(), {
-                        dateStyle: "medium",
-                        timeStyle: "short",
-                      }).format(new Date(item.created_at))}
-                    </span>
-                  </span>
-                  {!item.read && (
-                    <span className="mt-1.5 size-2 shrink-0 rounded-full bg-accent">
-                      <span className="sr-only">{t("Unread")}</span>
-                    </span>
-                  )}
-                </button>
-              );
-            })
+                  </button>
+                );
+              })}
+            </>
           )}
         </div>
       </PopoverContent>

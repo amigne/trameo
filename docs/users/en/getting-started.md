@@ -86,7 +86,7 @@ Limitations:
 
 ## Your account
 
-Click your name at the bottom of the sidebar, then **My account**. The tabs on the left are grouped into **Account** (**Profile**, **Password**, **Devices**, **Delete my account**) and **Preferences** (**Display**, **AI assistant**). On a narrow screen, choose the tab in the list at the top of the window.
+Click your name at the bottom of the sidebar, then **My account**. The tabs on the left are grouped into **Account** (**Profile**, **Password**, **Devices**, **Delete my account**) and **Preferences** (**Display**, **Notifications**, **AI assistant**). On a narrow screen, choose the tab in the list at the top of the window.
 
 ### Profile and password
 

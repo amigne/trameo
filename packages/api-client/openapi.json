@@ -2070,7 +2070,7 @@
           "notifications"
         ],
         "summary": "List Notifications",
-        "description": "The latest notifications, the most recent first, and how many are unread.",
+        "description": "The latest notifications of the bell, the most recent first, how many are unread,\nand the channels that keep failing.",
         "operationId": "listNotifications",
         "responses": {
           "200": {
@@ -2107,6 +2107,220 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/settings": {
+      "get": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Get Settings",
+        "description": "Event types, channels, the grid of accepted severities and the quiet hours.",
+        "operationId": "getNotificationSettings",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationSettingsOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/preferences": {
+      "put": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Set Preferences",
+        "description": "Sets cells of the grid: the severities accepted for an event type on a channel.",
+        "operationId": "setNotificationPreferences",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationPreferencesIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationSettingsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/quiet-hours": {
+      "put": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Set Quiet Hours",
+        "description": "Quiet hours, in the account's time zone: channels other than the bell wait.",
+        "operationId": "setQuietHours",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuietHoursIO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationSettingsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/channels/{channel_id}": {
+      "patch": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Update Channel",
+        "description": "Turns a channel on or off, or changes its delivery mode (digests).",
+        "operationId": "updateNotificationChannel",
+        "parameters": [
+          {
+            "name": "channel_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Channel Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationChannelIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationChannelOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/channels/{channel_id}/test": {
+      "post": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Test Channel",
+        "description": "Sends a test to one channel, whatever the preferences and the quiet hours.",
+        "operationId": "testNotificationChannel",
+        "parameters": [
+          {
+            "name": "channel_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Channel Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChannelTestIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelTestOut"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -4915,6 +5129,76 @@
         ],
         "title": "BuildDetails"
       },
+      "ChannelKindOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          },
+          "supports_digest": {
+            "type": "boolean",
+            "title": "Supports Digest"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "available",
+          "supports_digest"
+        ],
+        "title": "ChannelKindOut"
+      },
+      "ChannelTestIn": {
+        "properties": {
+          "severity": {
+            "type": "string",
+            "enum": [
+              "low",
+              "normal",
+              "high",
+              "urgent"
+            ],
+            "title": "Severity",
+            "default": "normal"
+          }
+        },
+        "type": "object",
+        "title": "ChannelTestIn"
+      },
+      "ChannelTestOut": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "error"
+        ],
+        "title": "ChannelTestOut"
+      },
       "ChatIn": {
         "properties": {
           "workspace_id": {
@@ -5813,6 +6097,42 @@
           "expires_at"
         ],
         "title": "ExportOut"
+      },
+      "FailingChannelOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "last_error"
+        ],
+        "title": "FailingChannelOut"
       },
       "HTTPValidationError": {
         "properties": {
@@ -7028,20 +7348,193 @@
         ],
         "title": "ModelOut"
       },
+      "NotificationChannelIn": {
+        "properties": {
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "delivery_mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Mode"
+          },
+          "digest_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+                "examples": [
+                  "08:00"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Digest Time"
+          }
+        },
+        "type": "object",
+        "title": "NotificationChannelIn"
+      },
+      "NotificationChannelOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "builtin": {
+            "type": "boolean",
+            "title": "Builtin"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "available": {
+            "type": "boolean",
+            "title": "Available",
+            "description": "False when the server cannot use it (no SMTP…)."
+          },
+          "delivery_mode": {
+            "type": "string",
+            "title": "Delivery Mode",
+            "description": "`immediate`, `hourly` or `daily`."
+          },
+          "digest_time": {
+            "type": "string",
+            "title": "Digest Time"
+          },
+          "failing_since": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failing Since"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "builtin",
+          "enabled",
+          "available",
+          "delivery_mode",
+          "digest_time",
+          "failing_since",
+          "last_error"
+        ],
+        "title": "NotificationChannelOut"
+      },
+      "NotificationEventTypeOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "default_severity": {
+            "type": "string",
+            "enum": [
+              "low",
+              "normal",
+              "high",
+              "urgent"
+            ],
+            "title": "Default Severity"
+          },
+          "locked": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Locked",
+            "description": "Kinds of channels on which it cannot be refused."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "description",
+          "default_severity",
+          "locked"
+        ],
+        "title": "NotificationEventTypeOut"
+      },
       "NotificationOut": {
         "properties": {
           "id": {
             "type": "integer",
             "title": "Id"
           },
-          "kind": {
+          "event_type": {
+            "type": "string",
+            "title": "Event Type",
+            "description": "`comments.mention`, `comments.reply`, `ai.key_order`…"
+          },
+          "severity": {
             "type": "string",
             "enum": [
-              "mention",
-              "reply",
-              "ai_key_order"
+              "low",
+              "normal",
+              "high",
+              "urgent"
             ],
-            "title": "Kind"
+            "title": "Severity"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "description": "The notification in words, in the account's language."
           },
           "workspace_id": {
             "anyOf": [
@@ -7114,16 +7607,22 @@
               }
             ],
             "title": "Actor Name",
-            "description": "Name of the comment's author, if known."
+            "description": "Name of the account that caused it, if known."
           },
           "excerpt": {
             "type": "string",
             "title": "Excerpt"
           },
+          "count": {
+            "type": "integer",
+            "title": "Count",
+            "description": "How many events were grouped into it."
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
-            "title": "Created At"
+            "title": "Created At",
+            "description": "Date of its latest event."
           },
           "read": {
             "type": "boolean",
@@ -7133,7 +7632,9 @@
         "type": "object",
         "required": [
           "id",
-          "kind",
+          "event_type",
+          "severity",
+          "title",
           "workspace_id",
           "page_id",
           "page_title",
@@ -7142,10 +7643,156 @@
           "actor_id",
           "actor_name",
           "excerpt",
+          "count",
           "created_at",
           "read"
         ],
         "title": "NotificationOut"
+      },
+      "NotificationPreferenceIn": {
+        "properties": {
+          "event_type": {
+            "type": "string",
+            "title": "Event Type"
+          },
+          "channel_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Channel Id"
+          },
+          "severities": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "low",
+                    "normal",
+                    "high",
+                    "urgent"
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Severities",
+            "description": "None: back to the default."
+          }
+        },
+        "type": "object",
+        "required": [
+          "event_type",
+          "channel_id",
+          "severities"
+        ],
+        "title": "NotificationPreferenceIn"
+      },
+      "NotificationPreferenceOut": {
+        "properties": {
+          "event_type": {
+            "type": "string",
+            "title": "Event Type"
+          },
+          "channel_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Channel Id"
+          },
+          "severities": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "low",
+                "normal",
+                "high",
+                "urgent"
+              ]
+            },
+            "type": "array",
+            "title": "Severities"
+          },
+          "default": {
+            "type": "boolean",
+            "title": "Default"
+          }
+        },
+        "type": "object",
+        "required": [
+          "event_type",
+          "channel_id",
+          "severities",
+          "default"
+        ],
+        "title": "NotificationPreferenceOut"
+      },
+      "NotificationPreferencesIn": {
+        "properties": {
+          "cells": {
+            "items": {
+              "$ref": "#/components/schemas/NotificationPreferenceIn"
+            },
+            "type": "array",
+            "title": "Cells"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cells"
+        ],
+        "title": "NotificationPreferencesIn"
+      },
+      "NotificationSettingsOut": {
+        "properties": {
+          "event_types": {
+            "items": {
+              "$ref": "#/components/schemas/NotificationEventTypeOut"
+            },
+            "type": "array",
+            "title": "Event Types"
+          },
+          "kinds": {
+            "items": {
+              "$ref": "#/components/schemas/ChannelKindOut"
+            },
+            "type": "array",
+            "title": "Kinds"
+          },
+          "channels": {
+            "items": {
+              "$ref": "#/components/schemas/NotificationChannelOut"
+            },
+            "type": "array",
+            "title": "Channels"
+          },
+          "preferences": {
+            "items": {
+              "$ref": "#/components/schemas/NotificationPreferenceOut"
+            },
+            "type": "array",
+            "title": "Preferences"
+          },
+          "quiet_hours": {
+            "$ref": "#/components/schemas/QuietHoursIO"
+          },
+          "mail_links": {
+            "type": "boolean",
+            "title": "Mail Links",
+            "description": "Whether e-mails carry links (public URL set)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "event_types",
+          "kinds",
+          "channels",
+          "preferences",
+          "quiet_hours",
+          "mail_links"
+        ],
+        "title": "NotificationSettingsOut"
       },
       "NotificationsOut": {
         "properties": {
@@ -7159,12 +7806,21 @@
           "unread": {
             "type": "integer",
             "title": "Unread"
+          },
+          "failing": {
+            "items": {
+              "$ref": "#/components/schemas/FailingChannelOut"
+            },
+            "type": "array",
+            "title": "Failing",
+            "description": "Channels that keep failing."
           }
         },
         "type": "object",
         "required": [
           "items",
-          "unread"
+          "unread",
+          "failing"
         ],
         "title": "NotificationsOut"
       },
@@ -7746,6 +8402,43 @@
           "url_required"
         ],
         "title": "ProviderOut"
+      },
+      "QuietHoursIO": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "start": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "title": "Start",
+            "examples": [
+              "08:00"
+            ]
+          },
+          "end": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "title": "End",
+            "examples": [
+              "08:00"
+            ]
+          },
+          "urgent": {
+            "type": "boolean",
+            "title": "Urgent",
+            "description": "Urgent notifications go through the quiet hours."
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled",
+          "start",
+          "end",
+          "urgent"
+        ],
+        "title": "QuietHoursIO"
       },
       "QuotaIn": {
         "properties": {
