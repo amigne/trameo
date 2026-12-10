@@ -86,7 +86,10 @@ export const workspacesKey = ["workspaces"] as const;
 function useWorkspaces(userId: string): { workspaces: WorkspaceInfo[] | null; failed: boolean } {
   const cacheKey = `trameo.workspaces.${userId}`;
   const query = useQuery({
-    queryKey: workspacesKey,
+    // One entry per account: when a tab follows a sign-in made in another tab, the previous
+    // account's list must not be taken for this one's, whose workspaces would look lost and
+    // be erased from the device (#171).
+    queryKey: [...workspacesKey, userId],
     queryFn: async () => {
       const { data, error } = await api.GET("/api/v1/workspaces");
       if (error || !data) throw new Error("workspaces unavailable");

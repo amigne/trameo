@@ -53,6 +53,11 @@ async function currentGeneration(): Promise<string | null> {
   }
 }
 
+/** Whether the device knows the generation of the account's local copies. */
+export function hasGeneration(account: string): boolean {
+  return stored(account) !== null;
+}
+
 let checking: string | null = null;
 
 /** Sync stopped (sign-out, other account): the next start checks again. */
@@ -78,6 +83,14 @@ export async function startWithGeneration(account: string): Promise<void> {
     // First start with the mechanism, or a new device: nothing local, nothing to check.
     const local = await localDocumentIds(account);
     const files = await pendingFileNames(account);
+    // Another tab of the account may have checked it meanwhile: it stores the generation
+    // before opening any local copy, so copies listed here are its own (#171).
+    const now = stored(account);
+    if (now !== null && now === current) {
+      connectSync(current, (next) => void startOver(account, next));
+      startFiles(account).resume();
+      return;
+    }
     if (local.length === 0 && files.length === 0) {
       store(account, current);
       connectSync(current, (next) => void startOver(account, next));

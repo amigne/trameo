@@ -1,4 +1,10 @@
-import { type ConnectionStatus, type Denial, type OpenDocument, SyncClient } from "@trameo/sync";
+import {
+  type ConnectionStatus,
+  type Denial,
+  type LocalPersistence,
+  type OpenDocument,
+  SyncClient,
+} from "@trameo/sync";
 import { indexeddbPersistence } from "@trameo/sync/indexeddb";
 import { isCommentsDocId, stampTransaction } from "@trameo/workspace";
 import { useEffect, useState, useSyncExternalStore } from "react";
@@ -26,7 +32,41 @@ export function setStampRoot(root: Y.Doc | null): void {
   stampRoot = root;
 }
 
-export function startSync(accountId: string): SyncClient {
+/** Called once the generation is checked: local copies held back until then open. */
+let release: (() => void) | null = null;
+
+/**
+ * Local copies that only open once `ready` resolves. Until then the document has none: no
+ * database is created that another tab, checking the same account, would take for copies of
+ * an unknown generation and erase while this tab uses them (#171).
+ */
+function heldBack(
+  open: (docId: string, doc: Y.Doc) => LocalPersistence,
+  ready: Promise<void>,
+): (docId: string, doc: Y.Doc) => LocalPersistence {
+  return (docId, doc) => {
+    let inner: LocalPersistence | null = null;
+    let destroyed = false;
+    const whenSynced = ready.then(() => {
+      if (destroyed) return;
+      inner = open(docId, doc);
+      return inner.whenSynced;
+    });
+    return {
+      whenSynced,
+      destroy: () => {
+        destroyed = true;
+        inner?.destroy();
+      },
+    };
+  };
+}
+
+/**
+ * The client of an account. `holdLocal`: the account has no checked generation on this
+ * device yet, its local copies wait for the check instead of opening at once.
+ */
+export function startSync(accountId: string, holdLocal = false): SyncClient {
   if (client && account === accountId) {
     if (client.status === "unauthorized" && verified) client.connect();
     return client;
@@ -34,9 +74,12 @@ export function startSync(accountId: string): SyncClient {
   client?.destroy();
   account = accountId;
   verified = false;
+  const local = indexeddbPersistence(accountId);
+  release = null;
+  const ready = holdLocal ? new Promise<void>((resolve) => (release = resolve)) : null;
   client = new SyncClient({
     url: syncUrl(),
-    persistence: indexeddbPersistence(accountId),
+    persistence: ready ? heldBack(local, ready) : local,
     onGeneration: (current) => onGeneration?.(current),
     onLocalTransaction: (docId, doc, transaction) => {
       if (!stampRoot || isCommentsDocId(docId)) return;
@@ -55,6 +98,8 @@ export function startSync(accountId: string): SyncClient {
 export function connectSync(generation: string | null, whenOutdated: (current: string) => void) {
   if (!client) return;
   verified = true;
+  release?.();
+  release = null;
   onGeneration = whenOutdated;
   if (generation) client.setGeneration(generation);
   client.connect();
@@ -63,6 +108,7 @@ export function connectSync(generation: string | null, whenOutdated: (current: s
 export function stopSync(): void {
   client?.destroy();
   client = null;
+  release = null;
   account = null;
   verified = false;
 }
