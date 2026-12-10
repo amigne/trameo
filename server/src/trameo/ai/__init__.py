@@ -1,7 +1,6 @@
 """AI providers (ADR 0032): keys at three levels, provider adapters, chatbot, writing,
 editing, images, embeddings for semantic search (ADR 0033)."""
 
-from trameo.ai.crypto import KeyBox, MasterKeyError, Unreadable, generate_master_key
 from trameo.ai.prompts import (
     ContextPage,
     ContextPassage,
@@ -40,6 +39,7 @@ from trameo.ai.service import (
     UsageLine,
 )
 from trameo.ai.settings import FEATURES, LEVELS, AiSettings, Feature, Level
+from trameo.core.crypto import KeyBox, MasterKeyError, Unreadable, generate_master_key
 from trameo.core.network import BlockedAddress, InvalidUrl, check_url
 
 __all__ = [

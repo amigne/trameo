@@ -616,7 +616,7 @@ def _unavailable() -> ApiError:
     return ApiError(
         status.HTTP_409_CONFLICT,
         "ai_unavailable",
-        "AI is unavailable: the server has no master key (TRAMEO_AI_KEY)",
+        "AI is unavailable: the server has no master key (TRAMEO_SECRETS_KEY)",
     )
 
 

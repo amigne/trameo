@@ -700,7 +700,7 @@
   "No key yet.": "No key yet.",
   "No key you may use here gives access to a model that generates images. Add a key of a provider that offers one, such as OpenAI or Google.": "No key you may use here gives access to a model that generates images. Add a key of a provider that offers one, such as OpenAI or Google.",
   "No limit": "No limit",
-  "No master key: set TRAMEO_AI_KEY in the .env file (trameo generate-ai-key prints one), then restart Trameo.": "No master key: set TRAMEO_AI_KEY in the .env file (trameo generate-ai-key prints one), then restart Trameo.",
+  "No master key: set TRAMEO_SECRETS_KEY in the .env file (trameo generate-secrets-key prints one), then restart Trameo.": "No master key: set TRAMEO_SECRETS_KEY in the .env file (trameo generate-secrets-key prints one), then restart Trameo.",
   "No match": "No match",
   "No member found": "No member found",
   "No page has this tag.": "No page has this tag.",
