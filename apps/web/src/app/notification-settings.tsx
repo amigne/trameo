@@ -67,6 +67,21 @@ function eventLabel(type: EventType): { label: string; description: string } {
         label: t("Failing channels"),
         description: t("One of your channels keeps failing."),
       };
+    case "automations.notify":
+      return {
+        label: t("Automation messages"),
+        description: t("A message sent by an automation."),
+      };
+    case "automations.failed":
+      return {
+        label: t("Automation failures"),
+        description: t("An automation you are responsible for failed."),
+      };
+    case "automations.suspended":
+      return {
+        label: t("Suspended automations"),
+        description: t("An automation of a workspace you manage was suspended."),
+      };
     default:
       return { label: type.label, description: type.description };
   }

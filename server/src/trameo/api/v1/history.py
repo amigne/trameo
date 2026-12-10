@@ -49,9 +49,17 @@ class BlockCountsOut(BaseModel):
     removed: int
 
 
+class AutomationRefOut(BaseModel):
+    id: UUID
+    # None: the automation was deleted since.
+    name: str | None
+
+
 class VersionOut(BaseModel):
     id: int
     author: AuthorOut | None
+    # The automation that made these changes for the author (ADR 0038), if any.
+    automation: AutomationRefOut | None = None
     started_at: datetime
     ended_at: datetime
     # Fields of the page's entry the version changed: `title`, `icon`, `prop:<id>`,
@@ -125,7 +133,13 @@ async def _content_changes(
 async def _names(services: Services, sessions: Sequence[Session]) -> dict[UUID, str | None]:
     ids = list({s.author_id for s in sessions if s.author_id is not None})
     users = await services.identity.users_by_ids(ids)
-    return {uid: (users[uid].name if uid in users else None) for uid in ids}
+    names: dict[UUID, str | None] = {
+        uid: (users[uid].name if uid in users else None) for uid in ids
+    }
+    automations = list({s.automation_id for s in sessions if s.automation_id is not None})
+    found = await services.automations.names(automations)
+    names.update({aid: found.get(aid) for aid in automations})
+    return names
 
 
 def _version(
@@ -139,6 +153,11 @@ def _version(
         author=(
             AuthorOut(id=session.author_id, name=names.get(session.author_id))
             if session.author_id is not None
+            else None
+        ),
+        automation=(
+            AutomationRefOut(id=session.automation_id, name=names.get(session.automation_id))
+            if session.automation_id is not None
             else None
         ),
         started_at=session.started_at,

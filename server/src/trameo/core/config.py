@@ -61,6 +61,12 @@ class Settings(BaseSettings):
     # e-mail notifications (ADR 0037). Without it, mails carry no links.
     public_url: str | None = None
 
+    # Automations (ADR 0038): guards of each automation.
+    automation_max_depth: int = Field(default=5, ge=0, le=50)
+    automation_per_minute: int = Field(default=60, ge=1)
+    automation_per_day: int = Field(default=1000, ge=1)
+    automation_max_seconds: int = Field(default=300, ge=1)
+
     # Interface defaults (ADR 0027): the locale when the browser asks for none offered, and
     # the zone of times for whoever has not chosen one.
     default_locale: Literal["en-US", "en-GB", "fr-FR", "fr-CH"] = "en-US"

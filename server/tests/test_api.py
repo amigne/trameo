@@ -11,9 +11,17 @@ from tests.conftest import Account
 pytestmark = pytest.mark.db
 
 # The last revision; the tests below rewind a database past what it adds.
-HEAD = "0006_notifications"
-# What 0006_notifications adds, undone: a database as 0005_history_and_activity left it.
+HEAD = "0007_automations"
+# What 0007_automations adds, undone: a database as 0006_notifications left it.
+AFTER_0006 = (
+    "ALTER TABLE doc_updates DROP COLUMN automation_id",
+    "DROP TABLE automation_holds",
+    "DROP TABLE automation_runs",
+    "DROP TABLE automations",
+)
+# What 0006_notifications (and later) add, undone: as 0005_history_and_activity left it.
 AFTER_0005 = (
+    *AFTER_0006,
     "DROP TABLE notification_settings",
     "DROP TABLE notification_deliveries",
     "DROP TABLE notification_preferences",

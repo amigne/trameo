@@ -25,6 +25,8 @@ class Session:
     started_at: datetime
     ended_at: datetime
     changes: list[StoredChange] = field(default_factory=list)
+    # Changes an automation made for the author form sessions of their own (ADR 0038).
+    automation_id: UUID | None = None
 
     @property
     def id(self) -> int:
@@ -44,13 +46,16 @@ class Session:
 
 def sessions_of(changes: Sequence[StoredChange], gap: timedelta = SESSION_GAP) -> list[Session]:
     """Groups the changes (in update order) into sessions, oldest first by their end."""
-    open_by_author: dict[UUID | None, Session] = {}
+    open_by_author: dict[tuple[UUID | None, UUID | None], Session] = {}
     found: list[Session] = []
     for change in changes:
-        current = open_by_author.get(change.author_id)
+        key = (change.author_id, change.automation_id)
+        current = open_by_author.get(key)
         if current is None or change.at - current.ended_at > gap:
-            current = Session(change.author_id, change.at, change.at)
-            open_by_author[change.author_id] = current
+            current = Session(
+                change.author_id, change.at, change.at, automation_id=change.automation_id
+            )
+            open_by_author[key] = current
             found.append(current)
         current.changes.append(change)
         current.ended_at = max(current.ended_at, change.at)

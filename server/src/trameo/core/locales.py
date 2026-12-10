@@ -150,6 +150,17 @@ FR: dict[str, str] = {
     "{count} notifications": "{count} notifications",
     "Urgent": "Urgent",
     "A former member": "Un ancien membre",
+    "Message from the automation “{name}”": "Message de l'automatisation « {name} »",
+    "Too many automations triggered one another.": (
+        "Trop d'automatisations se sont déclenchées les unes les autres."
+    ),
+    "The automation “{name}” failed": "L'automatisation « {name} » a échoué",
+    "Its author can no longer manage the workspace: reassign it.": (
+        "Son auteur ne peut plus gérer l'espace : réattribuez-la."
+    ),
+    "It was triggered too often.": "Elle a été déclenchée trop souvent.",
+    "It failed several times in a row.": "Elle a échoué plusieurs fois de suite.",
+    "The automation “{name}” was suspended": "L'automatisation « {name} » a été suspendue",
 }
 
 CATALOGS: dict[str, dict[str, str]] = {"fr": FR}

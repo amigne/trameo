@@ -6,7 +6,7 @@ Trameo garde chaque version d'une page : vous pouvez voir à quoi elle ressembla
 
 Cliquez sur le bouton en forme d'horloge (**Historique**) en haut à droite d'une page. Le panneau **Historique** liste les versions de la page, de la plus récente à la plus ancienne. Une version regroupe les modifications faites par une personne sans pause de plus de 10 minutes. Chacune indique :
 
-- la date et l'heure de sa dernière modification, et qui l'a faite ;
+- la date et l'heure de sa dernière modification, et qui l'a faite. Les modifications faites par une automatisation indiquent son nom et la personne pour qui elle a agi, par exemple « Automatisation « Revue hebdomadaire », déclenchée par Ana » ;
 - ce qui a changé : **Page créée**, **Titre modifié**, les propriétés modifiées, **Tags modifiés**, **Apparence modifiée** (icône, couverture, description, autres titres, largeur), et les blocs ajoutés, modifiés ou supprimés.
 
 Quand deux personnes écrivent en même temps dans une page, les modifications de chacune forment une version à part.

@@ -7,6 +7,7 @@ from fastapi import FastAPI
 
 from trameo import __version__
 from trameo.api import health, sync
+from trameo.api.automation_runner import AutomationRunner
 from trameo.api.bootstrap import build_services, prepare_instance
 from trameo.api.errors import install_error_handler
 from trameo.api.importer import Importer, prepare_imports
@@ -32,6 +33,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             services.importer = importer
             await prepare_imports(services)
             importer.start()
+            # Automations run here, next to the sync hub; tests advance them by hand.
+            runner = AutomationRunner(services.automations)
+            if settings.env != "test":
+                runner.start()
             app.state.engine = engine
             app.state.services = services
             app.state.sync_hub = services.hub
@@ -41,6 +46,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 yield
             finally:
                 await importer.stop()
+                await runner.stop()
                 await services.projector.flush()
                 await services.references.flush()
                 await services.covers.flush()

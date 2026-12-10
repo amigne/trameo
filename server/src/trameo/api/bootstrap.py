@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from trameo.access import AccessService, Membership, Role, allows
 from trameo.ai import AiService, KeyBox
+from trameo.automations import AutomationService, Limits, core_registry
 from trameo.blocks import (
     BlockRegistry,
     LoadSynced,
@@ -31,6 +32,7 @@ from trameo.comments import (
     parse_comments_doc_id,
     refusal,
 )
+from trameo.core.actor import Acting
 from trameo.core.config import Settings
 from trameo.core.i18n import tr
 from trameo.documents import (
@@ -229,6 +231,8 @@ class Services:
     notifications: NotificationService
     # AI providers and chatbot (ADR 0032).
     ai: AiService
+    # Automations (ADR 0038); runs advanced by `AutomationRunner`.
+    automations: AutomationService
     # Import runner (ADR 0010), created once the services are gathered.
     importer: Any = None
 
@@ -359,6 +363,20 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
         indexer.start_catch_up(workspace_id)
 
     projector.on_projected = on_projected
+    automations = AutomationService(
+        engine,
+        core_registry(),
+        AutomationRights(access, documents),
+        notifier=notifications,
+        writer=HubWriter(hub),
+        box=secrets_box(settings),
+        limits=Limits(
+            max_depth=settings.automation_max_depth,
+            per_minute=settings.automation_per_minute,
+            per_day=settings.automation_per_day,
+            max_seconds=settings.automation_max_seconds,
+        ),
+    )
     return Services(
         engine=engine,
         store=store,
@@ -382,7 +400,45 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
         comment_projector=comment_projector,
         notifications=notifications,
         ai=AiService(engine, secrets_box(settings)),
+        automations=automations,
     )
+
+
+class AutomationRights:
+    """Rights of the accounts automations act for (ADR 0038), from the workspace roles."""
+
+    def __init__(self, access: AccessService, documents: DocumentService) -> None:
+        self._access = access
+        self._documents = documents
+
+    async def manages(self, user_id: UUID, workspace_id: UUID) -> bool:
+        return allows(await self._access.workspace_role(user_id, workspace_id), "manage")
+
+    async def can(self, user_id: UUID, page_id: UUID, action: str) -> bool:
+        page = await self._documents.get_page(page_id)
+        if page is None or action not in ("read", "write"):
+            return False
+        role = await self._access.workspace_role(user_id, page.workspace_id)
+        return allows(role, "write" if action == "write" else "read")
+
+    async def members(self, workspace_id: UUID) -> list[UUID]:
+        return [m.user_id for m in await self._access.members(workspace_id)]
+
+    async def managers(self, workspace_id: UUID) -> list[UUID]:
+        return [
+            m.user_id for m in await self._access.members(workspace_id) if allows(m.role, "manage")
+        ]
+
+
+class HubWriter:
+    """An automation's page changes go through the sync hub: stored with their author and
+    automation, sent to the connected devices, projected."""
+
+    def __init__(self, hub: SyncHub) -> None:
+        self._hub = hub
+
+    async def write(self, doc_id: str, update: bytes, acting: Acting) -> None:
+        await self._hub.apply_server_update(doc_id, update, acting)
 
 
 def secrets_box(settings: Settings) -> KeyBox | None:
@@ -451,6 +507,8 @@ def writer_of(principal: object | None) -> UUID | None:
         return principal.user.id
     if isinstance(principal, UUID):
         return principal
+    if isinstance(principal, Acting):
+        return principal.user_id
     return NOBODY
 
 

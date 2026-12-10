@@ -145,6 +145,23 @@ async def notifications_purge(timestamp: int) -> None:
         logger.info("notifications past their retention removed: %d", removed)
 
 
+@app.periodic(cron="23 4 * * *")
+@app.task(name="trameo.automations_purge", queue="maintenance")
+async def automations_purge(timestamp: int) -> None:
+    """Removes the automation runs older than 90 days (ADR 0038)."""
+    del timestamp
+    from datetime import UTC, datetime
+
+    from trameo.automations import purge_runs
+    from trameo.db.engine import lifespan_engine
+
+    settings = get_settings()
+    async with lifespan_engine(str(settings.database_url)) as engine:
+        removed = await purge_runs(engine, datetime.now(UTC))
+    if removed:
+        logger.info("automation runs past their retention removed: %d", removed)
+
+
 async def deliver_notifications() -> None:
     from trameo.db.engine import lifespan_engine
     from trameo.jobs.notifications import build_notifications

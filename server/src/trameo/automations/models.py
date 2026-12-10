@@ -1,0 +1,88 @@
+"""Tables of the automations module (ADR 0038)."""
+
+from datetime import datetime
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text, Uuid, func, text
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column
+
+from trameo.db.models import Base
+
+
+class Automation(Base):
+    """A definition: a trigger and steps, in a workspace."""
+
+    __tablename__ = "automations"
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, server_default=text("uuidv7()"))
+    workspace_id: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str] = mapped_column(Text, server_default="")
+    # {type, config}; secret settings encrypted (ADR 0032).
+    trigger: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    steps: Mapped[list[Any]] = mapped_column(JSONB)
+    offline_mode: Mapped[str] = mapped_column(String(16), server_default="online")
+    author_id: Mapped[UUID] = mapped_column(Uuid)
+    # active, paused (by a manager) or suspended (by a guard: `suspended_reason`).
+    state: Mapped[str] = mapped_column(String(16), server_default="active")
+    suspended_reason: Mapped[str | None] = mapped_column(String(32))
+    consecutive_failures: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class AutomationRun(Base):
+    """A run: its definition as it started, where it is, what it did."""
+
+    __tablename__ = "automation_runs"
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, server_default=text("uuidv7()"))
+    automation_id: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("automations.id", ondelete="CASCADE")
+    )
+    workspace_id: Mapped[UUID] = mapped_column(Uuid)
+    trigger_type: Mapped[str] = mapped_column(String(100))
+    # The person behind the run (button, page change), and the account it acts for.
+    triggered_by: Mapped[UUID | None] = mapped_column(Uuid)
+    acting_id: Mapped[UUID] = mapped_column(Uuid)
+    device: Mapped[str | None] = mapped_column(String(200))
+    depth: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    parent_run_id: Mapped[UUID | None] = mapped_column(Uuid)
+    # queued, running, waiting, succeeded, failed, stopped, refused.
+    state: Mapped[str] = mapped_column(String(16))
+    reason: Mapped[str | None] = mapped_column(String(32))
+    definition: Mapped[list[Any]] = mapped_column(JSONB)
+    # Stack of frames {path, i, attempts}, and the variables (trigger, steps, error).
+    cursor: Mapped[list[Any]] = mapped_column(JSONB)
+    variables: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    log: Mapped[list[Any]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
+    error: Mapped[str | None] = mapped_column(Text)
+    # Running time spent so far (waits excluded), in milliseconds.
+    spent_ms: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        Index("ix_automation_runs_automation_id_created_at", "automation_id", "created_at"),
+        Index(
+            "ix_automation_runs_due",
+            "due_at",
+            postgresql_where=text("state IN ('queued', 'running', 'waiting')"),
+        ),
+    )
+
+
+class AutomationHold(Base):
+    """An instance administrator's switch: every automation of a workspace, or of the
+    instance (`scope` = 'instance'), is held."""
+
+    __tablename__ = "automation_holds"
+
+    scope: Mapped[str] = mapped_column(String(64), primary_key=True)
+    held_by: Mapped[UUID | None] = mapped_column(Uuid)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

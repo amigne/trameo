@@ -27,6 +27,9 @@ REPLY = "comments.reply"
 AI_KEY_ORDER = "ai.key_order"
 CHANNEL_FAILING = "notifications.channel_failing"
 TEST = "notifications.test"
+AUTOMATION_MESSAGE = "automations.notify"
+AUTOMATION_FAILED = "automations.failed"
+AUTOMATION_SUSPENDED = "automations.suspended"
 
 
 def _who(ctx: Mapping[str, Any]) -> str:
@@ -75,6 +78,39 @@ def _failing(n: Mapping[str, Any], ctx: Mapping[str, Any], language: str) -> Ren
         return Rendered(
             tr("Notifications cannot be sent to “{channel}”", channel=channel),
             tr("The last attempts failed: {error}", error=payload.get("error") or ""),
+        )
+
+
+def _automation_message(n: Mapping[str, Any], ctx: Mapping[str, Any], language: str) -> Rendered:
+    payload = n.get("payload") or {}
+    with speaking(language):
+        title = str(payload.get("title") or "") or tr(
+            "Message from the automation “{name}”", name=payload.get("name") or ""
+        )
+        return Rendered(title, str(payload.get("message") or ""))
+
+
+def _automation_failed(n: Mapping[str, Any], ctx: Mapping[str, Any], language: str) -> Rendered:
+    payload = n.get("payload") or {}
+    with speaking(language):
+        error = str(payload.get("error") or "")
+        if error == "depth":
+            error = tr("Too many automations triggered one another.")
+        return Rendered(tr("The automation “{name}” failed", name=payload.get("name") or ""), error)
+
+
+def _automation_suspended(n: Mapping[str, Any], ctx: Mapping[str, Any], language: str) -> Rendered:
+    payload = n.get("payload") or {}
+    with speaking(language):
+        match payload.get("reason"):
+            case "author_left":
+                why = tr("Its author can no longer manage the workspace: reassign it.")
+            case "rate":
+                why = tr("It was triggered too often.")
+            case _:
+                why = tr("It failed several times in a row.")
+        return Rendered(
+            tr("The automation “{name}” was suspended", name=payload.get("name") or ""), why
         )
 
 
@@ -133,6 +169,27 @@ def core_event_types() -> list[EventType]:
             group_window=timedelta(days=1),
             locked=frozenset({BELL}),
             defaults={BELL: ALL},
+        ),
+        EventType(
+            AUTOMATION_MESSAGE,
+            "Automation messages",
+            "A message sent by an automation.",
+            _automation_message,
+            default_severity="normal",
+        ),
+        EventType(
+            AUTOMATION_FAILED,
+            "Automation failures",
+            "An automation you are responsible for failed.",
+            _automation_failed,
+            default_severity="high",
+        ),
+        EventType(
+            AUTOMATION_SUSPENDED,
+            "Suspended automations",
+            "An automation of a workspace you manage was suspended.",
+            _automation_suspended,
+            default_severity="high",
         ),
         EventType(
             TEST,

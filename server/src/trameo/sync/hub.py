@@ -19,6 +19,7 @@ from uuid import UUID
 
 from pycrdt import Doc
 
+from trameo.core.actor import Acting
 from trameo.sync.protocol import (
     AwarenessFrame,
     Frame,
@@ -272,8 +273,9 @@ class SyncHub:
             except ValueError as exc:
                 raise ProtocolError("invalid Yjs update") from exc
             author = self._author_of(principal) if self._author_of is not None else None
+            automation = principal.automation_id if isinstance(principal, Acting) else None
             room.last_update_id = await self._store.append(
-                room.doc_id, frame.payload, author, tracked.record()
+                room.doc_id, frame.payload, author, tracked.record(), automation
             )
             room.updates_since_snapshot += 1
             message = encode_sync(room.doc_id, SyncStep.UPDATE, frame.payload)
