@@ -121,6 +121,35 @@ def test_obsidian_syntax() -> None:
     assert "- [?] question" in out
 
 
+def test_obsidian_block_ids_and_transclusions() -> None:
+    """#37: `^id` becomes the block's identifier; a transclusion or a link to `#^id`
+    becomes a link to that block, and to the page or its heading otherwise."""
+    links = Links({"Autre": "Autre"})
+    out = convert(
+        "Un paragraphe cité ^cite-1\n\n"
+        "- premier\n- second ^item2\n\n"
+        "| A |\n| --- |\n| 1 |\n\n^table\n\n"
+        "![[Autre#^cite-1]]\n\n![[Autre]]\n\n![[Autre#Section]]\n\n[[Autre#^bad id]]\n",
+        links,
+        Options("Obsidian", soft_break="break", obsidian=True),
+    )
+    content = out.doc["content"]
+    assert content[0]["attrs"]["blockId"] == "cite-1"
+    assert content[0]["content"] == [{"type": "text", "text": "Un paragraphe cité"}]
+    second = content[1]["content"][1]["content"][0]
+    assert second["attrs"]["blockId"] == "item2"
+    assert second["content"][-1]["text"] == "second"
+    assert content[2]["type"] == "table"
+    assert content[2]["attrs"]["blockId"] == "table"
+    links_out = [n["content"][0] for n in content[3:7]]
+    assert [link["type"] for link in links_out] == ["pageLink"] * 4
+    assert links_out[0]["attrs"]["anchor"] == "cite-1"
+    assert "anchor" not in links_out[1]["attrs"]
+    assert links_out[2]["attrs"]["anchor"] == "section"
+    assert "anchor" not in links_out[3]["attrs"]
+    assert out.warnings == []
+
+
 def test_what_is_not_recognized_is_kept() -> None:
     result = convert(
         '<video src="v.mp4"></video>\n\nTexte <kbd>Ctrl</kbd> <abbr title="x">y</abbr>\n\n'
