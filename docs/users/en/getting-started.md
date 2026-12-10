@@ -86,7 +86,7 @@ Limitations:
 
 ## Your account
 
-Click your name at the bottom of the sidebar, then **My account**. The tabs on the left are grouped into **Account** (**Profile**, **Password**, **Devices**, **Delete my account**) and **Preferences** (**Display**, **AI assistant**). On a narrow screen, choose the tab in the list at the top of the window.
+Click your name at the bottom of the sidebar, then **My account**. The tabs on the left are grouped into **Account** (**Profile**, **Password**, **Devices**, **API tokens**, **Delete my account**) and **Preferences** (**Display**, **AI assistant**). On a narrow screen, choose the tab in the list at the top of the window.
 
 ### Profile and password
 
@@ -105,6 +105,25 @@ To sign out this device, use **Sign out** in the menu under your name.
 A device that is not used for 30 days is signed out on its own, and every device signs in again 90 days after signing in, even when it is used every day.
 
 ![The devices where the account is signed in](images/account-devices.png)
+
+### API tokens
+
+A token lets a script or another application use Trameo in your name, without your password. It never has more rights than you: if you leave a workspace, your tokens lose it too.
+
+In the **API tokens** tab, click **New token**, then choose:
+
+- a **Name**, to remember what the token is for;
+- the **Access**: **Read only**, or **Read and write**;
+- when it **Expires after**: 7, 30 or 90 days, 1 year, or **No expiry**;
+- the **Workspaces** it reaches: **All my workspaces, including future ones**, or **Only these workspaces:** those you tick.
+
+Click **Create token**. The token is shown once: click **Copy**, keep it somewhere safe, then click **Done**.
+
+The list shows each token with the end of its value (`trm_…abcd`), its access, its workspaces, its expiry and when it was last used. Click **Revoke** to stop a token at once.
+
+A token cannot manage tokens, change the password, sign out devices or delete the account: sign in for that.
+
+![The API tokens of the account](images/account-tokens.png)
 
 ### Language, region and formats
 

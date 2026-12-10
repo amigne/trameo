@@ -5,7 +5,7 @@ This section is for the administrator of the Trameo server. Click your name at t
 The tabs on the left are grouped into sections:
 
 - **Instance**: **Backups**, **AI assistant**;
-- **People**: **Invitations**, **Accounts**;
+- **People**: **Invitations**, **Accounts**, **API tokens**;
 - **Workspaces**: **Deleted workspaces**.
 
 Click a tab to show its settings on the right. With the keyboard, the up and down arrows move from one tab to the next. On a narrow screen, such as a phone, choose the tab in the list at the top of the window.
@@ -38,6 +38,12 @@ Click the “⋯” button (**Actions**) next to an account to act on it:
   - they leave the other shared workspaces.
 
 You cannot disable, reset the password of or delete your own account from here. To delete your own account, see [Deleting your account](getting-started.md#deleting-your-account).
+
+## API tokens
+
+The **API tokens** tab lists every access token of the server, with its owner's name and address, its access, its workspaces, its expiry and when it was last used (see [API tokens](getting-started.md#api-tokens)). Click **Revoke** to stop a token at once: the person keeps their account and their other tokens.
+
+A disabled account's tokens stop working until the account is re-enabled; a deleted account's tokens are deleted with it.
 
 ## Deleted workspaces
 

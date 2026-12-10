@@ -564,6 +564,38 @@ async function shoot(page, lang, t, data) {
     await own.screenshot({ path: join(out, "account-devices.png") });
     console.log(`  ${lang}/images/account-devices.png`);
 
+    // Personal access tokens (#212): a backup script that reads, a sync tool that writes.
+    const tokens = [
+      { name: t("Nightly backup script"), access: "read", days: 90 },
+      { name: t("Calendar sync"), access: "write", days: 365 },
+    ];
+    for (const { name, access, days } of tokens) {
+      const created = await ok(
+        await guest.request.post("/api/v1/me/tokens", {
+          data: {
+            name,
+            access,
+            expires_at: new Date(Date.now() + days * 24 * 3600 * 1000).toISOString(),
+          },
+        }),
+        "token",
+      );
+      if (access === "read") {
+        const script = await data.browser.newContext({
+          baseURL: BASE,
+          extraHTTPHeaders: { Authorization: `Bearer ${created.token}` },
+        });
+        await ok(await script.request.get("/api/v1/workspaces"), "token use");
+        await script.close();
+      }
+    }
+    await account.getByRole("tab", { name: t("API tokens") }).click();
+    await account.getByText(t("Calendar sync")).waitFor();
+    await own.mouse.move(VIEWPORT.width - 10, VIEWPORT.height - 10);
+    await settle(own);
+    await own.screenshot({ path: join(out, "account-tokens.png") });
+    console.log(`  ${lang}/images/account-tokens.png`);
+
     await account.getByRole("tab", { name: t("Delete my account") }).click();
     await account.getByRole("button", { name: t("Delete my account…") }).click();
     const confirm = account.getByRole("button", { name: t("Delete my account"), exact: true });

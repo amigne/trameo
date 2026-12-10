@@ -1,0 +1,251 @@
+"""Personal access tokens (ADR 0037): create, list, revoke, and resolve a request's token.
+
+A token is `trm_` followed by 256 random bits; the database keeps only its digest and its
+last four characters. It never grants more than its owner's rights: the scope returned with
+the account (`TokenScope`) caps them for the request (`trameo.access.scope`).
+"""
+
+import secrets
+from collections.abc import Collection
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from typing import Final
+from uuid import UUID
+
+from sqlalchemy import delete, func, insert, select, update
+from sqlalchemy.ext.asyncio import AsyncEngine
+
+from trameo.access.scope import TOKEN_ACCESS, TokenAccess, TokenScope
+from trameo.identity.credentials import token_hash
+from trameo.identity.models import ApiToken, User
+from trameo.identity.service import (
+    _USER_COLUMNS,
+    IdentityError,
+    SessionUser,
+    _user,
+)
+
+PREFIX: Final = "trm_"
+MAX_TOKEN_NAME: Final = 100
+# Tokens one account may hold.
+MAX_TOKENS: Final = 50
+# The last use is written at most this often, not on every request.
+TOKEN_TOUCH: Final = timedelta(minutes=1)
+
+
+class InvalidTokenName(IdentityError):
+    code = "invalid_token_name"
+
+
+class InvalidTokenAccess(IdentityError):
+    code = "invalid_token_access"
+
+
+class InvalidTokenExpiry(IdentityError):
+    code = "invalid_token_expiry"
+
+
+class TooManyTokens(IdentityError):
+    code = "too_many_tokens"
+
+
+@dataclass(frozen=True, slots=True)
+class TokenInfo:
+    id: UUID
+    user_id: UUID
+    name: str
+    last_chars: str
+    access: TokenAccess
+    workspace_ids: tuple[UUID, ...] | None
+    created_at: datetime
+    expires_at: datetime | None
+    last_used_at: datetime | None
+    last_used_ip: str | None
+
+    @property
+    def expired(self) -> bool:
+        return self.expires_at is not None and self.expires_at <= datetime.now(UTC)
+
+
+@dataclass(frozen=True, slots=True)
+class OwnedToken:
+    """A token and its owner, for the administration of the instance."""
+
+    token: TokenInfo
+    owner_name: str
+    owner_email: str
+
+
+def new_secret() -> str:
+    return PREFIX + secrets.token_urlsafe(32)
+
+
+def looks_like_token(value: str) -> bool:
+    return value.startswith(PREFIX) and 0 < len(value) <= 128
+
+
+def normalize_token_name(name: str) -> str:
+    value = " ".join(name.split())
+    if not value or len(value) > MAX_TOKEN_NAME:
+        raise InvalidTokenName(
+            f"The name must have 1 to {MAX_TOKEN_NAME} characters", max=MAX_TOKEN_NAME
+        )
+    return value
+
+
+_COLUMNS = (
+    ApiToken.id,
+    ApiToken.user_id,
+    ApiToken.name,
+    ApiToken.last_chars,
+    ApiToken.access,
+    ApiToken.workspace_ids,
+    ApiToken.created_at,
+    ApiToken.expires_at,
+    ApiToken.last_used_at,
+    ApiToken.last_used_ip,
+)
+
+
+def _info(row: object) -> TokenInfo:
+    ids = row.workspace_ids  # type: ignore[attr-defined]
+    ip = row.last_used_ip  # type: ignore[attr-defined]
+    return TokenInfo(
+        id=row.id,  # type: ignore[attr-defined]
+        user_id=row.user_id,  # type: ignore[attr-defined]
+        name=row.name,  # type: ignore[attr-defined]
+        last_chars=row.last_chars,  # type: ignore[attr-defined]
+        access=row.access,  # type: ignore[attr-defined]
+        workspace_ids=tuple(ids) if ids is not None else None,
+        created_at=row.created_at,  # type: ignore[attr-defined]
+        expires_at=row.expires_at,  # type: ignore[attr-defined]
+        last_used_at=row.last_used_at,  # type: ignore[attr-defined]
+        last_used_ip=str(ip) if ip is not None else None,
+    )
+
+
+class TokenService:
+    def __init__(self, engine: AsyncEngine) -> None:
+        self._engine = engine
+
+    async def create(
+        self,
+        user_id: UUID,
+        *,
+        name: str,
+        access: str,
+        workspace_ids: Collection[UUID] | None,
+        expires_at: datetime | None,
+    ) -> tuple[str, TokenInfo]:
+        """Creates a token; returns its secret, shown once, and what is kept of it. The
+        caller checks that `workspace_ids` are workspaces of the account."""
+        name = normalize_token_name(name)
+        if access not in TOKEN_ACCESS:
+            raise InvalidTokenAccess("Unknown access: read or write")
+        if expires_at is not None and expires_at <= datetime.now(UTC):
+            raise InvalidTokenExpiry("The expiry date must be in the future")
+        secret = new_secret()
+        async with self._engine.begin() as conn:
+            # One account at a time: two creations cannot both pass the limit.
+            await conn.execute(select(User.id).where(User.id == user_id).with_for_update())
+            held = (
+                await conn.execute(
+                    select(func.count()).select_from(ApiToken).where(ApiToken.user_id == user_id)
+                )
+            ).scalar_one()
+            if held >= MAX_TOKENS:
+                raise TooManyTokens(
+                    f"An account may hold {MAX_TOKENS} tokens at most", max=MAX_TOKENS
+                )
+            row = (
+                await conn.execute(
+                    insert(ApiToken)
+                    .values(
+                        user_id=user_id,
+                        name=name,
+                        token_hash=token_hash(secret),
+                        last_chars=secret[-4:],
+                        access=access,
+                        workspace_ids=sorted(set(workspace_ids))
+                        if workspace_ids is not None
+                        else None,
+                        expires_at=expires_at,
+                    )
+                    .returning(*_COLUMNS)
+                )
+            ).one()
+        return secret, _info(row)
+
+    async def of_user(self, user_id: UUID) -> list[TokenInfo]:
+        """The account's tokens, expired ones included, most recent first."""
+        async with self._engine.connect() as conn:
+            rows = await conn.execute(
+                select(*_COLUMNS)
+                .where(ApiToken.user_id == user_id)
+                .order_by(ApiToken.created_at.desc())
+            )
+            return [_info(row) for row in rows]
+
+    async def all(self) -> list[OwnedToken]:
+        """Every token of the instance with its owner, most recently used first."""
+        async with self._engine.connect() as conn:
+            rows = await conn.execute(
+                select(*_COLUMNS, User.name.label("owner_name"), User.email.label("owner_email"))
+                .join(User, User.id == ApiToken.user_id)
+                .order_by(ApiToken.last_used_at.desc().nulls_last(), ApiToken.created_at.desc())
+            )
+            return [OwnedToken(_info(row), row.owner_name, row.owner_email) for row in rows]
+
+    async def revoke(self, token_id: UUID, *, user_id: UUID | None = None) -> bool:
+        """Deletes a token: one of `user_id`'s, or any one when None (administrator)."""
+        async with self._engine.begin() as conn:
+            stmt = delete(ApiToken).where(ApiToken.id == token_id)
+            if user_id is not None:
+                stmt = stmt.where(ApiToken.user_id == user_id)
+            return bool((await conn.execute(stmt.returning(ApiToken.id))).first())
+
+    async def resolve(self, secret: str, ip: str | None = None) -> SessionUser | None:
+        """The account behind a token and the token's limits, if the token is valid and
+        its owner may act: not disabled, no temporary password to change."""
+        if not looks_like_token(secret):
+            return None
+        digest = token_hash(secret)
+        now = datetime.now(UTC)
+        async with self._engine.connect() as conn:
+            row = (
+                await conn.execute(
+                    select(
+                        *_USER_COLUMNS,
+                        ApiToken.id.label("token_id"),
+                        ApiToken.access,
+                        ApiToken.workspace_ids,
+                        ApiToken.last_used_at,
+                    )
+                    .join(ApiToken, ApiToken.user_id == User.id)
+                    .where(
+                        ApiToken.token_hash == digest,
+                        (ApiToken.expires_at.is_(None)) | (ApiToken.expires_at > now),
+                        User.disabled_at.is_(None),
+                    )
+                )
+            ).first()
+        if row is None:
+            return None
+        user = _user(row)
+        if user.must_change_password:
+            return None
+        if row.last_used_at is None or now - row.last_used_at > TOKEN_TOUCH:
+            async with self._engine.begin() as conn:
+                await conn.execute(
+                    update(ApiToken)
+                    .where(ApiToken.id == row.token_id)
+                    .values(last_used_at=now, last_used_ip=ip)
+                )
+        ids = row.workspace_ids
+        scope = TokenScope(
+            token_id=row.token_id,
+            user_id=user.id,
+            access=row.access,
+            workspaces=frozenset(ids) if ids is not None else None,
+        )
+        return SessionUser(user, digest, scope)
