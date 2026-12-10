@@ -147,7 +147,15 @@ export interface MarkDefinition {
 /** A setting of an automation trigger, condition or action (ADR 0038). */
 export interface AutomationSetting {
   readonly name: string;
-  readonly kind?: "text" | "number" | "boolean" | "choice" | "members" | "page" | "any";
+  readonly kind?:
+    | "text"
+    | "number"
+    | "boolean"
+    | "choice"
+    | "members"
+    | "page"
+    | "property"
+    | "any";
   /** English, marked with `msg`; translated when shown. */
   readonly label?: string;
   readonly required?: boolean;

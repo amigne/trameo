@@ -8,7 +8,7 @@ from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field
 
 from trameo.api.bootstrap import Services
@@ -341,6 +341,8 @@ async def run_automation(
         )
     except Refused as exc:
         raise _refused(exc) from exc
+    if run is None:  # pragma: no cover - only a change (with a key) can start nothing
+        raise HTTPException(status.HTTP_409_CONFLICT, "Already run.")
     return RunOut.of(run)
 
 

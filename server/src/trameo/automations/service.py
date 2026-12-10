@@ -11,7 +11,7 @@ import base64
 import copy
 import logging
 import time as clock_time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal, Protocol
@@ -21,7 +21,12 @@ from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
-from trameo.automations.models import Automation, AutomationHold, AutomationRun
+from trameo.automations.models import (
+    Automation,
+    AutomationCursor,
+    AutomationHold,
+    AutomationRun,
+)
 from trameo.automations.registry import (
     SECRET,
     DefinitionError,
@@ -485,10 +490,13 @@ class AutomationService:
         *,
         source: Acting | None = None,
         device: str | None = None,
-    ) -> RunInfo:
+        key: str | None = None,
+    ) -> RunInfo | None:
         """Starts a run, or records why it cannot start (`refused`, `stopped`).
 
-        `source`: the run whose change triggered this one (page triggers, #247).
+        `source`: the run whose change triggered this one (page triggers, #247). `key`:
+        what started it (a change); a key already used for this automation starts nothing
+        and returns None.
         """
         automation = await self.get(automation_id)
         trigger = self.registry.triggers.get(automation.trigger.get("type", ""))
@@ -534,10 +542,17 @@ class AutomationService:
                         due_at=now if state == "queued" else None,
                         finished_at=None if state == "queued" else now,
                         created_at=now,
+                        source_key=key,
+                    )
+                    .on_conflict_do_nothing(
+                        index_elements=["automation_id", "source_key"],
+                        index_where=text("source_key IS NOT NULL"),
                     )
                     .returning(*AutomationRun.__table__.c)
                 )
-            ).one()
+            ).first()
+        if row is None:
+            return None
         run = _run(row)
         if reason == "author_left":
             await self._suspend(automation, "author_left")
@@ -548,6 +563,70 @@ class AutomationService:
         if state == "queued" and self.wake is not None:
             self.wake()
         return run
+
+    async def dispatch(
+        self,
+        workspace_id: UUID,
+        trigger_type: str,
+        data: Mapping[str, Any],
+        by: UUID | None,
+        *,
+        source: Acting | None = None,
+        key: str,
+    ) -> int:
+        """An event for the active automations of a workspace whose trigger is of this
+        type and matches it; returns how many runs it started."""
+        trigger = self.registry.triggers.get(trigger_type)
+        if trigger is None:
+            return 0
+        async with self._engine.connect() as conn:
+            rows = await conn.execute(
+                select(Automation).where(
+                    Automation.workspace_id == workspace_id,
+                    Automation.state == "active",
+                    Automation.trigger["type"].astext == trigger_type,
+                )
+            )
+            automations = [_info(row) for row in rows]
+        started = 0
+        for automation in automations:
+            config = dict(automation.trigger.get("config") or {})
+            try:
+                if trigger.matches is not None and not trigger.matches(config, data):
+                    continue
+            except Exception:
+                logger.exception("automation %s: trigger filter failed", automation.id)
+                continue
+            try:
+                run = await self.start(automation.id, data, by, source=source, key=key)
+            except Refused:
+                continue
+            if run is not None:
+                started += 1
+        return started
+
+    async def cursor(self, name: str, start: Callable[[], Awaitable[int]]) -> int:
+        """Where a dispatcher stands; set to `start()` the first time (nothing older is
+        dispatched)."""
+        async with self._engine.connect() as conn:
+            found = (
+                await conn.execute(
+                    select(AutomationCursor.position).where(AutomationCursor.name == name)
+                )
+            ).scalar_one_or_none()
+        if found is not None:
+            return int(found)
+        position = await start()
+        await self.set_cursor(name, position)
+        return position
+
+    async def set_cursor(self, name: str, position: int) -> None:
+        async with self._engine.begin() as conn:
+            await conn.execute(
+                insert(AutomationCursor)
+                .values(name=name, position=position)
+                .on_conflict_do_update(index_elements=["name"], set_={"position": position})
+            )
 
     async def _over_rate(
         self, conn: AsyncConnection, automation_id: UUID, now: datetime

@@ -5,6 +5,7 @@ The other triggers and actions come with #247 to #249, #214, #215 and #97.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 from uuid import UUID, uuid4
 
@@ -25,6 +26,8 @@ if TYPE_CHECKING:
 
 MANUAL = "core.manual"
 COMPARE = "core.compare"
+PAGE_CREATED = "core.page_created"
+PROPERTY_CHANGED = "core.property_changed"
 NOTIFY = "core.notify"
 NOTIFY_EVENT = "automations.notify"
 
@@ -126,6 +129,41 @@ async def _notify(context: Context, config: dict[str, Any]) -> dict[str, Any]:
     return {"sent": made}
 
 
+def _same(expected: object, value: object) -> bool:
+    """Whether a value (a list: one of its items) is the expected one, case ignored."""
+    wanted = str(expected).strip().casefold()
+    if isinstance(value, list):
+        return any(_same(expected, item) for item in value)
+    return value is not None and str(value).strip().casefold() == wanted
+
+
+def _page_created(config: dict[str, Any], data: Mapping[str, Any]) -> bool:
+    folder = str(config.get("folder") or "")
+    if not folder:
+        return True
+    if config.get("subfolders") is True:
+        return folder in (data.get("ancestors") or [])
+    return data.get("parent_id") == folder
+
+
+def _property_changed(config: dict[str, Any], data: Mapping[str, Any]) -> bool:
+    wanted = str(config.get("property") or "").strip()
+    if not wanted:
+        return False
+    if wanted != data.get("property_id") and not _same(wanted, data.get("property")):
+        return False
+    folder = str(config.get("folder") or "")
+    if folder and folder not in (data.get("ancestors") or []):
+        return False
+    for key in ("from", "to"):
+        expected = config.get(key)
+        if expected not in (None, "") and not _same(
+            expected, data.get("before" if key == "from" else "after")
+        ):
+            return False
+    return True
+
+
 def full_registry() -> Registry:
     """Trameo's entries, then those of the installed modules (#226)."""
     registry = core_registry()
@@ -142,6 +180,38 @@ def core_registry() -> Registry:
             "Started by a person: “Run now”, or a button (#250).",
             where="both",
             personal=True,
+        )
+    )
+    registry.add_trigger(
+        Trigger(
+            PAGE_CREATED,
+            "Page created",
+            "A page is created in the workspace, or in a given folder.",
+            settings=(
+                Setting("folder", "page", "In the folder"),
+                Setting("subfolders", "boolean", "Including its subfolders"),
+            ),
+            outputs=("page_id", "title", "parent_id", "kind"),
+            where="both",
+            personal=True,
+            matches=_page_created,
+        )
+    )
+    registry.add_trigger(
+        Trigger(
+            PROPERTY_CHANGED,
+            "Property changed",
+            "A property of a page or a database row changes, optionally from or to a value.",
+            settings=(
+                Setting("property", "property", "Property", required=True),
+                Setting("from", "any", "From"),
+                Setting("to", "any", "To"),
+                Setting("folder", "page", "In the folder"),
+            ),
+            outputs=("page_id", "title", "property_id", "property", "before", "after"),
+            where="both",
+            personal=True,
+            matches=_property_changed,
         )
     )
     registry.add_condition(
