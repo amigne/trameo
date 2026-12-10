@@ -1,15 +1,25 @@
 """Automations (ADR 0038): definitions, catalogs of triggers, conditions and actions, runs
 and their guards."""
 
-from trameo.automations.catalog import COMPARE, MANUAL, NOTIFY, compare, core_registry
+from trameo.automations.catalog import (
+    COMPARE,
+    MANUAL,
+    NOTIFY,
+    compare,
+    core_registry,
+    full_registry,
+)
 from trameo.automations.registry import (
     Action,
+    AutomationModule,
     Condition,
     DefinitionError,
+    ModuleRefused,
     Registry,
     Setting,
     StepError,
     Trigger,
+    add_modules,
 )
 from trameo.automations.service import (
     FAILED,
@@ -36,12 +46,14 @@ __all__ = [
     "SUSPENDED",
     "Action",
     "AutomationInfo",
+    "AutomationModule",
     "AutomationService",
     "Condition",
     "Context",
     "DefinitionError",
     "Draft",
     "Limits",
+    "ModuleRefused",
     "NotFound",
     "Refused",
     "Registry",
@@ -51,8 +63,10 @@ __all__ = [
     "StepError",
     "Trigger",
     "Writer",
+    "add_modules",
     "compare",
     "core_registry",
+    "full_registry",
     "purge_runs",
     "without_secrets",
 ]

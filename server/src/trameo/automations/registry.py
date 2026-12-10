@@ -1,14 +1,23 @@
 """Catalogs of triggers, conditions and actions, and the checks of definitions (ADR 0038).
 
 An entry declares its settings, its outputs and where it runs. Its server function
-receives a `Context`. Trameo's own entries are in `catalog.py`; modules will add theirs
-through #226.
+receives a `Context`. Trameo's own entries are in `catalog.py`. An installed module adds
+its own (#226) through an entry point of the `trameo.automations` group pointing to an
+`AutomationModule`:
+
+    [project.entry-points."trameo.automations"]
+    progress = "trameo_block_progress:automations"
+
+The ids of a module's entries start with `x.` (`x.progress.set`); a module that breaks
+this rule, or reuses an id already declared, is refused as a whole.
 """
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass, field
+import logging
+from collections.abc import Awaitable, Callable, Iterable, Mapping
+from dataclasses import dataclass, field, replace
+from importlib.metadata import entry_points
 from typing import TYPE_CHECKING, Any, Literal
 from uuid import UUID
 
@@ -22,6 +31,10 @@ SettingKind = Literal["text", "number", "boolean", "choice", "members", "page", 
 MAX_NESTING = 10
 MAX_STEPS = 200
 SECRET = {"secret": True}
+ENTRY_POINT_GROUP = "trameo.automations"
+EXTERNAL_PREFIX = "x."
+CORE = "core"
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,6 +57,8 @@ class Entry:
     settings: tuple[Setting, ...] = ()
     outputs: tuple[str, ...] = ()
     where: Where = "server"
+    # The module that declared it: "core" for Trameo's own.
+    module: str = CORE
 
 
 ActionRun = Callable[["Context", dict[str, Any]], Awaitable[Mapping[str, Any] | None]]
@@ -174,6 +189,83 @@ class Registry:
         if entry is None:
             raise DefinitionError(f"{where}.type", f"unknown condition “{condition.get('type')}”")
         check_config(entry, condition.get("config", {}), f"{where}.config")
+
+
+@dataclass(frozen=True, slots=True)
+class AutomationModule:
+    """What an installed module adds to the catalogs."""
+
+    id: str
+    name: str
+    triggers: tuple[Trigger, ...] = ()
+    conditions: tuple[Condition, ...] = ()
+    actions: tuple[Action, ...] = ()
+
+    def entries(self) -> list[Entry]:
+        return [*self.triggers, *self.conditions, *self.actions]
+
+
+class ModuleRefused(ValueError):
+    pass
+
+
+def check_module(registry: Registry, module: AutomationModule) -> None:
+    """Refuses a module whose entries do not start with `x.` or reuse a declared id."""
+    seen: set[tuple[type, str]] = set()
+    for entry in module.entries():
+        if not entry.id.startswith(EXTERNAL_PREFIX) or len(entry.id) <= len(EXTERNAL_PREFIX):
+            raise ModuleRefused(
+                f"module “{module.id}”: “{entry.id}” must start with “{EXTERNAL_PREFIX}”"
+            )
+        catalog = (
+            registry.triggers
+            if isinstance(entry, Trigger)
+            else registry.conditions
+            if isinstance(entry, Condition)
+            else registry.actions
+        )
+        if entry.id in catalog or (type(entry), entry.id) in seen:
+            owner = catalog[entry.id].module if entry.id in catalog else module.id
+            raise ModuleRefused(
+                f"module “{module.id}”: “{entry.id}” is already declared by “{owner}”"
+            )
+        seen.add((type(entry), entry.id))
+
+
+def add_modules(registry: Registry, modules: Iterable[AutomationModule]) -> list[str]:
+    """Adds the modules' entries; returns why the refused modules were refused."""
+    refused: list[str] = []
+    for module in modules:
+        try:
+            check_module(registry, module)
+        except ModuleRefused as exc:
+            log.error("automation module refused: %s", exc)
+            refused.append(str(exc))
+            continue
+        for trigger in module.triggers:
+            registry.add_trigger(replace(trigger, module=module.id))
+        for condition in module.conditions:
+            registry.add_condition(replace(condition, module=module.id))
+        for action in module.actions:
+            registry.add_action(replace(action, module=module.id))
+        log.info("automation module loaded: %s (%s)", module.id, module.name)
+    return refused
+
+
+def installed_modules() -> list[AutomationModule]:
+    """The modules installed in the server's environment, sorted by entry point name."""
+    found: list[AutomationModule] = []
+    for entry in sorted(entry_points(group=ENTRY_POINT_GROUP), key=lambda e: e.name):
+        try:
+            module = entry.load()
+        except Exception:
+            log.exception("automation module “%s” could not be loaded", entry.name)
+            continue
+        if not isinstance(module, AutomationModule):
+            log.error("entry point “%s” does not refer to an AutomationModule", entry.name)
+            continue
+        found.append(module)
+    return found
 
 
 def check_config(entry: Entry, config: object, where: str) -> None:

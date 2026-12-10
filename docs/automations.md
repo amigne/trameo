@@ -2,7 +2,7 @@
 
 An automation is data: a trigger, then steps (actions and `if` branches), checked against three catalogs: **triggers**, **conditions** and **actions**. Adding a trigger, a condition or an action means adding an entry to a catalog; the engine, the storage and the API do not change. Design choices are in [ADR 0038](adr/0038-automations.md).
 
-Trameo's own entries are in `server/src/trameo/automations/catalog.py`. Extension modules will add theirs through the module API (#226); their ids then start with `x.`.
+Trameo's own entries are in `server/src/trameo/automations/catalog.py`. Modules add theirs on both sides (see [From a module](#from-a-module)); their ids start with `x.`.
 
 ## A definition
 
@@ -91,3 +91,62 @@ registry.add_action(
 Raise `StepError(message)` for a failure that will not go away (invalid settings, a right refused), `StepError(message, temporary=True)` for one worth retrying (network, a busy service). Temporary failures are retried 3 times (after 10 s, 1 min, 5 min) before the `catch` runs, or the run fails. Any other exception is a permanent failure, logged on the server.
 
 A run spends at most 5 minutes running steps: `run` is cancelled past its share of that time.
+
+## From a module
+
+A module declares the same entries on both sides, with the same ids, which start with `x.`.
+
+**On the server**, an `AutomationModule` behind an entry point of the `trameo.automations` group:
+
+```python
+from trameo.automations import Action, AutomationModule, Setting
+
+automations = AutomationModule(
+    "progress",
+    "Progress bar",
+    actions=(
+        Action(
+            "x.progress.set",
+            "Set a progress bar",
+            settings=(Setting("page", "page", required=True), Setting("value", "number")),
+            where="both",
+            run=set_progress,
+        ),
+    ),
+)
+```
+
+```toml
+[project.entry-points."trameo.automations"]
+progress = "trameo_block_progress:automations"
+```
+
+**On the client**, under `automations` in the `TrameoModule`. The device runs `local` and `both` entries itself, without a network (#246), with `run` for actions and `check` for conditions:
+
+```ts
+export default defineModule({
+  id: "progress",
+  name: "Progress bar",
+  automations: {
+    actions: [
+      {
+        id: "x.progress.set",
+        label: msg("Set a progress bar"),
+        settings: [
+          { name: "page", kind: "page", required: true },
+          { name: "value", kind: "number" },
+        ],
+        where: "both",
+        run: async (context, config) => ({ value: config.value }),
+      },
+    ],
+  },
+});
+```
+
+Rules, checked on both sides (`add_modules` on the server, `AutomationCatalog` on the client):
+
+- every id of a module starts with `x.`;
+- an id is declared once: a module that reuses one already declared, by Trameo or another module, is refused.
+
+A refused module loses its automation entries only, with the reason in the server log; its blocks stay. The catalog of the API (`GET /api/v1/automations/catalog`) says which module each entry comes from (`module`, `core` for Trameo's own).

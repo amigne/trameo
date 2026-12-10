@@ -56,6 +56,8 @@ class CatalogEntryOut(BaseModel):
     settings: list[SettingOut]
     outputs: list[str]
     where: Literal["local", "server", "both"]
+    # "core" for Trameo's own entries, else the id of the module that adds it.
+    module: str
 
     @classmethod
     def of(cls, entry: Entry) -> CatalogEntryOut:
@@ -66,6 +68,7 @@ class CatalogEntryOut(BaseModel):
             settings=[SettingOut.of(s) for s in entry.settings],
             outputs=list(entry.outputs),
             where=entry.where,
+            module=entry.module,
         )
 
 

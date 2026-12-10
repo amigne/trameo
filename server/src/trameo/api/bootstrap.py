@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from trameo.access import AccessService, Membership, Role, allows
 from trameo.ai import AiService, KeyBox
-from trameo.automations import AutomationService, Limits, core_registry
+from trameo.automations import AutomationService, Limits, full_registry
 from trameo.blocks import (
     BlockRegistry,
     LoadSynced,
@@ -365,7 +365,7 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
     projector.on_projected = on_projected
     automations = AutomationService(
         engine,
-        core_registry(),
+        full_registry(),
         AutomationRights(access, documents),
         notifier=notifications,
         writer=HubWriter(hub),

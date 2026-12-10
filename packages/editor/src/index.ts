@@ -3,6 +3,12 @@ export type { Editor, JSONContent } from "@tiptap/react";
 export { msg, translator, useT } from "@trameo/i18n";
 export { revealAnchor } from "./anchors.ts";
 export {
+  AutomationCatalog,
+  CORE_MODULE,
+  EXTERNAL_PREFIX,
+  type Owned,
+} from "./automations.ts";
+export {
   BLOCK_ID_ATTR,
   BlockIds,
   canHaveBlockId,
@@ -23,6 +29,13 @@ export {
   selectionAnchor,
 } from "./comments.ts";
 export {
+  type AutomationAction,
+  type AutomationCondition,
+  type AutomationContributions,
+  type AutomationEntry,
+  type AutomationLocalContext,
+  type AutomationSetting,
+  type AutomationTrigger,
   type BlockDefinition,
   type BlockNode,
   type ContextToolbar,

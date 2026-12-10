@@ -15,6 +15,8 @@ from trameo.automations.registry import (
     Setting,
     StepError,
     Trigger,
+    add_modules,
+    installed_modules,
 )
 from trameo.core.notify import Event
 
@@ -122,6 +124,13 @@ async def _notify(context: Context, config: dict[str, Any]) -> dict[str, Any]:
         ]
     )
     return {"sent": made}
+
+
+def full_registry() -> Registry:
+    """Trameo's entries, then those of the installed modules (#226)."""
+    registry = core_registry()
+    add_modules(registry, installed_modules())
+    return registry
 
 
 def core_registry() -> Registry:

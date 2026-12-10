@@ -5969,6 +5969,10 @@
               "both"
             ],
             "title": "Where"
+          },
+          "module": {
+            "type": "string",
+            "title": "Module"
           }
         },
         "type": "object",
@@ -5978,7 +5982,8 @@
           "description",
           "settings",
           "outputs",
-          "where"
+          "where",
+          "module"
         ],
         "title": "CatalogEntryOut"
       },
