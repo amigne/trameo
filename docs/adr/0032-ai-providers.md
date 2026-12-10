@@ -39,6 +39,7 @@ People want AI help inside a workspace: a chatbot that knows the page they are o
 ### Encryption
 
 - **A master key in the environment**, `TRAMEO_AI_KEY` (32 random bytes, base64), set in `.env`. `trameo generate-ai-key` prints a new one.
+  - _Since 0.1.2_: the key is called `TRAMEO_SECRETS_KEY` (`_PREVIOUS` for rotation), with the commands `trameo generate-secrets-key` and `trameo rotate-secrets-key`. The former names still work until 0.3.0, with a warning in the logs. The encryption code lives in `trameo.core.crypto`; a new kind of secret starts its associated data with its purpose (`notification-channel:<id>`), so that a ciphertext made for one purpose never decrypts for another. From 0.2.0 it encrypts every secret stored by the server, not only the AI keys.
 - Each API key is encrypted with **AES-256-GCM** (`cryptography`), with a random nonce, and the row id, level and owner as associated data: a ciphertext copied onto another row does not decrypt.
 - Each ciphertext records the id of the master key that made it. **Rotation**: put the new key in `TRAMEO_AI_KEY` and the old one in `TRAMEO_AI_KEY_PREVIOUS`, restart, then run `trameo rotate-ai-key`, which re-encrypts every key; the old key can then be removed.
 - **Without `TRAMEO_AI_KEY`**, the server starts with AI unavailable, and the administration page says why. Keys whose master key is gone cannot be read: they are shown as such and must be entered again.
