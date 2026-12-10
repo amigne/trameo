@@ -42,6 +42,16 @@ class StoredChange:
     automation_id: UUID | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class ChangedUpdate:
+    id: int
+    doc_id: str
+    author_id: UUID | None
+    automation_id: UUID | None
+    automation_run_id: UUID | None
+    changes: dict[str, Any]
+
+
 @dataclass(slots=True)
 class LoadedDoc:
     doc: Doc[Any]
@@ -89,6 +99,8 @@ class DocStore:
         author_id: UUID | None = None,
         touched: Touched | None = None,
         automation_id: UUID | None = None,
+        automation_run_id: UUID | None = None,
+        changes: dict[str, Any] | None = None,
     ) -> int:
         async with self._engine.begin() as conn:
             result = await conn.execute(
@@ -99,6 +111,8 @@ class DocStore:
                     author_id=author_id,
                     touched=touched,
                     automation_id=automation_id,
+                    automation_run_id=automation_run_id,
+                    changes=changes,
                 )
                 .returning(DocUpdate.id)
             )
@@ -167,6 +181,40 @@ class DocStore:
                 )
                 for row in rows
             ]
+
+    async def changes_since(self, after: int, limit: int = 200) -> list[ChangedUpdate]:
+        """Updates after an id that changed properties or created entries, in order (the
+        page triggers of automations, #247)."""
+        async with self._engine.connect() as conn:
+            rows = await conn.execute(
+                select(
+                    DocUpdate.id,
+                    DocUpdate.doc_id,
+                    DocUpdate.author_id,
+                    DocUpdate.automation_id,
+                    DocUpdate.automation_run_id,
+                    DocUpdate.changes,
+                )
+                .where(DocUpdate.id > after, DocUpdate.changes.is_not(None))
+                .order_by(DocUpdate.id)
+                .limit(limit)
+            )
+            return [
+                ChangedUpdate(
+                    row.id,
+                    row.doc_id,
+                    row.author_id,
+                    row.automation_id,
+                    row.automation_run_id,
+                    row.changes,
+                )
+                for row in rows
+            ]
+
+    async def last_id(self) -> int:
+        async with self._engine.connect() as conn:
+            found = (await conn.execute(select(func.max(DocUpdate.id)))).scalar_one()
+            return int(found or 0)
 
     async def replay(self, doc_id: str, upto_update_id: int) -> AsyncIterator[tuple[int, bytes]]:
         """The updates of a document up to an id included, from the start, in order."""

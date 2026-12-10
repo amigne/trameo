@@ -4,7 +4,18 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text, Uuid, func, text
+from sqlalchemy import (
+    BigInteger,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    Uuid,
+    func,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -66,6 +77,8 @@ class AutomationRun(Base):
     due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # What started it from a change (update, entry, field): a change starts it once.
+    source_key: Mapped[str | None] = mapped_column(String(200))
 
     __table_args__ = (
         Index("ix_automation_runs_automation_id_created_at", "automation_id", "created_at"),
@@ -73,6 +86,13 @@ class AutomationRun(Base):
             "ix_automation_runs_due",
             "due_at",
             postgresql_where=text("state IN ('queued', 'running', 'waiting')"),
+        ),
+        Index(
+            "uq_automation_runs_source_key",
+            "automation_id",
+            "source_key",
+            unique=True,
+            postgresql_where=text("source_key IS NOT NULL"),
         ),
     )
 
@@ -86,3 +106,12 @@ class AutomationHold(Base):
     scope: Mapped[str] = mapped_column(String(64), primary_key=True)
     held_by: Mapped[UUID | None] = mapped_column(Uuid)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class AutomationCursor(Base):
+    """How far the dispatcher of page triggers has read the stored updates (#247)."""
+
+    __tablename__ = "automation_cursor"
+
+    name: Mapped[str] = mapped_column(String(64), primary_key=True)
+    position: Mapped[int] = mapped_column(BigInteger)

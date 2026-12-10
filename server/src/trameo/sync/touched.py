@@ -14,9 +14,12 @@ from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from typing import Any
 
-from pycrdt import Doc, Map
+from pycrdt import Doc, Map, Text
 
 WHOLE = "*"
+PROP_PREFIX = "prop:"
+# Fields of a new entry kept for the page triggers (#247).
+CREATED_FIELDS = ("kind", "parent", "title", "template")
 
 Touched = dict[str, list[str]]
 
@@ -54,15 +57,69 @@ def as_record(found: dict[str, set[str]], changed: bool = True) -> Touched | Non
     return {entry: sorted(fields) for entry, fields in sorted(found.items())}
 
 
+def plain(value: Any) -> Any:
+    """A JSON form of a stored value (text, nested maps)."""
+    if isinstance(value, Text):
+        return str(value)
+    if isinstance(value, Map):
+        return {str(k): plain(v) for k, v in value.items()}
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    return value
+
+
+def collect_values(events: Iterable[Any], into: dict[str, Any]) -> None:
+    """Values before and after of the properties an update changed, and the entries it
+    created, for the page triggers of automations (#247, ADR 0038)."""
+    for event in events:
+        path = list(getattr(event, "path", ()))
+        keys = getattr(event, "keys", {}) or {}
+        if not path:
+            for key, change in keys.items():
+                if change.get("action") == "add" and isinstance(change.get("newValue"), Map):
+                    entry = change["newValue"]
+                    into.setdefault("created", {})[str(key)] = {
+                        name: plain(entry.get(name)) for name in CREATED_FIELDS
+                    }
+            continue
+        if len(path) != 1:
+            continue
+        entry_id = str(path[0])
+        for key, change in keys.items():
+            if not str(key).startswith(PROP_PREFIX):
+                continue
+            values = into.setdefault("props", {}).setdefault(entry_id, {})
+            before = values[str(key)][0] if str(key) in values else plain(change.get("oldValue"))
+            values[str(key)] = [before, plain(change.get("newValue"))]
+
+
 class Tracked:
     """What the transactions applied inside a `tracking` block did."""
 
     def __init__(self) -> None:
         self.found: dict[str, set[str]] = {}
+        self.values: dict[str, Any] = {}
         self.changed = False
+
+    def observe(self, events: Iterable[Any]) -> None:
+        events = list(events)
+        collect(events, self.found)
+        collect_values(events, self.values)
 
     def record(self) -> Touched | None:
         return as_record(self.found, self.changed)
+
+    def changes(self) -> dict[str, Any] | None:
+        """Properties changed (before, after) and entries created; None if neither."""
+        props = {
+            entry: {k: v for k, v in fields.items() if v[0] != v[1]}
+            for entry, fields in self.values.get("props", {}).items()
+        }
+        props = {entry: fields for entry, fields in props.items() if fields}
+        created = self.values.get("created", {})
+        if not props and not created:
+            return None
+        return {"props": props, "created": created}
 
 
 @contextmanager
@@ -77,11 +134,7 @@ def tracking(doc: Doc[Any], map_name: str | None) -> Iterator[Tracked]:
     # pycrdt calls a document observer only for a transaction that changed something.
     doc_subscription = doc.observe(changed)
     items = doc.get(map_name, type=Map) if map_name is not None else None
-    subscription = (
-        items.observe_deep(lambda events: collect(events, tracked.found))
-        if items is not None
-        else None
-    )
+    subscription = items.observe_deep(tracked.observe) if items is not None else None
     try:
         yield tracked
     finally:

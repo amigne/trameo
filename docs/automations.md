@@ -6,17 +6,21 @@ Trameo's own entries are in `server/src/trameo/automations/catalog.py`. Modules 
 
 ## Trameo's entries
 
-| Kind      | Id                    | Settings                                                                                 | Outputs               | Runs   |
-| --------- | --------------------- | ---------------------------------------------------------------------------------------- | --------------------- | ------ |
-| Trigger   | `core.manual`         |                                                                                          |                       | both   |
-| Condition | `core.compare`        | `left`, `operator` (equals, differs, contains, empty, not_empty, greater, less), `right` |                       | both   |
-| Action    | `core.notify`         | `to` (member ids, `author`, `trigger`), `title`, `message`, `severity`, `page`           | `sent`                | server |
-| Action    | `core.create_page`    | `title`, `folder`, `template`                                                            | `page_id`, `title`    | both   |
-| Action    | `core.insert_blocks`  | `page`, `position` (end, start, heading), `heading`, `markdown` or `template`            | `page_id`, `inserted` | both   |
-| Action    | `core.set_properties` | `page`, `values` (property name or id → value, `null` empties)                           | `page_id`             | both   |
-| Action    | `core.check_tasks`    | `page`, `checked`, `heading`                                                             | `page_id`, `changed`  | both   |
-| Action    | `core.change_tags`    | `page`, `add`, `remove` (names, a list or comma-separated)                               | `page_id`             | both   |
-| Action    | `core.move_page`      | `page`, `folder` (empty: the root), `trash`                                              | `page_id`             | both   |
+| Kind      | Id                      | Settings                                                                                 | Outputs                                                          | Runs   |
+| --------- | ----------------------- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ------ |
+| Trigger   | `core.manual`           |                                                                                          |                                                                  | both   |
+| Trigger   | `core.page_created`     | `folder`, `subfolders`                                                                   | `page_id`, `title`, `parent_id`, `kind`                          | both   |
+| Trigger   | `core.property_changed` | `property` (name or id), `from`, `to`, `folder`                                          | `page_id`, `title`, `property_id`, `property`, `before`, `after` | both   |
+| Condition | `core.compare`          | `left`, `operator` (equals, differs, contains, empty, not_empty, greater, less), `right` |                                                                  | both   |
+| Action    | `core.notify`           | `to` (member ids, `author`, `trigger`), `title`, `message`, `severity`, `page`           | `sent`                                                           | server |
+| Action    | `core.create_page`      | `title`, `folder`, `template`                                                            | `page_id`, `title`                                               | both   |
+| Action    | `core.insert_blocks`    | `page`, `position` (end, start, heading), `heading`, `markdown` or `template`            | `page_id`, `inserted`                                            | both   |
+| Action    | `core.set_properties`   | `page`, `values` (property name or id → value, `null` empties)                           | `page_id`                                                        | both   |
+| Action    | `core.check_tasks`      | `page`, `checked`, `heading`                                                             | `page_id`, `changed`                                             | both   |
+| Action    | `core.change_tags`      | `page`, `add`, `remove` (names, a list or comma-separated)                               | `page_id`                                                        | both   |
+| Action    | `core.move_page`        | `page`, `folder` (empty: the root), `trash`                                              | `page_id`                                                        | both   |
+
+Page triggers come from the stored updates: the sync hub records with each update the properties it changed (values before and after) and the entries it created (`doc_updates.changes`), and the run that wrote it. A dispatcher in the API process reads them from a cursor kept in `automation_cursor` (`trameo/api/page_triggers.py`); each run keeps the key of the change that started it (`automation_runs.source_key`, unique per automation), so a restart never loses or repeats a run. Values are given as people see them (option names, not ids), and `from`/`to` compare them ignoring case. A change made by a run carries it: it never starts the same automation, and chains stop at the configured depth. Templates start nothing.
 
 Page actions take the triggering page (`{{trigger.page_id}}`) when `page` is empty, and accept only pages of the automation's workspace. A template's content is expanded as when a person uses it (ADR 0026): `{{PARENT}}`, then `{{date}}`, `{{time}}`, `{{title}}`, `{{author}}` (the account the run acts for). On the server, the actions change copies of the documents and apply their updates through the sync hub (`trameo/api/automation_actions.py`, operations in `trameo/documents/automation_ops.py`); devices will run the same operations offline (#246).
 

@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     from trameo.automations.service import Context
 
 Where = Literal["local", "server", "both"]
-SettingKind = Literal["text", "number", "boolean", "choice", "members", "page", "any"]
+SettingKind = Literal["text", "number", "boolean", "choice", "members", "page", "property", "any"]
 
 # Steps nested in branches and handlers, at most.
 MAX_NESTING = 10
@@ -65,11 +65,17 @@ ActionRun = Callable[["Context", dict[str, Any]], Awaitable[Mapping[str, Any] | 
 ConditionCheck = Callable[["Context", dict[str, Any]], Awaitable[bool]]
 
 
+TriggerMatch = Callable[[dict[str, Any], Mapping[str, Any]], bool]
+
+
 @dataclass(frozen=True, slots=True)
 class Trigger(Entry):
     # Whether a person is behind a run (manual, button, page change): it acts with their
     # rights. Otherwise (schedule, webhook) with the author's.
     personal: bool = True
+    # For triggers fed by events (page changes…): whether an event concerns an automation
+    # with these settings. None: every event does.
+    matches: TriggerMatch | None = None
 
 
 @dataclass(frozen=True, slots=True)

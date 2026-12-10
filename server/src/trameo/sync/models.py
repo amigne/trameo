@@ -4,7 +4,17 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import BigInteger, DateTime, Identity, Index, LargeBinary, String, Uuid, func
+from sqlalchemy import (
+    BigInteger,
+    DateTime,
+    Identity,
+    Index,
+    LargeBinary,
+    String,
+    Uuid,
+    func,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -26,11 +36,17 @@ class DocUpdate(Base):
     touched: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     # The automation through which the change was made for its author (ADR 0038).
     automation_id: Mapped[UUID | None] = mapped_column(Uuid)
+    # The run that made it (loops, depth), and the properties it changed with their values
+    # before and after, and the entries it created (#247).
+    automation_run_id: Mapped[UUID | None] = mapped_column(Uuid)
+    # none_as_null: no change is SQL NULL (not JSON null), for the partial index.
+    changes: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
 
     __table_args__ = (
         Index("ix_doc_updates_doc_id_id", "doc_id", "id"),
         Index("ix_doc_updates_touched", "touched", postgresql_using="gin"),
         Index("ix_doc_updates_author_id_created_at", "author_id", "created_at"),
+        Index("ix_doc_updates_changes", "id", postgresql_where=text("changes IS NOT NULL")),
     )
 
 
