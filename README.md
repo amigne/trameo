@@ -20,6 +20,8 @@ docker compose up -d
 
 Pour mettre à jour : lire les notes de la version (les [releases](https://github.com/amigne/trameo/releases)), changer `TRAMEO_VERSION` dans `.env`, puis relancer les deux commandes. L'API applique les migrations à son démarrage. Toujours lancer `pull` avant `up` : quand l'image demandée manque, `up` la construit depuis les sources au lieu de la télécharger.
 
+Export PDF produit par le serveur (facultatif, environ 1 Go de mémoire pendant un rendu) : `docker compose --profile pdf up -d` démarre aussi le service de rendu (Gotenberg), puis choisir « Produit par le serveur » dans Administration → Export PDF. Sans lui, les pages s'impriment par le navigateur.
+
 Pour construire les images depuis les sources (une branche, un commit qui n'est pas publié) : `docker compose up -d --build`. Pour que la fenêtre « À propos » indique alors le commit déployé, le donner à la construction : `TRAMEO_BUILD_COMMIT=$(git rev-parse HEAD) docker compose up -d --build`.
 
 ### Publier une version

@@ -291,6 +291,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Pdf Settings */
+        get: operations["getPdfSettings"];
+        /** Set Pdf Settings */
+        put: operations["setPdfSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/invitations": {
         parameters: {
             query?: never;
@@ -677,6 +695,46 @@ export interface paths {
          *     uploaded by their original device are missing.
          */
         get: operations["exportPageArchive"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pages/{page_id}/print-content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Print Content
+         * @description What the printable page shows: what the rendering service prints.
+         */
+        get: operations["getPagePrintContent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pages/{page_id}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Pdf
+         * @description The page as a PDF, made by the rendering service with the print style sheet.
+         */
+        get: operations["exportPagePdf"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2305,6 +2363,8 @@ export interface components {
             default_locale: string;
             /** Time Zone */
             time_zone: string;
+            /** Pdf Export */
+            pdf_export?: ("browser" | "server") | null;
         };
         /** InvitationCreated */
         InvitationCreated: {
@@ -2824,6 +2884,24 @@ export interface components {
             /** New Password */
             new_password: string;
         };
+        /** PdfSettingsIn */
+        PdfSettingsIn: {
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "browser" | "server";
+        };
+        /** PdfSettingsOut */
+        PdfSettingsOut: {
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "browser" | "server";
+            /** Renderer Available */
+            renderer_available: boolean;
+        };
         /** Person */
         Person: {
             /** Name */
@@ -2884,6 +2962,21 @@ export interface components {
              * @default false
              */
             show_properties: boolean;
+        };
+        /** PrintContentOut */
+        PrintContentOut: {
+            /** Title */
+            title: string;
+            /** Icon */
+            icon: string | null;
+            /** Content */
+            content: {
+                [key: string]: unknown;
+            };
+            /** Titles */
+            titles: {
+                [key: string]: string;
+            };
         };
         /** ProfileIn */
         ProfileIn: {
@@ -4017,6 +4110,59 @@ export interface operations {
             };
         };
     };
+    getPdfSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PdfSettingsOut"];
+                };
+            };
+        };
+    };
+    setPdfSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PdfSettingsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PdfSettingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     listInvitations: {
         parameters: {
             query?: never;
@@ -4860,6 +5006,103 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    getPagePrintContent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrintContentOut"];
+                };
+            };
+            /** @description unknown page, or an item without content (folder) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    exportPagePdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": unknown;
+                };
+            };
+            /** @description unknown page, or an item without content (folder) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description the server does not make PDFs (setting, or service down) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description the rendering service failed */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description too many PDFs being made */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

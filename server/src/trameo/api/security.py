@@ -20,6 +20,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from trameo.api.bootstrap import Services
 from trameo.api.errors import ApiError
+from trameo.api.print_tickets import is_print_ticket
 from trameo.core.i18n import SOURCE_LANGUAGE, best_language, language_of, set_language
 from trameo.core.token_scope import set_token_scope
 from trameo.identity import SessionUser
@@ -87,6 +88,17 @@ def _known_ip(request: Request) -> str | None:
         return None
 
 
+async def _ticket_user(services: Services, ticket: str) -> SessionUser | None:
+    """The account behind a print ticket (ADR 0038), if it may still act."""
+    scope = services.print_tickets.resolve(ticket)
+    if scope is None:
+        return None
+    account = await services.identity.get_user(scope.user_id)
+    if account is None or account.disabled or account.must_change_password:
+        return None
+    return SessionUser(account, scope.token_id.bytes, scope)
+
+
 async def _token_user(request: Request, token: str) -> SessionUser:
     if request.cookies.get(COOKIE):
         raise ApiError(
@@ -94,7 +106,11 @@ async def _token_user(request: Request, token: str) -> SessionUser:
             "ambiguous_credentials",
             "Send either a token or a session cookie, not both",
         )
-    user = await services_of(request).tokens.resolve(token, _known_ip(request))
+    services = services_of(request)
+    if is_print_ticket(token):
+        user = await _ticket_user(services, token)
+    else:
+        user = await services.tokens.resolve(token, _known_ip(request))
     if user is None or user.token is None:
         raise ApiError(
             status.HTTP_401_UNAUTHORIZED,

@@ -3,6 +3,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { AppShell } from "./app/AppShell.tsx";
 import { applyStoredFormats } from "./app/formats.ts";
+import { PrintShell, printedPage } from "./app/PrintShell.tsx";
 import { applyTheme, readTheme } from "./app/theme.ts";
 import "./styles.css";
 
@@ -16,10 +17,13 @@ const queryClient = new QueryClient({
 const root = document.getElementById("root");
 if (!root) throw new Error("#root element not found");
 
+// The printable page of the PDF made by the server (#2): no sign-in, sync nor interface.
+const printed = printedPage(location.pathname);
+
 createRoot(root).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <AppShell />
+      {printed ? <PrintShell pageId={printed} /> : <AppShell />}
     </QueryClientProvider>
   </StrictMode>,
 );

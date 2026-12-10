@@ -11,9 +11,7 @@
 	}
 }
 
-# TRAMEO_SITE_ADDRESS: ":80" by default (plain HTTP, behind another proxy or locally).
-# With a domain name (e.g. notes.example.org), Caddy obtains and renews the TLS certificate.
-{$TRAMEO_SITE_ADDRESS::80} {
+(app) {
 	encode zstd gzip
 
 	# REST API and WebSocket sync
@@ -55,4 +53,17 @@
 		# ends here or at a proxy in front.
 		?Strict-Transport-Security "max-age=31536000"
 	}
+}
+
+# TRAMEO_SITE_ADDRESS: ":80" by default (plain HTTP, behind another proxy or locally).
+# With a domain name (e.g. notes.example.org), Caddy obtains and renews the TLS certificate.
+{$TRAMEO_SITE_ADDRESS::80} {
+	import app
+}
+
+# Internal listener for the PDF rendering service (#2, ADR 0038): its Chromium prints a page
+# from here, on the compose network only (the port is not published), whatever the public
+# site address and its TLS.
+http://:8081 {
+	import app
 }

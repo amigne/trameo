@@ -4,7 +4,7 @@ Cette section s'adresse à l'administrateur du serveur Trameo. Cliquez sur votre
 
 Les onglets de gauche sont regroupés en rubriques :
 
-- **Instance** : **Sauvegardes**, **Assistant IA** ;
+- **Instance** : **Sauvegardes**, **Assistant IA**, **Export PDF** ;
 - **Personnes** : **Invitations**, **Comptes**, **Jetons d'API** ;
 - **Espaces** : **Espaces supprimés**.
 
@@ -69,8 +69,20 @@ Quand la dernière sauvegarde a échoué ou est en retard, un avertissement (**S
 
 L'onglet **Assistant IA** active ou désactive l'assistant pour toute l'instance et règle ses clés, les modèles autorisés, la recherche sémantique et la durée de conservation des conversations : voir [Assistant IA](ai-assistant.md#pour-ladministrateur).
 
+## Export PDF
+
+L'onglet **Export PDF** choisit ce que fait **Exporter en PDF**, dans le menu d'une page :
+
+- **Impression par le navigateur** (par défaut) ouvre la fenêtre d'impression, où chacun choisit « Enregistrer au format PDF » ;
+- **Produit par le serveur** télécharge directement le PDF, mis en page de la même façon pour tout le monde.
+
+![L'onglet Export PDF, dans l'administration](images/admin-pdf.png)
+
+**Produit par le serveur** ne peut être choisi que tant que le service de rendu du serveur tourne ; il se démarre sur le serveur. S'il ne répond plus, les pages s'impriment par le navigateur jusqu'à son retour.
+
 ## Limitations
 
+- Un PDF produit par le serveur montre la page telle qu'elle est enregistrée sur le serveur : les modifications encore en cours d'envoi depuis un appareil n'y figurent pas.
 - Un espace supprimé ne peut plus être restauré une fois effacé, ni être effacé avant sa date.
 - La restauration d'une sauvegarde et le réglage des alertes se font sur le serveur, pas dans l'application.
 - Un mot de passe temporaire ne peut plus être affiché une fois **Terminé** cliqué : réinitialisez de nouveau le mot de passe.

@@ -4,7 +4,7 @@ This section is for the administrator of the Trameo server. Click your name at t
 
 The tabs on the left are grouped into sections:
 
-- **Instance**: **Backups**, **AI assistant**;
+- **Instance**: **Backups**, **AI assistant**, **PDF export**;
 - **People**: **Invitations**, **Accounts**, **API tokens**;
 - **Workspaces**: **Deleted workspaces**.
 
@@ -69,8 +69,20 @@ When the last backup failed or is late, a warning (**Backup failing** or **Backu
 
 The **AI assistant** tab turns the assistant on or off for the whole instance and sets its keys, the models allowed, semantic search and how long conversations are kept: see [AI assistant](ai-assistant.md#for-the-administrator).
 
+## PDF export
+
+The **PDF export** tab chooses what **Export as PDF**, in the menu of a page, does:
+
+- **Print with the browser** (default) opens the print window, where each person chooses “Save as PDF”;
+- **Made by the server** downloads the PDF at once, laid out the same way for everyone.
+
+![The PDF export tab, in the administration](images/admin-pdf.png)
+
+**Made by the server** can be chosen only while the rendering service of the server runs; it is started on the server. If it stops answering, pages print with the browser until it is back.
+
 ## Limitations
 
+- A PDF made by the server shows the page as it is saved on the server: changes still being sent from a device are not in it.
 - A deleted workspace cannot be restored once it is erased, nor erased before its date.
 - Restoring a backup and setting up alerts are done on the server, not in the app.
 - A temporary password cannot be shown again once you click **Done**: reset the password again.

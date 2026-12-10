@@ -146,7 +146,7 @@ Ouvrez **Corbeille** en bas de la barre latérale pour voir tous les éléments 
 
 ## Exporter et imprimer une page
 
-**Actions sur la page** propose aussi **Exporter en Markdown**, **Exporter avec les fichiers (.zip)** et **Exporter en PDF (impression)**. Ces commandes sont décrites dans [Exporter](export.md#exporter-une-page).
+**Actions sur la page** propose aussi **Exporter en Markdown**, **Exporter avec les fichiers (.zip)** et **Exporter en PDF** (ou **Exporter en PDF (impression)**). Ces commandes sont décrites dans [Exporter](export.md#exporter-une-page).
 
 ## Limitations
 

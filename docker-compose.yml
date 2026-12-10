@@ -19,6 +19,7 @@ x-server-env: &server-env
   TRAMEO_MAX_IMPORT_MB: ${TRAMEO_MAX_IMPORT_MB:-500}
   TRAMEO_DEFAULT_LOCALE: ${TRAMEO_DEFAULT_LOCALE:-en-US}
   TRAMEO_TIME_ZONE: ${TRAMEO_TIME_ZONE:-UTC}
+  TRAMEO_PDF_RENDERER_URL: ${TRAMEO_PDF_RENDERER_URL:-http://gotenberg:3000}
   # Master key of the stored secrets (ADR 0032): AI provider keys, notification channels…
   TRAMEO_SECRETS_KEY: ${TRAMEO_SECRETS_KEY:-}
   TRAMEO_SECRETS_KEY_PREVIOUS: ${TRAMEO_SECRETS_KEY_PREVIOUS:-}
@@ -122,6 +123,32 @@ services:
     depends_on:
       api:
         condition: service_healthy
+
+  # PDF made by the server (#2, ADR 0038), optional: `docker compose --profile pdf up -d`,
+  # then Administration → PDF export. Its Chromium may only open the instance, through
+  # Caddy's internal listener (no other address, no file, no download).
+  gotenberg:
+    image: gotenberg/gotenberg:8.25.1
+    profiles: [pdf]
+    restart: unless-stopped
+    command:
+      - gotenberg
+      - --api-timeout=90s
+      - --api-disable-download-from
+      - --api-disable-health-check-logging
+      - --chromium-allow-list=^http://caddy:8081/
+      - --chromium-max-queue-size=5
+      - --chromium-clear-cache
+      - --chromium-clear-cookies
+      - --libreoffice-disable-routes
+      - --pdfengines-disable-routes
+      - --webhook-disable
+      - --prometheus-disable-collect
+    security_opt: ["no-new-privileges:true"]
+    deploy:
+      resources:
+        limits:
+          memory: 1g
 
 volumes:
   pgdata:

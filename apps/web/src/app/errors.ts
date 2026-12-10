@@ -34,6 +34,9 @@ const MESSAGES: Record<string, (params: Params) => string> = {
   token_without_workspace: () => t("Choose at least one workspace, or all of them"),
   token_not_found: () => t("Token not found"),
   session_required: () => t("Not available with an access token: sign in instead"),
+  // PDF made by the server (ADR 0038)
+  pdf_renderer_unavailable: () => t("The rendering service does not answer"),
+  pdf_server_unavailable: () => t("The server does not make PDFs"),
   password_change_required: () => t("Choose a new password before going on"),
   temporary_password_expired: () =>
     t("This temporary password has expired: ask the administrator for a new one"),
