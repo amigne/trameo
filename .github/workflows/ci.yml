@@ -117,6 +117,11 @@ jobs:
         run: |
           TRAMEO_URL=http://localhost:8080 TRAMEO_ADMIN_EMAIL=ci@exemple.fr \
             TRAMEO_ADMIN_PASSWORD="mot de passe ci" node scripts/e2e/api-tokens.mjs
+      - name: Image icons in Chromium, Firefox and WebKit (#22)
+        run: |
+          pnpm exec playwright-core install --with-deps firefox webkit
+          TRAMEO_URL=http://localhost:8080 TRAMEO_ADMIN_EMAIL=ci@exemple.fr \
+            TRAMEO_ADMIN_PASSWORD="mot de passe ci" node scripts/e2e/image-icons.mjs
       - name: PDF made by the server, through the rendering service (#2)
         run: |
           TRAMEO_URL=http://localhost:8080 TRAMEO_ADMIN_EMAIL=ci@exemple.fr \

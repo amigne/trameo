@@ -28,7 +28,7 @@ from trameo.blocks.registry import installed_modules
 from trameo.core.attributes import clean_aliases
 from trameo.core.i18n import tr
 from trameo.documents import DocumentService
-from trameo.documents.covers import page_cover
+from trameo.documents.covers import ICON_EXPORT_NAME, icon_file_id, page_cover
 from trameo.documents.markdown_export import (
     ExportedItem,
     ExportLayout,
@@ -168,11 +168,14 @@ class WorkspaceExporter:
     def _cited_files(
         root: Doc[Any], item: ExportedItem, content: Node | None, values: Doc[Any] | None
     ) -> dict[UUID, set[str]]:
-        """Files the page cites: its content, its cover, its file properties."""
+        """Files the page cites: its content, its cover, its icon, its file properties."""
         names = file_names(content) if content is not None else {}
         cover = page_cover(root, item.node.id)
         if cover is not None and cover.file_id is not None:
             names.setdefault(cover.file_id, set()).add(cover.name or "couverture")
+        icon = icon_file_id(item.node.icon)
+        if icon is not None:
+            names.setdefault(icon, set()).add(ICON_EXPORT_NAME)
         carried = (
             page_properties(values, item.node.id, root_entry(root, item.node.id))
             if values is not None

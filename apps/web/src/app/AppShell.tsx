@@ -7,6 +7,7 @@ import {
   SetupScreen,
 } from "./AuthScreens.tsx";
 import { CollectionView } from "./collections.tsx";
+import { WorkspaceIcons } from "./file-values.tsx";
 import { LoomListener } from "./flourish.tsx";
 import { GenerationDialog } from "./generation.tsx";
 import { CenteredMessage, Header } from "./Header.tsx";
@@ -60,13 +61,15 @@ function Gate() {
       if (state.user.must_change_password && !state.offline) return <PasswordChangeScreen />;
       return (
         <WorkspaceProvider key={state.user.id}>
-          <SessionWatcher />
-          <TabsKeeper />
-          <JournalOpener />
-          <Layout />
-          <Toaster />
-          <MoveDialog />
-          <RetypeDialog />
+          <WorkspaceIcons>
+            <SessionWatcher />
+            <TabsKeeper />
+            <JournalOpener />
+            <Layout />
+            <Toaster />
+            <MoveDialog />
+            <RetypeDialog />
+          </WorkspaceIcons>
         </WorkspaceProvider>
       );
   }

@@ -311,7 +311,8 @@ export function VersionPreview({
 
   const root = state.data?.entries.find((e) => e.kind === "root")?.values ?? null;
   const title = typeof root?.title === "string" ? root.title : "";
-  const icon = typeof root?.icon === "string" && !root.icon.startsWith("icon:") ? root.icon : null;
+  const icon =
+    typeof root?.icon === "string" && !/^(icon|file):/.test(root.icon) ? root.icon : null;
   const versions = state.data?.versions ?? [];
   const last = versions[versions.length - 1];
   const heading =

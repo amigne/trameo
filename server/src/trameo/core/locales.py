@@ -76,6 +76,9 @@ FR: dict[str, str] = {
     "Notion breadcrumbs not kept (Trameo already shows the path of the page)": "Fils d'Ariane Notion non repris (Trameo affiche déjà le chemin de la page)",
     "Notion buttons not kept: the API cannot read their actions (automations to come, issue #9)": "Boutons Notion non repris : leurs actions ne sont pas lisibles par l'API (automatisations à venir, issue #9)",
     "Notion file not found, ignored: {name}": "Fichier Notion introuvable, ignoré : {name}",
+    "Notion custom icon not downloaded: page without icon": (
+        "Icône personnalisée Notion non téléchargée : page sans icône"
+    ),
     "Notion files beyond the allowed total size: ignored": "Fichiers Notion au-delà de la taille totale permise : ignorés",
     "Notion icon “{name}” with no equivalent in Trameo: replaced by a circle": "Icône Notion « {name} » sans équivalent dans Trameo : remplacée par un cercle",
     "Notion meeting notes": "Notes de réunion Notion",

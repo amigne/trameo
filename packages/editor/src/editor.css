@@ -1082,3 +1082,12 @@ body.trameo-list-dragging .prosemirror-dropcursor-inline {
 .trameo-history-chip-edited {
   --trameo-history-color: var(--tr-warning);
 }
+
+/* Image icon of a page (#22): the image cropped to a square, at the size of an emoji. */
+.trameo-icon-image {
+  display: inline-block;
+  object-fit: cover;
+  border-radius: 3px;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
