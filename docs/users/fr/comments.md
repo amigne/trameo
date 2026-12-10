@@ -46,14 +46,12 @@ Une discussion dont le passage a été supprimé reste dans le panneau, après l
 
 ## Notifications
 
-**Notifications** dans la barre latérale indique combien sont non lues. Vous êtes prévenu quand quelqu'un :
+Vous êtes prévenu quand quelqu'un :
 
 - vous mentionne dans un commentaire ;
 - répond dans une discussion que vous avez commencée ou dans laquelle vous avez écrit.
 
-![Les notifications, ouvertes depuis la barre latérale](images/notifications.png)
-
-Cliquez sur une notification pour ouvrir sa page, avec la discussion affichée dans le panneau. **Tout marquer comme lu** remet le compteur à zéro.
+Cliquer sur la notification ouvre la page, avec la discussion affichée dans le panneau. Où et comment vous êtes prévenu est expliqué dans [Notifications](notifications.md).
 
 ## Hors ligne
 
@@ -62,7 +60,6 @@ Les commentaires peuvent être écrits, modifiés, supprimés et résolus sans r
 ## Limitations
 
 - Les commentaires ne sont pas cherchés, et ne sont pas exportés (Markdown, PDF, zip).
-- Les notifications ne s'affichent que dans l'application ; rien n'est envoyé par e-mail.
 - Les commentaires des notes importées d'autres applications ne sont pas repris.
 - Les commentateurs commentent du texte : sélectionner un bloc entier avec sa poignée demande le rôle de propriétaire ou d'éditeur.
 - Si votre rôle change pendant que vous commentez sans réseau, les commentaires écrits entre-temps peuvent être refusés au retour du réseau. Le panneau l'indique alors, et **Les abandonner** les retire de votre appareil.

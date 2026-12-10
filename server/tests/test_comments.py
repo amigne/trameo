@@ -305,7 +305,7 @@ async def test_mentions_and_replies_are_notified(
     carol_list = (await client.get("/api/v1/notifications", headers=carol.headers)).json()
     assert carol_list["unread"] == 1
     [mention] = carol_list["items"]
-    assert mention["kind"] == "mention"
+    assert mention["event_type"] == "comments.mention"
     assert mention["page_id"] == page
     assert mention["thread_id"] == thread["id"]
     assert mention["actor_id"] == bob.user_id
@@ -316,7 +316,7 @@ async def test_mentions_and_replies_are_notified(
     await client.post(url, headers=admin.headers, json={"thread_id": thread["id"], "text": "OK"})
     await services.comment_projector.flush()
     [reply] = (await client.get("/api/v1/notifications", headers=bob.headers)).json()["items"]
-    assert reply["kind"] == "reply"
+    assert reply["event_type"] == "comments.reply"
     assert reply["actor_name"] == "Admin"
     assert (await client.get("/api/v1/notifications", headers=carol.headers)).json()["unread"] == 1
 

@@ -776,7 +776,8 @@ export interface paths {
         };
         /**
          * List Notifications
-         * @description The latest notifications, the most recent first, and how many are unread.
+         * @description The latest notifications of the bell, the most recent first, how many are unread,
+         *     and the channels that keep failing.
          */
         get: operations["listNotifications"];
         put?: never;
@@ -801,6 +802,106 @@ export interface paths {
          * @description Marks notifications read: those given, or all of them.
          */
         post: operations["markNotificationsRead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Settings
+         * @description Event types, channels, the grid of accepted severities and the quiet hours.
+         */
+        get: operations["getNotificationSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Preferences
+         * @description Sets cells of the grid: the severities accepted for an event type on a channel.
+         */
+        put: operations["setNotificationPreferences"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/quiet-hours": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Quiet Hours
+         * @description Quiet hours, in the account's time zone: channels other than the bell wait.
+         */
+        put: operations["setQuietHours"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/channels/{channel_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Channel
+         * @description Turns a channel on or off, or changes its delivery mode (digests).
+         */
+        patch: operations["updateNotificationChannel"];
+        trace?: never;
+    };
+    "/api/v1/notifications/channels/{channel_id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test Channel
+         * @description Sends a test to one channel, whatever the preferences and the quiet hours.
+         */
+        post: operations["testNotificationChannel"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1744,6 +1845,33 @@ export interface components {
             /** Date */
             date: string;
         };
+        /** ChannelKindOut */
+        ChannelKindOut: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Available */
+            available: boolean;
+            /** Supports Digest */
+            supports_digest: boolean;
+        };
+        /** ChannelTestIn */
+        ChannelTestIn: {
+            /**
+             * Severity
+             * @default normal
+             * @enum {string}
+             */
+            severity: "low" | "normal" | "high" | "urgent";
+        };
+        /** ChannelTestOut */
+        ChannelTestOut: {
+            /** Ok */
+            ok: boolean;
+            /** Error */
+            error: string | null;
+        };
         /** ChatIn */
         ChatIn: {
             /**
@@ -2098,6 +2226,20 @@ export interface components {
             finished_at: string | null;
             /** Expires At */
             expires_at: string | null;
+        };
+        /** FailingChannelOut */
+        FailingChannelOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Name */
+            name: string;
+            /** Last Error */
+            last_error: string | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -2549,15 +2691,85 @@ export interface components {
              */
             embedding: boolean;
         };
+        /** NotificationChannelIn */
+        NotificationChannelIn: {
+            /** Enabled */
+            enabled?: boolean | null;
+            /** Delivery Mode */
+            delivery_mode?: string | null;
+            /** Digest Time */
+            digest_time?: string | null;
+        };
+        /** NotificationChannelOut */
+        NotificationChannelOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Name */
+            name: string;
+            /** Builtin */
+            builtin: boolean;
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Available
+             * @description False when the server cannot use it (no SMTP…).
+             */
+            available: boolean;
+            /**
+             * Delivery Mode
+             * @description `immediate`, `hourly` or `daily`.
+             */
+            delivery_mode: string;
+            /** Digest Time */
+            digest_time: string;
+            /** Failing Since */
+            failing_since: string | null;
+            /** Last Error */
+            last_error: string | null;
+        };
+        /** NotificationEventTypeOut */
+        NotificationEventTypeOut: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Description */
+            description: string;
+            /**
+             * Default Severity
+             * @enum {string}
+             */
+            default_severity: "low" | "normal" | "high" | "urgent";
+            /**
+             * Locked
+             * @description Kinds of channels on which it cannot be refused.
+             */
+            locked: string[];
+        };
         /** NotificationOut */
         NotificationOut: {
             /** Id */
             id: number;
             /**
-             * Kind
+             * Event Type
+             * @description `comments.mention`, `comments.reply`, `ai.key_order`…
+             */
+            event_type: string;
+            /**
+             * Severity
              * @enum {string}
              */
-            kind: "mention" | "reply" | "ai_key_order";
+            severity: "low" | "normal" | "high" | "urgent";
+            /**
+             * Title
+             * @description The notification in words, in the account's language.
+             */
+            title: string;
             /** Workspace Id */
             workspace_id: string | null;
             /** Page Id */
@@ -2572,18 +2784,75 @@ export interface components {
             actor_id: string | null;
             /**
              * Actor Name
-             * @description Name of the comment's author, if known.
+             * @description Name of the account that caused it, if known.
              */
             actor_name: string | null;
             /** Excerpt */
             excerpt: string;
             /**
+             * Count
+             * @description How many events were grouped into it.
+             */
+            count: number;
+            /**
              * Created At
              * Format: date-time
+             * @description Date of its latest event.
              */
             created_at: string;
             /** Read */
             read: boolean;
+        };
+        /** NotificationPreferenceIn */
+        NotificationPreferenceIn: {
+            /** Event Type */
+            event_type: string;
+            /**
+             * Channel Id
+             * Format: uuid
+             */
+            channel_id: string;
+            /**
+             * Severities
+             * @description None: back to the default.
+             */
+            severities: ("low" | "normal" | "high" | "urgent")[] | null;
+        };
+        /** NotificationPreferenceOut */
+        NotificationPreferenceOut: {
+            /** Event Type */
+            event_type: string;
+            /**
+             * Channel Id
+             * Format: uuid
+             */
+            channel_id: string;
+            /** Severities */
+            severities: ("low" | "normal" | "high" | "urgent")[];
+            /** Default */
+            default: boolean;
+        };
+        /** NotificationPreferencesIn */
+        NotificationPreferencesIn: {
+            /** Cells */
+            cells: components["schemas"]["NotificationPreferenceIn"][];
+        };
+        /** NotificationSettingsOut */
+        NotificationSettingsOut: {
+            /** Event Types */
+            event_types: components["schemas"]["NotificationEventTypeOut"][];
+            /** Kinds */
+            kinds: components["schemas"]["ChannelKindOut"][];
+            /** Channels */
+            channels: components["schemas"]["NotificationChannelOut"][];
+            /** Preferences */
+            preferences: components["schemas"]["NotificationPreferenceOut"][];
+            quiet_hours: components["schemas"]["QuietHoursIO"];
+            /**
+             * Mail Links
+             * @description Whether e-mails carry links (public URL set).
+             */
+            mail_links: boolean;
         };
         /** NotificationsOut */
         NotificationsOut: {
@@ -2591,6 +2860,11 @@ export interface components {
             items: components["schemas"]["NotificationOut"][];
             /** Unread */
             unread: number;
+            /**
+             * Failing
+             * @description Channels that keep failing.
+             */
+            failing: components["schemas"]["FailingChannelOut"][];
         };
         /** NotionImportIn */
         NotionImportIn: {
@@ -2767,6 +3041,26 @@ export interface components {
              * @default false
              */
             embedding_only: boolean;
+        };
+        /** QuietHoursIO */
+        QuietHoursIO: {
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Start
+             * @example 08:00
+             */
+            start: string;
+            /**
+             * End
+             * @example 08:00
+             */
+            end: string;
+            /**
+             * Urgent
+             * @description Urgent notifications go through the quiet hours.
+             */
+            urgent: boolean;
         };
         /** QuotaIn */
         QuotaIn: {
@@ -4963,6 +5257,162 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getNotificationSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationSettingsOut"];
+                };
+            };
+        };
+    };
+    setNotificationPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotificationPreferencesIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationSettingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    setQuietHours: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuietHoursIO"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationSettingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    updateNotificationChannel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotificationChannelIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationChannelOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    testNotificationChannel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChannelTestIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelTestOut"];
+                };
             };
             /** @description Validation Error */
             422: {

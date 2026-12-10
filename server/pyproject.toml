@@ -107,6 +107,7 @@ forbidden_modules = [
     "trameo.jobs",
     "trameo.comments",
     "trameo.ai",
+    "trameo.notifications",
 ]
 
 [[tool.importlinter.contracts]]
@@ -127,6 +128,7 @@ modules = [
     "trameo.plugins",
     "trameo.comments",
     "trameo.ai",
+    "trameo.notifications",
 ]
 
 [[tool.importlinter.contracts]]
@@ -148,5 +150,6 @@ source_modules = [
     "trameo.jobs",
     "trameo.comments",
     "trameo.ai",
+    "trameo.notifications",
 ]
 forbidden_modules = ["trameo.api"]

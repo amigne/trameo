@@ -57,6 +57,9 @@ class Settings(BaseSettings):
     smtp_from: str | None = None
     # "starttls" (port 587), "tls" (port 465) or "none" (local relay).
     smtp_security: Literal["starttls", "tls", "none"] = "starttls"
+    # Address at which people open Trameo (https://notes.example.org), for the links of
+    # e-mail notifications (ADR 0037). Without it, mails carry no links.
+    public_url: str | None = None
 
     # Interface defaults (ADR 0027): the locale when the browser asks for none offered, and
     # the zone of times for whoever has not chosen one.

@@ -1,5 +1,6 @@
 """Public service of the comments module (ADR 0031): the projection of the comments
-documents, and the notifications it gives."""
+documents, and the notifications it gives (sent through the notifications module,
+ADR 0037)."""
 
 import asyncio
 import logging
@@ -9,7 +10,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Final
 from uuid import UUID
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -21,29 +22,17 @@ from trameo.comments.document import (
     plain_text,
     read_threads,
 )
-from trameo.comments.models import CommentIndex, Notification
+from trameo.comments.models import CommentIndex
+from trameo.core.notify import Event, Notifier
 
 logger = logging.getLogger(__name__)
 
-MENTION: Final = "mention"
-REPLY: Final = "reply"
+MENTION: Final = "comments.mention"
+REPLY: Final = "comments.reply"
+EXCERPT: Final = 500
 # A comment older than this when first projected notifies nobody: an index rebuilt from
 # old documents (a restore, a new server) does not flood the accounts.
 FRESH: Final = timedelta(days=7)
-
-
-@dataclass(frozen=True, slots=True)
-class NotificationInfo:
-    id: int
-    kind: str
-    # None for a notification about no page (`ai_key_order`, ADR 0032).
-    page_id: UUID | None
-    thread_id: str | None
-    comment_id: str | None
-    actor_id: str | None
-    text: str
-    created_at: datetime
-    read_at: datetime | None
 
 
 def _time(ms: float) -> datetime:
@@ -67,8 +56,9 @@ def _participants(thread: Thread, comment: Comment) -> set[str]:
 
 
 class CommentService:
-    def __init__(self, engine: AsyncEngine) -> None:
+    def __init__(self, engine: AsyncEngine, notifier: Notifier | None = None) -> None:
         self._engine = engine
+        self._notifier = notifier
 
     async def project(
         self,
@@ -81,7 +71,7 @@ class CommentService:
         to the accounts among `readers` (those who may read the page). Returns the number
         of notifications made."""
         now = now or datetime.now(UTC)
-        found: list[dict[str, Any]] = []
+        found: list[Event] = []
         async with self._engine.begin() as conn:
             rows = await conn.execute(
                 select(CommentIndex.comment_id, CommentIndex.mentions, CommentIndex.text).where(
@@ -132,29 +122,29 @@ class CommentService:
                             if account not in readers:
                                 continue
                             found.append(
-                                {
-                                    "user_id": user_id,
-                                    "kind": kind,
-                                    "page_id": page_id,
-                                    "thread_id": thread.id,
-                                    "comment_id": comment.id,
-                                    "actor_id": comment.author,
-                                }
+                                Event(
+                                    kind,
+                                    [user_id],
+                                    actor_id=comment.author,
+                                    page_id=page_id,
+                                    payload={
+                                        "thread_id": thread.id,
+                                        "comment_id": comment.id,
+                                        "excerpt": text[:EXCERPT],
+                                    },
+                                    dedup_key=comment.id,
+                                )
                             )
             gone = [cid for cid in existing if cid not in current]
             if gone:
                 await conn.execute(delete(CommentIndex).where(CommentIndex.comment_id.in_(gone)))
-                await conn.execute(delete(Notification).where(Notification.comment_id.in_(gone)))
+                if self._notifier is not None:
+                    await self._notifier.withdraw(conn, (MENTION, REPLY), gone)
             made = 0
-            if found:
-                # The users table is checked: an account may have been deleted meanwhile.
-                result = await conn.execute(
-                    insert(Notification)
-                    .values(found)
-                    .on_conflict_do_nothing()
-                    .returning(Notification.id)
-                )
-                made = len(result.all())
+            if found and self._notifier is not None:
+                made = await self._notifier.emit(conn, found)
+        if made and self._notifier is not None:
+            self._notifier.kick()
         return made
 
     async def forget_pages(self, page_ids: Collection[UUID]) -> None:
@@ -163,58 +153,9 @@ class CommentService:
         if not ids:
             return
         async with self._engine.begin() as conn:
-            await conn.execute(delete(Notification).where(Notification.page_id.in_(ids)))
+            if self._notifier is not None:
+                await self._notifier.forget_pages(conn, ids)
             await conn.execute(delete(CommentIndex).where(CommentIndex.page_id.in_(ids)))
-
-    async def notifications(self, user_id: UUID, limit: int = 100) -> list[NotificationInfo]:
-        """The latest notifications of an account, the most recent first."""
-        async with self._engine.connect() as conn:
-            rows = await conn.execute(
-                select(
-                    Notification.id,
-                    Notification.kind,
-                    Notification.page_id,
-                    Notification.thread_id,
-                    Notification.comment_id,
-                    Notification.actor_id,
-                    func.coalesce(CommentIndex.text, "").label("text"),
-                    Notification.created_at,
-                    Notification.read_at,
-                )
-                .outerjoin(CommentIndex, CommentIndex.comment_id == Notification.comment_id)
-                .where(Notification.user_id == user_id)
-                .order_by(Notification.created_at.desc(), Notification.id.desc())
-                .limit(limit)
-            )
-            return [NotificationInfo(**row._asdict()) for row in rows]
-
-    async def notify(self, user_ids: Collection[UUID], kind: str, actor_id: UUID | None) -> None:
-        """A notification about no page, to each of these accounts (ADR 0032)."""
-        if not user_ids:
-            return
-        async with self._engine.begin() as conn:
-            await conn.execute(
-                insert(Notification),
-                [
-                    {
-                        "user_id": user_id,
-                        "kind": kind,
-                        "actor_id": str(actor_id) if actor_id is not None else None,
-                    }
-                    for user_id in user_ids
-                ],
-            )
-
-    async def mark_read(self, user_id: UUID, ids: Collection[int] | None = None) -> int:
-        """Marks notifications read: those given, or all of them."""
-        stmt = update(Notification).where(
-            Notification.user_id == user_id, Notification.read_at.is_(None)
-        )
-        if ids is not None:
-            stmt = stmt.where(Notification.id.in_(list(ids)))
-        async with self._engine.begin() as conn:
-            result = await conn.execute(stmt.values(read_at=func.now()))
-            return int(result.rowcount)
 
 
 @dataclass

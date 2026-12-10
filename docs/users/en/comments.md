@@ -46,14 +46,12 @@ A discussion whose passage was deleted stays in the panel, after the others, und
 
 ## Notifications
 
-**Notifications** in the sidebar shows how many are unread. You are told when someone:
+You are told when someone:
 
 - mentions you in a comment;
 - replies in a discussion you started or wrote in.
 
-![Notifications, opened from the sidebar](images/notifications.png)
-
-Click a notification to open its page, with the discussion shown in the panel. **Mark all as read** clears the count.
+Clicking the notification opens the page, with the discussion shown in the panel. Where you are told, and how, is explained in [Notifications](notifications.md).
 
 ## Offline
 
@@ -62,7 +60,6 @@ Comments can be written, edited, deleted and resolved without a network: they ar
 ## Limitations
 
 - Comments are not searched, and are not exported (Markdown, PDF, zip).
-- Notifications are only shown in the app; nothing is sent by e-mail.
 - The comments of notes imported from other applications are not brought in.
 - Commenters comment on text: selecting a whole block with its handle needs the role of owner or editor.
 - If your role changes while you comment without a network, the comments written meanwhile may be refused when the network comes back. The panel then says so, and **Discard them** removes them from your device.

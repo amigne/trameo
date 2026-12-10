@@ -1,4 +1,4 @@
-"""Comments on pages and passages, and the notifications they give (ADR 0031)."""
+"""Comments on pages and passages, and the notifications they give (ADR 0031, 0037)."""
 
 from trameo.comments.document import (
     Anchor,
@@ -23,7 +23,6 @@ from trameo.comments.document import (
 from trameo.comments.service import (
     CommentProjector,
     CommentService,
-    NotificationInfo,
 )
 
 __all__ = [
@@ -32,7 +31,6 @@ __all__ = [
     "CommentError",
     "CommentProjector",
     "CommentService",
-    "NotificationInfo",
     "Thread",
     "add_comment",
     "body_from_text",

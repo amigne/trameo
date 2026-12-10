@@ -503,6 +503,7 @@ async function shoot(page, lang, t, data) {
 
   await journalScene(lang, t, data, out);
   await commentsScene(lang, t, data, out, page);
+  await notificationSettingsScene(lang, t, out, page);
   await assistantScene(lang, t, data, out, page);
   await semanticScene(lang, t, data, out, page);
   await trameoArchiveScene(lang, t, data, out, page);
@@ -885,10 +886,11 @@ async function commentsScene(lang, t, data, out, page) {
     return (await bell.getByText("1", { exact: true }).count()) > 0;
   });
   await bell.click();
-  const sentence = t("{{name}} mentioned you in “{{page}}”", {
-    name: "Bruno Costa",
-    page: tripTitle,
-  });
+  // The bell shows the server's words, in the account's language.
+  const sentence =
+    lang === "fr"
+      ? `Bruno Costa vous a mentionné dans « ${tripTitle} »`
+      : `Bruno Costa mentioned you in “${tripTitle}”`;
   const item = page.getByRole("button", { name: sentence });
   await item.waitFor();
   await page.mouse.move(VIEWPORT.width - 10, VIEWPORT.height - 10);
@@ -914,6 +916,21 @@ async function commentsScene(lang, t, data, out, page) {
  * the trip and its answer, a subpage written by the assistant and accepted, then the AI
  * section of My account with the form to add a key.
  */
+/** The Notifications tab of My account: channels, the grid, the quiet hours (#220). */
+async function notificationSettingsScene(lang, t, out, page) {
+  await page.getByRole("button", { name: t("Account: {{name}}", { name: "Ana" }) }).click();
+  await page.getByRole("menuitem", { name: t("My account") }).click();
+  const account = page.getByRole("dialog", { name: t("My account") });
+  await account.getByRole("tab", { name: t("Notifications") }).click();
+  await account.getByText(t("What you receive")).waitFor();
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.mouse.move(VIEWPORT.width - 10, VIEWPORT.height - 10);
+  await settle(page);
+  await account.screenshot({ path: join(out, "notification-settings.png") });
+  console.log(`  ${lang}/images/notification-settings.png`);
+  await page.keyboard.press("Escape");
+}
+
 async function assistantScene(lang, t, data, out, page) {
   const url = process.env.FAKE_LLM_URL;
   if (!url) {

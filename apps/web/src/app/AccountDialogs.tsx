@@ -30,6 +30,7 @@ import {
 } from "@trameo/ui";
 import {
   ArchiveRestore,
+  Bell,
   DatabaseBackup,
   KeyRound,
   Languages,
@@ -53,6 +54,7 @@ import { useDateSettings } from "./dates.ts";
 import { t, useAppT } from "./i18n.ts";
 import { NewPasswordFields } from "./NewPasswordFields.tsx";
 import { invitationUrl } from "./navigation.ts";
+import { NotificationsSection } from "./notification-settings.tsx";
 import { SessionsSection } from "./Sessions.tsx";
 import { errorMessage, type User, useSession, useUser } from "./session.tsx";
 import { type Role, roleLabel, useWorkspace } from "./workspace.tsx";
@@ -195,6 +197,12 @@ export function AccountDialog({
     label: t("Preferences"),
     tabs: [
       { id: "display", label: t("Display"), icon: <Languages />, content: <DisplaySection /> },
+      {
+        id: "notifications",
+        label: t("Notifications"),
+        icon: <Bell />,
+        content: <NotificationsSection />,
+      },
       { id: "ai", label: t("AI assistant"), icon: <Sparkles />, content: <AiAccountSection /> },
     ],
   };

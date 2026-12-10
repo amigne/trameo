@@ -19,6 +19,8 @@ TRAMEO_HTTPS_PORT=$((PORT + 1))
 TRAMEO_SITE_ADDRESS=:80
 TRAMEO_VERSION=docs-screenshots
 TRAMEO_SECRETS_KEY=$(head -c 32 /dev/urandom | base64)
+# A mail server, so that the e-mail channel shows as available (nothing is sent to it).
+TRAMEO_SMTP_HOST=localhost
 EOF
 compose() {
   docker compose -p "$PROJECT" --env-file "$ENV_DIR/.env" -f "$ROOT/docker-compose.yml" "$@"
