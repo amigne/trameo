@@ -110,7 +110,8 @@ jobs:
       - name: Several tabs of one browser, sign-out and another account (#171)
         run: |
           pnpm install --frozen-lockfile
-          pnpm exec playwright-core install --with-deps chromium
+          # The runner images ship Chrome's libraries; --with-deps fails on Ubuntu 26.04 (fonts).
+          pnpm exec playwright-core install chromium
           TRAMEO_URL=http://localhost:8080 TRAMEO_ADMIN_EMAIL=ci@exemple.fr \
             TRAMEO_ADMIN_PASSWORD="mot de passe ci" node scripts/e2e/multi-tab-signout.mjs
       - name: Yjs ↔ server compatibility and tree, through Caddy
