@@ -194,6 +194,9 @@ async def test_page_triggers_dispatch(
     assert entry[f"prop:{STATUS}"] == TODO
     assert any(n.id == page and n.tag_ids for n in read_tree(root))
 
+    # Only the updates that changed properties or created entries are read.
+    assert all(isinstance(u.changes, dict) for u in await services.store.changes_since(0, 10_000))
+
     # A restart that dispatches the same changes again starts nothing more.
     await services.automations.set_cursor(CURSOR, 0)
     while await dispatcher.dispatch_due():

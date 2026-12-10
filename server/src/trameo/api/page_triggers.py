@@ -104,6 +104,8 @@ class PageTriggers:
         return Acting(run.acting_id, update.automation_id, run.id, run.depth)
 
     async def _dispatch(self, update: ChangedUpdate) -> None:
+        if not isinstance(update.changes, dict):
+            return
         workspace_id = await self._workspace(update.doc_id)
         if workspace_id is None:
             return

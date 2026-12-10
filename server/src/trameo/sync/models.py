@@ -39,7 +39,8 @@ class DocUpdate(Base):
     # The run that made it (loops, depth), and the properties it changed with their values
     # before and after, and the entries it created (#247).
     automation_run_id: Mapped[UUID | None] = mapped_column(Uuid)
-    changes: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    # none_as_null: no change is SQL NULL (not JSON null), for the partial index.
+    changes: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
 
     __table_args__ = (
         Index("ix_doc_updates_doc_id_id", "doc_id", "id"),
