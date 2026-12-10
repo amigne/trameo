@@ -86,7 +86,7 @@ Limites :
 
 ## Votre compte
 
-Cliquez sur votre nom en bas de la barre latérale, puis sur **Mon compte**. Les onglets de gauche sont regroupés en **Compte** (**Profil**, **Mot de passe**, **Appareils**, **Supprimer mon compte**) et **Préférences** (**Affichage**, **Assistant IA**). Sur un écran étroit, choisissez l'onglet dans la liste en haut de la fenêtre.
+Cliquez sur votre nom en bas de la barre latérale, puis sur **Mon compte**. Les onglets de gauche sont regroupés en **Compte** (**Profil**, **Mot de passe**, **Appareils**, **Jetons d'API**, **Supprimer mon compte**) et **Préférences** (**Affichage**, **Assistant IA**). Sur un écran étroit, choisissez l'onglet dans la liste en haut de la fenêtre.
 
 ### Profil et mot de passe
 
@@ -105,6 +105,25 @@ Pour déconnecter cet appareil, utilisez **Se déconnecter** dans le menu sous v
 Un appareil qui ne sert pas pendant 30 jours est déconnecté de lui-même, et chaque appareil se reconnecte 90 jours après sa connexion, même s'il sert tous les jours.
 
 ![Les appareils sur lesquels le compte est connecté](images/account-devices.png)
+
+### Jetons d'API
+
+Un jeton permet à un script ou à une autre application d'utiliser Trameo en votre nom, sans votre mot de passe. Il n'a jamais plus de droits que vous : si vous quittez un espace, vos jetons le perdent aussi.
+
+Dans l'onglet **Jetons d'API**, cliquez sur **Nouveau jeton**, puis choisissez :
+
+- un **Nom**, pour vous rappeler à quoi sert le jeton ;
+- l'**Accès** : **Lecture seule**, ou **Lecture et écriture** ;
+- quand il **Expire après** : 7, 30 ou 90 jours, 1 an, ou **Sans expiration** ;
+- les **Espaces** qu'il atteint : **Tous mes espaces, y compris les futurs**, ou **Seulement ces espaces :** ceux que vous cochez.
+
+Cliquez sur **Créer le jeton**. Le jeton n'est affiché qu'une fois : cliquez sur **Copier**, gardez-le en lieu sûr, puis cliquez sur **Terminé**.
+
+La liste montre chaque jeton avec la fin de sa valeur (`trm_…abcd`), son accès, ses espaces, son expiration et sa dernière utilisation. Cliquez sur **Révoquer** pour arrêter un jeton aussitôt.
+
+Un jeton ne peut ni gérer les jetons, ni changer le mot de passe, ni déconnecter des appareils, ni supprimer le compte : connectez-vous pour cela.
+
+![Les jetons d'API du compte](images/account-tokens.png)
 
 ### Langue, région et formats
 

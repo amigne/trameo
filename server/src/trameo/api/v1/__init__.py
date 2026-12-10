@@ -22,6 +22,7 @@ from trameo.api.v1 import (
     pages,
     search,
     sessions,
+    tokens,
     users,
     workspaces,
 )
@@ -31,6 +32,7 @@ router.include_router(meta.router)
 router.include_router(auth.router)
 router.include_router(me.router)
 router.include_router(sessions.router)
+router.include_router(tokens.router)
 router.include_router(invitations.router)
 router.include_router(users.router)
 router.include_router(workspaces.router)

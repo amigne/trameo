@@ -11,7 +11,9 @@ from tests.conftest import Account
 pytestmark = pytest.mark.db
 
 # The last revision; the tests below rewind a database past what it adds.
-HEAD = "0005_history_and_activity"
+HEAD = "0006_personal_tokens"
+# What the revisions after 0005_history_and_activity add, removed to rewind a database.
+AFTER_0005 = ("DROP TABLE api_tokens",)
 AFTER_0004 = (
     "ALTER TABLE users DROP COLUMN temporary_password_until",
     "ALTER TABLE export_jobs DROP COLUMN format",
@@ -87,6 +89,7 @@ async def test_database_at_old_revisions_is_upgraded(migrated: str, old: str) ->
             # search configuration),
             for statement in (
                 # nor what came after it,
+                *AFTER_0005,
                 *AFTER_0004,
                 "DROP TABLE page_embeddings",
                 "DROP TABLE page_embedding_sources",
@@ -177,7 +180,7 @@ async def test_database_at_squashed_search_and_admin_head_is_taken_over(migrated
             "comment_index",
         ):
             await conn.execute(text(f"DROP TABLE {table}"))
-        for statement in AFTER_0004:
+        for statement in (*AFTER_0005, *AFTER_0004):
             await conn.execute(text(statement))
     upgrade_head(migrated)
     async with engine.connect() as conn:
@@ -194,7 +197,7 @@ async def test_database_at_squashed_comments_and_ai_head_is_taken_over(migrated:
     engine = create_async_engine(migrated)
     async with engine.begin() as conn:
         await conn.execute(text("UPDATE alembic_version SET version_num = '0007_semantic'"))
-        for statement in AFTER_0004:
+        for statement in (*AFTER_0005, *AFTER_0004):
             await conn.execute(text(statement))
     upgrade_head(migrated)
     async with engine.connect() as conn:
@@ -213,6 +216,8 @@ async def test_database_at_squashed_history_and_activity_head_is_taken_over(
     engine = create_async_engine(migrated)
     async with engine.begin() as conn:
         await conn.execute(text("UPDATE alembic_version SET version_num = '0008_activity'"))
+        for statement in AFTER_0005:
+            await conn.execute(text(statement))
     upgrade_head(migrated)
     async with engine.connect() as conn:
         version = (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one()

@@ -12,6 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from trameo.core.errors import UserError
+from trameo.core.token_scope import TokenScope
 from trameo.identity.credentials import (
     check_password_policy,
     hash_password,
@@ -124,10 +125,12 @@ class UserInfo:
 
 @dataclass(frozen=True, slots=True)
 class SessionUser:
-    """User of a request, with the digest of their session (to close it)."""
+    """User of a request, with the digest of their session (to close it), or of the
+    personal access token it runs with (ADR 0037): `token` is then set."""
 
     user: UserInfo
     session: bytes
+    token: TokenScope | None = None
 
 
 @dataclass(frozen=True, slots=True)

@@ -12,6 +12,7 @@ from trameo.api.security import (
     OptionalUser,
     RateLimiter,
     ServicesDep,
+    SessionOnlyUser,
     attempt,
     clear_session_cookie,
     client_ip,
@@ -242,7 +243,7 @@ async def update_profile(body: ProfileIn, services: ServicesDep, user: CurrentUs
 async def change_password(
     body: Annotated[PasswordIn, Body()],
     services: ServicesDep,
-    user: CurrentUser,
+    user: SessionOnlyUser,
 ) -> None:
     tried = login_limiter.attempt(f"password:{user.user.id}")
     if tried is None:

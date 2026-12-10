@@ -21,6 +21,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from trameo.api.bootstrap import Services
 from trameo.api.errors import ApiError
 from trameo.core.i18n import SOURCE_LANGUAGE, best_language, language_of, set_language
+from trameo.core.token_scope import set_token_scope
 from trameo.identity import SessionUser
 from trameo.identity.service import SESSION_LIFETIME
 
@@ -67,14 +68,68 @@ def clear_session_cookie(request: Request, response: Response) -> None:
     )
 
 
-async def optional_user(request: Request) -> SessionUser | None:
-    token = request.cookies.get(COOKIE)
-    if not token:
+def bearer_token(request: Request) -> str | None:
+    """The personal access token of the `Authorization` header (ADR 0037): None without
+    the header, "" for another scheme (refused like an unknown token)."""
+    header = request.headers.get("authorization")
+    if header is None:
         return None
+    scheme, _, value = header.strip().partition(" ")
+    return value.strip() if scheme.lower() == "bearer" else ""
+
+
+def _known_ip(request: Request) -> str | None:
+    """The client address, for the last use of a token; None when it is not an address."""
+    host = request.client.host if request.client else ""
+    try:
+        return str(ipaddress.ip_address(host))
+    except ValueError:
+        return None
+
+
+async def _token_user(request: Request, token: str) -> SessionUser:
+    if request.cookies.get(COOKIE):
+        raise ApiError(
+            status.HTTP_400_BAD_REQUEST,
+            "ambiguous_credentials",
+            "Send either a token or a session cookie, not both",
+        )
+    user = await services_of(request).tokens.resolve(token, _known_ip(request))
+    if user is None or user.token is None:
+        raise ApiError(
+            status.HTTP_401_UNAUTHORIZED,
+            "token_invalid",
+            "Invalid, expired or revoked token",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    key = f"token:{user.token.token_id}"
+    if token_limiter.attempt(key) is None:
+        raise ApiError(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            "too_many_requests",
+            "Too many requests with this token",
+            headers={"Retry-After": str(token_limiter.retry_after(key))},
+        )
+    if user.token.read_only and request.method in UNSAFE_METHODS:
+        raise ApiError(status.HTTP_403_FORBIDDEN, "token_read_only", "This token is read-only")
+    return user
+
+
+async def optional_user(request: Request) -> SessionUser | None:
     cached: SessionUser | None = getattr(request.state, "session_user", None)
     if cached is not None:
         return cached
-    user = await services_of(request).identity.resolve_session(token)
+    bearer = bearer_token(request)
+    if bearer is not None:
+        user: SessionUser | None = await _token_user(request, bearer)
+    else:
+        token = request.cookies.get(COOKIE)
+        if not token:
+            set_token_scope(None)
+            return None
+        user = await services_of(request).identity.resolve_session(token)
+    # Roles read for this account during the request are capped by the token (ADR 0037).
+    set_token_scope(user.token if user is not None else None)
     request.state.session_user = user
     # Text the server writes for this request takes the account's language (ADR 0027).
     language = language_of(user.user.preferences.locale) if user is not None else None
@@ -103,15 +158,36 @@ async def current_user(
     return user
 
 
-async def current_admin(user: Annotated[SessionUser, Depends(current_user)]) -> SessionUser:
+async def session_user(user: Annotated[SessionUser, Depends(current_user)]) -> SessionUser:
+    """The account of a browser session: what a personal access token may never do
+    (ADR 0037), such as managing tokens, the password or the devices."""
+    if user.token is not None:
+        raise ApiError(
+            status.HTTP_403_FORBIDDEN,
+            "session_required",
+            "Not available with an access token: sign in instead",
+        )
+    return user
+
+
+async def current_admin(user: Annotated[SessionUser, Depends(session_user)]) -> SessionUser:
     if not user.user.is_admin:
         raise ApiError(status.HTTP_403_FORBIDDEN, "admin_only", "Reserved for administrators")
     return user
 
 
 CurrentUser = Annotated[SessionUser, Depends(current_user)]
+# A browser session, never a personal access token (ADR 0037).
+SessionOnlyUser = Annotated[SessionUser, Depends(session_user)]
 CurrentAdmin = Annotated[SessionUser, Depends(current_admin)]
 OptionalUser = Annotated[SessionUser | None, Depends(optional_user)]
+
+
+def bearer_without_cookie(headers: dict[str, str]) -> bool:
+    """A request authenticated by a personal access token alone: a browser never sends
+    one by itself, so it cannot be forged by another site (ADR 0037)."""
+    authorization = headers.get("authorization", "").lstrip().lower()
+    return authorization.startswith("bearer ") and f"{COOKIE}=" not in headers.get("cookie", "")
 
 
 def same_origin(origin: str | None, host: str | None) -> bool:
@@ -133,7 +209,9 @@ class SameOriginMiddleware:
         kind = scope["type"]
         if kind in ("http", "websocket"):
             headers = {k.decode("latin-1"): v.decode("latin-1") for k, v in scope["headers"]}
-            unsafe = kind == "websocket" or scope.get("method") in UNSAFE_METHODS
+            unsafe = kind == "websocket" or (
+                scope.get("method") in UNSAFE_METHODS and not bearer_without_cookie(headers)
+            )
             if unsafe and not same_origin(headers.get("origin"), headers.get("host")):
                 if kind == "websocket":
                     await send({"type": "websocket.close", "code": 4403})
@@ -300,3 +378,7 @@ def client_ip(request: Request) -> str:
             return str(address.ipv4_mapped)
         return str(ipaddress.ip_network(f"{address}/64", strict=False))
     return str(address)
+
+
+# Requests per personal access token (ADR 0037).
+token_limiter = RateLimiter(limit=600, window=60)

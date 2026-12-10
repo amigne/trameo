@@ -32,6 +32,7 @@ import {
   ArchiveRestore,
   DatabaseBackup,
   KeyRound,
+  KeySquare,
   Languages,
   MailPlus,
   MonitorSmartphone,
@@ -55,6 +56,7 @@ import { NewPasswordFields } from "./NewPasswordFields.tsx";
 import { invitationUrl } from "./navigation.ts";
 import { SessionsSection } from "./Sessions.tsx";
 import { errorMessage, type User, useSession, useUser } from "./session.tsx";
+import { AdminTokensSection, OwnTokensSection } from "./Tokens.tsx";
 import { type Role, roleLabel, useWorkspace } from "./workspace.tsx";
 
 const dateFormat = {
@@ -182,6 +184,12 @@ export function AccountDialog({
         label: t("Devices"),
         icon: <MonitorSmartphone />,
         content: <SessionsSection />,
+      },
+      {
+        id: "tokens",
+        label: t("API tokens"),
+        icon: <KeySquare />,
+        content: <OwnTokensSection />,
       },
       {
         id: "delete",
@@ -592,6 +600,12 @@ export function AdminDialog({
         label: t("Accounts"),
         icon: <UsersRound />,
         content: <AccountsSection open={open} />,
+      },
+      {
+        id: "tokens",
+        label: t("API tokens"),
+        icon: <KeySquare />,
+        content: <AdminTokensSection open={open} />,
       },
     ],
   };

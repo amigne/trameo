@@ -15,6 +15,7 @@ from pycrdt import Doc, XmlFragment
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from trameo.access import AccessService, Membership, Role, allows
+from trameo.access.scope import cap_role
 from trameo.ai import AiService, KeyBox
 from trameo.blocks import (
     BlockRegistry,
@@ -48,6 +49,7 @@ from trameo.documents.properties import property_file_ids
 from trameo.documents.search_text import body_text, page_content, root_props, row_props
 from trameo.files import AttachmentInfo, FileService, LocalStorage, ReferenceProjector
 from trameo.identity import IdentityService, SessionUser, UserInfo
+from trameo.identity.tokens import TokenService
 from trameo.jobs.reading import readable_file, synced_loader
 from trameo.search import (
     DocumentTexts,
@@ -101,10 +103,12 @@ class DocumentAuthorizer:
         cached = self._roles.get(key)
         now = time.monotonic()
         if cached is not None and cached[0] > now:
-            return cached[1]
-        role = await self.access.workspace_role(user_id, workspace_id)
+            return cap_role(user_id, workspace_id, cached[1])
+        # The cache is shared by every request: it keeps the stored role, and each request
+        # caps it with its own token (ADR 0037).
+        role = await self.access.stored_role(user_id, workspace_id)
         self._roles[key] = (now + ROLE_TTL, role)
-        return role
+        return cap_role(user_id, workspace_id, role)
 
     def forget(self, user_id: UUID | None = None) -> None:
         if user_id is None:
@@ -225,6 +229,8 @@ class Services:
     comment_projector: CommentProjector
     # AI providers and chatbot (ADR 0032).
     ai: AiService
+    # Personal access tokens (ADR 0037).
+    tokens: TokenService
     # Import runner (ADR 0010), created once the services are gathered.
     importer: Any = None
 
@@ -376,6 +382,7 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
         comments=comments,
         comment_projector=comment_projector,
         ai=AiService(engine, secrets_box(settings)),
+        tokens=TokenService(engine),
     )
 
 

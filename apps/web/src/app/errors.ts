@@ -26,6 +26,14 @@ const MESSAGES: Record<string, (params: Params) => string> = {
   server_busy: () => t("The server is busy, try again in a moment"),
   session_not_found: () => t("Session not found"),
   current_session: () => t("To end this session, sign out"),
+  // Personal access tokens (ADR 0037)
+  invalid_token_name: (p) => t("The name must have 1 to {{max}} characters", p),
+  invalid_token_access: () => t("Unknown access: read or write"),
+  invalid_token_expiry: () => t("The expiry date must be in the future"),
+  too_many_tokens: (p) => t("An account may hold {{max}} tokens at most", p),
+  token_without_workspace: () => t("Choose at least one workspace, or all of them"),
+  token_not_found: () => t("Token not found"),
+  session_required: () => t("Not available with an access token: sign in instead"),
   password_change_required: () => t("Choose a new password before going on"),
   temporary_password_expired: () =>
     t("This temporary password has expired: ask the administrator for a new one"),

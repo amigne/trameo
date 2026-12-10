@@ -5,7 +5,7 @@ Cette section s'adresse à l'administrateur du serveur Trameo. Cliquez sur votre
 Les onglets de gauche sont regroupés en rubriques :
 
 - **Instance** : **Sauvegardes**, **Assistant IA** ;
-- **Personnes** : **Invitations**, **Comptes** ;
+- **Personnes** : **Invitations**, **Comptes**, **Jetons d'API** ;
 - **Espaces** : **Espaces supprimés**.
 
 Cliquez sur un onglet pour afficher ses réglages à droite. Au clavier, les flèches haut et bas passent d'un onglet à l'autre. Sur un écran étroit, comme celui d'un téléphone, choisissez l'onglet dans la liste en haut de la fenêtre.
@@ -38,6 +38,12 @@ Cliquez sur le bouton « ⋯ » (**Actions**) à côté d'un compte pour agir de
   - elle quitte les autres espaces partagés.
 
 Vous ne pouvez ni désactiver, ni réinitialiser le mot de passe, ni supprimer votre propre compte depuis cet écran. Pour supprimer votre propre compte, voir [Supprimer votre compte](getting-started.md#supprimer-votre-compte).
+
+## Jetons d'API
+
+L'onglet **Jetons d'API** liste tous les jetons d'accès du serveur, avec le nom et l'adresse de leur propriétaire, leur accès, leurs espaces, leur expiration et leur dernière utilisation (voir [Jetons d'API](getting-started.md#jetons-dapi)). Cliquez sur **Révoquer** pour arrêter un jeton aussitôt : la personne garde son compte et ses autres jetons.
+
+Les jetons d'un compte désactivé ne fonctionnent plus tant que le compte n'est pas réactivé ; ceux d'un compte supprimé sont supprimés avec lui.
 
 ## Espaces supprimés
 
