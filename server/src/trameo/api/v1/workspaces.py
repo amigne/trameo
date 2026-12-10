@@ -219,6 +219,8 @@ async def change_role(
     except LastOwner as exc:
         raise ApiError.of(status.HTTP_409_CONFLICT, exc) from exc
     services.revoke_user(user_id)
+    # Their automations need an author who manages the workspace (ADR 0038).
+    await services.automations.suspend_authors_who_left(workspace_id, user_id)
     member = (await services.identity.users_by_ids([user_id]))[user_id]
     return MemberOut(user_id=user_id, name=member.name, email=member.email, role=body.role)
 
@@ -243,6 +245,7 @@ async def remove_member(
     if not removed:
         raise ApiError(status.HTTP_404_NOT_FOUND, "member_not_found", "Member not found")
     services.revoke_user(user_id)
+    await services.automations.suspend_authors_who_left(workspace_id, user_id)
 
 
 @router.get("/{workspace_id}/pages", operation_id="listPages")

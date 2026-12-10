@@ -76,7 +76,12 @@ function when(iso: string): string {
 
 function authorName(version: Version): string {
   if (!version.author) return t("Unknown author");
-  return version.author.name || t("Former member");
+  const person = version.author.name || t("Former member");
+  if (!version.automation) return person;
+  return t("Automation “{{automation}}”, triggered by {{name}}", {
+    automation: version.automation.name || t("Deleted automation"),
+    name: person,
+  });
 }
 
 /** Short description of what a version changed, in the reader's words. */

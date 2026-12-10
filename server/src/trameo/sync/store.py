@@ -38,6 +38,8 @@ class StoredChange:
     author_id: UUID | None
     at: datetime
     fields: tuple[str, ...]
+    # The automation that made it for its author (ADR 0038), if any.
+    automation_id: UUID | None = None
 
 
 @dataclass(slots=True)
@@ -86,11 +88,18 @@ class DocStore:
         data: bytes,
         author_id: UUID | None = None,
         touched: Touched | None = None,
+        automation_id: UUID | None = None,
     ) -> int:
         async with self._engine.begin() as conn:
             result = await conn.execute(
                 insert(DocUpdate)
-                .values(doc_id=doc_id, data=data, author_id=author_id, touched=touched)
+                .values(
+                    doc_id=doc_id,
+                    data=data,
+                    author_id=author_id,
+                    touched=touched,
+                    automation_id=automation_id,
+                )
                 .returning(DocUpdate.id)
             )
             return int(result.scalar_one())
@@ -138,6 +147,7 @@ class DocStore:
                     DocUpdate.author_id,
                     DocUpdate.created_at,
                     DocUpdate.touched[item_id].label("fields"),
+                    DocUpdate.automation_id,
                 )
                 .where(
                     or_(DocUpdate.doc_id == item_id, DocUpdate.touched.has_key(item_id)),
@@ -153,6 +163,7 @@ class DocStore:
                     author_id=row.author_id,
                     at=row.created_at,
                     fields=tuple(row.fields or ()) if row.doc_id != item_id else (),
+                    automation_id=row.automation_id,
                 )
                 for row in rows
             ]

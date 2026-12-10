@@ -1,0 +1,1014 @@
+"""Public service of the automations module (ADR 0038): definitions, runs, guards.
+
+The module imports no other business module: it reaches rights, pages and notifications
+through the interfaces given by the composition root (`Rights`, `Writer`, `Notifier`).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import copy
+import logging
+import time as clock_time
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from typing import Any, Literal, Protocol
+from uuid import UUID
+
+from sqlalchemy import delete, func, select, text, update
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
+
+from trameo.automations.models import Automation, AutomationHold, AutomationRun
+from trameo.automations.registry import (
+    SECRET,
+    DefinitionError,
+    Registry,
+    StepError,
+    secret_paths,
+)
+from trameo.automations.variables import resolve
+from trameo.core.actor import Acting
+from trameo.core.crypto import KeyBox, Sealed, Unreadable
+from trameo.core.notify import Event, Notifier
+
+logger = logging.getLogger(__name__)
+
+FAILED = "automations.failed"
+SUSPENDED = "automations.suspended"
+NOTIFY = "automations.notify"
+
+OfflineMode = Literal["online", "partial"]
+INSTANCE = "instance"
+LEASE = timedelta(minutes=10)
+FINISHED = ("succeeded", "failed", "stopped", "refused")
+
+
+@dataclass(frozen=True, slots=True)
+class Limits:
+    """Guards; instance settings (`TRAMEO_AUTOMATION_*`)."""
+
+    max_depth: int = 5
+    per_minute: int = 60
+    per_day: int = 1000
+    refused_to_suspend: int = 10
+    retries: tuple[float, ...] = (10, 60, 300)
+    failures_to_suspend: int = 5
+    max_seconds: float = 300
+    retention_days: int = 90
+
+
+class Rights(Protocol):
+    async def manages(self, user_id: UUID, workspace_id: UUID) -> bool:
+        """Whether the account may manage the workspace's automations (role `manage`)."""
+        ...
+
+    async def can(self, user_id: UUID, page_id: UUID, action: str) -> bool:
+        """Whether the account may read or write the page (`action`: read, write)."""
+        ...
+
+    async def members(self, workspace_id: UUID) -> list[UUID]: ...
+
+    async def managers(self, workspace_id: UUID) -> list[UUID]:
+        """The accounts that manage the workspace (its owners)."""
+        ...
+
+
+class Writer(Protocol):
+    async def write(self, doc_id: str, update: bytes, acting: Acting) -> None:
+        """Applies a change to a document for an automation's run (history, sync)."""
+        ...
+
+
+class NotFound(LookupError):
+    pass
+
+
+class Refused(ValueError):
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
+
+
+@dataclass(slots=True)
+class Draft:
+    name: str
+    trigger: dict[str, Any]
+    steps: list[Any]
+    description: str = ""
+    offline_mode: OfflineMode = "online"
+
+
+@dataclass(frozen=True, slots=True)
+class AutomationInfo:
+    id: UUID
+    workspace_id: UUID
+    name: str
+    description: str
+    trigger: dict[str, Any]
+    steps: list[Any]
+    offline_mode: str
+    author_id: UUID
+    state: str
+    suspended_reason: str | None
+    consecutive_failures: int
+    created_at: datetime
+    updated_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class RunInfo:
+    id: UUID
+    automation_id: UUID
+    workspace_id: UUID
+    trigger_type: str
+    triggered_by: UUID | None
+    acting_id: UUID
+    device: str | None
+    depth: int
+    parent_run_id: UUID | None
+    state: str
+    reason: str | None
+    log: list[Any]
+    error: str | None
+    spent_ms: int
+    due_at: datetime | None
+    created_at: datetime
+    finished_at: datetime | None
+
+
+@dataclass(slots=True)
+class Context:
+    """What an action or a condition receives."""
+
+    service: AutomationService
+    run_id: UUID
+    automation_id: UUID
+    automation_name: str
+    author_id: UUID
+    workspace_id: UUID
+    acting_id: UUID
+    triggered_by: UUID | None
+    depth: int
+    now: datetime
+    variables: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def acting(self) -> Acting:
+        return Acting(self.acting_id, self.automation_id, self.run_id, self.depth)
+
+    async def require_page(self, page_id: UUID, action: str = "write") -> None:
+        """A permanent failure when the acting account may not read or write the page."""
+        if not await self.service.rights.can(self.acting_id, page_id, action):
+            raise StepError("The automation may not change this page.")
+
+    async def write(self, doc_id: str, update_data: bytes) -> None:
+        writer = self.service.writer
+        if writer is None:
+            raise StepError("Pages cannot be changed here.")
+        await writer.write(doc_id, update_data, self.acting)
+
+    async def notify(self, events: Sequence[Event]) -> int:
+        return await self.service.emit(events)
+
+
+def _info(row: Any) -> AutomationInfo:
+    return AutomationInfo(
+        id=row.id,
+        workspace_id=row.workspace_id,
+        name=row.name,
+        description=row.description,
+        trigger=row.trigger,
+        steps=row.steps,
+        offline_mode=row.offline_mode,
+        author_id=row.author_id,
+        state=row.state,
+        suspended_reason=row.suspended_reason,
+        consecutive_failures=row.consecutive_failures,
+        created_at=row.created_at,
+        updated_at=row.updated_at,
+    )
+
+
+def _run(row: Any) -> RunInfo:
+    return RunInfo(
+        id=row.id,
+        automation_id=row.automation_id,
+        workspace_id=row.workspace_id,
+        trigger_type=row.trigger_type,
+        triggered_by=row.triggered_by,
+        acting_id=row.acting_id,
+        device=row.device,
+        depth=row.depth,
+        parent_run_id=row.parent_run_id,
+        state=row.state,
+        reason=row.reason,
+        log=row.log,
+        error=row.error,
+        spent_ms=row.spent_ms,
+        due_at=row.due_at,
+        created_at=row.created_at,
+        finished_at=row.finished_at,
+    )
+
+
+def _steps_at(steps: list[Any], path: Sequence[Any]) -> list[Any]:
+    """The list of steps a cursor frame walks: `[]` the top, `[2, "then"]` a branch."""
+    current: Any = steps
+    for index in range(0, len(path), 2):
+        current = current[path[index]].get(path[index + 1], [])
+    return list(current)
+
+
+def without_secrets(
+    registry: Registry, trigger: dict[str, Any], steps: list[Any]
+) -> tuple[dict[str, Any], list[Any]]:
+    """The definition as the API shows it: secrets replaced by {"secret": true}."""
+    trigger, steps = copy.deepcopy(trigger), copy.deepcopy(steps)
+    for config, name in secret_paths(registry, trigger, steps):
+        if config.get(name) not in (None, ""):
+            config[name] = dict(SECRET)
+    return trigger, steps
+
+
+class AutomationService:
+    def __init__(
+        self,
+        engine: AsyncEngine,
+        registry: Registry,
+        rights: Rights,
+        notifier: Notifier | None = None,
+        writer: Writer | None = None,
+        box: KeyBox | None = None,
+        limits: Limits | None = None,
+        clock: Callable[[], datetime] | None = None,
+        wake: Callable[[], None] | None = None,
+    ) -> None:
+        self._engine = engine
+        self.registry = registry
+        self.rights = rights
+        self.notifier = notifier
+        self.writer = writer
+        self._box = box
+        self.limits = limits or Limits()
+        self._clock = clock or (lambda: datetime.now(UTC))
+        self.wake = wake
+
+    def now(self) -> datetime:
+        return self._clock()
+
+    # Definitions
+
+    def _check(self, draft: Draft) -> None:
+        name = draft.name.strip()
+        if not name or len(name) > 200:
+            raise DefinitionError("name", "a name of 1 to 200 characters")
+        if draft.offline_mode not in ("online", "partial"):
+            raise DefinitionError("offline_mode", "online or partial")
+        self.registry.check_trigger(draft.trigger)
+        self.registry.check_steps(draft.steps)
+
+    def _seal(
+        self, automation_id: UUID, draft: Draft, previous: AutomationInfo | None
+    ) -> tuple[dict[str, Any], list[Any]]:
+        """Encrypts the new secrets; {"secret": true} keeps the stored one."""
+        trigger, steps = copy.deepcopy(draft.trigger), copy.deepcopy(draft.steps)
+        kept: dict[tuple[str, str], Any] = {}
+        _tag(trigger, steps)
+        if previous is not None:
+            old_trigger, old_steps = copy.deepcopy(previous.trigger), copy.deepcopy(previous.steps)
+            _tag(old_trigger, old_steps)
+            kept = {
+                (str(config.get("__step", "")), name): config.get(name)
+                for config, name in secret_paths(self.registry, old_trigger, old_steps)
+            }
+        for config, name in secret_paths(self.registry, trigger, steps):
+            value = config.get(name)
+            key = (str(config.get("__step", "")), name)
+            if value == SECRET:
+                if key not in kept or kept[key] in (None, ""):
+                    raise DefinitionError(name, "the secret must be given again")
+                config[name] = kept[key]
+            elif isinstance(value, str) and value:
+                if self._box is None:
+                    raise Refused(
+                        "secrets_unavailable",
+                        "Secrets cannot be stored: the server has no TRAMEO_SECRETS_KEY.",
+                    )
+                sealed = self._box.seal(value, f"automation:{automation_id}")
+                config[name] = {
+                    "sealed": base64.b64encode(sealed.data).decode("ascii"),
+                    "key": sealed.master_id,
+                }
+        _untag(trigger, steps)
+        return trigger, steps
+
+    def reveal(self, automation_id: UUID, value: Any) -> Any:
+        """A stored secret, decrypted for the action that needs it."""
+        if not (isinstance(value, dict) and "sealed" in value):
+            return value
+        if self._box is None:
+            raise StepError("The secrets of the automation cannot be read: no TRAMEO_SECRETS_KEY.")
+        try:
+            return self._box.open(
+                Sealed(str(value["key"]), base64.b64decode(value["sealed"])),
+                f"automation:{automation_id}",
+            )
+        except Unreadable as exc:
+            raise StepError("A secret of the automation cannot be read: give it again.") from exc
+
+    async def list_for(self, workspace_id: UUID) -> list[AutomationInfo]:
+        async with self._engine.connect() as conn:
+            rows = await conn.execute(
+                select(Automation)
+                .where(Automation.workspace_id == workspace_id)
+                .order_by(Automation.name, Automation.id)
+            )
+            return [_info(row) for row in rows]
+
+    async def get(self, automation_id: UUID) -> AutomationInfo:
+        async with self._engine.connect() as conn:
+            row = (
+                await conn.execute(select(Automation).where(Automation.id == automation_id))
+            ).first()
+        if row is None:
+            raise NotFound(automation_id)
+        return _info(row)
+
+    async def names(self, ids: Sequence[UUID]) -> dict[UUID, str]:
+        if not ids:
+            return {}
+        async with self._engine.connect() as conn:
+            rows = await conn.execute(
+                select(Automation.id, Automation.name).where(Automation.id.in_(list(ids)))
+            )
+            return {row.id: row.name for row in rows}
+
+    async def create(self, workspace_id: UUID, author_id: UUID, draft: Draft) -> AutomationInfo:
+        self._check(draft)
+        async with self._engine.begin() as conn:
+            automation_id = (await conn.execute(text("SELECT uuidv7()"))).scalar_one()
+            trigger, steps = self._seal(automation_id, draft, None)
+            row = (
+                await conn.execute(
+                    insert(Automation)
+                    .values(
+                        id=automation_id,
+                        workspace_id=workspace_id,
+                        name=draft.name.strip(),
+                        description=draft.description,
+                        trigger=trigger,
+                        steps=steps,
+                        offline_mode=draft.offline_mode,
+                        author_id=author_id,
+                    )
+                    .returning(*Automation.__table__.c)
+                )
+            ).one()
+        return _info(row)
+
+    async def update(self, automation_id: UUID, draft: Draft) -> AutomationInfo:
+        self._check(draft)
+        previous = await self.get(automation_id)
+        trigger, steps = self._seal(automation_id, draft, previous)
+        async with self._engine.begin() as conn:
+            row = (
+                await conn.execute(
+                    update(Automation)
+                    .where(Automation.id == automation_id)
+                    .values(
+                        name=draft.name.strip(),
+                        description=draft.description,
+                        trigger=trigger,
+                        steps=steps,
+                        offline_mode=draft.offline_mode,
+                        updated_at=self.now(),
+                    )
+                    .returning(*Automation.__table__.c)
+                )
+            ).first()
+        if row is None:
+            raise NotFound(automation_id)
+        return _info(row)
+
+    async def delete(self, automation_id: UUID) -> None:
+        async with self._engine.begin() as conn:
+            await conn.execute(delete(Automation).where(Automation.id == automation_id))
+
+    async def _set_state(self, automation_id: UUID, **values: Any) -> AutomationInfo:
+        async with self._engine.begin() as conn:
+            row = (
+                await conn.execute(
+                    update(Automation)
+                    .where(Automation.id == automation_id)
+                    .values(**values, updated_at=self.now())
+                    .returning(*Automation.__table__.c)
+                )
+            ).first()
+        if row is None:
+            raise NotFound(automation_id)
+        return _info(row)
+
+    async def pause(self, automation_id: UUID) -> AutomationInfo:
+        return await self._set_state(automation_id, state="paused", suspended_reason=None)
+
+    async def resume(self, automation_id: UUID) -> AutomationInfo:
+        """Active again, from a pause or a suspension, with its failures forgotten. An
+        automation whose author left must be reassigned instead."""
+        current = await self.get(automation_id)
+        if not await self._author_manages(current):
+            raise Refused(
+                "automation_author_left",
+                "The author of this automation can no longer manage it: reassign it.",
+            )
+        return await self._set_state(
+            automation_id, state="active", suspended_reason=None, consecutive_failures=0
+        )
+
+    async def reassign(self, automation_id: UUID, author_id: UUID) -> AutomationInfo:
+        """The new author is the manager who reassigns; the automation is active again."""
+        return await self._set_state(
+            automation_id,
+            author_id=author_id,
+            state="active",
+            suspended_reason=None,
+            consecutive_failures=0,
+        )
+
+    async def _author_manages(self, automation: AutomationInfo) -> bool:
+        return await self.rights.manages(automation.author_id, automation.workspace_id)
+
+    # Holds (instance administrators)
+
+    async def holds(self) -> list[str]:
+        async with self._engine.connect() as conn:
+            return list((await conn.execute(select(AutomationHold.scope))).scalars())
+
+    async def set_hold(self, scope: UUID | None, held: bool, by: UUID) -> list[str]:
+        key = INSTANCE if scope is None else str(scope)
+        async with self._engine.begin() as conn:
+            if held:
+                await conn.execute(
+                    insert(AutomationHold).values(scope=key, held_by=by).on_conflict_do_nothing()
+                )
+            else:
+                await conn.execute(delete(AutomationHold).where(AutomationHold.scope == key))
+        return await self.holds()
+
+    async def _held(self, conn: AsyncConnection, workspace_id: UUID) -> bool:
+        found = await conn.execute(
+            select(AutomationHold.scope).where(
+                AutomationHold.scope.in_([INSTANCE, str(workspace_id)])
+            )
+        )
+        return found.first() is not None
+
+    # Runs
+
+    async def start(
+        self,
+        automation_id: UUID,
+        trigger_data: Mapping[str, Any] | None = None,
+        triggered_by: UUID | None = None,
+        *,
+        source: Acting | None = None,
+        device: str | None = None,
+    ) -> RunInfo:
+        """Starts a run, or records why it cannot start (`refused`, `stopped`).
+
+        `source`: the run whose change triggered this one (page triggers, #247).
+        """
+        automation = await self.get(automation_id)
+        trigger = self.registry.triggers.get(automation.trigger.get("type", ""))
+        depth = source.depth + 1 if source is not None else 0
+        if source is not None and source.automation_id == automation_id:
+            # An automation never triggers itself: nothing is recorded.
+            raise Refused("automation_self", "An automation does not trigger itself.")
+        personal = trigger.personal if trigger is not None else False
+        acting = triggered_by if personal and triggered_by is not None else automation.author_id
+        now = self.now()
+        reason: str | None = None
+        state = "queued"
+        if automation.state != "active":
+            state, reason = "refused", automation.state
+        elif not await self._author_manages(automation):
+            state, reason = "refused", "author_left"
+        elif depth > self.limits.max_depth:
+            state, reason = "stopped", "depth"
+        async with self._engine.begin() as conn:
+            if state == "queued" and await self._held(conn, automation.workspace_id):
+                state, reason = "refused", "held"
+            if state == "queued":
+                reason = await self._over_rate(conn, automation_id, now)
+                if reason is not None:
+                    state = "refused"
+            row = (
+                await conn.execute(
+                    insert(AutomationRun)
+                    .values(
+                        automation_id=automation_id,
+                        workspace_id=automation.workspace_id,
+                        trigger_type=automation.trigger.get("type", ""),
+                        triggered_by=triggered_by,
+                        acting_id=acting,
+                        device=device,
+                        depth=depth,
+                        parent_run_id=source.run_id if source is not None else None,
+                        state=state,
+                        reason=reason,
+                        definition=automation.steps,
+                        cursor=[{"path": [], "i": 0, "attempts": 0}],
+                        variables={"trigger": dict(trigger_data or {}), "steps": {}},
+                        due_at=now if state == "queued" else None,
+                        finished_at=None if state == "queued" else now,
+                        created_at=now,
+                    )
+                    .returning(*AutomationRun.__table__.c)
+                )
+            ).one()
+        run = _run(row)
+        if reason == "author_left":
+            await self._suspend(automation, "author_left")
+        elif reason == "depth":
+            await self._report(automation, FAILED, run, "high", managers=True)
+        elif reason in ("per_minute", "per_day"):
+            await self._maybe_suspend_for_rate(automation, now)
+        if state == "queued" and self.wake is not None:
+            self.wake()
+        return run
+
+    async def _over_rate(
+        self, conn: AsyncConnection, automation_id: UUID, now: datetime
+    ) -> str | None:
+        counted = AutomationRun.state != "refused"
+        minute, day = (
+            await conn.execute(
+                select(
+                    func.count().filter(AutomationRun.created_at > now - timedelta(minutes=1)),
+                    func.count(),
+                ).where(
+                    AutomationRun.automation_id == automation_id,
+                    AutomationRun.created_at > now - timedelta(days=1),
+                    counted,
+                )
+            )
+        ).one()
+        if minute >= self.limits.per_minute:
+            return "per_minute"
+        if day >= self.limits.per_day:
+            return "per_day"
+        return None
+
+    async def _maybe_suspend_for_rate(self, automation: AutomationInfo, now: datetime) -> None:
+        async with self._engine.connect() as conn:
+            refused = (
+                await conn.execute(
+                    select(func.count()).where(
+                        AutomationRun.automation_id == automation.id,
+                        AutomationRun.state == "refused",
+                        AutomationRun.reason.in_(["per_minute", "per_day"]),
+                        AutomationRun.created_at > now - timedelta(hours=1),
+                    )
+                )
+            ).scalar_one()
+        if refused >= self.limits.refused_to_suspend:
+            await self._suspend(automation, "rate")
+
+    async def _suspend(self, automation: AutomationInfo, reason: str) -> None:
+        async with self._engine.begin() as conn:
+            changed = (
+                await conn.execute(
+                    update(Automation)
+                    .where(Automation.id == automation.id, Automation.state == "active")
+                    .values(state="suspended", suspended_reason=reason, updated_at=self.now())
+                    .returning(Automation.id)
+                )
+            ).first()
+        if changed is None:
+            return
+        managers = await self.rights.managers(automation.workspace_id)
+        recipients = list(dict.fromkeys([automation.author_id, *managers]))
+        await self.emit(
+            [
+                Event(
+                    SUSPENDED,
+                    recipients,
+                    payload={
+                        "automation_id": str(automation.id),
+                        "workspace_id": str(automation.workspace_id),
+                        "name": automation.name,
+                        "reason": reason,
+                    },
+                    dedup_key=f"{automation.id}:{self.now().isoformat()}",
+                )
+            ]
+        )
+
+    async def _report(
+        self,
+        automation: AutomationInfo,
+        event_type: str,
+        run: RunInfo,
+        severity: str,
+        *,
+        managers: bool = False,
+    ) -> None:
+        recipients = [automation.author_id]
+        if managers:
+            recipients += await self.rights.managers(automation.workspace_id)
+        await self.emit(
+            [
+                Event(
+                    event_type,
+                    list(dict.fromkeys(recipients)),
+                    severity=severity,  # type: ignore[arg-type]
+                    payload={
+                        "automation_id": str(automation.id),
+                        "workspace_id": str(automation.workspace_id),
+                        "run_id": str(run.id),
+                        "name": automation.name,
+                        "error": run.error or run.reason or "",
+                    },
+                    dedup_key=str(run.id),
+                )
+            ]
+        )
+
+    async def emit(self, events: Sequence[Event]) -> int:
+        if self.notifier is None or not events:
+            return 0
+        async with self._engine.begin() as conn:
+            made = await self.notifier.emit(conn, events)
+        self.notifier.kick()
+        return made
+
+    async def runs(self, automation_id: UUID, limit: int = 50) -> list[RunInfo]:
+        async with self._engine.connect() as conn:
+            rows = await conn.execute(
+                select(AutomationRun)
+                .where(AutomationRun.automation_id == automation_id)
+                .order_by(AutomationRun.created_at.desc(), AutomationRun.id.desc())
+                .limit(limit)
+            )
+            return [_run(row) for row in rows]
+
+    async def get_run(self, run_id: UUID) -> RunInfo:
+        async with self._engine.connect() as conn:
+            row = (
+                await conn.execute(select(AutomationRun).where(AutomationRun.id == run_id))
+            ).first()
+        if row is None:
+            raise NotFound(run_id)
+        return _run(row)
+
+    # The runner
+
+    async def take_due(self, limit: int = 20) -> list[UUID]:
+        """Runs to advance now, leased so that no other runner takes them meanwhile."""
+        now = self.now()
+        async with self._engine.begin() as conn:
+            rows = await conn.execute(
+                select(AutomationRun.id)
+                .where(
+                    AutomationRun.state.in_(["queued", "running", "waiting"]),
+                    AutomationRun.due_at <= now,
+                )
+                .order_by(AutomationRun.due_at)
+                .limit(limit)
+                .with_for_update(skip_locked=True)
+            )
+            ids = [row.id for row in rows]
+            if ids:
+                await conn.execute(
+                    update(AutomationRun)
+                    .where(AutomationRun.id.in_(ids))
+                    .values(state="running", due_at=now + LEASE)
+                )
+        return ids
+
+    async def next_due(self) -> datetime | None:
+        async with self._engine.connect() as conn:
+            return (
+                await conn.execute(
+                    select(func.min(AutomationRun.due_at)).where(
+                        AutomationRun.state.in_(["queued", "running", "waiting"])
+                    )
+                )
+            ).scalar_one()
+
+    async def advance(self, run_id: UUID) -> RunInfo:
+        """Runs steps until the end, a wait for a retry, a failure or the time limit."""
+        async with self._engine.connect() as conn:
+            row = (
+                await conn.execute(select(AutomationRun).where(AutomationRun.id == run_id))
+            ).first()
+        if row is None or row.state in FINISHED:
+            raise NotFound(run_id)
+        automation = await self.get(row.automation_id)
+        cursor: list[dict[str, Any]] = copy.deepcopy(row.cursor)
+        variables: dict[str, Any] = copy.deepcopy(row.variables)
+        log: list[Any] = copy.deepcopy(row.log)
+        spent = row.spent_ms
+        steps: list[Any] = row.definition
+        context = Context(
+            service=self,
+            run_id=row.id,
+            automation_id=automation.id,
+            automation_name=automation.name,
+            author_id=automation.author_id,
+            workspace_id=row.workspace_id,
+            acting_id=row.acting_id,
+            triggered_by=row.triggered_by,
+            depth=row.depth,
+            now=self.now(),
+            variables=variables,
+        )
+        budget = self.limits.max_seconds * 1000
+
+        async def save(state: str, **values: Any) -> RunInfo:
+            async with self._engine.begin() as conn:
+                saved = (
+                    await conn.execute(
+                        update(AutomationRun)
+                        .where(AutomationRun.id == run_id)
+                        .values(
+                            state=state,
+                            cursor=cursor,
+                            variables=variables,
+                            log=log,
+                            spent_ms=spent,
+                            **values,
+                        )
+                        .returning(*AutomationRun.__table__.c)
+                    )
+                ).one()
+            return _run(saved)
+
+        if automation.state != "active":
+            # Paused or suspended meanwhile: the run ends here.
+            return await save(
+                "stopped", reason=automation.state, finished_at=self.now(), due_at=None
+            )
+        while cursor:
+            frame = cursor[-1]
+            items = _steps_at(steps, frame["path"])
+            if frame["i"] >= len(items):
+                cursor.pop()
+                continue
+            if spent >= budget:
+                run = await save(
+                    "stopped",
+                    reason="time",
+                    error="The run took longer than allowed.",
+                    finished_at=self.now(),
+                    due_at=None,
+                )
+                await self._failed(automation, run)
+                return run
+            index = frame["i"]
+            step = items[index]
+            started = clock_time.monotonic()
+            context.now = self.now()
+            entry: dict[str, Any] = {
+                "step": step["id"],
+                "type": step["type"],
+                "at": context.now.isoformat(),
+            }
+            if step["type"] == "if":
+                try:
+                    result = await self._condition(context, step["condition"], automation.id)
+                except StepError as exc:
+                    entry.update(result="error", error=exc.message)
+                    spent += _elapsed(started)
+                    entry["ms"] = _elapsed(started)
+                    log.append(entry)
+                    run = await save(
+                        "failed", error=exc.message, finished_at=self.now(), due_at=None
+                    )
+                    await self._failed(automation, run)
+                    return run
+                entry.update(result=bool(result), ms=_elapsed(started))
+                spent += _elapsed(started)
+                log.append(entry)
+                frame["i"] = index + 1
+                cursor.append(
+                    {
+                        "path": [*frame["path"], index, "then" if result else "else"],
+                        "i": 0,
+                        "attempts": 0,
+                    }
+                )
+                continue
+            action = self.registry.actions.get(step["action"])
+            entry["action"] = step["action"]
+            entry["attempt"] = frame["attempts"] + 1
+            try:
+                if action is None or action.run is None:
+                    raise StepError(f"The action “{step['action']}” is not available.")
+                config = {
+                    key: self.reveal(automation.id, value)
+                    for key, value in (step.get("config") or {}).items()
+                }
+                config = resolve(config, variables, context.now)
+                remaining = max(0.001, (budget - spent) / 1000)
+                outputs = await asyncio.wait_for(action.run(context, config), timeout=remaining)
+            except (StepError, TimeoutError) as exc:
+                error = (
+                    exc
+                    if isinstance(exc, StepError)
+                    else StepError("The run took longer than allowed.")
+                )
+                elapsed = _elapsed(started)
+                spent += elapsed
+                entry.update(result="error", error=error.message, ms=elapsed)
+                log.append(entry)
+                if isinstance(exc, TimeoutError):
+                    run = await save(
+                        "stopped",
+                        reason="time",
+                        error=error.message,
+                        finished_at=self.now(),
+                        due_at=None,
+                    )
+                    await self._failed(automation, run)
+                    return run
+                retries = self.limits.retries
+                if error.temporary and frame["attempts"] < len(retries):
+                    delay = retries[frame["attempts"]]
+                    frame["attempts"] += 1
+                    return await save("waiting", due_at=self.now() + timedelta(seconds=delay))
+                frame["i"] = index + 1
+                frame["attempts"] = 0
+                if step.get("catch"):
+                    variables["error"] = {"message": error.message, "step": step["id"]}
+                    cursor.append({"path": [*frame["path"], index, "catch"], "i": 0, "attempts": 0})
+                    continue
+                run = await save("failed", error=error.message, finished_at=self.now(), due_at=None)
+                await self._failed(automation, run)
+                return run
+            except Exception:
+                logger.exception("automation %s: step %s failed", automation.id, step["id"])
+                elapsed = _elapsed(started)
+                spent += elapsed
+                message = "Unexpected error (see the server log)."
+                entry.update(result="error", error=message, ms=elapsed)
+                log.append(entry)
+                frame["i"] = index + 1
+                frame["attempts"] = 0
+                if step.get("catch"):
+                    variables["error"] = {"message": message, "step": step["id"]}
+                    cursor.append({"path": [*frame["path"], index, "catch"], "i": 0, "attempts": 0})
+                    continue
+                run = await save("failed", error=message, finished_at=self.now(), due_at=None)
+                await self._failed(automation, run)
+                return run
+            elapsed = _elapsed(started)
+            spent += elapsed
+            entry.update(result="ok", ms=elapsed)
+            log.append(entry)
+            variables["steps"][step["id"]] = dict(outputs or {})
+            frame["i"] = index + 1
+            frame["attempts"] = 0
+            # Saved after each step: a restart resumes after the last one done.
+            await save("running")
+        run = await save("succeeded", finished_at=self.now(), due_at=None)
+        await self._succeeded(automation)
+        return run
+
+    async def _condition(
+        self, context: Context, condition: dict[str, Any], automation_id: UUID
+    ) -> bool:
+        if "all" in condition:
+            for part in condition["all"]:
+                if not await self._condition(context, part, automation_id):
+                    return False
+            return True
+        if "any" in condition:
+            for part in condition["any"]:
+                if await self._condition(context, part, automation_id):
+                    return True
+            return False
+        if "not" in condition:
+            return not await self._condition(context, condition["not"], automation_id)
+        entry = self.registry.conditions.get(condition.get("type", ""))
+        if entry is None or entry.check is None:
+            raise StepError(f"The condition “{condition.get('type')}” is not available.")
+        config = {
+            key: self.reveal(automation_id, value)
+            for key, value in (condition.get("config") or {}).items()
+        }
+        return await entry.check(context, resolve(config, context.variables, context.now))
+
+    async def _succeeded(self, automation: AutomationInfo) -> None:
+        if automation.consecutive_failures:
+            async with self._engine.begin() as conn:
+                await conn.execute(
+                    update(Automation)
+                    .where(Automation.id == automation.id)
+                    .values(consecutive_failures=0)
+                )
+
+    async def _failed(self, automation: AutomationInfo, run: RunInfo) -> None:
+        async with self._engine.begin() as conn:
+            failures = (
+                await conn.execute(
+                    update(Automation)
+                    .where(Automation.id == automation.id)
+                    .values(consecutive_failures=Automation.consecutive_failures + 1)
+                    .returning(Automation.consecutive_failures)
+                )
+            ).scalar_one_or_none()
+        await self._report(automation, FAILED, run, "high")
+        if failures is not None and failures >= self.limits.failures_to_suspend:
+            await self._suspend(automation, "failures")
+
+    async def run_due(self) -> int:
+        """Advances every run due now (the runner, and tests)."""
+        done = 0
+        while True:
+            ids = await self.take_due()
+            if not ids:
+                return done
+            for run_id in ids:
+                try:
+                    await self.advance(run_id)
+                except NotFound:
+                    pass
+                except Exception:
+                    logger.exception("automation run %s: unexpected failure", run_id)
+                    async with self._engine.begin() as conn:
+                        await conn.execute(
+                            update(AutomationRun)
+                            .where(AutomationRun.id == run_id)
+                            .values(
+                                state="failed",
+                                error="Unexpected error (see the server log).",
+                                finished_at=self.now(),
+                                due_at=None,
+                            )
+                        )
+                done += 1
+
+    async def suspend_authors_who_left(self, workspace_id: UUID, user_id: UUID) -> int:
+        """A member left or lost the role to manage: their automations are suspended."""
+        if await self.rights.manages(user_id, workspace_id):
+            return 0
+        suspended = 0
+        for automation in await self.list_for(workspace_id):
+            if automation.author_id == user_id and automation.state == "active":
+                await self._suspend(automation, "author_left")
+                suspended += 1
+        return suspended
+
+    async def purge(self) -> int:
+        return await purge_runs(self._engine, self.now(), self.limits.retention_days)
+
+
+async def purge_runs(engine: AsyncEngine, now: datetime, days: int = 90) -> int:
+    """Removes the finished runs older than the retention (the worker, daily)."""
+    async with engine.begin() as conn:
+        result = await conn.execute(
+            delete(AutomationRun).where(
+                AutomationRun.created_at < now - timedelta(days=days),
+                AutomationRun.state.in_(FINISHED),
+            )
+        )
+    return int(getattr(result, "rowcount", 0) or 0)
+
+
+def _elapsed(started: float) -> int:
+    return int((clock_time.monotonic() - started) * 1000)
+
+
+def _tag(trigger: dict[str, Any], steps: list[Any]) -> None:
+    """Marks each config with its step, so that secrets are matched across a save."""
+    trigger.setdefault("config", {})["__step"] = ""
+
+    def walk(items: list[Any]) -> None:
+        for step in items:
+            if step.get("type") == "action":
+                step.setdefault("config", {})["__step"] = step.get("id", "")
+                walk(step.get("catch", []))
+            elif step.get("type") == "if":
+                walk(step.get("then", []))
+                walk(step.get("else", []))
+
+    walk(steps)
+
+
+def _untag(trigger: dict[str, Any], steps: list[Any]) -> None:
+    trigger.get("config", {}).pop("__step", None)
+
+    def walk(items: list[Any]) -> None:
+        for step in items:
+            if step.get("type") == "action":
+                step.get("config", {}).pop("__step", None)
+                walk(step.get("catch", []))
+            elif step.get("type") == "if":
+                walk(step.get("then", []))
+                walk(step.get("else", []))
+
+    walk(steps)

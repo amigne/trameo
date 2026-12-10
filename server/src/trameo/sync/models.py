@@ -24,6 +24,8 @@ class DocUpdate(Base):
     author_id: Mapped[UUID | None] = mapped_column(Uuid)
     # Entries of the item map it changed, with their fields (`touched.py`); None: none.
     touched: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    # The automation through which the change was made for its author (ADR 0038).
+    automation_id: Mapped[UUID | None] = mapped_column(Uuid)
 
     __table_args__ = (
         Index("ix_doc_updates_doc_id_id", "doc_id", "id"),

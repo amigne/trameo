@@ -7,7 +7,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Schemas } from "@trameo/api-client";
 import { currentFormats, dateTimeFormat, useFormats } from "@trameo/i18n";
 import { cn, Popover, PopoverContent, PopoverTrigger } from "@trameo/ui";
-import { AlertTriangle, AtSign, Bell, MessageSquare, Sparkles } from "lucide-react";
+import { AlertTriangle, AtSign, Bell, MessageSquare, Sparkles, Workflow } from "lucide-react";
 import { useState } from "react";
 import { api } from "./api.ts";
 import { t } from "./i18n.ts";
@@ -43,7 +43,11 @@ function iconOf(item: Notification) {
     case "ai.key_order":
       return Sparkles;
     case "notifications.channel_failing":
+    case "automations.failed":
+    case "automations.suspended":
       return AlertTriangle;
+    case "automations.notify":
+      return Workflow;
     default:
       return Bell;
   }

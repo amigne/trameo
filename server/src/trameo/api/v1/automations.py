@@ -1,0 +1,385 @@
+"""Automations of a workspace (#9, ADR 0038): definitions, runs, switches.
+
+Only the workspace's managers (role `manage`) read and change them; instance
+administrators hold every automation of a workspace or of the instance.
+"""
+
+from datetime import datetime
+from typing import Any, Literal
+from uuid import UUID
+
+from fastapi import APIRouter, status
+from pydantic import BaseModel, Field
+
+from trameo.api.bootstrap import Services
+from trameo.api.errors import ApiError
+from trameo.api.security import CurrentAdmin, CurrentUser, ServicesDep
+from trameo.api.v1.workspaces import require
+from trameo.automations import (
+    AutomationInfo,
+    DefinitionError,
+    Draft,
+    NotFound,
+    Refused,
+    RunInfo,
+    without_secrets,
+)
+from trameo.automations.registry import Entry, Setting
+
+router = APIRouter(tags=["automations"])
+
+
+class SettingOut(BaseModel):
+    name: str
+    kind: str
+    label: str
+    required: bool
+    secret: bool
+    choices: list[str]
+
+    @classmethod
+    def of(cls, setting: Setting) -> SettingOut:
+        return cls(
+            name=setting.name,
+            kind=setting.kind,
+            label=setting.label,
+            required=setting.required,
+            secret=setting.secret,
+            choices=list(setting.choices),
+        )
+
+
+class CatalogEntryOut(BaseModel):
+    id: str
+    label: str
+    description: str
+    settings: list[SettingOut]
+    outputs: list[str]
+    where: Literal["local", "server", "both"]
+
+    @classmethod
+    def of(cls, entry: Entry) -> CatalogEntryOut:
+        return cls(
+            id=entry.id,
+            label=entry.label,
+            description=entry.description,
+            settings=[SettingOut.of(s) for s in entry.settings],
+            outputs=list(entry.outputs),
+            where=entry.where,
+        )
+
+
+class AutomationCatalogOut(BaseModel):
+    triggers: list[CatalogEntryOut]
+    conditions: list[CatalogEntryOut]
+    actions: list[CatalogEntryOut]
+
+
+class AutomationIn(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    description: str = Field(default="", max_length=2000)
+    trigger: dict[str, Any] = Field(description="{type, config}: an entry of the catalog.")
+    steps: list[Any] = Field(
+        default_factory=list,
+        description=(
+            "Actions {id, type: 'action', action, config, catch?} and branches "
+            "{id, type: 'if', condition, then, else}. Secret settings: {'secret': true} "
+            "keeps the stored value."
+        ),
+    )
+    offline_mode: Literal["online", "partial"] = "online"
+
+    def draft(self) -> Draft:
+        return Draft(
+            name=self.name,
+            description=self.description,
+            trigger=self.trigger,
+            steps=self.steps,
+            offline_mode=self.offline_mode,
+        )
+
+
+class AutomationOut(BaseModel):
+    id: UUID
+    workspace_id: UUID
+    name: str
+    description: str
+    trigger: dict[str, Any]
+    steps: list[Any]
+    offline_mode: str
+    author_id: UUID
+    state: Literal["active", "paused", "suspended"]
+    suspended_reason: str | None
+    consecutive_failures: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class RunOut(BaseModel):
+    id: UUID
+    automation_id: UUID
+    trigger_type: str
+    triggered_by: UUID | None
+    acting_id: UUID
+    device: str | None
+    depth: int
+    parent_run_id: UUID | None
+    state: Literal["queued", "running", "waiting", "succeeded", "failed", "stopped", "refused"]
+    reason: str | None
+    log: list[dict[str, Any]]
+    error: str | None
+    spent_ms: int
+    due_at: datetime | None
+    created_at: datetime
+    finished_at: datetime | None
+
+    @classmethod
+    def of(cls, run: RunInfo) -> RunOut:
+        return cls(
+            id=run.id,
+            automation_id=run.automation_id,
+            trigger_type=run.trigger_type,
+            triggered_by=run.triggered_by,
+            acting_id=run.acting_id,
+            device=run.device,
+            depth=run.depth,
+            parent_run_id=run.parent_run_id,
+            state=run.state,  # type: ignore[arg-type]
+            reason=run.reason,
+            log=run.log,
+            error=run.error,
+            spent_ms=run.spent_ms,
+            due_at=run.due_at,
+            created_at=run.created_at,
+            finished_at=run.finished_at,
+        )
+
+
+class RunIn(BaseModel):
+    data: dict[str, Any] = Field(
+        default_factory=dict, description="What the run gets as {{trigger.…}}."
+    )
+
+
+class HoldsOut(BaseModel):
+    instance: bool
+    workspaces: list[UUID]
+
+
+class HoldIn(BaseModel):
+    workspace_id: UUID | None = Field(default=None, description="None: the whole instance.")
+    held: bool
+
+
+def _out(services: Services, automation: AutomationInfo) -> AutomationOut:
+    trigger, steps = without_secrets(
+        services.automations.registry, automation.trigger, automation.steps
+    )
+    return AutomationOut(
+        id=automation.id,
+        workspace_id=automation.workspace_id,
+        name=automation.name,
+        description=automation.description,
+        trigger=trigger,
+        steps=steps,
+        offline_mode=automation.offline_mode,
+        author_id=automation.author_id,
+        state=automation.state,  # type: ignore[arg-type]
+        suspended_reason=automation.suspended_reason,
+        consecutive_failures=automation.consecutive_failures,
+        created_at=automation.created_at,
+        updated_at=automation.updated_at,
+    )
+
+
+def _not_found() -> ApiError:
+    return ApiError(status.HTTP_404_NOT_FOUND, "automation_not_found", "Automation not found")
+
+
+def _invalid(exc: DefinitionError) -> ApiError:
+    return ApiError(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "automation_invalid",
+        f"Invalid automation: {exc.where}: {exc.message}",
+        {"where": exc.where, "message": exc.message},
+    )
+
+
+def _refused(exc: Refused) -> ApiError:
+    return ApiError(status.HTTP_409_CONFLICT, exc.code, exc.message)
+
+
+async def _managed(services: Services, user: CurrentUser, automation_id: UUID) -> AutomationInfo:
+    """The automation, if the user manages its workspace; 404 otherwise."""
+    try:
+        automation = await services.automations.get(automation_id)
+    except NotFound as exc:
+        raise _not_found() from exc
+    role = await services.access.workspace_role(user.user.id, automation.workspace_id)
+    if role is None:
+        raise _not_found()
+    await require(services, user, automation.workspace_id, "manage")
+    return automation
+
+
+@router.get("/automations/catalog", operation_id="getAutomationCatalog")
+async def get_catalog(services: ServicesDep, user: CurrentUser) -> AutomationCatalogOut:
+    """The triggers, conditions and actions automations can use."""
+    registry = services.automations.registry
+    return AutomationCatalogOut(
+        triggers=[CatalogEntryOut.of(e) for e in registry.triggers.values()],
+        conditions=[CatalogEntryOut.of(e) for e in registry.conditions.values()],
+        actions=[CatalogEntryOut.of(e) for e in registry.actions.values()],
+    )
+
+
+@router.get("/workspaces/{workspace_id}/automations", operation_id="listAutomations")
+async def list_automations(
+    workspace_id: UUID, services: ServicesDep, user: CurrentUser
+) -> list[AutomationOut]:
+    await require(services, user, workspace_id, "manage")
+    return [_out(services, a) for a in await services.automations.list_for(workspace_id)]
+
+
+@router.post(
+    "/workspaces/{workspace_id}/automations",
+    operation_id="createAutomation",
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_automation(
+    workspace_id: UUID, body: AutomationIn, services: ServicesDep, user: CurrentUser
+) -> AutomationOut:
+    await require(services, user, workspace_id, "manage")
+    try:
+        created = await services.automations.create(workspace_id, user.user.id, body.draft())
+    except DefinitionError as exc:
+        raise _invalid(exc) from exc
+    except Refused as exc:
+        raise _refused(exc) from exc
+    return _out(services, created)
+
+
+@router.get("/automations/{automation_id}", operation_id="getAutomation")
+async def get_automation(
+    automation_id: UUID, services: ServicesDep, user: CurrentUser
+) -> AutomationOut:
+    return _out(services, await _managed(services, user, automation_id))
+
+
+@router.put("/automations/{automation_id}", operation_id="updateAutomation")
+async def update_automation(
+    automation_id: UUID, body: AutomationIn, services: ServicesDep, user: CurrentUser
+) -> AutomationOut:
+    await _managed(services, user, automation_id)
+    try:
+        return _out(services, await services.automations.update(automation_id, body.draft()))
+    except DefinitionError as exc:
+        raise _invalid(exc) from exc
+    except Refused as exc:
+        raise _refused(exc) from exc
+    except NotFound as exc:
+        raise _not_found() from exc
+
+
+@router.delete(
+    "/automations/{automation_id}",
+    operation_id="deleteAutomation",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def delete_automation(automation_id: UUID, services: ServicesDep, user: CurrentUser) -> None:
+    await _managed(services, user, automation_id)
+    await services.automations.delete(automation_id)
+
+
+@router.post("/automations/{automation_id}/pause", operation_id="pauseAutomation")
+async def pause_automation(
+    automation_id: UUID, services: ServicesDep, user: CurrentUser
+) -> AutomationOut:
+    await _managed(services, user, automation_id)
+    return _out(services, await services.automations.pause(automation_id))
+
+
+@router.post("/automations/{automation_id}/resume", operation_id="resumeAutomation")
+async def resume_automation(
+    automation_id: UUID, services: ServicesDep, user: CurrentUser
+) -> AutomationOut:
+    """Active again after a pause or a suspension, its failures forgotten."""
+    await _managed(services, user, automation_id)
+    try:
+        return _out(services, await services.automations.resume(automation_id))
+    except Refused as exc:
+        raise _refused(exc) from exc
+
+
+@router.post("/automations/{automation_id}/reassign", operation_id="reassignAutomation")
+async def reassign_automation(
+    automation_id: UUID, services: ServicesDep, user: CurrentUser
+) -> AutomationOut:
+    """The user becomes the author: runs without a person behind them act with their
+    rights. The automation is active again."""
+    await _managed(services, user, automation_id)
+    return _out(services, await services.automations.reassign(automation_id, user.user.id))
+
+
+@router.post(
+    "/automations/{automation_id}/run",
+    operation_id="runAutomation",
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def run_automation(
+    automation_id: UUID, services: ServicesDep, user: CurrentUser, body: RunIn | None = None
+) -> RunOut:
+    """“Run now”: a run with the user behind it. A run that cannot start is returned
+    `refused` (paused, held, over its rate) or `stopped`, with the reason."""
+    await _managed(services, user, automation_id)
+    try:
+        run = await services.automations.start(
+            automation_id, (body or RunIn()).data, triggered_by=user.user.id
+        )
+    except Refused as exc:
+        raise _refused(exc) from exc
+    return RunOut.of(run)
+
+
+@router.get("/automations/{automation_id}/runs", operation_id="listAutomationRuns")
+async def list_runs(
+    automation_id: UUID, services: ServicesDep, user: CurrentUser, limit: int = 50
+) -> list[RunOut]:
+    await _managed(services, user, automation_id)
+    runs = await services.automations.runs(automation_id, max(1, min(limit, 200)))
+    return [RunOut.of(r) for r in runs]
+
+
+@router.get("/automations/{automation_id}/runs/{run_id}", operation_id="getAutomationRun")
+async def get_run(
+    automation_id: UUID, run_id: UUID, services: ServicesDep, user: CurrentUser
+) -> RunOut:
+    await _managed(services, user, automation_id)
+    try:
+        run = await services.automations.get_run(run_id)
+    except NotFound as exc:
+        raise ApiError(status.HTTP_404_NOT_FOUND, "run_not_found", "Run not found") from exc
+    if run.automation_id != automation_id:
+        raise ApiError(status.HTTP_404_NOT_FOUND, "run_not_found", "Run not found")
+    return RunOut.of(run)
+
+
+def _holds(scopes: list[str]) -> HoldsOut:
+    workspaces: list[UUID] = []
+    for scope in scopes:
+        try:
+            workspaces.append(UUID(scope))
+        except ValueError:
+            continue
+    return HoldsOut(instance="instance" in scopes, workspaces=workspaces)
+
+
+@router.get("/admin/automations/holds", operation_id="getAutomationHolds")
+async def get_holds(services: ServicesDep, admin: CurrentAdmin) -> HoldsOut:
+    return _holds(await services.automations.holds())
+
+
+@router.put("/admin/automations/holds", operation_id="setAutomationHold")
+async def set_hold(body: HoldIn, services: ServicesDep, admin: CurrentAdmin) -> HoldsOut:
+    """Holds or releases every automation of a workspace, or of the instance."""
+    return _holds(await services.automations.set_hold(body.workspace_id, body.held, admin.user.id))
