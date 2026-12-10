@@ -148,6 +148,12 @@ function SyncedBlockNode({ editor, node, getPos, selected }: NodeViewProps) {
     body = <p className="trameo-synced-missing">{t("Synced block (not shown here).")}</p>;
   } else if (!syncId) {
     body = <p className="trameo-synced-missing">{t("Empty synced block.")}</p>;
+  } else if (host.removed?.(syncId)) {
+    body = (
+      <p className="trameo-synced-missing">
+        {t("The content of this synced block was removed: no page had shown it for a long time.")}
+      </p>
+    );
   } else if (!host.known(syncId)) {
     body = (
       <p className="trameo-synced-missing">

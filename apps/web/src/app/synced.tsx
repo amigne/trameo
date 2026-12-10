@@ -20,7 +20,7 @@ import {
   syncedHostOf,
   templateHostOf,
 } from "@trameo/editor";
-import { createSynced, isSynced, syncedOf } from "@trameo/workspace";
+import { createSynced, isRemovedSynced, isSynced, syncedOf } from "@trameo/workspace";
 import { useMemo, useRef, useState } from "react";
 import { registry } from "../modules.ts";
 import { api } from "./api.ts";
@@ -112,6 +112,7 @@ export function useSyncedHost(canCreate: boolean): SyncedHost | null {
         }
       },
       known: (syncId) => isSynced(root, syncId),
+      removed: (syncId) => isRemovedSynced(root, syncId),
       async locations(syncId) {
         const { data, error } = await api.GET("/api/v1/pages/{sync_id}/synced-locations", {
           params: { path: { sync_id: syncId } },

@@ -34,6 +34,8 @@ class Settings(BaseSettings):
     files_grace_days: int = Field(default=30, ge=0)
     # Delay during which an administrator may restore a deleted workspace (#42).
     workspaces_grace_days: int = Field(default=30, ge=0)
+    # Delay before a synced content no page shows any more is removed (#35), in days.
+    synced_grace_days: int = Field(default=30, ge=0)
     # Maximum size of an import archive (ADR 0010).
     max_import_mb: int = Field(default=500, ge=1)
 

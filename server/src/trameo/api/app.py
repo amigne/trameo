@@ -2,6 +2,7 @@
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import timedelta
 
 from fastapi import FastAPI
 
@@ -15,6 +16,7 @@ from trameo.api.security import (
     PlainHttpWarningMiddleware,
     SameOriginMiddleware,
 )
+from trameo.api.synced_cleanup import SyncedCleaner
 from trameo.api.v1 import router as v1_router
 from trameo.core.config import Settings, get_settings
 from trameo.db.engine import lifespan_engine
@@ -37,9 +39,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             app.state.sync_hub = services.hub
             # Pages never indexed yet (first start with search, restored backup).
             services.indexer.start_catch_up()
+            cleaner = SyncedCleaner(services, timedelta(days=settings.synced_grace_days))
+            cleaner.start()
             try:
                 yield
             finally:
+                await cleaner.stop()
                 await importer.stop()
                 await services.projector.flush()
                 await services.references.flush()

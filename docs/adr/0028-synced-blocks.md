@@ -23,7 +23,7 @@ synced: Y.Map<syncId, Y.Map>
 
 - It is **not an item of the tree**: no title, no place, no trash, no icon. The client tree ignores the map; older clients do not see it.
 - **Each place is a `syncedBlock` node** (core module): `{ syncId }`, an atom whose node view draws an editor of the content. Copying the block and pasting it elsewhere (the block keeps its attribute) adds a place.
-- **All places are equal**: there is no "original". Removing a synced block from a page removes that place only; the content stays for the others, and for undo. A content no page shows any more is kept for now (a later clean-up may remove it).
+- **All places are equal**: there is no "original". Removing a synced block from a page removes that place only; the content stays for the others, and for undo. A content no page shows any more is removed after a grace period (see _Clean-up_).
 
 ### Editing
 
@@ -52,6 +52,12 @@ synced: Y.Map<syncId, Y.Map>
 ### Backups and restore
 
 - The content documents are documents like the others: saved, restored and checked with them (ADR 0012, 0019).
+
+### Clean-up (#35, 0.1.2)
+
+- **Orphans**: a content of a workspace is an orphan when no page of that workspace shows it, trash included, directly or through other contents of the workspace. A synced id pasted into another workspace does not keep a content alive. The table `synced_orphans` (`content_id`, `workspace_id`, `orphaned_at`, migration `0009_synced_orphans`) lists them: the search indexer, which already keeps `page_search.synced_ids`, updates it when the contents a page shows change and when a root document changes (a page deleted for good, a content registered). Nothing is decided while a page of the workspace was never read by the indexer.
+- **Removal**: a content orphaned for longer than `TRAMEO_SYNCED_GRACE_DAYS` (30 days by default, long enough for undo, version history and restores) is removed: its entry in the root document gets `removedAt` (the date), it leaves the tree projection, and its document is erased from the store. The entry stays so that a place brought back later (an old version of a page, a paste) shows "the content was removed" instead of "another workspace". Its id stays reserved to the workspace, like the id of a page deleted for good (#192).
+- The removal runs in the API process, once an hour: the sync hub holds the documents being edited, so it alone writes the root document. No Yjs update is written before a content is actually removed.
 
 ## Consequences
 
