@@ -7,6 +7,8 @@
  *   synced: Y.Map<syncId, Y.Map>
  *     createdAt  number   creation date (ms)
  *     createdBy  string   account that created it (absent: unknown)
+ *     editedAt   number   last change of its content (ms), `stamp.ts` (#36)
+ *     editedBy   string   account of that change
  *     removedAt  number   removed by the server (#35): no page had shown it for the grace
  *                         period; its document is erased
  *

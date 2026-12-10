@@ -31,7 +31,7 @@ synced: Y.Map<syncId, Y.Map>
 - **A synced block inside a synced block** works; one shown inside itself (directly or not) is not drawn again: the host carries the contents around it (`ancestors`).
 - **Interface**: "/synced" creates an empty synced block. A border shows on hover; the bar above has "Copy and sync" (copies the block to the clipboard), "Other places" (the pages that show it) and "Detach this copy" (replaces this place with ordinary blocks holding the current content; the other places stay synced).
 - **Turn into synced block** ([#34](https://github.com/amigne/trameo/issues/34)): a button of the selection bar, also shown over a block selected with its handle (`ToolbarItem.blocks`). It takes the whole blocks the selection touches, widened until their parent accepts a synced block in their place (list items give their list, cells their table), writes them into a new content (`SyncedHost.createFrom`), then replaces them with one `syncedBlock` in one transaction: one step of the page's undo history, which puts the blocks back. A synced block alone is not offered. If the blocks changed while the content was written, the page is left as it is.
-- A read-only page shows a read-only content. The edit stamps of ADR 0022 are not recorded for a synced content yet.
+- A read-only page shows a read-only content. A change inside a synced content is stamped on its own entry (ADR 0022, #36), not on the pages that show it.
 
 ### Rights
 
