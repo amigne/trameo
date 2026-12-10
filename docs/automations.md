@@ -4,6 +4,22 @@ An automation is data: a trigger, then steps (actions and `if` branches), checke
 
 Trameo's own entries are in `server/src/trameo/automations/catalog.py`. Modules add theirs on both sides (see [From a module](#from-a-module)); their ids start with `x.`.
 
+## Trameo's entries
+
+| Kind      | Id                    | Settings                                                                                 | Outputs               | Runs   |
+| --------- | --------------------- | ---------------------------------------------------------------------------------------- | --------------------- | ------ |
+| Trigger   | `core.manual`         |                                                                                          |                       | both   |
+| Condition | `core.compare`        | `left`, `operator` (equals, differs, contains, empty, not_empty, greater, less), `right` |                       | both   |
+| Action    | `core.notify`         | `to` (member ids, `author`, `trigger`), `title`, `message`, `severity`, `page`           | `sent`                | server |
+| Action    | `core.create_page`    | `title`, `folder`, `template`                                                            | `page_id`, `title`    | both   |
+| Action    | `core.insert_blocks`  | `page`, `position` (end, start, heading), `heading`, `markdown` or `template`            | `page_id`, `inserted` | both   |
+| Action    | `core.set_properties` | `page`, `values` (property name or id → value, `null` empties)                           | `page_id`             | both   |
+| Action    | `core.check_tasks`    | `page`, `checked`, `heading`                                                             | `page_id`, `changed`  | both   |
+| Action    | `core.change_tags`    | `page`, `add`, `remove` (names, a list or comma-separated)                               | `page_id`             | both   |
+| Action    | `core.move_page`      | `page`, `folder` (empty: the root), `trash`                                              | `page_id`             | both   |
+
+Page actions take the triggering page (`{{trigger.page_id}}`) when `page` is empty, and accept only pages of the automation's workspace. A template's content is expanded as when a person uses it (ADR 0026): `{{PARENT}}`, then `{{date}}`, `{{time}}`, `{{title}}`, `{{author}}` (the account the run acts for). On the server, the actions change copies of the documents and apply their updates through the sync hub (`trameo/api/automation_actions.py`, operations in `trameo/documents/automation_ops.py`); devices will run the same operations offline (#246).
+
 ## A definition
 
 ```json

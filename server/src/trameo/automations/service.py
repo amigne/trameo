@@ -69,6 +69,10 @@ class Rights(Protocol):
         """Whether the account may read or write the page (`action`: read, write)."""
         ...
 
+    async def allows(self, user_id: UUID, workspace_id: UUID, action: str) -> bool:
+        """Whether the account's role on the workspace allows `action` (read, write…)."""
+        ...
+
     async def members(self, workspace_id: UUID) -> list[UUID]: ...
 
     async def managers(self, workspace_id: UUID) -> list[UUID]:
@@ -164,6 +168,11 @@ class Context:
         """A permanent failure when the acting account may not read or write the page."""
         if not await self.service.rights.can(self.acting_id, page_id, action):
             raise StepError("The automation may not change this page.")
+
+    async def require_workspace(self, action: str = "write") -> None:
+        """A permanent failure when the acting account's role does not allow `action`."""
+        if not await self.service.rights.allows(self.acting_id, self.workspace_id, action):
+            raise StepError("The automation may not change this workspace.")
 
     async def write(self, doc_id: str, update_data: bytes) -> None:
         writer = self.service.writer

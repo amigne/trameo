@@ -1,0 +1,443 @@
+"""Page operations of automation actions on the server (#249, ADR 0038).
+
+Each function changes a Yjs document the way a person's edit would on a device
+(`packages/workspace`) and returns the update to apply through the sync hub, or None
+when nothing changed. Template content follows ADR 0026: `{{PARENT}}` expanded, the
+variables `{{date}}`, `{{time}}`, `{{title}}` and `{{author}}` replaced.
+"""
+
+from __future__ import annotations
+
+import copy
+import re
+import time
+import uuid
+from collections.abc import Callable, Collection, Mapping, Sequence
+from typing import Any
+from uuid import UUID
+
+from pycrdt import Doc, Map, Text, XmlElement, XmlFragment, XmlText
+
+from trameo.blocks.content import Node as BlockNode
+from trameo.blocks.content import build_element, fragment_to_json, write_fragment, write_runs
+from trameo.documents.properties import (
+    PROP_PREFIX,
+    PropertyWriter,
+    read_properties,
+    root_entry,
+)
+from trameo.documents.rows import find_column, stored_value
+from trameo.documents.tree import (
+    CONTENT,
+    META,
+    PAGES,
+    SCHEMA_VERSION,
+    TAG_COLORS,
+    TAG_PREFIX,
+    TAGS,
+    clean_tag_name,
+    order_after,
+    read_tags,
+    read_tree,
+    tag_key,
+)
+
+Node = dict[str, Any]
+TEMPLATE_PARENT = "templateParent"
+PARENT_MACRO = re.compile(r"^\s*\{\{\s*parent\s*\}\}\s*$", re.IGNORECASE)
+VARIABLE = re.compile(r"\{\{\s*(date|time|title|author)\s*\}\}", re.IGNORECASE)
+TEMPLATE_KEYS = ("icon", "cover", "width", "description")
+
+
+class OperationError(ValueError):
+    """The operation cannot be done (a page or a heading that does not exist…)."""
+
+
+def _changes(doc: Doc[Any], change: Callable[[], Any]) -> tuple[Any, bytes | None]:
+    before = doc.get_state()
+    baseline = doc.get_update(before)
+    with doc.transaction(origin="automation"):
+        result = change()
+    update = doc.get_update(before)
+    return result, (update if update != baseline else None)
+
+
+def _entry(root: Doc[Any], page_id: UUID) -> Map[Any]:
+    entry = root_entry(root, page_id)
+    if entry is None:
+        raise OperationError("The page does not exist.")
+    return entry
+
+
+def _stamp(entry: Map[Any], user: UUID) -> None:
+    entry["editedAt"] = float(time.time() * 1000)
+    entry["editedBy"] = str(user)
+
+
+# --- Templates ---------------------------------------------------------------------------
+
+
+def template_chain(root: Doc[Any], template_id: UUID) -> list[UUID]:
+    """The template and its ancestors, from the top one down to it (`templates.ts`)."""
+    nodes = {n.id: n for n in read_tree(root)}
+    chain: list[UUID] = []
+    current: UUID | None = template_id
+    while current is not None and current not in chain:
+        node = nodes.get(current)
+        if node is None or not node.template or node.trashed_at_ms is not None:
+            break
+        chain.insert(0, current)
+        entry = root_entry(root, current)
+        parent = entry.get(TEMPLATE_PARENT) if entry is not None else None
+        try:
+            current = UUID(parent) if isinstance(parent, str) else None
+        except ValueError:
+            current = None
+    return chain
+
+
+def fill_text(text: str, variables: Mapping[str, str]) -> str:
+    return VARIABLE.sub(lambda m: variables.get(m.group(1).lower(), ""), text)
+
+
+def _plain(node: Node) -> str:
+    if node.get("type") == "text":
+        return str(node.get("text", ""))
+    return "".join(_plain(child) for child in node.get("content", []))
+
+
+def _fill(node: Node, variables: Mapping[str, str]) -> Node:
+    if node.get("type") == "text":
+        return {**node, "text": fill_text(str(node.get("text", "")), variables)}
+    if "content" in node:
+        return {**node, "content": [_fill(c, variables) for c in node["content"]]}
+    return node
+
+
+def render_template(
+    template_id: UUID,
+    content_of: Callable[[UUID], Node | None],
+    parent_of: Callable[[UUID], UUID | None],
+    variables: Mapping[str, str],
+) -> list[Node]:
+    """The blocks of a template: `{{PARENT}}` replaced by the parent's blocks, recursively
+    (a cycle or a missing parent drops it), variables filled."""
+
+    def walk(page: UUID, seen: frozenset[UUID]) -> list[Node]:
+        doc = content_of(page)
+        if doc is None:
+            return []
+        parent = parent_of(page)
+        out: list[Node] = []
+        for block in doc.get("content", []):
+            if block.get("type") == "paragraph" and PARENT_MACRO.match(_plain(block)):
+                if parent is not None and parent not in seen:
+                    out.extend(walk(parent, seen | {parent}))
+                continue
+            out.append(copy.deepcopy(block))
+        return out
+
+    return [_fill(block, variables) for block in walk(template_id, frozenset({template_id}))]
+
+
+def content_json(doc: Doc[Any]) -> Node:
+    return fragment_to_json(doc.get(CONTENT, type=XmlFragment))
+
+
+# --- Pages -------------------------------------------------------------------------------
+
+
+def create_page(
+    root: Doc[Any],
+    *,
+    title: str,
+    parent: UUID | None,
+    template_id: UUID | None,
+    created_by: UUID,
+    variables: Mapping[str, str],
+) -> tuple[UUID, str, bytes]:
+    """A new page under `parent` (None: the root), last; with a template, its attributes
+    and those of its ancestors (a child's own win). Returns its id, its title and the
+    update of the root document. The content is written apart (`write_content`)."""
+    nodes = {n.id: n for n in read_tree(root)}
+    if parent is not None and (parent not in nodes or nodes[parent].trashed_at_ms is not None):
+        raise OperationError("The folder does not exist.")
+    chain = template_chain(root, template_id) if template_id is not None else []
+    if template_id is not None and not chain:
+        raise OperationError("The template does not exist.")
+    if not title and chain:
+        template_title = nodes[chain[-1]].title
+        if "{{" in template_title:
+            title = fill_text(template_title, variables)
+    last = max(
+        (n.order for n in nodes.values() if n.parent_id == parent and n.trashed_at_ms is None),
+        default=None,
+    )
+    page_id = uuid.uuid4()
+
+    def change() -> None:
+        meta = root.get(META, type=Map)
+        if (meta.get("schema") or 0) < SCHEMA_VERSION:
+            meta["schema"] = SCHEMA_VERSION
+        pages = root.get(PAGES, type=Map)
+        pages[str(page_id)] = Map(
+            {
+                "kind": "page",
+                "parent": str(parent) if parent is not None else None,
+                "order": order_after(last),
+                "title": Text(title),
+                "icon": None,
+                "trashedAt": None,
+                "createdAt": float(time.time() * 1000),
+                "createdBy": str(created_by),
+            }
+        )
+        entry = pages[str(page_id)]
+        for source in chain:
+            template = root_entry(root, source)
+            if template is None:
+                continue
+            for key, value in template.items():
+                if key.startswith(PROP_PREFIX):
+                    entry[key] = copy.deepcopy(_plain_value(value))
+                elif key.startswith(TAG_PREFIX) and value is True:
+                    entry[key] = True
+            for key in TEMPLATE_KEYS:
+                value = template.get(key)
+                if value not in (None, ""):
+                    entry[key] = copy.deepcopy(_plain_value(value))
+
+    _, update = _changes(root, change)
+    if update is None:  # pragma: no cover - a new entry always changes the document
+        raise OperationError("The page could not be created.")
+    return page_id, title, update
+
+
+def _plain_value(value: Any) -> Any:
+    if isinstance(value, Map):
+        return {k: _plain_value(v) for k, v in value.items()}
+    if isinstance(value, Text):
+        return str(value)
+    return value
+
+
+def write_content(page: Doc[Any], blocks: Sequence[Node]) -> bytes | None:
+    """Writes blocks into an empty page document (a new page)."""
+    fragment = page.get(CONTENT, type=XmlFragment)
+    _, update = _changes(page, lambda: write_fragment(fragment, {"content": list(blocks)}))
+    return update
+
+
+# --- Content -----------------------------------------------------------------------------
+
+
+def _text_of(element: Any) -> str:
+    if isinstance(element, XmlText):
+        return str(element)
+    if isinstance(element, XmlElement | XmlFragment):
+        return "".join(_text_of(child) for child in element.children)
+    return ""
+
+
+def _level(element: Any) -> int | None:
+    if isinstance(element, XmlElement) and element.tag == "heading":
+        try:
+            return int(element.attributes.get("level") or 1)
+        except TypeError, ValueError:
+            return 1
+    return None
+
+
+def section(fragment: XmlFragment, heading: str) -> tuple[int, int]:
+    """The blocks under a heading (matched on its text, ignoring case): from the block
+    after it up to the next heading of the same level or above (end excluded)."""
+    wanted = heading.strip().casefold()
+    children = list(fragment.children)
+    for index, child in enumerate(children):
+        level = _level(child)
+        if level is not None and _text_of(child).strip().casefold() == wanted:
+            end = index + 1
+            while end < len(children):
+                other = _level(children[end])
+                if other is not None and other <= level:
+                    break
+                end += 1
+            return index + 1, end
+    raise OperationError(f"The heading “{heading}” is not in the page.")
+
+
+def insert_blocks(
+    page: Doc[Any], blocks: Sequence[Node], where: str = "end", heading: str = ""
+) -> bytes | None:
+    """Inserts blocks at the start, at the end, or at the end of a heading's section."""
+    if not blocks:
+        return None
+    fragment = page.get(CONTENT, type=XmlFragment)
+    if where == "start":
+        index = 0
+    elif where == "heading":
+        index = section(fragment, heading)[1]
+    else:
+        index = len(fragment.children)
+
+    def change() -> None:
+        pending: list[tuple[XmlText, list[BlockNode]]] = []
+        for offset, block in enumerate(blocks):
+            fragment.children.insert(index + offset, build_element(block, pending))
+        write_runs(pending)
+
+    _, update = _changes(page, change)
+    return update
+
+
+def check_tasks(page: Doc[Any], checked: bool, heading: str = "") -> tuple[int, bytes | None]:
+    """Checks or unchecks the tasks of a page, or those under a heading."""
+    fragment = page.get(CONTENT, type=XmlFragment)
+    children = list(fragment.children)
+    if heading:
+        start, end = section(fragment, heading)
+        children = children[start:end]
+    found: list[XmlElement] = []
+
+    def walk(element: Any) -> None:
+        if isinstance(element, XmlElement):
+            if element.tag == "taskItem":
+                found.append(element)
+            for child in element.children:
+                walk(child)
+
+    for child in children:
+        walk(child)
+
+    def change() -> int:
+        changed = 0
+        for item in found:
+            if (item.attributes.get("checked") is True) != checked:
+                item.attributes["checked"] = checked
+                changed += 1
+        return changed
+
+    changed, update = _changes(page, change)
+    return int(changed), update
+
+
+# --- Attributes of a page ----------------------------------------------------------------
+
+
+def set_values(
+    root: Doc[Any],
+    page_id: UUID,
+    values: Mapping[str, object],
+    members: Collection[str],
+    user: UUID,
+) -> bytes | None:
+    """Sets property values of a page (not a database row): by property name or id;
+    null empties. Raises `RowError` for a value that does not fit."""
+    entry = _entry(root, page_id)
+    columns = read_properties(root)
+
+    def change() -> None:
+        writer = PropertyWriter(root)
+        for key, raw in values.items():
+            column = find_column(columns, key)
+            value = stored_value(writer, column, raw, members)
+            name = PROP_PREFIX + column.id
+            if value is None:
+                if name in entry:
+                    entry[name] = None
+            else:
+                entry[name] = value
+        _stamp(entry, user)
+
+    _, update = _changes(root, change)
+    return update
+
+
+def change_tags(
+    root: Doc[Any],
+    page_id: UUID,
+    add: Sequence[str],
+    remove: Sequence[str],
+    user: UUID,
+) -> bytes | None:
+    """Adds tags by name (created if missing) and removes others (with their namesakes)."""
+    entry = _entry(root, page_id)
+    index = read_tags(root)
+    by_name = {tag_key(t.name): t.id for t in index.tags}
+
+    def change() -> None:
+        tags = root.get(TAGS, type=Map)
+        for name in add:
+            cleaned = clean_tag_name(name)
+            if not cleaned:
+                continue
+            tag_id = by_name.get(tag_key(cleaned))
+            if tag_id is None:
+                tag_id = uuid.uuid4()
+                by_name[tag_key(cleaned)] = tag_id
+                used = len(index.tags) + len(by_name)
+                tags[str(tag_id)] = Map(
+                    {
+                        "name": cleaned,
+                        "color": TAG_COLORS[used % len(TAG_COLORS)],
+                        "createdAt": float(time.time() * 1000),
+                    }
+                )
+            entry[f"{TAG_PREFIX}{tag_id}"] = True
+        for name in remove:
+            kept = by_name.get(tag_key(name))
+            if kept is None:
+                continue
+            for raw, canonical in index.canonical.items():
+                key = f"{TAG_PREFIX}{raw}"
+                if canonical == kept and key in entry:
+                    del entry[key]
+        _stamp(entry, user)
+
+    _, update = _changes(root, change)
+    return update
+
+
+def move_page(root: Doc[Any], page_id: UUID, parent: UUID | None) -> bytes | None:
+    """Moves a page last under a folder or page (None: the root); never under itself."""
+    nodes = {n.id: n for n in read_tree(root)}
+    if page_id not in nodes:
+        raise OperationError("The page does not exist.")
+    if parent is not None:
+        if parent not in nodes or nodes[parent].trashed_at_ms is not None:
+            raise OperationError("The folder does not exist.")
+        ancestor: UUID | None = parent
+        while ancestor is not None:
+            if ancestor == page_id:
+                raise OperationError("A page cannot go under itself.")
+            ancestor = nodes[ancestor].parent_id if ancestor in nodes else None
+    last = max(
+        (
+            n.order
+            for n in nodes.values()
+            if n.parent_id == parent and n.id != page_id and n.trashed_at_ms is None
+        ),
+        default=None,
+    )
+    entry = _entry(root, page_id)
+
+    def change() -> None:
+        target = str(parent) if parent is not None else None
+        if entry.get("parent") != target:
+            entry["parent"] = target
+        entry["order"] = order_after(last)
+
+    _, update = _changes(root, change)
+    return update
+
+
+def trash_page(root: Doc[Any], page_id: UUID) -> bytes | None:
+    entry = _entry(root, page_id)
+    if entry.get("trashedAt") is not None:
+        return None
+
+    def change() -> None:
+        entry["trashedAt"] = float(time.time() * 1000)
+
+    _, update = _changes(root, change)
+    return update
