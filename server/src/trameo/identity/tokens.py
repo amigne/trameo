@@ -15,7 +15,7 @@ from uuid import UUID
 from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from trameo.access.scope import TOKEN_ACCESS, TokenAccess, TokenScope
+from trameo.core.token_scope import TOKEN_ACCESS, TokenAccess, TokenScope
 from trameo.identity.credentials import token_hash
 from trameo.identity.models import ApiToken, User
 from trameo.identity.service import (

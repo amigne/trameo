@@ -10,8 +10,9 @@ from fastapi import FastAPI
 from sqlalchemy import text
 
 from tests.conftest import Account, MakeAccount
-from trameo.access.scope import TokenScope, cap_role, set_token_scope
+from trameo.access.scope import cap_role
 from trameo.api.security import token_limiter
+from trameo.core.token_scope import TokenScope, set_token_scope
 
 pytestmark = pytest.mark.db
 

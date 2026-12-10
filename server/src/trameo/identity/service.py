@@ -11,8 +11,8 @@ from sqlalchemy import delete, func, insert, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
-from trameo.access.scope import TokenScope
 from trameo.core.errors import UserError
+from trameo.core.token_scope import TokenScope
 from trameo.identity.credentials import (
     check_password_policy,
     hash_password,

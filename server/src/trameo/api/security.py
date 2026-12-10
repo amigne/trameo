@@ -18,10 +18,10 @@ from fastapi import Depends, Request, Response, status
 from fastapi.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from trameo.access.scope import set_token_scope
 from trameo.api.bootstrap import Services
 from trameo.api.errors import ApiError
 from trameo.core.i18n import SOURCE_LANGUAGE, best_language, language_of, set_language
+from trameo.core.token_scope import set_token_scope
 from trameo.identity import SessionUser
 from trameo.identity.service import SESSION_LIFETIME
 
