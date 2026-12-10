@@ -43,7 +43,7 @@ import re
 import time
 import unicodedata
 import uuid
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
 from uuid import UUID
@@ -64,6 +64,8 @@ META = "meta"
 # Content documents of synced blocks (ADR 0028): not items of the tree.
 SYNCED = "synced"
 SYNCED_KIND = "synced"
+# Date (ms) a synced content was removed by the clean-up (#35); its document is erased.
+SYNCED_REMOVED_AT = "removedAt"
 TAG_PREFIX = "tag:"
 TAG_COLORS = ("gray", "red", "orange", "yellow", "green", "blue", "purple", "pink")
 # Field of the page document read by the editor (TipTap, Collaboration extension).
@@ -197,13 +199,19 @@ def read_tree(doc: Doc[Any]) -> list[PageNode]:
     return nodes
 
 
+def _live_synced(entry: object) -> bool:
+    """A registered synced content not removed by the clean-up (#35)."""
+    return isinstance(entry, Map) and SYNCED_REMOVED_AT not in entry
+
+
 def read_synced(doc: Doc[Any]) -> list[PageNode]:
     """Content documents of the synced blocks (ADR 0028), as nodes of kind `synced` at
-    the root: projected with the tree, they are authorized like its pages."""
+    the root: projected with the tree, they are authorized like its pages. A content
+    removed by the clean-up (#35) is not."""
     nodes: list[PageNode] = []
     for key, entry in doc.get(SYNCED, type=Map).items():
         sync_id = _uuid(key)
-        if sync_id is None or not isinstance(entry, Map):
+        if sync_id is None or not _live_synced(entry):
             continue
         nodes.append(PageNode(sync_id, None, "", "", None, None, kind=SYNCED_KIND))
     return nodes
@@ -220,7 +228,25 @@ def projected_nodes(doc: Doc[Any]) -> list[PageNode]:
 def page_in_tree(doc: Doc[Any], page_id: UUID) -> bool:
     """True if the tree (root document of a workspace) holds this page, or this synced
     content (ADR 0028)."""
-    return str(page_id) in doc.get(PAGES, type=Map) or str(page_id) in doc.get(SYNCED, type=Map)
+    return str(page_id) in doc.get(PAGES, type=Map) or _live_synced(
+        doc.get(SYNCED, type=Map).get(str(page_id))
+    )
+
+
+def mark_synced_removed(doc: Doc[Any], sync_ids: Iterable[UUID], now_ms: float) -> bytes:
+    """Marks synced contents as removed by the clean-up (#35): their entry stays, so that a
+    place restored later says the content was removed rather than "another workspace".
+    Returns the update (empty when nothing changed)."""
+    before = doc.get_state()
+    contents = doc.get(SYNCED, type=Map)
+    changed = False
+    with doc.transaction():
+        for sync_id in sync_ids:
+            entry = contents.get(str(sync_id))
+            if isinstance(entry, Map) and _live_synced(entry):
+                entry[SYNCED_REMOVED_AT] = float(now_ms)
+                changed = True
+    return doc.get_update(before) if changed else b""
 
 
 def effective_parents(nodes: list[PageNode]) -> dict[UUID, UUID | None]:

@@ -171,4 +171,5 @@ Une **Barre de progression** (`/progress`) affiche un pourcentage, avec un libel
 - On ne peut pas placer des colonnes dans des colonnes.
 - Un bloc synchronisé ne peut pas s'afficher à l'intérieur de lui-même, ni dans un autre espace.
 - Les autres emplacements d'un bloc synchronisé ne se listent pas hors ligne.
+- Le contenu d'un bloc synchronisé qu'aucune page n'affiche plus depuis 30 jours (corbeille comprise) est supprimé. Une copie qui revient plus tard, par une ancienne version d'une page par exemple, indique que son contenu a été supprimé.
 - Les images que les navigateurs ne savent pas afficher (TIFF, HEIC…) sont ajoutées comme fichiers.

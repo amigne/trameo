@@ -7,6 +7,8 @@
  *   synced: Y.Map<syncId, Y.Map>
  *     createdAt  number   creation date (ms)
  *     createdBy  string   account that created it (absent: unknown)
+ *     removedAt  number   removed by the server (#35): no page had shown it for the grace
+ *                         period; its document is erased
  *
  * A content is not an item of the tree: it has no title, no place, no trash. Removing a
  * synced block from a page leaves its content for the other places (and for undo).
@@ -15,6 +17,7 @@ import { uuidv4 } from "lib0/random";
 import * as Y from "yjs";
 
 export const SYNCED = "synced";
+const REMOVED_AT = "removedAt";
 
 export function syncedOf(root: Y.Doc): Y.Map<Y.Map<unknown>> {
   return root.getMap(SYNCED);
@@ -32,7 +35,14 @@ export function createSynced(root: Y.Doc, createdBy: string | null = null): stri
   return id;
 }
 
-/** True if the synced content belongs to this workspace. */
+/** True if the synced content belongs to this workspace (and was not removed). */
 export function isSynced(root: Y.Doc, syncId: string): boolean {
-  return syncedOf(root).get(syncId) instanceof Y.Map;
+  const entry = syncedOf(root).get(syncId);
+  return entry instanceof Y.Map && !entry.has(REMOVED_AT);
+}
+
+/** True if the synced content belonged to this workspace and was removed (#35). */
+export function isRemovedSynced(root: Y.Doc, syncId: string): boolean {
+  const entry = syncedOf(root).get(syncId);
+  return entry instanceof Y.Map && entry.has(REMOVED_AT);
 }

@@ -171,4 +171,5 @@ A **Progress bar** (`/progress`) shows a percentage, with a label.
 - Columns cannot be placed inside columns.
 - A synced block cannot be shown inside itself, nor in another workspace.
 - The other places of a synced block cannot be listed offline.
+- The content of a synced block that no page has shown for 30 days (trash included) is removed. A copy brought back later, by an old version of a page for example, says that its content was removed.
 - Images that browsers cannot show (TIFF, HEIC…) are added as files.
