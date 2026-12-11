@@ -347,7 +347,7 @@ La structure reprend les conventions de Notion, AFFiNE et Obsidian, avec une pr�
 trameo/
   apps/
     web/                  application React (Vite)
-    desktop/              application Tauri (Windows, ADR 0041)
+    desktop/              application Tauri (Windows, Android, ADR 0041)
   packages/
     ui/                   jetons de design, composants, Storybook
     editor/               intégration TipTap, registre de blocs
@@ -432,7 +432,7 @@ Le fichier `docker-compose.yml` à la racine décrit tout ce qu'il faut pour fai
 | Archive Trameo d'un espace                | `transfer/workspace_archive.py`, `jobs/trameo_export.py`, `api/trameo_import.py` (ADR 0034)                   |
 | Présence et curseurs                      | `sync/hub.py` (état par page, compte imposé), `editor/src/presence.ts`, `web/src/app/presence.tsx` (ADR 0039) |
 | Colonnes formule                          | `workspace/src/formula.ts`, `documents/formula.py`, cas communs `formula-cases.json` (ADR 0040)               |
-| Client Windows                            | `apps/desktop` (Tauri 2 : `apps/web` embarqué, relais `/api/` avec jeton), tickets de synchro (ADR 0041)      |
+| Clients Windows et Android                | `apps/desktop` (Tauri 2 : `apps/web` embarqué, relais `/api/` avec jeton), tickets de synchro (ADR 0041)      |
 
 | Préparé dès la V1                  | Comment                                                                                           |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------- |
@@ -442,7 +442,7 @@ Le fichier `docker-compose.yml` à la racine décrit tout ce qu'il faut pour fai
 | Miroir en fichiers ouverts         | Projection Markdown du worker                                                                     |
 | Blocs enfichables, extensions      | Registre de blocs utilisé par les blocs de base eux-mêmes                                         |
 | IA (phase 3)                       | Projection texte, pgvector, propositions de l'IA appliquées comme des mises à jour Yjs annulables |
-| Clients natifs                     | Tauri autour de `apps/web` : Windows fait (ADR 0041), Android et iOS sur le même relais           |
+| Clients natifs                     | Tauri autour de `apps/web` : Windows et Android faits (ADR 0041), iOS sur le même relais          |
 
 ## 9. Risques et points ouverts
 

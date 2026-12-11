@@ -73,6 +73,7 @@ import {
 import { t } from "./i18n.ts";
 import { JournalActivity, JournalBar } from "./journal.tsx";
 import { MoveToDialog } from "./moves.tsx";
+import { native, saveFrom } from "./native.ts";
 import { navigate, navigateToPage } from "./navigation.ts";
 import { AddCoverButton, CoverBanner } from "./PageCover.tsx";
 import { IconHeader } from "./PageIcon.tsx";
@@ -559,9 +560,11 @@ function PageContent({
                 <MenuSeparator />
                 <MenuItem
                   icon={FileDown}
-                  onSelect={() =>
-                    window.open(`/api/v1/pages/${pageId}/markdown`, "_blank", "noopener")
-                  }
+                  onSelect={() => {
+                    const path = `/api/v1/pages/${pageId}/markdown`;
+                    if (native) void saveFrom(path, `${label || "page"}.md`);
+                    else window.open(path, "_blank", "noopener");
+                  }}
                 >
                   {t("Export as Markdown")}
                 </MenuItem>

@@ -93,6 +93,21 @@ export async function disconnectNative(): Promise<void> {
   server = null;
 }
 
+/**
+ * Saves what an address of the server returns as a file: the application opens no new tab,
+ * where a browser shows the text (the Markdown of a page).
+ */
+export async function saveFrom(path: string, name: string): Promise<void> {
+  const response = await fetch(path);
+  if (!response.ok) throw new Error(`${path}: ${response.status}`);
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
 /** A ticket for the next sync connection; null once the token is refused. */
 export async function syncTicket(): Promise<string | null> {
   const { data, response } = await api.POST("/api/v1/sync/ticket");

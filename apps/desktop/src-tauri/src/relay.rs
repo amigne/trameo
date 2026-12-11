@@ -93,11 +93,20 @@ pub fn device_name() -> String {
         "ios" => "iOS",
         other => other,
     };
-    let host = std::env::var("COMPUTERNAME")
-        .or_else(|_| std::env::var("HOSTNAME"))
-        .ok()
-        .map(|h| h.trim().to_string())
-        .filter(|h| !h.is_empty());
+    let host = if cfg!(target_os = "android") {
+        // The model of the phone, "Pixel 9": Android has no host name to show.
+        std::process::Command::new("getprop")
+            .arg("ro.product.model")
+            .output()
+            .ok()
+            .and_then(|out| String::from_utf8(out.stdout).ok())
+    } else {
+        std::env::var("COMPUTERNAME")
+            .or_else(|_| std::env::var("HOSTNAME"))
+            .ok()
+    }
+    .map(|h| h.trim().to_string())
+    .filter(|h| !h.is_empty());
     match host {
         Some(host) => format!("Trameo for {platform} ({host})"),
         None => format!("Trameo for {platform}"),
