@@ -2042,6 +2042,8 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /** @description In the list only. */
+            last_run?: components["schemas"]["RunOut"] | null;
         };
         /** AutomationRefOut */
         AutomationRefOut: {

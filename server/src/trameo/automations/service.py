@@ -18,7 +18,7 @@ from typing import Any, Literal, Protocol
 from uuid import UUID
 
 from sqlalchemy import delete, func, select, text, update
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.dialects.postgresql import distinct_on, insert
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from trameo.automations.models import (
@@ -742,6 +742,21 @@ class AutomationService:
                 .limit(limit)
             )
             return [_run(row) for row in rows]
+
+    async def last_runs(self, workspace_id: UUID) -> dict[UUID, RunInfo]:
+        """The latest run of each automation of a workspace."""
+        async with self._engine.connect() as conn:
+            rows = await conn.execute(
+                select(AutomationRun)
+                .where(AutomationRun.workspace_id == workspace_id)
+                .ext(distinct_on(AutomationRun.automation_id))
+                .order_by(
+                    AutomationRun.automation_id,
+                    AutomationRun.created_at.desc(),
+                    AutomationRun.id.desc(),
+                )
+            )
+            return {row.automation_id: _run(row) for row in rows}
 
     async def get_run(self, run_id: UUID) -> RunInfo:
         async with self._engine.connect() as conn:

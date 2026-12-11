@@ -21,6 +21,7 @@ L'interface et ce guide existent en anglais et en français. Pour changer la lan
 - [Historique d'une page](history.md) : les versions d'une page, qui a changé quoi, consulter une version antérieure et la restaurer.
 - [Commentaires](comments.md) : discussions sur une page ou un passage, et mentions.
 - [Notifications](notifications.md) : la cloche, le courriel, ce que vous recevez et les heures calmes.
+- [Automatisations](automations.md) : du travail fait pour vous quand des pages sont créées ou des propriétés changent.
 - [Assistant IA](ai-assistant.md) : questions à un modèle d'IA sur une page et ses sous-pages, pages écrites ou modifiées par l'assistant, images générées, clés d'API.
 - [Espaces et partage](workspaces-and-sharing.md) : espaces, membres et rôles.
 - [Importer des notes](import.md) depuis d'autres applications, et [exporter](export.md) en Markdown, PDF et CSV, ou en archive Trameo pour déplacer un espace vers un autre serveur.

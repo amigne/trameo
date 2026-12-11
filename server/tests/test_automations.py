@@ -614,6 +614,11 @@ async def test_api(
     assert "Hello Ana" in titles
     runs = await client.get(f"{one}/runs", headers=admin.headers)
     assert len(runs.json()) == 2
+    listed = (await client.get(url, headers=admin.headers)).json()
+    assert (listed[0]["last_run"]["id"], listed[0]["last_run"]["state"]) == (
+        started.json()["id"],
+        "succeeded",
+    )
 
     renamed = await client.put(one, headers=admin.headers, json={**body, "name": "Renamed"})
     assert renamed.json()["name"] == "Renamed"
