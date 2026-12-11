@@ -20,6 +20,7 @@ Un canal est un endroit où vous recevez les notifications. Ouvrez votre compte 
 
 - **Cloche** : la liste de la barre latérale. Elle est toujours active.
 - **Courriel** : des messages envoyés à l'adresse de votre compte. Il apparaît comme indisponible quand le serveur ne peut pas envoyer de courriel.
+- Des notifications sur vos appareils, par le navigateur ou l'application installée. Voir [Notifications sur cet appareil](#notifications-sur-cet-appareil).
 - Des services push que vous ajoutez : ntfy, Gotify, Matrix, Telegram, Signal, Discord, Slack, Pushover et d'autres. Voir [Services push](#services-push--ntfy-et-autres).
 - Des webhooks que vous ajoutez, pour vos propres outils. Voir [Webhooks](#webhooks).
 
@@ -36,6 +37,20 @@ Sous **Envoi**, choisissez comment partent les courriels :
 - **Récapitulatif quotidien** : un courriel par jour, à l'heure que vous choisissez (8 h par défaut), dans votre fuseau horaire.
 
 Les notifications urgentes partent quand même tout de suite. Les services push offrent le même choix.
+
+### Notifications sur cet appareil
+
+Trameo peut afficher les notifications par votre navigateur ou l'application installée, comme les autres applications de votre ordinateur ou téléphone, même quand Trameo est en arrière-plan ou fermé.
+
+1. Ouvrez votre compte, puis l'onglet **Notifications**, sur l'appareil qui doit les recevoir.
+2. Cliquez sur **Recevoir les notifications sur cet appareil**, puis autorisez les notifications quand le navigateur le demande.
+3. Cliquez sur **Envoyer un test** sur le nouveau canal : une notification s'affiche sur l'appareil.
+
+Chaque appareil qui reçoit les notifications apparaît dans les canaux avec son navigateur et son système, par exemple « Firefox · Linux » ; celui que vous utilisez est marqué **cet appareil**. Cliquer sur une notification ouvre sa page dans Trameo. **Retirer** arrête les notifications sur cet appareil. Un appareil qui ne peut plus les recevoir (navigateur réinitialisé, ou notifications coupées dans le navigateur) est retiré de lui-même.
+
+Un nouvel appareil reçoit les notifications normales, hautes et urgentes.
+
+Sur un iPhone ou un iPad, ajoutez d'abord Trameo à l'écran d'accueil (Partager, puis « Sur l'écran d'accueil »), ouvrez-le depuis là, puis activez les notifications. Sur un Mac, Safari les prend en charge directement.
 
 ### Services push : ntfy et autres
 
@@ -154,6 +169,7 @@ Les notifications et leurs réglages demandent le réseau.
 
 - Les courriels partent seulement à l'adresse de votre compte.
 - Les services push et les webhooks de votre réseau local fonctionnent seulement si l'administrateur l'autorise.
-- Les services push et les webhooks sont indisponibles quand le serveur n'a pas de clé des secrets.
+- Les services push, les webhooks et les notifications sur les appareils sont indisponibles quand le serveur n'a pas de clé des secrets.
+- Les notifications sur un appareil demandent que Trameo soit ouvert à une adresse sécurisée (https).
 - Les courriels contiennent un lien vers la page seulement quand le serveur est réglé pour cela.
 - Les notifications sont gardées 90 jours.

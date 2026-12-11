@@ -27,6 +27,7 @@ from trameo.notifications.registry import (
     BELL,
     BIT,
     LEVEL,
+    ChannelGone,
     DeliveryError,
     EventType,
     Message,
@@ -726,6 +727,12 @@ class NotificationService:
         )
         try:
             await kind.send(recipient, dict(row.config or {}), [message], False)
+        except ChannelGone:
+            async with self._engine.begin() as conn:
+                await conn.execute(
+                    delete(NotificationChannel).where(NotificationChannel.id == row.id)
+                )
+            return "gone"
         except DeliveryError as exc:
             return str(exc)
         async with self._engine.begin() as conn:
@@ -830,6 +837,14 @@ class NotificationService:
         ids = [row.delivery_id for row in keep]
         try:
             await kind.send(recipient, dict(first.config or {}), messages, digest)
+        except ChannelGone:
+            # Its deliveries go with it.
+            async with self._engine.begin() as conn:
+                await conn.execute(
+                    delete(NotificationChannel).where(NotificationChannel.id == channel_id)
+                )
+            report.skipped += len(ids)
+            return
         except DeliveryError as exc:
             await self._failed(channel_id, first, keep, str(exc), report)
             return

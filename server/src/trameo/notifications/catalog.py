@@ -11,6 +11,7 @@ from trameo.core.crypto import KeyBox
 from trameo.core.i18n import speaking, tr
 from trameo.core.mail import MailError, SmtpConfig, send
 from trameo.core.network import AddressPolicy
+from trameo.core.webpush import Vapid
 from trameo.notifications.apprise_channel import apprise_kind
 from trameo.notifications.registry import (
     ALL,
@@ -18,6 +19,7 @@ from trameo.notifications.registry import (
     BELL,
     EMAIL,
     WEBHOOK,
+    WEBPUSH,
     ChannelKind,
     DeliveryError,
     EventType,
@@ -27,6 +29,7 @@ from trameo.notifications.registry import (
     Rendered,
 )
 from trameo.notifications.webhook_channel import webhook_kind
+from trameo.notifications.webpush_channel import webpush_kind
 
 MENTION = "comments.mention"
 REPLY = "comments.reply"
@@ -78,6 +81,8 @@ def kind_name(kind: str) -> str:
         return "Apprise"
     if kind == WEBHOOK:
         return "webhook"
+    if kind == WEBPUSH:
+        return "Web Push"
     return kind
 
 
@@ -266,6 +271,7 @@ def core_registry(
     smtp: SmtpConfig | None,
     box: KeyBox | None = None,
     policy: AddressPolicy | None = None,
+    vapid: Vapid | None = None,
 ) -> Registry:
     registry = Registry()
     for event_type in core_event_types():
@@ -275,4 +281,5 @@ def core_registry(
     guard = policy or AddressPolicy.restricted(())
     registry.add_kind(apprise_kind(box, guard))
     registry.add_kind(webhook_kind(box, guard))
+    registry.add_kind(webpush_kind(vapid, box, guard))
     return registry

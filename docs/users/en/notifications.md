@@ -20,6 +20,7 @@ A channel is a place where you receive notifications. Open your account (your na
 
 - **Bell**: the list in the sidebar. It is always on.
 - **E-mail**: messages sent to the address of your account. It is shown as unavailable when the server cannot send e-mail.
+- Notifications on your devices, from the browser or the installed app. See [Notifications on this device](#notifications-on-this-device).
 - Push services that you add: ntfy, Gotify, Matrix, Telegram, Signal, Discord, Slack, Pushover and others. See [Push services](#push-services-ntfy-and-others).
 - Webhooks that you add, for your own tools. See [Webhooks](#webhooks).
 
@@ -36,6 +37,20 @@ Under **Delivery**, choose how e-mails go:
 - **Daily digest**: one e-mail per day, at the time you choose (8:00 by default), in your time zone.
 
 Urgent notifications are still sent at once. Push services offer the same choice.
+
+### Notifications on this device
+
+Trameo can show notifications from your browser or the installed app, like other apps on your computer or phone, even when Trameo is in the background or closed.
+
+1. Open your account, then the **Notifications** tab, on the device that should receive them.
+2. Click **Receive notifications on this device**, then allow notifications when the browser asks.
+3. Click **Send a test** on the new channel: a notification shows on the device.
+
+Each device that receives notifications appears in the channels with its browser and system, for example "Firefox · Linux"; the one you are using is marked **this device**. Clicking a notification opens its page in Trameo. **Remove** stops notifications on that device. A device that can no longer receive them (the browser was reset, or notifications were turned off in it) is removed by itself.
+
+A new device receives normal, high and urgent notifications.
+
+On an iPhone or iPad, add Trameo to the Home Screen first (Share, then "Add to Home Screen"), open it from there, then turn notifications on. On a Mac, Safari supports them directly.
 
 ### Push services: ntfy and others
 
@@ -154,6 +169,7 @@ Notifications and their settings need the network.
 
 - E-mails go to the address of your account only.
 - Push services and webhooks on your local network work only when the administrator allows it.
-- Push services and webhooks are unavailable when the server has no secrets key.
+- Push services, webhooks and notifications on devices are unavailable when the server has no secrets key.
+- Notifications on a device need Trameo to be opened at a secure address (https).
 - E-mails contain a link to the page only when the server is set up for it.
 - Notifications are kept 90 days.

@@ -17,6 +17,7 @@ from trameo.api.errors import ApiError
 from trameo.api.security import CurrentUser, ServicesDep
 from trameo.core.i18n import current_language, tr
 from trameo.core.notify import Severity
+from trameo.core.webpush import b64url, vapid_of
 from trameo.notifications import (
     BELL,
     ChannelInfo,
@@ -163,11 +164,12 @@ class NotificationChannelIn(BaseModel):
 
 
 class NotificationChannelCreate(BaseModel):
-    kind: str = Field(description="`apprise` or `webhook`.")
+    kind: str = Field(description="`apprise`, `webhook` or `webpush`.")
     name: str = Field(default="", max_length=200)
     settings: dict[str, Any] = Field(
         description=(
             "Apprise: `url`, `title_only`. Webhook: `url`, `headers`, `secret`, `title_only`."
+            " Web Push: `endpoint`, `p256dh`, `auth` of the browser's subscription."
             " Secrets are sealed and never shown again."
         )
     )
@@ -183,6 +185,7 @@ CHANNEL_REFUSALS = frozenset(
         "too_many_channels",
         "invalid_headers",
         "invalid_secret",
+        "invalid_subscription",
     }
 )
 
@@ -386,6 +389,20 @@ async def update_channel(
     except Refused as exc:
         raise _refused(exc) from exc
     return NotificationChannelOut.of(channel)
+
+
+class PushKeyOut(BaseModel):
+    public_key: str | None = Field(
+        description="VAPID public key (base64url) for `PushManager.subscribe`; null when the "
+        "server has no secrets key."
+    )
+
+
+@router.get("/push-key", operation_id="getPushKey")
+async def push_key(services: ServicesDep, user: CurrentUser) -> PushKeyOut:
+    """The key browsers subscribe with, to receive notifications by Web Push."""
+    vapid = vapid_of(services.settings)
+    return PushKeyOut(public_key=None if vapid is None else b64url(vapid.public_key))
 
 
 @router.post("/channels", operation_id="addNotificationChannel", status_code=201)
