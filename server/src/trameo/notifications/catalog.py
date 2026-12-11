@@ -7,10 +7,14 @@ from datetime import timedelta
 from html import escape
 from typing import Any
 
+from trameo.core.crypto import KeyBox
 from trameo.core.i18n import speaking, tr
 from trameo.core.mail import MailError, SmtpConfig, send
+from trameo.core.network import AddressPolicy
+from trameo.notifications.apprise_channel import apprise_kind
 from trameo.notifications.registry import (
     ALL,
+    APPRISE,
     BELL,
     EMAIL,
     ChannelKind,
@@ -68,6 +72,8 @@ def kind_name(kind: str) -> str:
         return tr("e-mail")
     if kind == BELL:
         return tr("bell")
+    if kind == APPRISE:
+        return "Apprise"
     return kind
 
 
@@ -252,10 +258,15 @@ def email_kind(smtp: SmtpConfig | None) -> ChannelKind:
     )
 
 
-def core_registry(smtp: SmtpConfig | None) -> Registry:
+def core_registry(
+    smtp: SmtpConfig | None,
+    box: KeyBox | None = None,
+    policy: AddressPolicy | None = None,
+) -> Registry:
     registry = Registry()
     for event_type in core_event_types():
         registry.add_event_type(event_type)
     registry.add_kind(ChannelKind(BELL, "Bell", None, builtin=True))
     registry.add_kind(email_kind(smtp))
+    registry.add_kind(apprise_kind(box, policy or AddressPolicy.restricted(())))
     return registry

@@ -20,6 +20,7 @@ A channel is a place where you receive notifications. Open your account (your na
 
 - **Bell**: the list in the sidebar. It is always on.
 - **E-mail**: messages sent to the address of your account. It is shown as unavailable when the server cannot send e-mail.
+- Push services that you add: ntfy, Gotify, Matrix, Telegram, Signal, Discord, Slack, Pushover and others. See [Push services](#push-services-ntfy-and-others).
 
 Each channel except the bell can be turned off with **On**.
 
@@ -33,7 +34,31 @@ Under **Delivery**, choose how e-mails go:
 - **Hourly digest**: one e-mail per hour, with all the notifications of that hour.
 - **Daily digest**: one e-mail per day, at the time you choose (8:00 by default), in your time zone.
 
-Urgent notifications are still sent at once.
+Urgent notifications are still sent at once. Push services offer the same choice.
+
+### Push services: ntfy and others
+
+**Add a channel**, under the channels, adds a push service.
+
+![Adding a ntfy channel](images/notification-channel-add.png)
+
+To receive notifications on your phone with [ntfy](https://ntfy.sh):
+
+1. Install the ntfy app on your phone (Android or iOS).
+2. In the app, subscribe to a topic. On the public server `ntfy.sh`, anyone who knows a topic can read it: choose a long name that is hard to guess, such as `trameo-ana-x7k2p9`.
+3. In Trameo, click **Add a channel**, give it a **Name** (for example "My phone"), and keep ntfy as the **Service**.
+4. Under **Server**, keep `https://ntfy.sh`, or enter the address of your own ntfy server.
+5. Under **Topic**, enter the same topic as in the app.
+6. If your server requires it, enter an **Access token (optional)** (it starts with `tk_`).
+7. Click **Add**, then **Send a test**: the notification shows on your phone.
+
+For another service, choose **Other service (Apprise address)** and enter its address in the [Apprise format](https://github.com/caronc/apprise/wiki), for example `gotifys://gotify.example.org/token` or `tgram://bot-token/chat-id`. Services reached over the web are accepted.
+
+The address is stored encrypted and is not shown again: the channel shows only the service and its server. **Change** gives the channel a new name or address; **Remove** deletes it.
+
+**Title and link only** sends the title of each notification and the link to the page, without any text from your pages. It is advised for public services such as `ntfy.sh`. On ntfy and Gotify, the severity of a notification sets its priority.
+
+A new push channel receives high and urgent notifications; change this under [What you receive](#what-you-receive).
 
 ## Severity
 
@@ -71,5 +96,7 @@ Notifications and their settings need the network.
 ## Limitations
 
 - E-mails go to the address of your account only.
+- Push services on your local network work only when the administrator allows it.
+- Push services are unavailable when the server has no secrets key.
 - E-mails contain a link to the page only when the server is set up for it.
 - Notifications are kept 90 days.

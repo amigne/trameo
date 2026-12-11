@@ -13,8 +13,10 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from trameo.access import AccessService, allows
 from trameo.core.config import Settings
+from trameo.core.crypto import KeyBox
 from trameo.core.i18n import SOURCE_LANGUAGE, language_of
 from trameo.core.mail import smtp_config
+from trameo.core.network import AddressPolicy
 from trameo.documents import DocumentService
 from trameo.identity import IdentityService
 from trameo.notifications import NotificationService, Recipient, core_registry
@@ -121,7 +123,11 @@ def build_notifications(
     )
     return NotificationService(
         engine,
-        core_registry(smtp),
+        core_registry(
+            smtp,
+            KeyBox.from_settings(settings.master_key, settings.master_key_previous),
+            AddressPolicy.restricted(settings.notify_allowed_networks.split(",")),
+        ),
         directory,
         public_url=settings.public_url,
         kick=kick_delivery if settings.env != "test" else None,

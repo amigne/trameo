@@ -67,6 +67,10 @@ class Directory(Protocol):
         ...
 
 
+# Channels a member may add, besides the built-in ones.
+MAX_CHANNELS: Final = 20
+
+
 class NotFound(Exception):
     pass
 
@@ -101,6 +105,8 @@ class ChannelInfo:
     digest_time: time
     failing_since: datetime | None
     last_error: str | None
+    # What the member may see of its settings (never a secret).
+    settings: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -471,7 +477,71 @@ class NotificationService:
             digest_time=row.digest_time,
             failing_since=row.failing_since,
             last_error=row.last_error,
+            settings=kind.describe(row.config or {}) if kind and kind.describe else {},
         )
+
+    def _configured(
+        self, kind_id: str, incoming: Mapping[str, Any], previous: Mapping[str, Any]
+    ) -> dict[str, Any]:
+        kind = self.registry.kinds.get(kind_id)
+        if kind is None or kind.builtin or kind.configure is None:
+            raise Refused(f"channels of kind {kind_id} cannot be added")
+        try:
+            return kind.configure(incoming, previous)
+        except ValueError as exc:
+            raise Refused(str(exc)) from exc
+
+    async def add_channel(
+        self,
+        user_id: UUID,
+        kind: str,
+        name: str,
+        settings: Mapping[str, Any],
+        *,
+        delivery_mode: str = "immediate",
+    ) -> ChannelInfo:
+        """A channel the member adds (ntfy…), with its settings checked and sealed."""
+        config = self._configured(kind, settings, {})
+        if delivery_mode not in DELIVERY_MODES:
+            raise Refused(f"unknown delivery mode {delivery_mode}")
+        async with self._engine.begin() as conn:
+            count = await conn.scalar(
+                select(func.count())
+                .select_from(NotificationChannel)
+                .where(NotificationChannel.user_id == user_id, ~NotificationChannel.builtin)
+            )
+            if (count or 0) >= MAX_CHANNELS:
+                raise Refused("too_many_channels")
+            row = (
+                await conn.execute(
+                    insert(NotificationChannel)
+                    .values(
+                        user_id=user_id,
+                        kind=kind,
+                        name=name.strip()[:200],
+                        config=config,
+                        delivery_mode=delivery_mode,
+                    )
+                    .returning(NotificationChannel)
+                )
+            ).one()
+        return self._channel(row)
+
+    async def delete_channel(self, user_id: UUID, channel_id: UUID) -> None:
+        async with self._engine.begin() as conn:
+            row = (
+                await conn.execute(
+                    select(NotificationChannel).where(
+                        NotificationChannel.id == channel_id,
+                        NotificationChannel.user_id == user_id,
+                    )
+                )
+            ).first()
+            if row is None:
+                raise NotFound(str(channel_id))
+            if row.builtin:
+                raise Refused("built-in channels cannot be removed")
+            await conn.execute(delete(NotificationChannel).where(NotificationChannel.id == row.id))
 
     async def settings(self, user_id: UUID) -> SettingsInfo:
         async with self._engine.begin() as conn:
@@ -572,6 +642,8 @@ class NotificationService:
         enabled: bool | None = None,
         delivery_mode: str | None = None,
         digest_time: time | None = None,
+        name: str | None = None,
+        settings: Mapping[str, Any] | None = None,
     ) -> ChannelInfo:
         async with self._engine.begin() as conn:
             row = (
@@ -598,6 +670,10 @@ class NotificationService:
                 values["delivery_mode"] = delivery_mode
             if digest_time is not None:
                 values["digest_time"] = digest_time.replace(second=0, microsecond=0)
+            if name is not None and not row.builtin:
+                values["name"] = name.strip()[:200]
+            if settings is not None:
+                values["config"] = self._configured(row.kind, settings, row.config or {})
             if values:
                 row = (
                     await conn.execute(
