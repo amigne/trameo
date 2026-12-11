@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { publicOrigin } from "./native.ts";
 
 export type Route =
   | { kind: "home" }
@@ -96,9 +97,9 @@ export function useRoute(): Route {
 
 /** Permanent address of a page: by id, so renaming or moving it does not break it. */
 export function pageUrl(id: string): string {
-  return `${location.origin}${pagePath(id)}`;
+  return `${publicOrigin()}${pagePath(id)}`;
 }
 
 export function invitationUrl(token: string): string {
-  return `${location.origin}/invitation/${token}`;
+  return `${publicOrigin()}/invitation/${token}`;
 }

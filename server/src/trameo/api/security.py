@@ -206,6 +206,15 @@ def bearer_without_cookie(headers: dict[str, str]) -> bool:
     return authorization.startswith("bearer ") and f"{COOKIE}=" not in headers.get("cookie", "")
 
 
+def ticket_without_cookie(scope: Scope, headers: dict[str, str]) -> bool:
+    """A sync WebSocket opened with a ticket alone (ADR 0041): a native client, whose page
+    is served from the application itself, not from the server. The ticket is a secret a
+    browser never adds by itself, like a bearer token."""
+    query = scope.get("query_string", b"").decode("latin-1")
+    has_ticket = any(part.startswith("ticket=") for part in query.split("&"))
+    return has_ticket and f"{COOKIE}=" not in headers.get("cookie", "")
+
+
 def same_origin(origin: str | None, host: str | None) -> bool:
     """True without an `Origin` header (a client outside a browser) or for the served host."""
     if origin is None:
@@ -225,9 +234,12 @@ class SameOriginMiddleware:
         kind = scope["type"]
         if kind in ("http", "websocket"):
             headers = {k.decode("latin-1"): v.decode("latin-1") for k, v in scope["headers"]}
-            unsafe = kind == "websocket" or (
-                scope.get("method") in UNSAFE_METHODS and not bearer_without_cookie(headers)
-            )
+            if kind == "websocket":
+                unsafe = not ticket_without_cookie(scope, headers)
+            else:
+                unsafe = scope.get("method") in UNSAFE_METHODS and not bearer_without_cookie(
+                    headers
+                )
             if unsafe and not same_origin(headers.get("origin"), headers.get("host")):
                 if kind == "websocket":
                     await send({"type": "websocket.close", "code": 4403})

@@ -112,6 +112,53 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/device": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign In Device
+         * @description Signs a native client in (#91, ADR 0041): a read-write personal access token for
+         *     every workspace, without expiry, named after the device and revoked at sign-out.
+         */
+        post: operations["signInDevice"];
+        /**
+         * Sign Out Device
+         * @description Signs a native client out: revokes the token the request carries, and closes its
+         *     sync connections.
+         */
+        delete: operations["signOutDevice"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sync/ticket": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Sync Ticket
+         * @description A ticket for the sync WebSocket, for a client holding a personal access token
+         *     (ADR 0041): a browser session opens it with its cookie instead.
+         */
+        post: operations["createSyncTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/logout": {
         parameters: {
             query?: never;
@@ -2113,6 +2160,21 @@ export interface components {
             /** Left */
             left: components["schemas"]["WorkspaceName"][];
         };
+        /** DeviceIn */
+        DeviceIn: {
+            /** Email */
+            email: string;
+            /** Password */
+            password: string;
+            /** Device */
+            device: string;
+        };
+        /** DeviceOut */
+        DeviceOut: {
+            /** Token */
+            token: string;
+            user: components["schemas"]["UserOut"];
+        };
         /** EditIn */
         EditIn: {
             /**
@@ -3285,6 +3347,11 @@ export interface components {
             /** Accept */
             accept: string[];
         };
+        /** SyncTicketOut */
+        SyncTicketOut: {
+            /** Ticket */
+            ticket: string;
+        };
         /**
          * SyncedLocationOut
          * @description A page that shows a synced block (ADR 0028).
@@ -3775,6 +3842,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    signInDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    signOutDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    createSyncTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncTicketOut"];
                 };
             };
         };

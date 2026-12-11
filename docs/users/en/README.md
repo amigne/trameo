@@ -24,6 +24,7 @@ The interface and this guide exist in English and in French. To change the langu
 - [Workspaces and sharing](workspaces-and-sharing.md): workspaces, members and roles.
 - [Importing notes](import.md) from other applications, and [exporting](export.md) to Markdown, PDF and CSV, or as a Trameo archive to move a workspace to another server.
 - [Offline work and synchronization](offline-and-sync.md).
+- [Desktop application (Windows)](desktop-app.md): installing, connecting to your server, working offline.
 - [Administration](administration.md): invitations, accounts, backups and AI, for the administrator of the server.
 - [Keyboard shortcuts](shortcuts.md).
 - [Tutorial](tutorial/README.md): a progressive tour of Trameo, lesson by lesson.

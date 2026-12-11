@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "The page calls no command of the application: it talks to it over HTTP (/native/).",
+  "windows": ["main"],
+  "permissions": []
+}

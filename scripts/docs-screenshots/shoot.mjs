@@ -510,6 +510,7 @@ async function shoot(page, lang, t, data) {
   await presenceScene(lang, t, data, out, page);
   await activityScene(lang, t, data, out, page);
   await formulaScene(lang, t, data, out, page);
+  await desktopConnectScene(lang, t, data, out);
 
   // Deleting one's own account: a member of the workspace, password typed (not confirmed).
   const email = `diana.${lang}@example.com`;
@@ -1399,7 +1400,12 @@ async function presenceScene(lang, t, data, out, page) {
     await bruno.goto(`${BASE}/p/${trip}`);
     // The first words of the trip: the history scene put back an earlier version of it.
     const intro = bruno.locator(".ProseMirror").first().locator(":scope > p").first();
-    await intro.waitFor({ timeout: 60_000 });
+    // A first device of the account sometimes opens the page before its content arrives:
+    // once more after a reload.
+    await intro.waitFor({ timeout: 30_000 }).catch(async () => {
+      await bruno.reload();
+      await intro.waitFor({ timeout: 60_000 });
+    });
     await intro.click();
     const words = ((await intro.textContent()) ?? "").split(" ").slice(0, 4).join(" ");
     await selectText(bruno, words);
@@ -1422,6 +1428,32 @@ async function presenceScene(lang, t, data, out, page) {
  * Formula columns (#94): a column added to the database, its formula written in its
  * window, then the computed values in the table.
  */
+// Sign-in of the desktop application (#91): the web app as the application serves it,
+// not connected to a server yet.
+async function desktopConnectScene(lang, t, data, out) {
+  const context = await data.browser.newContext({
+    baseURL: BASE,
+    viewport: VIEWPORT,
+    deviceScaleFactor: 1,
+    colorScheme: "light",
+    reducedMotion: "reduce",
+    locale: LOCALES[lang],
+  });
+  try {
+    await context.addInitScript(() => {
+      window.__TRAMEO_NATIVE__ = { platform: "windows" };
+    });
+    await context.route("**/native/state", (route) => route.fulfill({ json: { server: null } }));
+    const own = await context.newPage();
+    await own.goto(BASE);
+    await own.getByLabel(t("Server address")).fill("notes.example.org");
+    await own.getByLabel(t("Email address")).fill("ana@example.com");
+    await saveShot(own, out, lang, "desktop-connect");
+  } finally {
+    await context.close();
+  }
+}
+
 async function formulaScene(lang, t, data, out, page) {
   const name = lang === "fr" ? "Par personne" : "Per person";
   await page.goto(`${BASE}/p/${data.databaseId}`);

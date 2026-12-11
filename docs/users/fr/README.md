@@ -24,6 +24,7 @@ L'interface et ce guide existent en anglais et en français. Pour changer la lan
 - [Espaces et partage](workspaces-and-sharing.md) : espaces, membres et rôles.
 - [Importer des notes](import.md) depuis d'autres applications, et [exporter](export.md) en Markdown, PDF et CSV, ou en archive Trameo pour déplacer un espace vers un autre serveur.
 - [Hors ligne et synchronisation](offline-and-sync.md).
+- [Application de bureau (Windows)](desktop-app.md) : installation, connexion à votre serveur, travail hors ligne.
 - [Administration](administration.md) : invitations, comptes, sauvegardes et IA, pour l'administrateur du serveur.
 - [Raccourcis clavier](shortcuts.md).
 - [Tutoriel](tutorial/README.md) : un tour progressif de Trameo, leçon par leçon.

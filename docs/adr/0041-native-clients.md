@@ -1,0 +1,67 @@
+# ADR 0041 — Native clients: Windows first
+
+- **Status**: accepted
+- **Date**: 2026-12-11
+- Implements [amigne/trameo#91](https://github.com/amigne/trameo/issues/91) (Windows). [#92](https://github.com/amigne/trameo/issues/92) (Android) reuses it. Builds on the personal access tokens (ADR 0037).
+
+## Context
+
+Trameo needs a Windows application: installed like any desktop application, opening and editing pages offline, and syncing with the person's own server. The architecture plans Tauri 2 around `apps/web`, so that Windows, Android and later iOS share one code base.
+
+The web app counts on being served by the server: relative addresses (`/api/v1/…`) everywhere, including images, file uploads (`XMLHttpRequest`) and downloads, plus a `trameo_session` cookie. An application that loads the server's page would get all of that, but would not open without a network. An application that ships the page opens offline, but then sits on another origin than the server.
+
+## Decision
+
+### The application ships the web app and serves it itself
+
+`apps/desktop` is a Tauri 2 application. It embeds the build of `apps/web` and serves it on its own protocol, `trameo://` (seen by WebView2 as `http://trameo.localhost/`). The page, its local copies (IndexedDB) and its preferences therefore live on a fixed origin of the device, available without a network.
+
+The page learns it runs in the application from `window.__TRAMEO_NATIVE__`, set before it loads.
+
+### `/api/` is relayed, with the device's token
+
+The same protocol relays every `/api/…` request to the server the person chose, in Rust, adding `Authorization: Bearer trm_…`. The rest of the web app keeps its relative addresses and works unchanged: requests, images, uploads and downloads.
+
+- The relay drops cookies both ways, and the page's `Origin`: the server sees a request carrying a token alone, exempt from the origin check (ADR 0037).
+- Unreachable server: `502 server_unreachable`; the web app then opens with its local copies, as in a browser offline.
+- Since the page never calls the server across origins, no CORS is needed.
+- Responses are relayed in one piece: the answers of the assistant appear at once instead of word by word.
+
+### Signing in creates a token for the device
+
+The application adds a sign-in screen with the address of the server. It talks to the relay at `/native/…`:
+
+- `GET /native/state`: the server the device is connected to, if any.
+- `POST /native/connect` (`server`, `email`, `password`): checks that a Trameo server answers (`/api/v1/instance`), then calls `POST /api/v1/auth/device`. The server checks the password within the sign-in limits, like `/auth/login`, and creates a **read-write token for every workspace, without expiry**, named after the device: "Trameo for Windows (LAPTOP-ANA)". The person sees it under **My account → API tokens**, and can revoke it there.
+- `POST /native/disconnect`: `DELETE /api/v1/auth/device` revokes the token the request carries and closes its sync connections; the application forgets it even when the server does not answer.
+
+An account with a temporary password chooses its own in a browser first (`password_change_in_browser`): a token never acts for such an account (ADR 0037).
+
+The page never sees the token. The application keeps the server and the token in `connection.json`, in its configuration folder (`%APPDATA%\io.github.amigne.trameo` on Windows), which only the person's account can read. When the server refuses the token (revoked from the browser), the web app signs out and the application forgets it.
+
+### Sync with a ticket
+
+A WebSocket cannot carry an `Authorization` header, and the relay cannot carry a WebSocket. Before each connection, the web app asks for a ticket (`POST /api/v1/sync/ticket`, with a token only) and opens `wss://<server>/sync?ticket=trs_…` directly.
+
+- A ticket is kept in the server's memory, lasts one minute and opens one connection.
+- The connection runs as the token: its workspaces and access limit the documents (ADR 0037), and it is checked against the token every five minutes, like a session.
+- A WebSocket with a ticket and no session cookie is exempt from the origin check: its page is served by the application, and the ticket is a secret no browser adds by itself.
+- Ticket refused (`401`): the token is no longer valid, the client stops; network failure: it retries as usual.
+
+### Links, downloads
+
+Links to other sites open in the default browser. Downloads (exports, attachments) go through WebView2's usual download bar.
+
+### Installer, updates, signing
+
+- **Installer**: NSIS, per user (no administrator rights), English and French. WebView2 ships with Windows 10 and 11; the installer fetches it when it is missing.
+- **Builds**: the CI builds the installer on Windows for each pull request (artifact). A release (`vX.Y.Z` tag) attaches `Trameo-X.Y.Z-windows-x64-setup.exe` to the GitHub release.
+- **Updates**: not automatic for now; a new version installs over the previous one and keeps the connection and the local copies.
+- **Signing**: the installer is not signed for now. Windows SmartScreen warns on first launch ("More info → Run anyway"); the user documentation says so.
+
+## Consequences
+
+- One code base for the browser and the application; the server only gains three routes (`/auth/device` twice, `/sync/ticket`) and the ticket check on `/sync`.
+- Android (#92) reuses the relay and the tickets: Tauri serves custom protocols the same way there.
+- The installer is unsigned and does not update itself: to be revisited with a signing certificate and Tauri's updater.
+- The assistant's answers are not streamed in the application.

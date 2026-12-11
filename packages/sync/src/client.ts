@@ -61,6 +61,12 @@ export interface SyncClientOptions {
    * from the server or the local copy are not local), e.g. to record who changed what.
    */
   onLocalTransaction?: (docId: string, doc: Y.Doc, transaction: Y.Transaction) => void;
+  /**
+   * Native clients (ADR 0041): a single-use ticket fetched before each connection, added to
+   * the URL. Resolves to null when the credentials are no longer valid (the client then
+   * stops, `unauthorized`); a rejection is a network failure, retried like a closed socket.
+   */
+  ticket?: () => Promise<string | null>;
 }
 
 export interface OpenDocument {
@@ -95,9 +101,12 @@ interface Entry {
 
 export class SyncClient {
   readonly #options: Required<
-    Omit<SyncClientOptions, "persistence" | "generation" | "onGeneration" | "onLocalTransaction">
+    Omit<
+      SyncClientOptions,
+      "persistence" | "generation" | "onGeneration" | "onLocalTransaction" | "ticket"
+    >
   > &
-    Pick<SyncClientOptions, "persistence" | "onGeneration" | "onLocalTransaction">;
+    Pick<SyncClientOptions, "persistence" | "onGeneration" | "onLocalTransaction" | "ticket">;
   #generation: string | null;
   readonly #entries = new Map<string, Entry>();
   readonly #statusListeners = new Set<(status: ConnectionStatus) => void>();
@@ -106,6 +115,8 @@ export class SyncClient {
   #attempt = 0;
   #reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   #destroyed = false;
+  /** The ticket being fetched for the next connection (native clients). */
+  #pending: object | null = null;
 
   constructor(options: SyncClientOptions) {
     this.#options = {
@@ -133,11 +144,39 @@ export class SyncClient {
 
   /** Opens the connection and keeps it up (automatic reconnection). */
   connect(): void {
-    if (this.#destroyed || this.#ws) return;
+    if (this.#destroyed || this.#ws || this.#pending) return;
     if (this.#reconnectTimer) clearTimeout(this.#reconnectTimer);
     this.#reconnectTimer = null;
     this.#setStatus("connecting");
-    const ws = new this.#options.WebSocket(withGeneration(this.#options.url, this.#generation));
+    const ticket = this.#options.ticket;
+    if (!ticket) {
+      this.#open(withGeneration(this.#options.url, this.#generation));
+      return;
+    }
+    const pending = {};
+    this.#pending = pending;
+    ticket().then(
+      (value) => {
+        if (this.#pending !== pending) return;
+        this.#pending = null;
+        if (value === null) {
+          this.#setStatus("unauthorized");
+          return;
+        }
+        const url = withGeneration(this.#options.url, this.#generation);
+        this.#open(`${url}${url.includes("?") ? "&" : "?"}ticket=${encodeURIComponent(value)}`);
+      },
+      () => {
+        if (this.#pending !== pending) return;
+        this.#pending = null;
+        this.#setStatus("offline");
+        this.#retry();
+      },
+    );
+  }
+
+  #open(url: string): void {
+    const ws = new this.#options.WebSocket(url);
     ws.binaryType = "arraybuffer";
     this.#ws = ws;
     ws.onopen = () => {
@@ -154,6 +193,7 @@ export class SyncClient {
 
   /** Cuts the connection without destroying the documents (they stay editable offline). */
   disconnect(): void {
+    this.#pending = null;
     if (this.#reconnectTimer) clearTimeout(this.#reconnectTimer);
     this.#reconnectTimer = null;
     const ws = this.#ws;
@@ -335,6 +375,10 @@ export class SyncClient {
       return;
     }
     this.#setStatus("offline");
+    this.#retry();
+  }
+
+  #retry(): void {
     if (this.#destroyed) return;
     const { minReconnectDelay, maxReconnectDelay } = this.#options;
     const delay = Math.min(maxReconnectDelay, minReconnectDelay * 2 ** this.#attempt);
