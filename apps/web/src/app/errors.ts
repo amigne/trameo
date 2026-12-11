@@ -34,6 +34,13 @@ const MESSAGES: Record<string, (params: Params) => string> = {
   token_without_workspace: () => t("Choose at least one workspace, or all of them"),
   token_not_found: () => t("Token not found"),
   session_required: () => t("Not available with an access token: sign in instead"),
+  // Native clients (ADR 0041)
+  token_required: () => t("Only with a token"),
+  password_change_in_browser: () =>
+    t("Choose your own password in a browser first, then sign in here"),
+  invalid_server: () => t("Invalid server address"),
+  server_unreachable: () => t("Cannot reach the server."),
+  not_a_trameo_server: () => t("No Trameo instance answers at this address"),
   // PDF made by the server (ADR 0038)
   pdf_renderer_unavailable: () => t("The rendering service does not answer"),
   pdf_server_unavailable: () => t("The server does not make PDFs"),

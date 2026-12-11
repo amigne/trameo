@@ -183,6 +183,83 @@
         }
       }
     },
+    "/api/v1/auth/device": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Sign In Device",
+        "description": "Signs a native client in (#91, ADR 0041): a read-write personal access token for\nevery workspace, without expiry, named after the device and revoked at sign-out.",
+        "operationId": "signInDevice",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Sign Out Device",
+        "description": "Signs a native client out: revokes the token the request carries, and closes its\nsync connections.",
+        "operationId": "signOutDevice",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        }
+      }
+    },
+    "/api/v1/sync/ticket": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Create Sync Ticket",
+        "description": "A ticket for the sync WebSocket, for a client holding a personal access token\n(ADR 0041): a browser session opens it with its cookie instead.",
+        "operationId": "createSyncTicket",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncTicketOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/logout": {
       "post": {
         "tags": [
@@ -5848,6 +5925,49 @@
         "title": "DeletionPreview",
         "description": "What deleting the account does to its workspaces."
       },
+      "DeviceIn": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 320,
+            "title": "Email"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 1024,
+            "title": "Password"
+          },
+          "device": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Device"
+          }
+        },
+        "type": "object",
+        "required": [
+          "email",
+          "password",
+          "device"
+        ],
+        "title": "DeviceIn"
+      },
+      "DeviceOut": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "title": "Token"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "token",
+          "user"
+        ],
+        "title": "DeviceOut"
+      },
       "EditIn": {
         "properties": {
           "workspace_id": {
@@ -9130,6 +9250,19 @@
           "accept"
         ],
         "title": "SourceOut"
+      },
+      "SyncTicketOut": {
+        "properties": {
+          "ticket": {
+            "type": "string",
+            "title": "Ticket"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ticket"
+        ],
+        "title": "SyncTicketOut"
       },
       "SyncedLocationOut": {
         "properties": {

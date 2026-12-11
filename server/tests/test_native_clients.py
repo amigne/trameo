@@ -1,0 +1,154 @@
+"""Native clients (#91, ADR 0041): device sign-in, sync tickets."""
+
+import httpx
+import pytest
+from websockets.asyncio.client import connect
+from websockets.exceptions import ConnectionClosed
+
+from tests.conftest import PASSWORD, Account
+from tests.yclient import YClient, eventually
+from trameo.api.security import ticket_without_cookie
+from trameo.api.sync_tickets import SyncTickets
+
+pytestmark = pytest.mark.db
+
+DEVICE = "Trameo for Windows (LAPTOP-ANA)"
+
+
+def _bearer(token: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {token}"}
+
+
+async def _sign_in(client: httpx.AsyncClient, account: Account) -> str:
+    response = await client.post(
+        "/api/v1/auth/device",
+        json={"email": account.email, "password": PASSWORD, "device": f"  {DEVICE} "},
+    )
+    assert response.status_code == 201, response.text
+    assert response.json()["user"]["id"] == account.user_id
+    token = str(response.json()["token"])
+    assert token.startswith("trm_")
+    assert "set-cookie" not in response.headers
+    return token
+
+
+async def test_device_sign_in_and_out(client: httpx.AsyncClient, alice: Account) -> None:
+    token = await _sign_in(client, alice)
+    session = await client.get("/api/v1/auth/session", headers=_bearer(token))
+    assert session.json()["user"]["id"] == alice.user_id
+
+    [listed] = (await client.get("/api/v1/me/tokens", headers=alice.headers)).json()
+    assert listed["name"] == DEVICE
+    assert listed["access"] == "write"
+    assert listed["workspace_ids"] is None
+    assert listed["expires_at"] is None
+
+    wrong = await client.post(
+        "/api/v1/auth/device",
+        json={"email": alice.email, "password": "pas le bon", "device": DEVICE},
+    )
+    assert wrong.status_code == 401
+    assert wrong.json()["code"] == "bad_credentials"
+
+    # Signing out takes a token: a browser session signs out with /auth/logout.
+    cookie = await client.delete("/api/v1/auth/device", headers=alice.headers)
+    assert cookie.status_code == 400
+    assert cookie.json()["code"] == "token_required"
+
+    out = await client.delete("/api/v1/auth/device", headers=_bearer(token))
+    assert out.status_code == 204
+    refused = await client.get("/api/v1/auth/session", headers=_bearer(token))
+    assert refused.status_code == 401
+    assert (await client.get("/api/v1/me/tokens", headers=alice.headers)).json() == []
+
+
+async def test_sync_tickets_need_a_token(client: httpx.AsyncClient, alice: Account) -> None:
+    refused = await client.post("/api/v1/sync/ticket", headers=alice.headers)
+    assert refused.status_code == 400
+    assert refused.json()["code"] == "token_required"
+    anonymous = await client.post("/api/v1/sync/ticket")
+    assert anonymous.status_code == 401
+
+    token = await _sign_in(client, alice)
+    # Exempt from the origin check, like every request carrying a token alone.
+    issued = await client.post(
+        "/api/v1/sync/ticket",
+        headers={**_bearer(token), "Origin": "http://trameo.localhost"},
+    )
+    assert issued.status_code == 200, issued.text
+    assert issued.json()["ticket"].startswith("trs_")
+
+
+def test_tickets_are_used_once() -> None:
+    tickets = SyncTickets()
+    ticket = tickets.issue(b"digest")
+    assert tickets.consume("trm_" + ticket[4:]) is None
+    assert tickets.consume(ticket) == b"digest"
+    assert tickets.consume(ticket) is None
+
+
+def test_origin_exemption_needs_a_ticket_and_no_cookie() -> None:
+    def scope(query: bytes) -> dict[str, object]:
+        return {"type": "websocket", "query_string": query}
+
+    assert ticket_without_cookie(scope(b"generation=1&ticket=trs_x"), {})  # type: ignore[arg-type]
+    assert not ticket_without_cookie(scope(b"generation=1"), {})  # type: ignore[arg-type]
+    assert not ticket_without_cookie(scope(b"xticket=trs_x"), {})  # type: ignore[arg-type]
+    assert not ticket_without_cookie(
+        scope(b"ticket=trs_x"),  # type: ignore[arg-type]
+        {"cookie": "trameo_session=abc"},
+    )
+
+
+async def test_sync_with_a_ticket(server_url: str, alice: Account) -> None:
+    base = server_url.replace("ws://", "http://").split("/sync")[0]
+    async with httpx.AsyncClient(base_url=base) as http:
+        token = await _sign_in(http, alice)
+
+        async def ticket() -> str:
+            response = await http.post("/api/v1/sync/ticket", headers=_bearer(token))
+            assert response.status_code == 200, response.text
+            return str(response.json()["ticket"])
+
+        # The page of a native client is served by the application, not by the server.
+        origin = {"Origin": "http://trameo.localhost"}
+        first = await ticket()
+        url = f"{server_url}&ticket={first}"
+        async with YClient(url, alice.root_doc_id, headers=origin) as root:
+            assert root.synced.is_set()
+
+            # A ticket opens one connection only.
+            async with connect(url, additional_headers=origin) as again:
+                with pytest.raises(ConnectionClosed) as info:
+                    await again.recv()
+                assert info.value.rcvd is not None
+                assert info.value.rcvd.code == 4401
+
+            # Signing the device out closes its connections.
+            out = await http.delete("/api/v1/auth/device", headers=_bearer(token))
+            assert out.status_code == 204
+            await eventually(lambda: root.ws is None or root.ws.close_code is not None)
+
+    # Without a ticket, the foreign origin is refused as before.
+    with pytest.raises(Exception, match="403"):
+        async with connect(server_url, additional_headers=origin):
+            pass
+
+
+async def test_ticket_connections_keep_the_token_limits(server_url: str, alice: Account) -> None:
+    base = server_url.replace("ws://", "http://").split("/sync")[0]
+    async with httpx.AsyncClient(base_url=base) as http:
+        shared = await http.post("/api/v1/workspaces", headers=alice.headers, json={"name": "Club"})
+        assert shared.status_code == 201, shared.text
+        created = await http.post(
+            "/api/v1/me/tokens",
+            headers=alice.headers,
+            json={"name": "Club only", "access": "write", "workspace_ids": [shared.json()["id"]]},
+        )
+        assert created.status_code == 201, created.text
+        issued = await http.post("/api/v1/sync/ticket", headers=_bearer(created.json()["token"]))
+        assert issued.status_code == 200, issued.text
+    url = f"{server_url}&ticket={issued.json()['ticket']}"
+    # Her personal workspace is outside the token's: it does not exist for the connection.
+    async with YClient(url, alice.root_doc_id, wait=False) as root:
+        await eventually(lambda: root.denied == ["read"])

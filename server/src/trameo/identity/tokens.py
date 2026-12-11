@@ -209,7 +209,11 @@ class TokenService:
         its owner may act: not disabled, no temporary password to change."""
         if not looks_like_token(secret):
             return None
-        digest = token_hash(secret)
+        return await self.resolve_digest(token_hash(secret), ip)
+
+    async def resolve_digest(self, digest: bytes, ip: str | None = None) -> SessionUser | None:
+        """Like `resolve`, from the digest of the token: the sync tickets of the native
+        clients (ADR 0041) keep the digest, never the token."""
         now = datetime.now(UTC)
         async with self._engine.connect() as conn:
             row = (

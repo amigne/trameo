@@ -1,6 +1,7 @@
 import { Button } from "@trameo/ui";
 import { useCallback, useEffect, useState } from "react";
 import {
+  ConnectScreen,
   InvitationScreen,
   LoginScreen,
   PasswordChangeScreen,
@@ -14,6 +15,7 @@ import { CenteredMessage, Header } from "./Header.tsx";
 import { t, useAppT } from "./i18n.ts";
 import { JournalOpener, useJournalPending } from "./journal.tsx";
 import { MoveDialog } from "./moves.tsx";
+import { native } from "./native.ts";
 import { navigateToPage, useRoute } from "./navigation.ts";
 import { createAndOpen } from "./PageTree.tsx";
 import { PageView } from "./PageView.tsx";
@@ -56,7 +58,7 @@ function Gate() {
     case "setup":
       return <SetupScreen />;
     case "anonymous":
-      return <LoginScreen />;
+      return native ? <ConnectScreen /> : <LoginScreen />;
     case "user":
       if (state.user.must_change_password && !state.offline) return <PasswordChangeScreen />;
       return (

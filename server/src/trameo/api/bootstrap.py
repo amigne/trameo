@@ -18,6 +18,7 @@ from trameo.access import AccessService, Membership, Role, allows
 from trameo.access.scope import cap_role
 from trameo.ai import AiService, KeyBox
 from trameo.api.print_tickets import PrintTickets
+from trameo.api.sync_tickets import SyncTickets
 from trameo.blocks import (
     BlockRegistry,
     LoadSynced,
@@ -238,6 +239,8 @@ class Services:
     instance: SettingsService
     pdf: PdfRenderer
     print_tickets: PrintTickets
+    # How the native clients open the sync WebSocket (ADR 0041).
+    sync_tickets: SyncTickets
     # Import runner (ADR 0010), created once the services are gathered.
     importer: Any = None
 
@@ -393,6 +396,7 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
         instance=SettingsService(engine),
         pdf=PdfRenderer(settings.pdf_renderer_url, settings.pdf_page_url),
         print_tickets=PrintTickets(),
+        sync_tickets=SyncTickets(),
     )
 
 
