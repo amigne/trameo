@@ -5658,6 +5658,17 @@
             "type": "string",
             "format": "date-time",
             "title": "Updated At"
+          },
+          "last_run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "In the list only."
           }
         },
         "type": "object",

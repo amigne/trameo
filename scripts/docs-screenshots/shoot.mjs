@@ -509,6 +509,7 @@ async function shoot(page, lang, t, data) {
   await trameoArchiveScene(lang, t, data, out, page);
   await historyScene(lang, t, data, out, page);
   await activityScene(lang, t, data, out, page);
+  await automationsScene(lang, t, data, out, page);
 
   // Deleting one's own account: a member of the workspace, password typed (not confirmed).
   const email = `diana.${lang}@example.com`;
@@ -1341,6 +1342,144 @@ async function historyScene(lang, t, data, out, page) {
  * The activity of the day under today's journal page (#174): the pages Ana changed today,
  * in all her workspaces; one of them opens on her changes of the day.
  */
+async function automationsScene(lang, t, data, out, page) {
+  const fr = lang === "fr";
+  const folder = await data.byTitle(data.content.folder);
+  const tripTitle = fr ? "Voyage à Lisbonne" : "Trip to Lisbon";
+  const trip = await data.byTitle(tripTitle);
+  const base = `/api/v1/workspaces/${data.workspace.id}/automations`;
+  const prepare = await ok(
+    await data.api.post(base, {
+      data: {
+        name: fr ? "Préparer un voyage" : "Prepare a trip",
+        description: "",
+        trigger: { type: "core.page_created", config: { folder } },
+        steps: [
+          {
+            id: "checklist",
+            type: "action",
+            action: "core.insert_blocks",
+            config: {
+              position: "end",
+              markdown: fr
+                ? "## À préparer\n- [ ] Billets\n- [ ] Hébergement"
+                : "## To prepare\n- [ ] Tickets\n- [ ] Lodging",
+            },
+            catch: [
+              {
+                id: "warn",
+                type: "action",
+                action: "core.notify",
+                config: {
+                  to: ["author"],
+                  title: fr ? "Liste non ajoutée" : "Checklist not added",
+                  message: "{{error.message}}",
+                },
+              },
+            ],
+          },
+          {
+            id: "far",
+            type: "if",
+            condition: {
+              type: "core.compare",
+              config: {
+                left: "{{trigger.title}}",
+                operator: "contains",
+                right: fr ? "Lisbonne" : "Lisbon",
+              },
+            },
+            then: [
+              {
+                id: "tag",
+                type: "action",
+                action: "core.change_tags",
+                config: { add: "portugal" },
+              },
+            ],
+            else: [],
+          },
+        ],
+        offline_mode: "online",
+      },
+    }),
+    "automation",
+  );
+  await ok(
+    await data.api.post(base, {
+      data: {
+        name: fr ? "Tâches faites" : "Tasks done",
+        description: "",
+        trigger: {
+          type: "core.property_changed",
+          config: { property: data.content.columns.status, to: fr ? "Terminé" : "Done" },
+        },
+        steps: [
+          {
+            id: "check",
+            type: "action",
+            action: "core.check_tasks",
+            config: { checked: true },
+          },
+        ],
+        offline_mode: "online",
+      },
+    }),
+    "second automation",
+  );
+  // Two runs: one that goes through, one without a page, caught by the error handler.
+  for (const runData of [{ page_id: trip, title: tripTitle }, { title: "?" }]) {
+    await ok(
+      await data.api.post(`/api/v1/automations/${prepare.id}/run`, { data: { data: runData } }),
+      "run",
+    );
+  }
+  for (let i = 0; i < 60; i += 1) {
+    const runs = await ok(await data.api.get(`/api/v1/automations/${prepare.id}/runs`), "runs");
+    if (runs.every((r) => !["queued", "running", "waiting"].includes(r.state))) break;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+
+  await page
+    .getByRole("button", {
+      name: t("Workspace: {{name}}. Switch workspace", { name: data.workspace.name }),
+    })
+    .click();
+  await page.getByRole("menuitem", { name: t("Members and settings") }).click();
+  const settings = page.getByRole("dialog", { name: t("Workspace settings") });
+  await settings.getByRole("tab", { name: t("Automations") }).click();
+  await settings.getByText(t("Never run")).waitFor();
+  await page.evaluate(() => document.activeElement?.blur());
+  await settle(page);
+  await settings.screenshot({ path: join(out, "automations.png") });
+  console.log(`  ${lang}/images/automations.png`);
+
+  const name = fr ? "Préparer un voyage" : "Prepare a trip";
+  await settings.getByRole("button", { name, exact: true }).click();
+  await settings.getByText(t("If this step fails")).waitFor();
+  // The error handler and the condition, below the trigger.
+  await settings.getByText(t("Otherwise"), { exact: true }).scrollIntoViewIfNeeded();
+  await page.evaluate(() => document.activeElement?.blur());
+  await settle(page);
+  await settings.screenshot({ path: join(out, "automation-editor.png") });
+  console.log(`  ${lang}/images/automation-editor.png`);
+  await settings.getByRole("button", { name: t("Cancel") }).click();
+
+  await settings.getByRole("button", { name: t("Actions on {{name}}", { name }) }).click();
+  await page.getByRole("menuitem", { name: t("Run log") }).click();
+  const rows = settings.locator("li button[aria-expanded]");
+  await rows.first().waitFor();
+  for (const row of await rows.all()) await row.click();
+  await page.evaluate(() => document.activeElement?.blur());
+  await settle(page);
+  await settings.screenshot({ path: join(out, "automation-runs.png") });
+  console.log(`  ${lang}/images/automation-runs.png`);
+  await page.keyboard.press("Escape");
+  // The error handler notified Ana: read, so that the bell of the next scenes is unchanged.
+  const read = await data.api.post("/api/v1/notifications/read", { data: { ids: null } });
+  if (!read.ok()) throw new Error(`read notifications: ${read.status()}`);
+}
+
 async function activityScene(lang, t, data, out, page) {
   const tripTitle = lang === "fr" ? "Voyage à Lisbonne" : "Trip to Lisbon";
   const todays = page.getByRole("button", { name: t("Today's journal") });

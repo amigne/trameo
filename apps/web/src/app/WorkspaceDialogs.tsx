@@ -10,10 +10,11 @@ import {
   SettingsDialog,
   type SettingsTab,
 } from "@trameo/ui";
-import { LogOut, Settings2, Sparkles, Trash2, UserMinus, UsersRound } from "lucide-react";
+import { LogOut, Settings2, Sparkles, Trash2, UserMinus, UsersRound, Workflow } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { AiWorkspaceSection } from "./ai-settings.tsx";
 import { api } from "./api.ts";
+import { AutomationsSection } from "./automations.tsx";
 import { deletedWorkspacesKey } from "./DeletedWorkspaces.tsx";
 import { t } from "./i18n.ts";
 import { navigate } from "./navigation.ts";
@@ -332,6 +333,12 @@ export function WorkspaceDialog({
       label: t("AI assistant"),
       icon: <Sparkles />,
       content: <AiWorkspaceSection workspaceId={workspace.id} />,
+    });
+    tabs.push({
+      id: "automations",
+      label: t("Automations"),
+      icon: <Workflow />,
+      content: <AutomationsSection workspaceId={workspace.id} />,
     });
   }
 

@@ -116,6 +116,7 @@ class AutomationOut(BaseModel):
     consecutive_failures: int
     created_at: datetime
     updated_at: datetime
+    last_run: RunOut | None = Field(default=None, description="In the list only.")
 
 
 class RunOut(BaseModel):
@@ -174,7 +175,9 @@ class HoldIn(BaseModel):
     held: bool
 
 
-def _out(services: Services, automation: AutomationInfo) -> AutomationOut:
+def _out(
+    services: Services, automation: AutomationInfo, last_run: RunInfo | None = None
+) -> AutomationOut:
     trigger, steps = without_secrets(
         services.automations.registry, automation.trigger, automation.steps
     )
@@ -192,6 +195,7 @@ def _out(services: Services, automation: AutomationInfo) -> AutomationOut:
         consecutive_failures=automation.consecutive_failures,
         created_at=automation.created_at,
         updated_at=automation.updated_at,
+        last_run=RunOut.of(last_run) if last_run is not None else None,
     )
 
 
@@ -241,7 +245,10 @@ async def list_automations(
     workspace_id: UUID, services: ServicesDep, user: CurrentUser
 ) -> list[AutomationOut]:
     await require(services, user, workspace_id, "manage")
-    return [_out(services, a) for a in await services.automations.list_for(workspace_id)]
+    last = await services.automations.last_runs(workspace_id)
+    return [
+        _out(services, a, last.get(a.id)) for a in await services.automations.list_for(workspace_id)
+    ]
 
 
 @router.post(
@@ -388,3 +395,6 @@ async def get_holds(services: ServicesDep, admin: CurrentAdmin) -> HoldsOut:
 async def set_hold(body: HoldIn, services: ServicesDep, admin: CurrentAdmin) -> HoldsOut:
     """Holds or releases every automation of a workspace, or of the instance."""
     return _holds(await services.automations.set_hold(body.workspace_id, body.held, admin.user.id))
+
+
+AutomationOut.model_rebuild()

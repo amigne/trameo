@@ -25,5 +25,16 @@
   },
   "css": {
     "parser": { "tailwindDirectives": true }
-  }
+  },
+  "overrides": [
+    {
+      "includes": [
+        "apps/web/src/app/automation-model.ts",
+        "apps/web/src/app/automation-model.test.ts",
+        "apps/web/src/app/automations.tsx",
+        "scripts/docs-screenshots/shoot.mjs"
+      ],
+      "linter": { "rules": { "suspicious": { "noThenProperty": "off" } } }
+    }
+  ]
 }

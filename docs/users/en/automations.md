@@ -1,0 +1,71 @@
+# Automations
+
+An automation does work for you when something happens in a workspace: a page is created in a folder, a property changes, or you start it yourself. It then runs steps one after another: create a page from a template, insert content, set properties, check tasks, add tags, move a page, send a notification.
+
+Only the owner of a workspace sees and changes its automations.
+
+## The list
+
+Open the workspace menu at the top of the sidebar, then **Members and settings**, then the **Automations** tab.
+
+![The automations of a workspace](images/automations.png)
+
+Each automation shows its trigger, its state and its last run. Its menu offers:
+
+- **Run now**: starts it at once, with you behind the run.
+- **Edit** and **Run log**.
+- **Pause** and **Resume**.
+- **Become its author**: the automation then acts with your rights when nobody is behind a run.
+- **Duplicate** and **Delete**.
+
+An automation is **Suspended** when it failed too many times in a row, when it was started too often, or when its author can no longer manage the workspace. The list says why. **Resume** starts it again; for an author who left, **Become its author**.
+
+## Building an automation
+
+**New automation** opens the editor.
+
+![The automation editor](images/automation-editor.png)
+
+1. Give it a **Name**.
+2. Under **When**, choose the **Trigger**:
+   - **Run manually**: only **Run now** starts it.
+   - **Page created**: in the whole workspace, or **In the folder** you choose, **Including its subfolders** if you tick it.
+   - **Property changed**: a **Property** of a page or a database row, optionally only **From** or **To** a value (case is ignored). Templates never start an automation.
+3. Under **Then**, **Add a step**:
+   - an action, with its settings;
+   - **Condition (if / then / else)**: the steps under **Then** run when the condition holds, those under **Otherwise** when it does not. **Add a condition** lets you require **All the conditions** or **Any of the conditions**.
+4. **Save**.
+
+The arrows move a step up or down; the bin removes it.
+
+### Variables
+
+The braces button next to a text inserts a variable, replaced when the step runs: the data of the trigger (the page, its title, the property and its values before and after), what earlier steps produced (such as the page a step created), **Today's date** and **Current time**. For example, a step that creates a page gives `{{steps.create_page.page_id}}` to the steps after it.
+
+### When a step fails
+
+**Add an error handler** under an action, then add the steps that run **If this step fails** (for example, a notification with the **Error message**). The run then goes on with the next step. Without a handler, the run stops there.
+
+A step that failed because of the network or the server is tried again a few times before it counts as failed.
+
+### Without a network
+
+Each step says whether it can run **Offline too** or needs the network (**Online only**). When an automation mixes both, **Without a network** lets you choose whether it waits for the network to run everything, or runs on the device what can run there.
+
+## Run log
+
+**Run log** lists the latest runs: their outcome, what started them, the person behind them, the device and how long they took. Click a run to see each step: whether a condition was true or false and which branch ran, which step failed and why.
+
+![The run log of an automation](images/automation-runs.png)
+
+## Who an automation acts as
+
+A run started by a person (manually, or by a change they made) acts with that person's rights: it cannot change a page they cannot change. The page history shows its changes as made by the automation, triggered by that person.
+
+## Limits
+
+- An automation does not start itself again through its own changes, and automations that start one another stop after a few levels.
+- An automation that runs too often is refused, then suspended.
+- A run that lasts too long is stopped.
+- Runs are kept for 90 days.
+- Automations run only on the server for now.
