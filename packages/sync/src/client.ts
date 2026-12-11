@@ -263,8 +263,9 @@ export class SyncClient {
       cleanup: () => {
         doc.off("update", onUpdate);
         doc.off("afterTransaction", onTransaction);
-        awareness.off("update", onAwareness);
+        // Before unsubscribing from it: the others learn that this client left (#88).
         awarenessProtocol.removeAwarenessStates(awareness, [doc.clientID], "release");
+        awareness.off("update", onAwareness);
         awareness.destroy();
         persistence?.destroy();
         doc.destroy();

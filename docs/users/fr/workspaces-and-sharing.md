@@ -34,6 +34,16 @@ Tout membre peut **Quitter l'espace**.
 
 Pour inviter quelqu'un qui n'a pas encore de compte, demandez à l'administrateur du serveur un lien d'invitation vers cet espace ([Administration](administration.md#inviter-quelquun)).
 
+## Travailler à plusieurs sur une page
+
+Plusieurs membres peuvent écrire dans la même page en même temps : les modifications de chacun s'affichent chez les autres au fil de la frappe.
+
+Les avatars des autres membres qui ont la page ouverte s'affichent en haut de la page, à côté de ses boutons ; survolez-les pour lire leurs noms. Dans le texte, le curseur et la sélection de chaque membre s'affichent dans sa couleur, avec son nom.
+
+![L'avatar de Bruno en haut de la page, et sa sélection dans le texte](images/presence.png)
+
+Quand un membre ferme la page ou se déconnecte, son avatar et son curseur disparaissent.
+
 ## Supprimer un espace partagé
 
 Un propriétaire peut supprimer un espace partagé : dans **Membres et réglages** › **Général**, cliquez sur **Supprimer l'espace…**, saisissez le nom de l'espace dans **Saisissez le nom de l'espace pour confirmer**, puis cliquez sur **Supprimer l'espace**.
@@ -51,3 +61,4 @@ Il en va de même sur vos appareils quand vous quittez un espace ou en êtes ret
 - Les membres ne sont pas prévenus de la suppression d'un espace : il disparaît simplement.
 - Les modifications faites hors ligne dans un espace supprimé entre-temps sont perdues.
 - Les commentateurs et les lecteurs voient les pages en lecture seule, et ne peuvent pas modifier l'arbre.
+- Vos propres autres onglets et appareils ne figurent pas parmi les avatars.

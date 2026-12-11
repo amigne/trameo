@@ -126,6 +126,10 @@ jobs:
         run: |
           TRAMEO_URL=http://localhost:8080 TRAMEO_ADMIN_EMAIL=ci@exemple.fr \
             TRAMEO_ADMIN_PASSWORD="mot de passe ci" node scripts/e2e/server-pdf.mjs
+      - name: Presence and cursors of two members on a page (#88)
+        run: |
+          TRAMEO_URL=http://localhost:8080 TRAMEO_ADMIN_EMAIL=ci@exemple.fr \
+            TRAMEO_ADMIN_PASSWORD="mot de passe ci" node scripts/e2e/presence.mjs
       - name: Yjs ↔ server compatibility and tree, through Caddy
         run: |
           pnpm install --frozen-lockfile

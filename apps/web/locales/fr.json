@@ -231,6 +231,7 @@
   "Allowed models of {{provider}}": "Modèles autorisés de {{provider}}",
   "Allowed models per provider, separated by commas. Empty: all of them.": "Modèles autorisés par fournisseur, séparés par des virgules. Vide : tous.",
   "Already a member of this workspace": "Déjà membre de cet espace",
+  "Also on this page: {{names}}": "Aussi sur cette page : {{names}}",
   "always": "toujours",
   "Always show": "Toujours afficher",
   "An account already exists with this address": "Un compte existe déjà avec cette adresse",

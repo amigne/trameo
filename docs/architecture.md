@@ -421,26 +421,26 @@ Le fichier `docker-compose.yml` à la racine décrit tout ce qu'il faut pour fai
 
 ## 8. Ce que la V1 contient et ce qu'elle prépare
 
-| Fonction de la phase 1                    | Où dans l'architecture                                                                                       |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Éditeur par blocs, glisser-déposer, « / » | `packages/editor`, `blocks-core`                                                                             |
-| Pages imbriquées, corbeille               | Document racine Yjs + `documents/`                                                                           |
-| Hors ligne et synchro                     | `packages/sync`, `sync/`, IndexedDB                                                                          |
-| Serveur Docker, comptes, sauvegarde       | `deploy/`, `identity/`, `backup/`                                                                            |
-| Plusieurs espaces par utilisateur         | `workspaces/`, `access/`                                                                                     |
-| Import et export Markdown                 | `transfer/` (import, ADR 0010), `jobs/exports.py` (export d'un espace, ADR 0029) + `markdown` de chaque bloc |
-| Archive Trameo d'un espace                | `transfer/workspace_archive.py`, `jobs/trameo_export.py`, `api/trameo_import.py` (ADR 0034)                  |
+| Fonction de la phase 1                    | Où dans l'architecture                                                                                        |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Éditeur par blocs, glisser-déposer, « / » | `packages/editor`, `blocks-core`                                                                              |
+| Pages imbriquées, corbeille               | Document racine Yjs + `documents/`                                                                            |
+| Hors ligne et synchro                     | `packages/sync`, `sync/`, IndexedDB                                                                           |
+| Serveur Docker, comptes, sauvegarde       | `deploy/`, `identity/`, `backup/`                                                                             |
+| Plusieurs espaces par utilisateur         | `workspaces/`, `access/`                                                                                      |
+| Import et export Markdown                 | `transfer/` (import, ADR 0010), `jobs/exports.py` (export d'un espace, ADR 0029) + `markdown` de chaque bloc  |
+| Archive Trameo d'un espace                | `transfer/workspace_archive.py`, `jobs/trameo_export.py`, `api/trameo_import.py` (ADR 0034)                   |
+| Présence et curseurs                      | `sync/hub.py` (état par page, compte imposé), `editor/src/presence.ts`, `web/src/app/presence.tsx` (ADR 0039) |
 
-| Préparé dès la V1                     | Comment                                                                                           |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| Collaboration en temps réel (phase 2) | Yjs et _awareness_ déjà présents, il ne reste que l'interface des curseurs                        |
-| Historique et voyage dans le temps    | Mises à jour en ajout seul + instantanés                                                          |
-| Liens entrants, graphe                | Projection `page_links`                                                                           |
-| Groupes, droits par page              | ACL générique avec héritage                                                                       |
-| Miroir en fichiers ouverts            | Projection Markdown du worker                                                                     |
-| Blocs enfichables, extensions         | Registre de blocs utilisé par les blocs de base eux-mêmes                                         |
-| IA (phase 3)                          | Projection texte, pgvector, propositions de l'IA appliquées comme des mises à jour Yjs annulables |
-| Clients natifs                        | Tauri autour de `apps/web`                                                                        |
+| Préparé dès la V1                  | Comment                                                                                           |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Historique et voyage dans le temps | Mises à jour en ajout seul + instantanés                                                          |
+| Liens entrants, graphe             | Projection `page_links`                                                                           |
+| Groupes, droits par page           | ACL générique avec héritage                                                                       |
+| Miroir en fichiers ouverts         | Projection Markdown du worker                                                                     |
+| Blocs enfichables, extensions      | Registre de blocs utilisé par les blocs de base eux-mêmes                                         |
+| IA (phase 3)                       | Projection texte, pgvector, propositions de l'IA appliquées comme des mises à jour Yjs annulables |
+| Clients natifs                     | Tauri autour de `apps/web`                                                                        |
 
 ## 9. Risques et points ouverts
 
