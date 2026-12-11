@@ -17,6 +17,14 @@ export {
   findBlock,
   newBlockId,
 } from "./block-ids.ts";
+export {
+  type ButtonAutomation,
+  type ButtonHost,
+  type ButtonOutcome,
+  type ButtonState,
+  ButtonSupport,
+  buttonHostOf,
+} from "./buttons.ts";
 export { CommentComposer, type CommentComposerProps } from "./CommentComposer.tsx";
 export {
   type AnchoredThread,

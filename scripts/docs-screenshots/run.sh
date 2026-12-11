@@ -8,7 +8,8 @@ set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 PLAYWRIGHT_IMAGE=mcr.microsoft.com/playwright:v1.65.1-noble
-PROJECT=trameo-docs-screenshots
+# Another name and port let two checkouts take screenshots at the same time.
+PROJECT=${DOCS_SCREENSHOTS_PROJECT:-trameo-docs-screenshots}
 PORT=${DOCS_SCREENSHOTS_PORT:-18090}
 
 ENV_DIR=$(mktemp -d)

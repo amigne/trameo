@@ -52,6 +52,24 @@ Une étape qui a échoué à cause du réseau ou du serveur est retentée quelqu
 
 Chaque étape indique si elle peut s'exécuter **Aussi hors ligne** ou si elle a besoin du réseau (**En ligne seulement**). Quand une automatisation mélange les deux, **Sans réseau** permet de choisir si elle attend le réseau pour tout exécuter, ou si elle exécute sur l'appareil ce qui peut l'être.
 
+## Boutons
+
+Un bloc **Bouton** (`/button` dans une page) exécute une automatisation quand on clique dessus.
+
+![Un bouton dans une page, avec ses réglages](images/automation-button.png)
+
+La roue dentée à côté du bouton ouvre ses réglages :
+
+- **Libellé**, **Icône** et **Style** (**Plein** ou **Contour**). Sans libellé, le bouton affiche le nom de son automatisation.
+- **Automatisation** : celle qu'il exécute. Seul le propriétaire de l'espace peut la choisir.
+- **Qui peut cliquer** : **Les éditeurs de la page** (par défaut), ou **Toute personne qui peut lire la page**.
+
+L'exécution agit avec les droits de la personne qui clique, et la page est sa donnée de déclenchement. Après un clic, le bouton indique si l'exécution est en cours, faite ou en échec ; le propriétaire de l'espace a un lien vers le journal.
+
+Un bouton est désactivé, avec la raison au survol, quand vous ne pouvez pas l'utiliser, quand son automatisation est en pause, suspendue ou supprimée, ou sans réseau.
+
+Dans un export Markdown, un bouton devient son libellé.
+
 ## Journal des exécutions
 
 Le **Journal des exécutions** liste les dernières exécutions : leur résultat, ce qui les a démarrées, la personne derrière, l'appareil et leur durée. Cliquez sur une exécution pour voir chaque étape : si une condition était vraie ou fausse et quelle branche s'est exécutée, quelle étape a échoué et pourquoi.

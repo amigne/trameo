@@ -1475,6 +1475,33 @@ async function automationsScene(lang, t, data, out, page) {
   await settings.screenshot({ path: join(out, "automation-runs.png") });
   console.log(`  ${lang}/images/automation-runs.png`);
   await page.keyboard.press("Escape");
+
+  // A button in a page (#250), set to run the automation, then clicked.
+  await page.goto(`${BASE}/p/${trip}`);
+  const editor = page.locator(".ProseMirror").first();
+  await editor.locator("h2").first().click();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.type("/button");
+  await page.keyboard.press("Enter");
+  const block = page.locator(".trameo-button-block").first();
+  await block.getByRole("button", { name: t("Button settings") }).click();
+  await block.getByLabel(t("Automation")).selectOption({ label: name });
+  await block.getByLabel(t("Label")).fill(fr ? "Préparer le voyage" : "Prepare the trip");
+  await block.getByLabel(t("Icon")).fill("🧳");
+  await block.getByLabel(t("Who can click")).selectOption("readers");
+  await block.getByRole("button", { name: fr ? "Préparer le voyage" : "Prepare the trip" }).click();
+  await block.getByText(t("Run finished"), { exact: true }).waitFor({ timeout: 30_000 });
+  await page.mouse.move(VIEWPORT.width - 10, VIEWPORT.height - 10);
+  await settle(page);
+  const box = await block.boundingBox();
+  if (!box) throw new Error("button block not shown");
+  await page.screenshot({
+    path: join(out, "automation-button.png"),
+    clip: { x: box.x - 16, y: box.y - 16, width: box.width + 32, height: box.height + 32 },
+  });
+  console.log(`  ${lang}/images/automation-button.png`);
   // The error handler notified Ana: read, so that the bell of the next scenes is unchanged.
   const read = await data.api.post("/api/v1/notifications/read", { data: { ids: null } });
   if (!read.ok()) throw new Error(`read notifications: ${read.status()}`);

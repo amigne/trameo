@@ -45,6 +45,7 @@ import { AssistantPanel } from "./ai.tsx";
 import { useAssistantEdits } from "./ai-edit.tsx";
 import { insertBlocks, ProposalView, useWriter, WriteDialog, WriteStarter } from "./ai-write.tsx";
 import { api, useInstance } from "./api.ts";
+import { useButtonHost } from "./buttons.ts";
 import { CollectionSub } from "./collections.tsx";
 import {
   CommentsPanel,
@@ -187,6 +188,7 @@ function PageContent({
   const templateHost = useTemplateHost(pageId);
   const databases = useDatabaseHost(pageId, canWrite && !(record && tree.isInTrash(pageId)));
   const synced = useSyncedHost(canWrite && !(record && tree.isInTrash(pageId)));
+  const buttons = useButtonHost(pageId, workspace.info?.id ?? null, canManage);
   const editorRef = useRef<Editor | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [moving, setMoving] = useState(false);
@@ -787,6 +789,7 @@ function PageContent({
                       databases={databases}
                       templates={templateHost}
                       synced={synced}
+                      buttons={buttons}
                       comments={commentHost}
                       assistant={edits.host}
                       copyBlockLink={copyBlockLink}

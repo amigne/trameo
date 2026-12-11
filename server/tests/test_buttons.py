@@ -1,0 +1,132 @@
+"""Button blocks that run an automation (#250): who may click, disabled states, a click
+and its outcome, offline capability."""
+
+import os
+from typing import Any
+from uuid import UUID
+
+import httpx
+import pytest
+from fastapi import FastAPI
+from pycrdt import Doc, XmlFragment
+
+from tests.conftest import Account, MakeAccount, attach_page
+from trameo.api.v1.buttons import runs_offline
+from trameo.blocks.content import write_fragment
+
+pytestmark = pytest.mark.db
+
+
+async def _write_button(services: Any, page_id: str, automation_id: str, allow: str) -> None:
+    source = await services.load_doc(page_id)
+    doc: Doc[Any] = Doc()
+    doc.apply_update(source.get_update())
+    before = doc.get_state()
+    fragment = doc.get("content", type=XmlFragment)
+    with doc.transaction():
+        while len(fragment.children):
+            del fragment.children[0]
+        write_fragment(
+            fragment,
+            {
+                "content": [
+                    {
+                        "type": "automationButton",
+                        "attrs": {
+                            "blockId": "b1",
+                            "automation": automation_id,
+                            "label": "Archive",
+                            "allow": allow,
+                        },
+                    }
+                ]
+            },
+        )
+    await services.hub.apply_server_update(page_id, doc.get_update(before), None)
+
+
+async def test_button(
+    app: FastAPI, client: httpx.AsyncClient, admin: Account, make_account: MakeAccount
+) -> None:
+    services = app.state.services
+    made = await client.post("/api/v1/workspaces", headers=admin.headers, json={"name": "B"})
+    workspace_id = made.json()["id"]
+    editor = await make_account(workspace_id, "editor")
+    viewer = await make_account(workspace_id, "viewer")
+    page_id = await attach_page(os.environ["TRAMEO_DATABASE_URL"], workspace_id)
+    created = await client.post(
+        f"/api/v1/workspaces/{workspace_id}/automations",
+        headers=admin.headers,
+        json={
+            "name": "Ping",
+            "trigger": {"type": "core.manual"},
+            "steps": [
+                {
+                    "id": "n",
+                    "type": "action",
+                    "action": "core.notify",
+                    "config": {"to": ["trigger"], "title": "Clicked on {{trigger.page_id}}"},
+                }
+            ],
+        },
+    )
+    automation_id = created.json()["id"]
+    await _write_button(services, page_id, automation_id, "editors")
+    url = f"/api/v1/pages/{page_id}/buttons/b1"
+
+    as_editor = (await client.get(url, headers=editor.headers)).json()
+    assert (as_editor["can_click"], as_editor["name"], as_editor["offline"]) == (
+        True,
+        "Ping",
+        False,
+    )
+    assert as_editor["can_see_log"] is False
+    as_viewer = (await client.get(url, headers=viewer.headers)).json()
+    assert (as_viewer["can_click"], as_viewer["reason"]) == (False, "no_right")
+    refused = await client.post(f"{url}/run", headers=viewer.headers)
+    assert refused.status_code == 403
+    assert (
+        await client.get(f"/api/v1/pages/{page_id}/buttons/nope", headers=editor.headers)
+    ).status_code == 404
+
+    await _write_button(services, page_id, automation_id, "readers")
+    clicked = await client.post(f"{url}/run", headers=viewer.headers)
+    assert clicked.status_code == 202, clicked.text
+    run = clicked.json()
+    await services.automations.run_due()
+    outcome = await client.get(f"{url}/runs/{run['id']}", headers=viewer.headers)
+    assert outcome.json()["state"] == "succeeded", outcome.text
+    # Somebody else's run is not theirs to read.
+    assert (await client.get(f"{url}/runs/{run['id']}", headers=editor.headers)).status_code == 404
+    stored = await services.automations.get_run(UUID(run["id"]))
+    assert stored.triggered_by == UUID(viewer.user_id)
+    assert stored.acting_id == UUID(viewer.user_id)
+
+    await client.post(f"/api/v1/automations/{automation_id}/pause", headers=admin.headers)
+    paused = (await client.get(url, headers=viewer.headers)).json()
+    assert (paused["can_click"], paused["reason"]) == (False, "paused")
+    await client.delete(f"/api/v1/automations/{automation_id}", headers=admin.headers)
+    gone = (await client.get(url, headers=admin.headers)).json()
+    assert (gone["state"], gone["reason"]) == ("missing", "missing")
+
+
+def test_runs_offline(app: FastAPI) -> None:
+    services = app.state.services
+
+    def info(steps: list[Any], mode: str = "online") -> Any:
+        class Fake:
+            pass
+
+        fake = Fake()
+        fake.steps = steps  # type: ignore[attr-defined]
+        fake.offline_mode = mode  # type: ignore[attr-defined]
+        return fake
+
+    local = {"id": "a", "type": "action", "action": "core.check_tasks", "config": {}}
+    server = {"id": "b", "type": "action", "action": "core.notify", "config": {}}
+    assert runs_offline(services, info([local]))
+    assert not runs_offline(services, info([server]))
+    assert not runs_offline(services, info([local, server]))
+    assert runs_offline(services, info([local, server], "partial"))
+    branch = {"id": "c", "type": "if", "condition": {}, "then": [server], "else": []}
+    assert not runs_offline(services, info([local, branch]))
