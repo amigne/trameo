@@ -22,7 +22,7 @@ Each token has:
 - an optional **expiry date**: without one, the token lasts until it is revoked;
 - the date and address of its **last use**, written at most once a minute.
 
-Table `api_tokens` (migration `0006_personal_tokens`): `id`, `user_id` (cascade), `name`, `token_hash` (unique), `last_chars`, `access`, `workspace_ids` (`uuid[]`, null for all), `created_at`, `expires_at`, `last_used_at`, `last_used_ip`.
+Table `api_tokens` (migration `0006_tokens_and_settings`): `id`, `user_id` (cascade), `name`, `token_hash` (unique), `last_chars`, `access`, `workspace_ids` (`uuid[]`, null for all), `created_at`, `expires_at`, `last_used_at`, `last_used_ip`.
 
 ### Using a token
 

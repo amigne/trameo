@@ -11,7 +11,7 @@ from tests.conftest import Account
 pytestmark = pytest.mark.db
 
 # The last revision; the tests below rewind a database past what it adds.
-HEAD = "0009_synced_orphans"
+HEAD = "0006_tokens_and_settings"
 # What the revisions after 0005_history_and_activity add, removed to rewind a database.
 AFTER_0005 = (
     "DROP TABLE synced_orphans",
@@ -223,6 +223,23 @@ async def test_database_at_squashed_history_and_activity_head_is_taken_over(
         await conn.execute(text("UPDATE alembic_version SET version_num = '0008_activity'"))
         for statement in AFTER_0005:
             await conn.execute(text(statement))
+    upgrade_head(migrated)
+    async with engine.connect() as conn:
+        version = (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one()
+    await engine.dispose()
+    assert version == HEAD
+
+
+async def test_database_at_squashed_tokens_and_settings_head_is_taken_over(
+    migrated: str,
+) -> None:
+    from trameo.db.migrate import upgrade_head
+
+    # A database at 0009_synced_orphans, the last of the revisions squashed into
+    # 0006_tokens_and_settings, already has its whole schema: it only changes revision.
+    engine = create_async_engine(migrated)
+    async with engine.begin() as conn:
+        await conn.execute(text("UPDATE alembic_version SET version_num = '0009_synced_orphans'"))
     upgrade_head(migrated)
     async with engine.connect() as conn:
         version = (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one()

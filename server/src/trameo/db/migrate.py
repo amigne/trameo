@@ -28,15 +28,21 @@ MIGRATION_LOCK_ID = 7_301_000_001
 # On 2026-12-09, before release 0.1.1, 0005_temporary_passwords to 0008_activity were
 # squashed into `0005_history_and_activity`: a database at 0008_activity has exactly its
 # schema. 0004_comments_and_ai is in production and is never squashed again.
+#
+# On 2026-12-11, before release 0.1.2, 0006_personal_tokens to 0009_synced_orphans were
+# squashed into `0006_tokens_and_settings`: a database at 0009_synced_orphans has exactly
+# its schema. 0005_history_and_activity shipped with 0.1.1 and is never squashed again.
 INITIAL = "0001_initial"
 SEARCH_AND_ADMIN = "0003_search_and_admin"
 COMMENTS_AND_AI = "0004_comments_and_ai"
 HISTORY_AND_ACTIVITY = "0005_history_and_activity"
+TOKENS_AND_SETTINGS = "0006_tokens_and_settings"
 SQUASHED_HEADS = {
     "0002": INITIAL,
     "0008_deleted_workspaces": SEARCH_AND_ADMIN,
     "0007_semantic": COMMENTS_AND_AI,
     "0008_activity": HISTORY_AND_ACTIVITY,
+    "0009_synced_orphans": TOKENS_AND_SETTINGS,
 }
 BEFORE_OWNERSHIP = {"0008", "0001"}
 
