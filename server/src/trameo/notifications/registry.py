@@ -3,7 +3,7 @@
 
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from trameo.core.notify import SEVERITIES, Severity
@@ -17,9 +17,16 @@ BELL = "bell"
 EMAIL = "email"
 # ntfy and other push services through Apprise (#221).
 APPRISE = "apprise"
+# A JSON POST to a URL the member chooses (#223).
+WEBHOOK = "webhook"
 
 # What a channel kind accepts when neither the event type nor the member says otherwise.
-KIND_DEFAULTS: dict[str, int] = {BELL: ALL, EMAIL: HIGH | URGENT, APPRISE: HIGH | URGENT}
+KIND_DEFAULTS: dict[str, int] = {
+    BELL: ALL,
+    EMAIL: HIGH | URGENT,
+    APPRISE: HIGH | URGENT,
+    WEBHOOK: ALL,
+}
 
 
 def mask_of(severities: list[Severity] | tuple[Severity, ...]) -> int:
@@ -82,6 +89,11 @@ class Message:
     body: str
     severity: Severity
     link: str | None
+    # For channels that pass structured data on (webhooks).
+    event_type: str = ""
+    page_id: Any = None
+    workspace_id: Any = None
+    created_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)

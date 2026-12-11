@@ -7,11 +7,17 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Schemas } from "@trameo/api-client";
 import { Button, Field, Input, Select } from "@trameo/ui";
-import { AlertTriangle, Bell, Mail, Plus, Radio, Smartphone } from "lucide-react";
+import { AlertTriangle, Bell, Mail, Plus, Radio, Smartphone, Webhook } from "lucide-react";
 import { useState } from "react";
 import { api } from "./api.ts";
 import { t } from "./i18n.ts";
-import { isPublicNtfy, NTFY_DEFAULT_SERVER, ntfyUrl } from "./notification-channels.ts";
+import {
+  isPublicNtfy,
+  NTFY_DEFAULT_SERVER,
+  newSecret,
+  ntfyUrl,
+  parseHeaders,
+} from "./notification-channels.ts";
 
 type Settings = Schemas["NotificationSettingsOut"];
 type Channel = Schemas["NotificationChannelOut"];
@@ -44,6 +50,7 @@ export function kindLabel(kind: string): string {
   if (kind === "bell") return t("Bell");
   if (kind === "email") return t("E-mail");
   if (kind === "apprise") return t("Push service");
+  if (kind === "webhook") return t("Webhook");
   return kind;
 }
 
@@ -175,10 +182,13 @@ function ChannelRow({ channel, digest }: { channel: Channel; digest: boolean }) 
         ? Mail
         : channel.kind === "apprise"
           ? Smartphone
-          : Radio;
+          : channel.kind === "webhook"
+            ? Webhook
+            : Radio;
   const added = !channel.builtin;
   const summary = typeof channel.settings?.summary === "string" ? channel.settings.summary : "";
   const titleOnly = channel.settings?.title_only === true;
+  const signed = channel.settings?.signed === true;
 
   const patch = async (body: Schemas["NotificationChannelIn"]) => {
     await api.PATCH("/api/v1/notifications/channels/{channel_id}", {
@@ -215,6 +225,7 @@ function ChannelRow({ channel, digest }: { channel: Channel; digest: boolean }) 
         <Icon className="size-4 shrink-0 text-fg-muted" aria-hidden />
         <span className="text-[13px] font-medium">{channelLabel(channel)}</span>
         {summary && <span className="truncate text-[12px] text-fg-faint">{summary}</span>}
+        {signed && <span className="text-[12px] text-fg-faint">{t("signed")}</span>}
         {channel.kind !== "bell" && channel.available && (
           <label className="ml-auto flex items-center gap-1.5 text-[12px]">
             <input
@@ -338,6 +349,10 @@ function refusal(code: string | undefined): string {
       return t("This address is not valid.");
     case "notification_channel_no_master_key":
       return t("The server cannot store the address: it has no secrets key.");
+    case "notification_channel_invalid_headers":
+      return t("Each line needs a name and a value.");
+    case "notification_channel_invalid_secret":
+      return t("This secret is not valid.");
     case "notification_channel_too_many_channels":
       return t("You have reached the maximum number of channels.");
     default:
@@ -345,14 +360,17 @@ function refusal(code: string | undefined): string {
   }
 }
 
+type Service = "ntfy" | "other" | "webhook";
+
 function AddChannel({ settings }: { settings: Settings }) {
   const [open, setOpen] = useState(false);
-  const kind = settings.kinds.find((k) => k.id === "apprise" && k.addable);
-  if (!kind) return null;
-  if (!kind.available) {
+  const kinds = settings.kinds.filter((k) => k.addable);
+  if (kinds.length === 0) return null;
+  const available = kinds.filter((k) => k.available).map((k) => k.id);
+  if (available.length === 0) {
     return (
       <p className="text-[12px] text-fg-faint">
-        {t("Push services (ntfy…) are not available on this server.")}
+        {t("Push services and webhooks are not available on this server.")}
       </p>
     );
   }
@@ -366,32 +384,53 @@ function AddChannel({ settings }: { settings: Settings }) {
       </div>
     );
   }
-  return <ChannelForm onDone={() => setOpen(false)} />;
+  return <ChannelForm kinds={available} onDone={() => setOpen(false)} />;
 }
 
-/** Adds a channel, or gives an added one a new name or address (never shown again). */
-function ChannelForm({ channel, onDone }: { channel?: Channel; onDone: () => void }) {
+/** Adds a channel, or gives an added one a new name or settings (secrets never shown again). */
+function ChannelForm({
+  channel,
+  kinds = [],
+  onDone,
+}: {
+  channel?: Channel;
+  kinds?: string[];
+  onDone: () => void;
+}) {
   const queryClient = useQueryClient();
-  const [service, setService] = useState<"ntfy" | "other">("ntfy");
+  const [service, setService] = useState<Service>(
+    channel?.kind === "webhook" || (!channel && !kinds.includes("apprise")) ? "webhook" : "ntfy",
+  );
   const [name, setName] = useState(channel?.name ?? "");
   const [server, setServer] = useState(NTFY_DEFAULT_SERVER);
   const [topic, setTopic] = useState("");
   const [token, setToken] = useState("");
   const [raw, setRaw] = useState("");
-  const [titleOnly, setTitleOnly] = useState(true);
+  const [headers, setHeaders] = useState("");
+  const [secret, setSecret] = useState("");
+  const [titleOnly, setTitleOnly] = useState(service !== "webhook");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const kind = service === "webhook" ? "webhook" : "apprise";
   const url = service === "ntfy" ? ntfyUrl({ server, topic, token }) : raw.trim() || null;
   // Changing an added channel: an empty address keeps the stored one.
   const keepsAddress = channel !== undefined && (service === "ntfy" ? !topic.trim() : !raw.trim());
-  const valid = (url !== null || keepsAddress) && (channel !== undefined || name.trim() !== "");
+  const parsedHeaders = parseHeaders(headers);
+  const valid =
+    (url !== null || keepsAddress) &&
+    (channel !== undefined || name.trim() !== "") &&
+    (service !== "webhook" || parsedHeaders !== null);
 
   const save = async () => {
     setBusy(true);
     setError(null);
     const settings: Record<string, unknown> = {};
     if (url && !keepsAddress) settings.url = url;
+    if (service === "webhook") {
+      if (headers.trim() || !channel) settings.headers = parsedHeaders ?? {};
+      if (secret.trim() || !channel) settings.secret = secret.trim();
+    }
     const result = channel
       ? await api.PATCH("/api/v1/notifications/channels/{channel_id}", {
           params: { path: { channel_id: channel.id } },
@@ -399,7 +438,7 @@ function ChannelForm({ channel, onDone }: { channel?: Channel; onDone: () => voi
         })
       : await api.POST("/api/v1/notifications/channels", {
           body: {
-            kind: "apprise",
+            kind,
             delivery_mode: "immediate",
             name: name.trim(),
             settings: { ...settings, title_only: titleOnly },
@@ -414,6 +453,7 @@ function ChannelForm({ channel, onDone }: { channel?: Channel; onDone: () => voi
     onDone();
   };
 
+  const unchanged = channel ? t("Unchanged") : undefined;
   return (
     <form
       className="flex flex-col gap-2 rounded-md border border-border p-3"
@@ -427,24 +467,47 @@ function ChannelForm({ channel, onDone }: { channel?: Channel; onDone: () => voi
           <Input
             {...props}
             value={name}
-            placeholder={t("My phone")}
+            placeholder={service === "webhook" ? t("My automation tool") : t("My phone")}
             onChange={(event) => setName(event.target.value)}
           />
         )}
       </Field>
-      <Field label={t("Service")}>
-        {(props) => (
-          <Select
-            {...props}
-            value={service}
-            onChange={(event) => setService(event.target.value === "other" ? "other" : "ntfy")}
-          >
-            <option value="ntfy">ntfy</option>
-            <option value="other">{t("Other service (Apprise address)")}</option>
-          </Select>
-        )}
-      </Field>
-      {service === "ntfy" ? (
+      {!channel && kinds.length > 0 && (
+        <Field label={t("Service")}>
+          {(props) => (
+            <Select
+              {...props}
+              value={service}
+              onChange={(event) => {
+                const next = event.target.value as Service;
+                setService(next);
+                setTitleOnly(next !== "webhook");
+              }}
+            >
+              {kinds.includes("apprise") && <option value="ntfy">ntfy</option>}
+              {kinds.includes("apprise") && (
+                <option value="other">{t("Other service (Apprise address)")}</option>
+              )}
+              {kinds.includes("webhook") && <option value="webhook">{t("Webhook")}</option>}
+            </Select>
+          )}
+        </Field>
+      )}
+      {channel?.kind === "apprise" && (
+        <Field label={t("Service")}>
+          {(props) => (
+            <Select
+              {...props}
+              value={service}
+              onChange={(event) => setService(event.target.value === "other" ? "other" : "ntfy")}
+            >
+              <option value="ntfy">ntfy</option>
+              <option value="other">{t("Other service (Apprise address)")}</option>
+            </Select>
+          )}
+        </Field>
+      )}
+      {service === "ntfy" && (
         <>
           <Field label={t("Server")}>
             {(props) => (
@@ -460,7 +523,7 @@ function ChannelForm({ channel, onDone }: { channel?: Channel; onDone: () => voi
               <Input
                 {...props}
                 value={topic}
-                placeholder={channel ? t("Unchanged") : "trameo-ana-x7k2"}
+                placeholder={unchanged ?? "trameo-ana-x7k2"}
                 onChange={(event) => setTopic(event.target.value)}
               />
             )}
@@ -485,7 +548,8 @@ function ChannelForm({ channel, onDone }: { channel?: Channel; onDone: () => voi
             </p>
           )}
         </>
-      ) : (
+      )}
+      {service === "other" && (
         <Field label={t("Apprise address")}>
           {(props) => (
             <Input
@@ -493,11 +557,63 @@ function ChannelForm({ channel, onDone }: { channel?: Channel; onDone: () => voi
               type="password"
               autoComplete="off"
               value={raw}
-              placeholder={channel ? t("Unchanged") : "gotifys://gotify.example.org/token"}
+              placeholder={unchanged ?? "gotifys://gotify.example.org/token"}
               onChange={(event) => setRaw(event.target.value)}
             />
           )}
         </Field>
+      )}
+      {service === "webhook" && (
+        <>
+          <Field label={t("Address (URL)")}>
+            {(props) => (
+              <Input
+                {...props}
+                type="password"
+                autoComplete="off"
+                value={raw}
+                placeholder={unchanged ?? "https://hooks.example.org/trameo"}
+                onChange={(event) => setRaw(event.target.value)}
+              />
+            )}
+          </Field>
+          <Field label={t("Headers (optional), one “Name: value” per line")}>
+            {(props) => (
+              <textarea
+                {...props}
+                className="min-h-14 rounded-md border border-border bg-bg px-2 py-1 font-mono text-[12px]"
+                autoComplete="off"
+                value={headers}
+                placeholder={unchanged ?? "Authorization: Bearer …"}
+                onChange={(event) => setHeaders(event.target.value)}
+              />
+            )}
+          </Field>
+          {parsedHeaders === null && (
+            <p className="text-[12px] text-danger">{t("Each line needs a name and a value.")}</p>
+          )}
+          <div className="flex items-end gap-2">
+            <div className="flex-1">
+              <Field label={t("Signing secret (optional)")}>
+                {(props) => (
+                  <Input
+                    {...props}
+                    autoComplete="off"
+                    value={secret}
+                    placeholder={unchanged}
+                    onChange={(event) => setSecret(event.target.value)}
+                  />
+                )}
+              </Field>
+            </div>
+            <Button type="button" variant="ghost" size="sm" onClick={() => setSecret(newSecret())}>
+              {t("Generate")}
+            </Button>
+          </div>
+          <p className="text-[12px] text-fg-faint">
+            {t("Copy the secret now into the receiving service: it is not shown again.")}
+          </p>
+        </>
       )}
       {!channel && (
         <label className="flex items-center gap-2 text-[12px]">

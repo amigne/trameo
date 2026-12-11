@@ -21,6 +21,7 @@ A channel is a place where you receive notifications. Open your account (your na
 - **Bell**: the list in the sidebar. It is always on.
 - **E-mail**: messages sent to the address of your account. It is shown as unavailable when the server cannot send e-mail.
 - Push services that you add: ntfy, Gotify, Matrix, Telegram, Signal, Discord, Slack, Pushover and others. See [Push services](#push-services-ntfy-and-others).
+- Webhooks that you add, for your own tools. See [Webhooks](#webhooks).
 
 Each channel except the bell can be turned off with **On**.
 
@@ -60,6 +61,62 @@ The address is stored encrypted and is not shown again: the channel shows only t
 
 A new push channel receives high and urgent notifications; change this under [What you receive](#what-you-receive).
 
+### Webhooks
+
+A webhook sends each notification to a web address that you choose, for your own tools or services that no push service covers. Click **Add a channel** and choose **Webhook** as the **Service**:
+
+![Adding a webhook](images/notification-webhook.png)
+
+- **Address (URL)**: where notifications are sent, by a `POST` request.
+- **Headers (optional), one “Name: value” per line**: for example `Authorization: Bearer …` if the receiving service asks for a key.
+- **Signing secret (optional)**: **Generate** makes one. Copy it into the receiving service at once: it is not shown again. A signed webhook is marked **signed** in the list.
+
+The address, headers and secret are stored encrypted. **Send a test** sends a test notification. A new webhook receives notifications of all severities.
+
+Each request carries a JSON body:
+
+```json
+{
+  "version": 1,
+  "kind": "notification",
+  "sent_at": "2026-12-11T08:00:00+00:00",
+  "recipient": { "id": "…" },
+  "notifications": [
+    {
+      "event_type": "comments.mention",
+      "title": "Ana mentioned you on “Trip”",
+      "body": "Can you check the dates?",
+      "severity": "normal",
+      "link": "https://notes.example.org/p/…",
+      "page_id": "…",
+      "workspace_id": "…",
+      "created_at": "2026-12-11T07:59:58+00:00"
+    }
+  ]
+}
+```
+
+- `kind` is `digest` when several notifications are sent together (hourly or daily delivery).
+- `severity` is `low`, `normal`, `high` or `urgent`.
+- `link`, `page_id` and `workspace_id` are `null` when the notification is not about a page; `link` is also `null` when the server has no public address.
+- With **Title and link only**, `body` is empty.
+- `version` changes only if the format changes in an incompatible way.
+
+With a secret, the request has a header `X-Trameo-Signature: t=<time>,v1=<signature>`. `<time>` is a Unix time in seconds; `<signature>` is the HMAC-SHA256, in hexadecimal, of `<time>.<body>` keyed with the secret, where `<body>` is the raw body of the request. To check a request, compute the same value and compare, and refuse times that are more than a few minutes old. In Python:
+
+```python
+import hashlib, hmac, time
+
+def valid(secret: str, body: bytes, header: str) -> bool:
+    fields = dict(part.split("=", 1) for part in header.split(","))
+    signed = fields["t"].encode() + b"." + body
+    expected = hmac.new(secret.encode(), signed, hashlib.sha256).hexdigest()
+    fresh = abs(time.time() - int(fields["t"])) < 300
+    return fresh and hmac.compare_digest(expected, fields["v1"])
+```
+
+The receiving service must answer with a `2xx` status. Otherwise the notification is tried again, then the channel is marked as failing.
+
 ## Severity
 
 Every notification has a severity: low, normal, high or urgent. Each kind of notification has its own; for example, a mention is normal and a reply is low.
@@ -96,7 +153,7 @@ Notifications and their settings need the network.
 ## Limitations
 
 - E-mails go to the address of your account only.
-- Push services on your local network work only when the administrator allows it.
-- Push services are unavailable when the server has no secrets key.
+- Push services and webhooks on your local network work only when the administrator allows it.
+- Push services and webhooks are unavailable when the server has no secrets key.
 - E-mails contain a link to the page only when the server is set up for it.
 - Notifications are kept 90 days.

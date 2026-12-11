@@ -21,6 +21,7 @@ Un canal est un endroit où vous recevez les notifications. Ouvrez votre compte 
 - **Cloche** : la liste de la barre latérale. Elle est toujours active.
 - **Courriel** : des messages envoyés à l'adresse de votre compte. Il apparaît comme indisponible quand le serveur ne peut pas envoyer de courriel.
 - Des services push que vous ajoutez : ntfy, Gotify, Matrix, Telegram, Signal, Discord, Slack, Pushover et d'autres. Voir [Services push](#services-push--ntfy-et-autres).
+- Des webhooks que vous ajoutez, pour vos propres outils. Voir [Webhooks](#webhooks).
 
 Chaque canal sauf la cloche peut être coupé avec **Activé**.
 
@@ -60,6 +61,62 @@ L'adresse est enregistrée chiffrée et n'est plus affichée : le canal montre s
 
 Un nouveau canal push reçoit les notifications hautes et urgentes ; changez cela sous [Ce que vous recevez](#ce-que-vous-recevez).
 
+### Webhooks
+
+Un webhook envoie chaque notification à une adresse web de votre choix, pour vos propres outils ou des services qu'aucun service push ne couvre. Cliquez sur **Ajouter un canal** et choisissez **Webhook** comme **Service** :
+
+![Ajout d'un webhook](images/notification-webhook.png)
+
+- **Adresse (URL)** : là où les notifications sont envoyées, par une requête `POST`.
+- **En-têtes (facultatif), un « Nom: valeur » par ligne** : par exemple `Authorization: Bearer …` si le service destinataire demande une clé.
+- **Secret de signature (facultatif)** : **Générer** en crée un. Copiez-le tout de suite dans le service destinataire : il n'est plus affiché. Un webhook signé est marqué **signé** dans la liste.
+
+L'adresse, les en-têtes et le secret sont enregistrés chiffrés. **Envoyer un test** envoie une notification de test. Un nouveau webhook reçoit les notifications de toutes les sévérités.
+
+Chaque requête porte un corps JSON :
+
+```json
+{
+  "version": 1,
+  "kind": "notification",
+  "sent_at": "2026-12-11T08:00:00+00:00",
+  "recipient": { "id": "…" },
+  "notifications": [
+    {
+      "event_type": "comments.mention",
+      "title": "Ana vous a mentionné sur « Voyage »",
+      "body": "Peux-tu vérifier les dates ?",
+      "severity": "normal",
+      "link": "https://notes.example.org/p/…",
+      "page_id": "…",
+      "workspace_id": "…",
+      "created_at": "2026-12-11T07:59:58+00:00"
+    }
+  ]
+}
+```
+
+- `kind` vaut `digest` quand plusieurs notifications partent ensemble (envoi horaire ou quotidien).
+- `severity` vaut `low`, `normal`, `high` ou `urgent`.
+- `link`, `page_id` et `workspace_id` valent `null` quand la notification ne concerne pas une page ; `link` vaut aussi `null` quand le serveur n'a pas d'adresse publique.
+- Avec **Titre et lien seulement**, `body` est vide.
+- `version` change seulement si le format change de façon incompatible.
+
+Avec un secret, la requête porte un en-tête `X-Trameo-Signature: t=<heure>,v1=<signature>`. `<heure>` est une heure Unix en secondes ; `<signature>` est le HMAC-SHA256, en hexadécimal, de `<heure>.<corps>` avec le secret pour clé, où `<corps>` est le corps brut de la requête. Pour vérifier une requête, calculez la même valeur et comparez, et refusez les heures vieilles de plus de quelques minutes. En Python :
+
+```python
+import hashlib, hmac, time
+
+def valid(secret: str, body: bytes, header: str) -> bool:
+    fields = dict(part.split("=", 1) for part in header.split(","))
+    signed = fields["t"].encode() + b"." + body
+    expected = hmac.new(secret.encode(), signed, hashlib.sha256).hexdigest()
+    fresh = abs(time.time() - int(fields["t"])) < 300
+    return fresh and hmac.compare_digest(expected, fields["v1"])
+```
+
+Le service destinataire doit répondre avec un statut `2xx`. Sinon la notification est réessayée, puis le canal est marqué en échec.
+
 ## La sévérité
 
 Chaque notification a une sévérité : basse, normale, haute ou urgente. Chaque type de notification a la sienne ; par exemple, une mention est normale et une réponse est basse.
@@ -96,7 +153,7 @@ Les notifications et leurs réglages demandent le réseau.
 ## Limitations
 
 - Les courriels partent seulement à l'adresse de votre compte.
-- Les services push de votre réseau local fonctionnent seulement si l'administrateur l'autorise.
-- Les services push sont indisponibles quand le serveur n'a pas de clé des secrets.
+- Les services push et les webhooks de votre réseau local fonctionnent seulement si l'administrateur l'autorise.
+- Les services push et les webhooks sont indisponibles quand le serveur n'a pas de clé des secrets.
 - Les courriels contiennent un lien vers la page seulement quand le serveur est réglé pour cela.
 - Les notifications sont gardées 90 jours.

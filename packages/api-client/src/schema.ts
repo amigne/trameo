@@ -3144,7 +3144,7 @@ export interface components {
         NotificationChannelCreate: {
             /**
              * Kind
-             * @description `apprise`.
+             * @description `apprise` or `webhook`.
              */
             kind: string;
             /**
@@ -3154,7 +3154,7 @@ export interface components {
             name: string;
             /**
              * Settings
-             * @description Apprise: `url` (sealed, never shown again) and `title_only`.
+             * @description Apprise: `url`, `title_only`. Webhook: `url`, `headers`, `secret`, `title_only`. Secrets are sealed and never shown again.
              */
             settings: {
                 [key: string]: unknown;

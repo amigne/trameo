@@ -63,6 +63,10 @@ class NotificationDirectory:
         page = await self.documents.get_page(page_id)
         return None if page is None else page.title
 
+    async def page_workspace(self, page_id: UUID) -> UUID | None:
+        page = await self.documents.get_page(page_id)
+        return None if page is None else page.workspace_id
+
     async def names(self, actor_ids: Collection[str]) -> dict[str, str]:
         ids = []
         for actor_id in actor_ids:

@@ -941,6 +941,25 @@ async function notificationSettingsScene(lang, t, out, page) {
   await form.screenshot({ path: join(out, "notification-channel-add.png") });
   console.log(`  ${lang}/images/notification-channel-add.png`);
   await form.getByRole("button", { name: t("Cancel") }).click();
+  // Adding a webhook (#223), not saved.
+  await account.getByRole("button", { name: t("Add a channel") }).click();
+  const hook = account
+    .locator("form")
+    .filter({ has: page.getByLabel(t("Service"), { exact: true }) })
+    .last();
+  await hook.getByLabel(t("Service")).selectOption("webhook");
+  await hook.getByLabel(t("Name"), { exact: true }).fill(t("My automation tool"));
+  await hook.getByLabel(t("Address (URL)")).fill("https://hooks.example.org/trameo");
+  await hook
+    .getByLabel(t("Headers (optional), one “Name: value” per line"))
+    .fill("X-Api-Key: 3f9c…");
+  await hook.getByRole("button", { name: t("Generate") }).click();
+  await hook.scrollIntoViewIfNeeded();
+  await page.evaluate(() => document.activeElement?.blur());
+  await settle(page);
+  await hook.screenshot({ path: join(out, "notification-webhook.png") });
+  console.log(`  ${lang}/images/notification-webhook.png`);
+  await hook.getByRole("button", { name: t("Cancel") }).click();
   await page.keyboard.press("Escape");
 }
 

@@ -62,6 +62,8 @@ class Directory(Protocol):
 
     async def page_title(self, page_id: UUID) -> str | None: ...
 
+    async def page_workspace(self, page_id: UUID) -> UUID | None: ...
+
     async def names(self, actor_ids: Collection[str]) -> dict[str, str]:
         """Display names of accounts written as ids in documents."""
         ...
@@ -719,7 +721,9 @@ class NotificationService:
             return "unavailable"
         event_type = self.registry.event_types[TEST]
         rendered = event_type.render({"payload": {}}, {"severity": severity}, recipient.language)
-        message = Message(rendered.title, rendered.body, severity, self._public_url)
+        message = Message(
+            rendered.title, rendered.body, severity, self._public_url, event_type=TEST
+        )
         try:
             await kind.send(recipient, dict(row.config or {}), [message], False)
         except DeliveryError as exc:
@@ -936,10 +940,20 @@ class NotificationService:
         payload = dict(row.payload or {})
         data = {"payload": payload, "count": row._mapping["count"]}
         severity = severity_name(row.severity)
+        extra: dict[str, Any] = {
+            "event_type": row.event_type,
+            "page_id": row.page_id,
+            "workspace_id": (
+                await self._directory.page_workspace(row.page_id)
+                if row.page_id is not None
+                else None
+            ),
+            "created_at": row.created_at,
+        }
         if event_type is None:
-            return Message(row.event_type, "", severity, link)
+            return Message(row.event_type, "", severity, link, **extra)
         rendered = event_type.render(data, context, language)
-        return Message(rendered.title, rendered.body, severity, link)
+        return Message(rendered.title, rendered.body, severity, link, **extra)
 
     async def purge(self) -> int:
         """Removes the notifications older than the retention, with their deliveries."""
