@@ -13,6 +13,7 @@ import {
   type DateRange,
   ensureRow,
   type FileValue,
+  formulaErrorOf,
   isImageFile,
   type PageRecord,
   type PropertyRecord,
@@ -890,6 +891,7 @@ export function RecordView({
                       doc={db}
                       property={property}
                       value={values(row.id).get(property.id)}
+                      error={formulaErrorOf(values(row.id), property.id)}
                       editable={editable}
                       onChange={(value) => setValue(db, row.id, property.id, value)}
                     />

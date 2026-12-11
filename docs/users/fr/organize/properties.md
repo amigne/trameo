@@ -37,6 +37,7 @@ Chaque page n'affiche que les propriétés qu'elle porte, même vides. **Masquer
 | **Fichiers**                                   | Des fichiers joints.                                                                                                                                     |
 | **Date de création**, **Date de modification** | Quand la page a été créée et modifiée pour la dernière fois.                                                                                             |
 | **Créé par**, **Modifié par**                  | Qui a créé la page et qui l'a modifiée en dernier.                                                                                                       |
+| **Formule**                                    | Calculée à partir des autres propriétés de la page ([Colonnes formule](../databases.md#colonnes-formule)).                                               |
 
 Une date se choisit dans le calendrier ou se tape : une date tapée est gardée quand vous appuyez sur Entrée ou quittez le champ.
 

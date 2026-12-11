@@ -38,6 +38,7 @@ FR: dict[str, str] = {
     "Drag a block by its ⋮⋮ handle to move it": "Glisser un bloc par sa poignée ⋮⋮ pour le déplacer",
     "Drag and drop pages to sort or nest them.": "Glissez-déposez les pages pour les ranger ou les imbriquer.",
     "edited by": "modifié par",
+    "formula": "formule",
     "edited time": "date de modification",
     "element": "élément",
     "email": "courriel",

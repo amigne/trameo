@@ -431,6 +431,7 @@ Le fichier `docker-compose.yml` à la racine décrit tout ce qu'il faut pour fai
 | Import et export Markdown                 | `transfer/` (import, ADR 0010), `jobs/exports.py` (export d'un espace, ADR 0029) + `markdown` de chaque bloc  |
 | Archive Trameo d'un espace                | `transfer/workspace_archive.py`, `jobs/trameo_export.py`, `api/trameo_import.py` (ADR 0034)                   |
 | Présence et curseurs                      | `sync/hub.py` (état par page, compte imposé), `editor/src/presence.ts`, `web/src/app/presence.tsx` (ADR 0039) |
+| Colonnes formule                          | `workspace/src/formula.ts`, `documents/formula.py`, cas communs `formula-cases.json` (ADR 0040)               |
 
 | Préparé dès la V1                  | Comment                                                                                           |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------- |

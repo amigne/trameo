@@ -31,11 +31,14 @@ import {
   addPropertyToPage,
   cleanPropertyName,
   clearPropertyValue,
+  columnValueType,
   createProperty,
   type DateRange,
   deleteOption,
   deleteProperty,
   type FileValue,
+  type FormulaError,
+  formulaErrorOf,
   isComputedType,
   isKnownPropertyType,
   isNumberFormat,
@@ -60,7 +63,6 @@ import {
   setPropertyValue,
   setRequired,
   setSingle,
-  valueType,
 } from "@trameo/workspace";
 import {
   ArrowLeft,
@@ -83,8 +85,10 @@ import {
   Paperclip,
   Pencil,
   Plus,
+  Sigma,
   Text,
   Trash2,
+  TriangleAlert,
   UserRound,
   UserRoundPen,
   UserRoundPlus,
@@ -95,6 +99,7 @@ import type * as Y from "yjs";
 import { api } from "./api.ts";
 import { useDateSettings } from "./dates.ts";
 import { FilesDisplay, FilesValue } from "./file-values.tsx";
+import { FormulaDialog, formulaErrorMessage } from "./formula.tsx";
 import { t } from "./i18n.ts";
 import { formatNumber, NUMBER_FORMAT_LABEL } from "./numbers.ts";
 import { useMembers } from "./people.ts";
@@ -145,6 +150,9 @@ export const PROPERTY_TYPE_LABEL: Record<KnownPropertyType, string> = {
   get editedBy() {
     return t("Edited by");
   },
+  get formula() {
+    return t("Formula");
+  },
 };
 
 const TYPE_ICON: Record<KnownPropertyType, ComponentType<{ className?: string }>> = {
@@ -162,6 +170,7 @@ const TYPE_ICON: Record<KnownPropertyType, ComponentType<{ className?: string }>
   editedTime: CalendarClock,
   createdBy: UserRoundPlus,
   editedBy: UserRoundPen,
+  formula: Sigma,
 };
 
 const DISPLAY_LABEL: Record<PropertyDisplay, string> = {
@@ -263,7 +272,11 @@ export function PropertiesPanel({
   /** Number of pages carrying each property: the most used are offered first. */
   usage?: ReadonlyMap<string, number>;
 }) {
-  const values = useMemo(() => properties.values(raw, page), [properties, raw, page]);
+  const members = useMembers();
+  const values = useMemo(
+    () => properties.values(raw, page, { names: members.name }),
+    [properties, raw, page, members.name],
+  );
   const row = prepare !== undefined;
   // Row pages only: the columns hidden by their display, shown on demand.
   const [showAll, setShowAll] = useState(false);
@@ -329,6 +342,7 @@ export function PropertiesPanel({
               doc={doc}
               property={property}
               value={values.get(property.id)}
+              error={formulaErrorOf(values, property.id)}
               editable={editable}
               onChange={(value) => set(property, value)}
             />
@@ -415,6 +429,7 @@ export function PropertyName({
 }) {
   const [renaming, setRenaming] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const [formulaOpen, setFormulaOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const label = (
     <>
@@ -488,6 +503,11 @@ export function PropertyName({
         <MenuItem icon={Pencil} onSelect={() => setRenaming(true)}>
           {t("Rename")}
         </MenuItem>
+        {property.type === "formula" && (
+          <MenuItem icon={Sigma} onSelect={() => setFormulaOpen(true)}>
+            {t("Edit the formula…")}
+          </MenuItem>
+        )}
         <MenuSeparator />
         {column && !isComputedType(property.type) && (
           <MenuItem
@@ -592,6 +612,9 @@ export function PropertyName({
           {t("Delete the property…")}
         </MenuItem>
       </MenuContent>
+      {formulaOpen && (
+        <FormulaDialog doc={doc} property={property} onClose={() => setFormulaOpen(false)} />
+      )}
     </Menu>
   );
 }
@@ -605,18 +628,34 @@ export function ValueEditor({
   value,
   editable,
   onChange,
+  error,
 }: {
   doc: Y.Doc;
   property: PropertyRecord;
   value: PropertyValue | undefined;
   editable: boolean;
   onChange: (value: PropertyValue | undefined) => void;
+  /** Error of a formula (#94), shown instead of its value. */
+  error?: FormulaError | undefined;
 }) {
   const type = property.type;
-  if (isComputedType(type)) {
-    // Read from the page (ADR 0022), never edited.
+  if (error) {
+    const message = formulaErrorMessage(error);
     return (
-      <span className="flex min-h-7 items-center px-1.5" title={t("Filled in automatically")}>
+      <span className="flex min-h-7 items-center gap-1 px-1.5 text-danger" title={message}>
+        <TriangleAlert className="size-3.5" aria-hidden />
+        <span className="text-[12px]">{t("Error")}</span>
+        <span className="sr-only">{message}</span>
+      </span>
+    );
+  }
+  if (isComputedType(type)) {
+    // Read from the page (ADR 0022) or computed (#94), never edited.
+    return (
+      <span
+        className="flex min-h-7 items-center px-1.5"
+        title={type === "formula" ? t("Computed by a formula") : t("Filled in automatically")}
+      >
         {value === undefined ? (
           <span className="text-fg-faint">—</span>
         ) : (
@@ -1496,7 +1535,7 @@ export function ValueDisplay({
   const settings = useDateSettings();
   const members = useMembers();
   if (value === undefined || value === "") return null;
-  switch (valueType(property.type)) {
+  switch (columnValueType(property)) {
     case "checkbox":
       return value === true ? (
         <span className="inline-flex items-center gap-1 text-fg-muted">
