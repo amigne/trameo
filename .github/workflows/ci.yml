@@ -39,6 +39,8 @@ jobs:
       - name: Boundaries between modules
         run: uv run lint-imports
       - name: Tests (PostgreSQL 19 via testcontainers)
+        # The suite takes a few minutes; a stuck container start must not hold the run for 6 h.
+        timeout-minutes: 30
         run: uv run pytest
 
   web:

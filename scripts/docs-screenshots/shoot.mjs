@@ -509,6 +509,7 @@ async function shoot(page, lang, t, data) {
   await historyScene(lang, t, data, out, page);
   await presenceScene(lang, t, data, out, page);
   await activityScene(lang, t, data, out, page);
+  await formulaScene(lang, t, data, out, page);
 
   // Deleting one's own account: a member of the workspace, password typed (not confirmed).
   const email = `diana.${lang}@example.com`;
@@ -1397,8 +1398,8 @@ async function presenceScene(lang, t, data, out, page) {
     );
     await bruno.goto(`${BASE}/p/${trip}`);
     // The first words of the trip: the history scene put back an earlier version of it.
-    const intro = bruno.locator(".ProseMirror p").first();
-    await intro.waitFor();
+    const intro = bruno.locator(".ProseMirror").first().locator(":scope > p").first();
+    await intro.waitFor({ timeout: 60_000 });
     await intro.click();
     const words = ((await intro.textContent()) ?? "").split(" ").slice(0, 4).join(" ");
     await selectText(bruno, words);
@@ -1415,6 +1416,47 @@ async function presenceScene(lang, t, data, out, page) {
   } finally {
     await context.close();
   }
+}
+
+/**
+ * Formula columns (#94): a column added to the database, its formula written in its
+ * window, then the computed values in the table.
+ */
+async function formulaScene(lang, t, data, out, page) {
+  const name = lang === "fr" ? "Par personne" : "Per person";
+  await page.goto(`${BASE}/p/${data.databaseId}`);
+  // The record view is the one left open by the database scene.
+  await page.getByRole("tab", { name: t("Table") }).click();
+  await page.getByRole("button", { name: t("Add a column") }).click();
+  await page.getByLabel(t("Property name")).fill(name);
+  await page.getByRole("radio", { name: t("Formula"), exact: true }).click();
+  await page.getByRole("button", { name: t("Create"), exact: true }).click();
+  const header = page.locator("thead th[data-column]").filter({ hasText: name });
+  await header.waitFor();
+  await header.getByRole("button").first().click();
+  await page.getByRole("menuitem", { name: t("Edit the formula…") }).click();
+  const field = page.getByLabel(t("Formula"), { exact: true });
+  await field.fill(`round(prop("${data.content.columns.cost}") / 2, 2)`);
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("status").filter({ hasText: /^$/ }).waitFor();
+  await settle(page);
+  await dialog.screenshot({ path: join(out, "formula.png") });
+  console.log(`  ${lang}/images/formula.png`);
+  await dialog.getByRole("button", { name: t("Save") }).click();
+  await dialog.waitFor({ state: "detached" });
+  const half = new Intl.NumberFormat(lang).format(data.content.rows[0].cost / 2);
+  await page.locator("tbody td").filter({ hasText: half }).first().waitFor();
+  // Adding the column scrolled the table to its end: back to the Name column.
+  await page
+    .locator("table")
+    .first()
+    .evaluate((table) => {
+      for (let node = table.parentElement; node; node = node.parentElement) node.scrollLeft = 0;
+    });
+  // Wider, for the Name column and the formula to show together.
+  await page.setViewportSize({ width: 1500, height: VIEWPORT.height });
+  await saveShot(page, out, lang, "database-formula");
+  await page.setViewportSize(VIEWPORT);
 }
 
 async function activityScene(lang, t, data, out, page) {
