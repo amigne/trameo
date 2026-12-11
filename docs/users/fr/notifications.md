@@ -20,6 +20,7 @@ Un canal est un endroit où vous recevez les notifications. Ouvrez votre compte 
 
 - **Cloche** : la liste de la barre latérale. Elle est toujours active.
 - **Courriel** : des messages envoyés à l'adresse de votre compte. Il apparaît comme indisponible quand le serveur ne peut pas envoyer de courriel.
+- Des services push que vous ajoutez : ntfy, Gotify, Matrix, Telegram, Signal, Discord, Slack, Pushover et d'autres. Voir [Services push](#services-push--ntfy-et-autres).
 
 Chaque canal sauf la cloche peut être coupé avec **Activé**.
 
@@ -33,7 +34,31 @@ Sous **Envoi**, choisissez comment partent les courriels :
 - **Récapitulatif horaire** : un courriel par heure, avec toutes les notifications de cette heure.
 - **Récapitulatif quotidien** : un courriel par jour, à l'heure que vous choisissez (8 h par défaut), dans votre fuseau horaire.
 
-Les notifications urgentes partent quand même tout de suite.
+Les notifications urgentes partent quand même tout de suite. Les services push offrent le même choix.
+
+### Services push : ntfy et autres
+
+**Ajouter un canal**, sous les canaux, ajoute un service push.
+
+![Ajout d'un canal ntfy](images/notification-channel-add.png)
+
+Pour recevoir les notifications sur votre téléphone avec [ntfy](https://ntfy.sh) :
+
+1. Installez l'application ntfy sur votre téléphone (Android ou iOS).
+2. Dans l'application, abonnez-vous à un sujet. Sur le serveur public `ntfy.sh`, quiconque connaît un sujet peut le lire : choisissez un nom long et difficile à deviner, comme `trameo-ana-x7k2p9`.
+3. Dans Trameo, cliquez sur **Ajouter un canal**, donnez-lui un **Nom** (par exemple « Mon téléphone ») et gardez ntfy comme **Service**.
+4. Sous **Serveur**, gardez `https://ntfy.sh`, ou saisissez l'adresse de votre propre serveur ntfy.
+5. Sous **Sujet**, saisissez le même sujet que dans l'application.
+6. Si votre serveur l'exige, saisissez un **Jeton d'accès (facultatif)** (il commence par `tk_`).
+7. Cliquez sur **Ajouter**, puis sur **Envoyer un test** : la notification s'affiche sur votre téléphone.
+
+Pour un autre service, choisissez **Autre service (adresse Apprise)** et saisissez son adresse au [format Apprise](https://github.com/caronc/apprise/wiki), par exemple `gotifys://gotify.example.org/jeton` ou `tgram://jeton-du-bot/id-du-chat`. Les services joints par le web sont acceptés.
+
+L'adresse est enregistrée chiffrée et n'est plus affichée : le canal montre seulement le service et son serveur. **Modifier** donne au canal un nouveau nom ou une nouvelle adresse ; **Retirer** le supprime.
+
+**Titre et lien seulement** envoie le titre de chaque notification et le lien vers la page, sans aucun texte de vos pages. C'est conseillé pour les services publics comme `ntfy.sh`. Sur ntfy et Gotify, la sévérité d'une notification fixe sa priorité.
+
+Un nouveau canal push reçoit les notifications hautes et urgentes ; changez cela sous [Ce que vous recevez](#ce-que-vous-recevez).
 
 ## La sévérité
 
@@ -71,5 +96,7 @@ Les notifications et leurs réglages demandent le réseau.
 ## Limitations
 
 - Les courriels partent seulement à l'adresse de votre compte.
+- Les services push de votre réseau local fonctionnent seulement si l'administrateur l'autorise.
+- Les services push sont indisponibles quand le serveur n'a pas de clé des secrets.
 - Les courriels contiennent un lien vers la page seulement quand le serveur est réglé pour cela.
 - Les notifications sont gardées 90 jours.

@@ -13,7 +13,10 @@ itself, through the same guard.
 
 import ipaddress
 import socket
-from collections.abc import Iterable, Sequence
+import threading
+from collections.abc import Iterable, Iterator, Sequence
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urlsplit
@@ -171,3 +174,57 @@ def client_for(
     return httpx.AsyncClient(
         transport=transport, timeout=TIMEOUT, follow_redirects=False, trust_env=policy.open
     )
+
+
+# --- Libraries that open their own sockets (urllib3, used by Apprise) ------------------
+
+
+@dataclass(slots=True)
+class SocketGuard:
+    policy: AddressPolicy
+    # Hosts refused within the block (libraries often swallow the exception).
+    blocked: list[str] = field(default_factory=list)
+
+
+_sync_guard: ContextVar[SocketGuard | None] = ContextVar("trameo_sync_guard", default=None)
+_patched = threading.Lock()
+_original_create_connection: Any = None
+
+
+def _guarded_create_connection(address: tuple[str, int], *args: Any, **kwargs: Any) -> Any:
+    guard = _sync_guard.get()
+    if guard is None:
+        return _original_create_connection(address, *args, **kwargs)
+    policy = guard.policy
+    host, port = address
+    if policy.host_allowed(host):
+        return _original_create_connection(address, *args, **kwargs)
+    try:
+        addresses: list[Address] = [ipaddress.ip_address(host.strip("[]"))]
+    except ValueError:
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+        addresses = [ipaddress.ip_address(str(info[4][0]).split("%")[0]) for info in infos]
+    if not addresses or not all(policy.allows(a) for a in addresses):
+        guard.blocked.append(host)
+        raise BlockedAddress(host)
+    return _original_create_connection((str(addresses[0]), port), *args, **kwargs)
+
+
+@contextmanager
+def guarded_sockets(policy: AddressPolicy) -> Iterator[SocketGuard]:
+    """Within this block (this thread or task), connections that urllib3 opens go through
+    the same checks as `GuardedBackend`: the host is resolved, every address checked, and
+    the connection made to the checked address. Elsewhere urllib3 is unchanged."""
+    global _original_create_connection  # patched once per process
+    import urllib3.util.connection as connection  # only for its users
+
+    with _patched:
+        if _original_create_connection is None:
+            _original_create_connection = connection.create_connection
+            connection.create_connection = _guarded_create_connection
+    guard = SocketGuard(policy)
+    token = _sync_guard.set(guard)
+    try:
+        yield guard
+    finally:
+        _sync_guard.reset(token)

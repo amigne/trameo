@@ -1,15 +1,17 @@
 /**
- * Notification settings of the account (ADR 0037): the channels (bell, e-mail), what each
+ * Notification settings of the account (ADR 0037): the channels (bell, e-mail, ntfy and
+ * other services through Apprise, #221), what each
  * accepts per event type and severity, and the quiet hours. Changing them needs the
  * network.
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Schemas } from "@trameo/api-client";
 import { Button, Field, Input, Select } from "@trameo/ui";
-import { AlertTriangle, Bell, Mail, Radio } from "lucide-react";
+import { AlertTriangle, Bell, Mail, Plus, Radio, Smartphone } from "lucide-react";
 import { useState } from "react";
 import { api } from "./api.ts";
 import { t } from "./i18n.ts";
+import { isPublicNtfy, NTFY_DEFAULT_SERVER, ntfyUrl } from "./notification-channels.ts";
 
 type Settings = Schemas["NotificationSettingsOut"];
 type Channel = Schemas["NotificationChannelOut"];
@@ -41,6 +43,7 @@ function levelOf(severities: Severity[]): string {
 export function kindLabel(kind: string): string {
   if (kind === "bell") return t("Bell");
   if (kind === "email") return t("E-mail");
+  if (kind === "apprise") return t("Push service");
   return kind;
 }
 
@@ -139,6 +142,7 @@ export function NotificationsSection() {
             digest={settings.kinds.find((k) => k.id === channel.kind)?.supports_digest ?? false}
           />
         ))}
+        <AddChannel settings={settings} />
       </section>
       <section className="flex flex-col gap-2">
         <h3 className="text-[13px] font-medium">{t("What you receive")}</h3>
@@ -163,12 +167,33 @@ export function NotificationsSection() {
 function ChannelRow({ channel, digest }: { channel: Channel; digest: boolean }) {
   const queryClient = useQueryClient();
   const [test, setTest] = useState<{ ok: boolean; error?: string | null } | null>(null);
-  const Icon = channel.kind === "bell" ? Bell : channel.kind === "email" ? Mail : Radio;
+  const [editing, setEditing] = useState(false);
+  const Icon =
+    channel.kind === "bell"
+      ? Bell
+      : channel.kind === "email"
+        ? Mail
+        : channel.kind === "apprise"
+          ? Smartphone
+          : Radio;
+  const added = !channel.builtin;
+  const summary = typeof channel.settings?.summary === "string" ? channel.settings.summary : "";
+  const titleOnly = channel.settings?.title_only === true;
 
   const patch = async (body: Schemas["NotificationChannelIn"]) => {
     await api.PATCH("/api/v1/notifications/channels/{channel_id}", {
       params: { path: { channel_id: channel.id } },
       body,
+    });
+    await queryClient.invalidateQueries({ queryKey: SETTINGS_KEY });
+  };
+
+  const remove = async () => {
+    if (!window.confirm(t("Remove the channel “{{name}}”?", { name: channelLabel(channel) }))) {
+      return;
+    }
+    await api.DELETE("/api/v1/notifications/channels/{channel_id}", {
+      params: { path: { channel_id: channel.id } },
     });
     await queryClient.invalidateQueries({ queryKey: SETTINGS_KEY });
   };
@@ -189,6 +214,7 @@ function ChannelRow({ channel, digest }: { channel: Channel; digest: boolean }) 
       <div className="flex items-center gap-2">
         <Icon className="size-4 shrink-0 text-fg-muted" aria-hidden />
         <span className="text-[13px] font-medium">{channelLabel(channel)}</span>
+        {summary && <span className="truncate text-[12px] text-fg-faint">{summary}</span>}
         {channel.kind !== "bell" && channel.available && (
           <label className="ml-auto flex items-center gap-1.5 text-[12px]">
             <input
@@ -202,7 +228,9 @@ function ChannelRow({ channel, digest }: { channel: Channel; digest: boolean }) 
       </div>
       {!channel.available ? (
         <p className="text-[12px] text-fg-faint">
-          {t("Not available: the server has no mail settings.")}
+          {channel.kind === "email"
+            ? t("Not available: the server has no mail settings.")
+            : t("Not available on this server.")}
         </p>
       ) : (
         <>
@@ -252,10 +280,39 @@ function ChannelRow({ channel, digest }: { channel: Channel; digest: boolean }) 
               {t("Urgent notifications are still sent at once.")}
             </p>
           )}
-          <div className="flex items-center gap-2">
+          {added && (
+            <label className="flex items-center gap-2 text-[12px]">
+              <input
+                type="checkbox"
+                checked={titleOnly}
+                onChange={(event) => void patch({ settings: { title_only: event.target.checked } })}
+              />
+              {t("Title and link only")}
+            </label>
+          )}
+          {editing && (
+            <ChannelForm
+              channel={channel}
+              onDone={() => {
+                setEditing(false);
+                void queryClient.invalidateQueries({ queryKey: SETTINGS_KEY });
+              }}
+            />
+          )}
+          <div className="flex flex-wrap items-center gap-2">
             <Button type="button" variant="secondary" size="sm" onClick={() => void sendTest()}>
               {t("Send a test")}
             </Button>
+            {added && !editing && (
+              <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(true)}>
+                {t("Change")}
+              </Button>
+            )}
+            {added && (
+              <Button type="button" variant="ghost" size="sm" onClick={() => void remove()}>
+                {t("Remove")}
+              </Button>
+            )}
             {test && (
               <span
                 role="status"
@@ -270,6 +327,205 @@ function ChannelRow({ channel, digest }: { channel: Channel; digest: boolean }) 
         </>
       )}
     </div>
+  );
+}
+
+function refusal(code: string | undefined): string {
+  switch (code) {
+    case "notification_channel_unsupported_service":
+      return t("This service is not supported.");
+    case "notification_channel_invalid_url":
+      return t("This address is not valid.");
+    case "notification_channel_no_master_key":
+      return t("The server cannot store the address: it has no secrets key.");
+    case "notification_channel_too_many_channels":
+      return t("You have reached the maximum number of channels.");
+    default:
+      return t("The change could not be saved.");
+  }
+}
+
+function AddChannel({ settings }: { settings: Settings }) {
+  const [open, setOpen] = useState(false);
+  const kind = settings.kinds.find((k) => k.id === "apprise" && k.addable);
+  if (!kind) return null;
+  if (!kind.available) {
+    return (
+      <p className="text-[12px] text-fg-faint">
+        {t("Push services (ntfy…) are not available on this server.")}
+      </p>
+    );
+  }
+  if (!open) {
+    return (
+      <div>
+        <Button type="button" variant="secondary" size="sm" onClick={() => setOpen(true)}>
+          <Plus className="size-3.5" aria-hidden />
+          {t("Add a channel")}
+        </Button>
+      </div>
+    );
+  }
+  return <ChannelForm onDone={() => setOpen(false)} />;
+}
+
+/** Adds a channel, or gives an added one a new name or address (never shown again). */
+function ChannelForm({ channel, onDone }: { channel?: Channel; onDone: () => void }) {
+  const queryClient = useQueryClient();
+  const [service, setService] = useState<"ntfy" | "other">("ntfy");
+  const [name, setName] = useState(channel?.name ?? "");
+  const [server, setServer] = useState(NTFY_DEFAULT_SERVER);
+  const [topic, setTopic] = useState("");
+  const [token, setToken] = useState("");
+  const [raw, setRaw] = useState("");
+  const [titleOnly, setTitleOnly] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const url = service === "ntfy" ? ntfyUrl({ server, topic, token }) : raw.trim() || null;
+  // Changing an added channel: an empty address keeps the stored one.
+  const keepsAddress = channel !== undefined && (service === "ntfy" ? !topic.trim() : !raw.trim());
+  const valid = (url !== null || keepsAddress) && (channel !== undefined || name.trim() !== "");
+
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    const settings: Record<string, unknown> = {};
+    if (url && !keepsAddress) settings.url = url;
+    const result = channel
+      ? await api.PATCH("/api/v1/notifications/channels/{channel_id}", {
+          params: { path: { channel_id: channel.id } },
+          body: { name: name.trim() || channel.name, settings },
+        })
+      : await api.POST("/api/v1/notifications/channels", {
+          body: {
+            kind: "apprise",
+            delivery_mode: "immediate",
+            name: name.trim(),
+            settings: { ...settings, title_only: titleOnly },
+          },
+        });
+    setBusy(false);
+    if (result.error) {
+      setError(refusal((result.error as { code?: string }).code));
+      return;
+    }
+    await queryClient.invalidateQueries({ queryKey: SETTINGS_KEY });
+    onDone();
+  };
+
+  return (
+    <form
+      className="flex flex-col gap-2 rounded-md border border-border p-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (valid && !busy) void save();
+      }}
+    >
+      <Field label={t("Name")}>
+        {(props) => (
+          <Input
+            {...props}
+            value={name}
+            placeholder={t("My phone")}
+            onChange={(event) => setName(event.target.value)}
+          />
+        )}
+      </Field>
+      <Field label={t("Service")}>
+        {(props) => (
+          <Select
+            {...props}
+            value={service}
+            onChange={(event) => setService(event.target.value === "other" ? "other" : "ntfy")}
+          >
+            <option value="ntfy">ntfy</option>
+            <option value="other">{t("Other service (Apprise address)")}</option>
+          </Select>
+        )}
+      </Field>
+      {service === "ntfy" ? (
+        <>
+          <Field label={t("Server")}>
+            {(props) => (
+              <Input
+                {...props}
+                value={server}
+                onChange={(event) => setServer(event.target.value)}
+              />
+            )}
+          </Field>
+          <Field label={t("Topic")}>
+            {(props) => (
+              <Input
+                {...props}
+                value={topic}
+                placeholder={channel ? t("Unchanged") : "trameo-ana-x7k2"}
+                onChange={(event) => setTopic(event.target.value)}
+              />
+            )}
+          </Field>
+          <Field label={t("Access token (optional)")}>
+            {(props) => (
+              <Input
+                {...props}
+                type="password"
+                autoComplete="off"
+                value={token}
+                placeholder="tk_…"
+                onChange={(event) => setToken(event.target.value)}
+              />
+            )}
+          </Field>
+          {isPublicNtfy(server) && (
+            <p className="text-[12px] text-fg-faint">
+              {t(
+                "On ntfy.sh, anyone who knows the topic can read it: choose a long topic that is hard to guess, and keep “Title and link only”.",
+              )}
+            </p>
+          )}
+        </>
+      ) : (
+        <Field label={t("Apprise address")}>
+          {(props) => (
+            <Input
+              {...props}
+              type="password"
+              autoComplete="off"
+              value={raw}
+              placeholder={channel ? t("Unchanged") : "gotifys://gotify.example.org/token"}
+              onChange={(event) => setRaw(event.target.value)}
+            />
+          )}
+        </Field>
+      )}
+      {!channel && (
+        <label className="flex items-center gap-2 text-[12px]">
+          <input
+            type="checkbox"
+            checked={titleOnly}
+            onChange={(event) => setTitleOnly(event.target.checked)}
+          />
+          {t("Title and link only")}
+        </label>
+      )}
+      <p className="text-[12px] text-fg-faint">
+        {t("The address is stored encrypted and is not shown again.")}
+      </p>
+      {error && (
+        <p role="alert" className="text-[12px] text-danger">
+          {error}
+        </p>
+      )}
+      <div className="flex gap-2">
+        <Button type="submit" size="sm" disabled={!valid || busy}>
+          {channel ? t("Save") : t("Add")}
+        </Button>
+        <Button type="button" variant="ghost" size="sm" onClick={onDone}>
+          {t("Cancel")}
+        </Button>
+      </div>
+    </form>
   );
 }
 

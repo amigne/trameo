@@ -15,9 +15,11 @@ LEVEL: dict[Severity, int] = {name: i for i, name in enumerate(SEVERITIES)}
 
 BELL = "bell"
 EMAIL = "email"
+# ntfy and other push services through Apprise (#221).
+APPRISE = "apprise"
 
 # What a channel kind accepts when neither the event type nor the member says otherwise.
-KIND_DEFAULTS: dict[str, int] = {BELL: ALL, EMAIL: HIGH | URGENT}
+KIND_DEFAULTS: dict[str, int] = {BELL: ALL, EMAIL: HIGH | URGENT, APPRISE: HIGH | URGENT}
 
 
 def mask_of(severities: list[Severity] | tuple[Severity, ...]) -> int:
@@ -105,6 +107,11 @@ class ChannelKind:
     supports_digest: bool = False
     # Built-in kinds exist once per account (bell, e-mail).
     builtin: bool = False
+    # Kinds a member adds: checks and stores the settings they give, over the stored ones
+    # (secrets sealed). Raises `ValueError` with a code for the member.
+    configure: Callable[[Mapping[str, Any], Mapping[str, Any]], dict[str, Any]] | None = None
+    # What the member may see of the stored settings (never a secret).
+    describe: Callable[[Mapping[str, Any]], dict[str, Any]] | None = None
 
 
 class Registry:

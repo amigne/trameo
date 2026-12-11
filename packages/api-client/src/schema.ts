@@ -878,7 +878,11 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete Channel
+         * @description Removes an added channel; the bell and e-mail cannot be removed.
+         */
+        delete: operations["deleteNotificationChannel"];
         options?: never;
         head?: never;
         /**
@@ -886,6 +890,27 @@ export interface paths {
          * @description Turns a channel on or off, or changes its delivery mode (digests).
          */
         patch: operations["updateNotificationChannel"];
+        trace?: never;
+    };
+    "/api/v1/notifications/channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Channel
+         * @description Adds a channel (ntfy and other services through Apprise). It accepts high and
+         *     urgent notifications until the preferences say otherwise.
+         */
+        post: operations["addNotificationChannel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/notifications/channels/{channel_id}/test": {
@@ -2256,6 +2281,12 @@ export interface components {
             available: boolean;
             /** Supports Digest */
             supports_digest: boolean;
+            /**
+             * Addable
+             * @description A member can add channels of this kind.
+             * @default false
+             */
+            addable: boolean;
         };
         /** ChannelTestIn */
         ChannelTestIn: {
@@ -3109,6 +3140,31 @@ export interface components {
              */
             embedding: boolean;
         };
+        /** NotificationChannelCreate */
+        NotificationChannelCreate: {
+            /**
+             * Kind
+             * @description `apprise`.
+             */
+            kind: string;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /**
+             * Settings
+             * @description Apprise: `url` (sealed, never shown again) and `title_only`.
+             */
+            settings: {
+                [key: string]: unknown;
+            };
+            /**
+             * Delivery Mode
+             * @default immediate
+             */
+            delivery_mode: string;
+        };
         /** NotificationChannelIn */
         NotificationChannelIn: {
             /** Enabled */
@@ -3117,6 +3173,15 @@ export interface components {
             delivery_mode?: string | null;
             /** Digest Time */
             digest_time?: string | null;
+            /** Name */
+            name?: string | null;
+            /**
+             * Settings
+             * @description New settings of an added channel; an Apprise `url` left out is kept.
+             */
+            settings?: {
+                [key: string]: unknown;
+            } | null;
         };
         /** NotificationChannelOut */
         NotificationChannelOut: {
@@ -3149,6 +3214,13 @@ export interface components {
             failing_since: string | null;
             /** Last Error */
             last_error: string | null;
+            /**
+             * Settings
+             * @description What can be shown of its settings (Apprise: `summary`, `title_only`).
+             */
+            settings?: {
+                [key: string]: unknown;
+            };
         };
         /** NotificationEventTypeOut */
         NotificationEventTypeOut: {
@@ -5851,6 +5923,35 @@ export interface operations {
             };
         };
     };
+    deleteNotificationChannel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     updateNotificationChannel: {
         parameters: {
             query?: never;
@@ -5868,6 +5969,39 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationChannelOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    addNotificationChannel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotificationChannelCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };

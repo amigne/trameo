@@ -57,6 +57,9 @@ class Settings(BaseSettings):
     smtp_from: str | None = None
     # "starttls" (port 587), "tls" (port 465) or "none" (local relay).
     smtp_security: Literal["starttls", "tls", "none"] = "starttls"
+    # Hosts or networks (CIDR, comma-separated) that notification channels may reach besides
+    # public addresses: a self-hosted ntfy on the local network (#221).
+    notify_allowed_networks: str = ""
     # Address at which people open Trameo (https://notes.example.org), for the links of
     # e-mail notifications (ADR 0037). Without it, mails carry no links.
     public_url: str | None = None

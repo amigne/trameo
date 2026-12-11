@@ -82,6 +82,7 @@ class ChannelKindOut(BaseModel):
     label: str
     available: bool
     supports_digest: bool
+    addable: bool = Field(default=False, description="A member can add channels of this kind.")
 
 
 class NotificationChannelOut(BaseModel):
@@ -95,6 +96,10 @@ class NotificationChannelOut(BaseModel):
     digest_time: str
     failing_since: datetime | None
     last_error: str | None
+    settings: dict[str, Any] = Field(
+        default_factory=dict,
+        description="What can be shown of its settings (Apprise: `summary`, `title_only`).",
+    )
 
     @classmethod
     def of(cls, c: ChannelInfo) -> NotificationChannelOut:
@@ -109,6 +114,7 @@ class NotificationChannelOut(BaseModel):
             digest_time=c.digest_time.strftime("%H:%M"),
             failing_since=c.failing_since,
             last_error=c.last_error,
+            settings=c.settings,
         )
 
 
@@ -149,6 +155,33 @@ class NotificationChannelIn(BaseModel):
     enabled: bool | None = None
     delivery_mode: str | None = None
     digest_time: HHMM | None = None
+    name: str | None = Field(default=None, max_length=200)
+    settings: dict[str, Any] | None = Field(
+        default=None,
+        description="New settings of an added channel; an Apprise `url` left out is kept.",
+    )
+
+
+class NotificationChannelCreate(BaseModel):
+    kind: str = Field(description="`apprise`.")
+    name: str = Field(default="", max_length=200)
+    settings: dict[str, Any] = Field(
+        description="Apprise: `url` (sealed, never shown again) and `title_only`."
+    )
+    delivery_mode: str = "immediate"
+
+
+# Reasons a channel's settings are refused, as error codes for the interface.
+CHANNEL_REFUSALS = frozenset(
+    {"invalid_url", "unsupported_service", "no_master_key", "too_many_channels"}
+)
+
+
+def _refused(exc: Refused) -> ApiError:
+    reason = str(exc)
+    if reason in CHANNEL_REFUSALS:
+        return ApiError(422, f"notification_channel_{reason}", reason)
+    return ApiError(422, "notification_refused", reason)
 
 
 class ChannelTestIn(BaseModel):
@@ -264,6 +297,7 @@ def _settings_out(services: Services, info: SettingsInfo) -> NotificationSetting
                 label=k.label,
                 available=k.id == BELL or k.send is not None,
                 supports_digest=k.supports_digest,
+                addable=not k.builtin and k.configure is not None,
             )
             for k in registry.kinds.values()
         ],
@@ -334,12 +368,40 @@ async def update_channel(
             enabled=body.enabled,
             delivery_mode=body.delivery_mode,
             digest_time=_hhmm(body.digest_time) if body.digest_time else None,
+            name=body.name,
+            settings=body.settings,
         )
     except NotFound as exc:
         raise _not_found() from exc
     except Refused as exc:
-        raise ApiError(422, "notification_refused", str(exc)) from exc
+        raise _refused(exc) from exc
     return NotificationChannelOut.of(channel)
+
+
+@router.post("/channels", operation_id="addNotificationChannel", status_code=201)
+async def add_channel(
+    body: NotificationChannelCreate, services: ServicesDep, user: CurrentUser
+) -> NotificationChannelOut:
+    """Adds a channel (ntfy and other services through Apprise). It accepts high and
+    urgent notifications until the preferences say otherwise."""
+    try:
+        channel = await services.notifications.add_channel(
+            user.user.id, body.kind, body.name, body.settings, delivery_mode=body.delivery_mode
+        )
+    except Refused as exc:
+        raise _refused(exc) from exc
+    return NotificationChannelOut.of(channel)
+
+
+@router.delete("/channels/{channel_id}", operation_id="deleteNotificationChannel", status_code=204)
+async def delete_channel(channel_id: UUID, services: ServicesDep, user: CurrentUser) -> None:
+    """Removes an added channel; the bell and e-mail cannot be removed."""
+    try:
+        await services.notifications.delete_channel(user.user.id, channel_id)
+    except NotFound as exc:
+        raise _not_found() from exc
+    except Refused as exc:
+        raise _refused(exc) from exc
 
 
 @router.post("/channels/{channel_id}/test", operation_id="testNotificationChannel")

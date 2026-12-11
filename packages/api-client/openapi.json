@@ -2279,6 +2279,83 @@
             }
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Delete Channel",
+        "description": "Removes an added channel; the bell and e-mail cannot be removed.",
+        "operationId": "deleteNotificationChannel",
+        "parameters": [
+          {
+            "name": "channel_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Channel Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/channels": {
+      "post": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Add Channel",
+        "description": "Adds a channel (ntfy and other services through Apprise). It accepts high and\nurgent notifications until the preferences say otherwise.",
+        "operationId": "addNotificationChannel",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationChannelCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationChannelOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/notifications/channels/{channel_id}/test": {
@@ -6285,6 +6362,12 @@
           "supports_digest": {
             "type": "boolean",
             "title": "Supports Digest"
+          },
+          "addable": {
+            "type": "boolean",
+            "title": "Addable",
+            "description": "A member can add channels of this kind.",
+            "default": false
           }
         },
         "type": "object",
@@ -8535,6 +8618,38 @@
         ],
         "title": "ModelOut"
       },
+      "NotificationChannelCreate": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "description": "`apprise`."
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Name",
+            "default": ""
+          },
+          "settings": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Settings",
+            "description": "Apprise: `url` (sealed, never shown again) and `title_only`."
+          },
+          "delivery_mode": {
+            "type": "string",
+            "title": "Delivery Mode",
+            "default": "immediate"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "settings"
+        ],
+        "title": "NotificationChannelCreate"
+      },
       "NotificationChannelIn": {
         "properties": {
           "enabled": {
@@ -8573,6 +8688,31 @@
               }
             ],
             "title": "Digest Time"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "settings": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Settings",
+            "description": "New settings of an added channel; an Apprise `url` left out is kept."
           }
         },
         "type": "object",
@@ -8637,6 +8777,12 @@
               }
             ],
             "title": "Last Error"
+          },
+          "settings": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Settings",
+            "description": "What can be shown of its settings (Apprise: `summary`, `title_only`)."
           }
         },
         "type": "object",

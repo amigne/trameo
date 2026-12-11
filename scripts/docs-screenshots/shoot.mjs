@@ -917,7 +917,8 @@ async function commentsScene(lang, t, data, out, page) {
  * the trip and its answer, a subpage written by the assistant and accepted, then the AI
  * section of My account with the form to add a key.
  */
-/** The Notifications tab of My account: channels, the grid, the quiet hours (#220). */
+/** The Notifications tab of My account: channels, the grid, the quiet hours (#220), and
+ * the form that adds a ntfy channel (#221). */
 async function notificationSettingsScene(lang, t, out, page) {
   await page.getByRole("button", { name: t("Account: {{name}}", { name: "Ana" }) }).click();
   await page.getByRole("menuitem", { name: t("My account") }).click();
@@ -929,6 +930,17 @@ async function notificationSettingsScene(lang, t, out, page) {
   await settle(page);
   await account.screenshot({ path: join(out, "notification-settings.png") });
   console.log(`  ${lang}/images/notification-settings.png`);
+  // Adding a ntfy channel (#221), not saved.
+  await account.getByRole("button", { name: t("Add a channel") }).click();
+  const form = account.locator("form").filter({ has: page.getByLabel(t("Topic")) });
+  await form.getByLabel(t("Name")).fill(t("My phone"));
+  await form.getByLabel(t("Topic")).fill("trameo-ana-x7k2p9");
+  await form.scrollIntoViewIfNeeded();
+  await page.evaluate(() => document.activeElement?.blur());
+  await settle(page);
+  await form.screenshot({ path: join(out, "notification-channel-add.png") });
+  console.log(`  ${lang}/images/notification-channel-add.png`);
+  await form.getByRole("button", { name: t("Cancel") }).click();
   await page.keyboard.press("Escape");
 }
 
