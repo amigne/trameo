@@ -1,6 +1,7 @@
 # A release (#153): a vX.Y.Z tag on a commit of dev publishes the Docker images on GHCR
-# (ghcr.io/<owner>/trameo-server and trameo-web), then creates the GitHub release, with
-# the notes of docs/releases/<tag>.md when they exist.
+# (ghcr.io/<owner>/trameo-server and trameo-web), builds the Windows installer and the
+# Android APK (ADR 0041), then creates the GitHub release with them, and the notes of
+# docs/releases/<tag>.md when they exist.
 # Actions are pinned to commit SHAs (#130): this workflow can write packages.
 name: Release
 
@@ -159,13 +160,50 @@ jobs:
             "out/Trameo-${VERSION}-windows-x64-setup.exe"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: windows-installer
+          name: release-windows
           path: out/*.exe
           if-no-files-found: error
 
+  android:
+    name: Android APK
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: rustup target add aarch64-linux-android
+      - run: pnpm --filter @trameo/web build
+      - name: APK
+        id: apk
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          mkdir -p out
+          scripts/android-apk.sh "out/Trameo-${VERSION}-android-arm64.apk"
+      # Only an APK signed with the permanent key can be updated by the next versions.
+      - if: steps.apk.outputs.signed == 'permanent'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-android
+          path: out/*.apk
+          if-no-files-found: error
+      - if: steps.apk.outputs.signed != 'permanent'
+        run: |
+          echo "::warning::No ANDROID_KEYSTORE secret, so the release has no Android APK"
+
   release:
     name: GitHub release
-    needs: [check, images, desktop]
+    needs: [check, images, desktop, android]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -173,7 +211,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: windows-installer
+          pattern: release-*
+          merge-multiple: true
           path: installers
       # docs/releases/<tag>.md when it exists, else notes from the merged pull requests.
       - name: Create the release
@@ -188,8 +227,8 @@ jobs:
             "- \`ghcr.io/${owner}/trameo-server:${VERSION}\`" \
             "- \`ghcr.io/${owner}/trameo-web:${VERSION}\`" "" \
             "Update: \`TRAMEO_VERSION=${VERSION}\` in \`.env\`, then \`docker compose pull && docker compose up -d\`." "" \
-            "## Windows client" "" \
-            "\`Trameo-${VERSION}-windows-x64-setup.exe\`, below: see the user guide, *Desktop application*.")
+            "## Applications" "" \
+            "Windows (\`Trameo-${VERSION}-windows-x64-setup.exe\`) and Android (\`Trameo-${VERSION}-android-arm64.apk\`), below: see the user guide.")
           flags=()
           if [ "$PRERELEASE" = "true" ]; then flags+=(--prerelease); else flags+=(--latest); fi
           notes="docs/releases/${GITHUB_REF_NAME}.md"
@@ -200,4 +239,4 @@ jobs:
             flags+=(--generate-notes --notes "$images")
           fi
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "Trameo $VERSION" "${flags[@]}" installers/*.exe
+            --title "Trameo $VERSION" "${flags[@]}" installers/*

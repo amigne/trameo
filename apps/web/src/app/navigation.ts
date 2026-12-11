@@ -48,7 +48,16 @@ function currentRoute(): Route {
   return cached.route;
 }
 
+/** Called on every navigation, to the page already shown included (closes the phone drawer). */
+const moves = new Set<() => void>();
+
+export function onNavigate(listener: () => void): () => void {
+  moves.add(listener);
+  return () => moves.delete(listener);
+}
+
 export function navigate(path: string, { replace = false } = {}): void {
+  for (const listener of moves) listener();
   if (path === location.pathname + location.hash) return;
   if (replace) history.replaceState(null, "", path);
   else history.pushState(null, "", path);

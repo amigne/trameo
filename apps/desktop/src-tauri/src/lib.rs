@@ -1,0 +1,125 @@
+//! Trameo for Windows and Android (#91, #92, ADR 0041): the web app in a window, served by
+//! the application itself so that it opens offline, and connected to the person's Trameo
+//! server.
+
+mod relay;
+
+use http::header::CONTENT_TYPE;
+use http::{Response, StatusCode};
+use tauri::webview::NewWindowResponse;
+use tauri::{AppHandle, Manager, Runtime, WebviewUrl, WebviewWindowBuilder};
+use tauri_plugin_opener::OpenerExt;
+
+use crate::relay::{Relay, Reply, device_name};
+
+/// The protocol the page is served from.
+const SCHEME: &str = "trameo";
+
+/// Address of the page: WebView2 (Windows) and Android reach a custom protocol over http.
+fn app_url() -> url::Url {
+    let address = if cfg!(any(windows, target_os = "android")) {
+        "http://trameo.localhost/"
+    } else {
+        "trameo://localhost/"
+    };
+    address.parse().expect("valid address")
+}
+
+fn is_app_url(url: &url::Url) -> bool {
+    url.scheme() == SCHEME || url.host_str() == Some("trameo.localhost")
+}
+
+/// Links to other sites open in the person's browser, not in the application.
+fn open_outside<R: Runtime>(app: &AppHandle<R>, url: &url::Url) {
+    if matches!(url.scheme(), "http" | "https" | "mailto") && !is_app_url(url) {
+        let _ = app.opener().open_url(url.as_str(), None::<&str>);
+    }
+}
+
+/// An asset of the web app; the routes of the application (`/page/…`) get its page.
+fn asset<R: Runtime>(app: &AppHandle<R>, path: &str) -> Response<Vec<u8>> {
+    let resolver = app.asset_resolver();
+    let is_route = !path.rsplit('/').next().unwrap_or("").contains('.');
+    let found = resolver.get(path.to_string()).or_else(|| {
+        is_route
+            .then(|| resolver.get("index.html".to_string()))
+            .flatten()
+    });
+    match found {
+        Some(asset) => Response::builder()
+            .header(CONTENT_TYPE, asset.mime_type)
+            .body(asset.bytes)
+            .expect("valid response"),
+        None => Response::builder()
+            .status(StatusCode::NOT_FOUND)
+            .body(Vec::new())
+            .expect("valid response"),
+    }
+}
+
+/// Set before the page loads. On Android, links meant for a new tab would do nothing: they
+/// go through a navigation instead, which opens them in the browser.
+fn init_script() -> String {
+    let mut script = format!(
+        "window.__TRAMEO_NATIVE__ = {{ platform: {:?} }};",
+        std::env::consts::OS
+    );
+    if cfg!(mobile) {
+        script.push_str(
+            r#"
+document.addEventListener("click", (event) => {
+  const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
+  if (!link) return;
+  const url = new URL(link.href, location.href);
+  if (url.origin !== location.origin && /^(https?|mailto):$/.test(url.protocol)) {
+    event.preventDefault();
+    location.href = url.href;
+  }
+}, true);"#,
+        );
+    }
+    script
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        .register_asynchronous_uri_scheme_protocol(SCHEME, |ctx, request, responder| {
+            let app = ctx.app_handle().clone();
+            tauri::async_runtime::spawn(async move {
+                let relay = app.state::<Relay>();
+                let response = match relay.handle(&request).await {
+                    Reply::Asset(path) => asset(&app, &path),
+                    Reply::Response(response) => response,
+                };
+                responder.respond(response);
+            });
+        })
+        .setup(|app| {
+            let file = app.path().app_config_dir()?.join("connection.json");
+            app.manage(Relay::new(file, device_name()));
+            let navigation = app.handle().clone();
+            let popups = app.handle().clone();
+            WebviewWindowBuilder::new(app, "main", WebviewUrl::CustomProtocol(app_url()))
+                .title("Trameo")
+                .inner_size(1280.0, 820.0)
+                .min_inner_size(420.0, 520.0)
+                .initialization_script(init_script())
+                .on_navigation(move |url| {
+                    if is_app_url(url) || matches!(url.scheme(), "about" | "blob" | "data") {
+                        return true;
+                    }
+                    open_outside(&navigation, url);
+                    false
+                })
+                .on_new_window(move |url, _features| {
+                    open_outside(&popups, &url);
+                    NewWindowResponse::Deny
+                })
+                .build()?;
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .expect("error while running Trameo");
+}

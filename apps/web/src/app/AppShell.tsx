@@ -15,8 +15,9 @@ import { CenteredMessage, Header } from "./Header.tsx";
 import { t, useAppT } from "./i18n.ts";
 import { JournalOpener, useJournalPending } from "./journal.tsx";
 import { MoveDialog } from "./moves.tsx";
+import { useNarrow } from "./narrow.ts";
 import { native } from "./native.ts";
-import { navigateToPage, useRoute } from "./navigation.ts";
+import { navigateToPage, onNavigate, useRoute } from "./navigation.ts";
 import { createAndOpen } from "./PageTree.tsx";
 import { PageView } from "./PageView.tsx";
 import { PropertiesView } from "./PropertiesView.tsx";
@@ -88,7 +89,9 @@ function SessionWatcher() {
 }
 
 function Layout() {
-  const [collapsed, setCollapsed] = useState(false);
+  const narrow = useNarrow();
+  // On a phone, the sidebar is a drawer: closed at first, and closed again on each move.
+  const [collapsed, setCollapsed] = useState(narrow);
   const [searching, setSearching] = useState(false);
   const [theme, setTheme] = useState<Theme>(readTheme);
   const route = useRoute();
@@ -118,22 +121,38 @@ function Layout() {
     return () => window.removeEventListener("keydown", onKey);
   }, [toggleSidebar]);
 
+  useEffect(() => setCollapsed(narrow), [narrow]);
+  useEffect(() => (narrow ? onNavigate(() => setCollapsed(true)) : undefined), [narrow]);
+
   const expand = collapsed ? toggleSidebar : undefined;
+  const sidebar = (
+    <Sidebar
+      onCollapse={toggleSidebar}
+      theme={theme}
+      onCycleTheme={cycleTheme}
+      currentPageId={route.kind === "page" ? route.id : null}
+      currentTagId={route.kind === "tag" ? route.id : null}
+      trashOpen={route.kind === "trash"}
+      propertiesOpen={route.kind === "properties"}
+      templatesOpen={route.kind === "templates"}
+      currentCollectionId={route.kind === "collection" ? route.id : null}
+      onSearch={() => setSearching(true)}
+      drawer={narrow}
+    />
+  );
   return (
     <div className="flex h-full overflow-hidden print:block print:h-auto print:overflow-visible">
-      {!collapsed && (
-        <Sidebar
-          onCollapse={toggleSidebar}
-          theme={theme}
-          onCycleTheme={cycleTheme}
-          currentPageId={route.kind === "page" ? route.id : null}
-          currentTagId={route.kind === "tag" ? route.id : null}
-          trashOpen={route.kind === "trash"}
-          propertiesOpen={route.kind === "properties"}
-          templatesOpen={route.kind === "templates"}
-          currentCollectionId={route.kind === "collection" ? route.id : null}
-          onSearch={() => setSearching(true)}
-        />
+      {!collapsed && !narrow && sidebar}
+      {!collapsed && narrow && (
+        <div className="fixed inset-0 z-40 flex print:hidden">
+          {sidebar}
+          <button
+            type="button"
+            aria-label={t("Collapse the sidebar")}
+            className="min-w-0 flex-1 bg-black/30"
+            onClick={toggleSidebar}
+          />
+        </div>
       )}
       <div className="flex min-w-0 flex-1 flex-col print:block">
         <TabBar />
