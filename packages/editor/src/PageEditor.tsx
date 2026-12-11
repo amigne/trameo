@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type * as Y from "yjs";
 import { BlockHandle } from "./BlockHandle.tsx";
 import { BubbleToolbar, LinkBubble } from "./BubbleToolbar.tsx";
+import type { ButtonHost } from "./buttons.ts";
 import { CommentBubble } from "./CommentBubble.tsx";
 import { ContextToolbars } from "./ContextToolbars.tsx";
 import { type CommentHost, commentToolbarItem } from "./comments.ts";
@@ -45,6 +46,8 @@ export interface PageEditorProps {
   templates?: TemplateHost | null;
   /** Synced blocks (ADR 0028). */
   synced?: SyncedHost | null;
+  /** Buttons that run an automation (#250). */
+  buttons?: ButtonHost | null;
   /** Copies the link of a block of the page, given its identifier (#61). */
   copyBlockLink?: ((blockId: string) => void) | null;
   /** Comments on passages (ADR 0031). */
@@ -101,6 +104,7 @@ export function PageEditor({
   databases = null,
   templates = null,
   synced = null,
+  buttons = null,
   copyBlockLink = null,
   comments = null,
   assistant = null,
@@ -127,6 +131,7 @@ export function PageEditor({
         dates,
         databases,
         synced,
+        buttons,
         comments,
         assistant,
         historyMarks,
@@ -150,6 +155,7 @@ export function PageEditor({
       dates,
       databases,
       synced,
+      buttons,
       comments,
       assistant,
       historyMarks,

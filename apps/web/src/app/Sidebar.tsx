@@ -37,7 +37,7 @@ import {
   UserRound,
   Users,
 } from "lucide-react";
-import { type ComponentType, type ReactNode, useState } from "react";
+import { type ComponentType, type ReactNode, useEffect, useState } from "react";
 import type * as Y from "yjs";
 import { AboutDialog } from "./About.tsx";
 import { AccountDialog, AdminDialog } from "./AccountDialogs.tsx";
@@ -58,7 +58,12 @@ import {
 import { useSession, useUser } from "./session.tsx";
 import { TagDot } from "./tags.tsx";
 import type { Theme } from "./theme.ts";
-import { CreateWorkspaceDialog, WorkspaceDialog } from "./WorkspaceDialogs.tsx";
+import {
+  CreateWorkspaceDialog,
+  onOpenWorkspaceSettings,
+  type SettingsTarget,
+  WorkspaceDialog,
+} from "./WorkspaceDialogs.tsx";
 import { WorkspaceImportDialog } from "./WorkspaceImportDialog.tsx";
 import { roleLabel, useWorkspace } from "./workspace.tsx";
 
@@ -364,6 +369,15 @@ function WorkspaceSwitcher() {
   const [dialog, setDialog] = useState<
     "create" | "settings" | "import" | "export" | "archive" | "restore" | null
   >(null);
+  const [target, setTarget] = useState<SettingsTarget | undefined>(undefined);
+  useEffect(
+    () =>
+      onOpenWorkspaceSettings((next) => {
+        setTarget(next);
+        setDialog("settings");
+      }),
+    [],
+  );
   const name = info?.name ?? "Trameo";
   return (
     <>
@@ -467,7 +481,11 @@ function WorkspaceSwitcher() {
           key={info.id}
           workspace={info}
           open
-          onOpenChange={(open) => setDialog(open ? "settings" : null)}
+          target={target}
+          onOpenChange={(open) => {
+            setDialog(open ? "settings" : null);
+            if (!open) setTarget(undefined);
+          }}
         />
       )}
     </>

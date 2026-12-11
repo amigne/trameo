@@ -1805,6 +1805,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pages/{page_id}/buttons/{block_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Button
+         * @description What a button shows to this person: its automation, whether they can click.
+         */
+        get: operations["getButton"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pages/{page_id}/buttons/{block_id}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Button
+         * @description A click: the automation runs with the rights of the person who clicks, with the
+         *     page as its trigger data.
+         */
+        post: operations["runButton"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pages/{page_id}/buttons/{block_id}/runs/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Button Run
+         * @description The outcome of a run this person started with the button.
+         */
+        get: operations["getButtonRun"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2133,6 +2194,37 @@ export interface components {
             release: boolean;
             /** Date */
             date: string;
+        };
+        /** ButtonOut */
+        ButtonOut: {
+            /** Automation Id */
+            automation_id: string | null;
+            /** Name */
+            name: string;
+            /** State */
+            state: string;
+            /** Offline */
+            offline: boolean;
+            /** Can Click */
+            can_click: boolean;
+            /** Reason */
+            reason: string | null;
+            /** Can See Log */
+            can_see_log: boolean;
+        };
+        /** ButtonRunOut */
+        ButtonRunOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** State */
+            state: string;
+            /** Reason */
+            reason: string | null;
+            /** Error */
+            error: string | null;
         };
         /** CatalogEntryOut */
         CatalogEntryOut: {
@@ -7838,6 +7930,103 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HoldsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getButton: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page_id: string;
+                block_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ButtonOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    runButton: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page_id: string;
+                block_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ButtonRunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getButtonRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page_id: string;
+                block_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ButtonRunOut"];
                 };
             };
             /** @description Validation Error */

@@ -100,6 +100,10 @@ The tab you open only changes what you see: each reader starts on the first tab.
 
 A **Table of contents** (`/toc`) lists the headings of the page, and stays up to date as you write. Click an entry to scroll to its heading, in the same page.
 
+## Buttons
+
+A **Button** (`/button`) runs an automation when clicked. See [Buttons](automations.md#buttons).
+
 ## Footnotes
 
 A **Footnote** (`/footnote`) adds a numbered call in the text. Click it to write the text of the note. Notes are numbered in the order of the page; when printing and exporting, they are gathered at the end of the page.

@@ -512,6 +512,12 @@ core_module = BlockModule(
         BlockConverter("tab", lambda node, ctx: ctx.blocks(node.get("content"))),
         BlockConverter("tableOfContents", _toc, lambda _n, _c: ""),
         BlockConverter("databaseView", _database_view, lambda _n, _c: ""),
+        # A button that runs an automation (#250): its label, as text.
+        BlockConverter(
+            "automationButton",
+            lambda node, ctx: ctx.escape(_text_attr(node, "label") or ""),
+            lambda node, _: _text_attr(node, "label") or "",
+        ),
         # Its content once expanded (ADR 0028, `synced.py`); nothing otherwise.
         BlockConverter("syncedBlock", lambda node, ctx: ctx.blocks(node.get("content"))),
         BlockConverter("importedBlock", _imported, lambda node, _: _imported_source(node)),

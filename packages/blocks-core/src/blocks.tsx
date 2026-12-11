@@ -25,6 +25,7 @@ import {
   Quote,
 } from "lucide-react";
 import { TextAlignment } from "./align.tsx";
+import { automationButton } from "./button.tsx";
 import { Callout, calloutBlock } from "./callout.tsx";
 import { codeBlock } from "./code.tsx";
 import { columnBlocks } from "./columns.tsx";
@@ -264,6 +265,7 @@ export const coreBlocks: readonly BlockDefinition[] = [
   ...columnBlocks,
   ...tabBlocks,
   tableOfContents,
+  automationButton,
   databaseView,
   syncedBlock,
   ...mediaBlocks,

@@ -37,7 +37,7 @@ import {
   UserCheck,
   Workflow,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { api } from "./api.ts";
 import {
   automationState,
@@ -135,10 +135,35 @@ type View =
   | { kind: "edit"; automation: Automation | null }
   | { kind: "runs"; automation: Automation };
 
-export function AutomationsSection({ workspaceId }: { workspaceId: string }) {
+export function AutomationsSection({
+  workspaceId,
+  openRuns,
+}: {
+  workspaceId: string;
+  /** An automation whose run log opens first (a button's link, #250). */
+  openRuns?: string | undefined;
+}) {
   const [view, setView] = useState<View>({ kind: "list" });
   const catalog = useCatalog();
   const choices = useChoices(workspaceId);
+  const first = useQuery({
+    queryKey: ["automations", "one", openRuns],
+    enabled: Boolean(openRuns),
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/v1/automations/{automation_id}", {
+        params: { path: { automation_id: openRuns ?? "" } },
+      });
+      if (error || !data) throw new Error(errorMessage(error));
+      return data;
+    },
+  });
+  const [opened, setOpened] = useState(false);
+  useEffect(() => {
+    if (first.data && !opened) {
+      setOpened(true);
+      setView({ kind: "runs", automation: first.data });
+    }
+  }, [first.data, opened]);
   if (catalog.isError) return <FormError>{t("The automations could not be loaded.")}</FormError>;
   if (!catalog.data) return <p className="text-[13px] text-fg-muted">{t("Loading…")}</p>;
   if (view.kind === "edit")

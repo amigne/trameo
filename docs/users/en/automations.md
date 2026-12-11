@@ -52,6 +52,24 @@ A step that failed because of the network or the server is tried again a few tim
 
 Each step says whether it can run **Offline too** or needs the network (**Online only**). When an automation mixes both, **Without a network** lets you choose whether it waits for the network to run everything, or runs on the device what can run there.
 
+## Buttons
+
+A **Button** block (`/button` in a page) runs an automation when someone clicks it.
+
+![A button in a page, with its settings](images/automation-button.png)
+
+The gear next to the button opens its settings:
+
+- **Label**, **Icon** and **Style** (**Filled** or **Outlined**). Without a label, the button shows the name of its automation.
+- **Automation**: the automation it runs. Only the owner of the workspace can choose it.
+- **Who can click**: **Editors of the page** (the default), or **Everyone who can read the page**.
+
+The run acts with the rights of the person who clicks, and its trigger data is the page. After a click, the button says whether the run is going, done or failed; the owner of the workspace gets a link to the run log.
+
+A button is disabled, with the reason on hover, when you cannot use it, when its automation is paused, suspended or deleted, or without a network.
+
+In a Markdown export, a button becomes its label.
+
 ## Run log
 
 **Run log** lists the latest runs: their outcome, what started them, the person behind them, the device and how long they took. Click a run to see each step: whether a condition was true or false and which branch ran, which step failed and why.

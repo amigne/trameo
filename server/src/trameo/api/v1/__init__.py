@@ -8,6 +8,7 @@ from trameo.api.v1 import (
     auth,
     automations,
     backups,
+    buttons,
     comments,
     covers,
     databases,
@@ -50,3 +51,4 @@ router.include_router(backups.router)
 router.include_router(search.router)
 router.include_router(ai.router)
 router.include_router(automations.router)
+router.include_router(buttons.router)

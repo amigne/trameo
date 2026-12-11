@@ -4,6 +4,7 @@ import { Dropcursor, Gapcursor, Placeholder, TrailingNode } from "@tiptap/extens
 import type * as Y from "yjs";
 import { AnchorFlash } from "./anchors.ts";
 import { BlockIds } from "./block-ids.ts";
+import { type ButtonHost, ButtonSupport } from "./buttons.ts";
 import { type CommentHost, CommentSupport } from "./comments.ts";
 import { type DatabaseHost, DatabaseSupport } from "./databases.ts";
 import { type DateHost, DateSupport } from "./dates.ts";
@@ -39,6 +40,8 @@ export interface EditorSetup {
   databases?: DatabaseHost | null;
   /** Synced blocks (ADR 0028). */
   synced?: SyncedHost | null;
+  /** Buttons that run an automation (#250). */
+  buttons?: ButtonHost | null;
   /** Comments on passages (ADR 0031). */
   comments?: CommentHost | null;
   /** Edits by the assistant, shown as proposals (#79). */
@@ -60,6 +63,7 @@ export function editorExtensions({
   dates = null,
   databases = null,
   synced = null,
+  buttons = null,
   comments = null,
   assistant = null,
   historyMarks = null,
@@ -80,6 +84,7 @@ export function editorExtensions({
     DateSupport.configure({ host: dates }),
     DatabaseSupport.configure({ host: databases }),
     SyncedSupport.configure({ host: synced }),
+    ButtonSupport.configure({ host: buttons }),
     BlockIds,
     CommentSupport.configure({ host: comments }),
     AiProposals.configure({ host: assistant }),
