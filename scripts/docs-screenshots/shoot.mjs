@@ -1400,7 +1400,7 @@ async function presenceScene(lang, t, data, out, page) {
     const intro = bruno.locator(".ProseMirror p").first();
     await intro.waitFor();
     await intro.click();
-    const words = (await intro.innerText()).split(" ").slice(0, 4).join(" ");
+    const words = ((await intro.textContent()) ?? "").split(" ").slice(0, 4).join(" ");
     await selectText(bruno, words);
 
     await page.goto(`${BASE}/p/${trip}`);
