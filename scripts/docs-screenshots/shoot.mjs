@@ -511,6 +511,7 @@ async function shoot(page, lang, t, data) {
   await activityScene(lang, t, data, out, page);
   await formulaScene(lang, t, data, out, page);
   await desktopConnectScene(lang, t, data, out);
+  await phoneScene(lang, t, data, out);
 
   // Deleting one's own account: a member of the workspace, password typed (not confirmed).
   const email = `diana.${lang}@example.com`;
@@ -1428,6 +1429,50 @@ async function presenceScene(lang, t, data, out, page) {
  * Formula columns (#94): a column added to the database, its formula written in its
  * window, then the computed values in the table.
  */
+// Trameo on a phone (#92): the trip page, the sidebar open over it as a drawer.
+async function phoneScene(lang, t, data, out) {
+  const tripTitle = lang === "fr" ? "Voyage à Lisbonne" : "Trip to Lisbon";
+  const renamed = lang === "fr" ? "Voyage à Lisbonne et Porto" : "Trip to Lisbon and Porto";
+  const trip = (await data.byTitle(tripTitle)) ?? (await data.byTitle(renamed));
+  const context = await data.browser.newContext({
+    baseURL: BASE,
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 2,
+    isMobile: true,
+    hasTouch: true,
+    colorScheme: "light",
+    reducedMotion: "reduce",
+    timezoneId: "Europe/Lisbon",
+    userAgent: PHONE_AGENT,
+  });
+  try {
+    await ok(
+      await context.request.post("/api/v1/auth/login", {
+        data: { email: "ana@example.com", password: "docs-screenshots-46" },
+      }),
+      "login",
+    );
+    const phone = await context.newPage();
+    await phone.goto(`${BASE}/`);
+    await phone.evaluate(
+      ([key, value]) => localStorage.setItem(key, JSON.stringify(value)),
+      [`trameo.workspace.${data.userId}`, data.workspace.id],
+    );
+    await phone.goto(`${BASE}/p/${trip}`);
+    await phone.locator(".ProseMirror").first().waitFor({ timeout: 60_000 });
+    await phone
+      .getByRole("button", { name: t("Expand the sidebar") })
+      .first()
+      .click();
+    await phone.getByRole("navigation", { name: t("Main navigation") }).waitFor();
+    await settle(phone);
+    await phone.screenshot({ path: join(out, "phone.png") });
+    console.log(`  ${lang}/images/phone.png`);
+  } finally {
+    await context.close();
+  }
+}
+
 // Sign-in of the desktop application (#91): the web app as the application serves it,
 // not connected to a server yet.
 async function desktopConnectScene(lang, t, data, out) {

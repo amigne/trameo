@@ -52,6 +52,8 @@ From top to bottom:
 
 To hide the sidebar, click **Collapse the sidebar** at its top, or press <kbd>Ctrl</kbd> + <kbd>\\</kbd>. Bring it back with **Expand the sidebar** or the same keys.
 
+On a phone, the sidebar is hidden: tap **Expand the sidebar** at the top left of the page to open it over the page. It closes when you open a page, or when you tap beside it.
+
 ### The top of a page
 
 - The breadcrumb shows where the page is; each part opens the page or folder it names.

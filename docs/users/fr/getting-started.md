@@ -52,6 +52,8 @@ De haut en bas :
 
 Pour masquer la barre latérale, cliquez sur **Replier la barre latérale** en haut de celle-ci, ou appuyez sur <kbd>Ctrl</kbd> + <kbd>\\</kbd>. Faites-la revenir avec **Déplier la barre latérale** ou les mêmes touches.
 
+Sur un téléphone, la barre latérale est masquée : touchez **Déplier la barre latérale** en haut à gauche de la page pour l'ouvrir par-dessus la page. Elle se ferme quand vous ouvrez une page, ou quand vous touchez à côté.
+
 ### Le haut d'une page
 
 - Le fil d'Ariane montre où se trouve la page ; chaque élément ouvre la page ou le dossier qu'il nomme.

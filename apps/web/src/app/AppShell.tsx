@@ -142,18 +142,23 @@ function Layout() {
   );
   return (
     <div className="flex h-full overflow-hidden print:block print:h-auto print:overflow-visible">
-      {!collapsed && !narrow && sidebar}
-      {!collapsed && narrow && (
-        <div className="fixed inset-0 z-40 flex print:hidden">
-          {sidebar}
+      {/* Hidden rather than removed: the windows it opens (account, administration) stay
+          open when it closes, on a phone after a tap or when the screen turns. */}
+      <div
+        className={
+          collapsed ? "hidden" : narrow ? "fixed inset-0 z-40 flex print:hidden" : "contents"
+        }
+      >
+        {sidebar}
+        {narrow && (
           <button
             type="button"
             aria-label={t("Collapse the sidebar")}
             className="min-w-0 flex-1 bg-black/30"
             onClick={toggleSidebar}
           />
-        </div>
-      )}
+        )}
+      </div>
       <div className="flex min-w-0 flex-1 flex-col print:block">
         <TabBar />
         {route.kind === "page" && <PageView key={route.id} pageId={route.id} onExpand={expand} />}
