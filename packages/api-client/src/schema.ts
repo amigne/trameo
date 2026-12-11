@@ -892,6 +892,26 @@ export interface paths {
         patch: operations["updateNotificationChannel"];
         trace?: never;
     };
+    "/api/v1/notifications/push-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Push Key
+         * @description The key browsers subscribe with, to receive notifications by Web Push.
+         */
+        get: operations["getPushKey"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/notifications/channels": {
         parameters: {
             query?: never;
@@ -3144,7 +3164,7 @@ export interface components {
         NotificationChannelCreate: {
             /**
              * Kind
-             * @description `apprise` or `webhook`.
+             * @description `apprise`, `webhook` or `webpush`.
              */
             kind: string;
             /**
@@ -3154,7 +3174,7 @@ export interface components {
             name: string;
             /**
              * Settings
-             * @description Apprise: `url`, `title_only`. Webhook: `url`, `headers`, `secret`, `title_only`. Secrets are sealed and never shown again.
+             * @description Apprise: `url`, `title_only`. Webhook: `url`, `headers`, `secret`, `title_only`. Web Push: `endpoint`, `p256dh`, `auth` of the browser's subscription. Secrets are sealed and never shown again.
              */
             settings: {
                 [key: string]: unknown;
@@ -3531,6 +3551,14 @@ export interface components {
              * @default false
              */
             embedding_only: boolean;
+        };
+        /** PushKeyOut */
+        PushKeyOut: {
+            /**
+             * Public Key
+             * @description VAPID public key (base64url) for `PushManager.subscribe`; null when the server has no secrets key.
+             */
+            public_key: string | null;
         };
         /** QuietHoursIO */
         QuietHoursIO: {
@@ -5983,6 +6011,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getPushKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushKeyOut"];
                 };
             };
         };

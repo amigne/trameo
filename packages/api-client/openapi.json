@@ -2316,6 +2316,28 @@
         }
       }
     },
+    "/api/v1/notifications/push-key": {
+      "get": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Push Key",
+        "description": "The key browsers subscribe with, to receive notifications by Web Push.",
+        "operationId": "getPushKey",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushKeyOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/notifications/channels": {
       "post": {
         "tags": [
@@ -8623,7 +8645,7 @@
           "kind": {
             "type": "string",
             "title": "Kind",
-            "description": "`apprise` or `webhook`."
+            "description": "`apprise`, `webhook` or `webpush`."
           },
           "name": {
             "type": "string",
@@ -8635,7 +8657,7 @@
             "additionalProperties": true,
             "type": "object",
             "title": "Settings",
-            "description": "Apprise: `url`, `title_only`. Webhook: `url`, `headers`, `secret`, `title_only`. Secrets are sealed and never shown again."
+            "description": "Apprise: `url`, `title_only`. Webhook: `url`, `headers`, `secret`, `title_only`. Web Push: `endpoint`, `p256dh`, `auth` of the browser's subscription. Secrets are sealed and never shown again."
           },
           "delivery_mode": {
             "type": "string",
@@ -9735,6 +9757,27 @@
           "url_required"
         ],
         "title": "ProviderOut"
+      },
+      "PushKeyOut": {
+        "properties": {
+          "public_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Public Key",
+            "description": "VAPID public key (base64url) for `PushManager.subscribe`; null when the server has no secrets key."
+          }
+        },
+        "type": "object",
+        "required": [
+          "public_key"
+        ],
+        "title": "PushKeyOut"
       },
       "QuietHoursIO": {
         "properties": {

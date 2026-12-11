@@ -19,6 +19,8 @@ EMAIL = "email"
 APPRISE = "apprise"
 # A JSON POST to a URL the member chooses (#223).
 WEBHOOK = "webhook"
+# Web Push to one browser or installed app (#222).
+WEBPUSH = "webpush"
 
 # What a channel kind accepts when neither the event type nor the member says otherwise.
 KIND_DEFAULTS: dict[str, int] = {
@@ -107,6 +109,10 @@ class Recipient:
 
 class DeliveryError(Exception):
     """A channel could not deliver; the message says why, for the member."""
+
+
+class ChannelGone(DeliveryError):
+    """The channel will never work again (an expired push subscription): it is removed."""
 
 
 @dataclass(frozen=True, slots=True)

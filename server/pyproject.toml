@@ -37,6 +37,7 @@ build-backend = "uv_build"
 # through their `trameo.blocks` entry point: adding them here is enough.
 modules = ["trameo-block-progress"]
 dev = [
+    "http-ece>=1.2.2",
     "import-linter>=2.17",
     "mypy>=2.4.1",
     "pytest>=9.2.0",

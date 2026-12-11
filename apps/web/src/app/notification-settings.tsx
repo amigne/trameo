@@ -7,8 +7,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Schemas } from "@trameo/api-client";
 import { Button, Field, Input, Select } from "@trameo/ui";
-import { AlertTriangle, Bell, Mail, Plus, Radio, Smartphone, Webhook } from "lucide-react";
-import { useState } from "react";
+import { AlertTriangle, Bell, Mail, Monitor, Plus, Radio, Smartphone, Webhook } from "lucide-react";
+import { useEffect, useState } from "react";
 import { api } from "./api.ts";
 import { t } from "./i18n.ts";
 import {
@@ -18,6 +18,14 @@ import {
   ntfyUrl,
   parseHeaders,
 } from "./notification-channels.ts";
+import {
+  currentSubscription,
+  deviceName,
+  endpointHash,
+  pushSupported,
+  subscribe,
+  unsubscribe,
+} from "./push.ts";
 
 type Settings = Schemas["NotificationSettingsOut"];
 type Channel = Schemas["NotificationChannelOut"];
@@ -51,6 +59,7 @@ export function kindLabel(kind: string): string {
   if (kind === "email") return t("E-mail");
   if (kind === "apprise") return t("Push service");
   if (kind === "webhook") return t("Webhook");
+  if (kind === "webpush") return t("Browser notifications");
   return kind;
 }
 
@@ -109,10 +118,31 @@ function useSettings() {
   });
 }
 
+/** The endpoint hash of this browser's push subscription, once known. */
+function useDeviceHash(): [string | null, () => void] {
+  const [hash, setHash] = useState<string | null>(null);
+  const [version, setVersion] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `version` asks for a new read.
+  useEffect(() => {
+    let live = true;
+    void currentSubscription()
+      .then((s) => (s ? endpointHash(s.endpoint) : null))
+      .then((h) => {
+        if (live) setHash(h);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [version]);
+  return [hash, () => setVersion((v) => v + 1)];
+}
+
 export function NotificationsSection() {
   const query = useSettings();
   const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
+  const [deviceHash, rereadDevice] = useDeviceHash();
   const settings = query.data;
   if (query.isError && !settings) {
     return (
@@ -147,8 +177,11 @@ export function NotificationsSection() {
             key={channel.id}
             channel={channel}
             digest={settings.kinds.find((k) => k.id === channel.kind)?.supports_digest ?? false}
+            thisDevice={deviceHash !== null && channel.settings?.endpoint_hash === deviceHash}
+            onRemoved={rereadDevice}
           />
         ))}
+        <ThisDevice settings={settings} deviceHash={deviceHash} onChange={rereadDevice} />
         <AddChannel settings={settings} />
       </section>
       <section className="flex flex-col gap-2">
@@ -171,7 +204,17 @@ export function NotificationsSection() {
   );
 }
 
-function ChannelRow({ channel, digest }: { channel: Channel; digest: boolean }) {
+function ChannelRow({
+  channel,
+  digest,
+  thisDevice,
+  onRemoved,
+}: {
+  channel: Channel;
+  digest: boolean;
+  thisDevice: boolean;
+  onRemoved: () => void;
+}) {
   const queryClient = useQueryClient();
   const [test, setTest] = useState<{ ok: boolean; error?: string | null } | null>(null);
   const [editing, setEditing] = useState(false);
@@ -184,8 +227,11 @@ function ChannelRow({ channel, digest }: { channel: Channel; digest: boolean }) 
           ? Smartphone
           : channel.kind === "webhook"
             ? Webhook
-            : Radio;
+            : channel.kind === "webpush"
+              ? Monitor
+              : Radio;
   const added = !channel.builtin;
+  const device = channel.kind === "webpush";
   const summary = typeof channel.settings?.summary === "string" ? channel.settings.summary : "";
   const titleOnly = channel.settings?.title_only === true;
   const signed = channel.settings?.signed === true;
@@ -205,7 +251,9 @@ function ChannelRow({ channel, digest }: { channel: Channel; digest: boolean }) 
     await api.DELETE("/api/v1/notifications/channels/{channel_id}", {
       params: { path: { channel_id: channel.id } },
     });
+    if (thisDevice) await unsubscribe().catch(() => undefined);
     await queryClient.invalidateQueries({ queryKey: SETTINGS_KEY });
+    onRemoved();
   };
 
   const sendTest = async () => {
@@ -226,6 +274,7 @@ function ChannelRow({ channel, digest }: { channel: Channel; digest: boolean }) 
         <span className="text-[13px] font-medium">{channelLabel(channel)}</span>
         {summary && <span className="truncate text-[12px] text-fg-faint">{summary}</span>}
         {signed && <span className="text-[12px] text-fg-faint">{t("signed")}</span>}
+        {thisDevice && <span className="text-[12px] text-fg-muted">{t("this device")}</span>}
         {channel.kind !== "bell" && channel.available && (
           <label className="ml-auto flex items-center gap-1.5 text-[12px]">
             <input
@@ -291,7 +340,7 @@ function ChannelRow({ channel, digest }: { channel: Channel; digest: boolean }) 
               {t("Urgent notifications are still sent at once.")}
             </p>
           )}
-          {added && (
+          {added && !device && (
             <label className="flex items-center gap-2 text-[12px]">
               <input
                 type="checkbox"
@@ -314,7 +363,7 @@ function ChannelRow({ channel, digest }: { channel: Channel; digest: boolean }) 
             <Button type="button" variant="secondary" size="sm" onClick={() => void sendTest()}>
               {t("Send a test")}
             </Button>
-            {added && !editing && (
+            {added && !device && !editing && (
               <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(true)}>
                 {t("Change")}
               </Button>
@@ -362,9 +411,98 @@ function refusal(code: string | undefined): string {
 
 type Service = "ntfy" | "other" | "webhook";
 
+/** Turns notifications on or off for this browser or installed app (Web Push). */
+function ThisDevice({
+  settings,
+  deviceHash,
+  onChange,
+}: {
+  settings: Settings;
+  deviceHash: string | null;
+  onChange: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const kind = settings.kinds.find((k) => k.id === "webpush" && k.addable);
+  if (!kind?.available) return null;
+  const mine = settings.channels.some(
+    (c) => c.kind === "webpush" && deviceHash !== null && c.settings?.endpoint_hash === deviceHash,
+  );
+  if (mine) return null;
+  if (!pushSupported()) {
+    return (
+      <p className="text-[12px] text-fg-faint">
+        {t(
+          "This browser cannot receive notifications here: it needs a secure (https) address and support for push notifications.",
+        )}
+      </p>
+    );
+  }
+
+  const enable = async () => {
+    setBusy(true);
+    setError(null);
+    const { data } = await api.GET("/api/v1/notifications/push-key");
+    const publicKey = data?.public_key;
+    if (!publicKey) {
+      setBusy(false);
+      setError(t("Notifications on devices are not available on this server."));
+      return;
+    }
+    const result = await subscribe(publicKey);
+    if (!result.ok) {
+      setBusy(false);
+      setError(
+        result.reason === "denied"
+          ? t("Notifications are blocked for Trameo in this browser: allow them in its settings.")
+          : t("This browser could not subscribe to notifications."),
+      );
+      return;
+    }
+    const saved = await api.POST("/api/v1/notifications/channels", {
+      body: {
+        kind: "webpush",
+        name: deviceName(),
+        delivery_mode: "immediate",
+        settings: { ...result.keys },
+      },
+    });
+    setBusy(false);
+    if (saved.error) {
+      setError(refusal((saved.error as { code?: string }).code));
+      return;
+    }
+    await queryClient.invalidateQueries({ queryKey: SETTINGS_KEY });
+    onChange();
+  };
+
+  return (
+    <div className="flex flex-col gap-1">
+      <div>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          disabled={busy}
+          onClick={() => void enable()}
+        >
+          <Monitor className="size-3.5" aria-hidden />
+          {t("Receive notifications on this device")}
+        </Button>
+      </div>
+      {error && (
+        <p role="alert" className="text-[12px] text-danger">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function AddChannel({ settings }: { settings: Settings }) {
   const [open, setOpen] = useState(false);
-  const kinds = settings.kinds.filter((k) => k.addable);
+  const kinds = settings.kinds.filter((k) => k.addable && k.id !== "webpush");
   if (kinds.length === 0) return null;
   const available = kinds.filter((k) => k.available).map((k) => k.id);
   if (available.length === 0) {
