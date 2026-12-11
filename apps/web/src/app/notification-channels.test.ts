@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isPublicNtfy, ntfyUrl } from "./notification-channels.ts";
+import { isPublicNtfy, newSecret, ntfyUrl, parseHeaders } from "./notification-channels.ts";
 
 describe("ntfyUrl", () => {
   it("builds the Apprise address of a topic", () => {
@@ -24,5 +24,28 @@ describe("ntfyUrl", () => {
   it("knows the public server", () => {
     expect(isPublicNtfy("")).toBe(true);
     expect(isPublicNtfy("https://ntfy.home.lan")).toBe(false);
+  });
+});
+
+describe("parseHeaders", () => {
+  it("reads one header per line", () => {
+    expect(parseHeaders("Authorization: Bearer a:b\n\n X-Key : 1 ")).toEqual({
+      Authorization: "Bearer a:b",
+      "X-Key": "1",
+    });
+    expect(parseHeaders("")).toEqual({});
+  });
+
+  it("refuses a line without a name", () => {
+    expect(parseHeaders("no colon")).toBeNull();
+    expect(parseHeaders(": value")).toBeNull();
+    expect(parseHeaders("bad name: v")).toBeNull();
+  });
+});
+
+describe("newSecret", () => {
+  it("is long and random", () => {
+    expect(newSecret()).toMatch(/^[0-9a-f]{48}$/);
+    expect(newSecret()).not.toBe(newSecret());
   });
 });

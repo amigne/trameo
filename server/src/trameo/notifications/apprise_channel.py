@@ -7,13 +7,12 @@ and only services reached over HTTP are accepted.
 """
 
 import asyncio
-import base64
 import logging
 from collections.abc import Mapping
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from trameo.core.crypto import KeyBox, Sealed, Unreadable
+from trameo.core.crypto import KeyBox
 from trameo.core.i18n import speaking, tr
 from trameo.core.network import AddressPolicy, BlockedAddress, guarded_sockets
 from trameo.notifications.registry import (
@@ -23,6 +22,7 @@ from trameo.notifications.registry import (
     Message,
     Recipient,
 )
+from trameo.notifications.sealed import seal, unseal
 
 # Services Apprise reaches over HTTP(S); others (mail, XMPP, raw sockets…) would bypass
 # the address guard.
@@ -175,11 +175,7 @@ def apprise_kind(box: KeyBox | None, policy: AddressPolicy) -> ChannelKind:
         url = incoming.get("url")
         if isinstance(url, str) and url.strip():
             url = check(url)
-            sealed = box.seal(url, _CONTEXT)
-            out["url"] = {
-                "master_id": sealed.master_id,
-                "data": base64.b64encode(sealed.data).decode("ascii"),
-            }
+            out["url"] = seal(box, url, _CONTEXT)
             out["summary"] = summary(url)
         elif "url" not in out:
             raise ChannelSettingsError("invalid_url")
@@ -199,14 +195,7 @@ def apprise_kind(box: KeyBox | None, policy: AddressPolicy) -> ChannelKind:
     ) -> None:
         if box is None:
             raise DeliveryError("no master key on this server")
-        stored = config.get("url") or {}
-        try:
-            url = box.open(
-                Sealed(str(stored.get("master_id")), base64.b64decode(stored.get("data", ""))),
-                _CONTEXT,
-            )
-        except (Unreadable, ValueError) as exc:
-            raise DeliveryError("the address can no longer be read; enter it again") from exc
+        url = unseal(box, config.get("url"), _CONTEXT)
         title_only = bool(config.get("title_only", False))
         title, body = compose(messages, recipient.language, title_only)
         severity = max(

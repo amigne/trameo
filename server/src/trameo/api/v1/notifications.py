@@ -163,17 +163,27 @@ class NotificationChannelIn(BaseModel):
 
 
 class NotificationChannelCreate(BaseModel):
-    kind: str = Field(description="`apprise`.")
+    kind: str = Field(description="`apprise` or `webhook`.")
     name: str = Field(default="", max_length=200)
     settings: dict[str, Any] = Field(
-        description="Apprise: `url` (sealed, never shown again) and `title_only`."
+        description=(
+            "Apprise: `url`, `title_only`. Webhook: `url`, `headers`, `secret`, `title_only`."
+            " Secrets are sealed and never shown again."
+        )
     )
     delivery_mode: str = "immediate"
 
 
 # Reasons a channel's settings are refused, as error codes for the interface.
 CHANNEL_REFUSALS = frozenset(
-    {"invalid_url", "unsupported_service", "no_master_key", "too_many_channels"}
+    {
+        "invalid_url",
+        "unsupported_service",
+        "no_master_key",
+        "too_many_channels",
+        "invalid_headers",
+        "invalid_secret",
+    }
 )
 
 

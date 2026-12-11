@@ -17,6 +17,7 @@ from trameo.notifications.registry import (
     APPRISE,
     BELL,
     EMAIL,
+    WEBHOOK,
     ChannelKind,
     DeliveryError,
     EventType,
@@ -25,6 +26,7 @@ from trameo.notifications.registry import (
     Registry,
     Rendered,
 )
+from trameo.notifications.webhook_channel import webhook_kind
 
 MENTION = "comments.mention"
 REPLY = "comments.reply"
@@ -74,6 +76,8 @@ def kind_name(kind: str) -> str:
         return tr("bell")
     if kind == APPRISE:
         return "Apprise"
+    if kind == WEBHOOK:
+        return "webhook"
     return kind
 
 
@@ -268,5 +272,7 @@ def core_registry(
         registry.add_event_type(event_type)
     registry.add_kind(ChannelKind(BELL, "Bell", None, builtin=True))
     registry.add_kind(email_kind(smtp))
-    registry.add_kind(apprise_kind(box, policy or AddressPolicy.restricted(())))
+    guard = policy or AddressPolicy.restricted(())
+    registry.add_kind(apprise_kind(box, guard))
+    registry.add_kind(webhook_kind(box, guard))
     return registry

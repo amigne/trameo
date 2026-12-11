@@ -8623,7 +8623,7 @@
           "kind": {
             "type": "string",
             "title": "Kind",
-            "description": "`apprise`."
+            "description": "`apprise` or `webhook`."
           },
           "name": {
             "type": "string",
@@ -8635,7 +8635,7 @@
             "additionalProperties": true,
             "type": "object",
             "title": "Settings",
-            "description": "Apprise: `url` (sealed, never shown again) and `title_only`."
+            "description": "Apprise: `url`, `title_only`. Webhook: `url`, `headers`, `secret`, `title_only`. Secrets are sealed and never shown again."
           },
           "delivery_mode": {
             "type": "string",
