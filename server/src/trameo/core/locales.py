@@ -20,7 +20,6 @@ FR: dict[str, str] = {
     "Backup overdue": "Sauvegarde en retard",
     "Backup restored": "Sauvegarde rétablie",
     "Backup {name} failed: {error}": "La sauvegarde {name} a échoué : {error}",
-    "Block reference not supported: [[{target}]]": "Référence de bloc non prise en charge : [[{target}]]",
     "Blocks nested too deep: ignored": "Blocs trop imbriqués : ignorés",
     "Canvas": "Canevas",
     "Canvas kept as JSON: {path}": "Canevas gardé en JSON : {path}",

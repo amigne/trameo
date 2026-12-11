@@ -47,7 +47,7 @@ synced: Y.Map<syncId, Y.Map>
 ### Imports
 
 - **Notion**: a `synced_block` and its copies (`synced_from`) show one Trameo synced content, written once by the import. A copy whose original was not shared with the connection still gets its content (read through the original's id), shared with the other copies of the same original.
-- **Obsidian transclusions** (`![[Page#Heading]]`) are not synced blocks: they show part of another page. Left for later.
+- **Obsidian transclusions** (`![[Page]]`, `![[Page#Heading]]`, `![[Page#^block]]`) are not synced blocks: they show all or part of another page. Decided in #37 (0.1.2): the import turns them into a **link** to the page, its heading or its block, where the transclusion was. Obsidian block ids (`text ^id`, or `^id` alone after a list, a table, a quote) become the `blockId` of the block (ADR 0030), so `[[Page#^id]]` and `![[Page#^id]]` reach it. Rejected: a copy of the content at import time (it would drift from the original unnoticed, and be found twice by search); an embedded live block showing part of another page (a feature of its own: rights when the reader cannot read the other page, search, export), left for a later issue.
 
 ### Backups and restore
 

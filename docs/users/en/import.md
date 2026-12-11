@@ -16,7 +16,9 @@ At the end, a report gives the number of pages, folders, databases, attached fil
 
 Compress the folder of the vault into a `.zip` (right-click on the folder, “Compress”), then import it.
 
-Folders, links between notes (headings included), images and attachments, callouts, highlights, tags, task statuses and due dates, formulas, footnotes, the properties of the header, aliases and banners come across.
+Folders, links between notes (headings and blocks included), images and attachments, callouts, highlights, tags, task statuses and due dates, formulas, footnotes, the properties of the header, aliases and banners come across.
+
+A note embedded in another one (`![[Note]]`, `![[Note#Heading]]`, `![[Note#^block]]`) becomes a link to that note, heading or block: its content is not copied.
 
 ## Notion
 
