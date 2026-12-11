@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Button, Field, FormError, Input } from "@trameo/ui";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { api } from "./api.ts";
+import { FirstWeave } from "./flourish.tsx";
 import { t } from "./i18n.ts";
 import { NewPasswordFields } from "./NewPasswordFields.tsx";
 import { connectNative } from "./native.ts";
@@ -137,6 +138,7 @@ export function ConnectScreen() {
   const { error, busy, submit } = useSubmit(() => connectNative(address, email, password));
   return (
     <AuthCard title={t("Connect to a server")} intro={t("The address of your Trameo instance.")}>
+      <FirstWeave />
       <form className="flex flex-col gap-3.5" onSubmit={submit}>
         <Field label={t("Server address")}>
           {(props) => (

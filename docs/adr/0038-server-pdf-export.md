@@ -42,5 +42,5 @@ A new table `instance_settings` (one row, a JSONB value) holds the settings of t
 
 - One more optional container (about 2.6 GB of image, up to 1 GB of memory while printing).
 - The web client gains a route outside the application shell; the print style sheet now serves both paths.
-- Migration `0007_instance_settings` adds the table; later instance-wide settings go into its JSONB value without a migration.
+- Migration `0006_tokens_and_settings` adds the table; later instance-wide settings go into its JSONB value without a migration.
 - CI starts the compose stack with the `pdf` profile and checks a real PDF (`scripts/e2e/server-pdf.mjs`).
