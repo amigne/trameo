@@ -14,6 +14,7 @@ import { LinkClick } from "./links.ts";
 import { ListItemDrop } from "./list-drop.ts";
 import { type PageHost, PageSupport } from "./pages.ts";
 import { type PeopleHost, PeopleSupport } from "./people.ts";
+import { type PresenceHost, RemoteCursors } from "./presence.ts";
 import { preservingExtensions, type UnknownContent } from "./preserve.ts";
 import { AiProposals, type EditHost } from "./proposals.ts";
 import type { BlockRegistry } from "./registry.ts";
@@ -45,6 +46,8 @@ export interface EditorSetup {
   assistant?: EditHost | null;
   /** Blocks a past version changed, in its read-only preview (#87). */
   historyMarks?: readonly HistoryMark[] | null;
+  /** Other members on the page: their cursors and selections (#88). */
+  presence?: PresenceHost | null;
   extra?: readonly AnyExtension[];
 }
 
@@ -63,6 +66,7 @@ export function editorExtensions({
   comments = null,
   assistant = null,
   historyMarks = null,
+  presence = null,
   extra = [],
 }: EditorSetup): AnyExtension[] {
   return [
@@ -84,6 +88,7 @@ export function editorExtensions({
     CommentSupport.configure({ host: comments }),
     AiProposals.configure({ host: assistant }),
     AnchorFlash,
+    ...(presence ? [RemoteCursors.configure({ host: presence })] : []),
     ...(historyMarks?.length ? [HistoryMarks.configure({ marks: historyMarks })] : []),
     LinkClick,
     Placeholder.configure({

@@ -131,6 +131,13 @@ export {
   usePerson,
 } from "./people.ts";
 export {
+  type PresenceAwareness,
+  type PresenceHost,
+  presenceColor,
+  presenceUser,
+  RemoteCursors,
+} from "./presence.ts";
+export {
   EMPTY_UNKNOWN,
   knownSchema,
   preservingExtensions,

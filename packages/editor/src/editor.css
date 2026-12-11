@@ -1091,3 +1091,28 @@ body.trameo-list-dragging .prosemirror-dropcursor-inline {
   vertical-align: middle;
   flex-shrink: 0;
 }
+
+/* Other members' cursors and selections (#88). */
+.trameo-remote-cursor {
+  position: relative;
+  margin-left: -1px;
+  margin-right: -1px;
+  border-left: 2px solid;
+  word-break: normal;
+  pointer-events: none;
+}
+
+.trameo-remote-cursor-label {
+  position: absolute;
+  bottom: 100%;
+  left: -2px;
+  padding: 0 4px;
+  border-radius: 3px 3px 3px 0;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 500;
+  font-style: normal;
+  line-height: 1.5;
+  white-space: nowrap;
+  user-select: none;
+}

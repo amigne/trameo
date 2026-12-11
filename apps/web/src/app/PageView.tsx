@@ -80,6 +80,7 @@ import { createAndOpen, createFolderAndOpen } from "./PageTree.tsx";
 import { PageWidthChoice, widthClass } from "./page-width.tsx";
 import { useAnchorScroll, usePageHost } from "./pagelinks.ts";
 import { usePeopleHost } from "./people.ts";
+import { PresenceAvatars, usePresence } from "./presence.tsx";
 import { downloadPdf, PrintNotes, usePrintTitle } from "./print.tsx";
 import { PropertiesPanel } from "./properties.tsx";
 import { errorMessage } from "./session.tsx";
@@ -183,6 +184,7 @@ function PageContent({
   );
   const pages = usePageHost(pageId);
   const people = usePeopleHost();
+  const presence = usePresence(page.document);
   const dates = useDateHost();
   const templateHost = useTemplateHost(pageId);
   const databases = useDatabaseHost(pageId, canWrite && !(record && tree.isInTrash(pageId)));
@@ -427,6 +429,7 @@ function PageContent({
         synced={page.synced && workspace.synced}
         actions={
           <>
+            <PresenceAvatars present={presence.present} />
             {/* Lock / unlock in one click (#182); readers only see that the page is locked. */}
             {canWrite && !inTrash ? (
               <LockButton
@@ -796,6 +799,7 @@ function PageContent({
                       comments={commentHost}
                       assistant={edits.host}
                       copyBlockLink={copyBlockLink}
+                      presence={presence.host}
                     />
                   </div>
                 ) : (

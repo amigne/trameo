@@ -507,6 +507,7 @@ async function shoot(page, lang, t, data) {
   await semanticScene(lang, t, data, out, page);
   await trameoArchiveScene(lang, t, data, out, page);
   await historyScene(lang, t, data, out, page);
+  await presenceScene(lang, t, data, out, page);
   await activityScene(lang, t, data, out, page);
 
   // Deleting one's own account: a member of the workspace, password typed (not confirmed).
@@ -1364,6 +1365,58 @@ async function historyScene(lang, t, data, out, page) {
  * The activity of the day under today's journal page (#174): the pages Ana changed today,
  * in all her workspaces; one of them opens on her changes of the day.
  */
+/**
+ * Presence (#88): Bruno, editor since the history scene, selects a passage of the trip;
+ * Ana sees his avatar in the header and his selection with his name.
+ */
+async function presenceScene(lang, t, data, out, page) {
+  const tripTitle = lang === "fr" ? "Voyage à Lisbonne" : "Trip to Lisbon";
+  const renamed = lang === "fr" ? "Voyage à Lisbonne et Porto" : "Trip to Lisbon and Porto";
+  const trip = (await data.byTitle(tripTitle)) ?? (await data.byTitle(renamed));
+  const context = await data.browser.newContext({
+    baseURL: BASE,
+    viewport: VIEWPORT,
+    deviceScaleFactor: 1,
+    colorScheme: "light",
+    reducedMotion: "reduce",
+    timezoneId: "Europe/Lisbon",
+  });
+  try {
+    await ok(
+      await context.request.post("/api/v1/auth/login", {
+        data: { email: "bruno@example.com", password: "docs-screenshots-46" },
+      }),
+      "login",
+    );
+    const bruno = await context.newPage();
+    await bruno.goto(`${BASE}/`);
+    const session = await ok(await context.request.get("/api/v1/auth/session"), "session");
+    await bruno.evaluate(
+      ([key, id]) => localStorage.setItem(key, JSON.stringify(id)),
+      [`trameo.workspace.${session.user.id}`, data.workspace.id],
+    );
+    await bruno.goto(`${BASE}/p/${trip}`);
+    // The first words of the trip: the history scene put back an earlier version of it.
+    const intro = bruno.locator(".ProseMirror p").first();
+    await intro.waitFor();
+    await intro.click();
+    const words = ((await intro.textContent()) ?? "").split(" ").slice(0, 4).join(" ");
+    await selectText(bruno, words);
+
+    await page.goto(`${BASE}/p/${trip}`);
+    await page.locator(".ProseMirror").first().waitFor();
+    await page
+      .getByRole("img", { name: t("Also on this page: {{names}}", { names: "Bruno Costa" }) })
+      .waitFor();
+    const cursor = page.locator(".trameo-remote-cursor-label").first();
+    await cursor.waitFor();
+    await cursor.evaluate((label) => label.scrollIntoView({ block: "center" }));
+    await saveShot(page, out, lang, "presence");
+  } finally {
+    await context.close();
+  }
+}
+
 async function activityScene(lang, t, data, out, page) {
   const tripTitle = lang === "fr" ? "Voyage à Lisbonne" : "Trip to Lisbon";
   const todays = page.getByRole("button", { name: t("Today's journal") });

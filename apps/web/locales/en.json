@@ -196,6 +196,7 @@
   "Allowed models of {{provider}}": "Allowed models of {{provider}}",
   "Allowed models per provider, separated by commas. Empty: all of them.": "Allowed models per provider, separated by commas. Empty: all of them.",
   "Already a member of this workspace": "Already a member of this workspace",
+  "Also on this page: {{names}}": "Also on this page: {{names}}",
   "always": "always",
   "Always show": "Always show",
   "An account already exists with this address": "An account already exists with this address",
