@@ -329,7 +329,7 @@ async def change_password(
         tried.cancel()
         raise
     tried.cancel()
-    # The other devices are signed out: their sync connections too.
+    # The other devices are signed out and the tokens revoked: their sync connections too.
     services.hub.revoke(
         lambda p: (
             isinstance(p, SessionUser) and p.user.id == user.user.id and p.session != user.session

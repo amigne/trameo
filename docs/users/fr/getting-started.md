@@ -93,7 +93,7 @@ Cliquez sur votre nom en bas de la barre latérale, puis sur **Mon compte**. Les
 ### Profil et mot de passe
 
 - **Nom affiché** (onglet **Profil**) : le nom que les autres voient (dans les mentions, dans les membres d'un espace). Cliquez sur **Enregistrer** après l'avoir changé.
-- **Mot de passe** (onglet **Mot de passe**) : saisissez votre **Mot de passe actuel**, un **Nouveau mot de passe** d'au moins 8 caractères et le même une seconde fois dans **Confirmer le mot de passe**, puis cliquez sur **Changer le mot de passe**. Vos autres appareils sont déconnectés.
+- **Mot de passe** (onglet **Mot de passe**) : saisissez votre **Mot de passe actuel**, un **Nouveau mot de passe** d'au moins 8 caractères et le même une seconde fois dans **Confirmer le mot de passe**, puis cliquez sur **Changer le mot de passe**. Vos autres appareils sont déconnectés et vos jetons d'API révoqués, y compris ceux des applications Windows et Android.
 
 ### Appareils
 

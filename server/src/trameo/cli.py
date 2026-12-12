@@ -86,7 +86,10 @@ def _with_identity(action: str, email: str | None = None) -> None:
                 sys.exit(f"password refused: {exc}")
             if user is None:
                 sys.exit(f"no account with the address {email}")
-            print(f"Password changed for {user.email}; their sessions are closed.")
+            print(
+                f"Password changed for {user.email}; their sessions are closed and their"
+                " access tokens revoked."
+            )
 
     asyncio.run(run())
 
