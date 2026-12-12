@@ -556,6 +556,8 @@
   "Files": "Fichiers",
   "Files not sent": "Fichiers non envoyés",
   "Files that had not been uploaded": "Fichiers qui n'avaient pas été envoyés",
+  "Files: {{used}}": "Fichiers : {{used}}",
+  "Files: {{used}} of {{quota}}": "Fichiers : {{used}} sur {{quota}}",
   "Filled in automatically": "Renseignée automatiquement",
   "Filter": "Filtrer",
   "Filtered column": "Colonne filtrée",
@@ -1198,6 +1200,7 @@
   "The result is not a valid number.": "Le résultat n'est pas un nombre valide.",
   "The server does not make PDFs": "Le serveur ne produit pas de PDF",
   "The server is busy, try again in a moment": "Le serveur est occupé, réessayez dans un instant",
+  "The server is running out of disk space: ask the administrator": "Le serveur manque d'espace disque : prévenez l'administrateur",
   "The server refused the archive ({{status}}).": "Le serveur a refusé l'archive ({{status}}).",
   "The server refused the import ({{status}}).": "Le serveur a refusé l'import ({{status}}).",
   "The server restarted during the import: send the archive again.": "Le serveur a redémarré pendant l'import : renvoyez l'archive.",
@@ -1320,6 +1323,7 @@
   "Version of {{date}}": "Version du {{date}}",
   "View name": "Nom de la vue",
   "Views": "Vues",
+  "Wait for your imports in progress to finish": "Attendez la fin de vos imports en cours",
   "Waiting": "En attente",
   "Waiting for the server": "En attente du serveur",
   "webhook": "webhook",
@@ -1383,5 +1387,6 @@
   "Your quota on this key is used up until {{date}}: choose another key.": "Votre quota sur cette clé est épuisé jusqu'au {{date}} : choisissez une autre clé.",
   "Your role does not allow importing here.": "Votre rôle ne permet pas d'importer ici.",
   "Your role: {{role}}.": "Votre rôle : {{role}}.",
+  "Your storage quota ({{quota_mb}} MB) is used up: remove files or ask the administrator": "Votre quota de stockage ({{quota_mb}} Mo) est atteint : supprimez des fichiers ou demandez à l'administrateur",
   "Yuan": "Yuan"
 }

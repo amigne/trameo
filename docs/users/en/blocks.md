@@ -174,3 +174,4 @@ A **Progress bar** (`/progress`) shows a percentage, with a label.
 - When you hover over the block or select it, a line under it shows who changed it last and when (the full date on hover). This line does not appear in read-only pages or when printing. Editing it does not change the last edited time of the pages that show it.
 - The content of a synced block that no page has shown for 30 days (trash included) is removed. A copy brought back later, by an old version of a page for example, says that its content was removed.
 - Images that browsers cannot show (TIFF, HEIC…) are added as files.
+- Your server may set a storage quota for the files each account adds: beyond it, a new file is refused until you remove some.

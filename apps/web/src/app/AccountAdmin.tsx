@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Schemas } from "@trameo/api-client";
+import { formatSize } from "@trameo/editor";
 import {
   Button,
   FormError,
@@ -37,6 +38,15 @@ type Pending =
   | { kind: "delete"; account: Account; preview?: Preview };
 
 const usersKey = ["admin", "users"] as const;
+
+/** Space taken by the files the account added, and its quota if any (#290). */
+function storageLine(account: Account): string {
+  const used = formatSize(account.storage_bytes ?? 0);
+  const quota = account.storage_quota_bytes;
+  return quota
+    ? t("Files: {{used}} of {{quota}}", { used, quota: formatSize(quota) })
+    : t("Files: {{used}}", { used });
+}
 
 export function AccountsSection({ open }: { open: boolean }) {
   const me = useUser();
@@ -131,6 +141,7 @@ export function AccountsSection({ open }: { open: boolean }) {
                     {self && <span className="text-fg-faint"> · {t("you")}</span>}
                   </p>
                   <p className="truncate text-[12px] text-fg-faint">{account.email}</p>
+                  <p className="truncate text-[12px] text-fg-faint">{storageLine(account)}</p>
                 </div>
                 {account.disabled && (
                   <span className="text-[12px] text-danger">{t("Disabled")}</span>
