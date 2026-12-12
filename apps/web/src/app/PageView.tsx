@@ -42,6 +42,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { registry } from "../modules.ts";
 import { AliasesBar } from "./AliasesBar.tsx";
 import { AssistantPanel } from "./ai.tsx";
+import { createProposedDatabase } from "./ai-database.tsx";
 import { useAssistantEdits } from "./ai-edit.tsx";
 import { insertBlocks, ProposalView, useWriter, WriteDialog, WriteStarter } from "./ai-write.tsx";
 import { api, useInstance } from "./api.ts";
@@ -839,10 +840,24 @@ function PageContent({
                     onReject={writer.clear}
                     onRefine={writer.proposal.fromChat ? undefined : writer.refine}
                     onShow={writer.show}
-                    onAccept={() => {
-                      const blocks = writer.proposal?.blocks;
+                    onAccept={async () => {
+                      let blocks = writer.proposal?.blocks;
+                      const database = writer.proposal?.database ?? null;
                       if (!editor || !blocks || !editable) return;
                       const at = writer.proposal?.fromChat ? lastCaret.current : null;
+                      // A proposed database (#278) is created under the page and shown in it.
+                      if (database) {
+                        if (!editor.schema.nodes.databaseView) {
+                          writer.fail("insert_failed");
+                          return;
+                        }
+                        try {
+                          blocks = [await createProposedDatabase(root, pageId, database)];
+                        } catch {
+                          writer.fail("insert_failed");
+                          return;
+                        }
+                      }
                       if (!insertBlocks(editor, blocks, at)) {
                         writer.fail("insert_failed");
                         return;
@@ -908,7 +923,7 @@ function PageContent({
                         body: { workspace_id: workspaceId, page_id: pageId, markdown },
                       });
                       if (error || !data) return errorMessage(error);
-                      writer.offer(markdown, data.blocks, "");
+                      writer.offer(markdown, data.blocks, data.database ?? null, "");
                       return null;
                     } catch {
                       return t("Cannot reach the server.");

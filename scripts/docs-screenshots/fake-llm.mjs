@@ -1,7 +1,8 @@
 /**
  * A stand-in for an OpenAI-compatible model, for the screenshots of the assistant (#77-#80):
  * it lists a chat model and an image model, and streams a fixed answer, a fixed page when
- * asked to write one (with a section for the beach once asked for a change), or a fixed rewrite of the trip's first paragraph when asked to edit,
+ * asked to write one (with a section for the beach once asked for a change; a database when
+ * the request asks for one), or a fixed rewrite of the trip's first paragraph when asked to edit,
  * in the expected language. Images are a drawing of a tram in Lisbon, made here.
  * For semantic search (#121) it also embeds texts by subject, answers from the passages it
  * is given with links to their pages, and writes a page following the template it is given.
@@ -57,6 +58,92 @@ const BEACH = {
   fr: [
     "\n## Journée à la plage de Cascais\n\n",
     "- [ ] Maillot de bain et serviette\n- [ ] Horaires du train depuis Cais do Sodré\n",
+  ],
+};
+
+// A database, when the page to write is asked as one (#278).
+const DATABASES = {
+  en: [
+    "```trameo-database\n",
+    JSON.stringify({
+      name: "Places to visit",
+      columns: [
+        {
+          name: "District",
+          type: "select",
+          options: [
+            { name: "Alfama", color: "orange" },
+            { name: "Baixa", color: "blue" },
+            { name: "Belém", color: "green" },
+          ],
+        },
+        {
+          name: "Status",
+          type: "select",
+          options: [
+            { name: "To see", color: "gray" },
+            { name: "Booked", color: "yellow" },
+            { name: "Seen", color: "green" },
+          ],
+        },
+        { name: "Price", type: "number", format: "EUR" },
+        { name: "Day", type: "date" },
+      ],
+      rows: [
+        {
+          title: "Castelo de São Jorge",
+          values: { District: "Alfama", Status: "Booked", Price: 15, Day: "2027-05-04" },
+        },
+        { title: "Belém Tower", values: { District: "Belém", Status: "To see", Price: 10 } },
+        {
+          title: "Elevador de Santa Justa",
+          values: { District: "Baixa", Status: "Seen", Price: 6, Day: "2027-05-03" },
+        },
+      ],
+      view: { type: "board", group: "Status" },
+    }),
+    "\n```",
+  ],
+  fr: [
+    "```trameo-database\n",
+    JSON.stringify({
+      name: "Lieux à visiter",
+      columns: [
+        {
+          name: "Quartier",
+          type: "select",
+          options: [
+            { name: "Alfama", color: "orange" },
+            { name: "Baixa", color: "blue" },
+            { name: "Belém", color: "green" },
+          ],
+        },
+        {
+          name: "Statut",
+          type: "select",
+          options: [
+            { name: "À voir", color: "gray" },
+            { name: "Réservé", color: "yellow" },
+            { name: "Vu", color: "green" },
+          ],
+        },
+        { name: "Prix", type: "number", format: "EUR" },
+        { name: "Jour", type: "date" },
+      ],
+      rows: [
+        {
+          title: "Castelo de São Jorge",
+          values: { Quartier: "Alfama", Statut: "Réservé", Prix: 15, Jour: "2027-05-04" },
+        },
+        { title: "Tour de Belém", values: { Quartier: "Belém", Statut: "À voir", Prix: 10 } },
+        {
+          title: "Elevador de Santa Justa",
+          values: { Quartier: "Baixa", Statut: "Vu", Prix: 6, Jour: "2027-05-03" },
+        },
+      ],
+      view: { type: "board", group: "Statut" },
+    }),
+    "\n```",
   ],
 };
 
@@ -272,13 +359,17 @@ createServer(async (request, response) => {
     const refined = writing && (sent.messages?.length ?? 0) > 2;
     const templated = writing && system.includes("<template");
     const sourced = !writing && !editing && system.includes("<passage");
-    const parts = refined
-      ? [...PAGES[language], ...BEACH[language]]
-      : templated
-        ? templatedPage(system, language)
-        : sourced
-          ? sourcedAnswer(system, language)
-          : (editing ? EDITS : writing ? PAGES : ANSWERS)[language];
+    const asked = sent.messages?.[1]?.content ?? "";
+    const database = writing && /database|base de données/i.test(asked);
+    const parts = database
+      ? DATABASES[language]
+      : refined
+        ? [...PAGES[language], ...BEACH[language]]
+        : templated
+          ? templatedPage(system, language)
+          : sourced
+            ? sourcedAnswer(system, language)
+            : (editing ? EDITS : writing ? PAGES : ANSWERS)[language];
     response.writeHead(200, { "content-type": "text/event-stream" });
     for (const part of parts) {
       response.write(`data: ${JSON.stringify({ choices: [{ delta: { content: part } }] })}\n\n`);

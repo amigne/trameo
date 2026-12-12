@@ -131,6 +131,7 @@ const MESSAGES: Record<string, (params: Params) => string> = {
   ai_bad_url: () => t("Invalid URL: give an http or https address."),
   ai_secret_required: () => t("An API key is required."),
   ai_unknown_model: () => t("Unknown model"),
+  ai_bad_database: () => t("The assistant proposed a database that cannot be read. Ask again."),
   ai_quota_exceeded: ({ resets_at }) =>
     t("Your quota on this key is used up until {{date}}: choose another key.", {
       date:
@@ -178,6 +179,8 @@ export function reasonText(reason: string): string {
       return t("This provider does not generate images.");
     case "stopped":
       return t("Stopped.");
+    case "bad_database":
+      return t("The assistant proposed a database that cannot be read. Ask again.");
     default:
       return reason.includes(" ") ? reason : t("The provider could not answer.");
   }

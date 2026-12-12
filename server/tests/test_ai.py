@@ -1830,3 +1830,174 @@ def test_the_chat_points_to_the_writing_features() -> None:
     prompt = system_prompt("fr", Context((), False), "Équipe")
     assert "Insert into the page" in prompt
     assert "/assistant" in prompt
+
+
+# --- Databases proposed by the assistant (#278) ------------------------------------------
+
+READING = {
+    "name": "Lectures",
+    "columns": [
+        {"name": "Auteur", "type": "text"},
+        {"name": "Nom", "type": "text"},
+        {
+            "name": "Statut",
+            "type": "status",
+            "options": ["À lire", {"name": "Lu", "color": "green"}],
+        },
+        {"name": "Note", "type": "number", "format": "percent"},
+        {"name": "Prix", "type": "number", "format": "eur"},
+        {"name": "Fini", "type": "date"},
+        {"name": "Genres", "type": "multi_select"},
+        {"name": "Site", "type": "url"},
+        {"name": "Par", "type": "person"},
+        {"name": "Calcul", "type": "formula"},
+        {"name": "Auteur", "type": "number"},
+    ],
+    "rows": [
+        {
+            "title": "Dune",
+            "values": {
+                "auteur": "Frank Herbert",
+                "Statut": "Lu",
+                "Note": "4,5",
+                "Fini": "2026-03-01",
+                "Genres": ["SF", "Classique", "SF"],
+                "Site": "pas une adresse",
+                "Par": ["someone"],
+                "Inconnue": 3,
+            },
+        },
+        {
+            "title": "Fondation",
+            "values": {"Statut": "En cours", "Fini": {"start": "2026-04-02 10:30"}},
+        },
+        {"title": "", "values": {}},
+        "pas une ligne",
+    ],
+    "view": {"type": "board", "group": "Statut"},
+}
+
+
+def _block(spec: object) -> str:
+    return f"Voici une base.\n\n```trameo-database\n{json.dumps(spec)}\n```\n"
+
+
+def test_a_proposed_database_is_cleaned() -> None:
+    from trameo.ai.database import database_of
+
+    assert database_of("Du texte, et ```sql\nCREATE TABLE x;\n```") is None
+    spec = database_of(_block(READING))
+    assert spec is not None
+    assert spec.name == "Lectures"
+    # The title column, duplicates, formulas and unknown types are left out.
+    assert [(c.name, c.type) for c in spec.columns] == [
+        ("Auteur", "text"),
+        ("Statut", "select"),
+        ("Note", "number"),
+        ("Prix", "number"),
+        ("Fini", "date"),
+        ("Genres", "multiSelect"),
+        ("Site", "url"),
+        ("Par", "person"),
+    ]
+    status, note, prix = spec.columns[1], spec.columns[2], spec.columns[3]
+    assert [(o.name, o.color) for o in status.options] == [
+        ("À lire", "red"),
+        ("Lu", "green"),
+        ("En cours", "yellow"),  # an option used by a row is added
+    ]
+    assert (note.format, prix.format) == ("percent", "EUR")
+    assert [r.title for r in spec.rows] == ["Dune", "Fondation"]
+    assert spec.rows[0].values == {
+        "Auteur": "Frank Herbert",
+        "Statut": "Lu",
+        "Note": 4.5,
+        "Fini": {"start": "2026-03-01"},
+        "Genres": ["SF", "Classique"],
+    }
+    assert spec.rows[1].values == {"Statut": "En cours", "Fini": {"start": "2026-04-02T10:30Z"}}
+    assert spec.view.type == "board"
+    assert spec.view.group == "Statut"
+
+
+def test_a_database_view_needs_its_column() -> None:
+    from trameo.ai.database import BadDatabase, database_of
+
+    only_text = {"columns": [{"name": "Lieu", "type": "text"}]}
+    for view in ({"type": "board"}, {"type": "calendar", "date": "Lieu"}, "nonsense"):
+        spec = database_of(_block({**only_text, "view": view}))
+        assert spec is not None
+        assert spec.view.type == "table"
+    spec = database_of(_block({**only_text, "view": "gallery"}))
+    assert spec is not None
+    assert spec.view.type == "gallery"
+    for broken in (
+        "{pas du json",
+        "[]",
+        json.dumps({"columns": [{"name": "Nom", "type": "text"}]}),
+    ):
+        with pytest.raises(BadDatabase):
+            database_of(f"```trameo-database\n{broken}\n```")
+
+
+def test_the_prompts_describe_trameo_databases() -> None:
+    from trameo.ai.prompts import Context, write_prompt
+
+    chat = system_prompt("fr", Context((), False), "Équipe")
+    write = write_prompt("fr", Context((), False), "Équipe", "Livres")
+    for prompt in (chat, write):
+        assert "```trameo-database" in prompt
+        assert "never SQL" in prompt
+    assert "that block only" in write
+
+
+@pytest.mark.db
+async def test_write_a_database(
+    client: httpx.AsyncClient, fake: FakeProvider, alice: Account
+) -> None:
+    workspace, (_, tache, _) = await _team(client, alice)
+    await _add(client, alice)
+    fake.answer = ["```trameo-database\n", json.dumps(READING), "\n```"]
+    events = await _write(
+        client, alice, workspace_id=workspace, page_id=str(tache), prompt="Une base de lectures"
+    )
+    name, done = events[-1]
+    assert name == "done"
+    assert done["blocks"] == []
+    assert done["database"]["name"] == "Lectures"
+    assert done["database"]["view"] == {"type": "board", "group": "Statut", "date": None}
+
+    fake.answer = ['```trameo-database\n{"columns": []}\n```']
+    events = await _write(
+        client, alice, workspace_id=workspace, page_id=str(tache), prompt="Une base vide"
+    )
+    assert events[-1] == ("error", {"reason": "bad_database"})
+
+
+@pytest.mark.db
+async def test_a_chat_answer_as_a_database(
+    client: httpx.AsyncClient, fake: FakeProvider, alice: Account
+) -> None:
+    workspace, (_, tache, _) = await _team(client, alice)
+    await _add(client, alice)
+    body = {"workspace_id": workspace, "page_id": str(tache), "markdown": _block(READING)}
+    got = await client.post("/api/v1/ai/answer-blocks", headers=alice.headers, json=body)
+    assert got.status_code == 200, got.text
+    assert got.json()["blocks"] == []
+    assert got.json()["database"]["columns"][0] == {
+        "name": "Auteur",
+        "type": "text",
+        "options": [],
+        "format": None,
+    }
+    plain = await client.post(
+        "/api/v1/ai/answer-blocks", headers=alice.headers, json={**body, "markdown": "Texte."}
+    )
+    assert plain.json()["database"] is None
+    broken = await client.post(
+        "/api/v1/ai/answer-blocks",
+        headers=alice.headers,
+        json={**body, "markdown": "```trameo-database\n{oops\n```"},
+    )
+    assert broken.status_code == 422
+    assert broken.json()["code"] == "ai_bad_database"
