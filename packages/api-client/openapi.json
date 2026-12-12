@@ -2927,6 +2927,9 @@
               "image/*": {}
             }
           },
+          "429": {
+            "description": "too many cover images requested"
+          },
           "502": {
             "description": "image unavailable"
           },
