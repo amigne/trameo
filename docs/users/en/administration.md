@@ -31,7 +31,7 @@ Click the “⋯” button (**Actions**) next to an account to act on it:
 
 - **Make administrator** gives the account access to **Administration**; **Remove administrator** takes it away. The server always keeps at least one administrator.
 - **Disable the account** signs the person out on all their devices and stops them from signing in; their content stays in place. **Re-enable the account** lets them sign in again with their usual password.
-- **Reset the password** signs the person out on all their devices and shows a temporary password, once. Click **Copy** and give it to the person: they sign in with it within 7 days, and must choose a new password right after.
+- **Reset the password** signs the person out on all their devices, revokes their API tokens and shows a temporary password, once. Click **Copy** and give it to the person: they sign in with it within 7 days, and must choose a new password right after.
 - **Delete the account** first shows what happens to the workspaces of the person, then deletes the account for good once you confirm. No content is lost:
   - their personal workspace becomes a shared workspace, and you become its owner;
   - you become the owner of the shared workspaces of which they were the only owner;

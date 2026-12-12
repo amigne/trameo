@@ -276,7 +276,7 @@
   "At least {{count}} characters._many": "Au moins {{count}} caractères.",
   "At least {{count}} characters._other": "Au moins {{count}} caractères.",
   "At least {{min}} characters": "Au moins {{min}} caractères",
-  "At least 8 characters. Your other devices will be signed out.": "Au moins 8 caractères. Vos autres appareils seront déconnectés.",
+  "At least 8 characters. Your other devices will be signed out and your API tokens revoked.": "Au moins 8 caractères. Vos autres appareils seront déconnectés et vos jetons d'API révoqués.",
   "at least one of these rules": "au moins une de ces règles",
   "At most {{max}} characters": "Au plus {{max}} caractères",
   "attached files": "fichiers joints",

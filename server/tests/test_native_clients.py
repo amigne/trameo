@@ -152,3 +152,65 @@ async def test_ticket_connections_keep_the_token_limits(server_url: str, alice: 
     # Her personal workspace is outside the token's: it does not exist for the connection.
     async with YClient(url, alice.root_doc_id, wait=False) as root:
         await eventually(lambda: root.denied == ["read"])
+
+
+async def _script_token(client: httpx.AsyncClient, account: Account) -> str:
+    created = await client.post(
+        "/api/v1/me/tokens", headers=account.headers, json={"name": "Script", "access": "read"}
+    )
+    assert created.status_code == 201, created.text
+    return str(created.json()["token"])
+
+
+async def _works(client: httpx.AsyncClient, token: str) -> bool:
+    response = await client.get("/api/v1/workspaces", headers=_bearer(token))
+    return response.status_code == 200
+
+
+async def test_a_new_password_revokes_the_tokens(client: httpx.AsyncClient, alice: Account) -> None:
+    """Changing one's password revokes every token, those of the devices included (#286):
+    a token made with the old password does not outlive it."""
+    device, script = await _sign_in(client, alice), await _script_token(client, alice)
+    assert await _works(client, device)
+    assert await _works(client, script)
+    changed = await client.post(
+        "/api/v1/me/password",
+        headers=alice.headers,
+        json={"current_password": PASSWORD, "new_password": "un tout nouveau mot"},
+    )
+    assert changed.status_code == 204, changed.text
+    assert not await _works(client, device)
+    assert not await _works(client, script)
+    assert (await client.get("/api/v1/me/tokens", headers=alice.headers)).json() == []
+
+
+async def test_a_password_reset_revokes_the_tokens(
+    client: httpx.AsyncClient, alice: Account, admin: Account
+) -> None:
+    """A temporary password from an administrator revokes the tokens: they do not come
+    back once the person chose a new password (#286)."""
+    device = await _sign_in(client, alice)
+    issued = await client.post(f"/api/v1/users/{alice.user_id}/password", headers=admin.headers)
+    assert issued.status_code == 200, issued.text
+    temporary = issued.json()["password"]
+    signed_in = await client.post(
+        "/api/v1/auth/login", json={"email": alice.email, "password": temporary}
+    )
+    assert signed_in.status_code == 200, signed_in.text
+    session = signed_in.cookies.get("trameo_session")
+    chosen = await client.post(
+        "/api/v1/me/password",
+        headers={"Cookie": f"trameo_session={session}"},
+        json={"current_password": temporary, "new_password": "mon propre mot de passe"},
+    )
+    assert chosen.status_code == 204, chosen.text
+    assert not await _works(client, device)
+
+
+async def test_the_command_line_reset_revokes_the_tokens(
+    client: httpx.AsyncClient, alice: Account
+) -> None:
+    device = await _sign_in(client, alice)
+    services = client._transport.app.state.services  # type: ignore[attr-defined]
+    assert await services.identity.reset_password(alice.email, "remis par la machine")
+    assert not await _works(client, device)

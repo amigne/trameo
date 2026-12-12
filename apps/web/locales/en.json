@@ -239,7 +239,7 @@
   "At least {{count}} characters._one": "At least {{count}} character.",
   "At least {{count}} characters._other": "At least {{count}} characters.",
   "At least {{min}} characters": "At least {{min}} characters",
-  "At least 8 characters. Your other devices will be signed out.": "At least 8 characters. Your other devices will be signed out.",
+  "At least 8 characters. Your other devices will be signed out and your API tokens revoked.": "At least 8 characters. Your other devices will be signed out and your API tokens revoked.",
   "at least one of these rules": "at least one of these rules",
   "At most {{max}} characters": "At most {{max}} characters",
   "attached files": "attached files",

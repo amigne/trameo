@@ -39,6 +39,10 @@ The rights of a token are those of its owner, **capped** for the length of the r
 
 The cap is applied where roles are read (`AccessService.workspace_role`, `AccessService.memberships_of`, and after the role cache of the sync authorizer), from a context variable set when the token is resolved. Every rights check already goes through these: no route has to know about tokens. A member who loses a workspace loses it through their tokens at once.
 
+### A new password revokes the tokens
+
+Changing one's password, a temporary password issued by an administrator and `trameo reset-password` revoke every token of the account, those of the native clients included (#286): a token made with a password that was lost does not outlive it. Scripts then need a new token.
+
 ### What a token can never do
 
 Some actions stay with a browser session, whatever the token's access (403 `session_required`):

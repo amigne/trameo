@@ -167,7 +167,9 @@ export function AccountDialog({
               onPasswordChange={setNext}
               onConfirmationChange={setConfirmation}
               label={t("New password")}
-              hint={t("At least 8 characters. Your other devices will be signed out.")}
+              hint={t(
+                "At least 8 characters. Your other devices will be signed out and your API tokens revoked.",
+              )}
             />
             <FormError>{passwordError}</FormError>
             {passwordDone && (

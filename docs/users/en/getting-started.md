@@ -93,7 +93,7 @@ Click your name at the bottom of the sidebar, then **My account**. The tabs on t
 ### Profile and password
 
 - **Display name** (**Profile** tab): the name others see (in mentions, in the members of a workspace). Click **Save** after changing it.
-- **Password** (**Password** tab): type your **Current password**, a **New password** of at least 8 characters and the same password once more in **Confirm password**, then click **Change password**. Your other devices are signed out.
+- **Password** (**Password** tab): type your **Current password**, a **New password** of at least 8 characters and the same password once more in **Confirm password**, then click **Change password**. Your other devices are signed out and your API tokens revoked, those of the Windows and Android apps included.
 
 ### Devices
 
