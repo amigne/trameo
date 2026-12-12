@@ -18,6 +18,10 @@ The web app counts on being served by the server: relative addresses (`/api/v1/�
 
 The page learns it runs in the application from `window.__TRAMEO_NATIVE__`, set before it loads.
 
+### The page has a Content-Security-Policy (#289)
+
+The application sends with every asset of the web app the policy Caddy gives browsers (`script-src 'self'`, `object-src 'none'`…), with one difference: `connect-src` also allows `ws:` and `wss:`, since sync opens a WebSocket to the server the person chose, known only at run time. The same policy is set in `tauri.conf.json` (`app.security.csp`). A script injected into the page cannot load from elsewhere, while the relay adds the device's token to its requests.
+
 ### `/api/` is relayed, with the device's token
 
 The same protocol relays every `/api/…` request to the server the person chose, in Rust, adding `Authorization: Bearer trm_…`. The rest of the web app keeps its relative addresses and works unchanged: requests, images, uploads and downloads.

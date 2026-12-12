@@ -4,7 +4,7 @@
 
 mod relay;
 
-use http::header::CONTENT_TYPE;
+use http::header::{CONTENT_SECURITY_POLICY, CONTENT_TYPE};
 use http::{Response, StatusCode};
 use tauri::webview::NewWindowResponse;
 use tauri::{AppHandle, Manager, Runtime, WebviewUrl, WebviewWindowBuilder};
@@ -36,6 +36,15 @@ fn open_outside<R: Runtime>(app: &AppHandle<R>, url: &url::Url) {
     }
 }
 
+/// What the page may load (#289): the same policy as the one Caddy gives browsers, but sync
+/// opens a WebSocket to the server the person chose, known only at run time (`ws:`/`wss:`).
+/// `/api/…` and `/native/…` are served by the application itself (`'self'`).
+pub const CONTENT_POLICY: &str = "default-src 'self'; script-src 'self'; \
+style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; \
+font-src 'self' data:; connect-src 'self' ws: wss:; frame-src 'self' blob:; \
+worker-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; \
+frame-ancestors 'none'";
+
 /// An asset of the web app; the routes of the application (`/page/…`) get its page.
 fn asset<R: Runtime>(app: &AppHandle<R>, path: &str) -> Response<Vec<u8>> {
     let resolver = app.asset_resolver();
@@ -48,6 +57,7 @@ fn asset<R: Runtime>(app: &AppHandle<R>, path: &str) -> Response<Vec<u8>> {
     match found {
         Some(asset) => Response::builder()
             .header(CONTENT_TYPE, asset.mime_type)
+            .header(CONTENT_SECURITY_POLICY, CONTENT_POLICY)
             .body(asset.bytes)
             .expect("valid response"),
         None => Response::builder()
@@ -122,4 +132,20 @@ pub fn run() {
         })
         .run(tauri::generate_context!())
         .expect("error while running Trameo");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::CONTENT_POLICY;
+
+    #[test]
+    fn the_page_runs_only_the_applications_scripts() {
+        let directives: Vec<&str> = CONTENT_POLICY.split("; ").collect();
+        assert!(directives.contains(&"script-src 'self'"));
+        assert!(directives.contains(&"object-src 'none'"));
+        assert!(directives.contains(&"connect-src 'self' ws: wss:"));
+        assert!(directives.contains(&"frame-ancestors 'none'"));
+        assert!(!CONTENT_POLICY.contains("unsafe-eval"));
+        assert!(!CONTENT_POLICY.contains("  "));
+    }
 }
