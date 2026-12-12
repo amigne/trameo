@@ -4,8 +4,8 @@ This section is for the administrator of the Trameo server. Click your name at t
 
 The tabs on the left are grouped into sections:
 
-- **Instance**: **Backups**, **AI assistant**;
-- **People**: **Invitations**, **Accounts**;
+- **Instance**: **Backups**, **AI assistant**, **PDF export**;
+- **People**: **Invitations**, **Accounts**, **API tokens**;
 - **Workspaces**: **Deleted workspaces**.
 
 Click a tab to show its settings on the right. With the keyboard, the up and down arrows move from one tab to the next. On a narrow screen, such as a phone, choose the tab in the list at the top of the window.
@@ -23,7 +23,7 @@ The link works once and expires after 7 days; it is shown only once. **Pending i
 
 ## Accounts
 
-The **Accounts** tab lists every account of the server, with its name and address. Administrators are marked **Administrator**, disabled accounts **Disabled**, and your own account **you**.
+The **Accounts** tab lists every account of the server, with its name and address. Administrators are marked **Administrator**, disabled accounts **Disabled**, and your own account **you**. Under each address, **Files** gives the space taken by the files the account added, in every workspace, and the storage quota of each account when the server sets one.
 
 ![The accounts of the server, while deleting one of them](images/admin-accounts.png)
 
@@ -31,13 +31,19 @@ Click the “⋯” button (**Actions**) next to an account to act on it:
 
 - **Make administrator** gives the account access to **Administration**; **Remove administrator** takes it away. The server always keeps at least one administrator.
 - **Disable the account** signs the person out on all their devices and stops them from signing in; their content stays in place. **Re-enable the account** lets them sign in again with their usual password.
-- **Reset the password** signs the person out on all their devices and shows a temporary password, once. Click **Copy** and give it to the person: they sign in with it within 7 days, and must choose a new password right after.
+- **Reset the password** signs the person out on all their devices, revokes their API tokens and shows a temporary password, once. Click **Copy** and give it to the person: they sign in with it within 7 days, and must choose a new password right after.
 - **Delete the account** first shows what happens to the workspaces of the person, then deletes the account for good once you confirm. No content is lost:
   - their personal workspace becomes a shared workspace, and you become its owner;
   - you become the owner of the shared workspaces of which they were the only owner;
   - they leave the other shared workspaces.
 
 You cannot disable, reset the password of or delete your own account from here. To delete your own account, see [Deleting your account](getting-started.md#deleting-your-account).
+
+## API tokens
+
+The **API tokens** tab lists every access token of the server, with its owner's name and address, its access, its workspaces, its expiry and when it was last used (see [API tokens](getting-started.md#api-tokens)). Click **Revoke** to stop a token at once: the person keeps their account and their other tokens.
+
+A disabled account's tokens stop working until the account is re-enabled; a deleted account's tokens are deleted with it.
 
 ## Deleted workspaces
 
@@ -63,8 +69,20 @@ When the last backup failed or is late, a warning (**Backup failing** or **Backu
 
 The **AI assistant** tab turns the assistant on or off for the whole instance and sets its keys, the models allowed, semantic search and how long conversations are kept: see [AI assistant](ai-assistant.md#for-the-administrator).
 
+## PDF export
+
+The **PDF export** tab chooses what **Export as PDF**, in the menu of a page, does:
+
+- **Print with the browser** (default) opens the print window, where each person chooses “Save as PDF”;
+- **Made by the server** downloads the PDF at once, laid out the same way for everyone.
+
+![The PDF export tab, in the administration](images/admin-pdf.png)
+
+**Made by the server** can be chosen only while the rendering service of the server runs; it is started on the server. If it stops answering, pages print with the browser until it is back.
+
 ## Limitations
 
+- A PDF made by the server shows the page as it is saved on the server: changes still being sent from a device are not in it.
 - A deleted workspace cannot be restored once it is erased, nor erased before its date.
 - Restoring a backup and setting up alerts are done on the server, not in the app.
 - A temporary password cannot be shown again once you click **Done**: reset the password again.

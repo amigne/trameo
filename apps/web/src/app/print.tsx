@@ -81,3 +81,24 @@ export function usePrintTitle(label: string): void {
     };
   }, [label]);
 }
+
+/**
+ * Downloads the PDF made by the server (#2, ADR 0038). If the server cannot make it (the
+ * service went down meanwhile), the browser's print window opens instead.
+ */
+export async function downloadPdf(pageId: string, label: string): Promise<void> {
+  try {
+    const response = await fetch(`/api/v1/pages/${pageId}/pdf`, { credentials: "same-origin" });
+    if (!response.ok) throw new Error(String(response.status));
+    const url = URL.createObjectURL(await response.blob());
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${label.replaceAll("/", "-")}.pdf`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  } catch {
+    window.print();
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "name": "@trameo/desktop",
+  "version": "0.1.2",
+  "private": true,
+  "license": "BSD-3-Clause",
+  "scripts": {
+    "tauri": "tauri",
+    "bundle": "pnpm --filter @trameo/web build && tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.0"
+  }
+}

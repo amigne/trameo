@@ -44,7 +44,54 @@ Cliquez sur le nom d'une colonne pour ouvrir son menu :
 - **Masquer dans cette vue** ;
 - **Déplacer à gauche** et **Déplacer à droite**, dans la vue actuelle ;
 - **Dans les pages des lignes : toujours** (ou le réglage actuel) : si la colonne s'affiche dans les propriétés des pages des lignes, **Toujours afficher**, **Afficher si remplie** ou **Masquer**. La page d'une ligne peut toujours afficher ses colonnes masquées à la demande ;
+- **Modifier la formule…**, pour une colonne formule ;
 - **Supprimer la propriété…**.
+
+### Colonnes formule
+
+Une colonne **Formule** calcule sa valeur à partir des autres colonnes de chaque ligne. Choisissez le type **Formule** en ajoutant la colonne, puis **Modifier la formule…** dans son menu. La fenêtre liste les colonnes et les fonctions : cliquez sur l'une d'elles pour l'insérer. La formule est vérifiée pendant la frappe, et **Enregistrer** est possible dès qu'elle peut être lue.
+
+![La formule d'une colonne](images/formula.png)
+
+![Une colonne formule dans un tableau](images/database-formula.png)
+
+Une colonne se lit avec `prop("Nom de la colonne")`. Les formules utilisent des nombres (`2.5`), des textes entre guillemets droits (`"texte"`), `true` (vrai) et `false` (faux), et ces opérateurs :
+
+- `+`, `-`, `*`, `/`, `%` (reste), `^` (puissance) ; `+` avec un texte met les valeurs bout à bout en texte ;
+- `==`, `!=`, `<`, `<=`, `>`, `>=` ;
+- `and` (et), `or` (ou), `not` (non), et les parenthèses.
+
+Les noms des fonctions, des unités et des opérateurs s'écrivent en anglais.
+
+| Fonction                         | Donne                                                                     | Exemple                                     |
+| -------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------- |
+| `if(condition, then, otherwise)` | `then` si la condition est vraie, `otherwise` sinon                       | `if(prop("Done"), "✓", "")`                 |
+| `empty(value)`                   | vrai si la valeur est vide                                                | `empty(prop("Due"))`                        |
+| `abs`, `floor`, `ceil`, `sqrt`   | valeur absolue, arrondi inférieur, arrondi supérieur, racine carrée       | `ceil(prop("Hours"))`                       |
+| `round(number, digits)`          | arrondi, à `digits` décimales (0 si absent)                               | `round(prop("Cost") / 3, 2)`                |
+| `min(…)`, `max(…)`               | plus petit ou plus grand nombre, valeurs vides ignorées                   | `max(prop("A"), prop("B"))`                 |
+| `toNumber(value)`                | un texte ou un vrai/faux en nombre (vide si le texte n'est pas un nombre) | `toNumber("3,5")`                           |
+| `length(text)`                   | nombre de caractères                                                      | `length(prop("Name"))`                      |
+| `upper`, `lower`, `trim`         | texte en majuscules, en minuscules, sans espaces autour                   | `upper(prop("Code"))`                       |
+| `contains(text, part)`           | vrai si le texte contient la partie                                       | `contains(prop("Tags"), "urgent")`          |
+| `replace(text, search, by)`      | chaque `search` remplacé par `by`                                         | `replace(prop("Ref"), "-", "")`             |
+| `concat(…)`                      | les valeurs mises bout à bout en un texte                                 | `concat(prop("First"), " ", prop("Last"))`  |
+| `slice(text, start, end)`        | caractères de `start` (0 est le premier) jusqu'à `end` exclu              | `slice(prop("Name"), 0, 3)`                 |
+| `toText(value)`                  | une valeur en texte                                                       | `toText(prop("Cost"))`                      |
+| `title()`                        | le titre de la page                                                       | `title() + " (" + prop("Status") + ")"`     |
+| `today()`, `now()`               | la date du jour ; la date et l'heure actuelles                            | `prop("Due") < today()`                     |
+| `date(text)`                     | une date écrite `2027-05-11` (ou `2027-05-11T09:30Z`)                     | `date("2027-01-01")`                        |
+| `dateAdd(date, number, unit)`    | la date décalée d'un nombre d'unités                                      | `dateAdd(prop("Day"), 2, "weeks")`          |
+| `dateBetween(date, other, unit)` | unités entières de `other` à `date`                                       | `dateBetween(prop("Due"), today(), "days")` |
+| `year`, `month`, `day`           | année, mois (1 à 12), jour du mois d'une date                             | `year(prop("Day"))`                         |
+
+Les unités de dates sont `"minutes"`, `"hours"` (heures), `"days"` (jours), `"weeks"` (semaines), `"months"` (mois) et `"years"` (années). Une colonne sélection ou personne donne ses noms en texte, séparés par des virgules ; une case à cocher donne vrai ou faux.
+
+Une valeur vide reste vide dans un calcul (`prop("Coût") * 2` est vide sans coût), compte comme un texte vide dans un texte et comme faux dans une condition.
+
+Les valeurs d'une colonne formule ne se saisissent pas : elles suivent la ligne. Elles se trient et se filtrent comme un nombre, un texte, une date ou une case à cocher, selon ce que donne la formule. Quand une formule ne peut pas donner de valeur pour une ligne (un texte là où un nombre est attendu, une division par zéro…), la cellule affiche **Erreur** : survolez-la pour en lire la raison.
+
+Renommer une colonne met à jour les formules qui l'utilisent.
 
 ## Vues
 
@@ -137,3 +184,5 @@ Un texte qui commence par `=`, `+`, `-` ou `@` reçoit une apostrophe devant lui
 - Le calendrier a besoin d'une colonne date.
 - Dans une fiche, l'aperçu de la page est en lecture seule et n'affiche pas les bases de données qu'elle contient.
 - L'export CSV contient les valeurs des lignes, pas leur contenu.
+- Une formule ne lit que les colonnes de sa propre base. Dans les exports, `today()` et `now()` sont le jour et l'heure du serveur, en UTC.
+- Les résultats des formules ne sont pas trouvés par la recherche.

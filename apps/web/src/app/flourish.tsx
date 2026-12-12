@@ -255,6 +255,158 @@ export function LoomListener() {
   return open ? <Loom onDone={() => setOpen(false)} /> : null;
 }
 
+// --- First launch of an application ------------------------------------------------------
+
+/** Side of the cloth, in threads. */
+export const CLOTH = 11;
+const THREADS = Array.from({ length: CLOTH }, (_, index) => index);
+
+/** Whether the crossing of weft row `row` and warp column `column` belongs to the "T". */
+export function inLetter(row: number, column: number): boolean {
+  const bar = row >= 2 && row <= 3 && column >= 2 && column <= 8;
+  const stem = row >= 4 && row <= 8 && column >= 4 && column <= 6;
+  return bar || stem;
+}
+
+const WEAVE_KEY = "trameo.native.woven";
+let firstWeave: boolean | undefined;
+
+/** `true` only the very first time it is asked on this device (then remembered). */
+export function isFirstLaunch(storage: Pick<Storage, "getItem" | "setItem"> | undefined): boolean {
+  if (firstWeave === undefined) {
+    try {
+      firstWeave = Boolean(storage) && !storage?.getItem(WEAVE_KEY);
+      storage?.setItem(WEAVE_KEY, "1");
+    } catch {
+      firstWeave = false;
+    }
+  }
+  return firstWeave;
+}
+
+/** For the tests: forgets what was decided. */
+export function resetFirstLaunch(): void {
+  firstWeave = undefined;
+}
+
+const ROW_MS = 75;
+const WEAVE_HOLD_MS = 550;
+const WEAVE_FADE_MS = 350;
+
+/**
+ * The first time an application starts, a small cloth is woven row after row, the shuttle
+ * going back and forth, and a "T" shows in it. A tap or a key ends it.
+ */
+export function FirstWeave() {
+  const [open, setOpen] = useState(() =>
+    isFirstLaunch(typeof localStorage === "undefined" ? undefined : localStorage),
+  );
+  const [leaving, setLeaving] = useState(false);
+  const reduced = prefersReducedMotion();
+
+  useEffect(() => {
+    if (!open) return;
+    const total = reduced ? 900 : CLOTH * ROW_MS + ROW_MS * 2 + WEAVE_HOLD_MS;
+    const fade = window.setTimeout(() => setLeaving(true), total);
+    const end = window.setTimeout(() => setOpen(false), total + (reduced ? 0 : WEAVE_FADE_MS));
+    const skip = () => setOpen(false);
+    window.addEventListener("keydown", skip);
+    return () => {
+      window.clearTimeout(fade);
+      window.clearTimeout(end);
+      window.removeEventListener("keydown", skip);
+    };
+  }, [open, reduced]);
+
+  if (!open) return null;
+  const size = 10;
+  const cells = [];
+  for (let row = 0; row < CLOTH; row++) {
+    for (let column = 0; column < CLOTH; column++) {
+      // The shuttle goes left to right, then back.
+      const along = row % 2 === 0 ? column : CLOTH - 1 - column;
+      const delay = row * ROW_MS + (along * ROW_MS) / CLOTH;
+      const appear: CSSProperties = reduced
+        ? {}
+        : { opacity: 0, animation: `trameo-weave-in 140ms ease-out ${delay}ms forwards` };
+      const x = column * size;
+      const y = row * size;
+      cells.push(
+        <g key={`${row}-${column}`} style={appear}>
+          <rect
+            x={x}
+            y={y + 2}
+            width={size}
+            height={size - 4}
+            fill={inLetter(row, column) ? "#fff" : "#5c7cfa"}
+          />
+          {/* Over and under: on every other crossing, the warp thread passes on top. */}
+          {(row + column) % 2 === 1 && (
+            <rect
+              x={x + 2}
+              y={y}
+              width={size - 4}
+              height={size}
+              fill={inLetter(row, column) ? "#dbe4ff" : "#91a7ff"}
+            />
+          )}
+        </g>,
+      );
+    }
+  }
+  return createPortal(
+    <div
+      aria-hidden
+      onPointerDown={() => setOpen(false)}
+      style={{
+        position: "fixed",
+        inset: 0,
+        zIndex: 100,
+        display: "grid",
+        placeItems: "center",
+        background: "var(--color-bg, #fff)",
+        opacity: leaving ? 0 : 1,
+        transition: `opacity ${WEAVE_FADE_MS}ms ease`,
+      }}
+    >
+      <style>
+        {
+          "@keyframes trameo-weave-in { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: none; } }"
+        }
+      </style>
+      <svg
+        role="img"
+        aria-label="Trameo"
+        viewBox={`-8 -8 ${CLOTH * size + 16} ${CLOTH * size + 16}`}
+        style={{ width: "min(200px, 50vw)", height: "min(200px, 50vw)" }}
+      >
+        <rect
+          x="-8"
+          y="-8"
+          width={CLOTH * size + 16}
+          height={CLOTH * size + 16}
+          rx="24"
+          fill="#3b5bdb"
+        />
+        {/* The warp, strung before weaving. */}
+        {THREADS.map((column) => (
+          <rect
+            key={`warp-${column}`}
+            x={column * size + 2}
+            y={0}
+            width={size - 4}
+            height={CLOTH * size}
+            fill="#91a7ff"
+            opacity=".45"
+          />
+        ))}
+        {cells}
+      </svg>
+    </div>,
+    document.body,
+  );
+}
+
 // --- Journal -------------------------------------------------------------------------------
 
 /** First release of Trameo in production (v0.1.0). */

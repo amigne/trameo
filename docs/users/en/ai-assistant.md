@@ -42,7 +42,7 @@ The assistant of the panel does not change pages itself, but you can put one of 
 
 ![An answer of the assistant shown in the page as a proposal](images/ai-insert.png)
 
-If you ask the assistant to write or change the page, it points you to **Insert into the page**, **Write with the assistant…** (empty page), `/assistant` and **Edit with the assistant** (selected text).
+If you ask the assistant to write or change the page, it points you to **Insert into the page**, **Write with the assistant…** (empty page), `/assistant` and **Edit with the assistant** (selected text). If you ask it for a database, its answer shows the database it proposes: **Insert into the page** creates it (see [Creating a database](#creating-a-database)).
 
 ## Conversations
 
@@ -71,6 +71,28 @@ The proposal appears below the title as it is written, highlighted; **Stop** int
 - **Reject** drops it, and the page stays as it was.
 
 Writing a page needs the right to change pages in the workspace, and a key you may use there.
+
+## Creating a database
+
+Ask the assistant for a database, for example “a database to follow my reading: author, status, rating, date finished”, and it proposes a real Trameo database instead of a page of text.
+
+- On an empty page, click **Write with the assistant…**, or choose **Write a subpage with the assistant…** in the sidebar, and describe the database.
+- In the panel of the assistant, ask for a database, then click **Insert into the page** under the answer.
+
+The proposal shows the name of the database, its columns with their type, a few sample rows when they help, and the view it opens with (a table, or for example a board grouped by status).
+
+![A database proposed by the assistant, waiting to be created](images/ai-database.png)
+
+- **Create the database** creates it as a subpage of the page, and shows it in the page where the proposal was. Its rows are pages like those of any database: you can then change its columns, views and rows.
+- **Reject** drops it, and nothing is created.
+- Under a proposal written from **Write with the assistant…**, **Ask for a change…** gives a new version, for example “add a rating column from 1 to 5” or “no sample rows”.
+
+![The database created by the assistant, shown in the page](images/ai-database-created.png)
+
+Limitations:
+
+- The assistant does not create formula columns, and does not fill in people or files.
+- It creates new databases only: it does not change an existing one.
 
 ## Editing text
 

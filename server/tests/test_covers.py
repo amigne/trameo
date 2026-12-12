@@ -13,6 +13,7 @@ from trameo.core.planned import Cover
 from trameo.documents.covers import (
     cover_file_ids,
     cover_ref_key,
+    icon_file_id,
     page_cover,
     read_cover,
 )
@@ -117,3 +118,39 @@ def test_import_of_obsidian_and_markdown_covers(tmp_path: Path) -> None:
         ("Absente", ["banner"])
     ]
     assert len([f for f in plan.files if f.name == "ciel.png"]) == 1
+
+
+def test_image_icons_are_references_exported_and_imported(tmp_path: Path) -> None:
+    """#22: an image icon is `file:<uuid>`, referenced like a cover, exported as the image
+    of the archive and read back by the import."""
+    assert icon_file_id(f"file:{FILE}") == FILE
+    assert icon_file_id("file:nope") is None
+    assert icon_file_id("🚀") is None
+    assert icon_file_id(None) is None
+    doc = _root()
+    page = uuid4()
+    add_items(doc, [NewItem(page, "page", "Icône", icon=f"file:{FILE}")], None)
+    assert cover_file_ids(doc) == {FILE}
+    assert front_matter(doc, page, identity=True).startswith(
+        "---\ntitle: Icône\nicon: fichiers/0f9c8a5e-icon.png\n"
+    )
+    doc.get("pages", type=Map)[str(page)]["icon"] = "🚀"
+    assert cover_file_ids(doc) == set()
+
+    data = _zip(
+        {
+            "Export/Icône.md": "---\nicon: fichiers/0f9c8a5e-icon.png\n---\nTexte",
+            "Export/Emoji.md": "---\nicon: 🚀\n---\nTexte",
+            "Export/Absente.md": "---\nicon: fichiers/absente.png\n---\nTexte",
+            "Export/fichiers/0f9c8a5e-icon.png": PNG,
+        }
+    )
+    path = tmp_path / "export.zip"
+    path.write_bytes(data)
+    with Archive(path) as archive:
+        plan, _ = build_plan("markdown", archive, None)
+    items = {i.title: i for i in plan.items}
+    image = next(f for f in plan.files if f.name == "0f9c8a5e-icon.png")
+    assert items["Icône"].icon == f"file:{image.id}"
+    assert items["Emoji"].icon == "🚀"
+    assert items["Absente"].icon is None

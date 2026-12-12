@@ -1956,6 +1956,37 @@ body.trameo-resizing {
   color: var(--tr-text-faint, #9b9a97);
   font-size: 12px;
 }
+/* Who changed the content last (#36): under the frame, on hover or selection only, like
+   the bar above. The web app renders it only where the block can be edited. */
+.trameo-synced-stamp {
+  position: absolute;
+  top: calc(100% + 0.25rem + 2px);
+  left: 0;
+  z-index: 2;
+  display: none;
+  margin: 0;
+  padding: 0 0.5rem;
+  border: 1px solid var(--tr-border, #e5e5e3);
+  border-radius: 6px;
+  background: var(--tr-bg, #fff);
+  color: var(--tr-text-muted, #6b6b6b);
+  font-size: 12px;
+  line-height: 1.375rem;
+  white-space: nowrap;
+}
+/* Bridges the gap with the frame, so that the pointer can reach it for the full date. */
+.trameo-synced-stamp::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: calc(0.25rem + 4px);
+}
+.trameo-synced:hover > .trameo-synced-body > .trameo-synced-stamp,
+.trameo-synced[data-selected] > .trameo-synced-body > .trameo-synced-stamp {
+  display: block;
+}
 .trameo-synced-missing {
   color: var(--tr-text-faint, #9b9a97);
   padding: 0.5rem;
@@ -1977,7 +2008,8 @@ body.trameo-resizing {
 @media print {
   .trameo-prose .trameo-synced > .trameo-synced-bar,
   .trameo-prose .trameo-synced > .trameo-synced-popover,
-  .trameo-prose .trameo-synced > .trameo-synced-note {
+  .trameo-prose .trameo-synced > .trameo-synced-note,
+  .trameo-prose .trameo-synced > .trameo-synced-body > .trameo-synced-stamp {
     display: none;
   }
   .trameo-prose .trameo-synced::before {

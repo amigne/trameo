@@ -10,6 +10,7 @@ update received, until it becomes a grant or a refusal.
 """
 
 import asyncio
+import json
 import logging
 import time
 from collections.abc import Awaitable, Callable
@@ -20,12 +21,15 @@ from uuid import UUID
 from pycrdt import Doc
 
 from trameo.sync.protocol import (
+    AwarenessEntry,
     AwarenessFrame,
     Frame,
     ProtocolError,
     SyncFrame,
     SyncStep,
+    decode_awareness,
     encode_awareness,
+    encode_awareness_update,
     encode_denied,
     encode_sync,
 )
@@ -44,6 +48,8 @@ MAX_PENDING = 256
 # presence changes far less often.
 AWARENESS_BURST = 120
 AWARENESS_PER_SECOND = 30.0
+# Presence clients kept per connection and page: one per tab of the browser.
+MAX_AWARENESS_CLIENTS = 8
 
 Action = Literal["read", "write"]
 Decision = Literal["allow", "deny", "pending"]
@@ -101,6 +107,9 @@ class Room:
     # Connections already told that they cannot write this document.
     read_only: set[Peer] = field(default_factory=set)
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    # Last presence state of each client, by connection (#88): sent to whoever joins,
+    # removed for the others when the connection goes.
+    awareness: dict[Peer, dict[int, AwarenessEntry]] = field(default_factory=dict)
 
 
 class SyncHub:
@@ -212,6 +221,14 @@ class SyncHub:
         room.peers.add(peer)
         peer.send(encode_sync(room.doc_id, SyncStep.STEP2, missing))
         peer.send(encode_sync(room.doc_id, SyncStep.STEP1, room.doc.get_state()))
+        present = [
+            entry
+            for other, entries in room.awareness.items()
+            if other is not peer
+            for entry in entries.values()
+        ]
+        if present:
+            peer.send(encode_awareness(room.doc_id, encode_awareness_update(present)))
 
     async def _on_update(self, peer: Peer, frame: SyncFrame) -> None:
         room = self._rooms.get(frame.doc_id)
@@ -323,7 +340,48 @@ class SyncHub:
         if not bucket.take():
             self.awareness_dropped += 1
             return
-        message = encode_awareness(room.doc_id, frame.payload)
+        entries = decode_awareness(frame.payload)
+        owned = room.awareness.setdefault(peer, {})
+        taken = {c for other, own in room.awareness.items() if other is not peer for c in own}
+        kept: list[AwarenessEntry] = []
+        for entry in entries:
+            # A client id of another connection, or more clients than a connection has tabs.
+            if entry.client in taken or (
+                entry.client not in owned and len(owned) >= MAX_AWARENESS_CLIENTS
+            ):
+                continue
+            stamped = AwarenessEntry(entry.client, entry.clock, self._stamp(peer, entry.state))
+            if stamped.state == "null":
+                owned.pop(entry.client, None)
+            else:
+                owned[entry.client] = stamped
+            kept.append(stamped)
+        if not owned:
+            room.awareness.pop(peer, None)
+        if kept:
+            self._broadcast_awareness(room, peer, kept)
+
+    def _stamp(self, peer: Peer, state: str) -> str:
+        """The state, its `user` replaced by the account of the connection: a client
+        cannot show itself under another member's name (#88)."""
+        if state == "null":
+            return state
+        try:
+            value = json.loads(state)
+        except ValueError as exc:
+            raise ProtocolError("invalid awareness state") from exc
+        if not isinstance(value, dict) or "user" not in value:
+            return state
+        author = self._author_of(peer.principal) if self._author_of else None
+        if author is None:
+            del value["user"]
+        else:
+            value["user"] = {"id": str(author)}
+        return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+    @staticmethod
+    def _broadcast_awareness(room: Room, peer: Peer, entries: list[AwarenessEntry]) -> None:
+        message = encode_awareness(room.doc_id, encode_awareness_update(entries))
         for other in room.peers:
             if other is not peer:
                 other.send(message)
@@ -339,5 +397,12 @@ class SyncHub:
             async with room.lock:
                 room.peers.discard(peer)
                 room.read_only.discard(peer)
+                gone = room.awareness.pop(peer, None)
+                if gone and room.peers:
+                    self._broadcast_awareness(
+                        room,
+                        peer,
+                        [AwarenessEntry(e.client, e.clock + 1, "null") for e in gone.values()],
+                    )
                 if not room.peers and self._rooms.get(doc_id) is room:
                     del self._rooms[doc_id]

@@ -112,6 +112,53 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/device": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign In Device
+         * @description Signs a native client in (#91, ADR 0041): a read-write personal access token for
+         *     every workspace, without expiry, named after the device and revoked at sign-out.
+         */
+        post: operations["signInDevice"];
+        /**
+         * Sign Out Device
+         * @description Signs a native client out: revokes the token the request carries, and closes its
+         *     sync connections.
+         */
+        delete: operations["signOutDevice"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sync/ticket": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Sync Ticket
+         * @description A ticket for the sync WebSocket, for a client holding a personal access token
+         *     (ADR 0041): a browser session opens it with its cookie instead.
+         */
+        post: operations["createSyncTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/logout": {
         parameters: {
             query?: never;
@@ -217,6 +264,93 @@ export interface paths {
          * @description Signs out one of one's other sessions (this one signs out with `/auth/logout`).
          */
         delete: operations["closeOwnSession"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Tokens */
+        get: operations["listOwnTokens"];
+        put?: never;
+        /** Create Token */
+        post: operations["createOwnToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/tokens/{token_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke Token */
+        delete: operations["revokeOwnToken"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List All Tokens */
+        get: operations["listAllTokens"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/tokens/{token_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke Any Token */
+        delete: operations["revokeAnyToken"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Pdf Settings */
+        get: operations["getPdfSettings"];
+        /** Set Pdf Settings */
+        put: operations["setPdfSettings"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -608,6 +742,46 @@ export interface paths {
          *     uploaded by their original device are missing.
          */
         get: operations["exportPageArchive"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pages/{page_id}/print-content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Print Content
+         * @description What the printable page shows: what the rendering service prints.
+         */
+        get: operations["getPagePrintContent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pages/{page_id}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Pdf
+         * @description The page as a PDF, made by the rendering service with the print style sheet.
+         */
+        get: operations["exportPagePdf"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1410,7 +1584,8 @@ export interface paths {
         /**
          * Write
          * @description Writes a page as a proposal. Server-sent events: `meta` (key, model, pages sent),
-         *     `delta` (Markdown), then `done` (tokens and the blocks to insert) or `error` (reason).
+         *     `delta` (Markdown), then `done` (tokens and the blocks to insert, or the database to
+         *     create, #278) or `error` (reason).
          *     Nothing is written to the page: the person's editor inserts the blocks if they accept.
          */
         post: operations["aiWrite"];
@@ -1556,6 +1731,13 @@ export interface components {
             disabled: boolean;
             /** Created At */
             created_at: string | null;
+            /**
+             * Storage Bytes
+             * @default 0
+             */
+            storage_bytes: number;
+            /** Storage Quota Bytes */
+            storage_quota_bytes?: number | null;
         };
         /** ActivityItemOut */
         ActivityItemOut: {
@@ -1630,6 +1812,8 @@ export interface components {
             blocks: {
                 [key: string]: unknown;
             }[];
+            /** @description A database the answer proposes (#278): created instead of the blocks. */
+            database?: components["schemas"]["DatabaseSpec"] | null;
         };
         /** AttachmentOut */
         AttachmentOut: {
@@ -1838,6 +2022,26 @@ export interface components {
             /** Options */
             options: components["schemas"]["OptionOut"][];
         };
+        /** ColumnSpec */
+        ColumnSpec: {
+            /** Name */
+            name: string;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "text" | "number" | "checkbox" | "date" | "select" | "multiSelect" | "url" | "email" | "person" | "files" | "createdTime" | "editedTime" | "createdBy" | "editedBy";
+            /**
+             * Options
+             * @description select, multiSelect.
+             */
+            options?: components["schemas"]["OptionSpec"][];
+            /**
+             * Format
+             * @description number: a format other than plain.
+             */
+            format?: string | null;
+        };
         /** CommentBody */
         CommentBody: {
             /** Text */
@@ -1954,6 +2158,19 @@ export interface components {
             /** Rows */
             rows: components["schemas"]["RowOut"][];
         };
+        /**
+         * DatabaseSpec
+         * @description A database the assistant proposes, checked.
+         */
+        DatabaseSpec: {
+            /** Name */
+            name: string;
+            /** Columns */
+            columns: components["schemas"]["ColumnSpec"][];
+            /** Rows */
+            rows: components["schemas"]["RowSpec"][];
+            view: components["schemas"]["ViewSpec"];
+        };
         /** DeletedWorkspaceOut */
         DeletedWorkspaceOut: {
             /**
@@ -1985,6 +2202,21 @@ export interface components {
             handed_over: components["schemas"]["WorkspaceName"][];
             /** Left */
             left: components["schemas"]["WorkspaceName"][];
+        };
+        /** DeviceIn */
+        DeviceIn: {
+            /** Email */
+            email: string;
+            /** Password */
+            password: string;
+            /** Device */
+            device: string;
+        };
+        /** DeviceOut */
+        DeviceOut: {
+            /** Token */
+            token: string;
+            user: components["schemas"]["UserOut"];
         };
         /** EditIn */
         EditIn: {
@@ -2236,6 +2468,8 @@ export interface components {
             default_locale: string;
             /** Time Zone */
             time_zone: string;
+            /** Pdf Export */
+            pdf_export?: ("browser" | "server") | null;
         };
         /** InvitationCreated */
         InvitationCreated: {
@@ -2549,6 +2783,40 @@ export interface components {
              */
             embedding: boolean;
         };
+        /** NewTokenOut */
+        NewTokenOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Last Chars */
+            last_chars: string;
+            /**
+             * Access
+             * @enum {string}
+             */
+            access: "read" | "write";
+            /** Workspace Ids */
+            workspace_ids: string[] | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Expires At */
+            expires_at: string | null;
+            /** Expired */
+            expired: boolean;
+            /** Last Used At */
+            last_used_at: string | null;
+            /** Last Used Ip */
+            last_used_ip: string | null;
+            /** Token */
+            token: string;
+        };
         /** NotificationOut */
         NotificationOut: {
             /** Id */
@@ -2611,6 +2879,16 @@ export interface components {
             /** Color */
             color: string;
         };
+        /** OptionSpec */
+        OptionSpec: {
+            /** Name */
+            name: string;
+            /**
+             * Color
+             * @enum {string}
+             */
+            color: "gray" | "red" | "orange" | "yellow" | "green" | "blue" | "purple" | "pink";
+        };
         /** OwnDeletionIn */
         OwnDeletionIn: {
             /** Password */
@@ -2628,6 +2906,47 @@ export interface components {
             owned: components["schemas"]["WorkspaceName"][];
             /** Last Admin */
             last_admin: boolean;
+        };
+        /** OwnedTokenOut */
+        OwnedTokenOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Last Chars */
+            last_chars: string;
+            /**
+             * Access
+             * @enum {string}
+             */
+            access: "read" | "write";
+            /** Workspace Ids */
+            workspace_ids: string[] | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Expires At */
+            expires_at: string | null;
+            /** Expired */
+            expired: boolean;
+            /** Last Used At */
+            last_used_at: string | null;
+            /** Last Used Ip */
+            last_used_ip: string | null;
+            /**
+             * Owner Id
+             * Format: uuid
+             */
+            owner_id: string;
+            /** Owner Name */
+            owner_name: string;
+            /** Owner Email */
+            owner_email: string;
         };
         /** PageInfoOut */
         PageInfoOut: {
@@ -2679,6 +2998,24 @@ export interface components {
             current_password: string;
             /** New Password */
             new_password: string;
+        };
+        /** PdfSettingsIn */
+        PdfSettingsIn: {
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "browser" | "server";
+        };
+        /** PdfSettingsOut */
+        PdfSettingsOut: {
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "browser" | "server";
+            /** Renderer Available */
+            renderer_available: boolean;
         };
         /** Person */
         Person: {
@@ -2740,6 +3077,21 @@ export interface components {
              * @default false
              */
             show_properties: boolean;
+        };
+        /** PrintContentOut */
+        PrintContentOut: {
+            /** Title */
+            title: string;
+            /** Icon */
+            icon: string | null;
+            /** Content */
+            content: {
+                [key: string]: unknown;
+            };
+            /** Titles */
+            titles: {
+                [key: string]: string;
+            };
         };
         /** ProfileIn */
         ProfileIn: {
@@ -2887,6 +3239,18 @@ export interface components {
             values?: {
                 [key: string]: unknown;
             } | null;
+        };
+        /** RowSpec */
+        RowSpec: {
+            /** Title */
+            title: string;
+            /**
+             * Values
+             * @description By column name: text, number, boolean, a date value {start, end?}, an option name (select) or option names (multiSelect).
+             */
+            values?: {
+                [key: string]: unknown;
+            };
         };
         /** SearchHitOut */
         SearchHitOut: {
@@ -3048,6 +3412,11 @@ export interface components {
             /** Accept */
             accept: string[];
         };
+        /** SyncTicketOut */
+        SyncTicketOut: {
+            /** Ticket */
+            ticket: string;
+        };
         /**
          * SyncedLocationOut
          * @description A page that shows a synced block (ADR 0028).
@@ -3107,6 +3476,52 @@ export interface components {
         ThreadPatch: {
             /** Resolved */
             resolved: boolean;
+        };
+        /** TokenIn */
+        TokenIn: {
+            /** Name */
+            name: string;
+            /**
+             * Access
+             * @enum {string}
+             */
+            access: "read" | "write";
+            /** Workspace Ids */
+            workspace_ids?: string[] | null;
+            /** Expires At */
+            expires_at?: string | null;
+        };
+        /** TokenOut */
+        TokenOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Last Chars */
+            last_chars: string;
+            /**
+             * Access
+             * @enum {string}
+             */
+            access: "read" | "write";
+            /** Workspace Ids */
+            workspace_ids: string[] | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Expires At */
+            expires_at: string | null;
+            /** Expired */
+            expired: boolean;
+            /** Last Used At */
+            last_used_at: string | null;
+            /** Last Used Ip */
+            last_used_ip: string | null;
         };
         /**
          * TurnIn
@@ -3212,6 +3627,25 @@ export interface components {
             entries: components["schemas"]["EntryOut"][];
             /** Marks */
             marks: components["schemas"]["MarkOut"][];
+        };
+        /** ViewSpec */
+        ViewSpec: {
+            /**
+             * Type
+             * @default table
+             * @enum {string}
+             */
+            type: "table" | "list" | "board" | "gallery" | "calendar";
+            /**
+             * Group
+             * @description board: the select column.
+             */
+            group?: string | null;
+            /**
+             * Date
+             * @description calendar: the date column.
+             */
+            date?: string | null;
         };
         /** WorkspaceIn */
         WorkspaceIn: {
@@ -3496,6 +3930,77 @@ export interface operations {
             };
         };
     };
+    signInDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    signOutDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    createSyncTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncTicketOut"];
+                };
+            };
+        };
+    };
     logout: {
         parameters: {
             query?: never;
@@ -3684,6 +4189,190 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listOwnTokens: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenOut"][];
+                };
+            };
+        };
+    };
+    createOwnToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TokenIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewTokenOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revokeOwnToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listAllTokens: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnedTokenOut"][];
+                };
+            };
+        };
+    };
+    revokeAnyToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getPdfSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PdfSettingsOut"];
+                };
+            };
+        };
+    };
+    setPdfSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PdfSettingsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PdfSettingsOut"];
+                };
             };
             /** @description Validation Error */
             422: {
@@ -4542,6 +5231,103 @@ export interface operations {
             };
         };
     };
+    getPagePrintContent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrintContentOut"];
+                };
+            };
+            /** @description unknown page, or an item without content (folder) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    exportPagePdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": unknown;
+                };
+            };
+            /** @description unknown page, or an item without content (folder) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description the server does not make PDFs (setting, or service down) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description the rendering service failed */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description too many PDFs being made */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     getPageHistory: {
         parameters: {
             query?: never;
@@ -5182,7 +5968,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description file too large */
+            /** @description file too large, or the account's storage quota used up */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -5197,6 +5983,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+            /** @description the server is running out of disk space */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -5276,6 +6069,13 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
+            /** @description too many cover images requested */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description image unavailable */
             502: {
                 headers: {
@@ -5354,7 +6154,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description archive too large */
+            /** @description archive too large, or the account's storage quota used up */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -5369,6 +6169,20 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+            /** @description the account already has imports in progress */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description the server is running out of disk space */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

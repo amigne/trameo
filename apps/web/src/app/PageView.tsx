@@ -42,6 +42,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { registry } from "../modules.ts";
 import { AliasesBar } from "./AliasesBar.tsx";
 import { AssistantPanel } from "./ai.tsx";
+import { createProposedDatabase } from "./ai-database.tsx";
 import { useAssistantEdits } from "./ai-edit.tsx";
 import { insertBlocks, ProposalView, useWriter, WriteDialog, WriteStarter } from "./ai-write.tsx";
 import { api, useInstance } from "./api.ts";
@@ -73,6 +74,7 @@ import {
 import { t } from "./i18n.ts";
 import { JournalActivity, JournalBar } from "./journal.tsx";
 import { MoveToDialog } from "./moves.tsx";
+import { native, saveFrom } from "./native.ts";
 import { navigate, navigateToPage } from "./navigation.ts";
 import { AddCoverButton, CoverBanner } from "./PageCover.tsx";
 import { IconHeader } from "./PageIcon.tsx";
@@ -80,7 +82,8 @@ import { createAndOpen, createFolderAndOpen } from "./PageTree.tsx";
 import { PageWidthChoice, widthClass } from "./page-width.tsx";
 import { useAnchorScroll, usePageHost } from "./pagelinks.ts";
 import { usePeopleHost } from "./people.ts";
-import { PrintNotes, usePrintTitle } from "./print.tsx";
+import { PresenceAvatars, usePresence } from "./presence.tsx";
+import { downloadPdf, PrintNotes, usePrintTitle } from "./print.tsx";
 import { PropertiesPanel } from "./properties.tsx";
 import { errorMessage } from "./session.tsx";
 import { useDocument } from "./sync.ts";
@@ -183,6 +186,7 @@ function PageContent({
   );
   const pages = usePageHost(pageId);
   const people = usePeopleHost();
+  const presence = usePresence(page.document);
   const dates = useDateHost();
   const templateHost = useTemplateHost(pageId);
   const databases = useDatabaseHost(pageId, canWrite && !(record && tree.isInTrash(pageId)));
@@ -427,6 +431,7 @@ function PageContent({
         synced={page.synced && workspace.synced}
         actions={
           <>
+            <PresenceAvatars present={presence.present} />
             {/* Lock / unlock in one click (#182); readers only see that the page is locked. */}
             {canWrite && !inTrash ? (
               <LockButton
@@ -556,9 +561,11 @@ function PageContent({
                 <MenuSeparator />
                 <MenuItem
                   icon={FileDown}
-                  onSelect={() =>
-                    window.open(`/api/v1/pages/${pageId}/markdown`, "_blank", "noopener")
-                  }
+                  onSelect={() => {
+                    const path = `/api/v1/pages/${pageId}/markdown`;
+                    if (native) void saveFrom(path, `${label || "page"}.md`);
+                    else window.open(path, "_blank", "noopener");
+                  }}
                 >
                   {t("Export as Markdown")}
                 </MenuItem>
@@ -568,12 +575,18 @@ function PageContent({
                 >
                   {t("Export with the files (.zip)")}
                 </MenuItem>
-                <MenuItem
-                  icon={Printer}
-                  onSelect={() => window.setTimeout(() => window.print(), 0)}
-                >
-                  {t("Export as PDF (print)")}
-                </MenuItem>
+                {instance.data?.pdf_export === "server" ? (
+                  <MenuItem icon={Printer} onSelect={() => void downloadPdf(pageId, label)}>
+                    {t("Export as PDF")}
+                  </MenuItem>
+                ) : (
+                  <MenuItem
+                    icon={Printer}
+                    onSelect={() => window.setTimeout(() => window.print(), 0)}
+                  >
+                    {t("Export as PDF (print)")}
+                  </MenuItem>
+                )}
                 {!inTrash && canWrite && (
                   <>
                     <MenuSeparator />
@@ -790,6 +803,7 @@ function PageContent({
                       comments={commentHost}
                       assistant={edits.host}
                       copyBlockLink={copyBlockLink}
+                      presence={presence.host}
                     />
                   </div>
                 ) : (
@@ -826,10 +840,24 @@ function PageContent({
                     onReject={writer.clear}
                     onRefine={writer.proposal.fromChat ? undefined : writer.refine}
                     onShow={writer.show}
-                    onAccept={() => {
-                      const blocks = writer.proposal?.blocks;
+                    onAccept={async () => {
+                      let blocks = writer.proposal?.blocks;
+                      const database = writer.proposal?.database ?? null;
                       if (!editor || !blocks || !editable) return;
                       const at = writer.proposal?.fromChat ? lastCaret.current : null;
+                      // A proposed database (#278) is created under the page and shown in it.
+                      if (database) {
+                        if (!editor.schema.nodes.databaseView) {
+                          writer.fail("insert_failed");
+                          return;
+                        }
+                        try {
+                          blocks = [await createProposedDatabase(root, pageId, database)];
+                        } catch {
+                          writer.fail("insert_failed");
+                          return;
+                        }
+                      }
                       if (!insertBlocks(editor, blocks, at)) {
                         writer.fail("insert_failed");
                         return;
@@ -895,7 +923,7 @@ function PageContent({
                         body: { workspace_id: workspaceId, page_id: pageId, markdown },
                       });
                       if (error || !data) return errorMessage(error);
-                      writer.offer(markdown, data.blocks, "");
+                      writer.offer(markdown, data.blocks, data.database ?? null, "");
                       return null;
                     } catch {
                       return t("Cannot reach the server.");

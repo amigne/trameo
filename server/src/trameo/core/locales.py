@@ -20,7 +20,6 @@ FR: dict[str, str] = {
     "Backup overdue": "Sauvegarde en retard",
     "Backup restored": "Sauvegarde rétablie",
     "Backup {name} failed: {error}": "La sauvegarde {name} a échoué : {error}",
-    "Block reference not supported: [[{target}]]": "Référence de bloc non prise en charge : [[{target}]]",
     "Blocks nested too deep: ignored": "Blocs trop imbriqués : ignorés",
     "Canvas": "Canevas",
     "Canvas kept as JSON: {path}": "Canevas gardé en JSON : {path}",
@@ -39,6 +38,7 @@ FR: dict[str, str] = {
     "Drag a block by its ⋮⋮ handle to move it": "Glisser un bloc par sa poignée ⋮⋮ pour le déplacer",
     "Drag and drop pages to sort or nest them.": "Glissez-déposez les pages pour les ranger ou les imbriquer.",
     "edited by": "modifié par",
+    "formula": "formule",
     "edited time": "date de modification",
     "element": "élément",
     "email": "courriel",
@@ -76,6 +76,9 @@ FR: dict[str, str] = {
     "Notion breadcrumbs not kept (Trameo already shows the path of the page)": "Fils d'Ariane Notion non repris (Trameo affiche déjà le chemin de la page)",
     "Notion buttons not kept: the API cannot read their actions (automations to come, issue #9)": "Boutons Notion non repris : leurs actions ne sont pas lisibles par l'API (automatisations à venir, issue #9)",
     "Notion file not found, ignored: {name}": "Fichier Notion introuvable, ignoré : {name}",
+    "Notion custom icon not downloaded: page without icon": (
+        "Icône personnalisée Notion non téléchargée : page sans icône"
+    ),
     "Notion files beyond the allowed total size: ignored": "Fichiers Notion au-delà de la taille totale permise : ignorés",
     "Notion icon “{name}” with no equivalent in Trameo: replaced by a circle": "Icône Notion « {name} » sans équivalent dans Trameo : remplacée par un cercle",
     "Notion meeting notes": "Notes de réunion Notion",

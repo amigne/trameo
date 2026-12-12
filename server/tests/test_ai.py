@@ -41,7 +41,6 @@ from trameo.ai import (
     providers,
     system_prompt,
 )
-from trameo.ai.crypto import Sealed, hint, master_id, parse_master_key
 from trameo.ai.providers import (
     Endpoint,
     ModelInfo,
@@ -52,6 +51,14 @@ from trameo.ai.providers import (
 )
 from trameo.ai.service import period_bounds
 from trameo.api.v1.ai import RESERVED_TOKENS, InFlight, Slot, in_flight
+from trameo.core.config import Settings
+from trameo.core.crypto import (
+    Sealed,
+    generate_master_key,
+    hint,
+    master_id,
+    parse_master_key,
+)
 from trameo.core.network import AddressPolicy, GuardedTransport, client_for, public
 
 KEY = "sk-test-0123456789abcd"
@@ -87,6 +94,43 @@ def test_master_key_must_be_32_bytes() -> None:
         parse_master_key("c2hvcnQ=")
     with pytest.raises(ValueError, match="base64"):
         parse_master_key("not base64 !")
+
+
+def test_master_key_former_name_still_works(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`TRAMEO_SECRETS_KEY` replaced `TRAMEO_AI_KEY` in 0.1.2; the former name stays read,
+    with a warning, until 0.3.0. The new name wins when both are set."""
+    for name in ("SECRETS_KEY", "SECRETS_KEY_PREVIOUS", "AI_KEY", "AI_KEY_PREVIOUS"):
+        monkeypatch.delenv(f"TRAMEO_{name}", raising=False)
+    old, new = generate_master_key(), generate_master_key()
+    monkeypatch.setenv("TRAMEO_AI_KEY", old)
+    legacy = Settings(_env_file=None)  # type: ignore[call-arg]
+    assert legacy.master_key == old
+    assert legacy.master_key_previous is None
+    assert legacy.legacy_names == ["TRAMEO_AI_KEY"]
+    monkeypatch.setenv("TRAMEO_SECRETS_KEY", new)
+    monkeypatch.setenv("TRAMEO_SECRETS_KEY_PREVIOUS", old)
+    monkeypatch.delenv("TRAMEO_AI_KEY")
+    both = Settings(_env_file=None)  # type: ignore[call-arg]
+    assert (both.master_key, both.master_key_previous, both.legacy_names) == (new, old, [])
+    monkeypatch.setenv("TRAMEO_SECRETS_KEY", "  ")
+    monkeypatch.setenv("TRAMEO_AI_KEY", old)
+    assert Settings(_env_file=None).master_key == old  # type: ignore[call-arg]
+
+
+def test_secrets_key_commands(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from trameo import cli
+
+    monkeypatch.setattr(cli, "configure_logging", lambda level: None)
+    cli.main(["generate-secrets-key"])
+    out, err = capsys.readouterr()
+    assert parse_master_key(out.strip())
+    assert not err
+    cli.main(["generate-ai-key"])
+    out, err = capsys.readouterr()
+    assert parse_master_key(out.strip())
+    assert "generate-secrets-key" in err
 
 
 def test_hint_shows_the_end_of_long_keys_only() -> None:
@@ -1786,3 +1830,216 @@ def test_the_chat_points_to_the_writing_features() -> None:
     prompt = system_prompt("fr", Context((), False), "Équipe")
     assert "Insert into the page" in prompt
     assert "/assistant" in prompt
+
+
+# --- Databases proposed by the assistant (#278) ------------------------------------------
+
+READING = {
+    "name": "Lectures",
+    "columns": [
+        {"name": "Auteur", "type": "text"},
+        {"name": "Nom", "type": "text"},
+        {
+            "name": "Statut",
+            "type": "status",
+            "options": ["À lire", {"name": "Lu", "color": "green"}],
+        },
+        {"name": "Note", "type": "number", "format": "percent"},
+        {"name": "Prix", "type": "number", "format": "eur"},
+        {"name": "Fini", "type": "date"},
+        {"name": "Genres", "type": "multi_select"},
+        {"name": "Site", "type": "url"},
+        {"name": "Par", "type": "person"},
+        {"name": "Calcul", "type": "formula"},
+        {"name": "Auteur", "type": "number"},
+    ],
+    "rows": [
+        {
+            "title": "Dune",
+            "values": {
+                "auteur": "Frank Herbert",
+                "Statut": "Lu",
+                "Note": "4,5",
+                "Fini": "2026-03-01",
+                "Genres": ["SF", "Classique", "SF"],
+                "Site": "pas une adresse",
+                "Par": ["someone"],
+                "Inconnue": 3,
+            },
+        },
+        {
+            "title": "Fondation",
+            "values": {"Statut": "En cours", "Fini": {"start": "2026-04-02 10:30"}},
+        },
+        {"title": "", "values": {}},
+        "pas une ligne",
+    ],
+    "view": {"type": "board", "group": "Statut"},
+}
+
+
+def _block(spec: object) -> str:
+    return f"Voici une base.\n\n```trameo-database\n{json.dumps(spec)}\n```\n"
+
+
+def test_a_proposed_database_is_cleaned() -> None:
+    from trameo.ai.database import database_of
+
+    assert database_of("Du texte, et ```sql\nCREATE TABLE x;\n```") is None
+    spec = database_of(_block(READING))
+    assert spec is not None
+    assert spec.name == "Lectures"
+    # The title column, duplicates, formulas and unknown types are left out.
+    assert [(c.name, c.type) for c in spec.columns] == [
+        ("Auteur", "text"),
+        ("Statut", "select"),
+        ("Note", "number"),
+        ("Prix", "number"),
+        ("Fini", "date"),
+        ("Genres", "multiSelect"),
+        ("Site", "url"),
+        ("Par", "person"),
+    ]
+    status, note, prix = spec.columns[1], spec.columns[2], spec.columns[3]
+    assert [(o.name, o.color) for o in status.options] == [
+        ("À lire", "red"),
+        ("Lu", "green"),
+        ("En cours", "yellow"),  # an option used by a row is added
+    ]
+    assert (note.format, prix.format) == ("percent", "EUR")
+    assert [r.title for r in spec.rows] == ["Dune", "Fondation"]
+    assert spec.rows[0].values == {
+        "Auteur": "Frank Herbert",
+        "Statut": "Lu",
+        "Note": 4.5,
+        "Fini": {"start": "2026-03-01"},
+        "Genres": ["SF", "Classique"],
+    }
+    assert spec.rows[1].values == {"Statut": "En cours", "Fini": {"start": "2026-04-02T10:30Z"}}
+    assert spec.view.type == "board"
+    assert spec.view.group == "Statut"
+
+
+def test_a_database_view_needs_its_column() -> None:
+    from trameo.ai.database import BadDatabase, database_of
+
+    only_text = {"columns": [{"name": "Lieu", "type": "text"}]}
+    for view in ({"type": "board"}, {"type": "calendar", "date": "Lieu"}, "nonsense"):
+        spec = database_of(_block({**only_text, "view": view}))
+        assert spec is not None
+        assert spec.view.type == "table"
+    spec = database_of(_block({**only_text, "view": "gallery"}))
+    assert spec is not None
+    assert spec.view.type == "gallery"
+    for broken in (
+        "{pas du json",
+        "[]",
+        json.dumps({"columns": [{"name": "Nom", "type": "text"}]}),
+    ):
+        with pytest.raises(BadDatabase):
+            database_of(f"```trameo-database\n{broken}\n```")
+
+
+def test_the_prompts_describe_trameo_databases() -> None:
+    from trameo.ai.prompts import Context, write_prompt
+
+    chat = system_prompt("fr", Context((), False), "Équipe")
+    write = write_prompt("fr", Context((), False), "Équipe", "Livres")
+    for prompt in (chat, write):
+        assert "```trameo-database" in prompt
+        assert "never SQL" in prompt
+    assert "that block only" in write
+
+
+@pytest.mark.db
+async def test_write_a_database(
+    client: httpx.AsyncClient, fake: FakeProvider, alice: Account
+) -> None:
+    workspace, (_, tache, _) = await _team(client, alice)
+    await _add(client, alice)
+    fake.answer = ["```trameo-database\n", json.dumps(READING), "\n```"]
+    events = await _write(
+        client, alice, workspace_id=workspace, page_id=str(tache), prompt="Une base de lectures"
+    )
+    name, done = events[-1]
+    assert name == "done"
+    assert done["blocks"] == []
+    assert done["database"]["name"] == "Lectures"
+    assert done["database"]["view"] == {"type": "board", "group": "Statut", "date": None}
+
+    fake.answer = ['```trameo-database\n{"columns": []}\n```']
+    events = await _write(
+        client, alice, workspace_id=workspace, page_id=str(tache), prompt="Une base vide"
+    )
+    assert events[-1] == ("error", {"reason": "bad_database"})
+
+
+@pytest.mark.db
+async def test_a_chat_answer_as_a_database(
+    client: httpx.AsyncClient, fake: FakeProvider, alice: Account
+) -> None:
+    workspace, (_, tache, _) = await _team(client, alice)
+    await _add(client, alice)
+    body = {"workspace_id": workspace, "page_id": str(tache), "markdown": _block(READING)}
+    got = await client.post("/api/v1/ai/answer-blocks", headers=alice.headers, json=body)
+    assert got.status_code == 200, got.text
+    assert got.json()["blocks"] == []
+    assert got.json()["database"]["columns"][0] == {
+        "name": "Auteur",
+        "type": "text",
+        "options": [],
+        "format": None,
+    }
+    plain = await client.post(
+        "/api/v1/ai/answer-blocks", headers=alice.headers, json={**body, "markdown": "Texte."}
+    )
+    assert plain.json()["database"] is None
+    broken = await client.post(
+        "/api/v1/ai/answer-blocks",
+        headers=alice.headers,
+        json={**body, "markdown": "```trameo-database\n{oops\n```"},
+    )
+    assert broken.status_code == 422
+    assert broken.json()["code"] == "ai_bad_database"
+
+
+@pytest.mark.db
+async def test_global_keys_need_an_admin_session(
+    client: httpx.AsyncClient, fake: FakeProvider, admin: Account
+) -> None:
+    """A personal access token never manages the instance's global keys (#285, ADR 0037):
+    not even an administrator's, unrestricted or limited to a workspace."""
+    added = await _add(client, admin, level="global", label="Instance")
+    assert added.status_code == 201, added.text
+    key_id = added.json()["id"]
+    tokens = []
+    for limits in ({}, {"workspace_ids": [admin.workspace_id]}):
+        created = await client.post(
+            "/api/v1/me/tokens",
+            headers=admin.headers,
+            json={"name": "Script", "access": "write", **limits},
+        )
+        assert created.status_code == 201, created.text
+        tokens.append(created.json()["token"])
+    calls: list[tuple[str, str, dict[str, Any] | None]] = [
+        ("GET", "/api/v1/ai/keys?level=global", None),
+        ("POST", "/api/v1/ai/keys", {"provider": "openai", "secret": KEY, "level": "global"}),
+        ("PATCH", f"/api/v1/ai/keys/{key_id}", {"label": "Taken"}),
+        ("POST", f"/api/v1/ai/keys/{key_id}/models", None),
+        ("GET", f"/api/v1/ai/keys/{key_id}/usage", None),
+        ("DELETE", f"/api/v1/ai/keys/{key_id}", None),
+    ]
+    for token in tokens:
+        for method, path, body in calls:
+            response = await client.request(
+                method, path, headers={"Authorization": f"Bearer {token}"}, json=body
+            )
+            assert response.status_code == 403, (method, path, response.text)
+            assert response.json()["code"] == "session_required"
+    # The administrator, signed in, still manages them.
+    listed = await client.get("/api/v1/ai/keys?level=global", headers=admin.headers)
+    assert [k["label"] for k in listed.json()] == ["Instance"]
+    renamed = await client.patch(
+        f"/api/v1/ai/keys/{key_id}", headers=admin.headers, json={"label": "Renamed"}
+    )
+    assert renamed.status_code == 200, renamed.text

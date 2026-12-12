@@ -1,0 +1,41 @@
+# Application Android
+
+Trameo pour Android affiche vos pages sur votre téléphone, s'ouvre sans réseau et se synchronise avec votre serveur Trameo.
+
+## Installation
+
+1. Sur le téléphone, téléchargez `Trameo-<version>-android-arm64.apk` depuis la page de la version de Trameo (demandez à l'administrateur de votre serveur quelle version prendre).
+2. Ouvrez le fichier. Android demande d'autoriser l'installation d'applications depuis cette source (votre navigateur ou votre gestionnaire de fichiers) : autorisez-la, puis installez.
+3. Trameo apparaît ensuite parmi vos applications.
+
+Android 7 ou plus récent est nécessaire, sur un téléphone 64 bits.
+
+## Connexion à votre serveur
+
+Au premier lancement, la fenêtre **Se connecter à un serveur** demande l'**Adresse du serveur**, votre **Adresse e-mail** et votre **Mot de passe**, comme dans l'[application de bureau](desktop-app.md). Touchez **Se connecter**.
+
+Le téléphone apparaît dans votre compte, sous **Mon compte** → **Jetons d'API**, avec le modèle du téléphone, par exemple « Trameo for Android (Pixel 9) ». Touchez **Révoquer** pour déconnecter un téléphone perdu.
+
+## Sur un écran de téléphone
+
+La barre latérale est masquée : touchez **Déplier la barre latérale** en haut à gauche de la page pour l'ouvrir par-dessus la page. Elle se ferme quand vous ouvrez une page, ou quand vous touchez à côté.
+
+![Trameo sur un téléphone, barre latérale ouverte](images/phone.png)
+
+Le reste de Trameo fonctionne comme sur un ordinateur : le menu « / » pour insérer des blocs, les bases de données (faites glisser un tableau sur le côté), la recherche, les commentaires et les réglages de votre compte.
+
+## Travail hors ligne
+
+L'application s'ouvre même sans réseau, avec les pages conservées sur le téléphone. Vos modifications sont envoyées dès que le serveur est de nouveau joignable (**Synchronisé**). Voir [Hors ligne et synchronisation](offline-and-sync.md).
+
+## Mise à jour
+
+Téléchargez l'APK de la nouvelle version et ouvrez-le : il remplace la version précédente et garde votre connexion et vos pages.
+
+## Limitations
+
+- Le serveur doit être joignable en HTTPS.
+- Les exports et les fichiers joints ne se téléchargent pas depuis l'application : utilisez un navigateur.
+- L'application ne se met pas à jour toute seule.
+- Un seul serveur et un seul compte à la fois.
+- Les liens vers d'autres sites s'ouvrent dans le navigateur du téléphone.

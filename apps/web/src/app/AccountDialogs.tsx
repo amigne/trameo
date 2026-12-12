@@ -32,9 +32,11 @@ import {
   ArchiveRestore,
   DatabaseBackup,
   KeyRound,
+  KeySquare,
   Languages,
   MailPlus,
   MonitorSmartphone,
+  Printer,
   Sparkles,
   Trash2,
   UserRound,
@@ -53,8 +55,10 @@ import { useDateSettings } from "./dates.ts";
 import { t, useAppT } from "./i18n.ts";
 import { NewPasswordFields } from "./NewPasswordFields.tsx";
 import { invitationUrl } from "./navigation.ts";
+import { PdfSettingsSection } from "./PdfSettings.tsx";
 import { SessionsSection } from "./Sessions.tsx";
 import { errorMessage, type User, useSession, useUser } from "./session.tsx";
+import { AdminTokensSection, OwnTokensSection } from "./Tokens.tsx";
 import { type Role, roleLabel, useWorkspace } from "./workspace.tsx";
 
 const dateFormat = {
@@ -163,7 +167,9 @@ export function AccountDialog({
               onPasswordChange={setNext}
               onConfirmationChange={setConfirmation}
               label={t("New password")}
-              hint={t("At least 8 characters. Your other devices will be signed out.")}
+              hint={t(
+                "At least 8 characters. Your other devices will be signed out and your API tokens revoked.",
+              )}
             />
             <FormError>{passwordError}</FormError>
             {passwordDone && (
@@ -182,6 +188,12 @@ export function AccountDialog({
         label: t("Devices"),
         icon: <MonitorSmartphone />,
         content: <SessionsSection />,
+      },
+      {
+        id: "tokens",
+        label: t("API tokens"),
+        icon: <KeySquare />,
+        content: <OwnTokensSection />,
       },
       {
         id: "delete",
@@ -460,6 +472,12 @@ export function AdminDialog({
         icon: <Sparkles />,
         content: <AiAdminSection open={open} />,
       },
+      {
+        id: "pdf",
+        label: t("PDF export"),
+        icon: <Printer />,
+        content: <PdfSettingsSection open={open} />,
+      },
     ],
   };
   const people: SettingsGroup = {
@@ -592,6 +610,12 @@ export function AdminDialog({
         label: t("Accounts"),
         icon: <UsersRound />,
         content: <AccountsSection open={open} />,
+      },
+      {
+        id: "tokens",
+        label: t("API tokens"),
+        icon: <KeySquare />,
+        content: <AdminTokensSection open={open} />,
       },
     ],
   };

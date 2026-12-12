@@ -5,13 +5,22 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Schemas } from "@trameo/api-client";
 import { clearLocalDocuments } from "@trameo/sync/indexeddb";
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+} from "react";
 import { api } from "./api.ts";
 import { serverMessage } from "./errors.ts";
 import { startFiles, stopFiles } from "./files.ts";
 import { useApplyFormats } from "./formats.ts";
-import { forgetGenerationCheck, startWithGeneration } from "./generation.tsx";
+import { forgetGenerationCheck, hasGeneration, startWithGeneration } from "./generation.tsx";
 import { t } from "./i18n.ts";
+import { disconnectNative, native, nativeServer } from "./native.ts";
 import { startSync, stopSync } from "./sync.ts";
 
 export type User = Schemas["UserOut"];
@@ -34,6 +43,29 @@ function remember(user: User | null): void {
   } catch {
     // storage unavailable (private browsing): do without
   }
+}
+
+/**
+ * Erases what the device keeps for an account that is no longer the signed-in one, without
+ * touching the account now signed in: its sync, files and preferences may already be in use,
+ * here or in another tab (#171).
+ */
+async function forgetPreviousAccount(previous: string, current: string): Promise<void> {
+  try {
+    for (const key of Object.keys(localStorage)) {
+      if (
+        key.startsWith("trameo.") &&
+        key !== "trameo.theme" &&
+        key !== USER_KEY &&
+        !key.includes(current)
+      ) {
+        localStorage.removeItem(key);
+      }
+    }
+  } catch {
+    // storage unavailable (private browsing): do without
+  }
+  await clearLocalDocuments(previous);
 }
 
 /** Erases everything Trameo keeps on the device: documents, account, workspace preferences. */
@@ -71,7 +103,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const query = useQuery({
     queryKey: ["session"],
     queryFn: async () => {
-      const { data, error } = await api.GET("/api/v1/auth/session");
+      // A native client not connected to a server yet (ADR 0041): straight to its sign-in.
+      if (native && !nativeServer()) return { user: null, setup_required: false };
+      const { data, error, response } = await api.GET("/api/v1/auth/session");
+      // The device's token was revoked (signed out from the browser, for example).
+      if (native && response.status === 401) return { user: null, setup_required: false };
       if (error || !data) throw new Error("session unavailable");
       return data;
     },
@@ -95,14 +131,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const freshUser = fresh?.user ?? null;
   const loggedOut = fresh !== undefined && fresh.user === null;
+  // The account this tab last showed: a sign-out learnt late must not erase an account that
+  // another tab has signed in since (#171).
+  const shown = useRef<string | null>(null);
   useEffect(() => {
     if (freshUser) {
+      shown.current = freshUser.id;
       const previous = cachedUser();
+      remember(freshUser);
       if (previous && previous.id !== freshUser.id) {
-        // Another account than the device's: their local copies are not mixed.
-        void forgetDevice().then(() => remember(freshUser));
-      } else {
-        remember(freshUser);
+        // Another account than the device's: their local copies are not mixed. Only the
+        // previous account's are erased: this account's sync has already started.
+        void forgetPreviousAccount(previous.id, freshUser.id);
       }
     } else if (loggedOut) {
       // Session expired or closed elsewhere (another tab, #171). This tab lets go of the
@@ -111,7 +151,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       stopSync();
       stopFiles();
       forgetGenerationCheck();
-      if (cachedUser()) void forgetDevice();
+      // The device is erased only while it remembers the account this tab showed, or when
+      // this tab showed none (a session that expired while it was closed). When it remembers
+      // another one, another tab has signed that one in since: its local copies are in use.
+      const cached = cachedUser();
+      if (cached && (shown.current === null || cached.id === shown.current)) void forgetDevice();
+      shown.current = null;
+      // The application forgets the refused token, and asks for a server and a sign-in.
+      if (native && nativeServer()) void disconnectNative();
     }
   }, [freshUser, loggedOut]);
 
@@ -120,8 +167,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const userId = state.kind === "user" ? state.user.id : null;
   if (userId) {
     // Created at once (local copies and files are shown); they connect and send only once
-    // the restore generation is checked (ADR 0019).
-    startSync(userId);
+    // the restore generation is checked (ADR 0019). An account whose generation the device
+    // does not know yet opens its local copies only after that check (#171).
+    startSync(userId, !hasGeneration(userId));
     startFiles(userId);
   }
   useEffect(() => {
@@ -134,7 +182,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     try {
-      await api.POST("/api/v1/auth/logout").catch(() => undefined);
+      if (native) await disconnectNative();
+      else await api.POST("/api/v1/auth/logout").catch(() => undefined);
       await forgetDevice();
     } finally {
       location.assign("/");

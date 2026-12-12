@@ -16,6 +16,7 @@ from pydantic import BaseModel
 from trameo.api.bootstrap import can_read_file
 from trameo.api.errors import ApiError
 from trameo.api.security import CurrentUser, ServicesDep
+from trameo.api.storage import ensure_free_space, ensure_quota
 from trameo.api.v1.workspaces import require
 from trameo.files import AttachmentConflict, AttachmentInfo, TooLarge, is_inline
 
@@ -54,7 +55,8 @@ class AttachmentOut(BaseModel):
         201: {"description": "file received"},
         404: {"description": "unknown workspace"},
         409: {"description": "id already taken by another content or another workspace"},
-        413: {"description": "file too large"},
+        413: {"description": "file too large, or the account's storage quota used up"},
+        507: {"description": "the server is running out of disk space"},
     },
     openapi_extra={
         "requestBody": {
@@ -79,6 +81,13 @@ async def upload(
     await require(services, user, workspace_id, "write")
     if content_length is not None and content_length > services.files.max_size:
         raise ApiError(status.HTTP_413_CONTENT_TOO_LARGE, "file_too_large", "File too large")
+    # Disk space kept free and the account's quota (#290).
+    ensure_free_space(
+        services,
+        services.settings.files_dir,
+        content_length if content_length is not None else services.files.max_size,
+    )
+    await ensure_quota(services, user.user.id, content_length or 0)
     try:
         info, created = await services.files.upload(
             workspace_id,

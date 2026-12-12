@@ -8,8 +8,6 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pydantic import Field, PostgresDsn, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-PRIVATE_NETWORKS = "127.0.0.0/8,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7"
-
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -34,8 +32,14 @@ class Settings(BaseSettings):
     files_grace_days: int = Field(default=30, ge=0)
     # Delay during which an administrator may restore a deleted workspace (#42).
     workspaces_grace_days: int = Field(default=30, ge=0)
+    # Delay before a synced content no page shows any more is removed (#35), in days.
+    synced_grace_days: int = Field(default=30, ge=0)
     # Maximum size of an import archive (ADR 0010).
     max_import_mb: int = Field(default=500, ge=1)
+    # Disk space kept free (#290): uploads and imports are refused below it, in MB.
+    min_free_disk_mb: int = Field(default=1024, ge=0)
+    # Attached files one account may have added, in MB (#290); 0: no limit.
+    storage_quota_mb: int = Field(default=0, ge=0)
 
     # Backup (ADR 0012): folder, time (cron, UTC), number of proven backups kept, age
     # beyond which an alert goes out, and PostgreSQL client commands (adjustable for
@@ -63,23 +67,39 @@ class Settings(BaseSettings):
     default_locale: Literal["en-US", "en-GB", "fr-FR", "fr-CH"] = "en-US"
     time_zone: str = "UTC"
 
-    # AI providers (ADR 0032): master key that encrypts the API keys (32 random bytes in
-    # base64, `trameo generate-ai-key`), and the previous one while keys are re-encrypted
-    # (`trameo rotate-ai-key`). Without it, AI is unavailable.
+    # Master key that encrypts the secrets stored by the server (ADR 0032): AI provider keys,
+    # notification channels… 32 random bytes in base64 (`trameo generate-secrets-key`), and
+    # the previous one while secrets are re-encrypted (`trameo rotate-secrets-key`). Without
+    # it, AI and the channels that need a secret are unavailable.
+    secrets_key: SecretStr | None = None
+    secrets_key_previous: SecretStr | None = None
+    # Former names (until 0.1.1), still read when the new ones are empty; see `legacy_names`.
     ai_key: SecretStr | None = None
     ai_key_previous: SecretStr | None = None
+
+    # PDF made by the server (#2, ADR 0038): the rendering service (Gotenberg, compose
+    # profile `pdf`), and the address at which its Chromium reaches this instance (Caddy's
+    # internal listener). The service is offered only while it answers.
+    pdf_renderer_url: str | None = "http://gotenberg:3000"
+    pdf_page_url: str = "http://caddy:8081"
 
     host: str = "0.0.0.0"  # noqa: S104 - listens inside the container, only Caddy is exposed
     port: int = 8000
     # Peers whose X-Forwarded-For / X-Forwarded-Proto Uvicorn believes: comma-separated
-    # addresses or CIDR ranges, or "*". Empty: loopback and private networks, where Caddy
-    # runs next to the API. Caddy decides which proxies in front of it are trusted.
+    # addresses or CIDR ranges, or "*". Empty: loopback and the networks the API reaches
+    # without a gateway, that is its compose network where Caddy runs (#294). Caddy decides
+    # which proxies in front of it are trusted.
     forwarded_allow_ips: str = ""
     # Session cookie always marked `Secure`, whatever scheme the API sees (#146). Unset:
     # yes in `prod`, so that a misconfigured proxy cannot send it over plain HTTP; elsewhere
     # only for requests that arrive over HTTPS. `false` for a `prod` instance served over
     # plain HTTP on purpose (browsers drop a `Secure` cookie on such a site).
     secure_cookies: bool | None = None
+
+    @field_validator("pdf_renderer_url", mode="before")
+    @classmethod
+    def _no_renderer_when_empty(cls, value: object) -> object:
+        return None if isinstance(value, str) and not value.strip() else value
 
     @field_validator("secure_cookies", mode="before")
     @classmethod
@@ -98,7 +118,12 @@ class Settings(BaseSettings):
 
     @property
     def trusted_forwarders(self) -> str:
-        return self.forwarded_allow_ips.strip() or PRIVATE_NETWORKS
+        explicit = self.forwarded_allow_ips.strip()
+        if explicit:
+            return explicit
+        from trameo.core.network import LOOPBACK, connected_networks
+
+        return ",".join([*LOOPBACK, *(str(network) for network in connected_networks())])
 
     @property
     def always_secure_cookies(self) -> bool:
@@ -107,6 +132,14 @@ class Settings(BaseSettings):
     @property
     def max_upload_bytes(self) -> int:
         return self.max_upload_mb * 1024 * 1024
+
+    @property
+    def min_free_disk_bytes(self) -> int:
+        return self.min_free_disk_mb * 1024 * 1024
+
+    @property
+    def storage_quota_bytes(self) -> int | None:
+        return self.storage_quota_mb * 1024 * 1024 if self.storage_quota_mb else None
 
     @property
     def max_import_bytes(self) -> int:
@@ -126,6 +159,30 @@ class Settings(BaseSettings):
     def database_url_sync(self) -> str:
         """URL for psycopg clients (procrastinate): without the `+asyncpg` suffix."""
         return str(self.database_url).replace("postgresql+asyncpg://", "postgresql://", 1)
+
+    @property
+    def master_key(self) -> str | None:
+        """`TRAMEO_SECRETS_KEY`, or the former `TRAMEO_AI_KEY`."""
+        return _secret(self.secrets_key) or _secret(self.ai_key)
+
+    @property
+    def master_key_previous(self) -> str | None:
+        return _secret(self.secrets_key_previous) or _secret(self.ai_key_previous)
+
+    @property
+    def legacy_names(self) -> list[str]:
+        """Former variable names still set: they work, but should be renamed."""
+        out = []
+        if _secret(self.ai_key):
+            out.append("TRAMEO_AI_KEY")
+        if _secret(self.ai_key_previous):
+            out.append("TRAMEO_AI_KEY_PREVIOUS")
+        return out
+
+
+def _secret(value: SecretStr | None) -> str | None:
+    text = value.get_secret_value().strip() if value else ""
+    return text or None
 
 
 @lru_cache

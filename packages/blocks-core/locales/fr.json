@@ -286,6 +286,7 @@
   "Text color": "Couleur du texte",
   "Text of note {{number}}": "Texte de la note {{number}}",
   "The content of this block is not available yet.": "Le contenu de ce bloc n'est pas encore disponible.",
+  "The content of this synced block was removed: no page had shown it for a long time.": "Le contenu de ce bloc synchronisé a été supprimé : aucune page ne l'affichait depuis longtemps.",
   "The list of the headings of the page": "La liste des titres de la page",
   "The places of this block cannot be read offline.": "Les emplacements de ce bloc ne se lisent pas hors ligne.",
   "The table of contents will list the headings of the page once it has some.": "Le sommaire listera les titres de la page dès qu'elle en aura.",

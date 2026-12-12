@@ -1,9 +1,13 @@
-"""Encryption of the API keys (ADR 0032).
+"""Encryption of the secrets stored by the server (ADR 0032): AI provider keys, and later
+the settings of notification channels, webhooks…
 
-Each key is encrypted with AES-256-GCM under the master key `TRAMEO_AI_KEY`, with a random
-nonce and the row's identity as associated data: a ciphertext copied onto another row does
-not decrypt. A ciphertext records the id of the master key that made it, so that keys can
-be re-encrypted under a new master key (`trameo rotate-ai-key`).
+Each secret is encrypted with AES-256-GCM under the instance master key `TRAMEO_SECRETS_KEY`
+(formerly `TRAMEO_AI_KEY`), with a random nonce and a context as associated data: a
+ciphertext copied onto another row, or used for another purpose, does not decrypt. A new
+kind of secret starts its context with its purpose (`notification-channel:<id>`…); the AI
+keys keep the context they had before (their row's identity, which starts with a UUID). A
+ciphertext records the id of the master key that made it, so that secrets can be
+re-encrypted under a new master key (`trameo rotate-secrets-key`).
 """
 
 import base64
@@ -36,14 +40,15 @@ def parse_master_key(text: str) -> bytes:
     try:
         raw = base64.b64decode(text.strip(), validate=True)
     except (binascii.Error, ValueError) as exc:
-        raise MasterKeyError("TRAMEO_AI_KEY is not valid base64") from exc
+        raise MasterKeyError("TRAMEO_SECRETS_KEY is not valid base64") from exc
     if len(raw) != KEY_BYTES:
-        raise MasterKeyError(f"TRAMEO_AI_KEY must hold {KEY_BYTES} bytes, not {len(raw)}")
+        raise MasterKeyError(f"TRAMEO_SECRETS_KEY must hold {KEY_BYTES} bytes, not {len(raw)}")
     return raw
 
 
 def master_id(key: bytes) -> str:
-    """A short, public fingerprint of a master key: which one encrypted a row."""
+    """A short, public fingerprint of a master key: which one encrypted a row. The prefix
+    dates from when the key only served AI; changing it would orphan every stored secret."""
     return hashlib.sha256(b"trameo-ai-master:" + key).hexdigest()[:16]
 
 
@@ -64,7 +69,7 @@ class KeyBox:
 
     @classmethod
     def from_settings(cls, current: str | None, previous: str | None = None) -> KeyBox | None:
-        """None without a master key: AI is unavailable."""
+        """None without a master key: features that store secrets are unavailable."""
         if not current or not current.strip():
             return None
         old = parse_master_key(previous) if previous and previous.strip() else None

@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from trameo.access.models import AclEntry
 from trameo.access.policy import Role
+from trameo.access.scope import CURRENT, ScopeArg, cap_role
 from trameo.core.errors import UserError
 
 WORKSPACE = "workspace"
@@ -45,6 +46,13 @@ class AccessService:
         self._engine = engine
 
     async def workspace_role(self, user_id: UUID, workspace_id: UUID) -> Role | None:
+        """The role `user_id` may use in this request: the stored one, capped by the
+        personal access token the request runs with, if any (ADR 0037)."""
+        return cap_role(user_id, workspace_id, await self.stored_role(user_id, workspace_id))
+
+    async def stored_role(self, user_id: UUID, workspace_id: UUID) -> Role | None:
+        """The role granted to `user_id`, whatever the request: for caches shared by every
+        request, which cap it themselves (`cap_role`)."""
         async with self._engine.connect() as conn:
             role = (
                 await conn.execute(
@@ -58,7 +66,8 @@ class AccessService:
             ).scalar_one_or_none()
             return cast(Role, role) if role is not None else None
 
-    async def memberships_of(self, user_id: UUID) -> list[Membership]:
+    async def memberships_of(self, user_id: UUID, scope: ScopeArg = CURRENT) -> list[Membership]:
+        """The workspaces of `user_id` with their roles, capped by `scope` (`cap_role`)."""
         async with self._engine.connect() as conn:
             rows = await conn.execute(
                 select(AclEntry.resource_id, AclEntry.role)
@@ -69,7 +78,11 @@ class AccessService:
                 )
                 .order_by(AclEntry.created_at)
             )
-            return [Membership(row.resource_id, user_id, cast(Role, row.role)) for row in rows]
+            found = [
+                (row.resource_id, cap_role(user_id, row.resource_id, row.role, scope))
+                for row in rows
+            ]
+            return [Membership(ws, user_id, role) for ws, role in found if role is not None]
 
     async def members(self, workspace_id: UUID) -> list[Membership]:
         async with self._engine.connect() as conn:
