@@ -2,9 +2,11 @@
 
 import json
 import logging
+import re
 import sys
 from datetime import UTC, datetime
-from typing import override
+from typing import Final, override
+from urllib.parse import parse_qsl, urlencode
 
 
 class JsonFormatter(logging.Formatter):
@@ -21,9 +23,51 @@ class JsonFormatter(logging.Formatter):
         return json.dumps(payload, ensure_ascii=False)
 
 
+# Secrets that travel in a request's address (#288): an invitation token in the path, and
+# query parameters that are tickets or addresses given by someone.
+_PATH_SECRET: Final = re.compile(r"(/invitations/token/)[^/?#]+")
+_QUERY_SECRETS: Final = frozenset({"ticket", "token", "url"})
+MASK: Final = "***"
+
+
+def redact_target(target: str) -> str:
+    """A request's path and query string, without the secrets they may carry."""
+    path, sep, query = target.partition("?")
+    path = _PATH_SECRET.sub(rf"\g<1>{MASK}", path)
+    if not sep:
+        return path
+    pairs = parse_qsl(query, keep_blank_values=True)
+    if not any(name in _QUERY_SECRETS for name, _ in pairs):
+        return f"{path}?{query}"
+    cleaned = [(name, MASK if name in _QUERY_SECRETS else value) for name, value in pairs]
+    return f"{path}?{urlencode(cleaned, safe='*/:')}"
+
+
+class AccessLogRedactor(logging.Filter):
+    """Masks the secrets of the addresses Uvicorn writes in its logs (#288): the access
+    log (`client, method, path with query, version, status`) and the WebSocket lines of
+    `uvicorn.error` (`client, path with query`). Every argument that is a path is cleaned."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        args = record.args
+        if isinstance(args, tuple) and any(isinstance(a, str) and a[:1] == "/" for a in args):
+            record.args = tuple(
+                redact_target(a) if isinstance(a, str) and a[:1] == "/" else a for a in args
+            )
+        return True
+
+
+# Uvicorn's loggers that write request addresses.
+_REQUEST_LOGGERS: Final = ("uvicorn.access", "uvicorn.error")
+
+
 def configure_logging(level: str) -> None:
     handler = logging.StreamHandler(sys.stdout)
     handler.setFormatter(JsonFormatter())
     root = logging.getLogger()
     root.handlers[:] = [handler]
     root.setLevel(level)
+    for name in _REQUEST_LOGGERS:
+        logger = logging.getLogger(name)
+        if not any(isinstance(f, AccessLogRedactor) for f in logger.filters):
+            logger.addFilter(AccessLogRedactor())
