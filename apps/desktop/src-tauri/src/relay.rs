@@ -175,13 +175,31 @@ fn unreachable_server() -> Response<Vec<u8>> {
     )
 }
 
+/// The certificate authorities the relay trusts for HTTPS. On Android, the system's
+/// checker that reqwest uses by default needs Java code the application does not bundle,
+/// and stops at the first HTTPS request: the public authorities are used instead.
+#[cfg(target_os = "android")]
+fn trusted_roots(builder: reqwest::ClientBuilder) -> reqwest::ClientBuilder {
+    builder.tls_certs_only(
+        webpki_root_certs::TLS_SERVER_ROOT_CERTS
+            .iter()
+            .filter_map(|der| reqwest::Certificate::from_der(der).ok()),
+    )
+}
+
+/// Elsewhere, the system's own certificate authorities.
+#[cfg(not(target_os = "android"))]
+fn trusted_roots(builder: reqwest::ClientBuilder) -> reqwest::ClientBuilder {
+    builder
+}
+
 impl Relay {
     /// `file` keeps the connection between launches.
     pub fn new(file: PathBuf, device: String) -> Self {
         let connection = std::fs::read(&file)
             .ok()
             .and_then(|bytes| serde_json::from_slice::<Connection>(&bytes).ok());
-        let client = reqwest::Client::builder()
+        let client = trusted_roots(reqwest::Client::builder())
             .connect_timeout(Duration::from_secs(10))
             .user_agent(format!(
                 "Trameo/{} ({})",
