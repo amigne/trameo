@@ -119,11 +119,20 @@ def migrated(database_url: str) -> str:
     return database_url
 
 
+def _app_settings(database_url: str) -> Settings:
+    """Settings of the test applications. Their connections prepare each statement anew:
+    the migration tests rewind and upgrade the schema (`ALTER TABLE pages …`) under them,
+    and a plan prepared before would then fail (`InvalidCachedStatementError`)."""
+    separator = "&" if "?" in database_url else "?"
+    url = f"{database_url}{separator}prepared_statement_cache_size=0"
+    return Settings(database_url=url, env="test")
+
+
 @pytest.fixture(scope="session")
 async def app(migrated: str) -> AsyncIterator[FastAPI]:
     from trameo.api.app import create_app
 
-    application = create_app(Settings(database_url=migrated, env="test"))
+    application = create_app(_app_settings(migrated))
     async with application.router.lifespan_context(application):
         yield application
 
@@ -161,7 +170,7 @@ def server_url(migrated: str) -> Iterator[str]:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     config = uvicorn.Config(
-        create_app(Settings(database_url=migrated, env="test")),
+        create_app(_app_settings(migrated)),
         host="127.0.0.1",
         port=port,
         log_level="warning",
