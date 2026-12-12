@@ -1,13 +1,12 @@
 """Secrets kept out of the logs (#288)."""
 
-import io
 import json
 import logging
 
 import pytest
 
 from trameo.core import logging as trameo_logging
-from trameo.core.logging import AccessLogRedactor, redact_target
+from trameo.core.logging import AccessLogRedactor, JsonFormatter, redact_target
 
 
 @pytest.mark.parametrize(
@@ -28,28 +27,35 @@ def test_redact_target(target: str, expected: str) -> None:
     assert redact_target(target) == expected
 
 
-def test_access_log_line_holds_no_invitation_token(monkeypatch: pytest.MonkeyPatch) -> None:
-    stream = io.StringIO()
-    monkeypatch.setattr(trameo_logging.sys, "stdout", stream)
+def test_access_log_line_holds_no_invitation_token() -> None:
+    """`configure_logging` puts the filter on Uvicorn's loggers once; a line of the access
+    log then holds no token. The record goes through the filters and the formatter by hand:
+    other tests (a live Uvicorn) may change the logger's level or propagation."""
     root = logging.getLogger()
-    access = logging.getLogger("uvicorn.access")
-    saved = (root.handlers[:], root.level, access.filters[:])
+    loggers = [logging.getLogger(name) for name in ("uvicorn.access", "uvicorn.error")]
+    saved = (root.handlers[:], root.level, [logger.filters[:] for logger in loggers])
     try:
         trameo_logging.configure_logging("INFO")
         trameo_logging.configure_logging("INFO")  # once more: one filter only
-        assert sum(isinstance(f, AccessLogRedactor) for f in access.filters) == 1
-        access.info(
+        for logger in loggers:
+            assert sum(isinstance(f, AccessLogRedactor) for f in logger.filters) == 1
+        access = loggers[0]
+        record = access.makeRecord(
+            access.name,
+            logging.INFO,
+            __file__,
+            1,
             '%s - "%s %s HTTP/%s" %d',
-            "203.0.113.5:4000",
-            "GET",
-            "/api/v1/invitations/token/s3cr3t-T0ken",
-            "1.1",
-            200,
+            ("203.0.113.5:4000", "GET", "/api/v1/invitations/token/s3cr3t-T0ken", "1.1", 200),
+            None,
         )
+        assert access.filter(record)
+        line = json.loads(JsonFormatter().format(record))
     finally:
-        root.handlers[:], access.filters[:] = saved[0], saved[2]
+        root.handlers[:] = saved[0]
         root.setLevel(saved[1])
-    line = json.loads(stream.getvalue().strip().splitlines()[-1])
+        for logger, filters in zip(loggers, saved[2], strict=True):
+            logger.filters[:] = filters
     assert "s3cr3t" not in line["msg"]
     assert "/api/v1/invitations/token/*** HTTP/1.1" in line["msg"]
 
