@@ -3,7 +3,7 @@
 # Build context: the root of the repository.
 
 # Base images pinned to a version and its digest (#293); Dependabot proposes updates.
-FROM node:22.24.0-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS build
+FROM node:26.15.0-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS build
 RUN npm install --global pnpm@12.14.0
 WORKDIR /repo
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .pnpmfile.cjs tsconfig.base.json ./
