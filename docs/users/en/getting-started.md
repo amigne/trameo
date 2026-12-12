@@ -123,6 +123,8 @@ Click **Create token**. The token is shown once: click **Copy**, keep it somewhe
 
 The list shows each token with the end of its value (`trm_…abcd`), its access, its workspaces, its expiry and when it was last used. Click **Revoke** to stop a token at once.
 
+A token never manages your tokens, your password or your sessions, and never administers the instance (accounts, settings, instance keys of the AI assistant): sign in for these.
+
 A token cannot manage tokens, change the password, sign out devices or delete the account: sign in for that.
 
 ![The API tokens of the account](images/account-tokens.png)

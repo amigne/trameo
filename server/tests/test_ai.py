@@ -2001,3 +2001,45 @@ async def test_a_chat_answer_as_a_database(
     )
     assert broken.status_code == 422
     assert broken.json()["code"] == "ai_bad_database"
+
+
+@pytest.mark.db
+async def test_global_keys_need_an_admin_session(
+    client: httpx.AsyncClient, fake: FakeProvider, admin: Account
+) -> None:
+    """A personal access token never manages the instance's global keys (#285, ADR 0037):
+    not even an administrator's, unrestricted or limited to a workspace."""
+    added = await _add(client, admin, level="global", label="Instance")
+    assert added.status_code == 201, added.text
+    key_id = added.json()["id"]
+    tokens = []
+    for limits in ({}, {"workspace_ids": [admin.workspace_id]}):
+        created = await client.post(
+            "/api/v1/me/tokens",
+            headers=admin.headers,
+            json={"name": "Script", "access": "write", **limits},
+        )
+        assert created.status_code == 201, created.text
+        tokens.append(created.json()["token"])
+    calls: list[tuple[str, str, dict[str, Any] | None]] = [
+        ("GET", "/api/v1/ai/keys?level=global", None),
+        ("POST", "/api/v1/ai/keys", {"provider": "openai", "secret": KEY, "level": "global"}),
+        ("PATCH", f"/api/v1/ai/keys/{key_id}", {"label": "Taken"}),
+        ("POST", f"/api/v1/ai/keys/{key_id}/models", None),
+        ("GET", f"/api/v1/ai/keys/{key_id}/usage", None),
+        ("DELETE", f"/api/v1/ai/keys/{key_id}", None),
+    ]
+    for token in tokens:
+        for method, path, body in calls:
+            response = await client.request(
+                method, path, headers={"Authorization": f"Bearer {token}"}, json=body
+            )
+            assert response.status_code == 403, (method, path, response.text)
+            assert response.json()["code"] == "session_required"
+    # The administrator, signed in, still manages them.
+    listed = await client.get("/api/v1/ai/keys?level=global", headers=admin.headers)
+    assert [k["label"] for k in listed.json()] == ["Instance"]
+    renamed = await client.patch(
+        f"/api/v1/ai/keys/{key_id}", headers=admin.headers, json={"label": "Renamed"}
+    )
+    assert renamed.status_code == 200, renamed.text
