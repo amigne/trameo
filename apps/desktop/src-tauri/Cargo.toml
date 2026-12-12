@@ -1,6 +1,6 @@
 [package]
 name = "trameo-desktop"
-version = "0.1.1"
+version = "0.1.2"
 description = "Trameo for Windows: the web application, offline, connected to a Trameo server"
 edition = "2024"
 license = "BSD-3-Clause"
