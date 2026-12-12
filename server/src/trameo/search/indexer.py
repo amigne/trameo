@@ -98,6 +98,9 @@ class SearchIndexer:
             logger.exception("search: indexing %s %s failed", kind, key)
         finally:
             self._tasks.pop((kind, key), None)
+            # Changed while it was indexed: index again (#282).
+            if key in (self._pages if kind == "page" else self._roots):
+                self._schedule(kind, key)
 
     async def _index_page(self, page_id: UUID, doc: Doc[Any]) -> None:
         rows_raw = bool(self.texts.row_props(doc, {}))
