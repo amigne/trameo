@@ -27,6 +27,11 @@ tauri = { version = "2.13.0", features = [] }
 tauri-plugin-opener = "2.7.3"
 url = "2.5.9"
 
+# On Android, the system's certificate checker needs Java code that is not bundled:
+# the relay trusts the public certificate authorities instead (see `relay.rs`).
+[target.'cfg(target_os = "android")'.dependencies]
+webpki-root-certs = "1.0.12"
+
 [dev-dependencies]
 tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread"] }
 
