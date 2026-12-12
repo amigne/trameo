@@ -44,6 +44,7 @@ The cap is applied where roles are read (`AccessService.workspace_role`, `Access
 Some actions stay with a browser session, whatever the token's access (403 `session_required`):
 
 - the administration of the instance (`CurrentAdmin`);
+- the instance's global AI keys (listing, adding, changing, deleting them, their usage: #285), checked in the AI routes themselves;
 - managing tokens (a token cannot create or list tokens);
 - the password, the sessions (devices), deleting the account.
 

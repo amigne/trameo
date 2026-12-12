@@ -625,6 +625,19 @@ def _key_not_found() -> ApiError:
     return ApiError(status.HTTP_404_NOT_FOUND, "ai_key_not_found", "AI key not found")
 
 
+def _require_admin_session(user: SessionUser) -> None:
+    """The instance's global keys belong to its administration: an administrator in a
+    browser session, never a personal access token (ADR 0037, #285)."""
+    if not user.user.is_admin:
+        raise ApiError(status.HTTP_403_FORBIDDEN, "admin_only", "Reserved for administrators")
+    if user.token is not None:
+        raise ApiError(
+            status.HTTP_403_FORBIDDEN,
+            "session_required",
+            "Not available with an access token: sign in instead",
+        )
+
+
 async def _manageable(
     services: Services, user: SessionUser, key_id: UUID, *, change: bool = True
 ) -> KeyInfo:
@@ -636,6 +649,7 @@ async def _manageable(
         raise _key_not_found()
     if key.level == "global":
         if user.user.is_admin:
+            _require_admin_session(user)
             return key
     elif key.level == "personal":
         if key.owner_id == user.user.id:
@@ -837,8 +851,7 @@ async def list_keys(
             for k in keys
         ]
     else:
-        if not user.user.is_admin:
-            raise ApiError(status.HTTP_403_FORBIDDEN, "admin_only", "Reserved for administrators")
+        _require_admin_session(user)
         keys = await services.ai.global_keys()
     return [_key_out(services, k, settings) for k in keys]
 
@@ -856,8 +869,7 @@ async def add_key(body: KeyIn, services: ServicesDep, user: CurrentUser) -> KeyO
             422, "ai_embedding_only", "This provider only serves semantic search: instance keys"
         )
     if body.level == "global":
-        if not user.user.is_admin:
-            raise ApiError(status.HTTP_403_FORBIDDEN, "admin_only", "Reserved for administrators")
+        _require_admin_session(user)
     elif body.level == "workspace":
         if body.workspace_id is None:
             raise ApiError(422, "workspace_required", "Workspace required")
