@@ -1584,7 +1584,8 @@ export interface paths {
         /**
          * Write
          * @description Writes a page as a proposal. Server-sent events: `meta` (key, model, pages sent),
-         *     `delta` (Markdown), then `done` (tokens and the blocks to insert) or `error` (reason).
+         *     `delta` (Markdown), then `done` (tokens and the blocks to insert, or the database to
+         *     create, #278) or `error` (reason).
          *     Nothing is written to the page: the person's editor inserts the blocks if they accept.
          */
         post: operations["aiWrite"];
@@ -1804,6 +1805,8 @@ export interface components {
             blocks: {
                 [key: string]: unknown;
             }[];
+            /** @description A database the answer proposes (#278): created instead of the blocks. */
+            database?: components["schemas"]["DatabaseSpec"] | null;
         };
         /** AttachmentOut */
         AttachmentOut: {
@@ -2012,6 +2015,26 @@ export interface components {
             /** Options */
             options: components["schemas"]["OptionOut"][];
         };
+        /** ColumnSpec */
+        ColumnSpec: {
+            /** Name */
+            name: string;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "text" | "number" | "checkbox" | "date" | "select" | "multiSelect" | "url" | "email" | "person" | "files" | "createdTime" | "editedTime" | "createdBy" | "editedBy";
+            /**
+             * Options
+             * @description select, multiSelect.
+             */
+            options?: components["schemas"]["OptionSpec"][];
+            /**
+             * Format
+             * @description number: a format other than plain.
+             */
+            format?: string | null;
+        };
         /** CommentBody */
         CommentBody: {
             /** Text */
@@ -2127,6 +2150,19 @@ export interface components {
             columns: components["schemas"]["ColumnOut"][];
             /** Rows */
             rows: components["schemas"]["RowOut"][];
+        };
+        /**
+         * DatabaseSpec
+         * @description A database the assistant proposes, checked.
+         */
+        DatabaseSpec: {
+            /** Name */
+            name: string;
+            /** Columns */
+            columns: components["schemas"]["ColumnSpec"][];
+            /** Rows */
+            rows: components["schemas"]["RowSpec"][];
+            view: components["schemas"]["ViewSpec"];
         };
         /** DeletedWorkspaceOut */
         DeletedWorkspaceOut: {
@@ -2836,6 +2872,16 @@ export interface components {
             /** Color */
             color: string;
         };
+        /** OptionSpec */
+        OptionSpec: {
+            /** Name */
+            name: string;
+            /**
+             * Color
+             * @enum {string}
+             */
+            color: "gray" | "red" | "orange" | "yellow" | "green" | "blue" | "purple" | "pink";
+        };
         /** OwnDeletionIn */
         OwnDeletionIn: {
             /** Password */
@@ -3186,6 +3232,18 @@ export interface components {
             values?: {
                 [key: string]: unknown;
             } | null;
+        };
+        /** RowSpec */
+        RowSpec: {
+            /** Title */
+            title: string;
+            /**
+             * Values
+             * @description By column name: text, number, boolean, a date value {start, end?}, an option name (select) or option names (multiSelect).
+             */
+            values?: {
+                [key: string]: unknown;
+            };
         };
         /** SearchHitOut */
         SearchHitOut: {
@@ -3562,6 +3620,25 @@ export interface components {
             entries: components["schemas"]["EntryOut"][];
             /** Marks */
             marks: components["schemas"]["MarkOut"][];
+        };
+        /** ViewSpec */
+        ViewSpec: {
+            /**
+             * Type
+             * @default table
+             * @enum {string}
+             */
+            type: "table" | "list" | "board" | "gallery" | "calendar";
+            /**
+             * Group
+             * @description board: the select column.
+             */
+            group?: string | null;
+            /**
+             * Date
+             * @description calendar: the date column.
+             */
+            date?: string | null;
         };
         /** WorkspaceIn */
         WorkspaceIn: {

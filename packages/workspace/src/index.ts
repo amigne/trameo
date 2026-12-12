@@ -63,6 +63,7 @@ export {
   ensureRow,
   readColumns,
 } from "./database.ts";
+export { type DatabaseDraft, fillDatabase } from "./database-draft.ts";
 export {
   canDuplicate,
   copyDatabaseDocument,

@@ -1,4 +1,5 @@
 /** The server-sent events of the assistant's answers and written pages (ADR 0032). */
+import type { Schemas } from "@trameo/api-client";
 
 export type ChatEvent =
   | {
@@ -21,6 +22,8 @@ export type ChatEvent =
       output_tokens: number;
       /** A written page: the blocks to insert (ProseMirror JSON). */
       blocks?: unknown[];
+      /** A page written as a database (#278): created on accepting, instead of blocks. */
+      database?: Schemas["DatabaseSpec"] | null;
     }
   | { kind: "error"; reason: string };
 

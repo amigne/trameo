@@ -1036,6 +1036,33 @@ async function assistantScene(lang, t, data, out, page) {
   const tasks = await page.locator(".ProseMirror li[data-type='taskItem']").count();
   if (tasks < 7) throw new Error(`accepted proposal: ${tasks} tasks in the page`);
 
+  // A database proposed by the assistant (#278): previewed, then created in a new subpage.
+  await tripRow.getByText(tripTitle, { exact: true }).first().hover();
+  await tripRow
+    .getByRole("button", { name: t("Actions on {{name}}", { name: tripTitle }) })
+    .first()
+    .click();
+  await page.getByRole("menuitem", { name: t("Write a subpage with the assistant…") }).click();
+  await prompt.waitFor();
+  await prompt.fill(
+    lang === "fr" ? "Une base de données des lieux à visiter" : "A database of the places to visit",
+  );
+  await writeDialog.getByRole("button", { name: t("Write"), exact: true }).click();
+  const create = proposal.getByRole("button", { name: t("Create the database") });
+  await create.waitFor();
+  await title.fill(lang === "fr" ? "À visiter" : "To visit");
+  await page.evaluate(() => document.activeElement?.blur());
+  await saveShot(page, out, lang, "ai-database");
+  await create.click();
+  await proposal.waitFor({ state: "detached" });
+  await page
+    .locator(".ProseMirror .trameo-database-view")
+    .getByText("Castelo de São Jorge")
+    .first()
+    .waitFor();
+  await page.evaluate(() => document.activeElement?.blur());
+  await saveShot(page, out, lang, "ai-database-created");
+
   // A passage of the trip edited by the assistant: struck through, the proposal after it.
   await page.goto(`${BASE}/p/${trip}`);
   const intro = lang === "fr" ? "Cinq jours à Lisbonne" : "Five days in Lisbon";

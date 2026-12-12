@@ -4420,7 +4420,7 @@
           "ai"
         ],
         "summary": "Write",
-        "description": "Writes a page as a proposal. Server-sent events: `meta` (key, model, pages sent),\n`delta` (Markdown), then `done` (tokens and the blocks to insert) or `error` (reason).\nNothing is written to the page: the person's editor inserts the blocks if they accept.",
+        "description": "Writes a page as a proposal. Server-sent events: `meta` (key, model, pages sent),\n`delta` (Markdown), then `done` (tokens and the blocks to insert, or the database to\ncreate, #278) or `error` (reason).\nNothing is written to the page: the person's editor inserts the blocks if they accept.",
         "operationId": "aiWrite",
         "requestBody": {
           "required": true,
@@ -5010,6 +5010,17 @@
             "type": "array",
             "title": "Blocks",
             "description": "The blocks to insert, as ProseMirror JSON."
+          },
+          "database": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DatabaseSpec"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A database the answer proposes (#278): created instead of the blocks."
           }
         },
         "type": "object",
@@ -5579,6 +5590,60 @@
         ],
         "title": "ColumnOut"
       },
+      "ColumnSpec": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "text",
+              "number",
+              "checkbox",
+              "date",
+              "select",
+              "multiSelect",
+              "url",
+              "email",
+              "person",
+              "files",
+              "createdTime",
+              "editedTime",
+              "createdBy",
+              "editedBy"
+            ],
+            "title": "Type"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/OptionSpec"
+            },
+            "type": "array",
+            "title": "Options",
+            "description": "select, multiSelect."
+          },
+          "format": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Format",
+            "description": "number: a format other than plain."
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "type"
+        ],
+        "title": "ColumnSpec"
+      },
       "CommentBody": {
         "properties": {
           "text": {
@@ -5846,6 +5911,40 @@
           "rows"
         ],
         "title": "DatabaseOut"
+      },
+      "DatabaseSpec": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/ColumnSpec"
+            },
+            "type": "array",
+            "title": "Columns"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/RowSpec"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "view": {
+            "$ref": "#/components/schemas/ViewSpec"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "columns",
+          "rows",
+          "view"
+        ],
+        "title": "DatabaseSpec",
+        "description": "A database the assistant proposes, checked."
       },
       "DeletedWorkspaceOut": {
         "properties": {
@@ -7780,6 +7879,34 @@
         ],
         "title": "OptionOut"
       },
+      "OptionSpec": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "color": {
+            "type": "string",
+            "enum": [
+              "gray",
+              "red",
+              "orange",
+              "yellow",
+              "green",
+              "blue",
+              "purple",
+              "pink"
+            ],
+            "title": "Color"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "color"
+        ],
+        "title": "OptionSpec"
+      },
       "OwnDeletionIn": {
         "properties": {
           "password": {
@@ -8782,6 +8909,25 @@
         },
         "type": "object",
         "title": "RowPatch"
+      },
+      "RowSpec": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "values": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Values",
+            "description": "By column name: text, number, boolean, a date value {start, end?}, an option name (select) or option names (multiSelect)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "title"
+        ],
+        "title": "RowSpec"
       },
       "SearchHitOut": {
         "properties": {
@@ -9813,6 +9959,48 @@
         ],
         "title": "VersionStateOut",
         "description": "The page as it was after some versions: its content (a Yjs update, base64), its\nentries, and the blocks those versions left as they are."
+      },
+      "ViewSpec": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "table",
+              "list",
+              "board",
+              "gallery",
+              "calendar"
+            ],
+            "title": "Type",
+            "default": "table"
+          },
+          "group": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group",
+            "description": "board: the select column."
+          },
+          "date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date",
+            "description": "calendar: the date column."
+          }
+        },
+        "type": "object",
+        "title": "ViewSpec"
       },
       "WorkspaceIn": {
         "properties": {

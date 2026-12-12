@@ -64,6 +64,7 @@ from trameo.ai import (
     system_prompt,
     write_prompt,
 )
+from trameo.ai.database import BadDatabase, DatabaseSpec, database_of
 from trameo.ai.prompts import PAGES_SHARE, PASSAGES_SHARE
 from trameo.ai.providers import Usage, estimate_tokens
 from trameo.api import ai_context
@@ -1369,6 +1370,10 @@ class AnswerBlocksIn(BaseModel):
 
 class AnswerBlocksOut(BaseModel):
     blocks: list[dict[str, Any]] = Field(description="The blocks to insert, as ProseMirror JSON.")
+    database: DatabaseSpec | None = Field(
+        default=None,
+        description="A database the answer proposes (#278): created instead of the blocks.",
+    )
 
 
 @router.post("/ai/answer-blocks", operation_id="aiAnswerBlocks")
@@ -1386,6 +1391,12 @@ async def answer_to_blocks(
             "AI is unavailable here",
         )
     await _write_target(services, body.workspace_id, body.page_id)
+    try:
+        database = database_of(body.markdown)
+    except BadDatabase:
+        raise ApiError(422, "ai_bad_database", "The proposed database cannot be read") from None
+    if database is not None:
+        return AnswerBlocksOut(blocks=[], database=database)
     every = await services.documents.list_pages(body.workspace_id)
     return AnswerBlocksOut(blocks=[dict(block) for block in answer_blocks(body.markdown, every)])
 
@@ -1433,7 +1444,8 @@ async def write_status(
 )
 async def write(body: WriteIn, services: ServicesDep, user: CurrentUser) -> StreamingResponse:
     """Writes a page as a proposal. Server-sent events: `meta` (key, model, pages sent),
-    `delta` (Markdown), then `done` (tokens and the blocks to insert) or `error` (reason).
+    `delta` (Markdown), then `done` (tokens and the blocks to insert, or the database to
+    create, #278) or `error` (reason).
     Nothing is written to the page: the person's editor inserts the blocks if they accept."""
     slot = Slot()
     try:
@@ -1578,6 +1590,23 @@ async def _blocks_stream(
         text = "".join(written)
         if not text.strip():
             yield _event("error", {"reason": "bad_answer"})
+            return
+        # A page written as a database (#278): created by the application on accepting.
+        try:
+            database = database_of(text) if feature == "write" else None
+        except BadDatabase:
+            yield _event("error", {"reason": "bad_database"})
+            return
+        if database is not None:
+            yield _event(
+                "done",
+                {
+                    "input_tokens": in_tokens,
+                    "output_tokens": out_tokens,
+                    "blocks": [],
+                    "database": database.model_dump(),
+                },
+            )
             return
         yield _event(
             "done",
