@@ -18,7 +18,7 @@ Hover the title and click **Add an icon**, or click the current icon to change i
 
 - **Emojis**: search an emoji by name; the most recent ones come first. The **Skin tone** button chooses the tone of the emojis that have one.
 - **Icons**: search an icon by its English name, and choose its color with **Icon color**.
-- **Image**: **Upload an image**, or paste or drop it on the tab. It is cropped to a square. **Images of the workspace** offers again the images other pages already have as icon.
+- **Image**: **Upload an image**, or paste or drop it on the tab. It is cropped to a square; an SVG image is drawn again, sharp. **Images of the workspace** offers again the images other pages already have as icon.
 
 **Remove** takes the icon away.
 

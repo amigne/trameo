@@ -13,9 +13,70 @@ import { useWorkspace } from "./workspace.tsx";
 /** Side of the stored square, in pixels: sharp at the 48-pixel header on dense screens. */
 export const ICON_IMAGE_SIZE = 256;
 
+/**
+ * An SVG drawn at a given size: `width`, `height` set on its root so that browsers can
+ * draw it on a canvas (`createImageBitmap` cannot read SVG), its shorter side at `side`
+ * pixels, the proportions taken from its `viewBox` (else its own size, else square).
+ */
+export function sizedSvg(
+  text: string,
+  side: number,
+): { svg: string; width: number; height: number } {
+  const parsed = new DOMParser().parseFromString(text, "image/svg+xml");
+  const root = parsed.documentElement;
+  if (root.nodeName !== "svg" || parsed.getElementsByTagName("parsererror").length > 0) {
+    throw new Error(t("Image refused."));
+  }
+  const [, , boxWidth = 0, boxHeight = 0] = (root.getAttribute("viewBox") ?? "")
+    .trim()
+    .split(/[\s,]+/)
+    .map(Number);
+  let ratio = 1;
+  if (boxWidth > 0 && boxHeight > 0) ratio = boxWidth / boxHeight;
+  else {
+    const w = Number.parseFloat(root.getAttribute("width") ?? "");
+    const h = Number.parseFloat(root.getAttribute("height") ?? "");
+    if (w > 0 && h > 0) {
+      ratio = w / h;
+      root.setAttribute("viewBox", `0 0 ${w} ${h}`);
+    }
+  }
+  const width = Math.round(ratio >= 1 ? side * ratio : side);
+  const height = Math.round(ratio >= 1 ? side : side / ratio);
+  root.setAttribute("width", String(width));
+  root.setAttribute("height", String(height));
+  return { svg: new XMLSerializer().serializeToString(root), width, height };
+}
+
+/** An image to draw on a canvas; an SVG is drawn sharp at the stored size. */
+async function decode(
+  file: Blob,
+): Promise<{ image: CanvasImageSource; width: number; height: number; close(): void }> {
+  if (file.type !== "image/svg+xml") {
+    const bitmap = await createImageBitmap(file);
+    return {
+      image: bitmap,
+      width: bitmap.width,
+      height: bitmap.height,
+      close: () => bitmap.close(),
+    };
+  }
+  const { svg, width, height } = sizedSvg(await file.text(), ICON_IMAGE_SIZE);
+  const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+  try {
+    const image = new Image(width, height);
+    image.src = url;
+    await image.decode();
+    return { image, width, height, close: () => URL.revokeObjectURL(url) };
+  } catch (error) {
+    URL.revokeObjectURL(url);
+    throw error;
+  }
+}
+
 /** The middle square of an image, as a PNG of `ICON_IMAGE_SIZE` pixels at most. */
 export async function squareIcon(file: Blob): Promise<File> {
-  const bitmap = await createImageBitmap(file);
+  const bitmap = await decode(file);
   try {
     const side = Math.min(bitmap.width, bitmap.height);
     const size = Math.min(ICON_IMAGE_SIZE, side);
@@ -25,7 +86,7 @@ export async function squareIcon(file: Blob): Promise<File> {
     const context = canvas.getContext("2d");
     if (!context) throw new Error("canvas");
     context.drawImage(
-      bitmap,
+      bitmap.image,
       (bitmap.width - side) / 2,
       (bitmap.height - side) / 2,
       side,

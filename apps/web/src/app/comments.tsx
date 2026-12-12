@@ -169,7 +169,8 @@ export function revealThread(editor: Editor | null, thread: ThreadRecord | undef
 
 // --- Display ------------------------------------------------------------------
 
-function formatWhen(ms: number, now: number): string {
+/** "just now", "5 minutes ago", "2 hours ago", then the date and time. */
+export function formatWhen(ms: number, now: number): string {
   const formats = currentFormats();
   const minutes = Math.round((now - ms) / 60_000);
   if (minutes < 1) return t("just now");

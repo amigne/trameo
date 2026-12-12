@@ -18,7 +18,7 @@ Survolez le titre et cliquez sur **Ajouter une icône**, ou cliquez sur l'icône
 
 - **Émojis** : cherchez un émoji par son nom ; les plus récents viennent en premier. Le bouton **Couleur de peau** choisit le ton des émojis qui en ont un.
 - **Icônes** : cherchez une icône par son nom anglais, et choisissez sa couleur avec **Couleur de l'icône**.
-- **Image** : **Envoyer une image**, ou collez-la ou déposez-la sur l'onglet. Elle est recadrée en carré. **Images de l'espace** propose à nouveau les images que d'autres pages ont déjà comme icône.
+- **Image** : **Envoyer une image**, ou collez-la ou déposez-la sur l'onglet. Elle est recadrée en carré ; une image SVG est redessinée nette. **Images de l'espace** propose à nouveau les images que d'autres pages ont déjà comme icône.
 
 **Retirer** enlève l'icône.
 
