@@ -171,6 +171,6 @@ A **Progress bar** (`/progress`) shows a percentage, with a label.
 - Columns cannot be placed inside columns.
 - A synced block cannot be shown inside itself, nor in another workspace.
 - The other places of a synced block cannot be listed offline.
-- Editing a synced block does not change the last edited time of the pages that show it.
+- When you hover over the block or select it, a line under it shows who changed it last and when (the full date on hover). This line does not appear in read-only pages or when printing. Editing it does not change the last edited time of the pages that show it.
 - The content of a synced block that no page has shown for 30 days (trash included) is removed. A copy brought back later, by an old version of a page for example, says that its content was removed.
 - Images that browsers cannot show (TIFF, HEIC…) are added as files.

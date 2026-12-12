@@ -496,6 +496,7 @@
   "edited": "modification",
   "Edited": "Modifié",
   "Edited by": "Modifié par",
+  "Edited by {{name}}, {{when}}": "Modifié par {{name}}, {{when}}",
   "Edited time": "Date de modification",
   "Editor": "Éditeur",
   "email": "e-mail",

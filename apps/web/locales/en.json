@@ -458,6 +458,7 @@
   "edited": "edited",
   "Edited": "Edited",
   "Edited by": "Edited by",
+  "Edited by {{name}}, {{when}}": "Edited by {{name}}, {{when}}",
   "Edited time": "Edited time",
   "Editor": "Editor",
   "email": "email",
