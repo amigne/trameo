@@ -34,6 +34,44 @@ pub struct Relay {
     connection: RwLock<Option<Connection>>,
 }
 
+/// A request of the page carried by the application's IPC instead of its protocol (#92).
+/// The Android WebView gives the protocol no request body, so the page sends the requests
+/// that have one this way; `path` keeps the query.
+#[derive(Debug, Deserialize)]
+pub struct IpcRequest {
+    pub method: String,
+    pub path: String,
+    #[serde(default)]
+    pub headers: Vec<(String, String)>,
+    #[serde(default)]
+    pub body: Vec<u8>,
+}
+
+/// The answer to an [`IpcRequest`], rebuilt as a response by the page.
+#[derive(Debug, Serialize)]
+pub struct IpcResponse {
+    pub status: u16,
+    pub headers: Vec<(String, String)>,
+    pub body: Vec<u8>,
+}
+
+impl From<Response<Vec<u8>>> for IpcResponse {
+    fn from(response: Response<Vec<u8>>) -> Self {
+        let headers = response
+            .headers()
+            .iter()
+            .filter_map(|(name, value)| {
+                Some((name.as_str().to_string(), value.to_str().ok()?.to_string()))
+            })
+            .collect();
+        Self {
+            status: response.status().as_u16(),
+            headers,
+            body: response.into_body(),
+        }
+    }
+}
+
 #[derive(Deserialize)]
 struct ConnectIn {
     server: String,
@@ -190,6 +228,35 @@ impl Relay {
             Reply::Response(self.native(action, request).await)
         } else {
             Reply::Asset(path.to_string())
+        }
+    }
+
+    /// A request that came over the IPC: only `/api/…` and `/native/…`, answered as the
+    /// protocol would answer it.
+    pub async fn handle_ipc(&self, input: IpcRequest) -> IpcResponse {
+        if !(input.path.starts_with("/api/") || input.path.starts_with("/native/")) {
+            return error(StatusCode::NOT_FOUND, "not_found", "Not found").into();
+        }
+        let Ok(method) = Method::from_bytes(input.method.as_bytes()) else {
+            return error(StatusCode::BAD_REQUEST, "bad_request", "Invalid method").into();
+        };
+        let mut builder = Request::builder()
+            .method(method)
+            .uri(format!("http://trameo.localhost{}", input.path));
+        for (name, value) in &input.headers {
+            if let (Ok(name), Ok(value)) = (
+                HeaderName::from_bytes(name.as_bytes()),
+                http::HeaderValue::from_str(value),
+            ) {
+                builder = builder.header(name, value);
+            }
+        }
+        let Ok(request) = builder.body(input.body) else {
+            return error(StatusCode::BAD_REQUEST, "bad_request", "Invalid request").into();
+        };
+        match self.handle(&request).await {
+            Reply::Response(response) => response.into(),
+            Reply::Asset(_) => error(StatusCode::NOT_FOUND, "not_found", "Not found").into(),
         }
     }
 
@@ -535,5 +602,49 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(revoked.status(), StatusCode::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
+    async fn requests_over_the_ipc_keep_their_body() {
+        let relay = Relay::new(temp_file("ipc"), "Test".into());
+        // The body reaches the relay: the address is read, and refused.
+        let answer = relay
+            .handle_ipc(IpcRequest {
+                method: "POST".into(),
+                path: "/native/connect".into(),
+                headers: vec![("content-type".into(), "application/json".into())],
+                body: br#"{"server":"nope","email":"a","password":"b"}"#.to_vec(),
+            })
+            .await;
+        let body: Value = serde_json::from_slice(&answer.body).unwrap();
+        assert_eq!((answer.status, body["code"].as_str()), (400, Some("invalid_server")));
+        assert!(
+            answer
+                .headers
+                .iter()
+                .any(|(name, value)| name == "content-type" && value == "application/json")
+        );
+        // Not signed in: /api/ is refused, as over the protocol.
+        let answer = relay
+            .handle_ipc(IpcRequest {
+                method: "POST".into(),
+                path: "/api/v1/pages?x=1".into(),
+                headers: vec![],
+                body: b"{}".to_vec(),
+            })
+            .await;
+        assert_eq!(answer.status, 503);
+        // Never the assets of the application, nor an invalid method.
+        for (method, path) in [("POST", "/index.html"), ("NOT A METHOD", "/api/v1/pages")] {
+            let answer = relay
+                .handle_ipc(IpcRequest {
+                    method: method.into(),
+                    path: path.into(),
+                    headers: vec![],
+                    body: vec![],
+                })
+                .await;
+            assert!(answer.status == 404 || answer.status == 400, "{method} {path}");
+        }
     }
 }

@@ -3,20 +3,22 @@ import { useQuery } from "@tanstack/react-query";
 import { Button, Field, FormError, Input } from "@trameo/ui";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { api } from "./api.ts";
-import { FirstWeave } from "./flourish.tsx";
+import { FirstWeave, ThreadMark } from "./flourish.tsx";
 import { t } from "./i18n.ts";
 import { NewPasswordFields } from "./NewPasswordFields.tsx";
-import { connectNative } from "./native.ts";
+import { connectNative, native } from "./native.ts";
 import { navigate } from "./navigation.ts";
 import { errorMessage, useSession } from "./session.tsx";
 
 function AuthCard({
   title,
   intro,
+  pullable = false,
   children,
 }: {
   title: string;
   intro?: ReactNode;
+  pullable?: boolean;
   children: ReactNode;
 }) {
   useEffect(() => {
@@ -26,9 +28,7 @@ function AuthCard({
     <main className="flex min-h-full items-start justify-center overflow-y-auto bg-bg-subtle px-4 py-[12vh]">
       <div className="w-full max-w-[380px]">
         <div className="mb-6 flex items-center gap-2">
-          <span className="grid size-7 place-items-center rounded-md bg-accent text-[14px] font-semibold text-accent-fg">
-            T
-          </span>
+          <ThreadMark pullable={pullable} />
           <span className="text-[15px] font-semibold">Trameo</span>
         </div>
         <div className="rounded-xl border border-border bg-bg p-6 shadow-pop">
@@ -137,7 +137,11 @@ export function ConnectScreen() {
   const [password, setPassword] = useState("");
   const { error, busy, submit } = useSubmit(() => connectNative(address, email, password));
   return (
-    <AuthCard title={t("Connect to a server")} intro={t("The address of your Trameo instance.")}>
+    <AuthCard
+      title={t("Connect to a server")}
+      intro={t("The address of your Trameo instance.")}
+      pullable={native?.platform === "android"}
+    >
       <FirstWeave />
       <form className="flex flex-col gap-3.5" onSubmit={submit}>
         <Field label={t("Server address")}>
