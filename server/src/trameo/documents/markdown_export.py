@@ -23,7 +23,7 @@ from trameo.blocks import EXPORT_DIR, Node, export_path
 from trameo.core.attributes import clean_aliases, is_day
 from trameo.core.i18n import tr
 from trameo.core.planned import DEFAULT_COVER_POSITION
-from trameo.documents.covers import page_cover
+from trameo.documents.covers import ICON_EXPORT_NAME, icon_file_id, page_cover
 from trameo.documents.properties import (
     page_properties,
     page_values,
@@ -209,7 +209,11 @@ def front_matter(
     entry = root_entry(doc, page_id)
     if identity and node is not None:
         data["title"] = node.title.strip() or tr("Untitled")
-        if node.icon:
+        icon_file = icon_file_id(node.icon)
+        if icon_file is not None:
+            # The image of the archive (#22).
+            data["icon"] = export_path(icon_file, ICON_EXPORT_NAME)
+        elif node.icon:
             data["icon"] = node.icon
         if entry is not None:
             created = _iso(entry.get("createdAt"))

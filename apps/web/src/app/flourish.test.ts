@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { anniversaryYears, sequenceStep } from "./flourish.tsx";
+import {
+  anniversaryYears,
+  CLOTH,
+  inLetter,
+  isFirstLaunch,
+  resetFirstLaunch,
+  sequenceStep,
+} from "./flourish.tsx";
 
 function run(keys: string[]): boolean {
   let position = 0;
@@ -52,5 +59,39 @@ describe("anniversaryYears", () => {
     expect(anniversaryYears("2026-12-07")).toBeNull();
     expect(anniversaryYears("2027-12-08")).toBeNull();
     expect(anniversaryYears("2027-07-12")).toBeNull();
+  });
+});
+
+describe("first launch", () => {
+  it("is first only once per device", () => {
+    const kept = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => kept.get(key) ?? null,
+      setItem: (key: string, value: string) => void kept.set(key, value),
+    };
+    resetFirstLaunch();
+    expect(isFirstLaunch(storage)).toBe(true);
+    expect(isFirstLaunch(storage)).toBe(true);
+    resetFirstLaunch();
+    expect(isFirstLaunch(storage)).toBe(false);
+    resetFirstLaunch();
+    expect(isFirstLaunch(undefined)).toBe(false);
+  });
+
+  it("weaves a T in the middle of the cloth", () => {
+    const rows = Array.from({ length: CLOTH }, (_, row) =>
+      Array.from({ length: CLOTH }, (_, column) => (inLetter(row, column) ? "#" : ".")).join(""),
+    );
+    expect(rows.slice(1, 10)).toEqual([
+      "...........",
+      "..#######..",
+      "..#######..",
+      "....###....",
+      "....###....",
+      "....###....",
+      "....###....",
+      "....###....",
+      "...........",
+    ]);
   });
 });

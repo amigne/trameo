@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [master, dev]
+    branches: [master, dev, dev-0.1.2, dev-0.2.0]
   pull_request:
   # Run again by hand, e.g. when GitHub lost the push event: the release workflow needs a
   # successful CI run on the tagged commit.
@@ -39,6 +39,8 @@ jobs:
       - name: Boundaries between modules
         run: uv run lint-imports
       - name: Tests (PostgreSQL 19 via testcontainers)
+        # The suite takes a few minutes; a stuck container start must not hold the run for 6 h.
+        timeout-minutes: 30
         run: uv run pytest
 
   web:
@@ -74,6 +76,70 @@ jobs:
       - name: Build
         run: pnpm build
 
+  desktop:
+    name: Windows client (Tauri)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: apps/desktop/src-tauri
+      # Embedded by the application at compile time, Clippy and the tests included.
+      - name: Web app
+        run: pnpm --filter @trameo/web build
+      - name: Format and lints (rustfmt, Clippy)
+        working-directory: apps/desktop/src-tauri
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+      - name: Tests of the relay (ADR 0041)
+        working-directory: apps/desktop/src-tauri
+        run: cargo test --locked
+      - name: Installer (NSIS)
+        run: pnpm --filter @trameo/desktop exec tauri build --ci
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trameo-windows-installer
+          path: apps/desktop/src-tauri/target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+          retention-days: 14
+
+  android:
+    name: Android client (Tauri)
+    runs-on: ubuntu-latest
+    env:
+      # Set in the repository's secrets: the key every release is signed with (ADR 0041).
+      ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: rustup target add aarch64-linux-android
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: apps/desktop/src-tauri
+      - name: Web app
+        run: pnpm --filter @trameo/web build
+      - name: APK
+        run: scripts/android-apk.sh "$RUNNER_TEMP/trameo.apk"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trameo-android-apk
+          path: ${{ runner.temp }}/trameo.apk
+          if-no-files-found: error
+          retention-days: 14
+
   images:
     name: Images Docker
     runs-on: ubuntu-latest
@@ -87,7 +153,7 @@ jobs:
           TRAMEO_HTTP_PORT: "8080"
           TRAMEO_HTTPS_PORT: "8443"
           TRAMEO_BUILD_COMMIT: ${{ github.sha }}
-        run: docker compose up -d --build --wait
+        run: docker compose --profile pdf up -d --build --wait
       - name: Check the application and the API behind Caddy
         run: |
           curl -fsS http://localhost:8080/ | grep -q '<div id="root">'
@@ -113,6 +179,23 @@ jobs:
           pnpm exec playwright-core install --with-deps chromium
           TRAMEO_URL=http://localhost:8080 TRAMEO_ADMIN_EMAIL=ci@exemple.fr \
             TRAMEO_ADMIN_PASSWORD="mot de passe ci" node scripts/e2e/multi-tab-signout.mjs
+      - name: Personal access tokens, created in the interface and used through Caddy (#212)
+        run: |
+          TRAMEO_URL=http://localhost:8080 TRAMEO_ADMIN_EMAIL=ci@exemple.fr \
+            TRAMEO_ADMIN_PASSWORD="mot de passe ci" node scripts/e2e/api-tokens.mjs
+      - name: Image icons in Chromium, Firefox and WebKit (#22)
+        run: |
+          pnpm exec playwright-core install --with-deps firefox webkit
+          TRAMEO_URL=http://localhost:8080 TRAMEO_ADMIN_EMAIL=ci@exemple.fr \
+            TRAMEO_ADMIN_PASSWORD="mot de passe ci" node scripts/e2e/image-icons.mjs
+      - name: PDF made by the server, through the rendering service (#2)
+        run: |
+          TRAMEO_URL=http://localhost:8080 TRAMEO_ADMIN_EMAIL=ci@exemple.fr \
+            TRAMEO_ADMIN_PASSWORD="mot de passe ci" node scripts/e2e/server-pdf.mjs
+      - name: Presence and cursors of two members on a page (#88)
+        run: |
+          TRAMEO_URL=http://localhost:8080 TRAMEO_ADMIN_EMAIL=ci@exemple.fr \
+            TRAMEO_ADMIN_PASSWORD="mot de passe ci" node scripts/e2e/presence.mjs
       - name: Yjs ↔ server compatibility and tree, through Caddy
         run: |
           pnpm install --frozen-lockfile

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Trameo",
-    "version": "0.1.1"
+    "version": "0.1.2"
   },
   "paths": {
     "/healthz": {
@@ -176,6 +176,83 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/device": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Sign In Device",
+        "description": "Signs a native client in (#91, ADR 0041): a read-write personal access token for\nevery workspace, without expiry, named after the device and revoked at sign-out.",
+        "operationId": "signInDevice",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Sign Out Device",
+        "description": "Signs a native client out: revokes the token the request carries, and closes its\nsync connections.",
+        "operationId": "signOutDevice",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        }
+      }
+    },
+    "/api/v1/sync/ticket": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Create Sync Ticket",
+        "description": "A ticket for the sync WebSocket, for a client holding a personal access token\n(ADR 0041): a browser session opens it with its cookie instead.",
+        "operationId": "createSyncTicket",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncTicketOut"
                 }
               }
             }
@@ -385,6 +462,229 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/tokens": {
+      "get": {
+        "tags": [
+          "tokens"
+        ],
+        "summary": "List Tokens",
+        "operationId": "listOwnTokens",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TokenOut"
+                  },
+                  "type": "array",
+                  "title": "Response Listowntokens"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "tokens"
+        ],
+        "summary": "Create Token",
+        "operationId": "createOwnToken",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewTokenOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/tokens/{token_id}": {
+      "delete": {
+        "tags": [
+          "tokens"
+        ],
+        "summary": "Revoke Token",
+        "operationId": "revokeOwnToken",
+        "parameters": [
+          {
+            "name": "token_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Token Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/tokens": {
+      "get": {
+        "tags": [
+          "tokens",
+          "admin"
+        ],
+        "summary": "List All Tokens",
+        "operationId": "listAllTokens",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/OwnedTokenOut"
+                  },
+                  "type": "array",
+                  "title": "Response Listalltokens"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/tokens/{token_id}": {
+      "delete": {
+        "tags": [
+          "tokens",
+          "admin"
+        ],
+        "summary": "Revoke Any Token",
+        "operationId": "revokeAnyToken",
+        "parameters": [
+          {
+            "name": "token_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Token Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/pdf": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Get Pdf Settings",
+        "operationId": "getPdfSettings",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PdfSettingsOut"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Set Pdf Settings",
+        "operationId": "setPdfSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PdfSettingsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PdfSettingsOut"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -1543,6 +1843,105 @@
         }
       }
     },
+    "/api/v1/pages/{page_id}/print-content": {
+      "get": {
+        "tags": [
+          "pages"
+        ],
+        "summary": "Print Content",
+        "description": "What the printable page shows: what the rendering service prints.",
+        "operationId": "getPagePrintContent",
+        "parameters": [
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Page Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrintContentOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "unknown page, or an item without content (folder)"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pages/{page_id}/pdf": {
+      "get": {
+        "tags": [
+          "pages"
+        ],
+        "summary": "Export Pdf",
+        "description": "The page as a PDF, made by the rendering service with the print style sheet.",
+        "operationId": "exportPagePdf",
+        "parameters": [
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Page Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/pdf": {}
+            }
+          },
+          "404": {
+            "description": "unknown page, or an item without content (folder)"
+          },
+          "409": {
+            "description": "the server does not make PDFs (setting, or service down)"
+          },
+          "502": {
+            "description": "the rendering service failed"
+          },
+          "503": {
+            "description": "too many PDFs being made"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/pages/{page_id}/history": {
       "get": {
         "tags": [
@@ -2419,7 +2818,10 @@
             "description": "id already taken by another content or another workspace"
           },
           "413": {
-            "description": "file too large"
+            "description": "file too large, or the account's storage quota used up"
+          },
+          "507": {
+            "description": "the server is running out of disk space"
           },
           "422": {
             "description": "Validation Error",
@@ -2528,6 +2930,9 @@
               "image/*": {}
             }
           },
+          "429": {
+            "description": "too many cover images requested"
+          },
           "502": {
             "description": "image unavailable"
           },
@@ -2626,7 +3031,13 @@
             "description": "unknown workspace"
           },
           "413": {
-            "description": "archive too large"
+            "description": "archive too large, or the account's storage quota used up"
+          },
+          "429": {
+            "description": "the account already has imports in progress"
+          },
+          "507": {
+            "description": "the server is running out of disk space"
           },
           "422": {
             "description": "Validation Error",
@@ -4021,7 +4432,7 @@
           "ai"
         ],
         "summary": "Write",
-        "description": "Writes a page as a proposal. Server-sent events: `meta` (key, model, pages sent),\n`delta` (Markdown), then `done` (tokens and the blocks to insert) or `error` (reason).\nNothing is written to the page: the person's editor inserts the blocks if they accept.",
+        "description": "Writes a page as a proposal. Server-sent events: `meta` (key, model, pages sent),\n`delta` (Markdown), then `done` (tokens and the blocks to insert, or the database to\ncreate, #278) or `error` (reason).\nNothing is written to the page: the person's editor inserts the blocks if they accept.",
         "operationId": "aiWrite",
         "requestBody": {
           "required": true,
@@ -4453,6 +4864,22 @@
               }
             ],
             "title": "Created At"
+          },
+          "storage_bytes": {
+            "type": "integer",
+            "title": "Storage Bytes",
+            "default": 0
+          },
+          "storage_quota_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Storage Quota Bytes"
           }
         },
         "type": "object",
@@ -4611,6 +5038,17 @@
             "type": "array",
             "title": "Blocks",
             "description": "The blocks to insert, as ProseMirror JSON."
+          },
+          "database": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DatabaseSpec"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A database the answer proposes (#278): created instead of the blocks."
           }
         },
         "type": "object",
@@ -5180,6 +5618,60 @@
         ],
         "title": "ColumnOut"
       },
+      "ColumnSpec": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "text",
+              "number",
+              "checkbox",
+              "date",
+              "select",
+              "multiSelect",
+              "url",
+              "email",
+              "person",
+              "files",
+              "createdTime",
+              "editedTime",
+              "createdBy",
+              "editedBy"
+            ],
+            "title": "Type"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/OptionSpec"
+            },
+            "type": "array",
+            "title": "Options",
+            "description": "select, multiSelect."
+          },
+          "format": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Format",
+            "description": "number: a format other than plain."
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "type"
+        ],
+        "title": "ColumnSpec"
+      },
       "CommentBody": {
         "properties": {
           "text": {
@@ -5448,6 +5940,40 @@
         ],
         "title": "DatabaseOut"
       },
+      "DatabaseSpec": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/ColumnSpec"
+            },
+            "type": "array",
+            "title": "Columns"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/RowSpec"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "view": {
+            "$ref": "#/components/schemas/ViewSpec"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "columns",
+          "rows",
+          "view"
+        ],
+        "title": "DatabaseSpec",
+        "description": "A database the assistant proposes, checked."
+      },
       "DeletedWorkspaceOut": {
         "properties": {
           "id": {
@@ -5525,6 +6051,49 @@
         ],
         "title": "DeletionPreview",
         "description": "What deleting the account does to its workspaces."
+      },
+      "DeviceIn": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 320,
+            "title": "Email"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 1024,
+            "title": "Password"
+          },
+          "device": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Device"
+          }
+        },
+        "type": "object",
+        "required": [
+          "email",
+          "password",
+          "device"
+        ],
+        "title": "DeviceIn"
+      },
+      "DeviceOut": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "title": "Token"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "token",
+          "user"
+        ],
+        "title": "DeviceOut"
       },
       "EditIn": {
         "properties": {
@@ -6143,6 +6712,21 @@
           "time_zone": {
             "type": "string",
             "title": "Time Zone"
+          },
+          "pdf_export": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "browser",
+                  "server"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pdf Export"
           }
         },
         "type": "object",
@@ -7028,6 +7612,109 @@
         ],
         "title": "ModelOut"
       },
+      "NewTokenOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "last_chars": {
+            "type": "string",
+            "title": "Last Chars"
+          },
+          "access": {
+            "type": "string",
+            "enum": [
+              "read",
+              "write"
+            ],
+            "title": "Access"
+          },
+          "workspace_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workspace Ids"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "expired": {
+            "type": "boolean",
+            "title": "Expired"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "last_used_ip": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used Ip"
+          },
+          "token": {
+            "type": "string",
+            "title": "Token"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "last_chars",
+          "access",
+          "workspace_ids",
+          "created_at",
+          "expires_at",
+          "expired",
+          "last_used_at",
+          "last_used_ip",
+          "token"
+        ],
+        "title": "NewTokenOut"
+      },
       "NotificationOut": {
         "properties": {
           "id": {
@@ -7220,6 +7907,34 @@
         ],
         "title": "OptionOut"
       },
+      "OptionSpec": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "color": {
+            "type": "string",
+            "enum": [
+              "gray",
+              "red",
+              "orange",
+              "yellow",
+              "green",
+              "blue",
+              "purple",
+              "pink"
+            ],
+            "title": "Color"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "color"
+        ],
+        "title": "OptionSpec"
+      },
       "OwnDeletionIn": {
         "properties": {
           "password": {
@@ -7274,6 +7989,120 @@
         ],
         "title": "OwnDeletionPreview",
         "description": "What deleting one's own account does, and what still prevents it."
+      },
+      "OwnedTokenOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "last_chars": {
+            "type": "string",
+            "title": "Last Chars"
+          },
+          "access": {
+            "type": "string",
+            "enum": [
+              "read",
+              "write"
+            ],
+            "title": "Access"
+          },
+          "workspace_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workspace Ids"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "expired": {
+            "type": "boolean",
+            "title": "Expired"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "last_used_ip": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used Ip"
+          },
+          "owner_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Owner Id"
+          },
+          "owner_name": {
+            "type": "string",
+            "title": "Owner Name"
+          },
+          "owner_email": {
+            "type": "string",
+            "title": "Owner Email"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "last_chars",
+          "access",
+          "workspace_ids",
+          "created_at",
+          "expires_at",
+          "expired",
+          "last_used_at",
+          "last_used_ip",
+          "owner_id",
+          "owner_name",
+          "owner_email"
+        ],
+        "title": "OwnedTokenOut"
       },
       "PageInfoOut": {
         "properties": {
@@ -7411,6 +8240,45 @@
           "new_password"
         ],
         "title": "PasswordIn"
+      },
+      "PdfSettingsIn": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "browser",
+              "server"
+            ],
+            "title": "Mode"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mode"
+        ],
+        "title": "PdfSettingsIn"
+      },
+      "PdfSettingsOut": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "browser",
+              "server"
+            ],
+            "title": "Mode"
+          },
+          "renderer_available": {
+            "type": "boolean",
+            "title": "Renderer Available"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mode",
+          "renderer_available"
+        ],
+        "title": "PdfSettingsOut"
       },
       "Person": {
         "properties": {
@@ -7664,6 +8532,45 @@
         ],
         "title": "PreferencesOut",
         "description": "Display preferences: they only change the rendering for this account."
+      },
+      "PrintContentOut": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon"
+          },
+          "content": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Content"
+          },
+          "titles": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Titles"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "icon",
+          "content",
+          "titles"
+        ],
+        "title": "PrintContentOut"
       },
       "ProfileIn": {
         "properties": {
@@ -8030,6 +8937,25 @@
         },
         "type": "object",
         "title": "RowPatch"
+      },
+      "RowSpec": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "values": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Values",
+            "description": "By column name: text, number, boolean, a date value {start, end?}, an option name (select) or option names (multiSelect)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "title"
+        ],
+        "title": "RowSpec"
       },
       "SearchHitOut": {
         "properties": {
@@ -8499,6 +9425,19 @@
         ],
         "title": "SourceOut"
       },
+      "SyncTicketOut": {
+        "properties": {
+          "ticket": {
+            "type": "string",
+            "title": "Ticket"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ticket"
+        ],
+        "title": "SyncTicketOut"
+      },
       "SyncedLocationOut": {
         "properties": {
           "page_id": {
@@ -8643,6 +9582,155 @@
           "resolved"
         ],
         "title": "ThreadPatch"
+      },
+      "TokenIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Name"
+          },
+          "access": {
+            "type": "string",
+            "enum": [
+              "read",
+              "write"
+            ],
+            "title": "Access"
+          },
+          "workspace_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "type": "array",
+                "maxItems": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workspace Ids"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "access"
+        ],
+        "title": "TokenIn"
+      },
+      "TokenOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "last_chars": {
+            "type": "string",
+            "title": "Last Chars"
+          },
+          "access": {
+            "type": "string",
+            "enum": [
+              "read",
+              "write"
+            ],
+            "title": "Access"
+          },
+          "workspace_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workspace Ids"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "expired": {
+            "type": "boolean",
+            "title": "Expired"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "last_used_ip": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used Ip"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "last_chars",
+          "access",
+          "workspace_ids",
+          "created_at",
+          "expires_at",
+          "expired",
+          "last_used_at",
+          "last_used_ip"
+        ],
+        "title": "TokenOut"
       },
       "TurnIn": {
         "properties": {
@@ -8899,6 +9987,48 @@
         ],
         "title": "VersionStateOut",
         "description": "The page as it was after some versions: its content (a Yjs update, base64), its\nentries, and the blocks those versions left as they are."
+      },
+      "ViewSpec": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "table",
+              "list",
+              "board",
+              "gallery",
+              "calendar"
+            ],
+            "title": "Type",
+            "default": "table"
+          },
+          "group": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group",
+            "description": "board: the select column."
+          },
+          "date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date",
+            "description": "calendar: the date column."
+          }
+        },
+        "type": "object",
+        "title": "ViewSpec"
       },
       "WorkspaceIn": {
         "properties": {

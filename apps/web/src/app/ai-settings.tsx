@@ -703,7 +703,7 @@ export function AiAdminSection({ open }: { open: boolean }) {
       {!data.available && (
         <p className="rounded-md bg-accent-subtle p-2 text-[12px]">
           {t(
-            "No master key: set TRAMEO_AI_KEY in the .env file (trameo generate-ai-key prints one), then restart Trameo.",
+            "No master key: set TRAMEO_SECRETS_KEY in the .env file (trameo generate-secrets-key prints one), then restart Trameo.",
           )}
         </p>
       )}

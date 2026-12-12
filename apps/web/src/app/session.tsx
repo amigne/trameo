@@ -20,6 +20,7 @@ import { startFiles, stopFiles } from "./files.ts";
 import { useApplyFormats } from "./formats.ts";
 import { forgetGenerationCheck, hasGeneration, startWithGeneration } from "./generation.tsx";
 import { t } from "./i18n.ts";
+import { disconnectNative, native, nativeServer } from "./native.ts";
 import { startSync, stopSync } from "./sync.ts";
 
 export type User = Schemas["UserOut"];
@@ -102,7 +103,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const query = useQuery({
     queryKey: ["session"],
     queryFn: async () => {
-      const { data, error } = await api.GET("/api/v1/auth/session");
+      // A native client not connected to a server yet (ADR 0041): straight to its sign-in.
+      if (native && !nativeServer()) return { user: null, setup_required: false };
+      const { data, error, response } = await api.GET("/api/v1/auth/session");
+      // The device's token was revoked (signed out from the browser, for example).
+      if (native && response.status === 401) return { user: null, setup_required: false };
       if (error || !data) throw new Error("session unavailable");
       return data;
     },
@@ -152,6 +157,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const cached = cachedUser();
       if (cached && (shown.current === null || cached.id === shown.current)) void forgetDevice();
       shown.current = null;
+      // The application forgets the refused token, and asks for a server and a sign-in.
+      if (native && nativeServer()) void disconnectNative();
     }
   }, [freshUser, loggedOut]);
 
@@ -175,7 +182,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     try {
-      await api.POST("/api/v1/auth/logout").catch(() => undefined);
+      if (native) await disconnectNative();
+      else await api.POST("/api/v1/auth/logout").catch(() => undefined);
       await forgetDevice();
     } finally {
       location.assign("/");

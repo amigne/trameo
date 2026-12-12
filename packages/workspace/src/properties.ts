@@ -30,6 +30,9 @@
  *   files             [{ fileId, name, type? }] workspace files (ADR 0008), or
  *                     [{ url, name }] external links, in order (#24)
  *
+ * `formula` (#94, ADR 0040) stores its expression in the definition (`formula` string)
+ * and no value: it is computed from the other values of the page (`formula.ts`).
+ *
  * Computed types (#17, ADR 0022) store no value: `createdTime`, `editedTime` (a date with
  * time) and `createdBy`, `editedBy` (a person) are read from the page entry (`createdAt`,
  * `editedAt`, `createdBy`, `editedBy`). They are read-only and never retyped.
@@ -40,6 +43,18 @@
 import { generateKeyBetween } from "fractional-indexing";
 import { uuidv4 } from "lib0/random";
 import * as Y from "yjs";
+import {
+  type FormulaContext,
+  FormulaError,
+  type FormulaResult,
+  type FormulaType,
+  type FormulaValue,
+  formulaType,
+  type Node,
+  parseFormula,
+  renameInFormula,
+  runFormula,
+} from "./formula.ts";
 import {
   META,
   PAGE_ID_PATTERN,
@@ -68,17 +83,39 @@ export const PROPERTY_TYPES = [
   "editedTime",
   "createdBy",
   "editedBy",
+  "formula",
 ] as const;
 export type KnownPropertyType = (typeof PROPERTY_TYPES)[number];
 /** A known type, or one written by a newer version (kept, shown read-only). */
 export type PropertyType = KnownPropertyType | (string & {});
 
 /** Types whose value is read from the page entry, not written (ADR 0022). */
-export const COMPUTED_TYPES = ["createdTime", "editedTime", "createdBy", "editedBy"] as const;
+export const COMPUTED_TYPES = [
+  "createdTime",
+  "editedTime",
+  "createdBy",
+  "editedBy",
+  "formula",
+] as const;
 export type ComputedType = (typeof COMPUTED_TYPES)[number];
 
 export function isComputedType(type: string): type is ComputedType {
   return (COMPUTED_TYPES as readonly string[]).includes(type);
+}
+
+/** Type a column is compared and filtered as; a formula's, from the type of its result. */
+export function columnValueType(property: Pick<PropertyRecord, "type" | "formulaType">): string {
+  if (property.type !== "formula") return valueType(property.type);
+  switch (property.formulaType) {
+    case "number":
+      return "number";
+    case "boolean":
+      return "checkbox";
+    case "date":
+      return "date";
+    default:
+      return "text";
+  }
 }
 
 /** Type a value is compared and filtered as: a date for the times, a person for the authors. */
@@ -192,6 +229,10 @@ export interface PropertyRecord {
   readonly required: boolean;
   /** A person property limited to one person (#23): enforced by the interface. */
   readonly single: boolean;
+  /** Expression of a formula (#94); "" for the other types. */
+  readonly formula: string;
+  /** Type of a formula's result, for sorting and filtering; null for the other types. */
+  readonly formulaType: FormulaType | null;
 }
 
 export interface DateRange {
@@ -346,13 +387,114 @@ export function normalizeValue(
   }
 }
 
+/** Value of a property as a formula reads it. */
+function formulaInput(
+  property: PropertyRecord,
+  value: PropertyValue | undefined,
+  names: (id: string) => string,
+): FormulaValue {
+  if (property.type === "checkbox") return value === true;
+  if (value === undefined) return null;
+  switch (property.type) {
+    case "text":
+    case "url":
+    case "email":
+    case "number":
+      return value as string | number;
+    case "date":
+    case "createdTime":
+    case "editedTime":
+      return { date: (value as DateRange).start };
+    case "select":
+      return property.options.find((o) => o.id === value)?.name ?? null;
+    case "multiSelect":
+      return (value as readonly string[])
+        .map((id) => property.options.find((o) => o.id === id)?.name)
+        .filter(Boolean)
+        .join(", ");
+    case "person":
+    case "createdBy":
+    case "editedBy":
+      return (value as readonly string[]).map(names).join(", ");
+    case "files":
+      return (value as readonly FileValue[]).map((f) => f.name).join(", ");
+    default:
+      return null;
+  }
+}
+
+/** A formula's value as a property value: an empty text is no value. */
+export function formulaOutput(value: FormulaValue): PropertyValue | undefined {
+  if (value === null || value === "") return undefined;
+  if (typeof value === "string") return value.slice(0, MAX_TEXT_VALUE);
+  if (typeof value === "object") return { start: value.date };
+  return value;
+}
+
+const pad2Local = (n: number) => String(n).padStart(2, "0");
+
+function todayLocal(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${pad2Local(d.getMonth() + 1)}-${pad2Local(d.getDate())}`;
+}
+
+const ERRORS = new WeakMap<ReadonlyMap<string, PropertyValue>, ReadonlyMap<string, FormulaError>>();
+
+/** The error of a formula in values given by `PropertySnapshot.values`, shown in its cell. */
+export function formulaErrorOf(
+  values: ReadonlyMap<string, PropertyValue>,
+  propertyId: string,
+): FormulaError | undefined {
+  return ERRORS.get(values)?.get(propertyId);
+}
+
+/** How formulas are computed: people's names, and the day and minute (tests fix them). */
+export interface FormulaOptions {
+  readonly names?: (id: string) => string;
+  readonly today?: string;
+  readonly now?: string;
+}
+
 export class PropertySnapshot {
   /** Workspace properties, in order. */
   readonly properties: readonly PropertyRecord[];
   readonly #byId: ReadonlyMap<string, PropertyRecord>;
+  readonly #trees = new Map<string, Node | FormulaError>();
 
   constructor(properties: PropertyRecord[]) {
-    this.properties = [...properties].sort(byOrder);
+    const sorted = [...properties].sort(byOrder);
+    const byName = new Map(sorted.map((p) => [p.name.toLowerCase(), p]));
+    for (const p of sorted) {
+      if (p.type !== "formula") continue;
+      try {
+        this.#trees.set(p.id, parseFormula(p.formula));
+      } catch (error) {
+        this.#trees.set(p.id, error instanceof FormulaError ? error : new FormulaError("syntax"));
+      }
+    }
+    const typing = new Set<string>();
+    const typeOf = (p: PropertyRecord): FormulaType => {
+      const tree = this.#trees.get(p.id);
+      if (!tree || tree instanceof FormulaError || typing.has(p.id)) return "any";
+      typing.add(p.id);
+      try {
+        return formulaType(tree, (name) => {
+          const target = byName.get(cleanPropertyName(name).toLowerCase());
+          if (!target) return "any";
+          if (target.type === "formula") return typeOf(target);
+          const kind = valueType(target.type);
+          if (kind === "number") return "number";
+          if (kind === "checkbox") return "boolean";
+          if (kind === "date") return "date";
+          return isKnownPropertyType(target.type) ? "text" : "any";
+        });
+      } finally {
+        typing.delete(p.id);
+      }
+    };
+    this.properties = sorted.map((p) =>
+      p.type === "formula" ? { ...p, formulaType: typeOf(p) } : p,
+    );
     this.#byId = new Map(this.properties.map((p) => [p.id, p]));
   }
 
@@ -378,15 +520,77 @@ export class PropertySnapshot {
    * Valid values of a page entry, by property id. With `page`, computed properties
    * (ADR 0022) get their value from it; without, they have none.
    */
-  values(raw: Readonly<Record<string, unknown>>, page?: PageStamps): Map<string, PropertyValue> {
+  values(
+    raw: Readonly<Record<string, unknown>>,
+    page?: PageStamps & { readonly title?: string },
+    options: FormulaOptions = {},
+  ): Map<string, PropertyValue> {
     const out = new Map<string, PropertyValue>();
     for (const property of this.properties) {
+      if (property.type === "formula") continue;
       const value = isComputedType(property.type)
         ? page && computedValue(property.type, page)
         : normalizeValue(property, raw[property.id]);
       if (value !== undefined) out.set(property.id, value);
     }
+    if (this.#trees.size > 0) {
+      const errors = new Map<string, FormulaError>();
+      for (const [id, result] of this.formulas(out, page, options)) {
+        if ("error" in result) errors.set(id, result.error);
+        const value = "value" in result ? formulaOutput(result.value) : undefined;
+        if (value !== undefined) out.set(id, value);
+      }
+      if (errors.size > 0) ERRORS.set(out, errors);
+    }
     return out;
+  }
+
+  /**
+   * Results of the formulas, by property id, from the other values of the page (as given
+   * by `values`). Errors are results too, shown in the cell.
+   */
+  formulas(
+    values: ReadonlyMap<string, PropertyValue>,
+    page?: PageStamps & { readonly title?: string },
+    options: FormulaOptions = {},
+  ): Map<string, FormulaResult> {
+    const results = new Map<string, FormulaResult>();
+    const running = new Set<string>();
+    const names = options.names ?? ((id: string) => id);
+    const now = new Date();
+    const result = (property: PropertyRecord): FormulaResult => {
+      const known = results.get(property.id);
+      if (known) return known;
+      const tree = this.#trees.get(property.id);
+      let out: FormulaResult;
+      if (!tree) out = { value: null };
+      else if (tree instanceof FormulaError) out = { error: tree };
+      else {
+        running.add(property.id);
+        out = runFormula(tree, context);
+        running.delete(property.id);
+      }
+      results.set(property.id, out);
+      return out;
+    };
+    const context: FormulaContext = {
+      title: page?.title?.trim() ?? "",
+      today: options.today ?? todayLocal(),
+      now: options.now ?? `${now.toISOString().slice(0, 16)}Z`,
+      prop: (name) => {
+        const target = this.byName(name);
+        if (!target) throw new FormulaError("property", name);
+        if (target.type !== "formula") return formulaInput(target, values.get(target.id), names);
+        if (running.has(target.id)) throw new FormulaError("cycle", target.name);
+        const inner = result(target);
+        if ("error" in inner) throw inner.error;
+        return inner.value;
+      },
+    };
+    for (const property of this.properties) {
+      if (property.type === "formula") result(property);
+    }
+    return results;
   }
 }
 
@@ -416,6 +620,11 @@ export function readProperties(doc: Y.Doc): PropertySnapshot {
       // A computed value cannot be asked for.
       required: entry.get("required") === true && !isComputedType(type),
       single: entry.get("single") === true,
+      formula:
+        type === "formula" && typeof entry.get("formula") === "string"
+          ? (entry.get("formula") as string)
+          : "",
+      formulaType: null,
     });
   });
   return new PropertySnapshot(out);
@@ -489,8 +698,21 @@ export function renameProperty(doc: Y.Doc, id: string, name: string): PropertyRe
   if (!property || property.name === cleaned) return "unchanged";
   const other = snapshot.byName(cleaned);
   if (other && other.id !== id) return "taken";
-  doc.transact(() => definition(doc, id).set("name", cleaned));
+  doc.transact(() => {
+    definition(doc, id).set("name", cleaned);
+    // Formulas that read the property follow its new name (#94).
+    for (const other of snapshot.properties) {
+      if (other.type !== "formula" || other.formula === "") continue;
+      const renamed = renameInFormula(other.formula, property.name, cleaned);
+      if (renamed !== other.formula) definition(doc, other.id).set("formula", renamed);
+    }
+  });
   return "renamed";
+}
+
+/** Expression of a formula property (#94); checked by the caller (`parseFormula`). */
+export function setFormula(doc: Y.Doc, id: string, formula: string): void {
+  doc.transact(() => definition(doc, id).set("formula", formula));
 }
 
 export function setPropertyDisplay(doc: Y.Doc, id: string, display: PropertyDisplay): void {

@@ -13,12 +13,16 @@ Application de notes et de connaissances **local-first** et auto-hébergée, sou
 Il suffit de Docker, et des fichiers `docker-compose.yml` et `.env.example` du dépôt. `docker-compose.yml` contient toutes les dépendances (PostgreSQL 19 avec pgvector, Caddy). Chaque version publiée fournit ses images sur GHCR (`ghcr.io/amigne/trameo-server` et `ghcr.io/amigne/trameo-web`) : rien n'est compilé sur le serveur.
 
 ```bash
-cp .env.example .env    # changer au moins POSTGRES_PASSWORD ; TRAMEO_VERSION choisit la version
+cp .env.example .env    # choisir POSTGRES_PASSWORD (obligatoire) ; TRAMEO_VERSION choisit la version
 docker compose pull
 docker compose up -d
 ```
 
+`POSTGRES_PASSWORD` n'a pas de valeur par défaut : tant qu'il est vide, `docker compose` s'arrête avec un message. Choisir un mot de passe long et aléatoire, par exemple avec `openssl rand -base64 24`.
+
 Pour mettre à jour : lire les notes de la version (les [releases](https://github.com/amigne/trameo/releases)), changer `TRAMEO_VERSION` dans `.env`, puis relancer les deux commandes. L'API applique les migrations à son démarrage. Toujours lancer `pull` avant `up` : quand l'image demandée manque, `up` la construit depuis les sources au lieu de la télécharger.
+
+Export PDF produit par le serveur (facultatif, environ 1 Go de mémoire pendant un rendu) : `docker compose --profile pdf up -d` démarre aussi le service de rendu (Gotenberg), puis choisir « Produit par le serveur » dans Administration → Export PDF. Sans lui, les pages s'impriment par le navigateur.
 
 Pour construire les images depuis les sources (une branche, un commit qui n'est pas publié) : `docker compose up -d --build`. Pour que la fenêtre « À propos » indique alors le commit déployé, le donner à la construction : `TRAMEO_BUILD_COMMIT=$(git rev-parse HEAD) docker compose up -d --build`.
 

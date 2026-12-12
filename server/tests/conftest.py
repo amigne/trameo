@@ -1,9 +1,12 @@
 """Fixtures: a real PostgreSQL 19 (with pgvector) in a container, migrated, for the session."""
 
+import asyncio
+import faulthandler
 import os
 import tempfile
+import threading
 import uuid
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from collections.abc import AsyncIterator, Awaitable, Callable, Generator, Iterator
 from dataclasses import dataclass
 from typing import Any
 
@@ -15,7 +18,90 @@ from testcontainers.community.postgres import PostgresContainer
 from trameo.api.security import COOKIE
 from trameo.core.config import Settings, get_settings
 
-POSTGRES_IMAGE = "pgvector/pgvector:0.8.7-pg19-trixie"
+# Same image and digest as docker-compose.yml (#293).
+POSTGRES_IMAGE = (
+    "pgvector/pgvector:0.8.7-pg19-trixie"
+    "@sha256:ace863afa68a13560603dc7366fad0adb4f5ddd0a21c8f06418195f32e03fa08"
+)
+
+# --- Watchdog (#280) ------------------------------------------------------------------------
+# A test stuck longer than this (seconds; 0 turns it off) stops the suite with the stacks of
+# every thread and asyncio task, and the database sessions waiting for a lock, instead of
+# hanging until the CI job's timeout without a trace.
+TEST_TIMEOUT = float(os.environ.get("TRAMEO_TEST_TIMEOUT", "300"))
+
+_report_fd: list[int] = []
+_loop: list[asyncio.AbstractEventLoop] = []
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    # Output capture is off at this point: keep the real standard error for the report.
+    _report_fd.append(os.dup(2))
+
+
+@pytest.fixture(scope="session", autouse=True)
+async def _watched_loop() -> None:
+    """Remembers the session's event loop, whose tasks the watchdog shows."""
+    _loop.append(asyncio.get_running_loop())
+
+
+def _stuck(nodeid: str) -> None:
+    out = os.fdopen(_report_fd[0], "w", closefd=False)
+    out.write(f"\n\n*** {nodeid} has been running for more than {TEST_TIMEOUT:g} s ***\n")
+    out.write("\n--- Threads ---\n")
+    out.flush()
+    faulthandler.dump_traceback(out, all_threads=True)
+    out.write("\n--- asyncio tasks ---\n")
+    for loop in _loop[:1]:
+        try:
+            for task in list(asyncio.all_tasks(loop)):
+                out.write(f"\n{task!r}\n")
+                task.print_stack(file=out)
+        except Exception as exc:  # the loop's thread may be changing them
+            out.write(f"(tasks unavailable: {exc!r})\n")
+    out.write("\n--- Database sessions ---\n")
+    try:
+        out.write(_database_sessions())
+    except Exception as exc:
+        out.write(f"(unavailable: {exc!r})\n")
+    out.flush()
+    os._exit(1)
+
+
+def _database_sessions() -> str:
+    import psycopg
+
+    url = os.environ.get("TRAMEO_DATABASE_URL")
+    if not url:
+        return "(no database yet)\n"
+    dsn = url.replace("postgresql+asyncpg://", "postgresql://", 1)
+    with psycopg.connect(dsn, connect_timeout=5, autocommit=True) as conn:
+        conn.execute("SET statement_timeout = '5s'")
+        rows = conn.execute(
+            "SELECT pid, pg_blocking_pids(pid), state, wait_event_type, wait_event,"
+            " now() - xact_start, left(query, 200) FROM pg_stat_activity"
+            " WHERE datname = current_database() AND pid <> pg_backend_pid()"
+            " ORDER BY pid"
+        ).fetchall()
+    return "".join(
+        f"pid {r[0]} blocked by {r[1]} {r[2]} {r[3]}/{r[4]} in transaction for {r[5]}: {r[6]}\n"
+        for r in rows
+    )
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_protocol(
+    item: pytest.Item, nextitem: pytest.Item | None
+) -> Generator[None, object, object]:
+    if TEST_TIMEOUT <= 0:
+        return (yield)
+    timer = threading.Timer(TEST_TIMEOUT, _stuck, args=(item.nodeid,))
+    timer.daemon = True
+    timer.start()
+    try:
+        return (yield)
+    finally:
+        timer.cancel()
 
 
 @pytest.fixture(scope="session")
@@ -37,11 +123,20 @@ def migrated(database_url: str) -> str:
     return database_url
 
 
+def _app_settings(database_url: str) -> Settings:
+    """Settings of the test applications. Their connections prepare each statement anew:
+    the migration tests rewind and upgrade the schema (`ALTER TABLE pages …`) under them,
+    and a plan prepared before would then fail (`InvalidCachedStatementError`)."""
+    separator = "&" if "?" in database_url else "?"
+    url = f"{database_url}{separator}prepared_statement_cache_size=0"
+    return Settings(database_url=url, env="test")
+
+
 @pytest.fixture(scope="session")
 async def app(migrated: str) -> AsyncIterator[FastAPI]:
     from trameo.api.app import create_app
 
-    application = create_app(Settings(database_url=migrated, env="test"))
+    application = create_app(_app_settings(migrated))
     async with application.router.lifespan_context(application):
         yield application
 
@@ -79,7 +174,7 @@ def server_url(migrated: str) -> Iterator[str]:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     config = uvicorn.Config(
-        create_app(Settings(database_url=migrated, env="test")),
+        create_app(_app_settings(migrated)),
         host="127.0.0.1",
         port=port,
         log_level="warning",

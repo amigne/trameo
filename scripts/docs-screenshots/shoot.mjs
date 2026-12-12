@@ -507,7 +507,11 @@ async function shoot(page, lang, t, data) {
   await semanticScene(lang, t, data, out, page);
   await trameoArchiveScene(lang, t, data, out, page);
   await historyScene(lang, t, data, out, page);
+  await presenceScene(lang, t, data, out, page);
   await activityScene(lang, t, data, out, page);
+  await formulaScene(lang, t, data, out, page);
+  await desktopConnectScene(lang, t, data, out);
+  await phoneScene(lang, t, data, out);
 
   // Deleting one's own account: a member of the workspace, password typed (not confirmed).
   const email = `diana.${lang}@example.com`;
@@ -563,6 +567,38 @@ async function shoot(page, lang, t, data) {
     await settle(own);
     await own.screenshot({ path: join(out, "account-devices.png") });
     console.log(`  ${lang}/images/account-devices.png`);
+
+    // Personal access tokens (#212): a backup script that reads, a sync tool that writes.
+    const tokens = [
+      { name: t("Nightly backup script"), access: "read", days: 90 },
+      { name: t("Calendar sync"), access: "write", days: 365 },
+    ];
+    for (const { name, access, days } of tokens) {
+      const created = await ok(
+        await guest.request.post("/api/v1/me/tokens", {
+          data: {
+            name,
+            access,
+            expires_at: new Date(Date.now() + days * 24 * 3600 * 1000).toISOString(),
+          },
+        }),
+        "token",
+      );
+      if (access === "read") {
+        const script = await data.browser.newContext({
+          baseURL: BASE,
+          extraHTTPHeaders: { Authorization: `Bearer ${created.token}` },
+        });
+        await ok(await script.request.get("/api/v1/workspaces"), "token use");
+        await script.close();
+      }
+    }
+    await account.getByRole("tab", { name: t("API tokens") }).click();
+    await account.getByText(t("Calendar sync")).waitFor();
+    await own.mouse.move(VIEWPORT.width - 10, VIEWPORT.height - 10);
+    await settle(own);
+    await own.screenshot({ path: join(out, "account-tokens.png") });
+    console.log(`  ${lang}/images/account-tokens.png`);
 
     await account.getByRole("tab", { name: t("Delete my account") }).click();
     await account.getByRole("button", { name: t("Delete my account…") }).click();
@@ -1000,6 +1036,33 @@ async function assistantScene(lang, t, data, out, page) {
   const tasks = await page.locator(".ProseMirror li[data-type='taskItem']").count();
   if (tasks < 7) throw new Error(`accepted proposal: ${tasks} tasks in the page`);
 
+  // A database proposed by the assistant (#278): previewed, then created in a new subpage.
+  await tripRow.getByText(tripTitle, { exact: true }).first().hover();
+  await tripRow
+    .getByRole("button", { name: t("Actions on {{name}}", { name: tripTitle }) })
+    .first()
+    .click();
+  await page.getByRole("menuitem", { name: t("Write a subpage with the assistant…") }).click();
+  await prompt.waitFor();
+  await prompt.fill(
+    lang === "fr" ? "Une base de données des lieux à visiter" : "A database of the places to visit",
+  );
+  await writeDialog.getByRole("button", { name: t("Write"), exact: true }).click();
+  const create = proposal.getByRole("button", { name: t("Create the database") });
+  await create.waitFor();
+  await title.fill(lang === "fr" ? "À visiter" : "To visit");
+  await page.evaluate(() => document.activeElement?.blur());
+  await saveShot(page, out, lang, "ai-database");
+  await create.click();
+  await proposal.waitFor({ state: "detached" });
+  await page
+    .locator(".ProseMirror .trameo-database-view")
+    .getByText("Castelo de São Jorge")
+    .first()
+    .waitFor();
+  await page.evaluate(() => document.activeElement?.blur());
+  await saveShot(page, out, lang, "ai-database-created");
+
   // A passage of the trip edited by the assistant: struck through, the proposal after it.
   await page.goto(`${BASE}/p/${trip}`);
   const intro = lang === "fr" ? "Cinq jours à Lisbonne" : "Five days in Lisbon";
@@ -1099,6 +1162,14 @@ async function assistantScene(lang, t, data, out, page) {
   await settle(page);
   await row.screenshot({ path: join(out, "ai-quota.png") });
   console.log(`  ${lang}/images/ai-quota.png`);
+
+  // PDF made by the server (#2): the rendering service runs in the screenshots' stack.
+  await admin.getByRole("tab", { name: t("PDF export") }).click();
+  await admin.getByText(t("The rendering service answers.")).waitFor({ timeout: 60_000 });
+  await page.mouse.move(VIEWPORT.width - 10, VIEWPORT.height - 10);
+  await settle(page);
+  await admin.screenshot({ path: join(out, "admin-pdf.png") });
+  console.log(`  ${lang}/images/admin-pdf.png`);
   await page.keyboard.press("Escape");
 }
 
@@ -1324,6 +1395,174 @@ async function historyScene(lang, t, data, out, page) {
  * The activity of the day under today's journal page (#174): the pages Ana changed today,
  * in all her workspaces; one of them opens on her changes of the day.
  */
+/**
+ * Presence (#88): Bruno, editor since the history scene, selects a passage of the trip;
+ * Ana sees his avatar in the header and his selection with his name.
+ */
+async function presenceScene(lang, t, data, out, page) {
+  const tripTitle = lang === "fr" ? "Voyage à Lisbonne" : "Trip to Lisbon";
+  const renamed = lang === "fr" ? "Voyage à Lisbonne et Porto" : "Trip to Lisbon and Porto";
+  const trip = (await data.byTitle(tripTitle)) ?? (await data.byTitle(renamed));
+  const context = await data.browser.newContext({
+    baseURL: BASE,
+    viewport: VIEWPORT,
+    deviceScaleFactor: 1,
+    colorScheme: "light",
+    reducedMotion: "reduce",
+    timezoneId: "Europe/Lisbon",
+  });
+  try {
+    await ok(
+      await context.request.post("/api/v1/auth/login", {
+        data: { email: "bruno@example.com", password: "docs-screenshots-46" },
+      }),
+      "login",
+    );
+    const bruno = await context.newPage();
+    await bruno.goto(`${BASE}/`);
+    const session = await ok(await context.request.get("/api/v1/auth/session"), "session");
+    await bruno.evaluate(
+      ([key, id]) => localStorage.setItem(key, JSON.stringify(id)),
+      [`trameo.workspace.${session.user.id}`, data.workspace.id],
+    );
+    await bruno.goto(`${BASE}/p/${trip}`);
+    // The first words of the trip: the history scene put back an earlier version of it.
+    const intro = bruno.locator(".ProseMirror").first().locator(":scope > p").first();
+    // A first device of the account sometimes opens the page before its content arrives:
+    // once more after a reload.
+    await intro.waitFor({ timeout: 30_000 }).catch(async () => {
+      await bruno.reload();
+      await intro.waitFor({ timeout: 60_000 });
+    });
+    await intro.click();
+    const words = ((await intro.textContent()) ?? "").split(" ").slice(0, 4).join(" ");
+    await selectText(bruno, words);
+
+    await page.goto(`${BASE}/p/${trip}`);
+    await page.locator(".ProseMirror").first().waitFor();
+    await page
+      .getByRole("img", { name: t("Also on this page: {{names}}", { names: "Bruno Costa" }) })
+      .waitFor();
+    const cursor = page.locator(".trameo-remote-cursor-label").first();
+    await cursor.waitFor();
+    await cursor.evaluate((label) => label.scrollIntoView({ block: "center" }));
+    await saveShot(page, out, lang, "presence");
+  } finally {
+    await context.close();
+  }
+}
+
+/**
+ * Formula columns (#94): a column added to the database, its formula written in its
+ * window, then the computed values in the table.
+ */
+// Trameo on a phone (#92): the trip page, the sidebar open over it as a drawer.
+async function phoneScene(lang, t, data, out) {
+  const tripTitle = lang === "fr" ? "Voyage à Lisbonne" : "Trip to Lisbon";
+  const renamed = lang === "fr" ? "Voyage à Lisbonne et Porto" : "Trip to Lisbon and Porto";
+  const trip = (await data.byTitle(tripTitle)) ?? (await data.byTitle(renamed));
+  const context = await data.browser.newContext({
+    baseURL: BASE,
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 2,
+    isMobile: true,
+    hasTouch: true,
+    colorScheme: "light",
+    reducedMotion: "reduce",
+    timezoneId: "Europe/Lisbon",
+    userAgent: PHONE_AGENT,
+  });
+  try {
+    await ok(
+      await context.request.post("/api/v1/auth/login", {
+        data: { email: "ana@example.com", password: "docs-screenshots-46" },
+      }),
+      "login",
+    );
+    const phone = await context.newPage();
+    await phone.goto(`${BASE}/`);
+    await phone.evaluate(
+      ([key, value]) => localStorage.setItem(key, JSON.stringify(value)),
+      [`trameo.workspace.${data.userId}`, data.workspace.id],
+    );
+    await phone.goto(`${BASE}/p/${trip}`);
+    await phone.locator(".ProseMirror").first().waitFor({ timeout: 60_000 });
+    await phone
+      .getByRole("button", { name: t("Expand the sidebar") })
+      .first()
+      .click();
+    await phone.getByRole("navigation", { name: t("Main navigation") }).waitFor();
+    await settle(phone);
+    await phone.screenshot({ path: join(out, "phone.png") });
+    console.log(`  ${lang}/images/phone.png`);
+  } finally {
+    await context.close();
+  }
+}
+
+// Sign-in of the desktop application (#91): the web app as the application serves it,
+// not connected to a server yet.
+async function desktopConnectScene(lang, t, data, out) {
+  const context = await data.browser.newContext({
+    baseURL: BASE,
+    viewport: VIEWPORT,
+    deviceScaleFactor: 1,
+    colorScheme: "light",
+    reducedMotion: "reduce",
+    locale: LOCALES[lang],
+  });
+  try {
+    await context.addInitScript(() => {
+      window.__TRAMEO_NATIVE__ = { platform: "windows" };
+    });
+    await context.route("**/native/state", (route) => route.fulfill({ json: { server: null } }));
+    const own = await context.newPage();
+    await own.goto(BASE);
+    await own.getByLabel(t("Server address")).fill("notes.example.org");
+    await own.getByLabel(t("Email address")).fill("ana@example.com");
+    await saveShot(own, out, lang, "desktop-connect");
+  } finally {
+    await context.close();
+  }
+}
+
+async function formulaScene(lang, t, data, out, page) {
+  const name = lang === "fr" ? "Par personne" : "Per person";
+  await page.goto(`${BASE}/p/${data.databaseId}`);
+  // The record view is the one left open by the database scene.
+  await page.getByRole("tab", { name: t("Table") }).click();
+  await page.getByRole("button", { name: t("Add a column") }).click();
+  await page.getByLabel(t("Property name")).fill(name);
+  await page.getByRole("radio", { name: t("Formula"), exact: true }).click();
+  await page.getByRole("button", { name: t("Create"), exact: true }).click();
+  const header = page.locator("thead th[data-column]").filter({ hasText: name });
+  await header.waitFor();
+  await header.getByRole("button").first().click();
+  await page.getByRole("menuitem", { name: t("Edit the formula…") }).click();
+  const field = page.getByLabel(t("Formula"), { exact: true });
+  await field.fill(`round(prop("${data.content.columns.cost}") / 2, 2)`);
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("status").filter({ hasText: /^$/ }).waitFor();
+  await settle(page);
+  await dialog.screenshot({ path: join(out, "formula.png") });
+  console.log(`  ${lang}/images/formula.png`);
+  await dialog.getByRole("button", { name: t("Save") }).click();
+  await dialog.waitFor({ state: "detached" });
+  const half = new Intl.NumberFormat(lang).format(data.content.rows[0].cost / 2);
+  await page.locator("tbody td").filter({ hasText: half }).first().waitFor();
+  // Adding the column scrolled the table to its end: back to the Name column.
+  await page
+    .locator("table")
+    .first()
+    .evaluate((table) => {
+      for (let node = table.parentElement; node; node = node.parentElement) node.scrollLeft = 0;
+    });
+  // Wider, for the Name column and the formula to show together.
+  await page.setViewportSize({ width: 1500, height: VIEWPORT.height });
+  await saveShot(page, out, lang, "database-formula");
+  await page.setViewportSize(VIEWPORT);
+}
+
 async function activityScene(lang, t, data, out, page) {
   const tripTitle = lang === "fr" ? "Voyage à Lisbonne" : "Trip to Lisbon";
   const todays = page.getByRole("button", { name: t("Today's journal") });

@@ -16,7 +16,9 @@ Les pages arrivent dans un nouveau dossier de l'espace, nommé d'après la sourc
 
 Compressez le dossier du coffre en `.zip` (clic droit sur le dossier, « Compresser »), puis importez-le.
 
-Les dossiers, les liens entre notes (titres compris), les images et pièces jointes, les encadrés, le surlignage, les tags, les statuts et échéances des tâches, les formules, les notes de bas de page, les propriétés de l'en-tête, les alias et les bannières sont repris.
+Les dossiers, les liens entre notes (titres et blocs compris), les images et pièces jointes, les encadrés, le surlignage, les tags, les statuts et échéances des tâches, les formules, les notes de bas de page, les propriétés de l'en-tête, les alias et les bannières sont repris.
+
+Une note intégrée dans une autre (`![[Note]]`, `![[Note#Titre]]`, `![[Note#^bloc]]`) devient un lien vers cette note, ce titre ou ce bloc : son contenu n'est pas copié.
 
 ## Notion
 
@@ -43,6 +45,8 @@ Importez un `.zip` de fichiers `.md` venant de n'importe quel autre outil. Les d
 
 - Importer demande le rôle de propriétaire ou d'éditeur dans l'espace.
 - La taille d'une archive est limitée par votre serveur ; la fenêtre indique la limite.
+- Vous pouvez lancer au plus deux imports à la fois.
+- Les fichiers d'un import comptent dans votre quota de stockage, quand votre serveur en fixe un.
 - Une note de plus de 20 Mo est ignorée, et signalée dans le rapport.
 - Le contenu que Trameo ne sait pas encore afficher est gardé dans un bloc importé, qui peut être copié, transformé en bloc de code ou supprimé.
 - Les images hébergées ailleurs que dans l'export ne sont pas téléchargées.

@@ -18,7 +18,7 @@ TRAMEO_HTTP_PORT=$PORT
 TRAMEO_HTTPS_PORT=$((PORT + 1))
 TRAMEO_SITE_ADDRESS=:80
 TRAMEO_VERSION=docs-screenshots
-TRAMEO_AI_KEY=$(head -c 32 /dev/urandom | base64)
+TRAMEO_SECRETS_KEY=$(head -c 32 /dev/urandom | base64)
 EOF
 compose() {
   docker compose -p "$PROJECT" --env-file "$ENV_DIR/.env" -f "$ROOT/docker-compose.yml" "$@"
@@ -30,13 +30,13 @@ cleanup() {
     compose logs --tail 60 api worker >&2 || true
   fi
   docker rm -f "$PROJECT-llm" >/dev/null 2>&1 || true
-  compose down -v --remove-orphans >/dev/null 2>&1 || true
+  compose --profile pdf down -v --remove-orphans >/dev/null 2>&1 || true
   rm -rf "$ENV_DIR"
 }
 trap cleanup EXIT
 
 echo "Starting a disposable Trameo on port $PORT…"
-compose up -d --build --wait
+compose --profile pdf up -d --build --wait
 code=$(compose logs api | grep -oE '[A-Z2-9]{4}(-[A-Z2-9]{4}){3}' | tail -1)
 test -n "$code" || { echo "no setup code in the log" >&2; exit 1; }
 

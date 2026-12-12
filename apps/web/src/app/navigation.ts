@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { publicOrigin } from "./native.ts";
 
 export type Route =
   | { kind: "home" }
@@ -47,7 +48,16 @@ function currentRoute(): Route {
   return cached.route;
 }
 
+/** Called on every navigation, to the page already shown included (closes the phone drawer). */
+const moves = new Set<() => void>();
+
+export function onNavigate(listener: () => void): () => void {
+  moves.add(listener);
+  return () => moves.delete(listener);
+}
+
 export function navigate(path: string, { replace = false } = {}): void {
+  for (const listener of moves) listener();
   if (path === location.pathname + location.hash) return;
   if (replace) history.replaceState(null, "", path);
   else history.pushState(null, "", path);
@@ -96,9 +106,9 @@ export function useRoute(): Route {
 
 /** Permanent address of a page: by id, so renaming or moving it does not break it. */
 export function pageUrl(id: string): string {
-  return `${location.origin}${pagePath(id)}`;
+  return `${publicOrigin()}${pagePath(id)}`;
 }
 
 export function invitationUrl(token: string): string {
-  return `${location.origin}/invitation/${token}`;
+  return `${publicOrigin()}/invitation/${token}`;
 }

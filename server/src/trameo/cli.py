@@ -1,5 +1,6 @@
 """`trameo` entry point: `serve`, `worker`, `migrate`, `openapi`, `setup-code`,
-`reset-password`, `backup`, `generate-ai-key`, `rotate-ai-key`."""
+`reset-password`, `backup`, `generate-secrets-key`, `rotate-secrets-key` (formerly
+`generate-ai-key`, `rotate-ai-key`, still accepted)."""
 
 import argparse
 import asyncio
@@ -29,6 +30,18 @@ def _serve(*, reload: bool, migrate: bool) -> None:
     if migrate:
         _migrate()
     settings = get_settings()
+    forwarders = settings.trusted_forwarders
+    logger.info("Forwarded headers believed from: %s", forwarders)
+    if settings.env == "prod":
+        from trameo.core.network import wide_networks
+
+        if wide := wide_networks(forwarders):
+            logger.warning(
+                "TRAMEO_FORWARDED_ALLOW_IPS trusts wide ranges (%s): any client there can "
+                "choose its address. Give only the address or network of the proxy in front "
+                "of the API.",
+                ", ".join(wide),
+            )
     uvicorn.run(
         "trameo.api.app:create_app",
         factory=True,
@@ -36,7 +49,7 @@ def _serve(*, reload: bool, migrate: bool) -> None:
         port=settings.port,
         reload=reload,
         proxy_headers=True,
-        forwarded_allow_ips=settings.trusted_forwarders,
+        forwarded_allow_ips=forwarders,
         log_config=None,
     )
 
@@ -85,7 +98,10 @@ def _with_identity(action: str, email: str | None = None) -> None:
                 sys.exit(f"password refused: {exc}")
             if user is None:
                 sys.exit(f"no account with the address {email}")
-            print(f"Password changed for {user.email}; their sessions are closed.")
+            print(
+                f"Password changed for {user.email}; their sessions are closed and their"
+                " access tokens revoked."
+            )
 
     asyncio.run(run())
 
@@ -149,22 +165,22 @@ def _backup(action: str, name: str | None, *, yes: bool) -> None:
     asyncio.run(run())
 
 
-def _generate_ai_key() -> None:
-    from trameo.ai import generate_master_key
+def _generate_secrets_key() -> None:
+    from trameo.core.crypto import generate_master_key
 
     print(generate_master_key())
 
 
-def _rotate_ai_key() -> None:
-    """Encrypts every AI key again with `TRAMEO_AI_KEY`; the old master key is read from
-    `TRAMEO_AI_KEY_PREVIOUS` (ADR 0032)."""
+def _rotate_secrets_key() -> None:
+    """Encrypts every stored secret again with `TRAMEO_SECRETS_KEY`; the old master key is
+    read from `TRAMEO_SECRETS_KEY_PREVIOUS` (ADR 0032)."""
     from trameo.ai import AiService, AiUnavailable, MasterKeyError
-    from trameo.api.bootstrap import ai_box
+    from trameo.api.bootstrap import secrets_box
     from trameo.db.engine import lifespan_engine
 
     settings = get_settings()
     try:
-        box = ai_box(settings)
+        box = secrets_box(settings)
     except MasterKeyError as exc:
         sys.exit(str(exc))
 
@@ -173,15 +189,24 @@ def _rotate_ai_key() -> None:
             try:
                 done, failed = await AiService(engine, box).rotate()
             except AiUnavailable:
-                sys.exit("TRAMEO_AI_KEY is not set")
-        print(f"{done} AI key(s) encrypted again with the current master key.")
+                sys.exit("TRAMEO_SECRETS_KEY is not set")
+        print(f"{done} stored secret(s) encrypted again with the current master key.")
         if failed:
             print(
-                f"{failed} key(s) could not be read: set the master key that made them in "
-                "TRAMEO_AI_KEY_PREVIOUS and run again, or enter them again."
+                f"{failed} secret(s) could not be read: set the master key that made them in "
+                "TRAMEO_SECRETS_KEY_PREVIOUS and run again, or enter them again."
             )
 
     asyncio.run(run())
+
+
+def _former_command(command: str) -> None:
+    if command.endswith("-ai-key"):
+        print(
+            f"note: `{command}` is a former name of "
+            f"`{command.replace('-ai-key', '-secrets-key')}` (it will stop working in 0.3.0)",
+            file=sys.stderr,
+        )
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -207,11 +232,26 @@ def main(argv: list[str] | None = None) -> None:
     restore = backup_sub.add_parser("restore", help="restore a backup (API stopped)")
     restore.add_argument("name")
     restore.add_argument("--yes", action="store_true", help="confirm the replacement")
-    sub.add_parser("generate-ai-key", help="print a new master key for TRAMEO_AI_KEY")
-    sub.add_parser("rotate-ai-key", help="encrypt the AI keys again with the current TRAMEO_AI_KEY")
+    sub.add_parser(
+        "generate-secrets-key",
+        aliases=["generate-ai-key"],
+        help="print a new master key for TRAMEO_SECRETS_KEY",
+    )
+    sub.add_parser(
+        "rotate-secrets-key",
+        aliases=["rotate-ai-key"],
+        help="encrypt the stored secrets again with the current TRAMEO_SECRETS_KEY",
+    )
     args = parser.parse_args(argv)
 
-    configure_logging(get_settings().log_level)
+    settings = get_settings()
+    configure_logging(settings.log_level)
+    for name in settings.legacy_names:
+        logger.warning(
+            "%s is a former name: rename it to %s (it will stop working in 0.3.0)",
+            name,
+            name.replace("TRAMEO_AI_KEY", "TRAMEO_SECRETS_KEY"),
+        )
     match args.command:
         case "serve":
             _serve(reload=args.reload, migrate=args.migrate)
@@ -227,7 +267,9 @@ def main(argv: list[str] | None = None) -> None:
             _with_identity("reset", args.email)
         case "backup":
             _backup(args.action, getattr(args, "name", None), yes=getattr(args, "yes", False))
-        case "generate-ai-key":
-            _generate_ai_key()
-        case "rotate-ai-key":
-            _rotate_ai_key()
+        case "generate-secrets-key" | "generate-ai-key":
+            _former_command(args.command)
+            _generate_secrets_key()
+        case "rotate-secrets-key" | "rotate-ai-key":
+            _former_command(args.command)
+            _rotate_secrets_key()

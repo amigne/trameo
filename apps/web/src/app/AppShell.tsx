@@ -1,19 +1,23 @@
 import { Button } from "@trameo/ui";
 import { useCallback, useEffect, useState } from "react";
 import {
+  ConnectScreen,
   InvitationScreen,
   LoginScreen,
   PasswordChangeScreen,
   SetupScreen,
 } from "./AuthScreens.tsx";
 import { CollectionView } from "./collections.tsx";
+import { WorkspaceIcons } from "./file-values.tsx";
 import { LoomListener } from "./flourish.tsx";
 import { GenerationDialog } from "./generation.tsx";
 import { CenteredMessage, Header } from "./Header.tsx";
 import { t, useAppT } from "./i18n.ts";
 import { JournalOpener, useJournalPending } from "./journal.tsx";
 import { MoveDialog } from "./moves.tsx";
-import { navigateToPage, useRoute } from "./navigation.ts";
+import { useNarrow } from "./narrow.ts";
+import { native } from "./native.ts";
+import { navigateToPage, onNavigate, useRoute } from "./navigation.ts";
 import { createAndOpen } from "./PageTree.tsx";
 import { PageView } from "./PageView.tsx";
 import { PropertiesView } from "./PropertiesView.tsx";
@@ -55,18 +59,20 @@ function Gate() {
     case "setup":
       return <SetupScreen />;
     case "anonymous":
-      return <LoginScreen />;
+      return native ? <ConnectScreen /> : <LoginScreen />;
     case "user":
       if (state.user.must_change_password && !state.offline) return <PasswordChangeScreen />;
       return (
         <WorkspaceProvider key={state.user.id}>
-          <SessionWatcher />
-          <TabsKeeper />
-          <JournalOpener />
-          <Layout />
-          <Toaster />
-          <MoveDialog />
-          <RetypeDialog />
+          <WorkspaceIcons>
+            <SessionWatcher />
+            <TabsKeeper />
+            <JournalOpener />
+            <Layout />
+            <Toaster />
+            <MoveDialog />
+            <RetypeDialog />
+          </WorkspaceIcons>
         </WorkspaceProvider>
       );
   }
@@ -83,7 +89,9 @@ function SessionWatcher() {
 }
 
 function Layout() {
-  const [collapsed, setCollapsed] = useState(false);
+  const narrow = useNarrow();
+  // On a phone, the sidebar is a drawer: closed at first, and closed again on each move.
+  const [collapsed, setCollapsed] = useState(narrow);
   const [searching, setSearching] = useState(false);
   const [theme, setTheme] = useState<Theme>(readTheme);
   const route = useRoute();
@@ -113,23 +121,44 @@ function Layout() {
     return () => window.removeEventListener("keydown", onKey);
   }, [toggleSidebar]);
 
+  useEffect(() => setCollapsed(narrow), [narrow]);
+  useEffect(() => (narrow ? onNavigate(() => setCollapsed(true)) : undefined), [narrow]);
+
   const expand = collapsed ? toggleSidebar : undefined;
+  const sidebar = (
+    <Sidebar
+      onCollapse={toggleSidebar}
+      theme={theme}
+      onCycleTheme={cycleTheme}
+      currentPageId={route.kind === "page" ? route.id : null}
+      currentTagId={route.kind === "tag" ? route.id : null}
+      trashOpen={route.kind === "trash"}
+      propertiesOpen={route.kind === "properties"}
+      templatesOpen={route.kind === "templates"}
+      currentCollectionId={route.kind === "collection" ? route.id : null}
+      onSearch={() => setSearching(true)}
+      drawer={narrow}
+    />
+  );
   return (
     <div className="flex h-full overflow-hidden print:block print:h-auto print:overflow-visible">
-      {!collapsed && (
-        <Sidebar
-          onCollapse={toggleSidebar}
-          theme={theme}
-          onCycleTheme={cycleTheme}
-          currentPageId={route.kind === "page" ? route.id : null}
-          currentTagId={route.kind === "tag" ? route.id : null}
-          trashOpen={route.kind === "trash"}
-          propertiesOpen={route.kind === "properties"}
-          templatesOpen={route.kind === "templates"}
-          currentCollectionId={route.kind === "collection" ? route.id : null}
-          onSearch={() => setSearching(true)}
-        />
-      )}
+      {/* Hidden rather than removed: the windows it opens (account, administration) stay
+          open when it closes, on a phone after a tap or when the screen turns. */}
+      <div
+        className={
+          collapsed ? "hidden" : narrow ? "fixed inset-0 z-40 flex print:hidden" : "contents"
+        }
+      >
+        {sidebar}
+        {narrow && (
+          <button
+            type="button"
+            aria-label={t("Collapse the sidebar")}
+            className="min-w-0 flex-1 bg-black/30"
+            onClick={toggleSidebar}
+          />
+        )}
+      </div>
       <div className="flex min-w-0 flex-1 flex-col print:block">
         <TabBar />
         {route.kind === "page" && <PageView key={route.id} pageId={route.id} onExpand={expand} />}

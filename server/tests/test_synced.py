@@ -10,7 +10,13 @@ from pycrdt import Doc, Map, XmlFragment
 from tests.conftest import Account
 from trameo.blocks import Node, collect_synced_ids, expand_synced, write_fragment
 from trameo.documents import projected_nodes
-from trameo.documents.tree import CONTENT, NewItem, add_items, page_in_tree
+from trameo.documents.tree import (
+    CONTENT,
+    NewItem,
+    add_items,
+    mark_synced_removed,
+    page_in_tree,
+)
 from trameo.identity import SessionUser
 
 
@@ -72,6 +78,12 @@ def test_synced_contents_are_projected_with_the_tree() -> None:
     assert nodes[sync_id].parent_id is None
     assert page_in_tree(root, sync_id)
     assert root.get("synced", type=Map)[str(sync_id)]["createdAt"] > 0
+    # Removed by the clean-up (#35): kept as an entry, no longer projected.
+    assert mark_synced_removed(root, [sync_id, uuid4()], 1000.0)
+    assert root.get("synced", type=Map)[str(sync_id)]["removedAt"] == 1000.0
+    assert sync_id not in {node.id for node in projected_nodes(root)}
+    assert not page_in_tree(root, sync_id)
+    assert mark_synced_removed(root, [sync_id], 2000.0) == b""
 
 
 async def _write(app: FastAPI, doc_id: str, doc: Doc[Any]) -> None:
@@ -190,3 +202,86 @@ async def test_a_page_cannot_show_a_synced_content_of_another_workspace(
     exported = await client.get(f"/api/v1/pages/{page}/markdown", headers=alice.headers)
     assert exported.status_code == 200, exported.text
     assert "coffre" not in exported.text
+
+
+async def _orphans(app: FastAPI, among: set[UUID]) -> set[UUID]:
+    """The orphans among some contents (other tests leave theirs)."""
+    from sqlalchemy import text
+
+    async with app.state.services.engine.connect() as conn:
+        rows = await conn.execute(text("SELECT content_id FROM synced_orphans"))
+        return {row[0] for row in rows} & among
+
+
+async def test_contents_no_page_shows_are_removed_after_the_grace_period(
+    app: FastAPI, admin: Account, alice: Account
+) -> None:
+    """#35: orphans are found by the indexer (through nested contents, never kept alive by
+    another workspace), leave the list once shown again, and are removed at last."""
+    from datetime import timedelta
+
+    from trameo.api.synced_cleanup import remove_orphans
+
+    services = app.state.services
+    services.indexer.delay = 0.05
+    page = uuid4()
+    shown, nested, alone, inside_alone, foreign = (uuid4() for _ in range(5))
+    mine = {shown, nested, alone, inside_alone, foreign}
+    root: Doc[Any] = Doc()
+    root.apply_update((await services.store.load(admin.root_doc_id)).doc.get_update())
+    before = root.get_state()
+    add_items(
+        root,
+        [NewItem(page, "page", "Carnet")],
+        None,
+        synced=[shown, nested, alone, inside_alone, foreign],
+    )
+    await services.hub.apply_server_update(admin.root_doc_id, root.get_update(before))
+    await _write(app, str(shown), _page_doc(_p("montré"), _synced(nested)))
+    await _write(app, str(nested), _page_doc(_p("imbriqué")))
+    await _write(app, str(alone), _page_doc(_synced(inside_alone)))
+    await _write(app, str(inside_alone), _page_doc(_p("dans l'orphelin")))
+    await _write(app, str(foreign), _page_doc(_p("collé ailleurs")))
+    page_doc = _page_doc(_p("Début"), _synced(shown))
+    await _write(app, str(page), page_doc)
+    # A page of another workspace shows `foreign`: that does not keep it.
+    theirs: Doc[Any] = Doc()
+    theirs.apply_update((await services.store.load(alice.root_doc_id)).doc.get_update())
+    other = uuid4()
+    before = theirs.get_state()
+    add_items(theirs, [NewItem(other, "page", "Ailleurs")], None)
+    await services.hub.apply_server_update(alice.root_doc_id, theirs.get_update(before))
+    await _write(app, str(other), _page_doc(_synced(foreign)))
+    await _settle(app)
+    await services.search.refresh_orphans(UUID(admin.workspace_id))
+    assert await _orphans(app, mine) == {alone, inside_alone, foreign}
+
+    # The page no longer shows `shown`: it and the content inside it become orphans.
+    with page_doc.transaction():
+        del page_doc.get(CONTENT, type=XmlFragment).children[1]
+    await services.hub.apply_server_update(str(page), page_doc.get_update())
+    await _settle(app)
+    assert await _orphans(app, mine) == {alone, inside_alone, foreign, shown, nested}
+    # Shown again (undo): they leave the list.
+    with page_doc.transaction():
+        write_fragment(page_doc.get(CONTENT, type=XmlFragment), _doc(_synced(shown)))
+    await services.hub.apply_server_update(str(page), page_doc.get_update())
+    await _settle(app)
+    assert await _orphans(app, mine) == {alone, inside_alone, foreign}
+
+    # Not yet past the grace period: nothing removed.
+    assert await remove_orphans(services, timedelta(days=30)) == 0
+    assert await remove_orphans(services, timedelta(0)) >= 3
+    await _settle(app)
+    assert await _orphans(app, mine) == set()
+    current = await services.load_doc(admin.root_doc_id)
+    contents = current.get("synced", type=Map)
+    for removed in (alone, inside_alone, foreign):
+        assert contents[str(removed)]["removedAt"] > 0
+        assert not page_in_tree(current, removed)
+        assert (await services.store.load(str(removed))).doc.get_update() == Doc().get_update()
+    assert "removedAt" not in contents[str(shown)]
+    assert page_in_tree(current, shown)
+    # Removed contents are never orphans again.
+    await services.search.refresh_orphans(UUID(admin.workspace_id))
+    assert await _orphans(app, mine) == set()

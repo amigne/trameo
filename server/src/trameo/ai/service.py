@@ -16,7 +16,6 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
-from trameo.ai.crypto import KeyBox, Sealed, Unreadable, hint
 from trameo.ai.models import (
     AiConversation,
     AiKey,
@@ -42,6 +41,7 @@ from trameo.ai.providers import (
     stream_chat,
 )
 from trameo.ai.settings import AiSettings, Feature, Level
+from trameo.core.crypto import KeyBox, Sealed, Unreadable, hint
 from trameo.core.network import AddressPolicy, client_for
 
 Period = Literal["day", "week", "month"]

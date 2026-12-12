@@ -3,13 +3,15 @@
 import asyncio
 import contextlib
 import logging
-from typing import Final
+from typing import Final, Protocol
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from sqlalchemy import text
 
 from trameo.api.security import COOKIE
-from trameo.identity import IdentityService
+from trameo.core.token_scope import set_token_scope
+from trameo.identity import SessionUser
+from trameo.identity.tokens import TokenService
 from trameo.sync import ProtocolError, SyncHub, decode_frame
 
 logger = logging.getLogger(__name__)
@@ -82,7 +84,26 @@ async def _generation(websocket: WebSocket) -> str:
     return str(value)
 
 
-async def watch_session(identity: IdentityService, token: str, peer: WebSocketPeer) -> None:
+class SessionChecker(Protocol):
+    async def resolve_session(self, token: str, *, touch: bool = True) -> SessionUser | None: ...
+
+
+class TokenChecker:
+    """Checks a connection opened with a sync ticket against its token (ADR 0041): `token`
+    is then the hexadecimal digest of the personal access token."""
+
+    def __init__(self, tokens: TokenService) -> None:
+        self._tokens = tokens
+
+    async def resolve_session(self, token: str, *, touch: bool = True) -> SessionUser | None:
+        try:
+            digest = bytes.fromhex(token)
+        except ValueError:
+            return None
+        return await self._tokens.resolve_digest(digest)
+
+
+async def watch_session(identity: SessionChecker, token: str, peer: WebSocketPeer) -> None:
     """Closes the connection once its session is no longer valid (#209). Frames sent by
     the client count as activity, like requests do."""
     failures = 0
@@ -110,9 +131,20 @@ async def watch_session(identity: IdentityService, token: str, peer: WebSocketPe
 @router.websocket("/sync")
 async def sync_endpoint(websocket: WebSocket) -> None:
     hub: SyncHub = websocket.app.state.sync_hub
-    identity: IdentityService = websocket.app.state.services.identity
-    token = websocket.cookies.get(COOKIE, "")
-    principal = await identity.resolve_session(token)
+    services = websocket.app.state.services
+    ticket = websocket.query_params.get("ticket")
+    checker: SessionChecker
+    if ticket is not None:
+        # A native client (ADR 0041): the ticket stands for a personal access token, whose
+        # limits apply to the whole connection.
+        digest = services.sync_tickets.consume(ticket)
+        checker = TokenChecker(services.tokens)
+        token = digest.hex() if digest is not None else ""
+    else:
+        checker = services.identity
+        token = websocket.cookies.get(COOKIE, "")
+    principal = await checker.resolve_session(token) if token else None
+    set_token_scope(principal.token if principal is not None else None)
     await websocket.accept()
     if principal is None or principal.user.must_change_password:
         # Accept then close: the browser sees the code, and knows it must sign in (or, with
@@ -127,7 +159,7 @@ async def sync_endpoint(websocket: WebSocket) -> None:
     peer = WebSocketPeer(websocket, principal=principal)
     hub.connect(peer)
     writer = asyncio.create_task(peer.run_writer())
-    watcher = asyncio.create_task(watch_session(identity, token, peer))
+    watcher = asyncio.create_task(watch_session(checker, token, peer))
     close_code: int | None = None
     try:
         while True:

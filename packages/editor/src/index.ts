@@ -87,14 +87,17 @@ export {
 export { insertBelow, isListItem, LIST_ITEM_TYPES, NESTED_HANDLE } from "./handle.ts";
 export { type HistoryMark, HistoryMarks } from "./history-marks.ts";
 export {
+  fileIcon,
   ICON_COLORS,
   type IconColor,
+  IconFilesProvider,
   IconGlyph,
   iconColor,
   NATIVE_ICONS,
   nativeIcon,
   type ParsedIcon,
   parseIcon,
+  useIconFiles,
 } from "./icons.tsx";
 export { closeLinkMenu, LinkClick, linkMenuOpen, openHref, safeLinkHref } from "./links.ts";
 export {
@@ -127,6 +130,13 @@ export {
   peopleHostOf,
   usePerson,
 } from "./people.ts";
+export {
+  type PresenceAwareness,
+  type PresenceHost,
+  presenceColor,
+  presenceUser,
+  RemoteCursors,
+} from "./presence.ts";
 export {
   EMPTY_UNKNOWN,
   knownSchema,

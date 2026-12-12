@@ -52,6 +52,8 @@ De haut en bas :
 
 Pour masquer la barre latérale, cliquez sur **Replier la barre latérale** en haut de celle-ci, ou appuyez sur <kbd>Ctrl</kbd> + <kbd>\\</kbd>. Faites-la revenir avec **Déplier la barre latérale** ou les mêmes touches.
 
+Sur un téléphone, la barre latérale est masquée : touchez **Déplier la barre latérale** en haut à gauche de la page pour l'ouvrir par-dessus la page. Elle se ferme quand vous ouvrez une page, ou quand vous touchez à côté.
+
 ### Le haut d'une page
 
 - Le fil d'Ariane montre où se trouve la page ; chaque élément ouvre la page ou le dossier qu'il nomme.
@@ -86,12 +88,12 @@ Limites :
 
 ## Votre compte
 
-Cliquez sur votre nom en bas de la barre latérale, puis sur **Mon compte**. Les onglets de gauche sont regroupés en **Compte** (**Profil**, **Mot de passe**, **Appareils**, **Supprimer mon compte**) et **Préférences** (**Affichage**, **Assistant IA**). Sur un écran étroit, choisissez l'onglet dans la liste en haut de la fenêtre.
+Cliquez sur votre nom en bas de la barre latérale, puis sur **Mon compte**. Les onglets de gauche sont regroupés en **Compte** (**Profil**, **Mot de passe**, **Appareils**, **Jetons d'API**, **Supprimer mon compte**) et **Préférences** (**Affichage**, **Assistant IA**). Sur un écran étroit, choisissez l'onglet dans la liste en haut de la fenêtre.
 
 ### Profil et mot de passe
 
 - **Nom affiché** (onglet **Profil**) : le nom que les autres voient (dans les mentions, dans les membres d'un espace). Cliquez sur **Enregistrer** après l'avoir changé.
-- **Mot de passe** (onglet **Mot de passe**) : saisissez votre **Mot de passe actuel**, un **Nouveau mot de passe** d'au moins 8 caractères et le même une seconde fois dans **Confirmer le mot de passe**, puis cliquez sur **Changer le mot de passe**. Vos autres appareils sont déconnectés.
+- **Mot de passe** (onglet **Mot de passe**) : saisissez votre **Mot de passe actuel**, un **Nouveau mot de passe** d'au moins 8 caractères et le même une seconde fois dans **Confirmer le mot de passe**, puis cliquez sur **Changer le mot de passe**. Vos autres appareils sont déconnectés et vos jetons d'API révoqués, y compris ceux des applications Windows et Android.
 
 ### Appareils
 
@@ -105,6 +107,25 @@ Pour déconnecter cet appareil, utilisez **Se déconnecter** dans le menu sous v
 Un appareil qui ne sert pas pendant 30 jours est déconnecté de lui-même, et chaque appareil se reconnecte 90 jours après sa connexion, même s'il sert tous les jours.
 
 ![Les appareils sur lesquels le compte est connecté](images/account-devices.png)
+
+### Jetons d'API
+
+Un jeton permet à un script ou à une autre application d'utiliser Trameo en votre nom, sans votre mot de passe. Il n'a jamais plus de droits que vous : si vous quittez un espace, vos jetons le perdent aussi.
+
+Dans l'onglet **Jetons d'API**, cliquez sur **Nouveau jeton**, puis choisissez :
+
+- un **Nom**, pour vous rappeler à quoi sert le jeton ;
+- l'**Accès** : **Lecture seule**, ou **Lecture et écriture** ;
+- quand il **Expire après** : 7, 30 ou 90 jours, 1 an, ou **Sans expiration** ;
+- les **Espaces** qu'il atteint : **Tous mes espaces, y compris les futurs**, ou **Seulement ces espaces :** ceux que vous cochez.
+
+Cliquez sur **Créer le jeton**. Le jeton n'est affiché qu'une fois : cliquez sur **Copier**, gardez-le en lieu sûr, puis cliquez sur **Terminé**.
+
+La liste montre chaque jeton avec la fin de sa valeur (`trm_…abcd`), son accès, ses espaces, son expiration et sa dernière utilisation. Cliquez sur **Révoquer** pour arrêter un jeton aussitôt.
+
+Un jeton ne peut ni gérer les jetons, ni changer le mot de passe, ni déconnecter des appareils, ni supprimer le compte, ni administrer l'instance (comptes, réglages, clés de l'instance de l'assistant IA) : connectez-vous pour cela.
+
+![Les jetons d'API du compte](images/account-tokens.png)
 
 ### Langue, région et formats
 
