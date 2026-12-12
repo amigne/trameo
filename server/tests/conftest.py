@@ -18,7 +18,11 @@ from testcontainers.community.postgres import PostgresContainer
 from trameo.api.security import COOKIE
 from trameo.core.config import Settings, get_settings
 
-POSTGRES_IMAGE = "pgvector/pgvector:0.8.7-pg19-trixie"
+# Same image and digest as docker-compose.yml (#293).
+POSTGRES_IMAGE = (
+    "pgvector/pgvector:0.8.7-pg19-trixie"
+    "@sha256:ace863afa68a13560603dc7366fad0adb4f5ddd0a21c8f06418195f32e03fa08"
+)
 
 # --- Watchdog (#280) ------------------------------------------------------------------------
 # A test stuck longer than this (seconds; 0 turns it off) stops the suite with the stacks of
