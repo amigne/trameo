@@ -1731,6 +1731,13 @@ export interface components {
             disabled: boolean;
             /** Created At */
             created_at: string | null;
+            /**
+             * Storage Bytes
+             * @default 0
+             */
+            storage_bytes: number;
+            /** Storage Quota Bytes */
+            storage_quota_bytes?: number | null;
         };
         /** ActivityItemOut */
         ActivityItemOut: {
@@ -5961,7 +5968,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description file too large */
+            /** @description file too large, or the account's storage quota used up */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -5976,6 +5983,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+            /** @description the server is running out of disk space */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -6140,7 +6154,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description archive too large */
+            /** @description archive too large, or the account's storage quota used up */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -6155,6 +6169,20 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+            /** @description the account already has imports in progress */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description the server is running out of disk space */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -2818,7 +2818,10 @@
             "description": "id already taken by another content or another workspace"
           },
           "413": {
-            "description": "file too large"
+            "description": "file too large, or the account's storage quota used up"
+          },
+          "507": {
+            "description": "the server is running out of disk space"
           },
           "422": {
             "description": "Validation Error",
@@ -3028,7 +3031,13 @@
             "description": "unknown workspace"
           },
           "413": {
-            "description": "archive too large"
+            "description": "archive too large, or the account's storage quota used up"
+          },
+          "429": {
+            "description": "the account already has imports in progress"
+          },
+          "507": {
+            "description": "the server is running out of disk space"
           },
           "422": {
             "description": "Validation Error",
@@ -4855,6 +4864,22 @@
               }
             ],
             "title": "Created At"
+          },
+          "storage_bytes": {
+            "type": "integer",
+            "title": "Storage Bytes",
+            "default": 0
+          },
+          "storage_quota_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Storage Quota Bytes"
           }
         },
         "type": "object",

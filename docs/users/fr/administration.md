@@ -23,7 +23,7 @@ Le lien ne sert qu'une fois et expire au bout de 7 jours ; il n'est affiché qu'
 
 ## Comptes
 
-L'onglet **Comptes** liste tous les comptes du serveur, avec leur nom et leur adresse. Les administrateurs sont signalés par **Administrateur**, les comptes désactivés par **Désactivé**, et votre propre compte par **vous**.
+L'onglet **Comptes** liste tous les comptes du serveur, avec leur nom et leur adresse. Les administrateurs sont signalés par **Administrateur**, les comptes désactivés par **Désactivé**, et votre propre compte par **vous**. Sous chaque adresse, **Fichiers** indique l'espace occupé par les fichiers que le compte a ajoutés, dans tous les espaces, et le quota de stockage de chaque compte quand le serveur en fixe un.
 
 ![Les comptes du serveur, pendant la suppression de l'un d'eux](images/admin-accounts.png)
 

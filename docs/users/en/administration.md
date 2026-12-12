@@ -23,7 +23,7 @@ The link works once and expires after 7 days; it is shown only once. **Pending i
 
 ## Accounts
 
-The **Accounts** tab lists every account of the server, with its name and address. Administrators are marked **Administrator**, disabled accounts **Disabled**, and your own account **you**.
+The **Accounts** tab lists every account of the server, with its name and address. Administrators are marked **Administrator**, disabled accounts **Disabled**, and your own account **you**. Under each address, **Files** gives the space taken by the files the account added, in every workspace, and the storage quota of each account when the server sets one.
 
 ![The accounts of the server, while deleting one of them](images/admin-accounts.png)
 

@@ -36,6 +36,10 @@ class Settings(BaseSettings):
     synced_grace_days: int = Field(default=30, ge=0)
     # Maximum size of an import archive (ADR 0010).
     max_import_mb: int = Field(default=500, ge=1)
+    # Disk space kept free (#290): uploads and imports are refused below it, in MB.
+    min_free_disk_mb: int = Field(default=1024, ge=0)
+    # Attached files one account may have added, in MB (#290); 0: no limit.
+    storage_quota_mb: int = Field(default=0, ge=0)
 
     # Backup (ADR 0012): folder, time (cron, UTC), number of proven backups kept, age
     # beyond which an alert goes out, and PostgreSQL client commands (adjustable for
@@ -128,6 +132,14 @@ class Settings(BaseSettings):
     @property
     def max_upload_bytes(self) -> int:
         return self.max_upload_mb * 1024 * 1024
+
+    @property
+    def min_free_disk_bytes(self) -> int:
+        return self.min_free_disk_mb * 1024 * 1024
+
+    @property
+    def storage_quota_bytes(self) -> int | None:
+        return self.storage_quota_mb * 1024 * 1024 if self.storage_quota_mb else None
 
     @property
     def max_import_bytes(self) -> int:

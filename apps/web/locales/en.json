@@ -517,6 +517,8 @@
   "Files": "Files",
   "Files not sent": "Files not sent",
   "Files that had not been uploaded": "Files that had not been uploaded",
+  "Files: {{used}}": "Files: {{used}}",
+  "Files: {{used}} of {{quota}}": "Files: {{used}} of {{quota}}",
   "Filled in automatically": "Filled in automatically",
   "Filter": "Filter",
   "Filtered column": "Filtered column",
@@ -1149,6 +1151,7 @@
   "The result is not a valid number.": "The result is not a valid number.",
   "The server does not make PDFs": "The server does not make PDFs",
   "The server is busy, try again in a moment": "The server is busy, try again in a moment",
+  "The server is running out of disk space: ask the administrator": "The server is running out of disk space: ask the administrator",
   "The server refused the archive ({{status}}).": "The server refused the archive ({{status}}).",
   "The server refused the import ({{status}}).": "The server refused the import ({{status}}).",
   "The server restarted during the import: send the archive again.": "The server restarted during the import: send the archive again.",
@@ -1270,6 +1273,7 @@
   "Version of {{date}}": "Version of {{date}}",
   "View name": "View name",
   "Views": "Views",
+  "Wait for your imports in progress to finish": "Wait for your imports in progress to finish",
   "Waiting": "Waiting",
   "Waiting for the server": "Waiting for the server",
   "webhook": "webhook",
@@ -1332,5 +1336,6 @@
   "Your quota on this key is used up until {{date}}: choose another key.": "Your quota on this key is used up until {{date}}: choose another key.",
   "Your role does not allow importing here.": "Your role does not allow importing here.",
   "Your role: {{role}}.": "Your role: {{role}}.",
+  "Your storage quota ({{quota_mb}} MB) is used up: remove files or ask the administrator": "Your storage quota ({{quota_mb}} MB) is used up: remove files or ask the administrator",
   "Yuan": "Yuan"
 }

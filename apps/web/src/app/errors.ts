@@ -79,6 +79,9 @@ const MESSAGES: Record<string, (params: Params) => string> = {
   file_not_found: () => t("File not found"),
   file_too_large: () => t("File too large"),
   file_id_taken: () => t("This identifier already refers to another file"),
+  storage_quota_exceeded: (p) =>
+    t("Your storage quota ({{quota_mb}} MB) is used up: remove files or ask the administrator", p),
+  storage_full: () => t("The server is running out of disk space: ask the administrator"),
   // Backups
   backup_running: () => t("A backup is already running"),
   backup_requested: () => t("A backup is already requested"),
@@ -89,6 +92,7 @@ const MESSAGES: Record<string, (params: Params) => string> = {
   export_interrupted: () => t("The export was interrupted: start it again."),
   // Imports
   import_not_found: () => t("Unknown import"),
+  too_many_imports: () => t("Wait for your imports in progress to finish"),
   import_interrupted: () => t("The server restarted during the import: send the archive again."),
   import_failed: () => t("Unexpected error during the import (see the log)."),
   workspace_gone: () => t("The workspace no longer exists"),
