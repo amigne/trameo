@@ -1,4 +1,4 @@
-# ADR 0037 — Notifications
+# ADR 0043 — Notifications
 
 - **Status**: accepted (first version: bell and e-mail channels, preferences grid, quiet hours, digests, retries and failing channels, tests)
 - **Date**: 2026-12-10

@@ -1,4 +1,4 @@
-"""Automations (ADR 0038): definitions and their checks, runs with branches and error
+"""Automations (ADR 0044): definitions and their checks, runs with branches and error
 handlers, retries, guards (loops, rate, failures, time, holds), rights, history
 attribution, secrets, and the API."""
 

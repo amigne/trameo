@@ -11,10 +11,10 @@ from typing import Annotated, Final
 from urllib.parse import urljoin
 
 import httpx
-from fastapi import APIRouter, Query, Response, status
+from fastapi import APIRouter, Query, Request, Response, status
 
 from trameo.api.errors import ApiError
-from trameo.api.security import CurrentUser
+from trameo.api.security import CurrentUser, RateLimiter, attempt, client_ip
 from trameo.core.network import AddressPolicy, BlockedAddress, GuardedTransport
 from trameo.core.planned import MAX_COVER_URL, is_cover_url
 
@@ -22,6 +22,10 @@ router = APIRouter(tags=["files"])
 
 MAX_COVER_IMAGE: Final = 10 * 1024 * 1024
 MAX_REDIRECTS: Final = 3
+# Fetches per account and per address (#291): a gallery of covers loads at once, the
+# browser then keeps each image for a day.
+account_limiter = RateLimiter(limit=300, window=60)
+ip_limiter = RateLimiter(limit=600, window=60)
 # Raster images only: an SVG may carry scripts.
 IMAGE_TYPES: Final = frozenset({"image/png", "image/jpeg", "image/gif", "image/webp", "image/avif"})
 TIMEOUT: Final = httpx.Timeout(20.0, connect=10.0)
@@ -39,14 +43,27 @@ def _unavailable() -> ApiError:
     "/covers/external",
     operation_id="externalCover",
     response_class=Response,
-    responses={200: {"content": {"image/*": {}}}, 502: {"description": "image unavailable"}},
+    responses={
+        200: {"content": {"image/*": {}}},
+        429: {"description": "too many cover images requested"},
+        502: {"description": "image unavailable"},
+    },
 )
 async def external_cover(
-    url: Annotated[str, Query(max_length=MAX_COVER_URL)], user: CurrentUser
+    url: Annotated[str, Query(max_length=MAX_COVER_URL)], request: Request, user: CurrentUser
 ) -> Response:
     """The image of a cover given by address, fetched by the server for the reader."""
     if not is_cover_url(url):
         raise ApiError(422, "invalid_cover_url", "Invalid cover address")
+    limits = ((account_limiter, f"user:{user.user.id}"), (ip_limiter, f"ip:{client_ip(request)}"))
+    if attempt(*limits) is None:
+        wait = max(limiter.retry_after(key) for limiter, key in limits)
+        raise ApiError(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            "too_many_requests",
+            "Too many cover images requested: try again in a moment",
+            headers={"Retry-After": str(wait)},
+        )
     async with httpx.AsyncClient(
         transport=transport or GuardedTransport(AddressPolicy.restricted(())),
         timeout=TIMEOUT,

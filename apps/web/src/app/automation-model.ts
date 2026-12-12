@@ -1,5 +1,5 @@
 /**
- * The steps of an automation as the editor changes them (#251, ADR 0038): actions with
+ * The steps of an automation as the editor changes them (#251, ADR 0044): actions with
  * their error handler, if / then / else branches, conditions. Pure functions, tested apart.
  */
 

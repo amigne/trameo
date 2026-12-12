@@ -1,5 +1,5 @@
 /**
- * Notifications (ADR 0031, 0037): the bell. Lists what the account accepted on the bell
+ * Notifications (ADR 0031, 0043): the bell. Lists what the account accepted on the bell
  * (mentions, replies, failing channels…), and warns when a channel keeps failing. Reading
  * them needs the network.
  */

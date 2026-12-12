@@ -4,6 +4,7 @@
  * lists, quotes, code blocks, rules, tables, and bold, italic, code and links inline.
  */
 import type { ReactNode } from "react";
+import { DATABASE_FENCE, DatabaseSummary } from "./ai-database-summary.tsx";
 
 export type MdBlock =
   | { kind: "heading"; level: number; text: string }
@@ -259,6 +260,9 @@ export function Markdown({ source }: { source: string }) {
               </blockquote>
             );
           case "code":
+            // A database the assistant proposes (#278): summed up, not shown as JSON.
+            if (block.lang === DATABASE_FENCE)
+              return <DatabaseSummary key={key} text={block.text} />;
             return (
               <pre
                 key={key}

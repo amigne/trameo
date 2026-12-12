@@ -24,12 +24,12 @@ import { uuidv4 } from "lib0/random";
 import * as Y from "yjs";
 import { t } from "./i18n.ts";
 import {
+  columnValueType,
   computedValue,
   isComputedType,
   type PropertyRecord,
   type PropertySnapshot,
   type PropertyValue,
-  valueType,
 } from "./properties.ts";
 import type { PageRecord } from "./schema.ts";
 
@@ -370,7 +370,9 @@ function cell(
 ): PropertyValue | undefined {
   if (property === TITLE_COLUMN) return row.title.trim() || undefined;
   const type = columns.get(property)?.type;
-  if (type !== undefined && isComputedType(type)) return computedValue(type, row);
+  if (type !== undefined && type !== "formula" && isComputedType(type)) {
+    return computedValue(type, row);
+  }
   return values.get(property);
 }
 
@@ -409,7 +411,7 @@ export function matchesFilter(
   if (filter.op === "unchecked") return value !== true;
   const wanted = filter.value;
   if (wanted === undefined || wanted === "") return true; // incomplete filter: ignored
-  const type = valueType(property?.type ?? "text");
+  const type = property ? columnValueType(property) : "text";
   if (type === "number") {
     const n = typeof value === "number" ? value : null;
     const w = typeof wanted === "number" ? wanted : Number(String(wanted).replace(",", "."));
@@ -490,7 +492,7 @@ export function compareValues(
   if (a === undefined && b === undefined) return 0;
   if (a === undefined) return 1;
   if (b === undefined) return -1;
-  const type = valueType(property?.type ?? "text");
+  const type = property ? columnValueType(property) : "text";
   if (type === "number" && typeof a === "number" && typeof b === "number") return a - b;
   if (type === "checkbox") return Number(b === true) - Number(a === true);
   // Day first, then the time (a day without time comes first).

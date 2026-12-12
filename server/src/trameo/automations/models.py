@@ -1,4 +1,4 @@
-"""Tables of the automations module (ADR 0038)."""
+"""Tables of the automations module (ADR 0044)."""
 
 from datetime import datetime
 from typing import Any

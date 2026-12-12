@@ -6,7 +6,10 @@ Dans **Actions sur la page** (« ⋯ » en haut à droite d'une page) :
 
 - **Exporter en Markdown** ouvre la page en fichier Markdown ;
 - **Exporter avec les fichiers (.zip)** télécharge la page et ses fichiers joints dans un `.zip` ;
-- **Exporter en PDF (impression)** ouvre la fenêtre d'impression du navigateur : choisissez « Enregistrer au format PDF » comme imprimante. Les notes de bas de page sont imprimées en fin de page, et tous les volets des onglets sont imprimés.
+- **Exporter en PDF** télécharge un PDF de la page, produit par le serveur, quand l'administrateur l'a choisi (voir [Administration](administration.md#export-pdf)) ;
+- sinon, **Exporter en PDF (impression)** ouvre la fenêtre d'impression du navigateur : choisissez « Enregistrer au format PDF » comme imprimante.
+
+Dans les deux cas, les notes de bas de page sont imprimées en fin de page, et tous les volets des onglets sont imprimés.
 
 ## Exporter une base de données
 

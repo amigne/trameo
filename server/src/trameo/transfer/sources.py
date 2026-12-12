@@ -60,7 +60,7 @@ SOURCES: dict[str, Source] = {
 
 NOTE_SUFFIXES = (".md", ".markdown", ".mdown", ".txt")
 # Longest icon of the tree (`MAX_ICON` of the documents).
-MAX_ICON = 32
+MAX_ICON = 64
 IGNORED_DIRS = {".obsidian", ".trash", ".git", ".github", "node_modules", ".space", ".makemd"}
 # Front matter keys used elsewhere (title, tags, date) or of no interest outside the tool.
 FRONT_USED = {
@@ -434,7 +434,11 @@ class _FileTree:
                 if edited is not None:
                     note.item.edited_ms = edited
                     break
-            note.item.icon = _front_icon(front.get("icon")) or note.item.icon or note.item.icon
+            note.item.icon = (
+                _front_icon(front.get("icon"))
+                or self._front_icon_file(front.get("icon"), note)
+                or note.item.icon
+            )
             used = self._front_cover(front, note)
             rest = {
                 k: v
@@ -468,6 +472,18 @@ class _FileTree:
         if prelude:
             outcome.doc["content"] = [*prelude, *outcome.doc["content"]]
         note.item.content = outcome.doc
+
+    def _front_icon_file(self, value: Any, note: _Note) -> str | None:
+        """Image icon of a Trameo export (#22): an image of the archive, as `file:<uuid>`."""
+        if not isinstance(value, str) or not value.strip():
+            return None
+        target = _cover_target(value)
+        if re.match(r"^[a-z][a-z0-9+.-]*:", target, re.IGNORECASE):
+            return None
+        found = _Resolver(self, note).file(target)
+        if found is None or not found.media_type.startswith("image/"):
+            return None
+        return f"file:{found.id}"
 
     def _front_cover(self, front: dict[Any, Any], note: _Note) -> set[str]:
         """Cover (#15) from `cover` (Trameo export) or `banner` (Obsidian Banners and Pixel

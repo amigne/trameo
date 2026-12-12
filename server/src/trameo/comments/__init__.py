@@ -1,4 +1,4 @@
-"""Comments on pages and passages, and the notifications they give (ADR 0031, 0037)."""
+"""Comments on pages and passages, and the notifications they give (ADR 0031, 0043)."""
 
 from trameo.comments.document import (
     Anchor,

@@ -347,7 +347,7 @@ La structure reprend les conventions de Notion, AFFiNE et Obsidian, avec une pr�
 trameo/
   apps/
     web/                  application React (Vite)
-    desktop/              enveloppe Tauri (phase 2)
+    desktop/              application Tauri (Windows, Android, ADR 0041)
   packages/
     ui/                   jetons de design, composants, Storybook
     editor/               intégration TipTap, registre de blocs
@@ -398,7 +398,7 @@ Le fichier `docker-compose.yml` à la racine décrit tout ce qu'il faut pour fai
 
 - **Ordre de démarrage** : `api` et `worker` attendent que `postgres` soit prêt (`depends_on` avec `condition: service_healthy`, et `pg_isready` comme test de santé). `caddy` attend que `api` réponde sur `/readyz`.
 - **Réseau** : seul `caddy` publie des ports (80 et 443). `postgres` reste sur le réseau interne.
-- **Derrière un autre proxy** (Traefik, nginx, HAProxy…) : `TRAMEO_SITE_ADDRESS=:80`, le proxy termine le TLS et transmet tout à `caddy:80`. `TRAMEO_TRUSTED_PROXIES` doit alors donner l'adresse ou le réseau de ce proxy (adresses ou plages CIDR séparées par des espaces, ou `private_ranges`) : Caddy garde ses en-têtes `X-Forwarded-For` et `X-Forwarded-Proto`. Sans cela, l'API prend le proxy pour le client : tous les utilisateurs partagent la même limite de tentatives de connexion, et l'API croit la requête arrivée en HTTP simple (elle l'écrit une fois dans les journaux, au premier appel en `prod`). Côté API, Uvicorn ne croit ces en-têtes que venant du réseau local, où tourne Caddy (`TRAMEO_FORWARDED_ALLOW_IPS`, par défaut les plages privées).
+- **Derrière un autre proxy** (Traefik, nginx, HAProxy…) : `TRAMEO_SITE_ADDRESS=:80`, le proxy termine le TLS et transmet tout à `caddy:80`. `TRAMEO_TRUSTED_PROXIES` doit alors donner l'adresse ou le réseau de ce proxy (adresses ou plages CIDR séparées par des espaces, ou `private_ranges`) : Caddy garde ses en-têtes `X-Forwarded-For` et `X-Forwarded-Proto`. Sans cela, l'API prend le proxy pour le client : tous les utilisateurs partagent la même limite de tentatives de connexion, et l'API croit la requête arrivée en HTTP simple (elle l'écrit une fois dans les journaux, au premier appel en `prod`). Côté API, Uvicorn ne croit ces en-têtes que venant de la boucle locale et du réseau auquel le conteneur est relié, où tourne Caddy (`TRAMEO_FORWARDED_ALLOW_IPS` vide, #294). Si l'API est servie par un autre proxy, sans le Caddy du compose, `TRAMEO_FORWARDED_ALLOW_IPS` donne l'adresse ou le réseau de ce proxy, jamais une plage privée entière : tout client de cette plage pourrait choisir son adresse. Au démarrage en `prod`, le journal signale toute plage plus large qu'un /16 (/64 en IPv6).
 - **Durée des sessions** : une session expire après 30 jours sans activité (`SESSION_IDLE`, prolongée à chaque visite) et, au plus tard, 90 jours après la connexion (`SESSION_LIFETIME`, #158), même utilisée chaque jour. Le cookie ne dure pas plus longtemps que cette durée absolue.
 - **Cookie de session** : `HttpOnly`, `SameSite=Lax`, et toujours `Secure` en `prod`, quel que soit le schéma vu par l'API, pour qu'une erreur de configuration du proxy ne puisse pas l'envoyer en clair (#146). Hors `prod`, il n'est `Secure` que pour une requête arrivée en HTTPS. `TRAMEO_SECURE_COOKIES` force l'un ou l'autre ; `false` sert seulement à une instance `prod` servie volontairement en HTTP simple, sans TLS nulle part, où les navigateurs refuseraient un cookie `Secure`.
 - **Vérifier un déploiement derrière un proxy** : après avoir rempli `TRAMEO_TRUSTED_PROXIES`, se connecter puis, dans les outils de développement du navigateur, contrôler que le cookie `trameo_session` porte `Secure` ; les journaux de `api` ne doivent pas contenir « Request received over plain HTTP in prod ».
@@ -421,26 +421,28 @@ Le fichier `docker-compose.yml` à la racine décrit tout ce qu'il faut pour fai
 
 ## 8. Ce que la V1 contient et ce qu'elle prépare
 
-| Fonction de la phase 1                    | Où dans l'architecture                                                                                       |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Éditeur par blocs, glisser-déposer, « / » | `packages/editor`, `blocks-core`                                                                             |
-| Pages imbriquées, corbeille               | Document racine Yjs + `documents/`                                                                           |
-| Hors ligne et synchro                     | `packages/sync`, `sync/`, IndexedDB                                                                          |
-| Serveur Docker, comptes, sauvegarde       | `deploy/`, `identity/`, `backup/`                                                                            |
-| Plusieurs espaces par utilisateur         | `workspaces/`, `access/`                                                                                     |
-| Import et export Markdown                 | `transfer/` (import, ADR 0010), `jobs/exports.py` (export d'un espace, ADR 0029) + `markdown` de chaque bloc |
-| Archive Trameo d'un espace                | `transfer/workspace_archive.py`, `jobs/trameo_export.py`, `api/trameo_import.py` (ADR 0034)                  |
+| Fonction de la phase 1                    | Où dans l'architecture                                                                                        |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Éditeur par blocs, glisser-déposer, « / » | `packages/editor`, `blocks-core`                                                                              |
+| Pages imbriquées, corbeille               | Document racine Yjs + `documents/`                                                                            |
+| Hors ligne et synchro                     | `packages/sync`, `sync/`, IndexedDB                                                                           |
+| Serveur Docker, comptes, sauvegarde       | `deploy/`, `identity/`, `backup/`                                                                             |
+| Plusieurs espaces par utilisateur         | `workspaces/`, `access/`                                                                                      |
+| Import et export Markdown                 | `transfer/` (import, ADR 0010), `jobs/exports.py` (export d'un espace, ADR 0029) + `markdown` de chaque bloc  |
+| Archive Trameo d'un espace                | `transfer/workspace_archive.py`, `jobs/trameo_export.py`, `api/trameo_import.py` (ADR 0034)                   |
+| Présence et curseurs                      | `sync/hub.py` (état par page, compte imposé), `editor/src/presence.ts`, `web/src/app/presence.tsx` (ADR 0039) |
+| Colonnes formule                          | `workspace/src/formula.ts`, `documents/formula.py`, cas communs `formula-cases.json` (ADR 0040)               |
+| Clients Windows et Android                | `apps/desktop` (Tauri 2 : `apps/web` embarqué, relais `/api/` avec jeton), tickets de synchro (ADR 0041)      |
 
-| Préparé dès la V1                     | Comment                                                                                           |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| Collaboration en temps réel (phase 2) | Yjs et _awareness_ déjà présents, il ne reste que l'interface des curseurs                        |
-| Historique et voyage dans le temps    | Mises à jour en ajout seul + instantanés                                                          |
-| Liens entrants, graphe                | Projection `page_links`                                                                           |
-| Groupes, droits par page              | ACL générique avec héritage                                                                       |
-| Miroir en fichiers ouverts            | Projection Markdown du worker                                                                     |
-| Blocs enfichables, extensions         | Registre de blocs utilisé par les blocs de base eux-mêmes                                         |
-| IA (phase 3)                          | Projection texte, pgvector, propositions de l'IA appliquées comme des mises à jour Yjs annulables |
-| Clients natifs                        | Tauri autour de `apps/web`                                                                        |
+| Préparé dès la V1                  | Comment                                                                                           |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Historique et voyage dans le temps | Mises à jour en ajout seul + instantanés                                                          |
+| Liens entrants, graphe             | Projection `page_links`                                                                           |
+| Groupes, droits par page           | ACL générique avec héritage                                                                       |
+| Miroir en fichiers ouverts         | Projection Markdown du worker                                                                     |
+| Blocs enfichables, extensions      | Registre de blocs utilisé par les blocs de base eux-mêmes                                         |
+| IA (phase 3)                       | Projection texte, pgvector, propositions de l'IA appliquées comme des mises à jour Yjs annulables |
+| Clients natifs                     | Tauri autour de `apps/web` : Windows et Android faits (ADR 0041), iOS sur le même relais          |
 
 ## 9. Risques et points ouverts
 

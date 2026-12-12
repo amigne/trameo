@@ -1,6 +1,6 @@
 [project]
 name = "trameo"
-version = "0.1.1"
+version = "0.1.2"
 description = "Trameo server: API, Yjs sync and background jobs"
 readme = "README.md"
 license = "BSD-3-Clause"
@@ -111,6 +111,8 @@ forbidden_modules = [
     "trameo.ai",
     "trameo.notifications",
     "trameo.automations",
+    "trameo.instance",
+    "trameo.pdf",
 ]
 
 [[tool.importlinter.contracts]]
@@ -133,6 +135,8 @@ modules = [
     "trameo.ai",
     "trameo.notifications",
     "trameo.automations",
+    "trameo.instance",
+    "trameo.pdf",
 ]
 
 [[tool.importlinter.contracts]]
@@ -156,5 +160,7 @@ source_modules = [
     "trameo.ai",
     "trameo.notifications",
     "trameo.automations",
+    "trameo.instance",
+    "trameo.pdf",
 ]
 forbidden_modules = ["trameo.api"]

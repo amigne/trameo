@@ -46,6 +46,11 @@ export interface SyncedHost {
   createFrom?(blocks: JSONContent[], schema: Schema): Promise<string | null>;
   /** True if the synced content belongs to the workspace of the page. */
   known(syncId: string): boolean;
+  /**
+   * True if the synced content belonged to the workspace and was removed, no page having
+   * shown it for a long time (#35).
+   */
+  removed?(syncId: string): boolean;
   /** Pages showing the synced content (the current one included); needs the network. */
   locations(syncId: string): Promise<readonly SyncedLocation[]>;
   /** Opens a page. */

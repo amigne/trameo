@@ -70,7 +70,7 @@ def plain(value: Any) -> Any:
 
 def collect_values(events: Iterable[Any], into: dict[str, Any]) -> None:
     """Values before and after of the properties an update changed, and the entries it
-    created, for the page triggers of automations (#247, ADR 0038)."""
+    created, for the page triggers of automations (#247, ADR 0044)."""
     for event in events:
         path = list(getattr(event, "path", ()))
         keys = getattr(event, "keys", {}) or {}

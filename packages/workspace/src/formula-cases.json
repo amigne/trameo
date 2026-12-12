@@ -1,0 +1,520 @@
+{
+  "comment": "Shared by packages/workspace (formula.test.ts) and the server (test_formula.py): both must give these results (#94, ADR 0040).",
+  "title": "Trip",
+  "today": "2026-12-11",
+  "now": "2026-12-11T10:30Z",
+  "people": {
+    "00000000-0000-0000-0000-000000000001": "Ana Lima"
+  },
+  "properties": [
+    {
+      "name": "Price",
+      "type": "number",
+      "value": 12.5
+    },
+    {
+      "name": "Quantity",
+      "type": "number",
+      "value": 4
+    },
+    {
+      "name": "Name",
+      "type": "text",
+      "value": "Lisbon"
+    },
+    {
+      "name": "Done",
+      "type": "checkbox",
+      "value": true
+    },
+    {
+      "name": "Due",
+      "type": "date",
+      "value": {
+        "start": "2026-12-25"
+      }
+    },
+    {
+      "name": "Start",
+      "type": "date",
+      "value": {
+        "start": "2026-12-11T08:15Z"
+      }
+    },
+    {
+      "name": "Empty",
+      "type": "number"
+    },
+    {
+      "name": "Note",
+      "type": "text"
+    },
+    {
+      "name": "Status",
+      "type": "select",
+      "value": "o1",
+      "options": [
+        {
+          "id": "o1",
+          "name": "Open"
+        },
+        {
+          "id": "o2",
+          "name": "Closed"
+        }
+      ]
+    },
+    {
+      "name": "Labels",
+      "type": "multiSelect",
+      "value": ["o2", "o1"],
+      "options": [
+        {
+          "id": "o1",
+          "name": "Red"
+        },
+        {
+          "id": "o2",
+          "name": "Blue"
+        }
+      ]
+    },
+    {
+      "name": "Owner",
+      "type": "person",
+      "value": ["00000000-0000-0000-0000-000000000001"]
+    },
+    {
+      "name": "Total",
+      "type": "formula",
+      "formula": "prop(\"Price\") * prop(\"Quantity\")"
+    },
+    {
+      "name": "Loop",
+      "type": "formula",
+      "formula": "prop(\"Loop\") + 1"
+    }
+  ],
+  "cases": [
+    {
+      "formula": "prop(\"Price\") * prop(\"Quantity\")",
+      "value": 50,
+      "type": "number"
+    },
+    {
+      "formula": "1 + 2 * 3 ^ 2",
+      "value": 19
+    },
+    {
+      "formula": "-2 ^ 2",
+      "value": -4
+    },
+    {
+      "formula": "2 ^ 3 ^ 2",
+      "value": 512
+    },
+    {
+      "formula": "7 % 3",
+      "value": 1
+    },
+    {
+      "formula": "-7 % 3",
+      "value": -1
+    },
+    {
+      "formula": "1 / 0",
+      "error": "division"
+    },
+    {
+      "formula": "5 % 0",
+      "error": "division"
+    },
+    {
+      "formula": "prop(\"Name\") + \" \" + prop(\"Quantity\")",
+      "value": "Lisbon 4",
+      "type": "text"
+    },
+    {
+      "formula": "\"a\" + 1.5",
+      "value": "a1.5"
+    },
+    {
+      "formula": "toText(0.1 + 0.2)",
+      "value": "0.30000000000000004"
+    },
+    {
+      "formula": "toText(10 ^ 21)",
+      "value": "1e+21"
+    },
+    {
+      "formula": "toText(10 ^ -7)",
+      "value": "1e-7"
+    },
+    {
+      "formula": "toText(0.00001)",
+      "value": "0.00001"
+    },
+    {
+      "formula": "toText(0.000001)",
+      "value": "0.000001"
+    },
+    {
+      "formula": "toText(100)",
+      "value": "100"
+    },
+    {
+      "formula": "toText(2.5 * 4)",
+      "value": "10"
+    },
+    {
+      "formula": "toText(123456789012)",
+      "value": "123456789012"
+    },
+    {
+      "formula": "if(prop(\"Done\"), \"yes\", \"no\")",
+      "value": "yes",
+      "type": "text"
+    },
+    {
+      "formula": "if(prop(\"Empty\"), 1, 2)",
+      "value": 2,
+      "type": "number"
+    },
+    {
+      "formula": "if(prop(\"Done\"), 1, \"no\")",
+      "value": 1,
+      "type": "any"
+    },
+    {
+      "formula": "prop(\"Empty\") + 1",
+      "value": null
+    },
+    {
+      "formula": "empty(prop(\"Note\"))",
+      "value": true,
+      "type": "boolean"
+    },
+    {
+      "formula": "empty(prop(\"Name\"))",
+      "value": false
+    },
+    {
+      "formula": "length(\"héllo\")",
+      "value": 5
+    },
+    {
+      "formula": "length(prop(\"Note\"))",
+      "value": 0
+    },
+    {
+      "formula": "upper(\"straße\")",
+      "value": "STRASSE"
+    },
+    {
+      "formula": "lower(\"ÉTÉ\")",
+      "value": "été"
+    },
+    {
+      "formula": "trim(\"  a b  \")",
+      "value": "a b"
+    },
+    {
+      "formula": "replace(\"a-b-c\", \"-\", \"+\")",
+      "value": "a+b+c"
+    },
+    {
+      "formula": "replace(\"abc\", \"\", \"x\")",
+      "value": "abc"
+    },
+    {
+      "formula": "slice(\"Lisbon\", 1, 3)",
+      "value": "is"
+    },
+    {
+      "formula": "slice(\"Lisbon\", 3)",
+      "value": "bon"
+    },
+    {
+      "formula": "contains(prop(\"Name\"), \"isb\")",
+      "value": true
+    },
+    {
+      "formula": "round(2.5)",
+      "value": 3
+    },
+    {
+      "formula": "round(-2.5)",
+      "value": -2
+    },
+    {
+      "formula": "round(1.2345, 2)",
+      "value": 1.23
+    },
+    {
+      "formula": "floor(-1.5)",
+      "value": -2
+    },
+    {
+      "formula": "ceil(1.2)",
+      "value": 2
+    },
+    {
+      "formula": "abs(-3)",
+      "value": 3
+    },
+    {
+      "formula": "sqrt(16)",
+      "value": 4
+    },
+    {
+      "formula": "min(3, prop(\"Empty\"), 1)",
+      "value": 1
+    },
+    {
+      "formula": "max(prop(\"Empty\"))",
+      "value": null
+    },
+    {
+      "formula": "max(2, 7, 4)",
+      "value": 7
+    },
+    {
+      "formula": "sqrt(-1)",
+      "error": "number"
+    },
+    {
+      "formula": "10 ^ 400",
+      "error": "number"
+    },
+    {
+      "formula": "toNumber(\" 3,5 \")",
+      "value": 3.5
+    },
+    {
+      "formula": "toNumber(\"abc\")",
+      "value": null
+    },
+    {
+      "formula": "toNumber(true)",
+      "value": 1
+    },
+    {
+      "formula": "toNumber(\"1e3\")",
+      "value": 1000
+    },
+    {
+      "formula": "dateAdd(prop(\"Due\"), 1, \"weeks\")",
+      "value": {
+        "date": "2027-01-01"
+      },
+      "type": "date"
+    },
+    {
+      "formula": "dateAdd(date(\"2027-01-31\"), 1, \"months\")",
+      "value": {
+        "date": "2027-02-28"
+      }
+    },
+    {
+      "formula": "dateAdd(date(\"2028-02-29\"), -1, \"years\")",
+      "value": {
+        "date": "2027-02-28"
+      }
+    },
+    {
+      "formula": "dateAdd(prop(\"Start\"), 90, \"minutes\")",
+      "value": {
+        "date": "2026-12-11T09:45Z"
+      }
+    },
+    {
+      "formula": "dateAdd(prop(\"Due\"), 2, \"hours\")",
+      "value": {
+        "date": "2026-12-25T02:00Z"
+      }
+    },
+    {
+      "formula": "dateAdd(prop(\"Due\"), 1.9, \"days\")",
+      "value": {
+        "date": "2026-12-26"
+      }
+    },
+    {
+      "formula": "dateAdd(prop(\"Due\"), 1, \"fortnights\")",
+      "error": "unit"
+    },
+    {
+      "formula": "dateBetween(prop(\"Due\"), today(), \"days\")",
+      "value": 14,
+      "type": "number"
+    },
+    {
+      "formula": "dateBetween(today(), prop(\"Due\"), \"weeks\")",
+      "value": -2
+    },
+    {
+      "formula": "dateBetween(date(\"2027-03-30\"), date(\"2027-01-31\"), \"months\")",
+      "value": 1
+    },
+    {
+      "formula": "dateBetween(date(\"2026-01-01\"), date(\"2027-06-01\"), \"years\")",
+      "value": -1
+    },
+    {
+      "formula": "dateBetween(prop(\"Start\"), date(\"2026-12-11\"), \"minutes\")",
+      "value": 495
+    },
+    {
+      "formula": "year(prop(\"Due\")) * 100 + month(prop(\"Due\"))",
+      "value": 202612
+    },
+    {
+      "formula": "day(prop(\"Start\"))",
+      "value": 11
+    },
+    {
+      "formula": "prop(\"Due\") > today()",
+      "value": true
+    },
+    {
+      "formula": "prop(\"Due\") == date(\"2026-12-25\")",
+      "value": true
+    },
+    {
+      "formula": "date(\"2026-02-30\")",
+      "error": "date"
+    },
+    {
+      "formula": "date(\"tomorrow\")",
+      "error": "date"
+    },
+    {
+      "formula": "prop(\"Status\")",
+      "value": "Open",
+      "type": "text"
+    },
+    {
+      "formula": "prop(\"Labels\")",
+      "value": "Blue, Red"
+    },
+    {
+      "formula": "prop(\"Owner\")",
+      "value": "Ana Lima"
+    },
+    {
+      "formula": "prop(\"Total\") + 1",
+      "value": 51,
+      "type": "number"
+    },
+    {
+      "formula": "prop(\"Loop\")",
+      "error": "cycle"
+    },
+    {
+      "formula": "prop(\"Missing\")",
+      "error": "property"
+    },
+    {
+      "formula": "prop(\"price\") + foo(1)",
+      "error": "function"
+    },
+    {
+      "formula": "prop(\"price\")",
+      "value": 12.5
+    },
+    {
+      "formula": "round()",
+      "error": "arguments"
+    },
+    {
+      "formula": "prop(1)",
+      "error": "arguments"
+    },
+    {
+      "formula": "1 +",
+      "error": "syntax"
+    },
+    {
+      "formula": "\"abc",
+      "error": "syntax"
+    },
+    {
+      "formula": "1 2",
+      "error": "syntax"
+    },
+    {
+      "formula": "(1",
+      "error": "syntax"
+    },
+    {
+      "formula": "\"a\" < 1",
+      "error": "type"
+    },
+    {
+      "formula": "upper(1)",
+      "error": "type"
+    },
+    {
+      "formula": "if(1, 2, 3)",
+      "error": "type"
+    },
+    {
+      "formula": "not prop(\"Done\") or 1 == 1",
+      "value": true
+    },
+    {
+      "formula": "prop(\"Done\") and empty(prop(\"Note\"))",
+      "value": true
+    },
+    {
+      "formula": "false and 1",
+      "value": false
+    },
+    {
+      "formula": "title() + \"!\"",
+      "value": "Trip!"
+    },
+    {
+      "formula": "1 == \"1\"",
+      "value": false
+    },
+    {
+      "formula": "prop(\"Empty\") == prop(\"Note\")",
+      "value": true
+    },
+    {
+      "formula": "prop(\"Empty\") < 1",
+      "value": false
+    },
+    {
+      "formula": "\"b\" > \"a\"",
+      "value": true
+    },
+    {
+      "formula": "now()",
+      "value": {
+        "date": "2026-12-11T10:30Z"
+      }
+    },
+    {
+      "formula": "prop(\"Price\") - 0.5",
+      "value": 12
+    },
+    {
+      "formula": "concat(\"a\", 1, true, prop(\"Note\"))",
+      "value": "a1true"
+    },
+    {
+      "formula": "\"x\" + prop(\"Due\")",
+      "error": "type"
+    },
+    {
+      "formula": "\"say \\\"hi\\\"\"",
+      "value": "say \"hi\""
+    },
+    {
+      "formula": "if(false, 1 / 0, 0)",
+      "value": 0
+    }
+  ]
+}

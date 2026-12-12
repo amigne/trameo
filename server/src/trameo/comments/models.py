@@ -2,7 +2,7 @@
 
 - `comment_index`: a projection of the comments documents, one row per comment. It is not
   authoritative: compared with a document, it tells which comments and mentions are new.
-The notifications they give belong to the notifications module (ADR 0037).
+The notifications they give belong to the notifications module (ADR 0043).
 """
 
 from datetime import datetime

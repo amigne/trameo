@@ -16,6 +16,7 @@ import {
   createDatabase,
   databaseRows,
   ensureRow,
+  formulaErrorOf,
   MIN_WIDTH,
   moveColumn,
   orderColumns,
@@ -116,12 +117,12 @@ function OtherView({
     return (id: string) => {
       let found = cache.get(id);
       if (!found) {
-        found = columns.values(values.get(id) ?? {}, byId.get(id));
+        found = columns.values(values.get(id) ?? {}, byId.get(id), { names: members.name });
         cache.set(id, found);
       }
       return found;
     };
-  }, [columns, values, rows]);
+  }, [columns, values, rows, members.name]);
   const shownRows = useMemo(
     () => applyView(rows, read, columns, view, added, members.name),
     [rows, read, columns, view, added, members],
@@ -435,7 +436,7 @@ function DatabaseTable({
     const byId = new Map(allRows.map((row) => [row.id, row]));
     return applyView(
       allRows,
-      (id) => allColumns.values(values.get(id) ?? {}, byId.get(id)),
+      (id) => allColumns.values(values.get(id) ?? {}, byId.get(id), { names: members.name }),
       allColumns,
       view,
       added,
@@ -644,7 +645,9 @@ function DatabaseTable({
         </thead>
         <tbody>
           {rows.map((row) => {
-            const rowValues = allColumns.values(values.get(row.id) ?? {}, row);
+            const rowValues = allColumns.values(values.get(row.id) ?? {}, row, {
+              names: members.name,
+            });
             return (
               <tr
                 key={row.id}
@@ -703,6 +706,7 @@ function DatabaseTable({
                       doc={db}
                       property={property}
                       value={rowValues.get(property.id)}
+                      error={formulaErrorOf(rowValues, property.id)}
                       editable={editable}
                       onChange={(value) => {
                         ensureRow(db, row.id);

@@ -1,4 +1,4 @@
-"""Automations of a workspace (#9, ADR 0038): definitions, runs, switches.
+"""Automations of a workspace (#9, ADR 0044): definitions, runs, switches.
 
 Only the workspace's managers (role `manage`) read and change them; instance
 administrators hold every automation of a workspace or of the instance.

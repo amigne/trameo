@@ -34,7 +34,7 @@ class DocUpdate(Base):
     author_id: Mapped[UUID | None] = mapped_column(Uuid)
     # Entries of the item map it changed, with their fields (`touched.py`); None: none.
     touched: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
-    # The automation through which the change was made for its author (ADR 0038).
+    # The automation through which the change was made for its author (ADR 0044).
     automation_id: Mapped[UUID | None] = mapped_column(Uuid)
     # The run that made it (loops, depth), and the properties it changed with their values
     # before and after, and the entries it created (#247).

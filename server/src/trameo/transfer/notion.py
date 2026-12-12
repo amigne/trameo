@@ -378,6 +378,10 @@ def _native(name: str, color: str) -> str:
     return f"icon:{name}" if color == "gray" else f"icon:{name}:{color}"
 
 
+# Image icons the browsers show whatever their name (#22).
+RASTER_ICONS = frozenset({"image/png", "image/jpeg", "image/gif", "image/webp"})
+
+
 def _notion_gallery(url: str) -> bool:
     """A cover of Notion's own gallery (`/images/page-cover/…`), downloaded like a file."""
     parts = urlsplit(url)
@@ -838,6 +842,7 @@ class NotionReader:
             blocks = await self._children(entry.notion_id, 0)
             entry.item.content = converter.page(blocks)
         await self._cover(entry)
+        await self._icon_file(entry)
         self.plan.imported_blocks += converter.imported_blocks
 
     async def _property_files(self, entry: _Entry) -> None:
@@ -937,6 +942,37 @@ class NotionReader:
         if target is None or not target.media_type.startswith("image/"):
             return
         entry.item.cover = Cover(target.id, target.name, None)
+
+    async def _icon_file(self, entry: _Entry) -> None:
+        """Custom icon (#22): an image uploaded to Notion, a custom emoji or an external
+        image is downloaded and becomes an image icon. Notion's own icons are mapped to
+        Trameo's (`notion_icon`)."""
+        raw = entry.data.get("icon")
+        if not isinstance(raw, dict) or entry.item.icon is not None:
+            return
+        kind = raw.get("type")
+        url = (raw.get(kind) or {}).get("url") if isinstance(kind, str) else None
+        if kind not in ("file", "external", "custom_emoji") or not isinstance(url, str):
+            return
+        if kind == "external" and _ICON_URL.search(url) and "notion.so" in url:
+            return
+        target = await self._download(url, None, missing_ok=True)
+        if target is None and kind == "file":
+            # The address read at discovery may have expired (1 h): read the page again.
+            path = "databases" if entry.kind == "database" else "pages"
+            try:
+                fresh = await self.client.request("GET", f"{path}/{entry.notion_id}")
+            except _Missing:
+                return
+            again = ((fresh.get("icon") or {}).get("file") or {}).get("url")
+            if isinstance(again, str):
+                target = await self._download(again, None, missing_ok=True)
+        if target is None:
+            self.warn(tr("Notion custom icon not downloaded: page without icon"), once="icon-file")
+            return
+        if target.media_type not in RASTER_ICONS:
+            return
+        entry.item.icon = f"file:{target.id}"
 
     # Arborescence ----------------------------------------------------------------------
 

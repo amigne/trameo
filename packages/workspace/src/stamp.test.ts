@@ -17,6 +17,7 @@ import {
   type ViewRecord,
 } from "./index.ts";
 import { pagesOf } from "./schema.ts";
+import { createSynced, syncedOf } from "./synced.ts";
 
 const ALICE = "00000000-0000-4000-8000-00000000000a";
 const BOB = "00000000-0000-4000-8000-00000000000b";
@@ -156,5 +157,25 @@ describe("edit stamps", () => {
     expect(
       titles({ ...view, filters: [{ property: edited, op: "after", value: "2026-03-01" }] }),
     ).toEqual(["Y"]);
+  });
+
+  it("stamps a synced content, not the pages that show it (#36)", () => {
+    const root = new Y.Doc();
+    const page = createPage(root, { title: "Carnet" });
+    const syncId = createSynced(root, ALICE);
+    const content = new Y.Doc();
+    let clock = 9_000_000;
+    watch(root, content, syncId, BOB, () => clock);
+    content.transact(() => content.getXmlFragment("content").insert(0, [new Y.XmlElement("p")]));
+    const entry = syncedOf(root).get(syncId);
+    expect(entry?.get("editedAt")).toBe(clock);
+    expect(entry?.get("editedBy")).toBe(BOB);
+    expect(entry?.get("createdBy")).toBe(ALICE);
+    expect(readTree(root).get(page)?.editedAt).toBeNull();
+    // At most once a minute, like a page.
+    const first = clock;
+    clock += 10_000;
+    content.transact(() => content.getXmlFragment("content").insert(0, [new Y.XmlElement("p")]));
+    expect(entry?.get("editedAt")).toBe(first);
   });
 });

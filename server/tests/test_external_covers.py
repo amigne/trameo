@@ -85,3 +85,18 @@ async def test_relay_never_reaches_the_server_network(
     for address in ("https://127.0.0.1/x.png", "https://169.254.169.254/latest"):
         got = await client.get(URL, headers=alice.headers, params={"url": address})
         assert got.status_code == 502
+
+
+async def test_relays_per_account_are_limited(
+    client: httpx.AsyncClient, alice: Account, remote: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An account cannot use the relay without bound (#291)."""
+    monkeypatch.setattr(covers, "account_limiter", covers.RateLimiter(limit=2, window=60))
+    params = {"url": "https://images.example/cover.png"}
+    for _ in range(2):
+        assert (await client.get(URL, headers=alice.headers, params=params)).status_code == 200
+    refused = await client.get(URL, headers=alice.headers, params=params)
+    assert refused.status_code == 429
+    assert refused.json()["code"] == "too_many_requests"
+    assert int(refused.headers["retry-after"]) >= 1
+    assert len(remote) == 2

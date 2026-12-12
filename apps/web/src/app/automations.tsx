@@ -1,5 +1,5 @@
 /**
- * Automations of a workspace (#251, ADR 0038), for its owner: the list with its actions,
+ * Automations of a workspace (#251, ADR 0044), for its owner: the list with its actions,
  * the visual editor (a trigger, then actions, if / then / else branches and error
  * handlers), and the log of the runs. Changing them needs the network.
  */

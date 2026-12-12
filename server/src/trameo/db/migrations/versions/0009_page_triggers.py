@@ -1,7 +1,7 @@
 """Page triggers of automations: values before and after, durable dispatch (#247)
 
-Revision: 0008_page_triggers
-Previous: 0007_automations
+Revision: 0009_page_triggers
+Previous: 0008_automations
 Created: 2026-12-10
 
 - `doc_updates.changes`: the properties an update changed (before, after) and the entries
@@ -17,8 +17,8 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects.postgresql import JSONB
 
-revision: str = "0008_page_triggers"
-down_revision: str | None = "0007_automations"
+revision: str = "0009_page_triggers"
+down_revision: str | None = "0008_automations"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

@@ -7,12 +7,15 @@ from pydantic import BaseModel, Field, field_validator
 
 from trameo.api.bootstrap import adopt_or_create_personal
 from trameo.api.errors import ApiError
+from trameo.api.print_tickets import is_print_ticket
 from trameo.api.security import (
     CurrentUser,
     OptionalUser,
     RateLimiter,
     ServicesDep,
+    SessionOnlyUser,
     attempt,
+    bearer_token,
     clear_session_cookie,
     client_ip,
     set_session_cookie,
@@ -33,6 +36,7 @@ from trameo.identity import (
     WrongPassword,
     is_time_zone,
 )
+from trameo.identity.tokens import MAX_TOKEN_NAME
 
 router = APIRouter(tags=["auth"])
 
@@ -169,10 +173,8 @@ async def setup(
     return UserOut.of(user)
 
 
-@router.post("/auth/login", operation_id="login")
-async def login(
-    body: LoginIn, request: Request, response: Response, services: ServicesDep
-) -> UserOut:
+async def checked_account(body: LoginIn, request: Request, services: ServicesDep) -> UserInfo:
+    """The account behind an address and a password, within the sign-in limits."""
     ip = f"ip:{client_ip(request)}"
     account = f"email:{body.email.strip().lower()}"
     # Counted before the password check, given back when the password is right (#205).
@@ -206,9 +208,77 @@ async def login(
             "account_disabled",
             "This account is disabled: contact the administrator",
         )
+    return user
+
+
+@router.post("/auth/login", operation_id="login")
+async def login(
+    body: LoginIn, request: Request, response: Response, services: ServicesDep
+) -> UserOut:
+    user = await checked_account(body, request, services)
     token = await services.identity.open_session(user.id, request.headers.get("user-agent"))
     set_session_cookie(request, response, token)
     return UserOut.of(user)
+
+
+class DeviceIn(LoginIn):
+    # Name of the device, given to its token: "Trameo for Windows (LAPTOP-ANA)".
+    device: str = Field(max_length=200)
+
+
+class DeviceOut(BaseModel):
+    # The personal access token of the device: kept by the application, never shown.
+    token: str
+    user: UserOut
+
+
+@router.post("/auth/device", operation_id="signInDevice", status_code=201)
+async def sign_in_device(body: DeviceIn, request: Request, services: ServicesDep) -> DeviceOut:
+    """Signs a native client in (#91, ADR 0041): a read-write personal access token for
+    every workspace, without expiry, named after the device and revoked at sign-out."""
+    user = await checked_account(body, request, services)
+    if user.must_change_password:
+        raise ApiError(
+            status.HTTP_403_FORBIDDEN,
+            "password_change_in_browser",
+            "Choose your own password in a browser first, then sign in here",
+        )
+    name = " ".join(body.device.split())[:MAX_TOKEN_NAME] or "Trameo"
+    try:
+        secret, _ = await services.tokens.create(
+            user.id, name=name, access="write", workspace_ids=None, expires_at=None
+        )
+    except IdentityError as exc:
+        raise ApiError.of(status.HTTP_409_CONFLICT, exc) from exc
+    return DeviceOut(token=secret, user=UserOut.of(user))
+
+
+@router.delete("/auth/device", operation_id="signOutDevice", status_code=204)
+async def sign_out_device(request: Request, services: ServicesDep, user: CurrentUser) -> None:
+    """Signs a native client out: revokes the token the request carries, and closes its
+    sync connections."""
+    bearer = bearer_token(request)
+    if user.token is None or not bearer or is_print_ticket(bearer):
+        raise ApiError(status.HTTP_400_BAD_REQUEST, "token_required", "Only with a token")
+    await services.tokens.revoke(user.token.token_id, user_id=user.user.id)
+    services.revoke_session(user.session)
+
+
+class SyncTicketOut(BaseModel):
+    # Opens one sync connection, `/sync?ticket=…`, within a minute.
+    ticket: str
+
+
+@router.post("/sync/ticket", operation_id="createSyncTicket")
+async def create_sync_ticket(
+    request: Request, services: ServicesDep, user: CurrentUser
+) -> SyncTicketOut:
+    """A ticket for the sync WebSocket, for a client holding a personal access token
+    (ADR 0041): a browser session opens it with its cookie instead."""
+    bearer = bearer_token(request)
+    if user.token is None or not bearer or is_print_ticket(bearer):
+        raise ApiError(status.HTTP_400_BAD_REQUEST, "token_required", "Only with a token")
+    return SyncTicketOut(ticket=services.sync_tickets.issue(user.session))
 
 
 @router.post("/auth/logout", operation_id="logout", status_code=204)
@@ -242,7 +312,7 @@ async def update_profile(body: ProfileIn, services: ServicesDep, user: CurrentUs
 async def change_password(
     body: Annotated[PasswordIn, Body()],
     services: ServicesDep,
-    user: CurrentUser,
+    user: SessionOnlyUser,
 ) -> None:
     tried = login_limiter.attempt(f"password:{user.user.id}")
     if tried is None:
@@ -259,7 +329,7 @@ async def change_password(
         tried.cancel()
         raise
     tried.cancel()
-    # The other devices are signed out: their sync connections too.
+    # The other devices are signed out and the tokens revoked: their sync connections too.
     services.hub.revoke(
         lambda p: (
             isinstance(p, SessionUser) and p.user.id == user.user.id and p.session != user.session

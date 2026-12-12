@@ -13,6 +13,7 @@ from tests.conftest import Account
 from tests.yclient import YClient
 from trameo.api.bootstrap import Services, prepare_instance
 from trameo.documents import PageNode, effective_parents, initial_workspace, read_tree
+from trameo.documents.tree import MAX_ICON
 
 
 def node(page_id: uuid.UUID, parent: uuid.UUID | None = None) -> PageNode:
@@ -53,7 +54,7 @@ def test_reading_ignores_malformed_entries() -> None:
     assert nodes["Ok"].id == good
     assert nodes["Ok"].parent_id is None
     assert nodes[""].order == ""
-    assert nodes[""].icon == "x" * 32
+    assert nodes[""].icon == "x" * MAX_ICON
 
 
 def test_initial_state_is_readable() -> None:

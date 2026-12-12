@@ -1,4 +1,4 @@
-"""Button blocks that run an automation (#250, ADR 0038).
+"""Button blocks that run an automation (#250, ADR 0044).
 
 A button lives in a page's content (`automationButton`, with its `blockId`): the
 automation it runs and who may click it, the page's editors (default) or all its readers.

@@ -26,6 +26,24 @@ const MESSAGES: Record<string, (params: Params) => string> = {
   server_busy: () => t("The server is busy, try again in a moment"),
   session_not_found: () => t("Session not found"),
   current_session: () => t("To end this session, sign out"),
+  // Personal access tokens (ADR 0037)
+  invalid_token_name: (p) => t("The name must have 1 to {{max}} characters", p),
+  invalid_token_access: () => t("Unknown access: read or write"),
+  invalid_token_expiry: () => t("The expiry date must be in the future"),
+  too_many_tokens: (p) => t("An account may hold {{max}} tokens at most", p),
+  token_without_workspace: () => t("Choose at least one workspace, or all of them"),
+  token_not_found: () => t("Token not found"),
+  session_required: () => t("Not available with an access token: sign in instead"),
+  // Native clients (ADR 0041)
+  token_required: () => t("Only with a token"),
+  password_change_in_browser: () =>
+    t("Choose your own password in a browser first, then sign in here"),
+  invalid_server: () => t("Invalid server address"),
+  server_unreachable: () => t("Cannot reach the server."),
+  not_a_trameo_server: () => t("No Trameo instance answers at this address"),
+  // PDF made by the server (ADR 0038)
+  pdf_renderer_unavailable: () => t("The rendering service does not answer"),
+  pdf_server_unavailable: () => t("The server does not make PDFs"),
   password_change_required: () => t("Choose a new password before going on"),
   temporary_password_expired: () =>
     t("This temporary password has expired: ask the administrator for a new one"),
@@ -61,6 +79,9 @@ const MESSAGES: Record<string, (params: Params) => string> = {
   file_not_found: () => t("File not found"),
   file_too_large: () => t("File too large"),
   file_id_taken: () => t("This identifier already refers to another file"),
+  storage_quota_exceeded: (p) =>
+    t("Your storage quota ({{quota_mb}} MB) is used up: remove files or ask the administrator", p),
+  storage_full: () => t("The server is running out of disk space: ask the administrator"),
   // Backups
   backup_running: () => t("A backup is already running"),
   backup_requested: () => t("A backup is already requested"),
@@ -71,6 +92,7 @@ const MESSAGES: Record<string, (params: Params) => string> = {
   export_interrupted: () => t("The export was interrupted: start it again."),
   // Imports
   import_not_found: () => t("Unknown import"),
+  too_many_imports: () => t("Wait for your imports in progress to finish"),
   import_interrupted: () => t("The server restarted during the import: send the archive again."),
   import_failed: () => t("Unexpected error during the import (see the log)."),
   workspace_gone: () => t("The workspace no longer exists"),
@@ -113,6 +135,7 @@ const MESSAGES: Record<string, (params: Params) => string> = {
   ai_bad_url: () => t("Invalid URL: give an http or https address."),
   ai_secret_required: () => t("An API key is required."),
   ai_unknown_model: () => t("Unknown model"),
+  ai_bad_database: () => t("The assistant proposed a database that cannot be read. Ask again."),
   ai_quota_exceeded: ({ resets_at }) =>
     t("Your quota on this key is used up until {{date}}: choose another key.", {
       date:
@@ -160,6 +183,8 @@ export function reasonText(reason: string): string {
       return t("This provider does not generate images.");
     case "stopped":
       return t("Stopped.");
+    case "bad_database":
+      return t("The assistant proposed a database that cannot be read. Ask again.");
     default:
       return reason.includes(" ") ? reason : t("The provider could not answer.");
   }

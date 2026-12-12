@@ -10,7 +10,9 @@ A `/sync` WebSocket connection carries several documents. Each binary frame is:
   - 0 STEP1: the client's state vector
   - 1 STEP2: missing updates
   - 2 UPDATE: incremental update
-- 1 AWARENESS: varUint8Array(awareness update), relayed as is
+- 1 AWARENESS: varUint8Array(awareness update): varUint(count) · count ×
+  (varUint(client id) · varUint(clock) · varString(JSON state, `null` once gone)).
+  The server keeps the last state of each client of a page and stamps who it is (#88).
 - 2 AUTH (server to client only): varUint(0 = refused) · varString(reason),
   `read` (document not accessible) or `write` (read-only)
 
@@ -160,6 +162,39 @@ def encode_awareness(doc_id: str, payload: bytes) -> bytes:
         + encode_var_uint(MessageType.AWARENESS)
         + encode_var_bytes(payload)
     )
+
+
+# Clients of one awareness update: one per tab in practice.
+MAX_AWARENESS_ENTRIES = 32
+
+
+@dataclass(frozen=True, slots=True)
+class AwarenessEntry:
+    client: int
+    clock: int
+    state: str
+
+
+def decode_awareness(payload: bytes) -> list[AwarenessEntry]:
+    reader = Reader(payload)
+    count = reader.var_uint()
+    if count > MAX_AWARENESS_ENTRIES:
+        raise ProtocolError("too many awareness entries")
+    entries = [
+        AwarenessEntry(reader.var_uint(), reader.var_uint(), reader.var_string())
+        for _ in range(count)
+    ]
+    if reader.rest():
+        raise ProtocolError("trailing awareness data")
+    return entries
+
+
+def encode_awareness_update(entries: list[AwarenessEntry]) -> bytes:
+    out = bytearray(encode_var_uint(len(entries)))
+    for entry in entries:
+        out += encode_var_uint(entry.client) + encode_var_uint(entry.clock)
+        out += encode_var_string(entry.state)
+    return bytes(out)
 
 
 PERMISSION_DENIED = 0

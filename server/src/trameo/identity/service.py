@@ -12,6 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from trameo.core.errors import UserError
+from trameo.core.token_scope import TokenScope
 from trameo.identity.credentials import (
     check_password_policy,
     hash_password,
@@ -24,7 +25,7 @@ from trameo.identity.credentials import (
     token_hash,
     verify_password,
 )
-from trameo.identity.models import Invitation, Session, SetupCode, User
+from trameo.identity.models import ApiToken, Invitation, Session, SetupCode, User
 from trameo.identity.preferences import DEFAULT_PREFERENCES, Preferences
 
 logger = logging.getLogger(__name__)
@@ -124,10 +125,12 @@ class UserInfo:
 
 @dataclass(frozen=True, slots=True)
 class SessionUser:
-    """User of a request, with the digest of their session (to close it)."""
+    """User of a request, with the digest of their session (to close it), or of the
+    personal access token it runs with (ADR 0037): `token` is then set."""
 
     user: UserInfo
     session: bytes
+    token: TokenScope | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -329,7 +332,8 @@ class IdentityService:
     async def change_password(
         self, user_id: UUID, current: str, new: str, *, keep_session: bytes | None
     ) -> None:
-        """Changes the password and closes the account's other sessions."""
+        """Changes the password, closes the account's other sessions and revokes its
+        personal access tokens, devices included (#286)."""
         check_password_policy(new)
         async with self._engine.connect() as conn:
             stored = (
@@ -339,6 +343,7 @@ class IdentityService:
             raise WrongPassword("Current password is incorrect")
         await self._store_password(user_id, new)
         await self.close_sessions(user_id, keep=keep_session)
+        await self.revoke_tokens(user_id)
 
     async def reset_password(self, email: str, new: str) -> UserInfo | None:
         """For the machine's administrator (`trameo reset-password`)."""
@@ -348,6 +353,7 @@ class IdentityService:
             return None
         await self._store_password(user.id, new)
         await self.close_sessions(user.id)
+        await self.revoke_tokens(user.id)
         return user
 
     # --- administration (#39) ------------------------------------------------------
@@ -413,6 +419,7 @@ class IdentityService:
         until = datetime.now(UTC) + TEMPORARY_PASSWORD_TTL
         await self._store_password(user_id, password, temporary_until=until)
         await self.close_sessions(user_id)
+        await self.revoke_tokens(user_id)
         return password
 
     async def check_password(self, user_id: UUID, password: str) -> bool:
@@ -534,6 +541,14 @@ class IdentityService:
             if keep is not None:
                 stmt = stmt.where(Session.token_hash != keep)
             await conn.execute(stmt)
+
+    async def revoke_tokens(self, user_id: UUID) -> int:
+        """Revokes every personal access token of the account (ADR 0037), those of its
+        devices included (ADR 0041): a new password is no use while a token made with the
+        old one still works (#286)."""
+        async with self._engine.begin() as conn:
+            result = await conn.execute(delete(ApiToken).where(ApiToken.user_id == user_id))
+            return int(result.rowcount or 0)
 
     async def sessions(self, user_id: UUID) -> list[SessionInfo]:
         """The account's valid sessions, most recently used first."""

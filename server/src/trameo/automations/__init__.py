@@ -1,4 +1,4 @@
-"""Automations (ADR 0038): definitions, catalogs of triggers, conditions and actions, runs
+"""Automations (ADR 0044): definitions, catalogs of triggers, conditions and actions, runs
 and their guards."""
 
 from trameo.automations.catalog import (

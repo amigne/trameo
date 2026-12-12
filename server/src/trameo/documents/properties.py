@@ -24,7 +24,7 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
-from pycrdt import Doc, Map
+from pycrdt import Doc, Map, Text
 
 from trameo.core.i18n import tr
 from trameo.core.planned import (  # noqa: F401  (re-exported)
@@ -34,6 +34,7 @@ from trameo.core.planned import (  # noqa: F401  (re-exported)
     PlannedView,
     date_value,
 )
+from trameo.documents import formula
 
 PROPERTIES = "properties"
 # Number display (#17), mirror of `NUMBER_FORMATS` in `properties.ts`; "plain" not written.
@@ -76,9 +77,11 @@ PROPERTY_TYPES = (
     "editedTime",
     "createdBy",
     "editedBy",
+    "formula",
 )
-# Values read from the page entry, never written (ADR 0022, `computedValue` in TS).
-COMPUTED_TYPES = ("createdTime", "editedTime", "createdBy", "editedBy")
+# Values never written: read from the page entry (ADR 0022, `computedValue` in TS), or
+# computed from the other values of the page (`formula`, #94, ADR 0040).
+COMPUTED_TYPES = ("createdTime", "editedTime", "createdBy", "editedBy", "formula")
 SELECT_TYPES = ("select", "multiSelect")
 
 
@@ -99,6 +102,7 @@ def type_label(kind: str) -> str:
         "editedTime": tr("edited time"),
         "createdBy": tr("created by"),
         "editedBy": tr("edited by"),
+        "formula": tr("formula"),
     }
     return labels.get(kind, kind)
 
@@ -173,6 +177,8 @@ class PropertyDef:
     required: bool = False
     single: bool = False
     number_format: str = "plain"
+    # Expression of a formula (#94); "" for the other types.
+    formula: str = ""
 
     def option_name(self, option_id: object) -> str | None:
         return next((o.name for o in self.options if o.id == option_id), None)
@@ -239,6 +245,11 @@ def read_properties(doc: Doc[Any]) -> list[PropertyDef]:
                     str(entry.get("numberFormat"))
                     if entry.get("numberFormat") in NUMBER_FORMATS
                     else "plain"
+                ),
+                formula=(
+                    str(entry.get("formula"))
+                    if kind == "formula" and isinstance(entry.get("formula"), str)
+                    else ""
                 ),
             )
         )
@@ -340,37 +351,134 @@ def _value(prop: PropertyDef, entry: Map[Any], stamps: Map[Any] | None) -> Any:
     return normalize_value(prop, _plain(entry.get(PROP_PREFIX + prop.id)))
 
 
+def _formula_input(prop: PropertyDef, value: Any, people: Mapping[str, str]) -> formula.Value:
+    """Value of a property as a formula reads it (`formulaInput` in TS)."""
+    if prop.type == "checkbox":
+        return value is True
+    if value is None:
+        return None
+    if prop.type in ("text", "url", "email", "number"):
+        return value  # type: ignore[no-any-return]
+    if prop.type in ("date", "createdTime", "editedTime"):
+        return formula.FormulaDate(value["start"])
+    if prop.type == "select":
+        return prop.option_name(value)
+    if prop.type == "multiSelect":
+        return ", ".join(name for name in (prop.option_name(v) for v in value) if name)
+    if prop.type in ("person", "createdBy", "editedBy"):
+        return ", ".join(people.get(v, v) for v in value)
+    if prop.type == "files":
+        return ", ".join(item["name"] for item in value)
+    return None
+
+
+def formula_output(value: formula.Value) -> Any:
+    """A formula's value as a property value: an empty text is no value."""
+    if value is None or value == "":
+        return None
+    if isinstance(value, str):
+        return value[:MAX_TEXT_VALUE]
+    if isinstance(value, formula.FormulaDate):
+        return {"start": value.date}
+    return _plain(value)
+
+
+def formula_results(
+    props: list[PropertyDef],
+    values: Mapping[str, Any],
+    title: str = "",
+    people: Mapping[str, str] | None = None,
+    now: datetime | None = None,
+) -> dict[str, formula.Result]:
+    """Results of the formulas of a page, by property id, from its other values; the day
+    and minute are UTC on the server (`PropertySnapshot.formulas` in TS)."""
+    moment = now or datetime.now(UTC)
+    by_name = {p.name.lower(): p for p in props}
+    results: dict[str, formula.Result] = {}
+    running: set[str] = set()
+
+    def result(prop: PropertyDef) -> formula.Result:
+        if prop.id in results:
+            return results[prop.id]
+        running.add(prop.id)
+        out = formula.run_formula(prop.formula, context)
+        running.discard(prop.id)
+        results[prop.id] = out
+        return out
+
+    def read(name: str) -> formula.Value:
+        target = by_name.get(clean_property_name(name).lower())
+        if target is None:
+            raise formula.FormulaError("property", name)
+        if target.type != "formula":
+            return _formula_input(target, values.get(target.id), people or {})
+        if target.id in running:
+            raise formula.FormulaError("cycle", target.name)
+        inner = result(target)
+        if inner.error is not None:
+            raise inner.error
+        return inner.value
+
+    context = formula.Context(
+        prop=read,
+        title=title.strip(),
+        today=moment.strftime("%Y-%m-%d"),
+        now=moment.strftime("%Y-%m-%dT%H:%MZ"),
+    )
+    for prop in props:
+        if prop.type == "formula":
+            result(prop)
+    return results
+
+
+def _all_values(
+    props: list[PropertyDef],
+    entry: Map[Any],
+    stamps: Map[Any] | None,
+    people: Mapping[str, str] | None,
+) -> dict[str, Any]:
+    values = {p.id: _value(p, entry, stamps) for p in props if p.type != "formula"}
+    if any(p.type == "formula" for p in props):
+        title = stamps.get("title") if stamps is not None else None
+        text = str(title) if isinstance(title, Text | str) else ""
+        for prop_id, result in formula_results(props, values, text, people).items():
+            values[prop_id] = None if result.error else formula_output(result.value)
+    return values
+
+
 def page_properties(
-    doc: Doc[Any], page_id: UUID, stamps: Map[Any] | None = None
+    doc: Doc[Any],
+    page_id: UUID,
+    stamps: Map[Any] | None = None,
+    people: Mapping[str, str] | None = None,
 ) -> list[tuple[PropertyDef, Any]]:
     """Properties a page carries (ADR 0017), in property order: the value, or None when
     the property is empty (`null`) or its value does not fit the type. Computed values
-    come from `stamps`, the root entry of the page (by default, its entry in `doc`)."""
+    come from `stamps`, the root entry of the page (by default, its entry in `doc`);
+    formulas read people's names in `people`."""
     entry = doc.get("pages", type=Map).get(str(page_id))
     if not isinstance(entry, Map):
         return []
     keys = set(entry.keys())
-    return [
-        (prop, _value(prop, entry, stamps if stamps is not None else entry))
-        for prop in read_properties(doc)
-        if PROP_PREFIX + prop.id in keys
-    ]
+    props = read_properties(doc)
+    values = _all_values(props, entry, stamps if stamps is not None else entry, people)
+    return [(prop, values[prop.id]) for prop in props if PROP_PREFIX + prop.id in keys]
 
 
 def page_values(
-    doc: Doc[Any], page_id: UUID, stamps: Map[Any] | None = None
+    doc: Doc[Any],
+    page_id: UUID,
+    stamps: Map[Any] | None = None,
+    people: Mapping[str, str] | None = None,
 ) -> list[tuple[PropertyDef, Any]]:
     """Filled properties of a page, in property order (computed values: see
     `page_properties`)."""
     entry = doc.get("pages", type=Map).get(str(page_id))
     if not isinstance(entry, Map):
         return []
-    out = []
-    for prop in read_properties(doc):
-        value = _value(prop, entry, stamps if stamps is not None else entry)
-        if value is not None:
-            out.append((prop, value))
-    return out
+    props = read_properties(doc)
+    values = _all_values(props, entry, stamps if stamps is not None else entry, people)
+    return [(prop, values[prop.id]) for prop in props if values[prop.id] is not None]
 
 
 def _plain(value: object) -> object:
@@ -391,6 +499,8 @@ def readable_value(prop: PropertyDef, value: Any, people: Mapping[str, str] | No
         return prop.option_name(value)
     if prop.type == "multiSelect":
         return [name for name in (prop.option_name(v) for v in value) if name]
+    if prop.type == "formula":
+        return _date_text(value["start"]) if isinstance(value, dict) else value
     if prop.type in ("date", "createdTime", "editedTime"):
         start = _date_text(value["start"])
         return f"{start}/{_date_text(value['end'])}" if "end" in value else start

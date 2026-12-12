@@ -1,4 +1,4 @@
-"""Runs automations in the API process (ADR 0038), where the sync hub lives.
+"""Runs automations in the API process (ADR 0044), where the sync hub lives.
 
 Woken when a run is queued, and every 15 seconds for the runs whose wait has ended or
 whose lease expired (a restart).

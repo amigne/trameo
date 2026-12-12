@@ -1,4 +1,4 @@
-"""The notifications module as the API and the worker use it (ADR 0037): accounts and
+"""The notifications module as the API and the worker use it (ADR 0043): accounts and
 pages from the identity, access and documents modules, and the worker woken after a
 notification is made."""
 
@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 
 @dataclass(slots=True)
 class NotificationDirectory:
-    """Accounts and pages, as the notifications module needs them (ADR 0037)."""
+    """Accounts and pages, as the notifications module needs them (ADR 0043)."""
 
     settings: Settings
     identity: IdentityService

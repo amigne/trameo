@@ -63,6 +63,7 @@ export {
   ensureRow,
   readColumns,
 } from "./database.ts";
+export { type DatabaseDraft, fillDatabase } from "./database-draft.ts";
 export {
   canDuplicate,
   copyDatabaseDocument,
@@ -71,6 +72,20 @@ export {
   type Duplication,
   duplicateItem,
 } from "./duplicate.ts";
+export {
+  FORMULA_FUNCTIONS,
+  type FormulaContext,
+  FormulaError,
+  type FormulaErrorCode,
+  type FormulaResult,
+  type FormulaType,
+  type FormulaValue,
+  formulaText,
+  MAX_FORMULA,
+  parseFormula,
+  renameInFormula,
+  runFormula,
+} from "./formula.ts";
 export { isRestoredField, restoreEntry } from "./history.ts";
 export {
   adjacentJournalDay,
@@ -122,12 +137,16 @@ export {
   type ComputedType,
   cleanPropertyName,
   clearPropertyValue,
+  columnValueType,
   computedValue,
   createProperty,
   type DateRange,
   deleteOption,
   deleteProperty,
   type FileValue,
+  type FormulaOptions,
+  formulaErrorOf,
+  formulaOutput,
   isComputedType,
   isImageFile,
   isKnownPropertyType,
@@ -164,6 +183,7 @@ export {
   removePropertyFromPage,
   renameOption,
   renameProperty,
+  setFormula,
   setNumberFormat,
   setOptionColor,
   setPropertyDisplay,
@@ -207,7 +227,7 @@ export {
   stampItems,
   stampTransaction,
 } from "./stamp.ts";
-export { createSynced, isSynced, SYNCED, syncedOf } from "./synced.ts";
+export { createSynced, isRemovedSynced, isSynced, SYNCED, syncedOf } from "./synced.ts";
 export {
   addTag,
   cleanTagName,

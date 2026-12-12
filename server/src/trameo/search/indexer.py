@@ -98,11 +98,17 @@ class SearchIndexer:
             logger.exception("search: indexing %s %s failed", kind, key)
         finally:
             self._tasks.pop((kind, key), None)
+            # Changed while it was indexed: index again (#282).
+            if key in (self._pages if kind == "page" else self._roots):
+                self._schedule(kind, key)
 
     async def _index_page(self, page_id: UUID, doc: Doc[Any]) -> None:
         rows_raw = bool(self.texts.row_props(doc, {}))
         body = await self.texts.body(page_id, doc)
-        if await self.service.write_body(page_id, body.text, body.synced_ids):
+        written = await self.service.write_body(page_id, body.text, body.synced_ids)
+        if written.synced:
+            await self._refresh_orphans(await self.workspace_of(page_id))
+        if written.text:
             # Pages showing this one as a synced block (ADR 0028). In a cycle, the texts
             # stop changing after one round.
             for showing in await self.service.showing(page_id):
@@ -119,6 +125,12 @@ class SearchIndexer:
     async def _index_root(self, workspace_id: UUID, doc: Doc[Any]) -> None:
         people = await self.people(workspace_id)
         await self.service.write_props(self.texts.root_props(doc, people))
+        # Pages deleted for good, contents registered: the orphans may change (#35).
+        await self._refresh_orphans(workspace_id)
+
+    async def _refresh_orphans(self, workspace_id: UUID | None) -> None:
+        if workspace_id is not None:
+            await self.service.refresh_orphans(workspace_id)
 
     async def catch_up(self, workspace_id: UUID | None = None) -> int:
         """Indexes the pages never indexed (of one workspace, or all). Their properties and

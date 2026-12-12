@@ -30,6 +30,18 @@ def _serve(*, reload: bool, migrate: bool) -> None:
     if migrate:
         _migrate()
     settings = get_settings()
+    forwarders = settings.trusted_forwarders
+    logger.info("Forwarded headers believed from: %s", forwarders)
+    if settings.env == "prod":
+        from trameo.core.network import wide_networks
+
+        if wide := wide_networks(forwarders):
+            logger.warning(
+                "TRAMEO_FORWARDED_ALLOW_IPS trusts wide ranges (%s): any client there can "
+                "choose its address. Give only the address or network of the proxy in front "
+                "of the API.",
+                ", ".join(wide),
+            )
     uvicorn.run(
         "trameo.api.app:create_app",
         factory=True,
@@ -37,7 +49,7 @@ def _serve(*, reload: bool, migrate: bool) -> None:
         port=settings.port,
         reload=reload,
         proxy_headers=True,
-        forwarded_allow_ips=settings.trusted_forwarders,
+        forwarded_allow_ips=forwarders,
         log_config=None,
     )
 
@@ -86,7 +98,10 @@ def _with_identity(action: str, email: str | None = None) -> None:
                 sys.exit(f"password refused: {exc}")
             if user is None:
                 sys.exit(f"no account with the address {email}")
-            print(f"Password changed for {user.email}; their sessions are closed.")
+            print(
+                f"Password changed for {user.email}; their sessions are closed and their"
+                " access tokens revoked."
+            )
 
     asyncio.run(run())
 

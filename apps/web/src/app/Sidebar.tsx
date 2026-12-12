@@ -79,6 +79,8 @@ interface SidebarProps {
   currentCollectionId?: string | null;
   /** Opens the search palette (Ctrl K). */
   onSearch?: (() => void) | undefined;
+  /** A drawer over the page, on a phone (#92). */
+  drawer?: boolean;
 }
 
 const themeIcon: Record<Theme, ComponentType<{ className?: string }>> = {
@@ -110,6 +112,7 @@ export function Sidebar({
   templatesOpen,
   currentCollectionId,
   onSearch,
+  drawer = false,
 }: SidebarProps) {
   const { doc, tree, tags, loaded, canWrite } = useWorkspace();
   const openJournal = useOpenJournal();
@@ -118,7 +121,10 @@ export function Sidebar({
   return (
     <nav
       aria-label={t("Main navigation")}
-      className="flex h-full w-64 shrink-0 flex-col border-r border-border bg-bg-subtle print:hidden"
+      className={cn(
+        "flex h-full shrink-0 flex-col border-r border-border bg-bg-subtle print:hidden",
+        drawer ? "w-[min(18rem,85vw)] shadow-pop" : "w-64",
+      )}
     >
       <div className="flex items-center gap-1 px-2 pt-2">
         <WorkspaceSwitcher />

@@ -1,3 +1,4 @@
+import asyncio
 import uuid
 
 import httpx
@@ -11,9 +12,9 @@ from tests.conftest import Account
 pytestmark = pytest.mark.db
 
 # The last revision; the tests below rewind a database past what it adds.
-HEAD = "0008_page_triggers"
-# What 0007_automations and 0008_page_triggers add, undone: as 0006_notifications left it.
-AFTER_0006 = (
+HEAD = "0009_page_triggers"
+# What 0008_automations and 0009_page_triggers add, undone: as 0007_notifications left it.
+AFTER_0007 = (
     "DROP TABLE automation_cursor",
     "ALTER TABLE doc_updates DROP COLUMN changes, DROP COLUMN automation_run_id",
     "ALTER TABLE doc_updates DROP COLUMN automation_id",
@@ -21,9 +22,9 @@ AFTER_0006 = (
     "DROP TABLE automation_runs",
     "DROP TABLE automations",
 )
-# What 0006_notifications (and later) add, undone: as 0005_history_and_activity left it.
-AFTER_0005 = (
-    *AFTER_0006,
+# What 0007_notifications (and later) add, undone: as 0006_tokens_and_settings left it.
+AFTER_0006 = (
+    *AFTER_0007,
     "DROP TABLE notification_settings",
     "DROP TABLE notification_deliveries",
     "DROP TABLE notification_preferences",
@@ -40,6 +41,14 @@ AFTER_0005 = (
     "UNIQUE (user_id, comment_id)",
     "CREATE INDEX ix_notifications_comment_id ON notifications (comment_id)",
 )
+# What 0006_tokens_and_settings (and later) add, undone: as 0005_history_and_activity left it.
+AFTER_0005 = (
+    *AFTER_0006,
+    "DROP TABLE synced_orphans",
+    "ALTER TABLE pages ALTER COLUMN icon TYPE varchar(32)",
+    "DROP TABLE instance_settings",
+    "DROP TABLE api_tokens",
+)
 AFTER_0004 = (
     "ALTER TABLE users DROP COLUMN temporary_password_until",
     "ALTER TABLE export_jobs DROP COLUMN format",
@@ -48,6 +57,19 @@ AFTER_0004 = (
     "ALTER TABLE doc_updates DROP COLUMN touched",
     "ALTER TABLE doc_updates DROP COLUMN author_id",
 )
+
+
+async def _upgrade(database_url: str) -> None:
+    """Migrates the test database in a thread (#280).
+
+    Alembic is synchronous. Called on the event loop, it would freeze the background tasks
+    of the session's application (the search indexer of an earlier test…) while their open
+    transactions hold locks the migration waits for: a deadlock PostgreSQL cannot see, and
+    the suite hangs.
+    """
+    from trameo.db.migrate import upgrade_head
+
+    await asyncio.to_thread(upgrade_head, database_url)
 
 
 async def test_healthz(client: httpx.AsyncClient) -> None:
@@ -74,11 +96,10 @@ async def test_openapi_is_served_under_api_v1(client: httpx.AsyncClient) -> None
 
 
 async def test_migrations_are_idempotent_with_extensions(migrated: str) -> None:
-    from trameo.db.migrate import upgrade_head
     from trameo.jobs.app import ensure_schema
 
     # A second run must break nothing.
-    upgrade_head(migrated)
+    await _upgrade(migrated)
     await ensure_schema()
     engine = create_async_engine(migrated)
     async with engine.connect() as conn:
@@ -99,8 +120,6 @@ async def test_migrations_are_idempotent_with_extensions(migrated: str) -> None:
 
 @pytest.mark.parametrize("old", ["0008", "0001", "0002"])
 async def test_database_at_old_revisions_is_upgraded(migrated: str, old: str) -> None:
-    from trameo.db.migrate import upgrade_head
-
     # A database (or a restored backup) at a head of the squashed revisions: before 0002
     # it has no page ownership nor granted citations yet.
     engine = create_async_engine(migrated)
@@ -158,7 +177,7 @@ async def test_database_at_old_revisions_is_upgraded(migrated: str, old: str) ->
         except DBAPIError as exc:
             if "deadlock" not in str(exc) or attempt == 2:
                 raise
-    upgrade_head(migrated)
+    await _upgrade(migrated)
     async with engine.begin() as conn:
         # The other tests (and the shared test server) keep the generation they know.
         await conn.execute(text("UPDATE instance SET generation = :g"), {"g": generation})
@@ -183,8 +202,6 @@ async def test_database_at_old_revisions_is_upgraded(migrated: str, old: str) ->
 
 
 async def test_database_at_squashed_search_and_admin_head_is_taken_over(migrated: str) -> None:
-    from trameo.db.migrate import upgrade_head
-
     # A database at 0008_deleted_workspaces, the last of the revisions squashed into
     # 0003_search_and_admin, already has its whole schema: it only changes revision.
     engine = create_async_engine(migrated)
@@ -210,7 +227,7 @@ async def test_database_at_squashed_search_and_admin_head_is_taken_over(migrated
             await conn.execute(text(f"DROP TABLE {table}"))
         for statement in AFTER_0004:
             await conn.execute(text(statement))
-    upgrade_head(migrated)
+    await _upgrade(migrated)
     async with engine.connect() as conn:
         version = (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one()
     await engine.dispose()
@@ -218,8 +235,6 @@ async def test_database_at_squashed_search_and_admin_head_is_taken_over(migrated
 
 
 async def test_database_at_squashed_comments_and_ai_head_is_taken_over(migrated: str) -> None:
-    from trameo.db.migrate import upgrade_head
-
     # A database at 0007_semantic, the last of the revisions squashed into
     # 0004_comments_and_ai, already has its whole schema: it only changes revision.
     engine = create_async_engine(migrated)
@@ -227,7 +242,7 @@ async def test_database_at_squashed_comments_and_ai_head_is_taken_over(migrated:
         await conn.execute(text("UPDATE alembic_version SET version_num = '0007_semantic'"))
         for statement in (*AFTER_0005, *AFTER_0004):
             await conn.execute(text(statement))
-    upgrade_head(migrated)
+    await _upgrade(migrated)
     async with engine.connect() as conn:
         version = (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one()
     await engine.dispose()
@@ -237,8 +252,6 @@ async def test_database_at_squashed_comments_and_ai_head_is_taken_over(migrated:
 async def test_database_at_squashed_history_and_activity_head_is_taken_over(
     migrated: str,
 ) -> None:
-    from trameo.db.migrate import upgrade_head
-
     # A database at 0008_activity, the last of the revisions squashed into
     # 0005_history_and_activity, already has its whole schema: it only changes revision.
     engine = create_async_engine(migrated)
@@ -246,7 +259,24 @@ async def test_database_at_squashed_history_and_activity_head_is_taken_over(
         await conn.execute(text("UPDATE alembic_version SET version_num = '0008_activity'"))
         for statement in AFTER_0005:
             await conn.execute(text(statement))
-    upgrade_head(migrated)
+    await _upgrade(migrated)
+    async with engine.connect() as conn:
+        version = (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one()
+    await engine.dispose()
+    assert version == HEAD
+
+
+async def test_database_at_squashed_tokens_and_settings_head_is_taken_over(
+    migrated: str,
+) -> None:
+    # A database at 0009_synced_orphans, the last of the revisions squashed into
+    # 0006_tokens_and_settings, already has its whole schema: it only changes revision.
+    engine = create_async_engine(migrated)
+    async with engine.begin() as conn:
+        await conn.execute(text("UPDATE alembic_version SET version_num = '0009_synced_orphans'"))
+        for statement in AFTER_0006:
+            await conn.execute(text(statement))
+    await _upgrade(migrated)
     async with engine.connect() as conn:
         version = (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one()
     await engine.dispose()

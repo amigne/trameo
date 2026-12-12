@@ -1,8 +1,9 @@
 /**
- * Page and callout icons: an emoji, or an icon from Trameo's set with a color.
+ * Page and callout icons: an emoji, an icon from Trameo's set with a color, or an uploaded
+ * image (#22).
  *
- * A native icon is stored as `icon:<name>` or `icon:<name>:<color>` (32 characters at
- * most, like the emoji). Names come from Lucide, under the ISC license; colors are
+ * A native icon is stored as `icon:<name>` or `icon:<name>:<color>`, an image as
+ * `file:<uuid>` (64 characters at most, like the emoji). Names come from Lucide, under the ISC license; colors are
  * Trameo's named colors, plus `lightgray`. An unknown name (an icon added by a newer
  * version) shows with a neutral icon, without being lost.
  */
@@ -180,6 +181,8 @@ import {
   X,
   Zap,
 } from "lucide-react";
+import { createContext, useContext, useSyncExternalStore } from "react";
+import type { FileHost } from "./files.ts";
 
 /** Set of native icons: stored name → drawing. Never rename an entry. */
 export const NATIVE_ICONS: Readonly<Record<string, LucideIcon>> = {
@@ -372,13 +375,18 @@ export type IconColor = (typeof ICON_COLORS)[number];
 
 export type ParsedIcon =
   | { kind: "emoji"; text: string }
-  | { kind: "native"; name: string; color: IconColor };
+  | { kind: "native"; name: string; color: IconColor }
+  | { kind: "file"; fileId: string };
 
 const NATIVE = /^icon:([a-z0-9-]{1,24})(?::([a-z]{1,12}))?$/;
+const FILE = /^file:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 
 /** Reads a stored icon; null for an empty value. */
 export function parseIcon(value: string | null | undefined): ParsedIcon | null {
   if (!value) return null;
+  const file = FILE.exec(value);
+  if (file) return { kind: "file", fileId: file[1] as string };
+  if (value.startsWith("file:")) return null;
   const match = NATIVE.exec(value);
   if (!match) return value.startsWith("icon:") ? null : { kind: "emoji", text: value };
   const color = (ICON_COLORS as readonly string[]).includes(match[2] ?? "")
@@ -390,6 +398,60 @@ export function parseIcon(value: string | null | undefined): ParsedIcon | null {
 /** Value to store for a native icon (the default gray is not written). */
 export function nativeIcon(name: string, color: IconColor = "gray"): string {
   return color === "gray" ? `icon:${name}` : `icon:${name}:${color}`;
+}
+
+/** Value to store for an image icon (#22). */
+export function fileIcon(fileId: string): string {
+  return `file:${fileId}`;
+}
+
+/**
+ * Files of the workspace, for image icons: given once around the interface, since icons
+ * are drawn in many places (tree, lists, links, mentions). Without it, an image icon
+ * shows as a neutral image glyph.
+ */
+const IconFiles = createContext<FileHost | null>(null);
+export const IconFilesProvider = IconFiles.Provider;
+
+/** The files given to image icons, or null. */
+export function useIconFiles(): FileHost | null {
+  return useContext(IconFiles);
+}
+
+const noop = () => {};
+const REMOTE = { state: "remote" } as const;
+
+function ImageIcon({
+  fileId,
+  size,
+  className,
+}: {
+  fileId: string;
+  size: number;
+  className?: string | undefined;
+}) {
+  const files = useContext(IconFiles);
+  // Drawn again when the local copy is replaced by the server's.
+  useSyncExternalStore(
+    (listener) => (files ? files.subscribe(fileId, listener) : noop),
+    () => (files ? files.status(fileId) : REMOTE),
+  );
+  if (!files) {
+    return <Image className={className} size={size} aria-hidden data-icon="image" />;
+  }
+  return (
+    <img
+      src={files.url(fileId)}
+      alt=""
+      aria-hidden
+      draggable={false}
+      width={size}
+      height={size}
+      data-icon-file={fileId}
+      className={["trameo-icon-image", className].filter(Boolean).join(" ")}
+      style={{ width: size, height: size }}
+    />
+  );
 }
 
 /** CSS color of a native icon (variables of the named colors). */
@@ -417,6 +479,9 @@ export function IconGlyph({
   const parsed = parseIcon(icon);
   if (!parsed) return null;
   if (parsed.kind === "emoji") return <span className={className}>{parsed.text}</span>;
+  if (parsed.kind === "file") {
+    return <ImageIcon fileId={parsed.fileId} size={size} className={className} />;
+  }
   const Glyph = NATIVE_ICONS[parsed.name] ?? CircleDashed;
   return (
     <Glyph

@@ -1,0 +1,539 @@
+//! What the application serves to its page (ADR 0041): the web app itself, its connection
+//! at `/native/…`, and `/api/…` relayed to the chosen server with the device's token.
+//!
+//! The page never sees the token: it lives here and in a file of the application's
+//! configuration folder. The relay drops cookies both ways, so the server only ever sees
+//! the token.
+
+use std::path::PathBuf;
+use std::sync::RwLock;
+use std::time::Duration;
+
+use http::header::{CONTENT_TYPE, HeaderName};
+use http::{Method, Request, Response, StatusCode};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+/// What to answer: an asset of the web app, or a response made here.
+pub enum Reply {
+    Asset(String),
+    Response(Response<Vec<u8>>),
+}
+
+/// The server the device is signed in to, and its personal access token.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Connection {
+    pub server: String,
+    pub token: String,
+}
+
+pub struct Relay {
+    client: reqwest::Client,
+    file: PathBuf,
+    device: String,
+    connection: RwLock<Option<Connection>>,
+}
+
+#[derive(Deserialize)]
+struct ConnectIn {
+    server: String,
+    email: String,
+    password: String,
+}
+
+/// Headers of the page's requests that go on to the server. Cookies never do, nor the
+/// page's origin: the request carries the token instead.
+fn forwarded_request_header(name: &str) -> bool {
+    !matches!(
+        name,
+        "host"
+            | "cookie"
+            | "authorization"
+            | "origin"
+            | "referer"
+            | "connection"
+            | "content-length"
+            | "transfer-encoding"
+            | "accept-encoding"
+            | "keep-alive"
+            | "upgrade"
+    )
+}
+
+/// Headers of the server's responses that come back to the page.
+fn forwarded_response_header(name: &str) -> bool {
+    !matches!(
+        name,
+        "set-cookie"
+            | "connection"
+            | "content-length"
+            | "transfer-encoding"
+            | "keep-alive"
+            | "strict-transport-security"
+            | "alt-svc"
+    )
+}
+
+/// The origin of a server address, `https://notes.example.org`; None if it is not one.
+pub fn server_origin(input: &str) -> Option<String> {
+    let url = url::Url::parse(input.trim()).ok()?;
+    if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none() {
+        return None;
+    }
+    Some(url.origin().ascii_serialization())
+}
+
+/// The name of the device's token, as its owner sees it among their tokens.
+pub fn device_name() -> String {
+    let platform = match std::env::consts::OS {
+        "windows" => "Windows",
+        "macos" => "macOS",
+        "linux" => "Linux",
+        "android" => "Android",
+        "ios" => "iOS",
+        other => other,
+    };
+    let host = if cfg!(target_os = "android") {
+        // The model of the phone, "Pixel 9": Android has no host name to show.
+        std::process::Command::new("getprop")
+            .arg("ro.product.model")
+            .output()
+            .ok()
+            .and_then(|out| String::from_utf8(out.stdout).ok())
+    } else {
+        std::env::var("COMPUTERNAME")
+            .or_else(|_| std::env::var("HOSTNAME"))
+            .ok()
+    }
+    .map(|h| h.trim().to_string())
+    .filter(|h| !h.is_empty());
+    match host {
+        Some(host) => format!("Trameo for {platform} ({host})"),
+        None => format!("Trameo for {platform}"),
+    }
+}
+
+fn json_response(status: StatusCode, body: Value) -> Response<Vec<u8>> {
+    Response::builder()
+        .status(status)
+        .header(CONTENT_TYPE, "application/json")
+        .header("cache-control", "no-store")
+        .body(body.to_string().into_bytes())
+        .expect("valid response")
+}
+
+fn error(status: StatusCode, code: &str, detail: &str) -> Response<Vec<u8>> {
+    json_response(
+        status,
+        json!({ "code": code, "detail": detail, "params": {} }),
+    )
+}
+
+fn unreachable_server() -> Response<Vec<u8>> {
+    error(
+        StatusCode::BAD_GATEWAY,
+        "server_unreachable",
+        "Cannot reach the server.",
+    )
+}
+
+impl Relay {
+    /// `file` keeps the connection between launches.
+    pub fn new(file: PathBuf, device: String) -> Self {
+        let connection = std::fs::read(&file)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<Connection>(&bytes).ok());
+        let client = reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(10))
+            .user_agent(format!(
+                "Trameo/{} ({})",
+                env!("CARGO_PKG_VERSION"),
+                std::env::consts::OS
+            ))
+            .build()
+            .expect("HTTP client");
+        Self {
+            client,
+            file,
+            device,
+            connection: RwLock::new(connection),
+        }
+    }
+
+    pub fn connection(&self) -> Option<Connection> {
+        self.connection.read().expect("connection lock").clone()
+    }
+
+    fn set_connection(&self, connection: Option<Connection>) -> std::io::Result<()> {
+        match &connection {
+            Some(value) => {
+                if let Some(dir) = self.file.parent() {
+                    std::fs::create_dir_all(dir)?;
+                }
+                std::fs::write(&self.file, serde_json::to_vec(value)?)?;
+                restrict(&self.file)?;
+            }
+            None => match std::fs::remove_file(&self.file) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+                _ => {}
+            },
+        }
+        *self.connection.write().expect("connection lock") = connection;
+        Ok(())
+    }
+
+    pub async fn handle(&self, request: &Request<Vec<u8>>) -> Reply {
+        let path = request.uri().path();
+        if path.starts_with("/api/") {
+            Reply::Response(self.forward(request).await)
+        } else if let Some(action) = path.strip_prefix("/native/") {
+            Reply::Response(self.native(action, request).await)
+        } else {
+            Reply::Asset(path.to_string())
+        }
+    }
+
+    async fn forward(&self, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
+        let Some(connection) = self.connection() else {
+            return error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "not_connected",
+                "Not connected to a server",
+            );
+        };
+        let target = request.uri().path_and_query().map_or("/", |p| p.as_str());
+        let mut builder = self
+            .client
+            .request(
+                request.method().clone(),
+                format!("{}{target}", connection.server),
+            )
+            .bearer_auth(&connection.token)
+            .body(request.body().clone());
+        for (name, value) in request.headers() {
+            if forwarded_request_header(name.as_str()) {
+                builder = builder.header(name, value);
+            }
+        }
+        let Ok(response) = builder.send().await else {
+            return unreachable_server();
+        };
+        let mut reply = Response::builder().status(response.status());
+        for (name, value) in response.headers() {
+            if forwarded_response_header(name.as_str()) {
+                reply = reply.header(name, value);
+            }
+        }
+        match response.bytes().await {
+            Ok(body) => reply.body(body.to_vec()).expect("valid response"),
+            Err(_) => unreachable_server(),
+        }
+    }
+
+    async fn native(&self, action: &str, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
+        let language = request.headers().get("accept-language").cloned();
+        match (request.method(), action) {
+            (&Method::GET, "state") => json_response(
+                StatusCode::OK,
+                json!({ "server": self.connection().map(|c| c.server) }),
+            ),
+            (&Method::POST, "connect") => {
+                let Ok(body) = serde_json::from_slice::<ConnectIn>(request.body()) else {
+                    return error(
+                        StatusCode::BAD_REQUEST,
+                        "invalid_server",
+                        "Invalid server address",
+                    );
+                };
+                self.connect(body, language).await
+            }
+            (&Method::POST, "disconnect") => {
+                self.disconnect().await;
+                json_response(StatusCode::OK, json!({ "server": null }))
+            }
+            _ => error(StatusCode::NOT_FOUND, "not_found", "Not found"),
+        }
+    }
+
+    /// Signs the device in: checks that a Trameo server answers, then asks it for a token
+    /// named after the device. The server's own refusals reach the page as they are.
+    async fn connect(
+        &self,
+        body: ConnectIn,
+        language: Option<http::HeaderValue>,
+    ) -> Response<Vec<u8>> {
+        let Some(server) = server_origin(&body.server) else {
+            return error(
+                StatusCode::BAD_REQUEST,
+                "invalid_server",
+                "Invalid server address",
+            );
+        };
+        let instance = self
+            .client
+            .get(format!("{server}/api/v1/instance"))
+            .send()
+            .await;
+        let Ok(instance) = instance else {
+            return unreachable_server();
+        };
+        let trameo = instance.status().is_success()
+            && instance
+                .json::<Value>()
+                .await
+                .is_ok_and(|v| v.get("instance_id").is_some_and(Value::is_string));
+        if !trameo {
+            return error(
+                StatusCode::BAD_REQUEST,
+                "not_a_trameo_server",
+                "No Trameo instance answers at this address",
+            );
+        }
+        let mut sign_in = self
+            .client
+            .post(format!("{server}/api/v1/auth/device"))
+            .json(&json!({
+                "email": body.email,
+                "password": body.password,
+                "device": self.device,
+            }));
+        if let Some(language) = language {
+            sign_in = sign_in.header(HeaderName::from_static("accept-language"), language);
+        }
+        let Ok(response) = sign_in.send().await else {
+            return unreachable_server();
+        };
+        let status = response.status();
+        let Ok(answer) = response.json::<Value>().await else {
+            return unreachable_server();
+        };
+        if status != StatusCode::CREATED {
+            return json_response(status, answer);
+        }
+        let Some(token) = answer.get("token").and_then(Value::as_str) else {
+            return unreachable_server();
+        };
+        let connection = Connection {
+            server: server.clone(),
+            token: token.to_string(),
+        };
+        if self.set_connection(Some(connection)).is_err() {
+            return error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "storage_failed",
+                "Cannot save the connection on this device",
+            );
+        }
+        json_response(StatusCode::OK, json!({ "server": server }))
+    }
+
+    /// Signs the device out: revokes its token when the server answers, and forgets it
+    /// in any case.
+    async fn disconnect(&self) {
+        if let Some(connection) = self.connection() {
+            let _ = self
+                .client
+                .delete(format!("{}/api/v1/auth/device", connection.server))
+                .bearer_auth(&connection.token)
+                .timeout(Duration::from_secs(5))
+                .send()
+                .await;
+        }
+        let _ = self.set_connection(None);
+    }
+}
+
+/// Only its owner may read the file of the connection.
+#[cfg(unix)]
+fn restrict(file: &std::path::Path) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o600))
+}
+
+/// On Windows, the configuration folder of the application is the account's own.
+#[cfg(not(unix))]
+fn restrict(_file: &std::path::Path) -> std::io::Result<()> {
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_file(name: &str) -> PathBuf {
+        std::env::temp_dir()
+            .join(format!("trameo-relay-{name}-{}", std::process::id()))
+            .join("connection.json")
+    }
+
+    fn request(method: &str, uri: &str, body: &str) -> Request<Vec<u8>> {
+        Request::builder()
+            .method(method)
+            .uri(uri)
+            .body(body.as_bytes().to_vec())
+            .unwrap()
+    }
+
+    async fn answer(relay: &Relay, request: Request<Vec<u8>>) -> (StatusCode, Value) {
+        match relay.handle(&request).await {
+            Reply::Response(response) => (
+                response.status(),
+                serde_json::from_slice(response.body()).unwrap_or(Value::Null),
+            ),
+            Reply::Asset(path) => panic!("asset {path}"),
+        }
+    }
+
+    #[test]
+    fn server_addresses() {
+        assert_eq!(
+            server_origin("https://notes.example.org/"),
+            Some("https://notes.example.org".into())
+        );
+        assert_eq!(
+            server_origin(" http://192.168.1.20:8080/a "),
+            Some("http://192.168.1.20:8080".into())
+        );
+        assert_eq!(server_origin("ftp://notes.example.org"), None);
+        assert_eq!(server_origin("notes.example.org"), None);
+    }
+
+    #[test]
+    fn headers_that_cross() {
+        assert!(forwarded_request_header("accept-language"));
+        assert!(forwarded_request_header("range"));
+        assert!(forwarded_request_header("content-type"));
+        assert!(!forwarded_request_header("cookie"));
+        assert!(!forwarded_request_header("authorization"));
+        assert!(!forwarded_request_header("origin"));
+        assert!(forwarded_response_header("content-disposition"));
+        assert!(forwarded_response_header("retry-after"));
+        assert!(!forwarded_response_header("set-cookie"));
+    }
+
+    #[test]
+    fn device_names() {
+        assert!(device_name().starts_with("Trameo for "));
+    }
+
+    #[tokio::test]
+    async fn pages_and_assets_come_from_the_application() {
+        let relay = Relay::new(temp_file("assets"), "Test".into());
+        for path in ["/", "/page/abc", "/assets/index.js"] {
+            match relay.handle(&request("GET", path, "")).await {
+                Reply::Asset(found) => assert_eq!(found, path),
+                Reply::Response(_) => panic!("{path} relayed"),
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn without_a_server() {
+        let file = temp_file("none");
+        let relay = Relay::new(file.clone(), "Test".into());
+        assert_eq!(
+            answer(&relay, request("GET", "/native/state", "")).await,
+            (StatusCode::OK, json!({"server": null}))
+        );
+        let (status, body) = answer(&relay, request("GET", "/api/v1/auth/session", "")).await;
+        assert_eq!(
+            (status, body["code"].as_str()),
+            (StatusCode::SERVICE_UNAVAILABLE, Some("not_connected"))
+        );
+        let (status, body) = answer(
+            &relay,
+            request(
+                "POST",
+                "/native/connect",
+                r#"{"server":"nope","email":"a","password":"b"}"#,
+            ),
+        )
+        .await;
+        assert_eq!(
+            (status, body["code"].as_str()),
+            (StatusCode::BAD_REQUEST, Some("invalid_server"))
+        );
+        // Nothing listens on port 9 (discard): unreachable.
+        let (status, body) = answer(
+            &relay,
+            request(
+                "POST",
+                "/native/connect",
+                r#"{"server":"http://127.0.0.1:9","email":"a","password":"b"}"#,
+            ),
+        )
+        .await;
+        assert_eq!(
+            (status, body["code"].as_str()),
+            (StatusCode::BAD_GATEWAY, Some("server_unreachable"))
+        );
+        assert!(!file.exists());
+    }
+
+    #[tokio::test]
+    async fn the_connection_survives_a_restart() {
+        let file = temp_file("restart");
+        let relay = Relay::new(file.clone(), "Test".into());
+        let connection = Connection {
+            server: "https://notes.example.org".into(),
+            token: "trm_x".into(),
+        };
+        relay.set_connection(Some(connection.clone())).unwrap();
+        assert_eq!(
+            Relay::new(file.clone(), "Test".into()).connection(),
+            Some(connection)
+        );
+        relay.set_connection(None).unwrap();
+        assert_eq!(Relay::new(file.clone(), "Test".into()).connection(), None);
+    }
+
+    /// Against a real server: `TRAMEO_TEST_SERVER`, `TRAMEO_TEST_EMAIL`, `TRAMEO_TEST_PASSWORD`.
+    #[tokio::test]
+    async fn against_a_server() {
+        let (Ok(server), Ok(email), Ok(password)) = (
+            std::env::var("TRAMEO_TEST_SERVER"),
+            std::env::var("TRAMEO_TEST_EMAIL"),
+            std::env::var("TRAMEO_TEST_PASSWORD"),
+        ) else {
+            eprintln!("TRAMEO_TEST_SERVER not set: skipped");
+            return;
+        };
+        let file = temp_file("server");
+        let relay = Relay::new(file.clone(), "Trameo for tests".into());
+        let wrong =
+            json!({"server": server, "email": email, "password": "not the password"}).to_string();
+        let (status, body) = answer(&relay, request("POST", "/native/connect", &wrong)).await;
+        assert_eq!(
+            (status, body["code"].as_str()),
+            (StatusCode::UNAUTHORIZED, Some("bad_credentials"))
+        );
+
+        let right = json!({"server": server, "email": email, "password": password}).to_string();
+        let (status, _) = answer(&relay, request("POST", "/native/connect", &right)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(file.exists());
+
+        let mut session = request("GET", "/api/v1/auth/session", "");
+        // A cookie of the page never reaches the server: the token alone does.
+        session
+            .headers_mut()
+            .insert("cookie", "trameo_session=stale".parse().unwrap());
+        let (status, body) = answer(&relay, session).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["user"]["email"].as_str(), Some(email.as_str()));
+        let (status, body) = answer(&relay, request("POST", "/api/v1/sync/ticket", "")).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(body["ticket"].as_str().unwrap().starts_with("trs_"));
+
+        let token = relay.connection().unwrap().token;
+        answer(&relay, request("POST", "/native/disconnect", "")).await;
+        assert!(!file.exists());
+        let revoked = reqwest::Client::new()
+            .get(format!("{server}/api/v1/auth/session"))
+            .bearer_auth(token)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(revoked.status(), StatusCode::UNAUTHORIZED);
+    }
+}

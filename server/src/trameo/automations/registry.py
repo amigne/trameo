@@ -1,4 +1,4 @@
-"""Catalogs of triggers, conditions and actions, and the checks of definitions (ADR 0038).
+"""Catalogs of triggers, conditions and actions, and the checks of definitions (ADR 0044).
 
 An entry declares its settings, its outputs and where it runs. Its server function
 receives a `Context`. Trameo's own entries are in `catalog.py`. An installed module adds

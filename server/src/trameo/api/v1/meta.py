@@ -9,6 +9,7 @@ from sqlalchemy import text
 from trameo import __version__
 from trameo.api.security import OptionalUser
 from trameo.build_info import RELEASES, build_info
+from trameo.instance import PdfExport
 
 router = APIRouter(tags=["instance"])
 
@@ -43,6 +44,9 @@ class InstanceInfo(BaseModel):
     # Interface defaults (ADR 0027), before any personal choice.
     default_locale: str
     time_zone: str
+    # How a page becomes a PDF (#2, ADR 0038): `server` only while the administrator chose
+    # it and the rendering service answers; for signed-in accounts only.
+    pdf_export: PdfExport | None = None
 
 
 @router.get("/instance", operation_id="getInstance")
@@ -53,6 +57,13 @@ async def get_instance(request: Request, user: OptionalUser) -> InstanceInfo:
         ).one()
     signed_in = user is not None
     info = build_info()
+    services = request.app.state.services
+    pdf_export: PdfExport | None = None
+    if signed_in:
+        chosen = (await services.instance.get()).pdf_export
+        pdf_export = (
+            "server" if chosen == "server" and await services.pdf.available() else "browser"
+        )
     return InstanceInfo(
         name="Trameo",
         version=__version__ if signed_in else None,
@@ -66,4 +77,5 @@ async def get_instance(request: Request, user: OptionalUser) -> InstanceInfo:
         max_import_bytes=request.app.state.services.settings.max_import_bytes,
         default_locale=request.app.state.services.settings.default_locale,
         time_zone=request.app.state.services.settings.time_zone,
+        pdf_export=pdf_export,
     )

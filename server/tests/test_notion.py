@@ -6,6 +6,7 @@ import re
 import uuid
 from pathlib import Path
 from typing import Any
+from uuid import UUID
 
 import httpx
 import pytest
@@ -748,6 +749,28 @@ async def test_notion_covers(tmp_path: Path) -> None:
     assert items["Écrire"].cover is None
 
 
+async def test_notion_custom_icons(tmp_path: Path) -> None:
+    """#22: an image uploaded as icon is downloaded; Notion's own icons are not."""
+    fake = FakeNotion()
+    fake.pages[2]["icon"] = {
+        "type": "file",
+        "file": {"url": "https://fichiers.example/logo.png?sig=2"},
+    }
+    fake.pages[1]["icon"] = {
+        "type": "external",
+        "external": {"url": "https://www.notion.so/icons/pizza_blue.svg"},
+    }
+    plan, _ = await _read(tmp_path, fake)
+    items = {i.title: i for i in plan.items}
+    files = {f.id: f for f in plan.files}
+    icon = items["Autre"].icon
+    assert icon is not None
+    assert icon.startswith("file:")
+    assert files[UUID(icon.removeprefix("file:"))].name == "logo.png"
+    assert items["Sous-page"].icon == "icon:pizza:blue"
+    assert not any("pizza" in str(r.url) for r in fake.file_requests)
+
+
 def test_notion_native_icons() -> None:
     assert notion_icon({"type": "emoji", "emoji": "🚀"}) == "🚀"
     assert notion_icon(
@@ -772,7 +795,7 @@ def test_notion_native_icons() -> None:
     assert notion_icon(icon, unknown.append) == "icon:circle:pink"
     assert unknown == ["zorglub"]
     assert notion_icon({"type": "custom_emoji", "custom_emoji": {"id": "x"}}) is None
-    # Always within the `icon` column (32 characters).
+    # Always within the `icon` column.
     for name in TRAMEO_ICONS:
         assert len(f"icon:{name}:lightgray") <= 32
 

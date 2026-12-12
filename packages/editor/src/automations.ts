@@ -1,5 +1,5 @@
 /**
- * Automation catalogs on the device (ADR 0038, #226): the triggers, conditions and actions
+ * Automation catalogs on the device (ADR 0044, #226): the triggers, conditions and actions
  * the installed modules add, checked like on the server.
  *
  * The ids of a module other than the core start with `x.`; a module that breaks this rule,
