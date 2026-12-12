@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The page calls no command of the application: it talks to it over HTTP (/native/).",
+  "description": "The page talks to the application over HTTP (/native/, /api/); on Android, its requests with a body go through the relay_request command (#92).",
   "windows": ["main"],
   "permissions": []
 }

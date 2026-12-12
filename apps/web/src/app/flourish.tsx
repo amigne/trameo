@@ -2,7 +2,7 @@
  * Small touches of the About window, the journal and the shell (#194). Nothing here writes
  * to the user's data, and every animation gives way to the system's "reduce motion" setting.
  */
-import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { t } from "./i18n.ts";
 
@@ -404,6 +404,186 @@ export function FirstWeave() {
       </svg>
     </div>,
     document.body,
+  );
+}
+
+/** Position of a crossing in the order the shuttle weaves the cloth (back and forth). */
+export function weaveOrder(row: number, column: number): number {
+  const along = row % 2 === 0 ? column : CLOTH - 1 - column;
+  return row * CLOTH + along;
+}
+
+const UNSPOOL_CELL_MS = 8;
+const UNSPOOL_PAUSE_MS = 300;
+const UNSPOOL_HOLD_MS = 500;
+const LONG_PRESS_MS = 700;
+
+/**
+ * When a crossing comes undone (`unspool`: the thread is pulled back from its loose end,
+ * the last crossing first) or is woven again (`reweave`: in the order of the shuttle).
+ */
+export function unspoolDelay(row: number, column: number, phase: "unspool" | "reweave"): number {
+  const order = weaveOrder(row, column);
+  return (phase === "unspool" ? CLOTH * CLOTH - 1 - order : order) * UNSPOOL_CELL_MS;
+}
+
+/** The cloth with its "T", coming undone then woven again; a tap ends it. */
+function Unspool({ onDone }: { onDone: () => void }) {
+  const reduced = prefersReducedMotion();
+  const [phase, setPhase] = useState<"unspool" | "reweave">("unspool");
+  const [leaving, setLeaving] = useState(false);
+  const cellsMs = CLOTH * CLOTH * UNSPOOL_CELL_MS;
+
+  useEffect(() => {
+    const timers: number[] = [];
+    const at = (ms: number, run: () => void) => timers.push(window.setTimeout(run, ms));
+    if (reduced) {
+      at(900, onDone);
+    } else {
+      at(cellsMs + UNSPOOL_PAUSE_MS, () => setPhase("reweave"));
+      const woven = 2 * (cellsMs + UNSPOOL_PAUSE_MS) + UNSPOOL_HOLD_MS;
+      at(woven, () => setLeaving(true));
+      at(woven + WEAVE_FADE_MS, onDone);
+    }
+    return () => {
+      for (const timer of timers) window.clearTimeout(timer);
+    };
+  }, [reduced, cellsMs, onDone]);
+
+  const size = 10;
+  const side = CLOTH * size;
+  const cells = [];
+  for (let row = 0; row < CLOTH; row++) {
+    for (let column = 0; column < CLOTH; column++) {
+      const delay = unspoolDelay(row, column, phase);
+      const motion: CSSProperties = reduced
+        ? {}
+        : phase === "unspool"
+          ? { animation: `trameo-unspool-out 120ms ease-in ${delay}ms forwards` }
+          : { opacity: 0, animation: `trameo-weave-in 140ms ease-out ${delay}ms forwards` };
+      const x = column * size;
+      const y = row * size;
+      cells.push(
+        <g key={`${phase}-${row}-${column}`} style={motion}>
+          <rect
+            x={x}
+            y={y + 2}
+            width={size}
+            height={size - 4}
+            fill={inLetter(row, column) ? "#fff" : "#5c7cfa"}
+          />
+          {(row + column) % 2 === 1 && (
+            <rect
+              x={x + 2}
+              y={y}
+              width={size - 4}
+              height={size}
+              fill={inLetter(row, column) ? "#dbe4ff" : "#91a7ff"}
+            />
+          )}
+        </g>,
+      );
+    }
+  }
+  // The loose end: it grows while the cloth comes undone, and is taken back while it is woven.
+  const thread: CSSProperties = reduced
+    ? { strokeDashoffset: 0.4 }
+    : {
+        strokeDashoffset: phase === "unspool" ? 1 : 0,
+        animation: `trameo-thread-${phase} ${cellsMs}ms linear forwards`,
+      };
+  return createPortal(
+    <div
+      aria-hidden
+      onPointerDown={onDone}
+      style={{
+        position: "fixed",
+        inset: 0,
+        zIndex: 100,
+        display: "grid",
+        placeItems: "center",
+        background: "var(--color-bg, #fff)",
+        opacity: leaving ? 0 : 1,
+        transition: `opacity ${WEAVE_FADE_MS}ms ease`,
+      }}
+    >
+      <style>
+        {[
+          "@keyframes trameo-weave-in { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: none; } }",
+          "@keyframes trameo-unspool-out { from { opacity: 1; } to { opacity: 0; transform: translateY(3px); } }",
+          "@keyframes trameo-thread-unspool { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }",
+          "@keyframes trameo-thread-reweave { from { stroke-dashoffset: 0; } to { stroke-dashoffset: 1; } }",
+        ].join("\n")}
+      </style>
+      <svg
+        role="img"
+        aria-label="Trameo"
+        viewBox={`-56 -56 ${side + 112} ${side + 112}`}
+        style={{ width: "min(260px, 65vw)", height: "min(260px, 65vw)", overflow: "visible" }}
+      >
+        <rect x="-8" y="-8" width={side + 16} height={side + 16} rx="24" fill="#3b5bdb" />
+        {THREADS.map((column) => (
+          <rect
+            key={`warp-${column}`}
+            x={column * size + 2}
+            y={0}
+            width={size - 4}
+            height={side}
+            fill="#91a7ff"
+            opacity=".45"
+          />
+        ))}
+        {cells}
+        <path
+          d={`M ${side} ${side - 4} C ${side + 22} ${side + 6}, ${side + 8} ${side + 26}, ${side + 26} ${side + 32} S ${side + 42} ${side + 44}, ${side + 50} ${side + 50}`}
+          pathLength={1}
+          fill="none"
+          stroke="#5c7cfa"
+          strokeWidth="5"
+          strokeLinecap="butt"
+          strokeDasharray="1 1"
+          style={thread}
+        />
+      </svg>
+    </div>,
+    document.body,
+  );
+}
+
+/**
+ * The "T" of the sign-in screens. In the Android application, a long press on it pulls the
+ * thread: the cloth comes undone, then is woven again.
+ */
+export function ThreadMark({ pullable }: { pullable: boolean }) {
+  const [open, setOpen] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  const close = useCallback(() => setOpen(false), []);
+  const release = () => window.clearTimeout(timer.current);
+  // A press still held when the screen goes away opens nothing.
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const press = pullable
+    ? {
+        onPointerDown: () => {
+          release();
+          timer.current = window.setTimeout(() => setOpen(true), LONG_PRESS_MS);
+        },
+        onPointerUp: release,
+        onPointerLeave: release,
+        onPointerCancel: release,
+        onContextMenu: (event: { preventDefault: () => void }) => event.preventDefault(),
+        style: { WebkitTouchCallout: "none", touchAction: "none" } as CSSProperties,
+      }
+    : {};
+  return (
+    <>
+      <span
+        {...press}
+        className="grid size-7 select-none place-items-center rounded-md bg-accent text-[14px] font-semibold text-accent-fg"
+      >
+        T
+      </span>
+      {open && <Unspool onDone={close} />}
+    </>
   );
 }
 
