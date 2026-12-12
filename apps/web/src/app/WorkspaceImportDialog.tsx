@@ -13,6 +13,7 @@ import { PHASES, Progress } from "./ImportDialog.tsx";
 import { t } from "./i18n.ts";
 import { navigate } from "./navigation.ts";
 import { errorMessage } from "./session.tsx";
+import { uploadFile } from "./upload.ts";
 import { useRefreshWorkspaces, useWorkspace } from "./workspace.tsx";
 
 type ImportJob = Schemas["ImportOut"];
@@ -23,34 +24,28 @@ type Stage =
   | { kind: "job"; job: ImportJob }
   | { kind: "error"; message: string };
 
-function send(file: File, onProgress: (ratio: number) => void): Promise<ImportJob> {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open("POST", `/api/v1/workspace-imports?name=${encodeURIComponent(file.name)}`);
-    xhr.setRequestHeader("Content-Type", "application/zip");
-    xhr.upload.onprogress = (event) => {
-      if (event.lengthComputable && event.total > 0) onProgress(event.loaded / event.total);
-    };
-    xhr.onerror = () =>
-      reject(new Error(t("Upload interrupted: check the connection to the server.")));
-    xhr.onload = () => {
-      if (xhr.status === 202) resolve(JSON.parse(xhr.responseText) as ImportJob);
-      else {
-        const fallback =
-          xhr.status === 413
-            ? t("Archive too large for this server.")
-            : t("The server refused the archive ({{status}}).", { status: xhr.status });
-        let body: unknown = null;
-        try {
-          body = JSON.parse(xhr.responseText);
-        } catch {
-          // not JSON: the fallback says the status
-        }
-        reject(new Error(errorMessage(body, fallback)));
-      }
-    };
-    xhr.send(file);
+async function send(file: File, onProgress: (ratio: number) => void): Promise<ImportJob> {
+  const answer = await uploadFile(
+    "POST",
+    `/api/v1/workspace-imports?name=${encodeURIComponent(file.name)}`,
+    "application/zip",
+    file,
+    onProgress,
+  ).catch(() => {
+    throw new Error(t("Upload interrupted: check the connection to the server."));
   });
+  if (answer.status === 202) return JSON.parse(answer.text) as ImportJob;
+  const fallback =
+    answer.status === 413
+      ? t("Archive too large for this server.")
+      : t("The server refused the archive ({{status}}).", { status: answer.status });
+  let body: unknown = null;
+  try {
+    body = JSON.parse(answer.text);
+  } catch {
+    // not JSON: the fallback says the status
+  }
+  throw new Error(errorMessage(body, fallback));
 }
 
 export function WorkspaceImportDialog({
