@@ -123,9 +123,7 @@ Cliquez sur **Créer le jeton**. Le jeton n'est affiché qu'une fois : cliquez s
 
 La liste montre chaque jeton avec la fin de sa valeur (`trm_…abcd`), son accès, ses espaces, son expiration et sa dernière utilisation. Cliquez sur **Révoquer** pour arrêter un jeton aussitôt.
 
-Un jeton ne gère jamais vos jetons, votre mot de passe ni vos sessions, et n'administre jamais l'instance (comptes, réglages, clés de l'instance de l'assistant IA) : connectez-vous pour cela.
-
-Un jeton ne peut ni gérer les jetons, ni changer le mot de passe, ni déconnecter des appareils, ni supprimer le compte : connectez-vous pour cela.
+Un jeton ne peut ni gérer les jetons, ni changer le mot de passe, ni déconnecter des appareils, ni supprimer le compte, ni administrer l'instance (comptes, réglages, clés de l'instance de l'assistant IA) : connectez-vous pour cela.
 
 ![Les jetons d'API du compte](images/account-tokens.png)
 
