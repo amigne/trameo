@@ -10,7 +10,7 @@ use tauri::webview::NewWindowResponse;
 use tauri::{AppHandle, Manager, Runtime, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_opener::OpenerExt;
 
-use crate::relay::{Relay, Reply, device_name};
+use crate::relay::{IpcRequest, IpcResponse, Relay, Reply, device_name};
 
 /// The protocol the page is served from.
 const SCHEME: &str = "trameo";
@@ -88,13 +88,57 @@ document.addEventListener("click", (event) => {
 }, true);"#,
         );
     }
+    if cfg!(target_os = "android") {
+        script.push_str(ANDROID_BODIES);
+    }
     script
+}
+
+/// The Android WebView gives the application's protocol no request body (#92): requests of
+/// the page to `/api/…` and `/native/…` with a method that may carry one go through the IPC
+/// instead (`relay_request`), and come back as an ordinary response.
+const ANDROID_BODIES: &str = r#"
+(() => {
+  const send = window.fetch.bind(window);
+  const empty = [101, 204, 205, 304];
+  window.fetch = async (input, init) => {
+    const request = new Request(input, init);
+    const url = new URL(request.url);
+    const relayed =
+      url.origin === location.origin &&
+      (url.pathname.startsWith("/api/") || url.pathname.startsWith("/native/"));
+    if (!relayed || request.method === "GET" || request.method === "HEAD") return send(request);
+    const body = new Uint8Array(await request.arrayBuffer());
+    const answer = await window.__TAURI_INTERNALS__.invoke("relay_request", {
+      request: {
+        method: request.method,
+        path: url.pathname + url.search,
+        headers: [...request.headers],
+        body: Array.from(body),
+      },
+    });
+    return new Response(empty.includes(answer.status) ? null : new Uint8Array(answer.body), {
+      status: answer.status,
+      headers: answer.headers,
+    });
+  };
+})();"#;
+
+/// A request of the page with a body (#92): the Android WebView gives none to the
+/// application's protocol, so the page sends those requests here (see `init_script`).
+#[tauri::command]
+async fn relay_request(
+    relay: tauri::State<'_, Relay>,
+    request: IpcRequest,
+) -> Result<IpcResponse, ()> {
+    Ok(relay.handle_ipc(request).await)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .invoke_handler(tauri::generate_handler![relay_request])
         .register_asynchronous_uri_scheme_protocol(SCHEME, |ctx, request, responder| {
             let app = ctx.app_handle().clone();
             tauri::async_runtime::spawn(async move {

@@ -19,6 +19,7 @@ import { serverMessage } from "./errors.ts";
 import { t } from "./i18n.ts";
 import { navigateToPage } from "./navigation.ts";
 import { errorMessage } from "./session.tsx";
+import { uploadFile } from "./upload.ts";
 
 type ImportJob = Schemas["ImportOut"];
 type SourceId = "obsidian" | "notion" | "joplin" | "affine" | "markdown";
@@ -105,41 +106,35 @@ type Stage =
   | { kind: "job"; job: ImportJob }
   | { kind: "error"; message: string };
 
-function send(
+async function send(
   workspaceId: string,
   source: SourceId,
   file: File,
   onProgress: (ratio: number) => void,
 ): Promise<ImportJob> {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    const name = encodeURIComponent(file.name);
-    xhr.open("POST", `/api/v1/workspaces/${workspaceId}/imports?source=${source}&name=${name}`);
-    xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
-    xhr.upload.onprogress = (event) => {
-      if (event.lengthComputable && event.total > 0) onProgress(event.loaded / event.total);
-    };
-    xhr.onerror = () =>
-      reject(new Error(t("Upload interrupted: check the connection to the server.")));
-    xhr.onload = () => {
-      if (xhr.status === 202) resolve(JSON.parse(xhr.responseText) as ImportJob);
-      else if (xhr.status === 403) reject(new Error(t("Your role does not allow importing here.")));
-      else {
-        const fallback =
-          xhr.status === 413
-            ? t("Archive too large for this server.")
-            : t("The server refused the archive ({{status}}).", { status: xhr.status });
-        let body: unknown = null;
-        try {
-          body = JSON.parse(xhr.responseText);
-        } catch {
-          // not JSON: the fallback says the status
-        }
-        reject(new Error(errorMessage(body, fallback)));
-      }
-    };
-    xhr.send(file);
+  const name = encodeURIComponent(file.name);
+  const answer = await uploadFile(
+    "POST",
+    `/api/v1/workspaces/${workspaceId}/imports?source=${source}&name=${name}`,
+    file.type || "application/octet-stream",
+    file,
+    onProgress,
+  ).catch(() => {
+    throw new Error(t("Upload interrupted: check the connection to the server."));
   });
+  if (answer.status === 202) return JSON.parse(answer.text) as ImportJob;
+  if (answer.status === 403) throw new Error(t("Your role does not allow importing here."));
+  const fallback =
+    answer.status === 413
+      ? t("Archive too large for this server.")
+      : t("The server refused the archive ({{status}}).", { status: answer.status });
+  let body: unknown = null;
+  try {
+    body = JSON.parse(answer.text);
+  } catch {
+    // not JSON: the fallback says the status
+  }
+  throw new Error(errorMessage(body, fallback));
 }
 
 export function ImportDialog({

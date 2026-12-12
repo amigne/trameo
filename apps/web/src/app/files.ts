@@ -11,6 +11,7 @@ import { useMemo, useRef } from "react";
 import { serverMessage } from "./errors.ts";
 import { t } from "./i18n.ts";
 import { notify } from "./toasts.tsx";
+import { type Uploaded, uploadFile } from "./upload.ts";
 import { newUuid } from "./uuid.ts";
 
 interface Pending {
@@ -61,46 +62,46 @@ const PENDING_NAMES_TIMEOUT_MS = 3000;
 /** Result of an upload: `retry` for a passing error (network, server). */
 type Outcome = { kind: "done" } | { kind: "error"; message: string } | { kind: "retry" | "auth" };
 
-function upload(item: Pending, onProgress: (ratio: number) => void): Promise<Outcome> {
-  return new Promise((resolve) => {
-    const xhr = new XMLHttpRequest();
-    const name = encodeURIComponent(item.name);
-    xhr.open("PUT", `/api/v1/workspaces/${item.workspaceId}/files/${item.id}?name=${name}`);
-    xhr.setRequestHeader("Content-Type", item.mime || "application/octet-stream");
-    xhr.upload.onprogress = (event) => {
-      if (event.lengthComputable && event.total > 0) onProgress(event.loaded / event.total);
-    };
-    xhr.onerror = xhr.ontimeout = () => resolve({ kind: "retry" });
-    xhr.onload = () => {
-      const status = xhr.status;
-      if (status === 200 || status === 201) resolve({ kind: "done" });
-      else if (status === 401) resolve({ kind: "auth" });
-      else if (status === 413 || status === 507) {
-        // Too large, the account's quota used up or the server's disk nearly full (#290).
-        const fallback = t("File too large for this server.");
-        let body: unknown = null;
-        try {
-          body = JSON.parse(xhr.responseText);
-        } catch {
-          // not JSON: a proxy's limit
-        }
-        const error = (body ?? {}) as { code?: unknown; params?: unknown };
-        const message =
-          error.code === "file_too_large"
-            ? fallback
-            : (serverMessage(error.code, error.params, null) ?? fallback);
-        resolve({ kind: "error", message });
-      } else if (status === 409) {
-        resolve({ kind: "error", message: t("Another file already has this identifier.") });
-      } else if (status === 403 || status === 404) {
-        resolve({
-          kind: "error",
-          message: t("You can no longer add files to this workspace."),
-        });
-      } else resolve({ kind: "retry" });
-    };
-    xhr.send(item.blob);
-  });
+async function upload(item: Pending, onProgress: (ratio: number) => void): Promise<Outcome> {
+  const name = encodeURIComponent(item.name);
+  let answer: Uploaded;
+  try {
+    answer = await uploadFile(
+      "PUT",
+      `/api/v1/workspaces/${item.workspaceId}/files/${item.id}?name=${name}`,
+      item.mime || "application/octet-stream",
+      item.blob,
+      onProgress,
+    );
+  } catch {
+    return { kind: "retry" };
+  }
+  const status = answer.status;
+  if (status === 200 || status === 201) return { kind: "done" };
+  if (status === 401) return { kind: "auth" };
+  if (status === 413 || status === 507) {
+    // Too large, the account's quota used up or the server's disk nearly full (#290).
+    const fallback = t("File too large for this server.");
+    let body: unknown = null;
+    try {
+      body = JSON.parse(answer.text);
+    } catch {
+      // not JSON: a proxy's limit
+    }
+    const error = (body ?? {}) as { code?: unknown; params?: unknown };
+    const message =
+      error.code === "file_too_large"
+        ? fallback
+        : (serverMessage(error.code, error.params, null) ?? fallback);
+    return { kind: "error", message };
+  }
+  if (status === 409) {
+    return { kind: "error", message: t("Another file already has this identifier.") };
+  }
+  if (status === 403 || status === 404) {
+    return { kind: "error", message: t("You can no longer add files to this workspace.") };
+  }
+  return { kind: "retry" };
 }
 
 function sleep(ms: number, signal: { stopped: boolean; wake?: () => void }): Promise<void> {
