@@ -6,6 +6,8 @@ import {
   isFirstLaunch,
   resetFirstLaunch,
   sequenceStep,
+  unspoolDelay,
+  weaveOrder,
 } from "./flourish.tsx";
 
 function run(keys: string[]): boolean {
@@ -93,5 +95,33 @@ describe("first launch", () => {
       "....###....",
       "...........",
     ]);
+  });
+});
+
+describe("pulling the thread", () => {
+  const crossings = Array.from({ length: CLOTH * CLOTH }, (_, index) => [
+    Math.floor(index / CLOTH),
+    index % CLOTH,
+  ]) as [number, number][];
+
+  it("follows the shuttle, back and forth", () => {
+    expect(weaveOrder(0, 0)).toBe(0);
+    expect(weaveOrder(0, CLOTH - 1)).toBe(CLOTH - 1);
+    // The second row starts where the first one ended.
+    expect(weaveOrder(1, CLOTH - 1)).toBe(CLOTH);
+    expect(new Set(crossings.map(([row, column]) => weaveOrder(row, column))).size).toBe(
+      CLOTH * CLOTH,
+    );
+  });
+
+  it("comes undone from the last crossing woven, and is woven again from the first", () => {
+    const last = CLOTH % 2 === 1 ? [CLOTH - 1, CLOTH - 1] : [CLOTH - 1, 0];
+    expect(unspoolDelay(last[0] as number, last[1] as number, "unspool")).toBe(0);
+    expect(unspoolDelay(0, 0, "reweave")).toBe(0);
+    for (const [row, column] of crossings) {
+      expect(unspoolDelay(row, column, "unspool") + unspoolDelay(row, column, "reweave")).toBe(
+        unspoolDelay(0, 0, "unspool"),
+      );
+    }
   });
 });
