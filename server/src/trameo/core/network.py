@@ -171,3 +171,59 @@ def client_for(
     return httpx.AsyncClient(
         transport=transport, timeout=TIMEOUT, follow_redirects=False, trust_env=policy.open
     )
+
+
+LOOPBACK = ("127.0.0.0/8", "::1/128")
+ROUTES_V4 = "/proc/net/route"
+ROUTES_V6 = "/proc/net/ipv6_route"
+
+
+def connected_networks(routes_v4: str | None = None, routes_v6: str | None = None) -> list[Network]:
+    """The networks the host reaches without a gateway (#294): in a container, its compose
+    network, where Caddy runs. Default routes and link-local or multicast ranges are left
+    out; nothing when the routing tables cannot be read (outside Linux)."""
+    found: list[Network] = []
+    try:
+        with open(routes_v4 or ROUTES_V4, encoding="ascii") as table:
+            for line in table.readlines()[1:]:
+                fields = line.split()
+                if len(fields) < 8 or fields[2] != "00000000" or fields[1] == "00000000":
+                    continue
+                destination = ipaddress.IPv4Address(bytes.fromhex(fields[1])[::-1])
+                mask = ipaddress.IPv4Address(bytes.fromhex(fields[7])[::-1])
+                found.append(ipaddress.IPv4Network(f"{destination}/{mask}", strict=False))
+    except OSError, ValueError:
+        pass
+    try:
+        with open(routes_v6 or ROUTES_V6, encoding="ascii") as table:
+            for line in table:
+                fields = line.split()
+                if len(fields) < 10 or int(fields[4], 16) != 0 or int(fields[1], 16) == 0:
+                    continue
+                network = ipaddress.IPv6Network(
+                    (int(fields[0], 16), int(fields[1], 16)), strict=False
+                )
+                if not (network.is_link_local or network.is_multicast or network.is_loopback):
+                    found.append(network)
+    except OSError, ValueError:
+        pass
+    return list(dict.fromkeys(found))
+
+
+def wide_networks(entries: str) -> list[str]:
+    """The entries of a list of trusted forwarders that cover more than a compose network
+    (/16 in IPv4, /64 in IPv6), or every address (#294). Loopback is never wide."""
+    wide: list[str] = []
+    for entry in (part.strip() for part in entries.split(",")):
+        if not entry:
+            continue
+        if entry == "*":
+            wide.append(entry)
+            continue
+        try:
+            network = ipaddress.ip_network(entry, strict=False)
+        except ValueError:
+            continue
+        if not network.is_loopback and network.prefixlen < (16 if network.version == 4 else 64):
+            wide.append(entry)
+    return wide

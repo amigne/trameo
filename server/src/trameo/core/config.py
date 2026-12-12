@@ -8,8 +8,6 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pydantic import Field, PostgresDsn, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-PRIVATE_NETWORKS = "127.0.0.0/8,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7"
-
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -84,8 +82,9 @@ class Settings(BaseSettings):
     host: str = "0.0.0.0"  # noqa: S104 - listens inside the container, only Caddy is exposed
     port: int = 8000
     # Peers whose X-Forwarded-For / X-Forwarded-Proto Uvicorn believes: comma-separated
-    # addresses or CIDR ranges, or "*". Empty: loopback and private networks, where Caddy
-    # runs next to the API. Caddy decides which proxies in front of it are trusted.
+    # addresses or CIDR ranges, or "*". Empty: loopback and the networks the API reaches
+    # without a gateway, that is its compose network where Caddy runs (#294). Caddy decides
+    # which proxies in front of it are trusted.
     forwarded_allow_ips: str = ""
     # Session cookie always marked `Secure`, whatever scheme the API sees (#146). Unset:
     # yes in `prod`, so that a misconfigured proxy cannot send it over plain HTTP; elsewhere
@@ -115,7 +114,12 @@ class Settings(BaseSettings):
 
     @property
     def trusted_forwarders(self) -> str:
-        return self.forwarded_allow_ips.strip() or PRIVATE_NETWORKS
+        explicit = self.forwarded_allow_ips.strip()
+        if explicit:
+            return explicit
+        from trameo.core.network import LOOPBACK, connected_networks
+
+        return ",".join([*LOOPBACK, *(str(network) for network in connected_networks())])
 
     @property
     def always_secure_cookies(self) -> bool:
