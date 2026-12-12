@@ -48,7 +48,7 @@ services:
   postgres:
     # PostgreSQL 19 with pgvector (semantic search, ADR 0033): the official image plus the
     # extension, same data directory.
-    image: pgvector/pgvector:0.8.7-pg19-trixie@sha256:ace863afa68a13560603dc7366fad0adb4f5ddd0a21c8f06418195f32e03fa08
+    image: pgvector/pgvector:1.0.0-pg19-trixie@sha256:982950097fbc56a7e66f3e2a064d767c7421bd58cf879d9ea1e4be403e2bb837
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-trameo}
@@ -131,7 +131,7 @@ services:
   # then Administration → PDF export. Its Chromium may only open the instance, through
   # Caddy's internal listener (no other address, no file, no download).
   gotenberg:
-    image: gotenberg/gotenberg:8.25.1@sha256:f9104080d9a7ecab253fb5ebe75100329cf5699c33ec0448f2ea02d885dfde4b
+    image: gotenberg/gotenberg:9.13.0@sha256:5365650fad7b5e49bdff05b4a07486c64131c889008b0799a578c05132cded1f
     profiles: [pdf]
     restart: unless-stopped
     command:
