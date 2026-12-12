@@ -34,6 +34,16 @@ Any member can **Leave the workspace**.
 
 To invite someone who has no account yet, ask the administrator of the server for an invitation link to this workspace ([Administration](administration.md#inviting-someone)).
 
+## Working together on a page
+
+Several members can write in the same page at the same time: each one's changes show for the others as they type.
+
+The avatars of the other members who have the page open show at the top of the page, next to its buttons; hover over them to read their names. In the text, each member's cursor and selection show in their colour, with their name.
+
+![Bruno's avatar at the top of the page, and his selection in the text](images/presence.png)
+
+When a member closes the page or goes offline, their avatar and cursor disappear.
+
 ## Deleting a shared workspace
 
 An owner can delete a shared workspace: in **Members and settings** › **General**, click **Delete the workspace…**, type the name of the workspace in **Type the name of the workspace to confirm**, then click **Delete the workspace**.
@@ -52,3 +62,4 @@ The same happens on your devices when you leave a workspace or are removed from 
 - Members are not told when a workspace is deleted: it just disappears.
 - Changes made offline in a workspace that was deleted meanwhile are lost.
 - Commenters and readers see pages read-only, and cannot change the tree.
+- Your own other tabs and devices do not show among the avatars.

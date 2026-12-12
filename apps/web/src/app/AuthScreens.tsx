@@ -3,8 +3,10 @@ import { useQuery } from "@tanstack/react-query";
 import { Button, Field, FormError, Input } from "@trameo/ui";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { api } from "./api.ts";
+import { FirstWeave } from "./flourish.tsx";
 import { t } from "./i18n.ts";
 import { NewPasswordFields } from "./NewPasswordFields.tsx";
+import { connectNative } from "./native.ts";
 import { navigate } from "./navigation.ts";
 import { errorMessage, useSession } from "./session.tsx";
 
@@ -119,6 +121,58 @@ export function LoginScreen() {
         </Button>
         <p className="text-[12px] text-fg-faint">
           {t("Forgot your password: the administrator of the instance can reset it.")}
+        </p>
+      </form>
+    </AuthCard>
+  );
+}
+
+/**
+ * Sign-in of a native client (ADR 0041): the server comes first, then the account. The
+ * application keeps a token for this device; signing out revokes it.
+ */
+export function ConnectScreen() {
+  const [address, setAddress] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const { error, busy, submit } = useSubmit(() => connectNative(address, email, password));
+  return (
+    <AuthCard title={t("Connect to a server")} intro={t("The address of your Trameo instance.")}>
+      <FirstWeave />
+      <form className="flex flex-col gap-3.5" onSubmit={submit}>
+        <Field label={t("Server address")}>
+          {(props) => (
+            <Input
+              {...props}
+              required
+              autoFocus
+              inputMode="url"
+              autoComplete="url"
+              placeholder="notes.example.org"
+              value={address}
+              onChange={(event) => setAddress(event.target.value)}
+            />
+          )}
+        </Field>
+        <Field label={t("Email address")}>
+          {(props) => (
+            <Input
+              {...props}
+              type="email"
+              required
+              autoComplete="username"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+            />
+          )}
+        </Field>
+        <PasswordField value={password} onChange={setPassword} />
+        <FormError>{error}</FormError>
+        <Button type="submit" variant="primary" disabled={busy} className="mt-1 justify-center">
+          {busy ? t("Signing in…") : t("Sign in")}
+        </Button>
+        <p className="text-[12px] text-fg-faint">
+          {t("New account or forgotten password: ask the administrator of the instance.")}
         </p>
       </form>
     </AuthCard>

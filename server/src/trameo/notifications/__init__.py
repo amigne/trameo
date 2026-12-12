@@ -1,4 +1,4 @@
-"""Notifications (ADR 0037): event types and channels, the members' preferences, and the
+"""Notifications (ADR 0043): event types and channels, the members' preferences, and the
 delivery by the worker. Other modules emit through `trameo.core.notify.Notifier`."""
 
 from trameo.notifications.catalog import (

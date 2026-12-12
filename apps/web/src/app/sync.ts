@@ -9,8 +9,11 @@ import { indexeddbPersistence } from "@trameo/sync/indexeddb";
 import { isCommentsDocId, stampTransaction } from "@trameo/workspace";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type * as Y from "yjs";
+import { native, nativeServer, nativeSyncUrl, syncTicket } from "./native.ts";
 
 export function syncUrl(): string {
+  const server = nativeServer();
+  if (server) return nativeSyncUrl(server);
   const scheme = location.protocol === "https:" ? "wss:" : "ws:";
   return `${scheme}//${location.host}/sync`;
 }
@@ -79,6 +82,8 @@ export function startSync(accountId: string, holdLocal = false): SyncClient {
   const ready = holdLocal ? new Promise<void>((resolve) => (release = resolve)) : null;
   client = new SyncClient({
     url: syncUrl(),
+    // The native clients open the WebSocket with a ticket (ADR 0041), a browser with its cookie.
+    ...(native ? { ticket: syncTicket } : {}),
     persistence: ready ? heldBack(local, ready) : local,
     onGeneration: (current) => onGeneration?.(current),
     onLocalTransaction: (docId, doc, transaction) => {

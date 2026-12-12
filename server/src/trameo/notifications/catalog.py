@@ -1,4 +1,4 @@
-"""The event types and channel kinds of the core (ADR 0037), and their words in English
+"""The event types and channel kinds of the core (ADR 0043), and their words in English
 and French. Later modules declare theirs the same way."""
 
 import asyncio

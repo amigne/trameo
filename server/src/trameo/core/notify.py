@@ -1,4 +1,4 @@
-"""What a module needs to notify members (ADR 0037), without depending on the
+"""What a module needs to notify members (ADR 0043), without depending on the
 notifications module: business modules are independent of each other, so they receive a
 `Notifier` from the composition root and describe what happened with `Event`s."""
 

@@ -1,4 +1,4 @@
-"""Trameo's own triggers, conditions and actions of the engine (ADR 0038).
+"""Trameo's own triggers, conditions and actions of the engine (ADR 0044).
 
 The other triggers and actions come with #247 to #249, #214, #215 and #97.
 """

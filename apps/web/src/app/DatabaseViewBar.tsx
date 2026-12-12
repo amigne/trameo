@@ -15,6 +15,7 @@ import {
   PopoverTrigger,
 } from "@trameo/ui";
 import {
+  columnValueType,
   createView,
   deleteView,
   duplicateView,
@@ -33,7 +34,6 @@ import {
   type ViewRecord,
   type ViewSort,
   type ViewType,
-  valueType,
   viewsOf,
 } from "@trameo/workspace";
 import {
@@ -126,7 +126,7 @@ export function columnChoices(
     { id: TITLE_COLUMN, name: t("Name"), type: "text" },
     ...extra,
     // Computed columns filter as a date or a person (ADR 0022).
-    ...columns.properties.map((p) => ({ id: p.id, name: p.name, type: valueType(p.type) })),
+    ...columns.properties.map((p) => ({ id: p.id, name: p.name, type: columnValueType(p) })),
   ];
 }
 
@@ -212,7 +212,7 @@ export function FilterRow({
   const type =
     filter.property === TITLE_COLUMN
       ? "text"
-      : (builtIn?.type ?? (property ? valueType(property.type) : "text"));
+      : (builtIn?.type ?? (property ? columnValueType(property) : "text"));
   const ops = OPS_BY_TYPE[type] ?? OPS_BY_TYPE.text ?? [];
   const value = filter.value ?? "";
   return (

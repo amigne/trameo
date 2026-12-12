@@ -1,4 +1,4 @@
-"""Page triggers of automations (#247, ADR 0038): pages created, properties changed.
+"""Page triggers of automations (#247, ADR 0044): pages created, properties changed.
 
 The dispatcher reads the stored updates that changed properties or created entries, from
 a cursor kept in the database, and starts the automations they concern. A restart

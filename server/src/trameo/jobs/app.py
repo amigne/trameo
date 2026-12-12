@@ -126,14 +126,14 @@ async def notifications_tick(timestamp: int) -> None:
     queueing_lock="notifications_deliver",
 )
 async def notifications_deliver() -> None:
-    """Sends the notifications due now, asked for right after they are made (ADR 0037)."""
+    """Sends the notifications due now, asked for right after they are made (ADR 0043)."""
     await deliver_notifications()
 
 
 @app.periodic(cron="13 4 * * *")
 @app.task(name="trameo.notifications_purge", queue="maintenance")
 async def notifications_purge(timestamp: int) -> None:
-    """Removes the notifications older than 90 days (ADR 0037)."""
+    """Removes the notifications older than 90 days (ADR 0043)."""
     del timestamp
     from trameo.db.engine import lifespan_engine
     from trameo.jobs.notifications import build_notifications
@@ -148,7 +148,7 @@ async def notifications_purge(timestamp: int) -> None:
 @app.periodic(cron="23 4 * * *")
 @app.task(name="trameo.automations_purge", queue="maintenance")
 async def automations_purge(timestamp: int) -> None:
-    """Removes the automation runs older than 90 days (ADR 0038)."""
+    """Removes the automation runs older than 90 days (ADR 0044)."""
     del timestamp
     from datetime import UTC, datetime
 

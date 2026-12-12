@@ -201,6 +201,20 @@ class FileService:
             rows = await conn.execute(select(Attachment).where(Attachment.id.in_(list(ids))))
             return {row.id: _info(row) for row in rows}
 
+    async def used_by(self, user_ids: Collection[UUID]) -> dict[UUID, int]:
+        """Bytes of the attached files each account added (#290), those of every
+        workspace, until they are deleted for good."""
+        if not user_ids:
+            return {}
+        async with self._engine.connect() as conn:
+            rows = await conn.execute(
+                select(Attachment.uploaded_by, func.coalesce(func.sum(Attachment.size), 0))
+                .where(Attachment.uploaded_by.in_(list(user_ids)))
+                .group_by(Attachment.uploaded_by)
+            )
+            found = {row[0]: int(row[1]) for row in rows}
+        return {user_id: found.get(user_id, 0) for user_id in user_ids}
+
     async def referencing_workspaces(self, attachment_id: UUID) -> set[UUID]:
         """Workspaces with a page that cites this file through a granted citation."""
         async with self._engine.connect() as conn:

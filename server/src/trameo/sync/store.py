@@ -38,7 +38,7 @@ class StoredChange:
     author_id: UUID | None
     at: datetime
     fields: tuple[str, ...]
-    # The automation that made it for its author (ADR 0038), if any.
+    # The automation that made it for its author (ADR 0044), if any.
     automation_id: UUID | None = None
 
 

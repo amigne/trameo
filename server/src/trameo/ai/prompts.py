@@ -12,6 +12,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from uuid import UUID
 
+from trameo.ai.database import FENCE
 from trameo.ai.providers import Message, estimate_tokens
 
 # Share of the model's context given to the pages, the rest goes to the conversation
@@ -69,6 +70,37 @@ class Context:
     truncated: bool
 
 
+# #278: "database" means a Trameo database, never SQL unless asked.
+DATABASE_FORMAT = (
+    "Trameo has databases: a table of items (books, tasks, contacts…) where each row is a "
+    "page with a title and typed columns, shown as a table, list, board, gallery or "
+    "calendar. When the person asks for a database, a tracker or a table of items to fill "
+    "in, propose a Trameo database, never SQL nor code unless they ask for it. Write it as "
+    f"one fenced code block in the language `{FENCE}` holding JSON:\n"
+    f"```{FENCE}\n"
+    '{"name": "Reading list", "columns": ['
+    '{"name": "Author", "type": "text"}, '
+    '{"name": "Status", "type": "select", "options": ['
+    '{"name": "To read", "color": "gray"}, {"name": "Reading", "color": "blue"}, '
+    '{"name": "Read", "color": "green"}]}, '
+    '{"name": "Rating", "type": "number"}, '
+    '{"name": "Finished", "type": "date"}], '
+    '"rows": [{"title": "Dune", "values": {"Author": "Frank Herbert", "Status": "Read", '
+    '"Rating": 5, "Finished": "2026-03-01"}}], '
+    '"view": {"type": "board", "group": "Status"}}\n'
+    "```\n"
+    "Every row has a title column already: do not add a column for it. Column types: text, "
+    'number (optional "format": thousands, percent, or a currency code such as EUR, CHF, '
+    'USD), checkbox, date ("2026-03-01" or {"start", "end"}), select and '
+    'multiSelect (with "options", colors among gray, red, orange, yellow, green, blue, '
+    "purple, pink; values are option names), url, email, person, files, createdTime, "
+    "editedTime, createdBy, editedBy (no values for the last six). The view is table, list, "
+    'board ("group": a select column), gallery or calendar ("date": a date column). Add '
+    "a few sample rows only when they help or are asked for, and never invent facts about "
+    "the person. Write the names in the language of the answer."
+)
+
+
 def fit_pages(
     pages: Sequence[ContextPage], context_tokens: int, share: float = PAGES_SHARE
 ) -> Context:
@@ -113,6 +145,9 @@ def system_prompt(
         "it into the page, as a proposal they accept. Tell them they can also use “Write "
         "with the assistant…” on an empty page, the `/assistant` command in the page, or "
         "“Edit with the assistant” on selected text.",
+        DATABASE_FORMAT
+        + " In the chat, say in one sentence what the database is for, then give the block: "
+        "“Insert into the page” creates the database in the page, as a proposal they accept.",
     ]
     if context.truncated:
         parts.append("Some pages were cut or left out to fit: say so if it matters.")
@@ -188,6 +223,9 @@ def write_prompt(
         "The person reviews your proposal and decides whether to keep it. If they ask for "
         "changes, answer with the whole new version, rewritten from your last proposal: keep "
         "what they did not criticise.",
+        DATABASE_FORMAT
+        + " Then answer with that block only, nothing before or after it: the database is "
+        "created in the page when the person accepts it.",
     ]
     if title.strip():
         parts.append(f"The page is titled “{title.strip()}”.")

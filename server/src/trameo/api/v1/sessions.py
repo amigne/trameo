@@ -10,7 +10,7 @@ from fastapi import APIRouter, status
 from pydantic import BaseModel
 
 from trameo.api.errors import ApiError
-from trameo.api.security import CurrentUser, ServicesDep
+from trameo.api.security import ServicesDep, SessionOnlyUser
 from trameo.identity import SessionInfo
 
 router = APIRouter(prefix="/me/sessions", tags=["auth"])
@@ -35,13 +35,13 @@ def _out(session: SessionInfo, current: bytes) -> SessionOut:
 
 
 @router.get("", operation_id="listOwnSessions")
-async def list_sessions(services: ServicesDep, user: CurrentUser) -> list[SessionOut]:
+async def list_sessions(services: ServicesDep, user: SessionOnlyUser) -> list[SessionOut]:
     sessions = await services.identity.sessions(user.user.id)
     return [_out(s, user.session) for s in sessions]
 
 
 @router.delete("/{session_id}", operation_id="closeOwnSession", status_code=204)
-async def close_session(session_id: str, services: ServicesDep, user: CurrentUser) -> None:
+async def close_session(session_id: str, services: ServicesDep, user: SessionOnlyUser) -> None:
     """Signs out one of one's other sessions (this one signs out with `/auth/logout`)."""
     found = next(
         (s for s in await services.identity.sessions(user.user.id) if s.id == session_id), None
@@ -59,7 +59,7 @@ async def close_session(session_id: str, services: ServicesDep, user: CurrentUse
 
 
 @router.delete("", operation_id="closeOtherSessions", status_code=204)
-async def close_other_sessions(services: ServicesDep, user: CurrentUser) -> None:
+async def close_other_sessions(services: ServicesDep, user: SessionOnlyUser) -> None:
     """Signs out every session of the account but this one."""
     others = [s for s in await services.identity.sessions(user.user.id) if s.digest != user.session]
     await services.identity.close_sessions(user.user.id, keep=user.session)

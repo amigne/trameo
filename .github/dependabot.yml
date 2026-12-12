@@ -1,5 +1,6 @@
-# Keeps the GitHub Actions pinned to commit SHAs up to date (#130): Dependabot updates the
-# SHA and the version comment together. Pull requests target dev, the default branch.
+# Keeps the GitHub Actions pinned to commit SHAs (#130) and the container images pinned to a
+# version and digest (#293) up to date: Dependabot updates both together. Pull requests
+# target dev.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -12,3 +13,23 @@ updates:
         patterns: ["*"]
     commit-message:
       prefix: ci
+  - package-ecosystem: docker
+    directories: ["/server", "/deploy"]
+    target-branch: dev
+    schedule:
+      interval: weekly
+    groups:
+      images:
+        patterns: ["*"]
+    commit-message:
+      prefix: build
+  - package-ecosystem: docker-compose
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+    groups:
+      compose:
+        patterns: ["*"]
+    commit-message:
+      prefix: build

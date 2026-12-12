@@ -1,4 +1,4 @@
-"""Notifications (ADR 0037): preferences per event type, channel and severity, delivery
+"""Notifications (ADR 0043): preferences per event type, channel and severity, delivery
 with retries, digests, quiet hours, failing channels, and the API of the settings."""
 
 from collections.abc import Callable, Mapping

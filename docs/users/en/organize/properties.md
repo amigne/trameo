@@ -37,6 +37,7 @@ Each page shows only the properties it carries, even when they are empty. **Hide
 | **Files**                         | Attached files.                                                                                                        |
 | **Created time**, **Edited time** | When the page was created and last changed.                                                                            |
 | **Created by**, **Edited by**     | Who created the page and who changed it last.                                                                          |
+| **Formula**                       | Computed from the other properties of the page ([Formula columns](../databases.md#formula-columns)).                   |
 
 A date can be chosen in the calendar or typed: a typed date is kept when you press Enter or leave the field.
 

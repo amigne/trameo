@@ -1,4 +1,4 @@
-"""Core automation actions on pages (#249, ADR 0038): create a page from a template,
+"""Core automation actions on pages (#249, ADR 0044): create a page from a template,
 insert blocks, set properties, check tasks, change tags, move or trash a page.
 
 They work on copies of the documents and apply their changes through the sync hub, as

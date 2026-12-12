@@ -42,7 +42,7 @@ L'assistant du panneau ne modifie pas les pages lui-même, mais vous pouvez plac
 
 ![Une réponse de l'assistant affichée dans la page comme une proposition](images/ai-insert.png)
 
-Si vous demandez à l'assistant d'écrire ou de modifier la page, il vous indique **Insérer dans la page**, **Écrire avec l'assistant…** (page vide), `/assistant` et **Modifier avec l'assistant** (texte sélectionné).
+Si vous demandez à l'assistant d'écrire ou de modifier la page, il vous indique **Insérer dans la page**, **Écrire avec l'assistant…** (page vide), `/assistant` et **Modifier avec l'assistant** (texte sélectionné). Si vous lui demandez une base de données, sa réponse montre la base qu'il propose : **Insérer dans la page** la crée (voir [Créer une base de données](#créer-une-base-de-données)).
 
 ## Conversations
 
@@ -71,6 +71,28 @@ La proposition s'affiche sous le titre au fil de son écriture, mise en évidenc
 - **Rejeter** l'abandonne, et la page reste telle quelle.
 
 Écrire une page demande le droit de modifier les pages de l'espace, et une clé que vous pouvez y utiliser.
+
+## Créer une base de données
+
+Demandez une base de données à l'assistant, par exemple « une base pour suivre mes lectures : auteur, statut, note, date de fin », et il propose une vraie base de données Trameo plutôt qu'une page de texte.
+
+- Sur une page vide, cliquez sur **Écrire avec l'assistant…**, ou choisissez **Écrire une sous-page avec l'assistant…** dans la barre latérale, et décrivez la base.
+- Dans le panneau de l'assistant, demandez une base de données, puis cliquez sur **Insérer dans la page** sous la réponse.
+
+La proposition montre le nom de la base, ses colonnes avec leur type, quelques lignes d'exemple quand elles sont utiles, et la vue à l'ouverture (un tableau, ou par exemple un kanban groupé par statut).
+
+![Une base de données proposée par l'assistant, en attente de création](images/ai-database.png)
+
+- **Créer la base de données** la crée comme sous-page de la page, et l'affiche dans la page à l'endroit de la proposition. Ses lignes sont des pages comme celles de toute base : vous pouvez ensuite modifier ses colonnes, ses vues et ses lignes.
+- **Rejeter** l'abandonne, et rien n'est créé.
+- Sous une proposition écrite depuis **Écrire avec l'assistant…**, **Demander une modification…** donne une nouvelle version, par exemple « ajoute une colonne note de 1 à 5 » ou « sans lignes d'exemple ».
+
+![La base de données créée par l'assistant, affichée dans la page](images/ai-database-created.png)
+
+Limitations :
+
+- L'assistant ne crée pas de colonnes formule, et ne remplit ni les personnes ni les fichiers.
+- Il crée uniquement de nouvelles bases : il ne modifie pas une base existante.
 
 ## Modifier du texte
 

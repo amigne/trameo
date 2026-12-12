@@ -1,4 +1,4 @@
-"""Event types and channel kinds (ADR 0037): declared in code, extended by later modules
+"""Event types and channel kinds (ADR 0043): declared in code, extended by later modules
 (automations, extension modules through #226) without touching the others."""
 
 from collections.abc import Awaitable, Callable, Mapping

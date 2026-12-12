@@ -25,7 +25,7 @@ class Session:
     started_at: datetime
     ended_at: datetime
     changes: list[StoredChange] = field(default_factory=list)
-    # Changes an automation made for the author form sessions of their own (ADR 0038).
+    # Changes an automation made for the author form sessions of their own (ADR 0044).
     automation_id: UUID | None = None
 
     @property

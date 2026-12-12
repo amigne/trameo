@@ -1,8 +1,8 @@
-# ADR 0038 — Automations: definitions, catalogs and runs
+# ADR 0044 — Automations: definitions, catalogs and runs
 
 - **Status**: accepted (engine; the triggers, actions, editor and offline runs come with #246 to #251, #214, #215 and #97)
 - **Date**: 2026-12-10
-- Implements [amigne/trameo#9](https://github.com/amigne/trameo/issues/9). Uses the notifications of [ADR 0037](0037-notifications.md) and the history of [ADR 0035](0035-page-history.md).
+- Implements [amigne/trameo#9](https://github.com/amigne/trameo/issues/9). Uses the notifications of [ADR 0043](0043-notifications.md) and the history of [ADR 0035](0035-page-history.md).
 
 ## Context
 
@@ -30,7 +30,7 @@ Automations are the main goal of v0.2.0: when something happens in a workspace (
 
 - Three registries: **triggers**, **conditions**, **actions**. Each entry declares an id (dotted, `x.` for external modules, as their slash commands), an English label and description, its **settings** (a small schema: type, required, secret, choices), its **outputs** (names the next steps can use), and **where it runs**: `local` (a device can run it alone), `server`, or `both`.
 - The server-side function of an entry receives a **context**: the run (ids, depth, workspace), the acting account, the resolved settings, and the interfaces it may use. Client-side functions are registered the same way in the web app (#246).
-- The registries are what #226 will expose to modules. In this version the engine ships the **manual** trigger ("Run now"), the conditions **compare** (two values and an operator: equals, differs, contains, is empty, greater, less) and the combinations, and one action: **notify** (a notification of ADR 0037 to members of the workspace, `automations.notify`). Other triggers and actions are added by #247 to #249, #214, #215 and #97.
+- The registries are what #226 will expose to modules. In this version the engine ships the **manual** trigger ("Run now"), the conditions **compare** (two values and an operator: equals, differs, contains, is empty, greater, less) and the combinations, and one action: **notify** (a notification of ADR 0043 to members of the workspace, `automations.notify`). Other triggers and actions are added by #247 to #249, #214, #215 and #97.
 
 ### Runs
 

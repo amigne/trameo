@@ -144,7 +144,7 @@ export interface MarkDefinition {
   readonly toolbar?: ToolbarItem;
 }
 
-/** A setting of an automation trigger, condition or action (ADR 0038). */
+/** A setting of an automation trigger, condition or action (ADR 0044). */
 export interface AutomationSetting {
   readonly name: string;
   readonly kind?:
@@ -236,7 +236,7 @@ export interface TrameoModule {
    * `msg`) and are translated when shown.
    */
   readonly messages?: Catalogs;
-  /** Triggers, conditions and actions for automations (#226, ADR 0038). */
+  /** Triggers, conditions and actions for automations (#226, ADR 0044). */
   readonly automations?: AutomationContributions;
 }
 

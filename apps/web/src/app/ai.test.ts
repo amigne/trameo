@@ -18,6 +18,29 @@ describe("assistant answers", () => {
     expect(events.at(-1)?.kind).toBe("done");
   });
 
+  it("keeps the database block of an answer, even unfinished", () => {
+    const answer = 'Voici une base.\n\n```trameo-database\n{"name": "Lectures"}\n```';
+    expect(parseBlocks(answer).at(-1)).toEqual({
+      kind: "code",
+      lang: "trameo-database",
+      text: '{"name": "Lectures"}',
+    });
+    expect(parseBlocks('```trameo-database\n{"name": "Lec').at(-1)).toMatchObject({
+      lang: "trameo-database",
+      text: '{"name": "Lec',
+    });
+  });
+
+  it("reads a database proposed when a page is written", () => {
+    const events: ChatEvent[] = [];
+    parseEvents(
+      'event: done\ndata: {"blocks":[],"database":{"name":"Lectures","columns":[],"rows":[],"view":{"type":"table"}}}\n\n',
+      (event) => events.push(event),
+    );
+    const done = events[0];
+    expect(done?.kind === "done" && done.database?.name).toBe("Lectures");
+  });
+
   it("skips malformed events", () => {
     const events: ChatEvent[] = [];
     parseEvents("event: delta\ndata: {oops\n\n: comment\n\n", (event) => events.push(event));

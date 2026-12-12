@@ -44,7 +44,52 @@ Click the name of a column to open its menu:
 - **Hide in this view**;
 - **Move left** and **Move right**, in the current view;
 - **In row pages: always** (or the current setting): whether the column is shown in the properties of row pages, **Always show**, **Show when filled** or **Hide**. A row page can still show its hidden columns on demand;
+- **Edit the formula…**, for a formula column;
 - **Delete the property…**.
+
+### Formula columns
+
+A **Formula** column computes its value from the other columns of each row. Choose the **Formula** type when you add the column, then **Edit the formula…** in its menu. The window lists the columns and the functions: click one to insert it. The formula is checked as you type, and **Save** is available once it can be read.
+
+![The formula of a column](images/formula.png)
+
+![A formula column in a table](images/database-formula.png)
+
+A column is read with `prop("Name of the column")`. Formulas use numbers (`2.5`), texts in double quotes (`"text"`), `true` and `false`, and these operators:
+
+- `+`, `-`, `*`, `/`, `%` (remainder), `^` (power); `+` with a text puts the values together as text;
+- `==`, `!=`, `<`, `<=`, `>`, `>=`;
+- `and`, `or`, `not`, and parentheses.
+
+| Function                         | Gives                                                                  | Example                                     |
+| -------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------- |
+| `if(condition, then, otherwise)` | `then` when the condition is true, `otherwise` if not                  | `if(prop("Done"), "✓", "")`                 |
+| `empty(value)`                   | true when the value is empty                                           | `empty(prop("Due"))`                        |
+| `abs`, `floor`, `ceil`, `sqrt`   | absolute value, rounded down, rounded up, square root                  | `ceil(prop("Hours"))`                       |
+| `round(number, digits)`          | rounded, to `digits` decimals (0 if left out)                          | `round(prop("Cost") / 3, 2)`                |
+| `min(…)`, `max(…)`               | smallest or largest number, empty values ignored                       | `max(prop("A"), prop("B"))`                 |
+| `toNumber(value)`                | a text or true/false as a number (empty when the text is not a number) | `toNumber("3,5")`                           |
+| `length(text)`                   | number of characters                                                   | `length(prop("Name"))`                      |
+| `upper`, `lower`, `trim`         | text in capitals, in lowercase, without spaces around                  | `upper(prop("Code"))`                       |
+| `contains(text, part)`           | true when the text contains the part                                   | `contains(prop("Tags"), "urgent")`          |
+| `replace(text, search, by)`      | every `search` replaced by `by`                                        | `replace(prop("Ref"), "-", "")`             |
+| `concat(…)`                      | the values put together as one text                                    | `concat(prop("First"), " ", prop("Last"))`  |
+| `slice(text, start, end)`        | characters from `start` (0 is the first) to `end` excluded             | `slice(prop("Name"), 0, 3)`                 |
+| `toText(value)`                  | a value as text                                                        | `toText(prop("Cost"))`                      |
+| `title()`                        | the title of the page                                                  | `title() + " (" + prop("Status") + ")"`     |
+| `today()`, `now()`               | today's date; the current date and time                                | `prop("Due") < today()`                     |
+| `date(text)`                     | a date written `2027-05-11` (or `2027-05-11T09:30Z`)                   | `date("2027-01-01")`                        |
+| `dateAdd(date, number, unit)`    | the date moved by a number of units                                    | `dateAdd(prop("Day"), 2, "weeks")`          |
+| `dateBetween(date, other, unit)` | whole units from `other` to `date`                                     | `dateBetween(prop("Due"), today(), "days")` |
+| `year`, `month`, `day`           | year, month (1 to 12), day of the month of a date                      | `year(prop("Day"))`                         |
+
+Units of dates are `"minutes"`, `"hours"`, `"days"`, `"weeks"`, `"months"` and `"years"`. A select or person column gives its names as text, separated by commas; a checkbox gives true or false.
+
+An empty value stays empty in a calculation (`prop("Cost") * 2` is empty when there is no cost), counts as an empty text in a text and as false in a condition.
+
+The values of a formula column cannot be typed: they change with the row. They can be sorted and filtered like a number, a text, a date or a checkbox, depending on what the formula gives. When a formula cannot give a value for a row (a text where a number is expected, a division by zero…), the cell shows **Error**: hover over it to read why.
+
+Renaming a column updates the formulas that use it.
 
 ## Views
 
@@ -137,3 +182,5 @@ A text that starts with `=`, `+`, `-` or `@` gets an apostrophe in front of it, 
 - The calendar needs a date column.
 - In a record, the preview of the page is read only and does not show the databases it contains.
 - The CSV export holds the values of the rows, not their content.
+- A formula reads the columns of its own database only. In exports, `today()` and `now()` are the day and time of the server, in UTC.
+- Formula results are not found by search.

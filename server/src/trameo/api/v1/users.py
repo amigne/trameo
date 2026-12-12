@@ -26,12 +26,26 @@ router = APIRouter(prefix="/users", tags=["admin"])
 class AccountOut(UserOut):
     disabled: bool
     created_at: datetime | None
+    # Bytes of the attached files the account added, in every workspace (#290).
+    storage_bytes: int = 0
+    # The storage quota of each account in bytes; null: no limit (#290).
+    storage_quota_bytes: int | None = None
 
     @classmethod
-    def of_account(cls, user: UserInfo) -> AccountOut:
+    def of_account(cls, user: UserInfo, storage: int = 0, quota: int | None = None) -> AccountOut:
         return cls(
-            **UserOut.of(user).model_dump(), disabled=user.disabled, created_at=user.created_at
+            **UserOut.of(user).model_dump(),
+            disabled=user.disabled,
+            created_at=user.created_at,
+            storage_bytes=storage,
+            storage_quota_bytes=quota,
         )
+
+
+async def _accounts_out(services: ServicesDep, users: list[UserInfo]) -> list[AccountOut]:
+    used = await services.files.used_by([user.id for user in users])
+    quota = services.settings.storage_quota_bytes
+    return [AccountOut.of_account(user, used[user.id], quota) for user in users]
 
 
 class AccountIn(BaseModel):
@@ -107,7 +121,7 @@ async def deletion_preview(services: ServicesDep, user: UserInfo) -> DeletionPre
 @router.get("", operation_id="listUsers")
 async def list_users(services: ServicesDep, admin: CurrentAdmin) -> list[AccountOut]:
     del admin
-    return [AccountOut.of_account(user) for user in await services.identity.list_users()]
+    return await _accounts_out(services, await services.identity.list_users())
 
 
 @router.patch("/{user_id}", operation_id="updateUser")
@@ -127,7 +141,8 @@ async def update_user(
                 services.revoke_user(user_id)
     except IdentityError as exc:
         raise ApiError.of(status.HTTP_409_CONFLICT, exc) from exc
-    return AccountOut.of_account(user)
+    [out] = await _accounts_out(services, [user])
+    return out
 
 
 @router.post("/{user_id}/password", operation_id="resetUserPassword")

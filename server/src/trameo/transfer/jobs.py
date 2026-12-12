@@ -125,6 +125,16 @@ class ImportJobs:
             )
             return [_info(row) for row in rows]
 
+    async def active(self, user_id: UUID) -> int:
+        """Imports of an account still waiting or running (#290)."""
+        async with self._engine.connect() as conn:
+            count = await conn.execute(
+                select(func.count())
+                .select_from(ImportJob)
+                .where(ImportJob.user_id == user_id, ImportJob.status.in_(("pending", "running")))
+            )
+            return int(count.scalar_one())
+
     async def update(self, job_id: UUID, **values: Any) -> None:
         if values.get("status") in ("done", "failed", "interrupted"):
             values.setdefault("finished_at", func.now())

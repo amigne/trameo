@@ -1,6 +1,6 @@
 # Automations: catalogs for developers
 
-An automation is data: a trigger, then steps (actions and `if` branches), checked against three catalogs: **triggers**, **conditions** and **actions**. Adding a trigger, a condition or an action means adding an entry to a catalog; the engine, the storage and the API do not change. Design choices are in [ADR 0038](adr/0038-automations.md).
+An automation is data: a trigger, then steps (actions and `if` branches), checked against three catalogs: **triggers**, **conditions** and **actions**. Adding a trigger, a condition or an action means adding an entry to a catalog; the engine, the storage and the API do not change. Design choices are in [ADR 0044](adr/0044-automations.md).
 
 Trameo's own entries are in `server/src/trameo/automations/catalog.py`. Modules add theirs on both sides (see [From a module](#from-a-module)); their ids start with `x.`.
 
@@ -104,7 +104,7 @@ registry.add_action(
 - `variables`, `now`;
 - `require_page(page_id, "read" | "write")`: fails the step when the acting account may not;
 - `write(doc_id, update)`: applies a Yjs update to a document. The change is stored with the acting account as author and the automation's id, and shown in the history as “Automation X, triggered by Y”;
-- `notify(events)`: sends notifications (`trameo.core.notify.Event`, ADR 0037).
+- `notify(events)`: sends notifications (`trameo.core.notify.Event`, ADR 0043).
 
 ## Failures
 

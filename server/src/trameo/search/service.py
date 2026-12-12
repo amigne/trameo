@@ -8,6 +8,7 @@ first, then properties, then content.
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import Protocol
 from uuid import UUID
 
@@ -149,6 +150,36 @@ _SHOWING = text(
     """
 )
 
+# Synced contents of a workspace no page shows any more (#35): not reached from a page of
+# the workspace (trash included), directly or through other synced contents of the same
+# workspace. A synced id pasted into another workspace does not keep a content alive.
+_ORPHANS = text(
+    """
+    WITH RECURSIVE shown(id) AS (
+      SELECT unnest(s.synced_ids)
+      FROM page_search s JOIN pages p ON p.id = s.page_id
+      WHERE p.workspace_id = :workspace_id AND p.kind <> 'synced'
+      UNION
+      SELECT unnest(s.synced_ids)
+      FROM shown
+      JOIN pages p ON p.id = shown.id AND p.workspace_id = :workspace_id AND p.kind = 'synced'
+      JOIN page_search s ON s.page_id = p.id
+    )
+    SELECT p.id FROM pages p
+    WHERE p.workspace_id = :workspace_id AND p.kind = 'synced'
+      AND NOT EXISTS (SELECT 1 FROM shown WHERE shown.id = p.id)
+    """
+)
+
+# A page of the workspace whose content was never read: the orphans cannot be told yet.
+_UNREAD = text(
+    """
+    SELECT 1 FROM pages p LEFT JOIN page_search s ON s.page_id = p.id
+    WHERE p.workspace_id = :workspace_id AND s.body_indexed_at IS NULL
+    LIMIT 1
+    """
+)
+
 _UPSERT_PROPS = text(
     """
     INSERT INTO page_search (page_id, props, template)
@@ -171,18 +202,99 @@ _UPSERT_ROW = text(
 )
 
 
+@dataclass(frozen=True, slots=True)
+class BodyWritten:
+    """What a new reading of a page's content changed."""
+
+    # The indexed text.
+    text: bool
+    # The synced contents it shows (ADR 0028).
+    synced: bool
+
+
 class SearchService:
     def __init__(self, engine: AsyncEngine) -> None:
         self._engine = engine
 
-    async def write_body(self, page_id: UUID, body: str, synced_ids: Sequence[UUID] = ()) -> bool:
+    async def write_body(
+        self, page_id: UUID, body: str, synced_ids: Sequence[UUID] = ()
+    ) -> BodyWritten:
         """Content of a page and the synced contents it shows (ADR 0028); ignored while the
-        page is not in the tree projection yet. True if the indexed text changed."""
+        page is not in the tree projection yet."""
         ids = [str(i) for i in synced_ids]
         async with self._engine.begin() as conn:
             before = (await conn.execute(_CURRENT_BODY, {"page_id": page_id})).first()
             await conn.execute(_UPSERT_BODY, {"page_id": page_id, "body": body, "synced_ids": ids})
-        return before is None or before.body != body
+        if before is None:
+            return BodyWritten(text=True, synced=bool(ids))
+        return BodyWritten(
+            text=before.body != body,
+            synced=sorted(str(i) for i in before.synced_ids or ()) != sorted(ids),
+        )
+
+    async def refresh_orphans(self, workspace_id: UUID) -> list[UUID] | None:
+        """Updates the synced contents of a workspace no page shows any more (#35): a content
+        enters `synced_orphans` when it becomes one, and leaves it once a page shows it
+        again. None (nothing changed) while a page of the workspace was never read."""
+        async with self._engine.begin() as conn:
+            await conn.execute(
+                text("SELECT pg_advisory_xact_lock(hashtext(:key))"),
+                {"key": f"synced_orphans:{workspace_id}"},
+            )
+            if (await conn.execute(_UNREAD, {"workspace_id": workspace_id})).first():
+                return None
+            orphans = [
+                row[0] for row in await conn.execute(_ORPHANS, {"workspace_id": workspace_id})
+            ]
+            await conn.execute(
+                text(
+                    "DELETE FROM synced_orphans WHERE workspace_id = :workspace_id"
+                    " AND NOT (content_id = ANY(CAST(:ids AS uuid[])))"
+                ),
+                {"workspace_id": workspace_id, "ids": [str(i) for i in orphans]},
+            )
+            if orphans:
+                await conn.execute(
+                    text(
+                        "INSERT INTO synced_orphans (content_id, workspace_id)"
+                        " SELECT unnest(CAST(:ids AS uuid[])), :workspace_id"
+                        " ON CONFLICT (content_id) DO NOTHING"
+                    ),
+                    {"workspace_id": workspace_id, "ids": [str(i) for i in orphans]},
+                )
+        return orphans
+
+    async def expired_orphans(self, grace: timedelta) -> dict[UUID, list[UUID]]:
+        """Synced contents orphaned for longer than `grace`, by workspace."""
+        async with self._engine.connect() as conn:
+            rows = await conn.execute(
+                text(
+                    "SELECT content_id, workspace_id FROM synced_orphans"
+                    " WHERE orphaned_at <= now() - CAST(:grace AS interval)"
+                    " ORDER BY workspace_id, content_id"
+                ),
+                {"grace": grace},
+            )
+            found: dict[UUID, list[UUID]] = {}
+            for content_id, workspace_id in rows:
+                found.setdefault(workspace_id, []).append(content_id)
+            return found
+
+    async def synced_workspaces(self) -> list[UUID]:
+        """Workspaces that have synced contents."""
+        async with self._engine.connect() as conn:
+            rows = await conn.execute(
+                text("SELECT DISTINCT workspace_id FROM pages WHERE kind = 'synced'")
+            )
+            return [row[0] for row in rows]
+
+    async def forget_orphans(self, content_ids: Sequence[UUID]) -> None:
+        """The contents were removed: they leave the table."""
+        async with self._engine.begin() as conn:
+            await conn.execute(
+                text("DELETE FROM synced_orphans WHERE content_id = ANY(CAST(:ids AS uuid[]))"),
+                {"ids": [str(i) for i in content_ids]},
+            )
 
     async def showing(self, sync_id: UUID) -> list[Showing]:
         """Pages and synced contents that show a synced content, directly or not."""

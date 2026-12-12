@@ -1,6 +1,6 @@
 """Public service of the comments module (ADR 0031): the projection of the comments
 documents, and the notifications it gives (sent through the notifications module,
-ADR 0037)."""
+ADR 0043)."""
 
 import asyncio
 import logging

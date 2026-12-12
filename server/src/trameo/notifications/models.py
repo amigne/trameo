@@ -1,4 +1,4 @@
-"""Tables of the notifications module (ADR 0037).
+"""Tables of the notifications module (ADR 0043).
 
 - `notifications`: what an account is told about; the bell lists those with `in_bell`.
 - `notification_channels`: where an account receives them (bell, e-mail, later others).

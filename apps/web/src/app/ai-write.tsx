@@ -29,6 +29,7 @@ import {
   streamAi,
   unavailableText,
 } from "./ai.tsx";
+import { DatabasePreview } from "./ai-database.tsx";
 import { Markdown } from "./ai-markdown.tsx";
 import type { ChatEvent } from "./ai-stream.ts";
 import { api } from "./api.ts";
@@ -68,10 +69,14 @@ export type ProposalRequest =
   | { path: "/api/v1/ai/edit"; body: Schemas["EditIn"] }
   | { path: "/api/v1/ai/image"; body: Schemas["ImageIn"] };
 
+type DatabaseSpec = Schemas["DatabaseSpec"];
+
 /** A version of a proposal, once fully written. */
 export interface ProposalVersion {
   markdown: string;
   blocks: unknown[];
+  /** A database to create instead of blocks (#278). */
+  database: DatabaseSpec | null;
   model: string;
 }
 
@@ -84,6 +89,7 @@ export interface Proposal {
   /** What is shown: the version being written, or the version browsed to. */
   markdown: string;
   blocks: unknown[] | null;
+  database: DatabaseSpec | null;
   /** Why the last request failed: a provider error, `stopped`, or `insert_failed`. */
   reason: string | null;
   model: string;
@@ -128,6 +134,7 @@ export function useWriter() {
         status: "writing",
         markdown: "",
         blocks: null,
+        database: null,
         reason: null,
         model: request.body.model ?? "",
         versions: previous?.versions ?? [],
@@ -155,7 +162,12 @@ export function useWriter() {
           else if (event.kind === "error") update((p) => failed(p, event.reason));
           else
             update((p) => {
-              const version = { markdown: p.markdown, blocks: event.blocks ?? [], model: p.model };
+              const version = {
+                markdown: p.markdown,
+                blocks: event.blocks ?? [],
+                database: event.database ?? null,
+                model: p.model,
+              };
               const versions = [...p.versions, version];
               return {
                 ...p,
@@ -233,26 +245,30 @@ export function useWriter() {
     (reason: string) => setProposal((p) => (p ? { ...p, status: "failed", reason } : p)),
     [],
   );
-  /** Shows an answer of the chat, already turned into blocks, as a ready proposal. */
-  const offer = useCallback((markdown: string, blocks: unknown[], model: string) => {
-    controller.current?.abort();
-    controller.current = null;
-    base.current = null;
-    runs.current += 1;
-    const version = { markdown, blocks, model };
-    setProposal({
-      run: runs.current,
-      image: false,
-      status: "ready",
-      ...version,
-      reason: null,
-      versions: [version],
-      remarks: [],
-      shown: 0,
-      template: null,
-      fromChat: true,
-    });
-  }, []);
+  /** Shows an answer of the chat, already turned into blocks or a database, as a ready
+   * proposal. */
+  const offer = useCallback(
+    (markdown: string, blocks: unknown[], database: DatabaseSpec | null, model: string) => {
+      controller.current?.abort();
+      controller.current = null;
+      base.current = null;
+      runs.current += 1;
+      const version = { markdown, blocks, database, model };
+      setProposal({
+        run: runs.current,
+        image: false,
+        status: "ready",
+        ...version,
+        reason: null,
+        versions: [version],
+        remarks: [],
+        shown: 0,
+        template: null,
+        fromChat: true,
+      });
+    },
+    [],
+  );
   return { proposal, start, refine, show, stop, clear, fail, offer };
 }
 
@@ -474,7 +490,7 @@ export function ProposalView({
   onShow,
 }: {
   proposal: Proposal;
-  onAccept: () => void;
+  onAccept: () => void | Promise<void>;
   onReject: () => void;
   onStop: () => void;
   /** Its text changed meanwhile: it can no longer be accepted. */
@@ -544,6 +560,8 @@ export function ProposalView({
       </div>
       {proposal.image ? (
         <ImagePreview proposal={proposal} />
+      ) : proposal.database && proposal.status !== "writing" ? (
+        <DatabasePreview spec={proposal.database} />
       ) : proposal.markdown ? (
         <div className="trameo-proposal text-fg">
           <Markdown source={proposal.markdown} />
@@ -600,7 +618,7 @@ export function ProposalView({
             {acceptable && (
               <Button size="sm" variant="primary" className="gap-1.5" onClick={onAccept}>
                 <Check className="size-3.5" />
-                {t("Accept")}
+                {proposal.database ? t("Create the database") : t("Accept")}
               </Button>
             )}
             {outdated && !lost && onRetry && (

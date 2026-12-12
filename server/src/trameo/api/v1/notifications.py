@@ -1,4 +1,4 @@
-"""Notifications of the signed-in account (ADR 0031, 0037): the bell, and the settings of
+"""Notifications of the signed-in account (ADR 0031, 0043): the bell, and the settings of
 the channels, the preferences per event type and the quiet hours.
 
 The bell lists the notifications it accepted; those of pages the account can no longer

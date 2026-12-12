@@ -123,10 +123,12 @@ function send(
       reject(new Error(t("Upload interrupted: check the connection to the server.")));
     xhr.onload = () => {
       if (xhr.status === 202) resolve(JSON.parse(xhr.responseText) as ImportJob);
-      else if (xhr.status === 413) reject(new Error(t("Archive too large for this server.")));
       else if (xhr.status === 403) reject(new Error(t("Your role does not allow importing here.")));
       else {
-        const fallback = t("The server refused the archive ({{status}}).", { status: xhr.status });
+        const fallback =
+          xhr.status === 413
+            ? t("Archive too large for this server.")
+            : t("The server refused the archive ({{status}}).", { status: xhr.status });
         let body: unknown = null;
         try {
           body = JSON.parse(xhr.responseText);

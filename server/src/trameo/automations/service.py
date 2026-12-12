@@ -1,4 +1,4 @@
-"""Public service of the automations module (ADR 0038): definitions, runs, guards.
+"""Public service of the automations module (ADR 0044): definitions, runs, guards.
 
 The module imports no other business module: it reaches rights, pages and notifications
 through the interfaces given by the composition root (`Rights`, `Writer`, `Notifier`).

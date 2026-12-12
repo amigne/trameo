@@ -17,6 +17,10 @@ from pycrdt import Doc, Map
 from trameo.core.planned import DEFAULT_COVER_POSITION, MAX_COVER_URL, Cover, is_cover_url  # noqa: F401  (re-exported)
 
 COVER = "cover"
+# Value of an image icon: `file:<uuid>` (#22, ADR 0015).
+ICON_FILE = "file:"
+# Name of an image icon in an export: the web client stores icons as square PNGs.
+ICON_EXPORT_NAME = "icon.png"
 MAX_COVER_NAME = 255
 _UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 # Namespace of the reference keys of covers (one per workspace).
@@ -51,9 +55,17 @@ def page_cover(doc: Doc[Any], page_id: UUID) -> Cover | None:
     return read_cover(entry.get(COVER)) if isinstance(entry, Map) else None
 
 
+def icon_file_id(icon: object) -> UUID | None:
+    """The file of an image icon (`file:<uuid>`, #22), or None."""
+    if isinstance(icon, str) and icon.startswith(ICON_FILE) and _UUID.match(icon[5:]):
+        return UUID(icon[5:])
+    return None
+
+
 def cover_file_ids(doc: Doc[Any]) -> set[UUID]:
-    """Files a root document names: covers, and values of files properties (#24), trash
-    included. Referenced together under the key of the workspace (`cover_ref_key`)."""
+    """Files a root document names: covers, image icons (#22) and values of files
+    properties (#24), trash included. Referenced together under the key of the workspace
+    (`cover_ref_key`)."""
     from trameo.documents.properties import property_file_ids
 
     found: set[UUID] = property_file_ids(doc)
@@ -62,6 +74,9 @@ def cover_file_ids(doc: Doc[Any]) -> set[UUID]:
             cover = read_cover(entry.get(COVER))
             if cover is not None and cover.file_id is not None:
                 found.add(cover.file_id)
+            icon = icon_file_id(entry.get("icon"))
+            if icon is not None:
+                found.add(icon)
     return found
 
 

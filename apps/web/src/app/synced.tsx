@@ -20,17 +20,59 @@ import {
   syncedHostOf,
   templateHostOf,
 } from "@trameo/editor";
-import { createSynced, isSynced, syncedOf } from "@trameo/workspace";
-import { useMemo, useRef, useState } from "react";
+import { currentFormats, dateTimeFormat } from "@trameo/i18n";
+import { createSynced, isRemovedSynced, isSynced, syncedOf } from "@trameo/workspace";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { registry } from "../modules.ts";
 import { api } from "./api.ts";
+import { formatWhen } from "./comments.tsx";
 import { t } from "./i18n.ts";
 import { pageLabel } from "./labels.ts";
 import { navigateToPage } from "./navigation.ts";
+import { useMembers } from "./people.ts";
 import { useSession } from "./session.tsx";
 import { holdDocument, readDocument, useDocument } from "./sync.ts";
 import { notify } from "./toasts.tsx";
 import { useWorkspace } from "./workspace.tsx";
+
+/** Who last changed a synced content, and when (ADR 0022, #36): its own stamp. */
+function SyncedStamp({ syncId }: { syncId: string }) {
+  const { doc: root } = useWorkspace();
+  const members = useMembers();
+  const [stamp, setStamp] = useState<{ at: number; by: string } | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!root) return;
+    const contents = syncedOf(root);
+    const read = () => {
+      const entry = contents.get(syncId);
+      const at = entry?.get("editedAt");
+      const by = entry?.get("editedBy");
+      setStamp(typeof at === "number" && typeof by === "string" ? { at, by } : null);
+      setNow(Date.now());
+    };
+    read();
+    contents.observeDeep(read);
+    // "5 minutes ago" moves on by itself.
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => {
+      contents.unobserveDeep(read);
+      window.clearInterval(timer);
+    };
+  }, [root, syncId]);
+  if (!stamp) return null;
+  const exact = dateTimeFormat(currentFormats(), { dateStyle: "long", timeStyle: "short" }).format(
+    stamp.at,
+  );
+  return (
+    <p className="trameo-synced-stamp" title={exact}>
+      {t("Edited by {{name}}, {{when}}", {
+        name: members.name(stamp.by),
+        when: formatWhen(stamp.at, now),
+      })}
+    </p>
+  );
+}
 
 /** Contents just created here: their editor takes the focus once. */
 const fresh = new Set<string>();
@@ -50,20 +92,24 @@ function SyncedEmbed({ parent, syncId, editable, ancestors }: SyncedEmbedProps) 
     return <p className="trameo-synced-note">{t("Loading…")}</p>;
   }
   return (
-    <PageEditor
-      doc={opened.document.doc}
-      registry={registry}
-      editable={editable && opened.denied === null}
-      autofocus={autofocus && editable}
-      label={t("Synced block content")}
-      files={fileHostOf(parent)}
-      pages={pageHostOf(parent)}
-      people={peopleHostOf(parent)}
-      dates={dateHostOf(parent)}
-      databases={databaseHostOf(parent)}
-      templates={templateHostOf(parent)}
-      synced={nested}
-    />
+    <>
+      <PageEditor
+        doc={opened.document.doc}
+        registry={registry}
+        editable={editable && opened.denied === null}
+        autofocus={autofocus && editable}
+        label={t("Synced block content")}
+        files={fileHostOf(parent)}
+        pages={pageHostOf(parent)}
+        people={peopleHostOf(parent)}
+        dates={dateHostOf(parent)}
+        databases={databaseHostOf(parent)}
+        templates={templateHostOf(parent)}
+        synced={nested}
+      />
+      {/* Shown on hover or selection, only where the block can be edited (#36). */}
+      {editable && <SyncedStamp syncId={syncId} />}
+    </>
   );
 }
 
@@ -112,6 +158,7 @@ export function useSyncedHost(canCreate: boolean): SyncedHost | null {
         }
       },
       known: (syncId) => isSynced(root, syncId),
+      removed: (syncId) => isRemovedSynced(root, syncId),
       async locations(syncId) {
         const { data, error } = await api.GET("/api/v1/pages/{sync_id}/synced-locations", {
           params: { path: { sync_id: syncId } },

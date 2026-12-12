@@ -17,6 +17,7 @@ import type { HistoryMark } from "./history-marks.ts";
 import { t, useEditorT } from "./i18n.ts";
 import type { PageHost } from "./pages.ts";
 import type { PeopleHost } from "./people.ts";
+import type { PresenceHost } from "./presence.ts";
 import { scanUnknown, type UnknownContent, watchUnknown } from "./preserve.ts";
 import { type EditHost, editSlashItem, editToolbarItem, imageSlashItem } from "./proposals.ts";
 import type { BlockRegistry } from "./registry.ts";
@@ -56,6 +57,8 @@ export interface PageEditorProps {
   assistant?: EditHost | null;
   /** Blocks a past version changed, in its read-only preview (#87). */
   historyMarks?: readonly HistoryMark[] | null;
+  /** Other members on the page: their cursors and selections (#88). */
+  presence?: PresenceHost | null;
   /** Label of the editable area, for assistive technologies. */
   label?: string;
   /** Receives the editor once created (to give it the focus, for example), then null. */
@@ -109,6 +112,7 @@ export function PageEditor({
   comments = null,
   assistant = null,
   historyMarks = null,
+  presence = null,
   label,
   onEditor,
 }: PageEditorProps) {
@@ -135,6 +139,7 @@ export function PageEditor({
         comments,
         assistant,
         historyMarks,
+        presence,
         extra: [
           SlashCommand.configure({
             items: assistant
@@ -159,6 +164,7 @@ export function PageEditor({
       comments,
       assistant,
       historyMarks,
+      presence,
       templates,
       language,
     ],

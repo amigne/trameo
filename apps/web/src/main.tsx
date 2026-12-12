@@ -3,6 +3,8 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { AppShell } from "./app/AppShell.tsx";
 import { applyStoredFormats } from "./app/formats.ts";
+import { loadNative } from "./app/native.ts";
+import { PrintShell, printedPage } from "./app/PrintShell.tsx";
 import { startPushWorker } from "./app/push.ts";
 import { applyTheme, readTheme } from "./app/theme.ts";
 import "./styles.css";
@@ -18,10 +20,16 @@ const queryClient = new QueryClient({
 const root = document.getElementById("root");
 if (!root) throw new Error("#root element not found");
 
-createRoot(root).render(
-  <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <AppShell />
-    </QueryClientProvider>
-  </StrictMode>,
+// The printable page of the PDF made by the server (#2): no sign-in, sync nor interface.
+const printed = printedPage(location.pathname);
+
+// The native clients first read which server they are connected to (ADR 0041).
+void loadNative().then(() =>
+  createRoot(root).render(
+    <StrictMode>
+      <QueryClientProvider client={queryClient}>
+        {printed ? <PrintShell pageId={printed} /> : <AppShell />}
+      </QueryClientProvider>
+    </StrictMode>,
+  ),
 );

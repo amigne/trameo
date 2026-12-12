@@ -1,6 +1,6 @@
 """Sending e-mail with the instance SMTP settings (`TRAMEO_SMTP_*`).
 
-Shared by the backup alerts (ADR 0012) and the e-mail notification channel (ADR 0037).
+Shared by the backup alerts (ADR 0012) and the e-mail notification channel (ADR 0043).
 Blocking: call `send` from a thread (`asyncio.to_thread`).
 """
 

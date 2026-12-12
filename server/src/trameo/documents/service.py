@@ -328,6 +328,10 @@ class TreeProjector:
             projected = await self._project(workspace_id)
         finally:
             self._tasks.pop(workspace_id, None)
+            # Changed while the projection was written: project again, or the change would
+            # wait for the next one (#282).
+            if workspace_id in self._pending:
+                self._tasks[workspace_id] = asyncio.create_task(self._run(workspace_id))
         # Outside the registered task: the callback may call `flush` without waiting for itself.
         if projected and self.on_projected is not None:
             try:

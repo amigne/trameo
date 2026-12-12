@@ -8,6 +8,7 @@
  */
 import type { FileHost, FileRecord, FileStatus } from "@trameo/editor";
 import { useMemo, useRef } from "react";
+import { serverMessage } from "./errors.ts";
 import { t } from "./i18n.ts";
 import { notify } from "./toasts.tsx";
 import { newUuid } from "./uuid.ts";
@@ -74,8 +75,21 @@ function upload(item: Pending, onProgress: (ratio: number) => void): Promise<Out
       const status = xhr.status;
       if (status === 200 || status === 201) resolve({ kind: "done" });
       else if (status === 401) resolve({ kind: "auth" });
-      else if (status === 413) {
-        resolve({ kind: "error", message: t("File too large for this server.") });
+      else if (status === 413 || status === 507) {
+        // Too large, the account's quota used up or the server's disk nearly full (#290).
+        const fallback = t("File too large for this server.");
+        let body: unknown = null;
+        try {
+          body = JSON.parse(xhr.responseText);
+        } catch {
+          // not JSON: a proxy's limit
+        }
+        const error = (body ?? {}) as { code?: unknown; params?: unknown };
+        const message =
+          error.code === "file_too_large"
+            ? fallback
+            : (serverMessage(error.code, error.params, null) ?? fallback);
+        resolve({ kind: "error", message });
       } else if (status === 409) {
         resolve({ kind: "error", message: t("Another file already has this identifier.") });
       } else if (status === 403 || status === 404) {

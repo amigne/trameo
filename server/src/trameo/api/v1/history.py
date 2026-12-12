@@ -58,7 +58,7 @@ class AutomationRefOut(BaseModel):
 class VersionOut(BaseModel):
     id: int
     author: AuthorOut | None
-    # The automation that made these changes for the author (ADR 0038), if any.
+    # The automation that made these changes for the author (ADR 0044), if any.
     automation: AutomationRefOut | None = None
     started_at: datetime
     ended_at: datetime

@@ -1,4 +1,4 @@
-"""Public service of the notifications module (ADR 0037): records what members are told
+"""Public service of the notifications module (ADR 0043): records what members are told
 about, applies their choices, and delivers on their channels."""
 
 import logging

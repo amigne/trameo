@@ -1,4 +1,4 @@
-"""Page operations of automation actions on the server (#249, ADR 0038).
+"""Page operations of automation actions on the server (#249, ADR 0044).
 
 Each function changes a Yjs document the way a person's edit would on a device
 (`packages/workspace`) and returns the update to apply through the sync hub, or None

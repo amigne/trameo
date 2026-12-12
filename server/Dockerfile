@@ -2,10 +2,10 @@
 # Single image of the Trameo server: `trameo serve` (api) and `trameo worker`.
 # Python and the dependencies are installed by uv, as in development.
 
-ARG UV_VERSION=0.13.10
-FROM ghcr.io/astral-sh/uv:${UV_VERSION} AS uv
+# Base images pinned to a version and its digest (#293); Dependabot proposes updates.
+FROM ghcr.io/astral-sh/uv:0.13.10@sha256:a3ea1357342c1a4bf9a0c53a3deb1b55379aefa037338d8113d5771efa01774f AS uv
 
-FROM debian:trixie-slim AS build
+FROM debian:trixie-20261123-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS build
 COPY --from=uv /uv /usr/local/bin/uv
 ENV UV_PYTHON_INSTALL_DIR=/opt/python \
     UV_PYTHON_PREFERENCE=only-managed \
@@ -31,7 +31,7 @@ COPY src ./src
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --group modules --no-editable
 
-FROM debian:trixie-slim
+FROM debian:trixie-20261123-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 # PostgreSQL client of the same major version as the server, for the backup
 # (pg_dump, pg_restore; ADR 0012), from PostgreSQL's official repository.
 ARG PG_MAJOR=19

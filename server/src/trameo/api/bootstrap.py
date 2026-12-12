@@ -16,7 +16,10 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from trameo.access import AccessService, Membership, Role, allows
 from trameo.access import Action as RoleAction
+from trameo.access.scope import cap_role
 from trameo.ai import AiService, KeyBox
+from trameo.api.print_tickets import PrintTickets
+from trameo.api.sync_tickets import SyncTickets
 from trameo.automations import AutomationService, Limits, full_registry
 from trameo.blocks import (
     BlockRegistry,
@@ -51,9 +54,12 @@ from trameo.documents.properties import property_file_ids
 from trameo.documents.search_text import body_text, page_content, root_props, row_props
 from trameo.files import AttachmentInfo, FileService, LocalStorage, ReferenceProjector
 from trameo.identity import IdentityService, SessionUser, UserInfo
+from trameo.identity.tokens import TokenService
+from trameo.instance import SettingsService
 from trameo.jobs.notifications import build_notifications
 from trameo.jobs.reading import readable_file, synced_loader
 from trameo.notifications import NotificationService
+from trameo.pdf import PdfRenderer
 from trameo.search import (
     DocumentTexts,
     IndexedBody,
@@ -101,15 +107,21 @@ class DocumentAuthorizer:
     _roles: dict[tuple[UUID, UUID], tuple[float, Role | None]] = field(default_factory=dict)
     _pages: dict[UUID, UUID] = field(default_factory=dict)
 
-    async def role(self, user_id: UUID, workspace_id: UUID) -> Role | None:
+    async def role(self, principal: SessionUser, workspace_id: UUID) -> Role | None:
+        """The role of a connection's account, capped by the connection's own token: a
+        decision may be taken from another connection's task (pending subscriptions, #287),
+        whose context holds another token."""
+        user_id = principal.user.id
         key = (user_id, workspace_id)
         cached = self._roles.get(key)
         now = time.monotonic()
         if cached is not None and cached[0] > now:
-            return cached[1]
-        role = await self.access.workspace_role(user_id, workspace_id)
+            return cap_role(user_id, workspace_id, cached[1], principal.token)
+        # The cache is shared by every request: it keeps the stored role, and each request
+        # caps it with its own token (ADR 0037).
+        role = await self.access.stored_role(user_id, workspace_id)
         self._roles[key] = (now + ROLE_TTL, role)
-        return role
+        return cap_role(user_id, workspace_id, role, principal.token)
 
     def forget(self, user_id: UUID | None = None) -> None:
         if user_id is None:
@@ -125,7 +137,9 @@ class DocumentAuthorizer:
         self._pages[page_id] = workspace_id
         return workspace_id
 
-    async def _page_workspace(self, user: UserInfo, page_id: UUID) -> UUID | Literal[False] | None:
+    async def _page_workspace(
+        self, principal: SessionUser, page_id: UUID
+    ) -> UUID | Literal[False] | None:
         """The workspace of a page, None while unknown (pending), False if nobody owns it."""
         known = self._pages.get(page_id)
         if known is not None:
@@ -138,7 +152,7 @@ class DocumentAuthorizer:
             if claim.workspace_id is None:
                 return False
             return self._remember(page_id, claim.workspace_id)
-        memberships = await self.access.memberships_of(user.id)
+        memberships = await self.access.memberships_of(principal.user.id, principal.token)
         if self.hub is not None:
             for membership in memberships:
                 root = self.hub.loaded_doc(root_doc_id(membership.workspace_id))
@@ -160,7 +174,6 @@ class DocumentAuthorizer:
     async def __call__(self, principal: object, doc_id: str, action: Action) -> Decision:
         if not isinstance(principal, SessionUser):
             return "deny"
-        user = principal.user
         needed: Literal["read", "comment", "write"] = action
         workspace_id = parse_root_doc_id(doc_id)
         if workspace_id is None:
@@ -175,13 +188,13 @@ class DocumentAuthorizer:
                     return "deny"
                 if str(page_id) != doc_id:
                     return "deny"
-            found = await self._page_workspace(user, page_id)
+            found = await self._page_workspace(principal, page_id)
             if found is False:
                 return "deny"
             if found is None:
                 return "pending"
             workspace_id = found
-        role = await self.role(user.id, workspace_id)
+        role = await self.role(principal, workspace_id)
         return "allow" if allows(role, needed) else "deny"
 
     async def check(self, principal: object, doc_id: str, doc: Doc[Any], update: bytes) -> bool:
@@ -192,10 +205,10 @@ class DocumentAuthorizer:
             return True
         if not isinstance(principal, SessionUser):
             return False
-        workspace_id = await self._page_workspace(principal.user, page_id)
+        workspace_id = await self._page_workspace(principal, page_id)
         if not workspace_id:
             return False
-        role = await self.role(principal.user.id, workspace_id)
+        role = await self.role(principal, workspace_id)
         reason = refusal(doc, update, str(principal.user.id), allows(role, "manage"))
         if reason is not None:
             logger.warning("comments of page %s: update refused (%s)", page_id, reason)
@@ -234,6 +247,14 @@ class Services:
     ai: AiService
     # Automations (ADR 0038); runs advanced by `AutomationRunner`.
     automations: AutomationService
+    # Personal access tokens (ADR 0037).
+    tokens: TokenService
+    # Settings of the instance, and the PDF made by the server (ADR 0038).
+    instance: SettingsService
+    pdf: PdfRenderer
+    print_tickets: PrintTickets
+    # How the native clients open the sync WebSocket (ADR 0041).
+    sync_tickets: SyncTickets
     # Import runner (ADR 0010), created once the services are gathered.
     importer: Any = None
 
@@ -402,6 +423,11 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
         notifications=notifications,
         ai=AiService(engine, secrets_box(settings)),
         automations=automations,
+        tokens=TokenService(engine),
+        instance=SettingsService(engine),
+        pdf=PdfRenderer(settings.pdf_renderer_url, settings.pdf_page_url),
+        print_tickets=PrintTickets(),
+        sync_tickets=SyncTickets(),
     )
     # The core actions on pages need the services themselves (#249).
     from trameo.api.automation_actions import page_actions

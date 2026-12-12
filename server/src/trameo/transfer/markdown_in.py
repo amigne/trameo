@@ -293,6 +293,8 @@ class _Converter:
         tokens = _PARSER.parse(text, {})
         self._collect_footnotes(tokens)
         content = self.blocks(tokens, 0, len(tokens))
+        if self.options.obsidian:
+            content = obsidian_block_ids(content)
         self.out.doc["content"] = content or [paragraph()]
         if self.options.obsidian:
             self._collect_tags(tokens)
@@ -912,7 +914,8 @@ class _Inline:
         if page is not None:
             heading = None
             if anchor.startswith("^"):
-                self.c.warn(tr("Block reference not supported: [[{target}]]", target=target))
+                # Obsidian block id (`^id`), kept as the block's identifier (#37).
+                heading = anchor[1:] if _BLOCK_ID.fullmatch(anchor[1:]) else None
             elif anchor:
                 heading = anchor_of(anchor.split("#")[-1])
             self.out.append(_page_link(page, heading, alias))
@@ -962,6 +965,56 @@ class _Inline:
             self._pop(mark)
         else:
             self.marks.append(_mark(mark, {"color": "yellow"} if mark == "highlight" else None))
+
+
+# Obsidian block id: `^id` at the end of a block, or alone on the line after it (#37).
+_BLOCK_ID = re.compile(r"[A-Za-z0-9-]{1,64}")
+_TRAILING_ID = re.compile(r"(?:^|[ \t])\^([A-Za-z0-9-]{1,64})[ \t]*$")
+
+
+def _block_marker(node: Node) -> tuple[Node, str] | None:
+    """The block without its trailing `^id`, and the id; None without one."""
+    content = node.get("content")
+    if node.get("type") not in ("paragraph", "heading") or not content:
+        return None
+    last = content[-1]
+    if last.get("type") != "text":
+        return None
+    match = _TRAILING_ID.search(last.get("text", ""))
+    if match is None:
+        return None
+    text = last["text"][: match.start()].rstrip()
+    rest = [*content[:-1], {**last, "text": text}] if text else list(content[:-1])
+    # `text` then `^id` on the next line: the line break goes too.
+    while rest and (
+        rest[-1].get("type") == "hardBreak"
+        or (rest[-1].get("type") == "text" and not rest[-1].get("text", "").strip())
+    ):
+        rest.pop()
+    if rest:
+        return {**node, "content": rest}, match.group(1)
+    return {k: v for k, v in node.items() if k != "content"}, match.group(1)
+
+
+def obsidian_block_ids(nodes: list[Node]) -> list[Node]:
+    """Obsidian block ids (`text ^id`, or `^id` alone after a list, a table, a quote…)
+    become the `blockId` of the block, so that `[[Page#^id]]` reaches it (#37)."""
+    out: list[Node] = []
+    for node in nodes:
+        children = node.get("content")
+        if isinstance(children, list) and node.get("type") not in ("paragraph", "heading"):
+            node = {**node, "content": obsidian_block_ids(children)}
+        found = _block_marker(node)
+        if found is not None:
+            stripped, block_id = found
+            if "content" not in stripped and out:
+                # `^id` alone: the id of the block before it.
+                previous = out[-1]
+                out[-1] = {**previous, "attrs": {**previous.get("attrs", {}), "blockId": block_id}}
+                continue
+            node = {**stripped, "attrs": {**stripped.get("attrs", {}), "blockId": block_id}}
+        out.append(node)
+    return out
 
 
 def _page_link(target: PageTarget, anchor: str | None, label: str) -> Node:

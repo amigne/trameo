@@ -14,7 +14,12 @@ from pydantic import BaseModel, Field
 from trameo.access import LastOwner
 from trameo.api.bootstrap import delete_workspace
 from trameo.api.errors import ApiError
-from trameo.api.security import CurrentUser, ServicesDep, clear_session_cookie
+from trameo.api.security import (
+    CurrentUser,
+    ServicesDep,
+    SessionOnlyUser,
+    clear_session_cookie,
+)
 from trameo.api.v1.auth import login_limiter
 from trameo.api.v1.users import WorkspaceName, deletion_preview
 from trameo.identity import IdentityError
@@ -60,7 +65,7 @@ async def delete_own_account(
     request: Request,
     response: Response,
     services: ServicesDep,
-    user: CurrentUser,
+    user: SessionOnlyUser,
 ) -> None:
     account = user.user
     tried = login_limiter.attempt(f"password:{account.id}")

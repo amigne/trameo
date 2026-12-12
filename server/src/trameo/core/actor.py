@@ -1,4 +1,4 @@
-"""Who the server writes for when an automation acts (ADR 0038).
+"""Who the server writes for when an automation acts (ADR 0044).
 
 A shared type, so that the sync hub (history attribution) and the page triggers can tell
 a run's changes from people's, without importing the automations module.

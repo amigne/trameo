@@ -16,8 +16,8 @@ from typing import Any
 from urllib.parse import quote
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException
-from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import FileResponse, PlainTextResponse, Response
 from pycrdt import Doc, XmlFragment
 from pydantic import BaseModel
 from starlette.background import BackgroundTask
@@ -25,9 +25,11 @@ from starlette.background import BackgroundTask
 from trameo.access import Role
 from trameo.api.bootstrap import Services, can_read_file
 from trameo.api.errors import ApiError
-from trameo.api.security import CurrentUser, ServicesDep
+from trameo.api.print_tickets import is_print_ticket
+from trameo.api.security import CurrentUser, ServicesDep, bearer_token
 from trameo.api.v1.workspaces import require
 from trameo.blocks import (
+    SYNCED_BLOCK,
     Node,
     escape_markdown,
     expand_synced,
@@ -49,6 +51,7 @@ from trameo.documents.properties import (
     root_entry,
 )
 from trameo.documents.rows import database_rows
+from trameo.pdf import RendererBusy, RenderFailed
 from trameo.workspaces import root_doc_id
 
 router = APIRouter(prefix="/pages", tags=["pages"])
@@ -310,3 +313,97 @@ def _write_zip(markdown_name: str, markdown: str, entries: dict[str, Path]) -> s
                 # Images and videos are already compressed.
                 archive.write(source, arcname, compress_type=zipfile.ZIP_STORED)
     return name
+
+
+# --- PDF made by the server (#2, ADR 0038) ---------------------------------------------
+
+
+class PrintContentOut(BaseModel):
+    title: str
+    icon: str | None
+    # ProseMirror JSON of the page, synced blocks replaced by their content.
+    content: dict[str, Any]
+    # Current titles of the pages of the same workspace, for links between pages.
+    titles: dict[str, str]
+
+
+def _unwrap_synced(node: Node) -> Node:
+    """The page with each synced block replaced by the blocks it shows: printed like the
+    rest of the page, without the frame of a synced block."""
+    children = node.get("content")
+    if not children:
+        return node
+    flat: list[Node] = []
+    for child in children:
+        unwrapped = _unwrap_synced(child)
+        if unwrapped.get("type") == SYNCED_BLOCK:
+            flat.extend(unwrapped.get("content") or [])
+        else:
+            flat.append(unwrapped)
+    return {**node, "content": flat}
+
+
+@router.get(
+    "/{page_id}/print-content",
+    operation_id="getPagePrintContent",
+    responses={404: {"description": "unknown page, or an item without content (folder)"}},
+)
+async def print_content(page_id: UUID, services: ServicesDep, user: CurrentUser) -> PrintContentOut:
+    """What the printable page shows: what the rendering service prints."""
+    page, _ = await readable_page(services, user, page_id)
+    if page.kind != "page":
+        raise ApiError(404, "not_a_page", "This item is not a page")
+    loaded = await services.store.load(str(page_id))
+    content: Node = fragment_to_json(loaded.doc.get(CONTENT, type=XmlFragment))
+    content = await expand_synced(content, services.synced_loader(page.workspace_id))
+    pages = await services.documents.list_pages(page.workspace_id)
+    icon = page.icon if page.icon and not page.icon.startswith("icon:") else None
+    return PrintContentOut(
+        title=page.title,
+        icon=icon,
+        content=dict(_unwrap_synced(content)),
+        titles={str(other.id): _title(other) for other in pages},
+    )
+
+
+@router.get(
+    "/{page_id}/pdf",
+    operation_id="exportPagePdf",
+    response_class=Response,
+    responses={
+        200: {"content": {"application/pdf": {}}},
+        404: {"description": "unknown page, or an item without content (folder)"},
+        409: {"description": "the server does not make PDFs (setting, or service down)"},
+        502: {"description": "the rendering service failed"},
+        503: {"description": "too many PDFs being made"},
+    },
+)
+async def export_pdf(
+    page_id: UUID, request: Request, services: ServicesDep, user: CurrentUser
+) -> Response:
+    """The page as a PDF, made by the rendering service with the print style sheet."""
+    if user.token is not None and is_print_ticket(bearer_token(request) or ""):
+        raise ApiError(403, "session_required", "Not available with a print ticket")
+    page, _ = await readable_page(services, user, page_id)
+    if page.kind != "page":
+        raise ApiError(404, "not_a_page", "This item is not a page")
+    settings = await services.instance.get()
+    if settings.pdf_export != "server" or not await services.pdf.available():
+        raise ApiError(409, "pdf_server_unavailable", "The server does not make PDFs")
+    ticket = services.print_tickets.issue(user.user.id, page.workspace_id)
+    language = request.headers.get("accept-language", "")[:200]
+    try:
+        pdf = await services.pdf.render(str(page_id), ticket, language)
+    except RendererBusy as exc:
+        raise ApiError(
+            503, "pdf_busy", "Too many PDFs are being made", headers={"Retry-After": "10"}
+        ) from exc
+    except RenderFailed as exc:
+        raise ApiError(502, "pdf_failed", "The PDF could not be made") from exc
+    finally:
+        services.print_tickets.drop(ticket)
+    return Response(
+        pdf,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{_filename(page, 'pdf')}"},
+    )

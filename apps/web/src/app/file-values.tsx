@@ -3,7 +3,7 @@
  * through the file queue of ADR 0008) and external links, in order. Images show as
  * thumbnails, other files as chips; a click opens the file.
  */
-import type { FileHost } from "@trameo/editor";
+import { type FileHost, IconFilesProvider } from "@trameo/editor";
 import { Popover, PopoverContent, PopoverTrigger } from "@trameo/ui";
 import {
   type FileValue,
@@ -14,7 +14,14 @@ import {
   type PropertyValue,
 } from "@trameo/workspace";
 import { ArrowDown, ArrowUp, ExternalLink, Paperclip, Trash2, Upload } from "lucide-react";
-import { type ClipboardEvent, type DragEvent, useRef, useState, useSyncExternalStore } from "react";
+import {
+  type ClipboardEvent,
+  type DragEvent,
+  type ReactNode,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useInstance } from "./api.ts";
 import { useFileHost } from "./files.ts";
 import { t } from "./i18n.ts";
@@ -32,6 +39,11 @@ export function useWorkspaceFiles(editable: boolean): FileHost | null {
     editable && workspace.canWrite,
     instance.data?.max_upload_bytes ?? null,
   );
+}
+
+/** Files of the current workspace for image icons (#22), wherever they are drawn. */
+export function WorkspaceIcons({ children }: { children: ReactNode }) {
+  return <IconFilesProvider value={useWorkspaceFiles(true)}>{children}</IconFilesProvider>;
 }
 
 /** Address of an item, following the upload of a new file. */

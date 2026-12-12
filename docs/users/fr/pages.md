@@ -14,10 +14,11 @@ Une nouvelle page s'ouvre avec son titre sélectionné : saisissez-le, puis appu
 
 ### Icône
 
-Survolez le titre et cliquez sur **Ajouter une icône**, ou cliquez sur l'icône actuelle pour la changer. Le sélecteur a deux onglets :
+Survolez le titre et cliquez sur **Ajouter une icône**, ou cliquez sur l'icône actuelle pour la changer. Le sélecteur a trois onglets :
 
 - **Émojis** : cherchez un émoji par son nom ; les plus récents viennent en premier. Le bouton **Couleur de peau** choisit le ton des émojis qui en ont un.
 - **Icônes** : cherchez une icône par son nom anglais, et choisissez sa couleur avec **Couleur de l'icône**.
+- **Image** : **Envoyer une image**, ou collez-la ou déposez-la sur l'onglet. Elle est recadrée en carré ; une image SVG est redessinée nette. **Images de l'espace** propose à nouveau les images que d'autres pages ont déjà comme icône.
 
 **Retirer** enlève l'icône.
 
@@ -146,7 +147,7 @@ Ouvrez **Corbeille** en bas de la barre latérale pour voir tous les éléments 
 
 ## Exporter et imprimer une page
 
-**Actions sur la page** propose aussi **Exporter en Markdown**, **Exporter avec les fichiers (.zip)** et **Exporter en PDF (impression)**. Ces commandes sont décrites dans [Exporter](export.md#exporter-une-page).
+**Actions sur la page** propose aussi **Exporter en Markdown**, **Exporter avec les fichiers (.zip)** et **Exporter en PDF** (ou **Exporter en PDF (impression)**). Ces commandes sont décrites dans [Exporter](export.md#exporter-une-page).
 
 ## Limitations
 
@@ -155,4 +156,5 @@ Ouvrez **Corbeille** en bas de la barre latérale pour voir tous les éléments 
 - Sans connexion réseau, une copie ne reçoit que le contenu des pages déjà ouvertes sur cet appareil ; un message signale quand une partie du contenu n'a pas pu être copiée.
 - Si votre rôle dans un espace ne permet que la lecture, les pages sont en lecture seule : le message « Lecture seule : votre rôle dans cet espace ne permet pas de modifier les pages. » s'affiche, et l'arbre ne peut pas être modifié. Les commentateurs voient aussi les pages en lecture seule, et peuvent les [commenter](comments.md).
 - Les icônes se cherchent par leur nom anglais, quelle que soit la langue de l'interface.
+- Une icône image ne bouge pas : une image animée garde sa première image.
 - Une couverture donnée par adresse doit être une image PNG, JPEG, GIF, WebP ou AVIF de 10 Mo au plus ; sinon, « Image de couverture indisponible » s'affiche. Elle ne s'affiche que connecté au serveur.

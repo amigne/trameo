@@ -1,4 +1,4 @@
-"""{{variables}} of the settings of a step (ADR 0038).
+"""{{variables}} of the settings of a step (ADR 0044).
 
 `{{trigger.page.title}}`, `{{steps.<id>.<output>}}`, `{{error.message}}`, and the template
 variables of ADR 0026 (`{{date}}`, `{{time}}`). A text that is only one variable keeps the

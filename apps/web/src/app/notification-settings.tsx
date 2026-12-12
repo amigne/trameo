@@ -1,5 +1,5 @@
 /**
- * Notification settings of the account (ADR 0037): the channels (bell, e-mail, ntfy and
+ * Notification settings of the account (ADR 0043): the channels (bell, e-mail, ntfy and
  * other services through Apprise, #221), what each
  * accepts per event type and severity, and the quiet hours. Changing them needs the
  * network.

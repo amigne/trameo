@@ -1,8 +1,8 @@
 """Notifications: event types, severities, channels, preferences, deliveries (#220,
-ADR 0037)
+ADR 0043)
 
-Revision: 0006_notifications
-Previous: 0005_history_and_activity
+Revision: 0007_notifications
+Previous: 0006_tokens_and_settings
 Created: 2026-12-10
 
 - `notifications` leaves the comments module and becomes generic: `kind` becomes
@@ -25,8 +25,8 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects.postgresql import JSONB
 
-revision: str = "0006_notifications"
-down_revision: str | None = "0005_history_and_activity"
+revision: str = "0007_notifications"
+down_revision: str | None = "0006_tokens_and_settings"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

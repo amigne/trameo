@@ -1,7 +1,7 @@
-"""Automations: definitions, runs, holds, and changes made by a run (#9, ADR 0038)
+"""Automations: definitions, runs, holds, and changes made by a run (#9, ADR 0044)
 
-Revision: 0007_automations
-Previous: 0006_notifications
+Revision: 0008_automations
+Previous: 0007_notifications
 Created: 2026-12-10
 
 - `automations`: a trigger and steps per workspace, their author and state.
@@ -16,8 +16,8 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects.postgresql import JSONB
 
-revision: str = "0007_automations"
-down_revision: str | None = "0006_notifications"
+revision: str = "0008_automations"
+down_revision: str | None = "0007_notifications"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
