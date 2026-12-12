@@ -1,5 +1,5 @@
 # Full deployment of Trameo, dependencies included.
-#   cp .env.example .env   # then change at least POSTGRES_PASSWORD
+#   cp .env.example .env   # then choose POSTGRES_PASSWORD (required, no default)
 #   docker compose pull && docker compose up -d
 # The images are those published for each release (TRAMEO_VERSION, #153); to build them
 # from the sources instead: docker compose up -d --build
@@ -40,7 +40,7 @@ x-server-env: &server-env
   TRAMEO_SMTP_PASSWORD: ${TRAMEO_SMTP_PASSWORD:-}
   TRAMEO_SMTP_FROM: ${TRAMEO_SMTP_FROM:-}
   TRAMEO_SMTP_SECURITY: ${TRAMEO_SMTP_SECURITY:-starttls}
-  TRAMEO_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-trameo}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-trameo}
+  TRAMEO_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-trameo}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is empty or missing, choose one in .env (for example openssl rand -base64 24)}@postgres:5432/${POSTGRES_DB:-trameo}
 
 services:
   postgres:
@@ -50,7 +50,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-trameo}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is empty or missing, choose one in .env (for example openssl rand -base64 24)}
       POSTGRES_DB: ${POSTGRES_DB:-trameo}
     volumes:
       # Since PostgreSQL 18, the image stores data in /var/lib/postgresql/<version>/
