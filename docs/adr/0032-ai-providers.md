@@ -1,6 +1,6 @@
 # ADR 0032 — AI providers
 
-- **Status**: proposed (not implemented yet)
+- **Status**: accepted
 - **Date**: 2026-12-06
 - Prepares [amigne/trameo#18](https://github.com/amigne/trameo/issues/18). Counting usage in money: [amigne/trameo#76](https://github.com/amigne/trameo/issues/76).
 
