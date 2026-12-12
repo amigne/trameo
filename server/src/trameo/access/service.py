@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from trameo.access.models import AclEntry
 from trameo.access.policy import Role
-from trameo.access.scope import cap_role
+from trameo.access.scope import CURRENT, ScopeArg, cap_role
 from trameo.core.errors import UserError
 
 WORKSPACE = "workspace"
@@ -66,7 +66,8 @@ class AccessService:
             ).scalar_one_or_none()
             return cast(Role, role) if role is not None else None
 
-    async def memberships_of(self, user_id: UUID) -> list[Membership]:
+    async def memberships_of(self, user_id: UUID, scope: ScopeArg = CURRENT) -> list[Membership]:
+        """The workspaces of `user_id` with their roles, capped by `scope` (`cap_role`)."""
         async with self._engine.connect() as conn:
             rows = await conn.execute(
                 select(AclEntry.resource_id, AclEntry.role)
@@ -78,7 +79,8 @@ class AccessService:
                 .order_by(AclEntry.created_at)
             )
             found = [
-                (row.resource_id, cap_role(user_id, row.resource_id, row.role)) for row in rows
+                (row.resource_id, cap_role(user_id, row.resource_id, row.role, scope))
+                for row in rows
             ]
             return [Membership(ws, user_id, role) for ws, role in found if role is not None]
 

@@ -316,3 +316,33 @@ def test_cap_role() -> None:
         assert cap_role(owner, other, "owner") == "owner"
     finally:
         set_token_scope(None)
+
+
+async def test_sync_decisions_use_the_connections_own_token(
+    app: FastAPI, client: httpx.AsyncClient, alice: Account
+) -> None:
+    """The sync authorizer caps a connection's role with that connection's token, not the
+    token of the task that runs the decision (#287): pending subscriptions are decided
+    again from the task of another connection, whose context holds another token."""
+    other = await _shared(client, alice, "Other")
+    secret = (await _create(client, alice, workspace_ids=[alice.workspace_id]))["token"]
+    services = app.state.services
+    limited = await services.tokens.resolve(secret)
+    assert limited is not None
+    session = await services.identity.resolve_session(alice.token)
+    assert session is not None
+    authorizer = services.authorizer
+    for running in (None, session.token, TokenScope(uuid4(), uuid4(), "write", None)):
+        set_token_scope(running)
+        try:
+            assert await authorizer(limited, f"space-{other}", "read") == "deny"
+            assert await authorizer(limited, f"space-{alice.workspace_id}", "write") == "allow"
+            assert await authorizer(session, f"space-{other}", "write") == "allow"
+        finally:
+            set_token_scope(None)
+    # Seen from the limited token's own task, the browser session keeps its full role.
+    set_token_scope(limited.token)
+    try:
+        assert await authorizer(session, f"space-{other}", "write") == "allow"
+    finally:
+        set_token_scope(None)

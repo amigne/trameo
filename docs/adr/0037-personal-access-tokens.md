@@ -37,7 +37,7 @@ The rights of a token are those of its owner, **capped** for the length of the r
 - outside its list of workspaces, the token sees no role at all: the workspace does not exist for it;
 - a `read` token holds at most the `viewer` role, and every request that changes something (`POST`, `PUT`, `PATCH`, `DELETE`) is refused (403 `token_read_only`).
 
-The cap is applied where roles are read (`AccessService.workspace_role`, `AccessService.memberships_of`, and after the role cache of the sync authorizer), from a context variable set when the token is resolved. Every rights check already goes through these: no route has to know about tokens. A member who loses a workspace loses it through their tokens at once.
+The cap is applied where roles are read (`AccessService.workspace_role`, `AccessService.memberships_of`, and after the role cache of the sync authorizer), from a context variable set when the token is resolved. The sync authorizer is the exception: it caps a connection's role with that connection's own token (`principal.token`), because a pending subscription is decided again from another connection's task, whose context holds another token (#287). Every rights check already goes through these: no route has to know about tokens. A member who loses a workspace loses it through their tokens at once.
 
 ### What a token can never do
 
