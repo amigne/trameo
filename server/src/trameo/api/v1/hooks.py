@@ -109,6 +109,10 @@ async def call_hook(secret: str, request: Request, services: ServicesDep) -> Hoo
         user = await services.tokens.resolve(token, known_ip(request)) if token else None
         if user is None or (user.token is not None and user.token.read_only):
             raise _refused()
+        # A token limited to some workspaces reaches only their automations (#361).
+        scope = user.token.workspaces if user.token is not None else None
+        if scope is not None and automation.workspace_id not in scope:
+            raise _refused()
         if not await automations.rights.allows(user.user.id, automation.workspace_id, "write"):
             raise _refused()
         triggered_by = user.user.id

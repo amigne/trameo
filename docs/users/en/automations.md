@@ -102,7 +102,7 @@ With the **Incoming webhook** trigger, another service (a form, a monitoring too
 **Check** adds a second safeguard besides the secret URL:
 
 - **A signature of the body**: the service signs each request with the **Signing secret**, as the [webhooks of notifications](notifications.md#webhooks) are signed.
-- **An API token**: the request carries `Authorization: Bearer <token>`, an [API token](getting-started.md#api-tokens) with write access of a member who can edit the workspace. That member is shown as the person behind the run.
+- **An API token**: the request carries `Authorization: Bearer <token>`, an [API token](getting-started.md#api-tokens) with write access of a member who can edit the workspace; a token limited to some workspaces must include this one. That member is shown as the person behind the run.
 
 The call is answered at once: `202` with `"accepted": true` when the run starts, or `"accepted": false` and the reason (the automation is paused, or ran too often). A wrong URL, signature or token is refused (`403`). The body is limited to 64 KB. The run acts with the rights of the automation's author, and appears in the **Run log**.
 

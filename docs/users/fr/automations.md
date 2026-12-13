@@ -102,7 +102,7 @@ Avec le déclencheur **Webhook entrant**, un autre service (un formulaire, un ou
 **Vérification** ajoute une seconde protection en plus de l'URL secrète :
 
 - **Une signature du corps** : le service signe chaque requête avec le **Secret de signature**, comme les [webhooks des notifications](notifications.md#webhooks).
-- **Un jeton d'API** : la requête porte `Authorization: Bearer <jeton>`, un [jeton d'API](getting-started.md#jetons-dapi) en écriture d'un membre qui peut modifier l'espace. Ce membre apparaît comme la personne à l'origine de l'exécution.
+- **Un jeton d'API** : la requête porte `Authorization: Bearer <jeton>`, un [jeton d'API](getting-started.md#jetons-dapi) en écriture d'un membre qui peut modifier l'espace ; un jeton limité à certains espaces doit inclure celui-ci. Ce membre apparaît comme la personne à l'origine de l'exécution.
 
 L'appel reçoit une réponse immédiate : `202` avec `"accepted": true` quand l'exécution démarre, ou `"accepted": false` et la raison (l'automatisation est en pause, ou s'est exécutée trop souvent). Une URL, une signature ou un jeton erronés sont refusés (`403`). Le corps est limité à 64 Ko. L'exécution agit avec les droits de l'auteur de l'automatisation, et apparaît dans le **Journal des exécutions**.
 
