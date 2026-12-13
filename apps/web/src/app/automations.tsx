@@ -1084,7 +1084,7 @@ function VariableMenu({ variables, onPick }: { variables: string[]; onPick: (v: 
   );
 }
 
-const LONG_TEXT = new Set(["message", "markdown", "headers", "body"]);
+const LONG_TEXT = new Set(["message", "markdown", "headers", "body", "prompt"]);
 
 function SettingInput({
   entry,

@@ -237,5 +237,10 @@ export function applies(entry: string, name: string, config: Config): boolean {
   if (entry === "core.date_reached" && name === "days")
     return config.when === "before" || config.when === "after";
   if (entry === "core.webhook_received" && name === "secret") return config.check === "signature";
+  if (entry === "core.ai_agent") {
+    const creates = config.mode === "new_page";
+    if (name === "page") return !creates;
+    if (name === "folder" || name === "template" || name === "title") return creates;
+  }
   return true;
 }

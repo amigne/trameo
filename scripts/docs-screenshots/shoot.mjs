@@ -1757,6 +1757,38 @@ async function automationsScene(lang, t, data, out, page) {
     }),
     "scheduled automation",
   );
+  // An AI agent (#97): every Friday, a digest of the folder in a new page.
+  const agentName = fr ? "Digest du vendredi" : "Friday digest";
+  await ok(
+    await data.api.post(base, {
+      data: {
+        name: agentName,
+        description: "",
+        trigger: {
+          type: "core.schedule",
+          config: { every: "week", weekday: "friday", time: "17:00", time_zone: "Europe/Paris" },
+        },
+        steps: [
+          {
+            id: "agent",
+            type: "action",
+            action: "core.ai_agent",
+            config: {
+              prompt: fr
+                ? "Résume en quelques points ce qui a été décidé cette semaine, puis liste les tâches ouvertes."
+                : "Sum up in a few points what was decided this week, then list the open tasks.",
+              sources: folder,
+              mode: "new_page",
+              folder,
+              title: fr ? "Digest du {{date}}" : "Digest of {{date}}",
+            },
+          },
+        ],
+        offline_mode: "online",
+      },
+    }),
+    "AI agent automation",
+  );
   // Two runs: one that goes through, one without a page, caught by the error handler.
   for (const runData of [{ page_id: trip, title: tripTitle }, { title: "?" }]) {
     await ok(
@@ -1820,6 +1852,15 @@ async function automationsScene(lang, t, data, out, page) {
   await settle(page);
   await settings.screenshot({ path: join(out, "automation-schedule.png") });
   console.log(`  ${lang}/images/automation-schedule.png`);
+  await settings.getByRole("button", { name: t("Cancel") }).click();
+
+  await settings.getByRole("button", { name: agentName, exact: true }).click();
+  await settings.getByLabel(t("Task")).waitFor();
+  await settings.getByLabel(t("Title of the new page")).scrollIntoViewIfNeeded();
+  await page.evaluate(() => document.activeElement?.blur());
+  await settle(page);
+  await settings.screenshot({ path: join(out, "automation-ai-agent.png") });
+  console.log(`  ${lang}/images/automation-ai-agent.png`);
   await settings.getByRole("button", { name: t("Cancel") }).click();
 
   await settings.getByRole("button", { name: hookName, exact: true }).click();
