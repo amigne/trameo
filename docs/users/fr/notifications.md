@@ -68,7 +68,7 @@ Pour recevoir les notifications sur votre téléphone avec [ntfy](https://ntfy.s
 6. Si votre serveur l'exige, saisissez un **Jeton d'accès (facultatif)** (il commence par `tk_`).
 7. Cliquez sur **Ajouter**, puis sur **Envoyer un test** : la notification s'affiche sur votre téléphone.
 
-Pour un autre service, choisissez **Autre service (adresse Apprise)** et saisissez son adresse au [format Apprise](https://github.com/caronc/apprise/wiki), par exemple `gotifys://gotify.example.org/jeton` ou `tgram://jeton-du-bot/id-du-chat`. Les services joints par le web sont acceptés.
+Pour un autre service, choisissez **Autre service (adresse Apprise)** et saisissez son adresse au [format Apprise](https://github.com/caronc/apprise/wiki), par exemple `gotifys://gotify.example.org/jeton` ou `tgram://jeton-du-bot/id-du-chat`. Les services joints par le web sont acceptés, un service par canal.
 
 L'adresse est enregistrée chiffrée et n'est plus affichée : le canal montre seulement le service et son serveur. **Modifier** donne au canal un nouveau nom ou une nouvelle adresse ; **Retirer** le supprime.
 
