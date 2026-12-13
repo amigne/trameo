@@ -367,6 +367,7 @@ export function PropertiesPanel({
               error={formulaErrorOf(values, property.id)}
               editable={editable}
               onChange={(value) => set(property, value)}
+              pageId={pageId}
             />
           </div>
         </div>
@@ -664,6 +665,7 @@ export function ValueEditor({
   editable,
   onChange,
   error,
+  pageId,
 }: {
   doc: Y.Doc;
   property: PropertyRecord;
@@ -672,6 +674,8 @@ export function ValueEditor({
   onChange: (value: PropertyValue | undefined) => void;
   /** Error of a formula (#94), shown instead of its value. */
   error?: FormulaError | undefined;
+  /** The page holding the value, when known. */
+  pageId?: string | undefined;
 }) {
   const type = property.type;
   if (error) {
@@ -788,6 +792,7 @@ export function ValueEditor({
           selected={Array.isArray(value) ? (value as string[]) : []}
           editable={editable}
           onChange={onChange}
+          pageId={pageId}
         />
       );
   }
@@ -808,14 +813,22 @@ export function RelationChip({
   id,
   title,
   onRemove,
+  knot = false,
 }: {
   id: string;
   title: string;
   onRemove?: (() => void) | undefined;
+  /** The page links to itself. */
+  knot?: boolean;
 }) {
   return (
-    <span className="inline-flex h-6 max-w-56 items-center gap-1 rounded-md bg-bg-subtle px-1.5 text-[12px]">
-      <FileText className="size-3 shrink-0 text-fg-faint" aria-hidden />
+    <span
+      className="inline-flex h-6 max-w-56 items-center gap-1 rounded-md bg-bg-subtle px-1.5 text-[12px]"
+      title={
+        knot ? t("Linked to itself: finally a relationship that won't disappoint.") : undefined
+      }
+    >
+      {knot ? <Knot /> : <FileText className="size-3 shrink-0 text-fg-faint" aria-hidden />}
       <a
         href={`#/p/${id}`}
         className="truncate hover:underline"
@@ -844,16 +857,55 @@ export function RelationChip({
   );
 }
 
+/** A thread drawn into a loop, then tied. */
+function Knot() {
+  const still =
+    typeof window !== "undefined" &&
+    window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      className="size-3 shrink-0 text-accent"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      aria-hidden
+    >
+      <path
+        d="M1 11 C5 11 6 3 9.5 3 C13 3 13 9 9.5 9 C6 9 7 13 15 13"
+        pathLength="1"
+        strokeDasharray="1"
+        strokeDashoffset={still ? 0 : 1}
+      >
+        {!still && (
+          <animate
+            attributeName="stroke-dashoffset"
+            from="1"
+            to="0"
+            dur="1.4s"
+            fill="freeze"
+            calcMode="spline"
+            keySplines="0.4 0 0.2 1"
+          />
+        )}
+      </path>
+    </svg>
+  );
+}
+
 function RelationValue({
   property,
   selected,
   editable,
   onChange,
+  pageId,
 }: {
   property: PropertyRecord;
   selected: readonly string[];
   editable: boolean;
   onChange: (value: PropertyValue | undefined) => void;
+  pageId?: string | undefined;
 }) {
   const { tree } = useWorkspace();
   const titles = usePageTitles();
@@ -867,6 +919,7 @@ function RelationValue({
         key={id}
         id={id}
         title={titles(id)}
+        knot={id === pageId}
         onRemove={
           remove
             ? () => {
