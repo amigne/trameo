@@ -15,7 +15,7 @@ from fastapi import APIRouter, Body, Request, Response, status
 from pydantic import BaseModel, Field
 
 from trameo.api.errors import ApiError
-from trameo.api.security import CurrentAdmin, ServicesDep
+from trameo.api.security import CurrentAdmin, OptionalUser, ServicesDep
 from trameo.plugins.loader import ACTIVATION
 from trameo.plugins.models import ExtensionModule
 from trameo.plugins.service import ExtensionError, Inspection, manifest_json
@@ -347,24 +347,31 @@ class ClientModulesOut(BaseModel):
 
 
 @router.get("", operation_id="listClientModules")
-async def client_modules(services: ServicesDep) -> ClientModulesOut:
-    """The extension modules the devices load (no sign-in: the printable page loads them
-    too)."""
+async def client_modules(services: ServicesDep, user: OptionalUser) -> ClientModulesOut:
+    """The extension modules the devices load (no sign-in needed: the sign-in screen loads
+    them too). A module limited to some workspaces is listed only to their members, with
+    those of its workspaces they belong to (#362)."""
     found = await services.extensions.client_modules()
-    return ClientModulesOut(
-        safe_mode=ACTIVATION.safe_mode,
-        modules=[
+    mine: set[UUID] = set()
+    if user is not None:
+        mine = {m.workspace_id for m in await services.access.memberships_of(user.user.id)}
+    modules: list[ClientModuleOut] = []
+    for m in found:
+        limited = [UUID(w) for w in m.workspace_ids]
+        shown = [w for w in limited if w in mine]
+        if limited and not shown:
+            continue
+        modules.append(
             ClientModuleOut(
                 id=m.id,
                 version=m.version,
                 sha256=m.sha256,
                 url=m.url,
                 styles=list(m.styles),
-                workspace_ids=[UUID(w) for w in m.workspace_ids],
+                workspace_ids=shown,
             )
-            for m in found
-        ],
-    )
+        )
+    return ClientModulesOut(safe_mode=ACTIVATION.safe_mode, modules=modules)
 
 
 @router.get(

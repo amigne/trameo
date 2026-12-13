@@ -79,6 +79,8 @@ export async function loadExtensions(): Promise<void> {
   exposeShared();
   for (const entry of found.modules) {
     for (const href of entry.styles ?? []) {
+      // Loaded again after a sign-in: each style sheet once.
+      if (document.head.querySelector(`link[href="${CSS.escape(href)}"]`)) continue;
       const link = document.createElement("link");
       link.rel = "stylesheet";
       link.href = href;

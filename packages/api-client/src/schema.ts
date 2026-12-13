@@ -1646,8 +1646,9 @@ export interface paths {
         };
         /**
          * Client Modules
-         * @description The extension modules the devices load (no sign-in: the printable page loads them
-         *     too).
+         * @description The extension modules the devices load (no sign-in needed: the sign-in screen loads
+         *     them too). A module limited to some workspaces is listed only to their members, with
+         *     those of its workspaces they belong to (#362).
          */
         get: operations["listClientModules"];
         put?: never;
