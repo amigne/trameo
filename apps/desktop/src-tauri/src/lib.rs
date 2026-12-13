@@ -160,6 +160,10 @@ pub fn run() {
                 .inner_size(1280.0, 820.0)
                 .min_inner_size(420.0, 520.0)
                 .initialization_script(init_script())
+                // The window's own drag and drop catches every drag on Windows, so the
+                // page's (pages in the sidebar, blocks, files on the editor) never got a
+                // drop (#328). The page handles dropped files itself.
+                .disable_drag_drop_handler()
                 .on_navigation(move |url| {
                     if is_app_url(url) || matches!(url.scheme(), "about" | "blob" | "data") {
                         return true;
