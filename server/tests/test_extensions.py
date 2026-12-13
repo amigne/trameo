@@ -421,6 +421,15 @@ async def test_install_update_configure_remove(
     )
     assert elsewhere.status_code == 422
     assert "not available in this workspace" in elsewhere.json()["detail"]
+
+    # Listed only to the members of its workspaces, with only theirs (#362).
+    def listed_ids(response: httpx.Response) -> dict[str, list[str]]:
+        return {m["id"]: m["workspace_ids"] for m in response.json()["modules"]}
+
+    assert "demo" not in listed_ids(await client.get("/api/v1/modules"))
+    assert "demo" not in listed_ids(await client.get("/api/v1/modules", headers=other.headers))
+    mine = listed_ids(await client.get("/api/v1/modules", headers=admin.headers))
+    assert mine["demo"] == [admin.workspace_id]
     disabled = await client.patch(
         "/api/v1/admin/modules/demo", json={"enabled": False}, headers=admin.headers
     )
