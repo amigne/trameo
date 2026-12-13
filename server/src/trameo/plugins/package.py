@@ -109,6 +109,28 @@ def _safe_name(info: zipfile.ZipInfo) -> str:
 
 
 def _files(archive: zipfile.ZipFile, limit: int) -> dict[str, zipfile.ZipInfo]:
+    return _checked(archive, limit * MAX_EXPANSION)
+
+
+def wheel_files(
+    wheel: str, inner: zipfile.ZipFile, allowed: int
+) -> tuple[dict[str, zipfile.ZipInfo], int]:
+    """The files of a wheel inside a package, with the package's own checks (#363): safe
+    names, no links, a bounded number of files, at most `allowed` bytes once unpacked.
+    Gives the files and their unpacked size."""
+    try:
+        files = _checked(inner, allowed)
+    except PackageError as exc:
+        raise PackageError(f"“{wheel}”: {exc}") from exc
+    return files, sum(info.file_size for info in files.values())
+
+
+def wheels_allowed(limit: int) -> int:
+    """What all the wheels of a package may take once unpacked (`limit`: the package's)."""
+    return limit * MAX_EXPANSION
+
+
+def _checked(archive: zipfile.ZipFile, allowed: int) -> dict[str, zipfile.ZipInfo]:
     infos = archive.infolist()
     if len(infos) > MAX_FILES:
         raise PackageError(f"too many files (more than {MAX_FILES})")
@@ -121,7 +143,7 @@ def _files(archive: zipfile.ZipFile, limit: int) -> dict[str, zipfile.ZipInfo]:
         if name in files:
             raise PackageError(f"“{name}” appears twice")
         total += info.file_size
-        if total > limit * MAX_EXPANSION:
+        if total > allowed:
             raise PackageError("the package expands too much")
         files[name] = info
     return files
@@ -180,10 +202,11 @@ def _wheel_entry_points(archive: zipfile.ZipFile, wheel: str) -> dict[str, set[s
 
 
 def _check_wheels(
-    archive: zipfile.ZipFile, files: dict[str, zipfile.ZipInfo], manifest: Manifest
+    archive: zipfile.ZipFile, files: dict[str, zipfile.ZipInfo], manifest: Manifest, limit: int
 ) -> None:
     supported = set(sys_tags())
     entry_points: dict[str, set[str]] = {}
+    allowed = wheels_allowed(limit)
     for wheel in manifest.wheels:
         if wheel not in files:
             raise PackageError(f"the wheel “{wheel}” is missing from the package")
@@ -193,6 +216,11 @@ def _check_wheels(
             raise PackageError(f"“{wheel}” is not a wheel name") from exc
         if not tags & supported:
             raise PackageError(f"the wheel “{wheel}” is not built for this Python and platform")
+        try:
+            with archive.open(wheel) as raw, zipfile.ZipFile(raw) as inner:
+                allowed -= wheel_files(wheel, inner, allowed)[1]
+        except zipfile.BadZipFile as exc:
+            raise PackageError(f"“{wheel}” is not a valid wheel") from exc
         try:
             for group, values in _wheel_entry_points(archive, wheel).items():
                 entry_points.setdefault(group, set()).update(values)
@@ -246,7 +274,7 @@ def read_package(path: Path, *, limit_mb: int, keys: dict[str, Ed25519PublicKey]
             raise PackageError(refused)
         if manifest.client and manifest.client not in files:
             raise PackageError(f"the client file “{manifest.client}” is missing")
-        _check_wheels(archive, files, manifest)
+        _check_wheels(archive, files, manifest, limit_mb * 1024 * 1024)
         for name in client_files(manifest, files):
             if name.endswith((".js", ".mjs")):
                 try:

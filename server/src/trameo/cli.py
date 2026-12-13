@@ -68,7 +68,11 @@ def _worker() -> None:
         sys.exit(str(exc))
     # Extension modules (#108): the same as the server's; a change restarts the worker.
     settings = get_settings()
-    activate(settings.modules_dir, safe_mode=settings.modules_safe_mode)
+    activate(
+        settings.modules_dir,
+        safe_mode=settings.modules_safe_mode,
+        limit_mb=settings.modules_max_mb,
+    )
     watch_state(settings.modules_dir)
 
     async def run() -> None:

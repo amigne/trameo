@@ -3,9 +3,10 @@
 import base64
 import io
 import json
+import stat
 import sys
 import zipfile
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -182,6 +183,50 @@ def test_bad_packages_are_refused(
         read_package(path, limit_mb=5, keys={})
 
 
+WHEEL = "python/trameo_demo-1.0.0-py3-none-any.whl"
+
+
+def _with(extra: Callable[[zipfile.ZipFile], None]) -> bytes:
+    """The demo wheel with more entries."""
+    buffer = io.BytesIO(wheel())
+    with zipfile.ZipFile(buffer, "a") as archive:
+        extra(archive)
+    return buffer.getvalue()
+
+
+def _link(archive: zipfile.ZipFile) -> None:
+    info = zipfile.ZipInfo("trameo_demo/secrets")
+    info.external_attr = (stat.S_IFLNK | 0o777) << 16
+    archive.writestr(info, "/etc/passwd")
+
+
+def _many(archive: zipfile.ZipFile) -> None:
+    for index in range(5001):
+        archive.writestr(f"trameo_demo/f{index}.txt", b"")
+
+
+def _big(archive: zipfile.ZipFile) -> None:
+    archive.writestr("trameo_demo/big.bin", b"0" * (21 * 1024 * 1024), zipfile.ZIP_DEFLATED)
+
+
+@pytest.mark.parametrize(
+    ("extra", "message"),
+    [
+        (_link, "links are not allowed"),
+        (lambda a: a.writestr("trameo_demo/../../evil.py", b"x"), "unsafe path"),
+        (_many, "too many files"),
+        (_big, "expands too much"),
+    ],
+)
+def test_wheels_are_checked_as_the_package(
+    tmp_path: Path, extra: Callable[[zipfile.ZipFile], None], message: str
+) -> None:
+    """#363: the files of the wheels pass the package's own checks."""
+    path = build(tmp_path, files={WHEEL: _with(extra)})
+    with pytest.raises(PackageError, match=message):
+        read_package(path, limit_mb=5, keys={})
+
+
 def test_imports_of_the_core_are_reported(tmp_path: Path) -> None:
     body = "from trameo.core.config import get_settings\nmodule = None\n"
     path = build(tmp_path, files={"python/trameo_demo-1.0.0-py3-none-any.whl": wheel(body=body)})
@@ -274,6 +319,21 @@ def test_a_changed_package_is_not_loaded(tmp_path: Path) -> None:
     assert result.loaded == ()
     assert result.errors == {"demo": "checksum"}
     assert "demoBlock" not in BlockRegistry(installed_modules()).blocks
+
+
+@pytest.mark.usefixtures("fresh_activation")
+def test_a_wheel_with_a_link_is_not_unpacked(tmp_path: Path) -> None:
+    """#363: the checks hold at start too, not only at install."""
+    modules = tmp_path / "modules"
+    install_on_disk(modules, build(tmp_path))
+    package = modules / "packages" / "demo.zip"
+    build(tmp_path, files={WHEEL: _with(_link)}, name="linked.zip").replace(package)
+    loader.write_state(
+        modules, [loader.Installed("demo", "1.0.0", loader.sha256_file(package), "demo.zip")]
+    )
+    result = activate(modules, safe_mode=False)
+    assert result.errors == {"demo": "unreadable"}
+    assert result.loaded == ()
 
 
 @pytest.mark.usefixtures("fresh_activation")
