@@ -32,6 +32,8 @@ An automation is **Suspended** when it failed too many times in a row, when it w
    - **Page created**: in the whole workspace, or **In the folder** you choose, **Including its subfolders** if you tick it.
    - **Property changed**: a **Property** of a page or a database row, optionally only **From** or **To** a value (case is ignored). Templates never start an automation.
    - **Incoming webhook**: another service starts it by calling its secret URL (see [Starting from another service](#starting-from-another-service)).
+   - **Schedule**: **Every** **Day**, **Week** (on a **Day of the week**) or **Month** (on a **Day of the month**) at a **Time**, or following a **Cron expression** (see [Schedules and dates](#schedules-and-dates)).
+   - **Date reached**: a date **Property** of a page or a database row reaches a moment: **On the date**, or some **Days before** or **Days after**, at a **Time**.
 3. Under **Then**, **Add a step**:
    - an action, with its settings;
    - **Condition (if / then / else)**: the steps under **Then** run when the condition holds, those under **Otherwise** when it does not. **Add a condition** lets you require **All the conditions** or **Any of the conditions**.
@@ -55,6 +57,18 @@ The **Call a webhook** action sends an HTTP request to an outside service (n8n, 
 ![A step that calls a webhook](images/automation-webhook.png)
 
 The steps after it get the status (`status`) and the response (`response`) of the call: `{{steps.<step>.response.id}}` is the `id` field of a JSON response. The run log shows the HTTP status of each call. A receiver that is busy or unreachable is called again a few times; an address on the server's local network is refused unless the administrator allows it.
+
+### Schedules and dates
+
+![An automation that runs every Monday at 9:00](images/automation-schedule.png)
+
+A **Schedule** or a **Date reached** counts in the **Time zone** of the trigger, your own by default. Without a **Time**, a schedule runs at 9:00, and a date at the time it carries, or at 9:00.
+
+- A schedule runs at each occurrence. An occurrence missed while the server was stopped runs once when it starts again, however many were missed.
+- A date reached starts the automation once per page or row. If the date changes, the automation starts again on the new date. The run gets the page (`{{trigger.page_id}}`, `{{trigger.title}}`) and the date.
+- A day of the month that a month does not have (the 31st in April) is that month's last day.
+
+No person is behind these runs: they act with the rights of the automation's author.
 
 ### Starting from another service
 
@@ -124,4 +138,5 @@ A run started by a person (manually, or by a change they made) acts with that pe
 - An automation that runs too often is refused, then suspended.
 - A run that lasts too long is stopped.
 - Runs are kept for 90 days.
+- A date reached more than two days ago does not start an automation.
 - Automations run only on the server for now.

@@ -19,6 +19,7 @@ from trameo.automations.registry import (
     add_modules,
     installed_modules,
 )
+from trameo.automations.schedules import EVERY, WEEKDAYS, WHEN
 from trameo.core.notify import Event
 
 if TYPE_CHECKING:
@@ -30,6 +31,8 @@ PAGE_CREATED = "core.page_created"
 PROPERTY_CHANGED = "core.property_changed"
 NOTIFY = "core.notify"
 WEBHOOK_RECEIVED = "core.webhook_received"
+SCHEDULE = "core.schedule"
+DATE_REACHED = "core.date_reached"
 HOOK_CHECKS = ("url", "signature", "token")
 NOTIFY_EVENT = "automations.notify"
 
@@ -214,6 +217,45 @@ def core_registry() -> Registry:
             where="both",
             personal=True,
             matches=_property_changed,
+        )
+    )
+    zone = Setting("time_zone", "text", "Time zone", variables=False)
+    registry.add_trigger(
+        Trigger(
+            SCHEDULE,
+            "Schedule",
+            "Every day, week or month at a set time, or following a cron expression.",
+            settings=(
+                Setting("every", "choice", "Every", required=True, choices=EVERY),
+                Setting("time", "text", "Time", variables=False),
+                Setting("weekday", "choice", "Day of the week", choices=WEEKDAYS),
+                Setting("day", "number", "Day of the month"),
+                Setting("cron", "text", "Cron expression", variables=False),
+                zone,
+            ),
+            outputs=("scheduled_at",),
+            where="server",
+            # No person is behind it: the run acts with its author's rights (#248).
+            personal=False,
+        )
+    )
+    registry.add_trigger(
+        Trigger(
+            DATE_REACHED,
+            "Date reached",
+            "A date property of a page or a database row reaches a moment: the same day, "
+            "or some days before or after.",
+            settings=(
+                Setting("property", "property", "Property", required=True),
+                Setting("when", "choice", "When", choices=WHEN),
+                Setting("days", "number", "Days"),
+                Setting("time", "text", "Time", variables=False),
+                Setting("folder", "page", "In the folder"),
+                zone,
+            ),
+            outputs=("page_id", "title", "property", "date"),
+            where="server",
+            personal=False,
         )
     )
     registry.add_trigger(

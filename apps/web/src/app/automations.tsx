@@ -52,6 +52,7 @@ import {
 } from "./automation-labels.ts";
 import {
   type ActionStep,
+  applies,
   asGroup,
   type Branch,
   type Condition,
@@ -428,6 +429,7 @@ interface EditorContext {
 }
 
 const HOOK_TRIGGER = "core.webhook_received";
+const TIME_TRIGGERS = new Set(["core.schedule", "core.date_reached"]);
 
 /** The secret URL of an automation started by an incoming webhook (#215): made on demand,
  * shown once; a new one replaces it. */
@@ -596,7 +598,12 @@ function AutomationEditor({
               value={triggerType}
               onChange={(e) => {
                 setTriggerType(e.target.value);
-                setTriggerConfig({});
+                // Time triggers count in the author's zone unless they choose another.
+                setTriggerConfig(
+                  TIME_TRIGGERS.has(e.target.value)
+                    ? { time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone }
+                    : {},
+                );
               }}
             >
               {catalog.triggers.map((entry) => (
@@ -1024,22 +1031,24 @@ function Settings({
   if (entry.settings.length === 0) return null;
   return (
     <div className="grid gap-2 sm:grid-cols-2">
-      {entry.settings.map((setting) => (
-        <SettingInput
-          key={setting.name}
-          entry={entry.id}
-          setting={setting}
-          value={config[setting.name]}
-          onChange={(value) => {
-            const next = { ...config };
-            if (value === undefined || value === "") delete next[setting.name];
-            else next[setting.name] = value;
-            onChange(next);
-          }}
-          variables={variables}
-          choices={choices}
-        />
-      ))}
+      {entry.settings
+        .filter((setting) => applies(entry.id, setting.name, config))
+        .map((setting) => (
+          <SettingInput
+            key={setting.name}
+            entry={entry.id}
+            setting={setting}
+            value={config[setting.name]}
+            onChange={(value) => {
+              const next = { ...config };
+              if (value === undefined || value === "") delete next[setting.name];
+              else next[setting.name] = value;
+              onChange(next);
+            }}
+            variables={variables}
+            choices={choices}
+          />
+        ))}
     </div>
   );
 }
@@ -1115,6 +1124,19 @@ function SettingInput({
         {(props) => <Input {...props} type="password" onChange={(e) => onChange(e.target.value)} />}
       </Field>
     );
+  if (TIME_TRIGGERS.has(entry) && setting.name === "time")
+    return (
+      <Field label={label} hint={hint}>
+        {(props) => (
+          <Input
+            {...props}
+            type="time"
+            value={text}
+            onChange={(e) => onChange(e.target.value === "" ? undefined : e.target.value)}
+          />
+        )}
+      </Field>
+    );
   if (setting.secret)
     return (
       <Field label={label} hint={hint}>
@@ -1159,7 +1181,7 @@ function SettingInput({
       );
     case "number":
       return (
-        <Field label={label}>
+        <Field label={label} hint={hint}>
           {(props) => (
             <Input
               {...props}

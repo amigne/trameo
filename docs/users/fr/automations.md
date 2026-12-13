@@ -32,6 +32,8 @@ Une automatisation est **Suspendue** quand elle a échoué trop de fois de suite
    - **Page créée** : dans tout l'espace, ou **Dans le dossier** choisi, **Sous-dossiers compris** si vous le cochez.
    - **Propriété modifiée** : une **Propriété** d'une page ou d'une ligne de base, éventuellement seulement depuis une valeur (**Depuis**) ou vers une valeur (**À**) (sans tenir compte des majuscules). Les modèles ne démarrent jamais d'automatisation.
    - **Webhook entrant** : un autre service la démarre en appelant son URL secrète (voir [Démarrer depuis un autre service](#démarrer-depuis-un-autre-service)).
+   - **Planification** : **Chaque** **Jour**, **Semaine** (un **Jour de la semaine**) ou **Mois** (un **Jour du mois**) à une **Heure**, ou selon une **Expression cron** (voir [Planifications et dates](#planifications-et-dates)).
+   - **Date atteinte** : une **Propriété** date d'une page ou d'une ligne de base de données atteint un moment : **Le jour même**, ou quelques **Jours avant** ou **Jours après**, à une **Heure**.
 3. Sous **Alors**, **Ajouter une étape** :
    - une action, avec ses réglages ;
    - **Condition (si / alors / sinon)** : les étapes sous **Alors** s'exécutent quand la condition est remplie, celles sous **Sinon** quand elle ne l'est pas. **Ajouter une condition** permet d'exiger **Toutes les conditions** ou **Au moins une des conditions**.
@@ -55,6 +57,18 @@ L'action **Appeler un webhook** envoie une requête HTTP à un service extérieu
 ![Une étape qui appelle un webhook](images/automation-webhook.png)
 
 Les étapes suivantes reçoivent le statut (`status`) et la réponse (`response`) de l'appel : `{{steps.<étape>.response.id}}` est le champ `id` d'une réponse JSON. Le journal des exécutions montre le statut HTTP de chaque appel. Un destinataire occupé ou injoignable est rappelé quelques fois ; une adresse du réseau local du serveur est refusée sauf si l'administrateur l'autorise.
+
+### Planifications et dates
+
+![Une automatisation qui s'exécute chaque lundi à 9:00](images/automation-schedule.png)
+
+Une **Planification** ou une **Date atteinte** compte dans le **Fuseau horaire** du déclencheur, le vôtre par défaut. Sans **Heure**, une planification s'exécute à 9:00, et une date à l'heure qu'elle porte, ou à 9:00.
+
+- Une planification s'exécute à chaque occurrence. Une occurrence manquée pendant que le serveur était arrêté s'exécute une fois à son redémarrage, quel que soit le nombre d'occurrences manquées.
+- Une date atteinte démarre l'automatisation une fois par page ou par ligne. Si la date change, l'automatisation démarre de nouveau à la nouvelle date. L'exécution reçoit la page (`{{trigger.page_id}}`, `{{trigger.title}}`) et la date.
+- Un jour du mois qu'un mois n'a pas (le 31 en avril) devient le dernier jour de ce mois.
+
+Personne n'est à l'origine de ces exécutions : elles agissent avec les droits de l'auteur de l'automatisation.
 
 ### Démarrer depuis un autre service
 
@@ -124,4 +138,5 @@ Une exécution démarrée par une personne (à la main, ou par une modification 
 - Une automatisation exécutée trop souvent est refusée, puis suspendue.
 - Une exécution trop longue est arrêtée.
 - Les exécutions sont conservées 90 jours.
+- Une date atteinte il y a plus de deux jours ne démarre pas d'automatisation.
 - Pour l'instant, les automatisations ne s'exécutent que sur le serveur.

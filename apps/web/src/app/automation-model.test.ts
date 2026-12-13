@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  applies,
   asGroup,
   changeList,
   fromGroup,
@@ -87,5 +88,21 @@ describe("automation steps", () => {
       token: "",
       url: "u",
     });
+  });
+});
+
+describe("applies", () => {
+  it("shows only the settings of the chosen schedule", () => {
+    const week = { every: "week" };
+    expect(applies("core.schedule", "weekday", week)).toBe(true);
+    expect(applies("core.schedule", "day", week)).toBe(false);
+    expect(applies("core.schedule", "cron", week)).toBe(false);
+    expect(applies("core.schedule", "time", { every: "cron" })).toBe(false);
+    expect(applies("core.schedule", "cron", { every: "cron" })).toBe(true);
+    expect(applies("core.schedule", "time", {})).toBe(true);
+    expect(applies("core.date_reached", "days", {})).toBe(false);
+    expect(applies("core.date_reached", "days", { when: "before" })).toBe(true);
+    expect(applies("core.webhook_received", "secret", { check: "token" })).toBe(false);
+    expect(applies("core.notify", "title", {})).toBe(true);
   });
 });
