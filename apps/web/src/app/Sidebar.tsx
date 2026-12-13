@@ -56,6 +56,7 @@ import {
   PageTree,
 } from "./PageTree.tsx";
 import { useSession, useUser } from "./session.tsx";
+import { SidebarResizer, useSidebarWidth } from "./sidebar-width.tsx";
 import { TagDot } from "./tags.tsx";
 import type { Theme } from "./theme.ts";
 import {
@@ -118,14 +119,19 @@ export function Sidebar({
   const openJournal = useOpenJournal();
   const ThemeIcon = themeIcon[theme];
   const trashCount = tree.trash.length;
+  const [width, resize, commitWidth, stepWidth] = useSidebarWidth();
   return (
     <nav
       aria-label={t("Main navigation")}
       className={cn(
-        "flex h-full shrink-0 flex-col border-r border-border bg-bg-subtle print:hidden",
-        drawer ? "w-[min(18rem,85vw)] shadow-pop" : "w-64",
+        "relative flex h-full shrink-0 flex-col border-r border-border bg-bg-subtle print:hidden",
+        drawer && "w-[min(18rem,85vw)] shadow-pop",
       )}
+      style={drawer ? undefined : { width }}
     >
+      {!drawer && (
+        <SidebarResizer width={width} onResize={resize} onCommit={commitWidth} onStep={stepWidth} />
+      )}
       <div className="flex items-center gap-1 px-2 pt-2">
         <WorkspaceSwitcher />
         <Button

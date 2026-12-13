@@ -52,6 +52,8 @@ From top to bottom:
 
 To hide the sidebar, click **Collapse the sidebar** at its top, or press <kbd>Ctrl</kbd> + <kbd>\\</kbd>. Bring it back with **Expand the sidebar** or the same keys.
 
+To change the width of the sidebar, drag its right edge; double-click the edge to go back to the default width. With the keyboard, focus the edge (**Width of the sidebar**) and press <kbd>←</kbd> or <kbd>→</kbd>. The width is kept in your account, on all your devices.
+
 On a phone, the sidebar is hidden: tap **Expand the sidebar** at the top left of the page to open it over the page. It closes when you open a page, or when you tap beside it.
 
 ### The top of a page
