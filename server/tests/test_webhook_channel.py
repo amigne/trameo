@@ -100,7 +100,7 @@ async def test_payload_and_title_only() -> None:
     assert kind.describe is not None
     config = kind.configure(
         {
-            "url": "https://hooks.example.org/in?key=abc",
+            "url": "https://hooks.example.org/in?key=s3cret.value",
             "headers": {"Authorization": "Bearer k"},
             "secret": "s3cret",
             "title_only": True,
@@ -108,7 +108,8 @@ async def test_payload_and_title_only() -> None:
         {},
     )
     stored = json.dumps(config)
-    assert "abc" not in stored
+    # A dot: never in the base64 of the sealed value.
+    assert "s3cret.value" not in stored
     assert "Bearer" not in stored
     assert "s3cret" not in stored
     assert kind.describe(config) == {
@@ -131,7 +132,7 @@ async def test_payload_and_title_only() -> None:
     )
     await kind.send(RECIPIENT, config, [message], False)
     request = receiver.requests[-1]
-    assert str(request.url) == "https://hooks.example.org/in?key=abc"
+    assert str(request.url) == "https://hooks.example.org/in?key=s3cret.value"
     assert verify(
         "s3cret", request.content, request.headers[SIGNATURE_HEADER], now=int(time.time())
     )
