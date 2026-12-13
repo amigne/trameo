@@ -96,6 +96,18 @@ describe("type change", () => {
     expect(raw(doc, c)[p]).toBeNull();
   });
 
+  it("turns relations into the pages' titles, and nothing into relations (#318)", () => {
+    const doc = new Y.Doc();
+    const [a, b] = [createPage(doc), createPage(doc)];
+    const target = createPage(doc, { title: "Lancement" });
+    const p = createProperty(doc, "Projet", "relation");
+    setPropertyValue(doc, a, p, [target, "00000000-0000-4000-8000-0000000000ff"]);
+    retype(doc, p, "text");
+    expect(raw(doc, a)[p]).toBe("Lancement");
+    setPropertyValue(doc, b, p, "Lancement");
+    expect(planRetype(doc, p, "relation")).toEqual({ converted: 0, empty: 0, lost: 2, partial: 0 });
+  });
+
   it("turns files into their names, and nothing into files (#24)", () => {
     const doc = new Y.Doc();
     const [a, b] = [createPage(doc), createPage(doc)];

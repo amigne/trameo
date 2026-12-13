@@ -57,7 +57,9 @@ import {
 import { type ComponentType, type ReactNode, useMemo, useState, useSyncExternalStore } from "react";
 import type * as Y from "yjs";
 import { t } from "./i18n.ts";
+import { pageLabel } from "./labels.ts";
 import { useMembers } from "./people.ts";
+import { useWorkspace } from "./workspace.tsx";
 
 export const VIEW_ICON: Record<ViewType, ComponentType<{ className?: string }>> = {
   table: Table2,
@@ -140,6 +142,7 @@ const OPS_BY_TYPE: Record<string, readonly FilterOp[]> = {
   multiSelect: ["contains", "notContains", "empty", "notEmpty"],
   checkbox: ["checked", "unchecked"],
   person: ["contains", "notContains", "empty", "notEmpty"],
+  relation: ["contains", "notContains", "empty", "notEmpty"],
   files: ["empty", "notEmpty"],
   tags: ["contains", "notContains", "empty", "notEmpty"],
 };
@@ -207,6 +210,7 @@ export function FilterRow({
 }) {
   const choices = columnChoices(columns, extra);
   const members = useMembers();
+  const { tree } = useWorkspace();
   const property: PropertyRecord | undefined = columns.get(filter.property);
   const builtIn = extra.find((c) => c.id === filter.property);
   const type =
@@ -276,6 +280,28 @@ export function FilterRow({
                 {t.name}
               </option>
             ))}
+          </select>
+        ) : type === "relation" ? (
+          <select
+            aria-label={t("Value")}
+            className={cn(selectClass, "max-w-48")}
+            value={String(value)}
+            onChange={(event) => onChange({ ...filter, value: event.target.value })}
+          >
+            <option value="">—</option>
+            {(property?.relationTo
+              ? tree.children(property.relationTo).filter((p) => p.kind === "page")
+              : [...tree.pages.values()].filter(
+                  (p) => (p.kind === "page" || p.kind === "database") && !p.isTemplate,
+                )
+            )
+              .filter((p) => !tree.isInTrash(p.id))
+              .sort((a, b) => pageLabel(a.title).localeCompare(pageLabel(b.title)))
+              .map((p) => (
+                <option key={p.id} value={p.id}>
+                  {pageLabel(p.title)}
+                </option>
+              ))}
           </select>
         ) : type === "person" ? (
           <select

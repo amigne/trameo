@@ -451,8 +451,8 @@ export function matchesFilter(
         return true;
     }
   }
-  if (type === "select" || type === "multiSelect" || type === "person") {
-    // Option ids, or account ids for a person (#23).
+  if (type === "select" || type === "multiSelect" || type === "person" || type === "relation") {
+    // Option ids, account ids for a person (#23), page ids for a relation (#318).
     const ids = typeof value === "string" ? [value] : Array.isArray(value) ? value : [];
     const has = ids.includes(String(wanted));
     switch (filter.op) {
@@ -519,8 +519,8 @@ export function compareValues(
       (Array.isArray(v) ? (v as readonly { name: string }[]) : []).map((f) => f.name).join(", ");
     return collator({ numeric: true, sensitivity: "base" }).compare(names(a), names(b));
   }
-  if (type === "person") {
-    // By names, as shown.
+  if (type === "person" || type === "relation") {
+    // By names (titles for a relation), as shown.
     const names = (v: PropertyValue) =>
       (Array.isArray(v) ? v : []).map((id: string) => personName(id)).join(", ");
     return collator({ numeric: true, sensitivity: "base" }).compare(names(a), names(b));
@@ -536,7 +536,7 @@ export function applyView(
   view: ViewRecord,
   /** Rows shown whatever the filters (rows just added in this view). */
   keep: ReadonlySet<string> = new Set(),
-  /** Name of a member, to sort person columns (#23). */
+  /** Name of a member, or title of a page, to sort person and relation columns (#23, #318). */
   personName: (id: string) => string = (id) => id,
 ): PageRecord[] {
   const withValues = rows.map((row, index) => ({ row, index, values: values(row.id) }));

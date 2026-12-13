@@ -40,6 +40,7 @@ Cliquez sur le nom d'une colonne pour ouvrir son menu :
 - **Renommer** ;
 - **Obligatoire** : une ligne sans valeur dans cette colonne est signalée (« Valeur obligatoire manquante ») ;
 - **Une seule personne**, pour une colonne personne ;
+- **Une seule page** et **Lie à**, pour une colonne relation ([Pages d'une relation](organize/properties.md#pages-dune-relation)) ;
 - **Format : Nombre** (ou le format actuel), pour une colonne nombre ;
 - **Masquer dans cette vue** ;
 - **Déplacer à gauche** et **Déplacer à droite**, dans la vue actuelle ;
@@ -85,7 +86,7 @@ Les noms des fonctions, des unités et des opérateurs s'écrivent en anglais.
 | `dateBetween(date, other, unit)` | unités entières de `other` à `date`                                       | `dateBetween(prop("Due"), today(), "days")` |
 | `year`, `month`, `day`           | année, mois (1 à 12), jour du mois d'une date                             | `year(prop("Day"))`                         |
 
-Les unités de dates sont `"minutes"`, `"hours"` (heures), `"days"` (jours), `"weeks"` (semaines), `"months"` (mois) et `"years"` (années). Une colonne sélection ou personne donne ses noms en texte, séparés par des virgules ; une case à cocher donne vrai ou faux.
+Les unités de dates sont `"minutes"`, `"hours"` (heures), `"days"` (jours), `"weeks"` (semaines), `"months"` (mois) et `"years"` (années). Une colonne sélection ou personne donne ses noms en texte, séparés par des virgules, et une colonne relation les titres de ses pages ; une case à cocher donne vrai ou faux.
 
 Une valeur vide reste vide dans un calcul (`prop("Coût") * 2` est vide sans coût), compte comme un texte vide dans un texte et comme faux dans une condition.
 

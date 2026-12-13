@@ -40,6 +40,7 @@ Click the name of a column to open its menu:
 - **Rename**;
 - **Required**: a row without a value in this column is flagged (“Required value missing”);
 - **One person only**, for a person column;
+- **One page only** and **Links to**, for a relation column ([Pages of a relation](organize/properties.md#pages-of-a-relation));
 - **Format: Number** (or the current format), for a number column;
 - **Hide in this view**;
 - **Move left** and **Move right**, in the current view;
@@ -83,7 +84,7 @@ A column is read with `prop("Name of the column")`. Formulas use numbers (`2.5`)
 | `dateBetween(date, other, unit)` | whole units from `other` to `date`                                     | `dateBetween(prop("Due"), today(), "days")` |
 | `year`, `month`, `day`           | year, month (1 to 12), day of the month of a date                      | `year(prop("Day"))`                         |
 
-Units of dates are `"minutes"`, `"hours"`, `"days"`, `"weeks"`, `"months"` and `"years"`. A select or person column gives its names as text, separated by commas; a checkbox gives true or false.
+Units of dates are `"minutes"`, `"hours"`, `"days"`, `"weeks"`, `"months"` and `"years"`. A select or person column gives its names as text, separated by commas, and a relation column the titles of its pages; a checkbox gives true or false.
 
 An empty value stays empty in a calculation (`prop("Cost") * 2` is empty when there is no cost), counts as an empty text in a text and as false in a condition.
 
