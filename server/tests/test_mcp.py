@@ -1,0 +1,141 @@
+"""The MCP server (#216): a client connects with a token, searches a workspace and reads
+a page; a read-only token never writes; a read-write token creates a page."""
+
+import json
+from typing import Any
+
+import httpx
+import pytest
+
+from tests.conftest import Account
+
+pytestmark = pytest.mark.db
+
+
+async def _token(client: httpx.AsyncClient, owner: Account, access: str) -> dict[str, str]:
+    response = await client.post(
+        "/api/v1/me/tokens", headers=owner.headers, json={"name": "MCP", "access": access}
+    )
+    assert response.status_code == 201, response.text
+    return {"Authorization": f"Bearer {response.json()['token']}"}
+
+
+class Mcp:
+    def __init__(self, client: httpx.AsyncClient, headers: dict[str, str]) -> None:
+        self.client = client
+        self.headers = {**headers, "Accept": "application/json, text/event-stream"}
+        self.next = 0
+
+    async def send(self, method: str, params: Any = None) -> dict[str, Any]:
+        self.next += 1
+        message: dict[str, Any] = {"jsonrpc": "2.0", "id": self.next, "method": method}
+        if params is not None:
+            message["params"] = params
+        response = await self.client.post("/api/mcp", headers=self.headers, json=message)
+        assert response.status_code == 200, response.text
+        body: dict[str, Any] = response.json()
+        assert body["id"] == self.next
+        return body
+
+    async def call(self, name: str, **arguments: Any) -> tuple[str, bool]:
+        body = await self.send("tools/call", {"name": name, "arguments": arguments})
+        result = body["result"]
+        return result["content"][0]["text"], bool(result.get("isError"))
+
+
+async def test_connect_search_and_read(client: httpx.AsyncClient, alice: Account) -> None:
+    headers = await _token(client, alice, "read")
+    created = await client.post(
+        f"/api/v1/workspaces/{alice.workspace_id}/pages",
+        headers=alice.headers,
+        json={"title": "Budget", "markdown": "The budget is **42** francs."},
+    )
+    assert created.status_code == 201, created.text
+    page = created.json()["id"]
+
+    mcp = Mcp(client, headers)
+    init = await mcp.send(
+        "initialize",
+        {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t"}},
+    )
+    assert init["result"]["protocolVersion"] == "2025-06-18"
+    assert init["result"]["serverInfo"]["name"] == "trameo"
+    note = await client.post(
+        "/api/mcp",
+        headers=mcp.headers,
+        json={"jsonrpc": "2.0", "method": "notifications/initialized"},
+    )
+    assert note.status_code == 202
+
+    tools = {t["name"]: t for t in (await mcp.send("tools/list"))["result"]["tools"]}
+    # A read-only token is offered the reading tools only.
+    assert set(tools) == {"list_workspaces", "list_pages", "search", "read_page", "read_database"}
+    assert tools["read_page"]["annotations"]["readOnlyHint"] is True
+
+    text, failed = await mcp.call("list_workspaces")
+    assert not failed
+    assert alice.workspace_id in text
+    text, _ = await mcp.call("list_pages", workspace_id=alice.workspace_id)
+    assert page in [p["id"] for p in json.loads(text)]
+    text, failed = await mcp.call("read_page", page_id=page)
+    assert not failed
+    assert "The budget is **42** francs." in text
+
+    # Writes are refused, even when asked for by name.
+    assert "Unknown tool" in json.dumps(await mcp.send("tools/call", {"name": "create_page"}))
+    refused = await mcp.send("tools/call", {"name": "edit_page", "arguments": {}})
+    assert refused["error"]["code"] == -32602
+
+    unknown, failed = await mcp.call("read_page", page_id="00000000-0000-0000-0000-000000000000")
+    assert failed
+    assert unknown.startswith("404")
+
+
+async def test_search(client: httpx.AsyncClient, alice: Account) -> None:
+    services = client._transport.app.state.services  # type: ignore[attr-defined]
+    headers = await _token(client, alice, "read")
+    await client.post(
+        f"/api/v1/workspaces/{alice.workspace_id}/pages",
+        headers=alice.headers,
+        json={"title": "Tramway", "markdown": "Les horaires du tramway."},
+    )
+    await services.projector.flush()
+    await services.indexer.flush()
+    text, failed = await Mcp(client, headers).call(
+        "search", workspace_id=alice.workspace_id, query="horaires"
+    )
+    assert not failed, text
+    assert "Tramway" in text
+
+
+async def test_write_with_a_read_write_token(client: httpx.AsyncClient, alice: Account) -> None:
+    mcp = Mcp(client, await _token(client, alice, "write"))
+    names = {t["name"] for t in (await mcp.send("tools/list"))["result"]["tools"]}
+    assert {"create_page", "edit_page", "set_properties"} <= names
+    text, failed = await mcp.call(
+        "create_page", workspace_id=alice.workspace_id, title="From MCP", markdown="Hello."
+    )
+    assert not failed, text
+    page = json.loads(text)["id"]
+    _, failed = await mcp.call("edit_page", page_id=page, markdown="More.")
+    assert not failed
+    tree = await client.get(f"/api/v1/workspaces/{alice.workspace_id}/pages", headers=alice.headers)
+    assert "From MCP" in [p["title"] for p in tree.json()]
+    markdown = await client.get(f"/api/v1/pages/{page}/markdown", headers=alice.headers)
+    assert "Hello." in markdown.text
+    assert "More." in markdown.text
+
+
+async def test_authentication(client: httpx.AsyncClient, alice: Account) -> None:
+    message = {"jsonrpc": "2.0", "id": 1, "method": "ping"}
+    missing = await client.post("/api/mcp", json=message)
+    assert missing.status_code == 401
+    assert missing.headers["WWW-Authenticate"].startswith("Bearer")
+    wrong = await client.post(
+        "/api/mcp", headers={"Authorization": "Bearer trm_nope"}, json=message
+    )
+    assert wrong.status_code == 401
+    # A browser session is not enough.
+    cookie = await client.post("/api/mcp", headers=alice.headers, json=message)
+    assert cookie.status_code == 401
+    assert (await client.get("/api/mcp")).status_code == 405
