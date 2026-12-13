@@ -64,8 +64,38 @@ curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/js
 - Lists return all their items; searches return at most `limit` results.
 - Versions: within `/api/v1`, the operations of the reference keep their paths, parameters and fields; new optional parameters and new fields may appear. An operation that must change is first marked deprecated in the reference, and kept for at least two versions.
 
+## AI tools (MCP)
+
+AI tools that support the Model Context Protocol (desktop assistants, coding agents…) can search, read and write your workspaces. Give them the address `https://<your server>/api/mcp` and an [API token](getting-started.md#api-tokens):
+
+- with a **Read only** token, the tool lists the workspaces and their pages, searches (by words or by meaning), reads pages and databases;
+- with a **Read and write** token, it can also create pages, write in a page and set properties.
+
+For example, with Claude Code:
+
+```bash
+claude mcp add --transport http trameo https://notes.example.org/api/mcp --header "Authorization: Bearer $TOKEN"
+```
+
+Other tools take the same address and header in their settings, often in this form:
+
+```json
+{
+  "mcpServers": {
+    "trameo": {
+      "type": "http",
+      "url": "https://notes.example.org/api/mcp",
+      "headers": { "Authorization": "Bearer trm_…" }
+    }
+  }
+}
+```
+
+The tool acts with your rights, in the workspaces the token reaches; its changes show in the page history as yours.
+
 ## Limits
 
 - A token cannot manage tokens, the password, devices or the instance.
 - Creating folders, comments, automations and workspace members are not part of the API.
 - Requests made with one token are limited in number per minute.
+- AI tools get tools only from Trameo, neither resources nor prompts.

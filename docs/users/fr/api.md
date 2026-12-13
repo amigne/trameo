@@ -64,8 +64,38 @@ curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/js
 - Les listes renvoient tous leurs éléments ; les recherches renvoient au plus `limit` résultats.
 - Versions : dans `/api/v1`, les opérations de la référence gardent leurs chemins, paramètres et champs ; de nouveaux paramètres facultatifs et de nouveaux champs peuvent apparaître. Une opération qui doit changer est d'abord marquée obsolète dans la référence, et conservée au moins deux versions.
 
+## Outils d'IA (MCP)
+
+Les outils d'IA compatibles avec le Model Context Protocol (assistants de bureau, agents de programmation…) peuvent chercher, lire et écrire dans vos espaces. Donnez-leur l'adresse `https://<votre serveur>/api/mcp` et un [jeton d'API](getting-started.md#jetons-dapi) :
+
+- avec un jeton **Lecture seule**, l'outil liste les espaces et leurs pages, cherche (par mots ou par sens), lit les pages et les bases de données ;
+- avec un jeton **Lecture et écriture**, il peut aussi créer des pages, écrire dans une page et définir des propriétés.
+
+Par exemple, avec Claude Code :
+
+```bash
+claude mcp add --transport http trameo https://notes.example.org/api/mcp --header "Authorization: Bearer $TOKEN"
+```
+
+Les autres outils prennent la même adresse et le même en-tête dans leurs réglages, souvent sous cette forme :
+
+```json
+{
+  "mcpServers": {
+    "trameo": {
+      "type": "http",
+      "url": "https://notes.example.org/api/mcp",
+      "headers": { "Authorization": "Bearer trm_…" }
+    }
+  }
+}
+```
+
+L'outil agit avec vos droits, dans les espaces que le jeton atteint ; ses modifications apparaissent dans l'historique des pages comme les vôtres.
+
 ## Limites
 
 - Un jeton ne peut pas gérer les jetons, le mot de passe, les appareils ni l'instance.
 - La création de dossiers, les commentaires, les automatisations et les membres d'un espace ne font pas partie de l'API.
 - Les requêtes faites avec un même jeton sont limitées en nombre par minute.
+- Les outils d'IA reçoivent de Trameo des outils seulement, ni ressources ni prompts.
