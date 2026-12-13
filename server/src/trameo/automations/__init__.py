@@ -3,8 +3,10 @@ and their guards."""
 
 from trameo.automations.catalog import (
     COMPARE,
+    HOOK_CHECKS,
     MANUAL,
     NOTIFY,
+    WEBHOOK_RECEIVED,
     compare,
     core_registry,
     full_registry,
@@ -41,9 +43,11 @@ from trameo.automations.service import (
 __all__ = [
     "COMPARE",
     "FAILED",
+    "HOOK_CHECKS",
     "MANUAL",
     "NOTIFY",
     "SUSPENDED",
+    "WEBHOOK_RECEIVED",
     "Action",
     "AutomationInfo",
     "AutomationModule",

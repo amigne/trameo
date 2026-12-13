@@ -24,6 +24,11 @@ const ENTRIES: Record<string, EntryText> = {
     description: () =>
       t("A property of a page or a database row changes, optionally from or to a value."),
   },
+  "core.webhook_received": {
+    label: () => t("Incoming webhook"),
+    description: () =>
+      t("Another service calls the automation's secret URL; its body becomes the trigger's data."),
+  },
   "core.compare": { label: () => t("Compare"), description: () => t("Compares two values.") },
   "core.notify": {
     label: () => t("Send a notification"),
@@ -95,10 +100,19 @@ const SETTINGS: Record<string, () => string> = {
   headers: () => t("Headers"),
   body: () => t("Body (JSON)"),
   secret: () => t("Signing secret"),
+  check: () => t("Check"),
 };
 
 /** Help under some settings of Trameo's own entries. */
 export function settingHint(entry: string, name: string): string | undefined {
+  if (entry === "core.webhook_received") {
+    if (name === "check")
+      return t(
+        "Besides the secret URL: a signature made with the secret below, or an API token of a member who can edit.",
+      );
+    if (name === "secret") return t("For the signature check.");
+    return undefined;
+  }
   if (entry !== "core.webhook") return undefined;
   switch (name) {
     case "headers":
@@ -136,6 +150,9 @@ const CHOICES: Record<string, () => string> = {
   end: () => t("At the end"),
   start: () => t("At the start"),
   heading: () => t("Under a heading"),
+  url: () => t("The secret URL only"),
+  signature: () => t("A signature of the body"),
+  token: () => t("An API token"),
 };
 
 export function choiceLabel(entry: string, value: string): string {

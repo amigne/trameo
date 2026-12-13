@@ -9,7 +9,9 @@ from __future__ import annotations
 import asyncio
 import base64
 import copy
+import hashlib
 import logging
+import secrets
 import time as clock_time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -49,6 +51,12 @@ OfflineMode = Literal["online", "partial"]
 INSTANCE = "instance"
 LEASE = timedelta(minutes=10)
 FINISHED = ("succeeded", "failed", "stopped", "refused")
+# Secrets of incoming webhook URLs (#215).
+HOOK_PREFIX = "th_"
+
+
+def hook_hash(secret: str) -> str:
+    return hashlib.sha256(secret.encode("utf-8")).hexdigest()
 
 
 @dataclass(frozen=True, slots=True)
@@ -126,6 +134,8 @@ class AutomationInfo:
     consecutive_failures: int
     created_at: datetime
     updated_at: datetime
+    # Whether it has an incoming webhook URL (#215).
+    has_hook: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -204,6 +214,7 @@ def _info(row: Any) -> AutomationInfo:
         consecutive_failures=row.consecutive_failures,
         created_at=row.created_at,
         updated_at=row.updated_at,
+        has_hook=row.hook_hash is not None,
     )
 
 
@@ -407,6 +418,25 @@ class AutomationService:
         if row is None:
             raise NotFound(automation_id)
         return _info(row)
+
+    async def new_hook(self, automation_id: UUID) -> str:
+        """A new secret for the automation's incoming webhook URL (#215), replacing the
+        previous one. Only its hash is kept: the secret is shown once."""
+        secret = HOOK_PREFIX + secrets.token_urlsafe(32)
+        await self._set_state(automation_id, hook_hash=hook_hash(secret))
+        return secret
+
+    async def by_hook(self, secret: str) -> AutomationInfo | None:
+        """The automation whose incoming webhook URL has this secret."""
+        if not secret.startswith(HOOK_PREFIX) or len(secret) > 100:
+            return None
+        async with self._engine.connect() as conn:
+            row = (
+                await conn.execute(
+                    select(Automation).where(Automation.hook_hash == hook_hash(secret))
+                )
+            ).first()
+        return _info(row) if row is not None else None
 
     async def delete(self, automation_id: UUID) -> None:
         async with self._engine.begin() as conn:

@@ -31,6 +31,7 @@ Une automatisation est **Suspendue** quand elle a échoué trop de fois de suite
    - **Exécution manuelle** : seul **Exécuter maintenant** la démarre.
    - **Page créée** : dans tout l'espace, ou **Dans le dossier** choisi, **Sous-dossiers compris** si vous le cochez.
    - **Propriété modifiée** : une **Propriété** d'une page ou d'une ligne de base, éventuellement seulement depuis une valeur (**Depuis**) ou vers une valeur (**À**) (sans tenir compte des majuscules). Les modèles ne démarrent jamais d'automatisation.
+   - **Webhook entrant** : un autre service la démarre en appelant son URL secrète (voir [Démarrer depuis un autre service](#démarrer-depuis-un-autre-service)).
 3. Sous **Alors**, **Ajouter une étape** :
    - une action, avec ses réglages ;
    - **Condition (si / alors / sinon)** : les étapes sous **Alors** s'exécutent quand la condition est remplie, celles sous **Sinon** quand elle ne l'est pas. **Ajouter une condition** permet d'exiger **Toutes les conditions** ou **Au moins une des conditions**.
@@ -54,6 +55,30 @@ L'action **Appeler un webhook** envoie une requête HTTP à un service extérieu
 ![Une étape qui appelle un webhook](images/automation-webhook.png)
 
 Les étapes suivantes reçoivent le statut (`status`) et la réponse (`response`) de l'appel : `{{steps.<étape>.response.id}}` est le champ `id` d'une réponse JSON. Le journal des exécutions montre le statut HTTP de chaque appel. Un destinataire occupé ou injoignable est rappelé quelques fois ; une adresse du réseau local du serveur est refusée sauf si l'administrateur l'autorise.
+
+### Démarrer depuis un autre service
+
+Avec le déclencheur **Webhook entrant**, un autre service (un formulaire, un outil de supervision, un script…) démarre l'automatisation en envoyant une requête à son URL secrète.
+
+![Une automatisation démarrée par un webhook entrant, avec son URL](images/automation-incoming-webhook.png)
+
+1. Enregistrez l'automatisation, puis cliquez sur **Créer l'URL**. Copiez l'URL : elle n'est affichée qu'une fois. **Nouvelle URL** en crée une autre ; la précédente cesse de fonctionner.
+2. L'autre service envoie une requête `POST` à cette URL, en général avec un corps JSON :
+
+   ```bash
+   curl -X POST "https://notes.example.org/api/v1/hooks/th_…" \
+     -H "Content-Type: application/json" \
+     -d '{"subject": "Plus de papier dans l'"'"'imprimante B2"}'
+   ```
+
+3. Le corps est disponible pour les étapes sous `{{trigger.body}}` : par exemple, une étape **Créer une page** avec le titre `Demande : {{trigger.body.subject}}`. Un corps de formulaire fonctionne aussi, et les paramètres de l'adresse sont dans `{{trigger.query}}`.
+
+**Vérification** ajoute une seconde protection en plus de l'URL secrète :
+
+- **Une signature du corps** : le service signe chaque requête avec le **Secret de signature**, comme les [webhooks des notifications](notifications.md#webhooks).
+- **Un jeton d'API** : la requête porte `Authorization: Bearer <jeton>`, un [jeton d'API](getting-started.md#jetons-dapi) en écriture d'un membre qui peut modifier l'espace. Ce membre apparaît comme la personne à l'origine de l'exécution.
+
+L'appel reçoit une réponse immédiate : `202` avec `"accepted": true` quand l'exécution démarre, ou `"accepted": false` et la raison (l'automatisation est en pause, ou s'est exécutée trop souvent). Une URL, une signature ou un jeton erronés sont refusés (`403`). Le corps est limité à 64 Ko. L'exécution agit avec les droits de l'auteur de l'automatisation, et apparaît dans le **Journal des exécutions**.
 
 ### Quand une étape échoue
 

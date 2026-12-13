@@ -8,7 +8,7 @@ from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
 from trameo.api.bootstrap import Services
@@ -16,6 +16,7 @@ from trameo.api.errors import ApiError
 from trameo.api.security import CurrentAdmin, CurrentUser, ServicesDep
 from trameo.api.v1.workspaces import require
 from trameo.automations import (
+    WEBHOOK_RECEIVED,
     AutomationInfo,
     DefinitionError,
     Draft,
@@ -117,6 +118,7 @@ class AutomationOut(BaseModel):
     created_at: datetime
     updated_at: datetime
     last_run: RunOut | None = Field(default=None, description="In the list only.")
+    has_hook: bool = Field(default=False, description="Whether it has an incoming webhook URL.")
 
 
 class RunOut(BaseModel):
@@ -165,6 +167,10 @@ class RunIn(BaseModel):
     )
 
 
+class HookOut(BaseModel):
+    url: str = Field(description="The secret URL; shown once, a new one replaces it.")
+
+
 class HoldsOut(BaseModel):
     instance: bool
     workspaces: list[UUID]
@@ -196,6 +202,7 @@ def _out(
         created_at=automation.created_at,
         updated_at=automation.updated_at,
         last_run=RunOut.of(last_run) if last_run is not None else None,
+        has_hook=automation.has_hook,
     )
 
 
@@ -351,6 +358,24 @@ async def run_automation(
     if run is None:  # pragma: no cover - only a change (with a key) can start nothing
         raise HTTPException(status.HTTP_409_CONFLICT, "Already run.")
     return RunOut.of(run)
+
+
+@router.post("/automations/{automation_id}/hook", operation_id="newAutomationHook")
+async def new_hook(
+    automation_id: UUID, request: Request, services: ServicesDep, user: CurrentUser
+) -> HookOut:
+    """A new secret URL for an automation started by an incoming webhook (#215); the
+    previous URL stops working."""
+    automation = await _managed(services, user, automation_id)
+    if automation.trigger.get("type") != WEBHOOK_RECEIVED:
+        raise ApiError(
+            status.HTTP_409_CONFLICT,
+            "automation_not_hook",
+            "This automation is not started by an incoming webhook",
+        )
+    secret = await services.automations.new_hook(automation_id)
+    base = (services.settings.public_url or str(request.base_url)).rstrip("/")
+    return HookOut(url=f"{base}/api/v1/hooks/{secret}")
 
 
 @router.get("/automations/{automation_id}/runs", operation_id="listAutomationRuns")

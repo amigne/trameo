@@ -1613,6 +1613,32 @@ async function automationsScene(lang, t, data, out, page) {
     }),
     "webhook automation",
   );
+  // Started by another service (#215): its URL is made in the editor.
+  const formName = fr ? "Demandes du formulaire" : "Requests from the form";
+  await ok(
+    await data.api.post(base, {
+      data: {
+        name: formName,
+        description: "",
+        trigger: { type: "core.webhook_received", config: { check: "url" } },
+        steps: [
+          {
+            id: "create",
+            type: "action",
+            action: "core.create_page",
+            config: {
+              title: fr
+                ? "Demande : {{trigger.body.subject}}"
+                : "Request: {{trigger.body.subject}}",
+              folder,
+            },
+          },
+        ],
+        offline_mode: "online",
+      },
+    }),
+    "incoming webhook automation",
+  );
   // Two runs: one that goes through, one without a page, caught by the error handler.
   for (const runData of [{ page_id: trip, title: tripTitle }, { title: "?" }]) {
     await ok(
@@ -1649,6 +1675,25 @@ async function automationsScene(lang, t, data, out, page) {
   await settle(page);
   await settings.screenshot({ path: join(out, "automation-editor.png") });
   console.log(`  ${lang}/images/automation-editor.png`);
+  await settings.getByRole("button", { name: t("Cancel") }).click();
+
+  await settings.getByRole("button", { name: formName, exact: true }).click();
+  await settings.getByRole("button", { name: t("Create the URL") }).click();
+  await settings.getByLabel(t("URL of the automation")).waitFor();
+  await page.evaluate(() => document.activeElement?.blur());
+  await settle(page);
+  await settings.screenshot({ path: join(out, "automation-incoming-webhook.png") });
+  console.log(`  ${lang}/images/automation-incoming-webhook.png`);
+  // The URL works: a call with a JSON body starts a run.
+  {
+    const url = await settings.getByLabel(t("URL of the automation")).inputValue();
+    const called = await data.api.post(new URL(url).pathname, {
+      data: { subject: fr ? "Imprimante B2" : "Printer B2" },
+    });
+    if (called.status() !== 202 || !(await called.json()).accepted)
+      throw new Error(`incoming webhook: ${called.status()} ${await called.text()}`);
+    console.log("  incoming webhook: ok");
+  }
   await settings.getByRole("button", { name: t("Cancel") }).click();
 
   await settings.getByRole("button", { name: hookName, exact: true }).click();

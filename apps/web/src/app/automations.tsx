@@ -70,6 +70,7 @@ import {
   variablesFor,
   withoutSecrets,
 } from "./automation-model.ts";
+import { CopyField } from "./CopyField.tsx";
 import { t } from "./i18n.ts";
 import { errorMessage, useUser } from "./session.tsx";
 import { useWorkspace } from "./workspace.tsx";
@@ -426,6 +427,62 @@ interface EditorContext {
   conditions: Map<string, Entry>;
 }
 
+const HOOK_TRIGGER = "core.webhook_received";
+
+/** The secret URL of an automation started by an incoming webhook (#215): made on demand,
+ * shown once; a new one replaces it. */
+function HookUrl({ automation }: { automation: Automation | null }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (!automation)
+    return <p className="text-[12px] text-fg-muted">{t("Save the automation to get its URL.")}</p>;
+  const make = async () => {
+    setBusy(true);
+    const { data, error: failed } = await api.POST("/api/v1/automations/{automation_id}/hook", {
+      params: { path: { automation_id: automation.id } },
+    });
+    setBusy(false);
+    setError(failed ? errorMessage(failed) : null);
+    if (data) setUrl(data.url);
+  };
+  const has = automation.has_hook || url !== null;
+  return (
+    <div className="flex flex-col gap-1.5 rounded-md bg-bg-subtle p-2.5">
+      {url ? (
+        <>
+          <p className="text-[12px] text-fg-muted">
+            {t("Give this URL to the other service. It will not be shown again.")}
+          </p>
+          <CopyField
+            value={url}
+            label={t("URL of the automation")}
+            failedMessage={t("Copy failed: select the link and press Ctrl+C (⌘C).")}
+          />
+        </>
+      ) : (
+        <p className="text-[12px] text-fg-muted">
+          {has
+            ? t("The automation has a URL. A new one replaces it: the current one stops working.")
+            : t("The automation has no URL yet.")}
+        </p>
+      )}
+      <div>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          disabled={busy}
+          onClick={() => void make()}
+        >
+          {has ? t("New URL") : t("Create the URL")}
+        </Button>
+      </div>
+      {error && <p className="text-[12px] text-danger">{error}</p>}
+    </div>
+  );
+}
+
 function AutomationEditor({
   workspaceId,
   catalog,
@@ -558,6 +615,9 @@ function AutomationEditor({
             variables={[]}
             choices={choices}
           />
+        )}
+        {triggerType === HOOK_TRIGGER && (
+          <HookUrl automation={automation?.trigger.type === HOOK_TRIGGER ? automation : null} />
         )}
       </section>
 
@@ -1084,7 +1144,7 @@ function SettingInput({
       );
     case "choice":
       return (
-        <Field label={label}>
+        <Field label={label} hint={hint}>
           {(props) => (
             <Select {...props} value={text} onChange={(e) => onChange(e.target.value)}>
               <option value="">{setting.required ? t("Choose…") : t("Default")}</option>

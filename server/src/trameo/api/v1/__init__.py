@@ -16,6 +16,7 @@ from trameo.api.v1 import (
     exports,
     files,
     history,
+    hooks,
     imports,
     instance_settings,
     invitations,
@@ -55,4 +56,5 @@ router.include_router(backups.router)
 router.include_router(search.router)
 router.include_router(ai.router)
 router.include_router(automations.router)
+router.include_router(hooks.router)
 router.include_router(buttons.router)
