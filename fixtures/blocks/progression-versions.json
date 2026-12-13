@@ -1,6 +1,8 @@
 {
   "description": "Versions du bloc « progress » (#227) : les blocs v1 migrés en v2 (valeur entière de 0 à 100), un bloc v3 plus récent que le module laissé tel quel et converti comme un bloc inconnu",
-  "modules": ["progress"],
+  "modules": [
+    "progress"
+  ],
   "doc": {
     "type": "doc",
     "content": [
@@ -37,7 +39,7 @@
       {
         "type": "progressBar",
         "attrs": {
-          "percent": 0.5,
+          "value": 50,
           "label": "Futur",
           "blockVersion": 3
         }
@@ -82,13 +84,13 @@
       {
         "type": "progressBar",
         "attrs": {
-          "percent": 0.5,
+          "value": 50,
           "label": "Futur",
           "blockVersion": 3
         }
       }
     ]
   },
-  "markdown": "▰▰▰▰▱▱▱▱▱▱ 40 % — Texte\n\n▰▱▱▱▱▱▱▱▱▱ 12 %\n\n▱▱▱▱▱▱▱▱▱▱ 0 % — Bas\n\n▰▰▰▰▰▰▰▰▱▱ 80 % — Déjà\n\n<!-- trameo:progressBar {\"blockVersion\":3,\"label\":\"Futur\",\"percent\":0.5} -->\n",
+  "markdown": "▰▰▰▰▱▱▱▱▱▱ 40 % — Texte\n\n▰▱▱▱▱▱▱▱▱▱ 12 %\n\n▱▱▱▱▱▱▱▱▱▱ 0 % — Bas\n\n▰▰▰▰▰▰▰▰▱▱ 80 % — Déjà\n\n<!-- trameo:progressBar {\"blockVersion\":3,\"label\":\"Futur\",\"value\":50} -->\n",
   "text": "Texte 40 %\n12 %\nBas 0 %\nDéjà 80 %"
 }
