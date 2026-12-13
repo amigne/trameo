@@ -70,6 +70,8 @@ function channelLabel(channel: { kind: string; name: string }): string {
 
 function eventLabel(type: EventType): { label: string; description: string } {
   switch (type.id) {
+    case "pages.review_due":
+      return { label: t("Reviews due"), description: t("A page you review is due for review.") };
     case "pages.changed":
       return { label: t("Watched pages"), description: t("Someone changed a page you watch.") };
     case "comments.mention":

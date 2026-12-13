@@ -14,6 +14,7 @@ from trameo.api.errors import install_error_handler
 from trameo.api.importer import Importer, prepare_imports
 from trameo.api.page_triggers import PageTriggers
 from trameo.api.page_watches import PageWatchers
+from trameo.api.review_reminders import ReviewReminders
 from trameo.api.security import (
     LanguageMiddleware,
     PlainHttpWarningMiddleware,
@@ -42,11 +43,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             runner = AutomationRunner(services.automations)
             page_triggers = PageTriggers(services)
             page_watchers = PageWatchers(services)
+            review_reminders = ReviewReminders(services)
             time_triggers = TimeTriggers(services)
             if settings.env != "test":
                 runner.start()
                 page_triggers.start()
                 page_watchers.start()
+                review_reminders.start()
                 time_triggers.start()
             app.state.engine = engine
             app.state.services = services
@@ -62,6 +65,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 await importer.stop()
                 await page_triggers.stop()
                 await page_watchers.stop()
+                await review_reminders.stop()
                 await time_triggers.stop()
                 await runner.stop()
                 await services.projector.flush()

@@ -10,6 +10,7 @@ import {
 } from "@trameo/ui";
 import type { TagSnapshot, TreeSnapshot } from "@trameo/workspace";
 import {
+  CalendarClock,
   CalendarDays,
   Check,
   ChevronsUpDown,
@@ -55,6 +56,7 @@ import {
   createFolderAndOpen,
   PageTree,
 } from "./PageTree.tsx";
+import { ReviewsDialog } from "./reviews.tsx";
 import { useSession, useUser } from "./session.tsx";
 import { SidebarResizer, useSidebarWidth } from "./sidebar-width.tsx";
 import { TagDot } from "./tags.tsx";
@@ -379,7 +381,7 @@ function Initial({ name, className }: { name: string; className?: string }) {
 function WorkspaceSwitcher() {
   const { info, workspaces, select, canWrite } = useWorkspace();
   const [dialog, setDialog] = useState<
-    "create" | "settings" | "import" | "export" | "archive" | "restore" | null
+    "create" | "settings" | "import" | "export" | "archive" | "restore" | "reviews" | null
   >(null);
   const [target, setTarget] = useState<SettingsTarget | undefined>(undefined);
   useEffect(
@@ -433,6 +435,11 @@ function WorkspaceSwitcher() {
               {info.personal ? t("About this workspace") : t("Members and settings")}
             </MenuItem>
           )}
+          {info && (
+            <MenuItem icon={CalendarClock} onSelect={() => setDialog("reviews")}>
+              {t("Pages to review")}
+            </MenuItem>
+          )}
           {info && canWrite && (
             <MenuItem icon={Import} onSelect={() => setDialog("import")}>
               {t("Import notes…")}
@@ -483,6 +490,9 @@ function WorkspaceSwitcher() {
           open={dialog === "import"}
           onOpenChange={(open) => setDialog(open ? "import" : null)}
         />
+      )}
+      {info && dialog === "reviews" && (
+        <ReviewsDialog open onOpenChange={(open) => setDialog(open ? "reviews" : null)} />
       )}
       <CreateWorkspaceDialog
         open={dialog === "create"}

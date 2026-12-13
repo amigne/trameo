@@ -195,6 +195,17 @@ export {
 } from "./properties.ts";
 export { type Person, planRetype, type RetypePlan, retype, valueText } from "./retype.ts";
 export {
+  addDays,
+  clearReview,
+  isReviewDue,
+  MAX_REVIEW_EVERY,
+  markReviewed,
+  type Review,
+  readReview,
+  setReview,
+  today,
+} from "./review.ts";
+export {
   DEFAULT_TEMPLATE,
   defaultWidth,
   type ItemKind,

@@ -561,6 +561,7 @@ async function shoot(page, lang, t, data) {
   await journalScene(lang, t, data, out);
   await commentsScene(lang, t, data, out, page);
   await watchScene(lang, t, data, out, page);
+  await reviewScene(lang, t, data, out, page);
   await notificationSettingsScene(lang, t, out, page);
   await assistantScene(lang, t, data, out, page);
   await semanticScene(lang, t, data, out, page);
@@ -1011,6 +1012,52 @@ async function commentsScene(lang, t, data, out, page) {
  * the trip and its answer, a subpage written by the assistant and accepted, then the AI
  * section of My account with the form to add a key.
  */
+/** A review date (#113): the window, then the page once due (the date is removed
+ * afterwards, so that the other scenes are unchanged). */
+async function reviewScene(lang, t, data, out, page) {
+  const tripTitle = lang === "fr" ? "Voyage à Lisbonne" : "Trip to Lisbon";
+  const trip = await data.byTitle(tripTitle);
+  await page.goto(`${BASE}/p/${trip}`);
+  await page.locator(".ProseMirror").first().waitFor();
+  await page.getByRole("button", { name: t("Page actions") }).click();
+  await page.getByRole("menuitem", { name: t("Set a review date…") }).click();
+  const dialog = page.getByRole("dialog", { name: t("Review date") });
+  const past = new Date(Date.now() - 3 * 86_400_000);
+  const pad = (n) => String(n).padStart(2, "0");
+  const day = `${past.getFullYear()}-${pad(past.getMonth() + 1)}-${pad(past.getDate())}`;
+  await dialog.getByLabel(t("Review on")).fill(day);
+  await dialog.getByLabel(t("Then")).selectOption({ label: t("Every 6 months") });
+  await dialog.getByLabel(t("Reviewer")).selectOption({ label: "Ana" });
+  await page.evaluate(() => document.activeElement?.blur());
+  await settle(page);
+  await dialog.screenshot({ path: join(out, "review-date.png") });
+  console.log(`  ${lang}/images/review-date.png`);
+  await dialog.getByRole("button", { name: t("Save") }).click();
+  const banner = page.getByRole("status").filter({ hasText: t("Mark as reviewed") });
+  await banner.waitFor();
+  await page.mouse.move(VIEWPORT.width - 10, VIEWPORT.height - 10);
+  await settle(page);
+  const title = await page.getByLabel(t("Page title")).boundingBox();
+  const box = await banner.boundingBox();
+  if (!title || !box) throw new Error("review banner not shown");
+  await page.screenshot({
+    path: join(out, "review-due.png"),
+    clip: {
+      x: box.x - 24,
+      y: title.y - 16,
+      width: box.width + 48,
+      height: box.y + box.height - title.y + 32,
+    },
+  });
+  console.log(`  ${lang}/images/review-due.png`);
+  await banner.getByRole("button", { name: t("Mark as reviewed") }).click();
+  await banner.waitFor({ state: "detached" });
+  await page.getByRole("button", { name: t("Page actions") }).click();
+  await page.getByRole("menuitem", { name: /…$/ }).filter({ hasText: ":" }).first().click();
+  await dialog.getByRole("button", { name: t("Remove the review date") }).click();
+  await dialog.waitFor({ state: "detached" });
+}
+
 /** Watching a folder with its subpages (#89): the page menu, then the list in My account
  * (the watch is removed afterwards, so that the other scenes are unchanged). */
 async function watchScene(lang, t, data, out, page) {
