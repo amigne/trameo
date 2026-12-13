@@ -1,5 +1,5 @@
-"""Outgoing webhooks: a JSON body sent by POST to a URL a member chose, through the address
-guard, optionally signed (#223; shared with the automation action, #214).
+"""Outgoing webhooks: a JSON body sent to a URL a member chose, through the address guard,
+optionally signed (#223; shared with the automation action, #214).
 
 Signature: header `X-Trameo-Signature: t=<unix time>,v1=<hex>`, where `<hex>` is the
 HMAC-SHA256, keyed with the secret, of `<unix time>.<body>`. The receiver recomputes it
@@ -11,6 +11,7 @@ import hmac
 import json
 import time
 from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -27,10 +28,41 @@ RESERVED_HEADERS = frozenset(
     {"content-type", "content-length", "host", "user-agent", SIGNATURE_HEADER.lower()}
 )
 TIMEOUT = httpx.Timeout(10.0)
+METHODS = ("POST", "PUT", "PATCH", "DELETE", "GET")
+MAX_BODY = 256 * 1024
+# The part of a response kept for the next steps.
+MAX_REPLY = 64 * 1024
+# Statuses worth trying again later: the receiver is busy or down.
+TEMPORARY_STATUSES = frozenset({408, 425, 429, 500, 502, 503, 504})
 
 
 class WebhookError(Exception):
-    """The call failed; the message says why (for the member)."""
+    """The call failed; the message says why (for the member). `temporary`: worth retrying."""
+
+    def __init__(self, message: str, *, temporary: bool = False, status: int | None = None):
+        super().__init__(message)
+        self.temporary = temporary
+        self.status = status
+
+
+@dataclass(frozen=True, slots=True)
+class Reply:
+    status: int
+    # The response's JSON, else its text, cut to MAX_REPLY.
+    body: Any
+
+
+def parse_header_lines(text: str) -> dict[str, str]:
+    """`Name: value` lines (blank lines skipped) into headers; raises ValueError."""
+    headers: dict[str, str] = {}
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        name, colon, value = line.partition(":")
+        if not colon:
+            raise ValueError("invalid_headers")
+        headers[name.strip()] = value.strip()
+    return check_headers(headers)
 
 
 def check_url(url: str) -> str:
@@ -91,23 +123,57 @@ async def post_json(
     secret: str | None = None,
     transport: httpx.AsyncBaseTransport | None = None,
 ) -> int:
-    """Sends the payload; returns the response status (2xx). Redirects are not followed.
-    Raises `WebhookError`."""
-    body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    sent = {
-        **(headers or {}),
-        "Content-Type": "application/json",
-        "User-Agent": USER_AGENT,
-    }
+    """Sends the payload by POST; returns the response status (2xx). Raises `WebhookError`."""
+    reply = await send_json(
+        "POST", url, payload, policy=policy, headers=headers, secret=secret, transport=transport
+    )
+    return reply.status
+
+
+async def send_json(
+    method: str,
+    url: str,
+    payload: Any,
+    *,
+    policy: AddressPolicy,
+    headers: Mapping[str, str] | None = None,
+    secret: str | None = None,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> Reply:
+    """Sends the payload as JSON (none: an empty body); returns the 2xx reply. Redirects are
+    not followed. Raises `WebhookError`."""
+    body = (
+        b""
+        if payload is None
+        else json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    )
+    if len(body) > MAX_BODY:
+        raise WebhookError("the body is too large")
+    sent = {**(headers or {}), "User-Agent": USER_AGENT}
+    if payload is not None:
+        sent["Content-Type"] = "application/json"
     if secret:
         sent[SIGNATURE_HEADER] = sign(secret, body, int(time.time()))
     try:
         async with client_for(policy, transport) as client:
-            response = await client.post(url, content=body, headers=sent, timeout=TIMEOUT)
+            response = await client.request(
+                method, url, content=body or None, headers=sent, timeout=TIMEOUT
+            )
     except BlockedAddress as exc:
         raise WebhookError(f"address not allowed: {exc.host}") from exc
     except httpx.HTTPError as exc:
-        raise WebhookError(str(exc) or type(exc).__name__) from exc
-    if not 200 <= response.status_code < 300:
-        raise WebhookError(f"HTTP {response.status_code}")
-    return response.status_code
+        raise WebhookError(str(exc) or type(exc).__name__, temporary=True) from exc
+    status = response.status_code
+    if not 200 <= status < 300:
+        raise WebhookError(f"HTTP {status}", temporary=status in TEMPORARY_STATUSES, status=status)
+    return Reply(status, _reply_body(response))
+
+
+def _reply_body(response: httpx.Response) -> Any:
+    content = response.content[:MAX_REPLY]
+    if "json" in response.headers.get("content-type", "") and len(response.content) <= MAX_REPLY:
+        try:
+            return json.loads(content)
+        except ValueError:
+            pass
+    return content.decode("utf-8", errors="replace")

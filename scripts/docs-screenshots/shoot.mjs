@@ -1586,6 +1586,33 @@ async function automationsScene(lang, t, data, out, page) {
     }),
     "second automation",
   );
+  // A webhook to an outside tool (#214), shown in the editor.
+  const hookName = fr ? "Prévenir l'outil de l'équipe" : "Tell the team's tool";
+  await ok(
+    await data.api.post(base, {
+      data: {
+        name: hookName,
+        description: "",
+        // Manual: no call during the other scenes.
+        trigger: { type: "core.manual" },
+        steps: [
+          {
+            id: "hook",
+            type: "action",
+            action: "core.webhook",
+            config: {
+              url: "https://hooks.example.org/trameo/new-page",
+              method: "POST",
+              headers: "X-Api-Key: k-7f3a",
+              body: '{\n  "title": "{{trigger.title}}",\n  "page": "{{trigger.page_id}}"\n}',
+            },
+          },
+        ],
+        offline_mode: "online",
+      },
+    }),
+    "webhook automation",
+  );
   // Two runs: one that goes through, one without a page, caught by the error handler.
   for (const runData of [{ page_id: trip, title: tripTitle }, { title: "?" }]) {
     await ok(
@@ -1607,7 +1634,7 @@ async function automationsScene(lang, t, data, out, page) {
   await page.getByRole("menuitem", { name: t("Members and settings") }).click();
   const settings = page.getByRole("dialog", { name: t("Workspace settings") });
   await settings.getByRole("tab", { name: t("Automations") }).click();
-  await settings.getByText(t("Never run")).waitFor();
+  await settings.getByText(t("Never run")).first().waitFor();
   await page.evaluate(() => document.activeElement?.blur());
   await settle(page);
   await settings.screenshot({ path: join(out, "automations.png") });
@@ -1622,6 +1649,15 @@ async function automationsScene(lang, t, data, out, page) {
   await settle(page);
   await settings.screenshot({ path: join(out, "automation-editor.png") });
   console.log(`  ${lang}/images/automation-editor.png`);
+  await settings.getByRole("button", { name: t("Cancel") }).click();
+
+  await settings.getByRole("button", { name: hookName, exact: true }).click();
+  await settings.getByLabel(t("Body (JSON)")).waitFor();
+  await settings.getByLabel(t("Body (JSON)")).scrollIntoViewIfNeeded();
+  await page.evaluate(() => document.activeElement?.blur());
+  await settle(page);
+  await settings.screenshot({ path: join(out, "automation-webhook.png") });
+  console.log(`  ${lang}/images/automation-webhook.png`);
   await settings.getByRole("button", { name: t("Cancel") }).click();
 
   await settings.getByRole("button", { name: t("Actions on {{name}}", { name }) }).click();

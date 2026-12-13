@@ -73,6 +73,9 @@ class Settings(BaseSettings):
     automation_per_minute: int = Field(default=60, ge=1)
     automation_per_day: int = Field(default=1000, ge=1)
     automation_max_seconds: int = Field(default=300, ge=1)
+    # Hosts or networks (CIDR, comma-separated) the "Call a webhook" action may reach besides
+    # public addresses (#214).
+    automation_allowed_networks: str = ""
 
     # Interface defaults (ADR 0027): the locale when the browser asks for none offered, and
     # the zone of times for whoever has not chosen one.

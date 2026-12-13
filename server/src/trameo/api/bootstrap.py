@@ -21,6 +21,7 @@ from trameo.ai import AiService, KeyBox
 from trameo.api.print_tickets import PrintTickets
 from trameo.api.sync_tickets import SyncTickets
 from trameo.automations import AutomationService, Limits, full_registry
+from trameo.automations.webhook import webhook_action
 from trameo.blocks import (
     BlockRegistry,
     LoadSynced,
@@ -39,6 +40,7 @@ from trameo.comments import (
 from trameo.core.actor import Acting
 from trameo.core.config import Settings
 from trameo.core.i18n import tr
+from trameo.core.network import AddressPolicy
 from trameo.documents import (
     CONTENT,
     PAGES,
@@ -434,6 +436,9 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
 
     for action in page_actions(services):
         automations.registry.add_action(action)
+    automations.registry.add_action(
+        webhook_action(AddressPolicy.restricted(settings.automation_allowed_networks.split(",")))
+    )
     return services
 
 

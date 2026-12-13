@@ -911,11 +911,16 @@ class AutomationService:
             try:
                 if action is None or action.run is None:
                     raise StepError(f"The action “{step['action']}” is not available.")
+                # Settings without {{variables}} (a JSON body, resolved by its action once
+                # parsed) are given as written.
+                verbatim = {x.name for x in action.settings if not x.variables}
                 config = {
-                    key: self.reveal(automation.id, value)
+                    key: (
+                        revealed if key in verbatim else resolve(revealed, variables, context.now)
+                    )
                     for key, value in (step.get("config") or {}).items()
+                    for revealed in (self.reveal(automation.id, value),)
                 }
-                config = resolve(config, variables, context.now)
                 remaining = max(0.001, (budget - spent) / 1000)
                 outputs = await asyncio.wait_for(action.run(context, config), timeout=remaining)
             except (StepError, TimeoutError) as exc:
@@ -926,6 +931,7 @@ class AutomationService:
                 )
                 elapsed = _elapsed(started)
                 spent += elapsed
+                entry.update(error.details)
                 entry.update(result="error", error=error.message, ms=elapsed)
                 log.append(entry)
                 if isinstance(exc, TimeoutError):
@@ -971,6 +977,8 @@ class AutomationService:
             elapsed = _elapsed(started)
             spent += elapsed
             entry.update(result="ok", ms=elapsed)
+            if action is not None:
+                entry.update({k: outputs[k] for k in action.logged if outputs and k in outputs})
             log.append(entry)
             variables["steps"][step["id"]] = dict(outputs or {})
             frame["i"] = index + 1

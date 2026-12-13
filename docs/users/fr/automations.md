@@ -42,6 +42,19 @@ Les flèches montent ou descendent une étape ; la corbeille la retire.
 
 Le bouton en accolades à côté d'un texte insère une variable, remplacée quand l'étape s'exécute : les données du déclencheur (la page, son titre, la propriété et ses valeurs avant et après), ce qu'ont produit les étapes précédentes (comme la page qu'une étape a créée), la **Date du jour** et l'**Heure actuelle**. Par exemple, une étape qui crée une page donne `{{steps.create_page.page_id}}` aux étapes suivantes.
 
+### Appeler un webhook
+
+L'action **Appeler un webhook** envoie une requête HTTP à un service extérieur (n8n, Zapier, votre propre application…) :
+
+- **URL** et **Méthode** (POST par défaut).
+- **En-têtes** : un par ligne, `Nom: valeur`, par exemple une clé d'API.
+- **Corps (JSON)** : ses valeurs peuvent contenir des variables, par exemple `{"title": "{{trigger.title}}"}`. Une valeur faite d'une seule variable garde son type (un nombre reste un nombre). Vide : le corps décrit l'exécution (l'automatisation, l'exécution, les données du déclencheur et ce qu'ont produit les étapes précédentes).
+- **Secret de signature** : facultatif. Chaque requête est alors signée comme les [webhooks des notifications](notifications.md#webhooks), et le destinataire la vérifie de la même façon.
+
+![Une étape qui appelle un webhook](images/automation-webhook.png)
+
+Les étapes suivantes reçoivent le statut (`status`) et la réponse (`response`) de l'appel : `{{steps.<étape>.response.id}}` est le champ `id` d'une réponse JSON. Le journal des exécutions montre le statut HTTP de chaque appel. Un destinataire occupé ou injoignable est rappelé quelques fois ; une adresse du réseau local du serveur est refusée sauf si l'administrateur l'autorise.
+
 ### Quand une étape échoue
 
 **Ajouter une reprise sur erreur** sous une action, puis ajoutez les étapes qui s'exécutent **Si cette étape échoue** (par exemple une notification avec le **Message d'erreur**). L'exécution continue ensuite avec l'étape suivante. Sans reprise, l'exécution s'arrête là.

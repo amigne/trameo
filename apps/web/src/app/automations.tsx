@@ -46,6 +46,7 @@ import {
   entryLabel,
   reasonLabel,
   runState,
+  settingHint,
   settingLabel,
   variableLabel,
 } from "./automation-labels.ts";
@@ -1014,7 +1015,7 @@ function VariableMenu({ variables, onPick }: { variables: string[]; onPick: (v: 
   );
 }
 
-const LONG_TEXT = new Set(["message", "markdown"]);
+const LONG_TEXT = new Set(["message", "markdown", "headers", "body"]);
 
 function SettingInput({
   entry,
@@ -1034,9 +1035,10 @@ function SettingInput({
   const label = settingLabel(entry, setting.name, setting.label) + (setting.required ? " *" : "");
   const text = typeof value === "string" ? value : value == null ? "" : JSON.stringify(value);
   type FieldProps = { id: string; "aria-describedby"?: string; "aria-invalid"?: true };
+  const hint = settingHint(entry, setting.name);
   const withVariables = (input: (props: FieldProps) => ReactNode, wide = false) => (
     <div className={wide ? "sm:col-span-2" : undefined}>
-      <Field label={label}>
+      <Field label={label} hint={hint}>
         {(props) => (
           <div className="flex items-start gap-1">
             <div className="min-w-0 flex-1">{input(props)}</div>
@@ -1051,6 +1053,20 @@ function SettingInput({
     return (
       <Field label={label} hint={t("Kept. Type a new value to replace it.")}>
         {(props) => <Input {...props} type="password" onChange={(e) => onChange(e.target.value)} />}
+      </Field>
+    );
+  if (setting.secret)
+    return (
+      <Field label={label} hint={hint}>
+        {(props) => (
+          <Input
+            {...props}
+            type="password"
+            autoComplete="off"
+            value={text}
+            onChange={(e) => onChange(e.target.value)}
+          />
+        )}
       </Field>
     );
 
@@ -1434,6 +1450,7 @@ function RunRow({
                     ? ` (${t("attempt {{n}}", { n: entry.attempt })})`
                     : ""}
                   {typeof entry.ms === "number" ? ` · ${t("{{ms}} ms", { ms: entry.ms })}` : ""}
+                  {typeof entry.status === "number" ? ` · HTTP ${entry.status}` : ""}
                 </span>
                 {typeof entry.error === "string" && (
                   <span className="block text-danger">{entry.error}</span>

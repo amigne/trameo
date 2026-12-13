@@ -42,6 +42,19 @@ The arrows move a step up or down; the bin removes it.
 
 The braces button next to a text inserts a variable, replaced when the step runs: the data of the trigger (the page, its title, the property and its values before and after), what earlier steps produced (such as the page a step created), **Today's date** and **Current time**. For example, a step that creates a page gives `{{steps.create_page.page_id}}` to the steps after it.
 
+### Calling a webhook
+
+The **Call a webhook** action sends an HTTP request to an outside service (n8n, Zapier, your own application…):
+
+- **URL** and **Method** (POST by default).
+- **Headers**: one per line, `Name: value`, for example an API key.
+- **Body (JSON)**: variables may be used in its values, for example `{"title": "{{trigger.title}}"}`. A value that is only a variable keeps its type (a number stays a number). Empty: the body describes the run (the automation, the run, the trigger data and the outputs of earlier steps).
+- **Signing secret**: optional. Each request is then signed as the [webhooks of notifications](notifications.md#webhooks) are, and the receiver can check it the same way.
+
+![A step that calls a webhook](images/automation-webhook.png)
+
+The steps after it get the status (`status`) and the response (`response`) of the call: `{{steps.<step>.response.id}}` is the `id` field of a JSON response. The run log shows the HTTP status of each call. A receiver that is busy or unreachable is called again a few times; an address on the server's local network is refused unless the administrator allows it.
+
 ### When a step fails
 
 **Add an error handler** under an action, then add the steps that run **If this step fails** (for example, a notification with the **Error message**). The run then goes on with the next step. Without a handler, the run stops there.
