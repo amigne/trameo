@@ -109,6 +109,10 @@ async def start_import(
     return ImportOut.of(job)
 
 
+# Size of the file as the client sent it (see apps/web/src/app/upload.ts).
+UPLOAD_SIZE_HEADER = "x-trameo-upload-size"
+
+
 async def _receive(request: Request, services: ServicesDep, user_id: UUID) -> Path:
     """Saves the uploaded archive (raw body) next to the other imports, within the limit,
     the disk space kept free and the account's quota (#290)."""
@@ -133,6 +137,15 @@ async def _receive(request: Request, services: ServicesDep, user_id: UUID) -> Pa
                     )
                 out.write(chunk)
         if size == 0:
+            sent = request.headers.get(UPLOAD_SIZE_HEADER, "")
+            if sent.isdigit() and int(sent) > 0:
+                # The client sent bytes that never arrived: a client that drops request
+                # bodies (#321), not an empty file.
+                raise ApiError(
+                    status.HTTP_400_BAD_REQUEST,
+                    "upload_lost",
+                    "The file did not reach the server",
+                )
             raise ApiError(status.HTTP_400_BAD_REQUEST, "archive_empty", "Empty archive")
     except BaseException:
         path.unlink(missing_ok=True)

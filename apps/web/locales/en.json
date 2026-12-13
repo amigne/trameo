@@ -1283,6 +1283,7 @@
   "The export goes on on the server if you close this window.": "The export goes on on the server if you close this window.",
   "The export is not available: prepare it again.": "The export is not available: prepare it again.",
   "The export was interrupted: start it again.": "The export was interrupted: start it again.",
+  "The file did not reach the server. Try again, or import it from a web browser.": "The file did not reach the server. Try again, or import it from a web browser.",
   "The first level that has a usable key is used, unless the person picks another. A change is told to everyone who added a key.": "The first level that has a usable key is used, unless the person picks another. A change is told to everyone who added a key.",
   "The formula depends on itself, through “{{name}}”.": "The formula depends on itself, through “{{name}}”.",
   "The formula is incomplete or misspelled.": "The formula is incomplete or misspelled.",

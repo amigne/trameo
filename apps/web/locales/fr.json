@@ -1332,6 +1332,7 @@
   "The export goes on on the server if you close this window.": "L'export continue sur le serveur si vous fermez cette fenêtre.",
   "The export is not available: prepare it again.": "L'export n'est pas disponible : préparez-le à nouveau.",
   "The export was interrupted: start it again.": "L'export a été interrompu : relancez-le.",
+  "The file did not reach the server. Try again, or import it from a web browser.": "Le fichier n'est pas arrivé jusqu'au serveur. Réessayez, ou importez-le depuis un navigateur web.",
   "The first level that has a usable key is used, unless the person picks another. A change is told to everyone who added a key.": "Le premier niveau qui a une clé utilisable est employé, sauf si la personne en choisit une autre. Un changement est signalé à tous ceux qui ont ajouté une clé.",
   "The formula depends on itself, through “{{name}}”.": "La formule dépend d'elle-même, par « {{name}} ».",
   "The formula is incomplete or misspelled.": "La formule est incomplète ou mal écrite.",
