@@ -27,7 +27,6 @@ from trameo.blocks import (
     LoadSynced,
     collect_file_ids,
     collect_synced_ids,
-    expand_synced,
     fragment_to_json,
     installed_modules,
 )
@@ -53,13 +52,20 @@ from trameo.documents import (
 )
 from trameo.documents.covers import cover_file_ids, cover_ref_key
 from trameo.documents.properties import property_file_ids
+from trameo.documents.row_template import has_template_content, template_rows
 from trameo.documents.search_text import body_text, page_content, root_props, row_props
 from trameo.files import AttachmentInfo, FileService, LocalStorage, ReferenceProjector
 from trameo.identity import IdentityService, SessionUser, UserInfo
 from trameo.identity.tokens import TokenService
 from trameo.instance import SettingsService
 from trameo.jobs.notifications import build_notifications
-from trameo.jobs.reading import readable_file, synced_loader
+from trameo.jobs.reading import (
+    ExpandPage,
+    member_names,
+    page_expander,
+    readable_file,
+    synced_loader,
+)
 from trameo.notifications import NotificationService
 from trameo.pdf import PdfRenderer
 from trameo.plugins.service import ExtensionService
@@ -272,6 +278,19 @@ class Services:
         """Content of the synced blocks shown in a page of this workspace (ADR 0028)."""
         return synced_loader(self.documents, self.load_doc, workspace_id)
 
+    async def people(self, workspace_id: UUID) -> dict[str, str]:
+        """Account id → name of the members of a workspace (never an e-mail)."""
+        return await member_names(self.access, self.identity, workspace_id)
+
+    def page_expander(self, workspace_id: UUID) -> ExpandPage:
+        """What pages of this workspace show from elsewhere, for every read but the editor:
+        template content of rows (#347), synced blocks (ADR 0028)."""
+
+        async def people() -> dict[str, str]:
+            return await self.people(workspace_id)
+
+        return page_expander(self.documents, self.load_doc, workspace_id, people)
+
     def revoke_user(self, user_id: UUID) -> None:
         """Their rights changed: forget the cache and close their sync connections."""
         self.authorizer.forget(user_id)
@@ -316,9 +335,7 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
     search = SearchService(engine)
 
     async def people(workspace_id: UUID) -> dict[str, str]:
-        members = await access.members(workspace_id)
-        users = await identity.users_by_ids([m.user_id for m in members])
-        return {str(uid): (user.name or "").strip() or "Membre" for uid, user in users.items()}
+        return await member_names(access, identity, workspace_id)
 
     async def load_doc(doc_id: str) -> Doc[Any]:
         loaded = hub.loaded_doc(doc_id)
@@ -330,9 +347,14 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
         # Read at once: no update can come in between.
         content = page_content(doc)
         ids = collect_synced_ids(content)
-        if ids:
-            loader = synced_loader(documents, load_doc, await workspace_of(page_id))
-            content = await expand_synced(content, loader)
+        if ids or has_template_content(content):
+            workspace_id = await workspace_of(page_id)
+
+            async def names() -> dict[str, str]:
+                return await people(workspace_id) if workspace_id is not None else {}
+
+            expand = page_expander(documents, load_doc, workspace_id, names)
+            content = await expand(content, page_id)
         return IndexedBody(body_text(content, registry), tuple(ids))
 
     texts = DocumentTexts(
@@ -340,6 +362,7 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
         root_props=root_props,
         row_props=row_props,
         root_doc_id=root_doc_id,
+        template_rows=template_rows,
     )
     indexer = SearchIndexer(search, texts, people, workspace_of, load_doc)
     notifications = build_notifications(engine, settings, identity, access, documents)

@@ -187,6 +187,13 @@ export {
   showProposal,
 } from "./proposals.ts";
 export { BlockRegistry } from "./registry.ts";
+export {
+  type RowTemplateEmbedProps,
+  type RowTemplateHost,
+  RowTemplateSupport,
+  rowTemplateHostOf,
+  TEMPLATE_CONTENT,
+} from "./row-template.ts";
 export { templateHostOf } from "./slash.tsx";
 export {
   canTurnIntoSynced,

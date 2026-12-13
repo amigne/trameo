@@ -16,6 +16,7 @@ import * as Y from "yjs";
 import { COVER } from "./covers.ts";
 import { type CreatePageOptions, createPage } from "./ops.ts";
 import { PROP_PREFIX } from "./properties.ts";
+import { CONTENT_TEMPLATE } from "./row-template.ts";
 import {
   DEFAULT_TEMPLATE,
   type PageEntry,
@@ -156,6 +157,15 @@ export function setDefaultTemplate(doc: Y.Doc, folderId: string, templateId: str
   doc.transact(() => {
     if (templateId === null) entry.delete(DEFAULT_TEMPLATE);
     else entry.set(DEFAULT_TEMPLATE, templateId);
+  });
+}
+
+/** Sets (or removes, with null) the template shown in the rows of a database (#347). */
+export function setContentTemplate(doc: Y.Doc, databaseId: string, templateId: string | null) {
+  const entry = entryOf(doc, databaseId);
+  doc.transact(() => {
+    if (templateId === null) entry.delete(CONTENT_TEMPLATE);
+    else entry.set(CONTENT_TEMPLATE, templateId);
   });
 }
 

@@ -34,6 +34,7 @@ import {
   columnValueType,
   createProperty,
   type DateRange,
+  databaseOf,
   deleteOption,
   deleteProperty,
   type FileValue,
@@ -55,6 +56,7 @@ import {
   type PropertyRecord,
   type PropertySnapshot,
   type PropertyValue,
+  readProperties,
   removePropertyFromPage,
   renameProperty,
   setNumberFormat,
@@ -120,6 +122,7 @@ import { formatNumber, NUMBER_FORMAT_LABEL } from "./numbers.ts";
 import { usePageTitles } from "./page-titles.ts";
 import { useMembers } from "./people.ts";
 import { RetypeSub } from "./retype.tsx";
+import { renameInTemplate } from "./row-template.tsx";
 import { type User, useUser } from "./session.tsx";
 import { ColorPicker, tagStyle } from "./tags.tsx";
 import { useWorkspace } from "./workspace.tsx";
@@ -293,6 +296,7 @@ export function PropertiesPanel({
   /** Number of pages carrying each property: the most used are offered first. */
   usage?: ReadonlyMap<string, number>;
 }) {
+  const { tree } = useWorkspace();
   const members = useMembers();
   const titles = usePageTitles();
   const values = useMemo(
@@ -357,6 +361,7 @@ export function PropertiesPanel({
             doc={doc}
             property={property}
             editable={editable}
+            databaseId={row ? databaseOf(tree, pageId) : null}
             onRemove={row ? undefined : () => removePropertyFromPage(doc, pageId, property.id)}
           />
           <div className="min-h-7 min-w-0">
@@ -434,10 +439,13 @@ export function PropertyName({
   onHideColumn,
   onMoveColumn,
   onRemove,
+  databaseId = null,
 }: {
   doc: Y.Doc;
   property: PropertyRecord;
   editable: boolean;
+  /** A column of this database: its template's variables follow a rename (#347). */
+  databaseId?: string | null;
   /**
    * A database column header: the property can be made required, and its display in
    * row pages moves under its own sub-menu, the menu acting on the table itself.
@@ -450,6 +458,7 @@ export function PropertyName({
   /** An ordinary page: the property can be removed from it, and has no display setting. */
   onRemove?: (() => void) | undefined;
 }) {
+  const { doc: root } = useWorkspace();
   const [renaming, setRenaming] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [formulaOpen, setFormulaOpen] = useState(false);
@@ -479,7 +488,12 @@ export function PropertyName({
           maxLength={MAX_PROPERTY_NAME}
           className="h-7 rounded-md border border-accent bg-bg px-1.5 outline-none"
           onBlur={(event) => {
+            const before = property.name;
             const result = renameProperty(doc, property.id, event.target.value);
+            const after = readProperties(doc).get(property.id)?.name;
+            if (result === "renamed" && root && databaseId && after) {
+              renameInTemplate(root, databaseId, before, after);
+            }
             setError(result === "taken" ? t("This name is already taken") : null);
             setRenaming(false);
           }}

@@ -520,6 +520,9 @@ core_module = BlockModule(
         ),
         # Its content once expanded (ADR 0028, `synced.py`); nothing otherwise.
         BlockConverter("syncedBlock", lambda node, ctx: ctx.blocks(node.get("content"))),
+        # The template of the row's database, filled with its values, once expanded (#347,
+        # `documents/row_template.py`); nothing otherwise.
+        BlockConverter("templateContent", lambda node, ctx: ctx.blocks(node.get("content"))),
         BlockConverter("importedBlock", _imported, lambda node, _: _imported_source(node)),
         _media("image", image=True),
         _media("video"),

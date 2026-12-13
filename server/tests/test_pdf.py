@@ -199,9 +199,12 @@ def test_synced_blocks_are_printed_as_their_content() -> None:
                 "content": [paragraph, {"type": "syncedBlock", "content": [paragraph]}],
             },
             {"type": "syncedBlock", "attrs": {"syncId": "empty"}},
+            # The template content of a row (#347), and an empty one.
+            {"type": "templateContent", "content": [paragraph]},
+            {"type": "templateContent"},
         ],
     }
     assert _unwrap_synced(doc) == {
         "type": "doc",
-        "content": [{"type": "heading", "attrs": {"level": 1}}, paragraph, paragraph],
+        "content": [{"type": "heading", "attrs": {"level": 1}}, paragraph, paragraph, paragraph],
     }

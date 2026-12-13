@@ -153,6 +153,29 @@ Une ligne à la fois, sous forme de formulaire : son nom, puis ses colonnes affi
 
 Un modèle de ligne se modifie comme une page ; il donne aux nouvelles lignes son contenu et ses valeurs. Voir aussi [Modèles](templates.md).
 
+## Contenu du modèle dans les lignes
+
+Un modèle de ligne peut aussi s'afficher dans chaque ligne, rempli avec les valeurs de la ligne : une configuration, une fiche ou un résumé écrit une fois et tenu à jour dans chaque ligne.
+
+1. Créez un modèle de ligne (**Modèles de ligne** › **Nouveau modèle de ligne**) et écrivez son contenu avec des variables :
+   - `{{Name}}` : le nom de la ligne ;
+   - `{{date}}` : le jour où la ligne a été créée ;
+   - `{{author}}` : qui a créé la ligne ;
+   - `{{prop:Colonne}}` : la valeur d'une colonne, par exemple `{{prop:Adresse IP}}`.
+2. Dans le menu **Modèles de ligne**, sous **Contenu du modèle dans les lignes**, choisissez le modèle.
+
+Chaque nouvelle ligne commence alors par un bloc **Contenu du modèle** qui affiche le modèle rempli avec ses valeurs. Pour les lignes déjà présentes, cliquez sur **Ajouter le bloc à toutes les lignes** dans le même menu, ou insérez le bloc dans une ligne avec `/template-content`.
+
+![Une ligne qui affiche le contenu du modèle de sa base](images/database-template-content.png)
+
+Le bloc est en lecture seule et toujours à jour : un changement de valeur, du nom de la ligne ou du modèle s'affiche aussitôt, sur tous les appareils. Le reste de la page se modifie comme d'habitude. Le bloc se déplace ou se supprime comme n'importe quel bloc.
+
+- Le nom d'une colonne s'écrit tel qu'il s'affiche, avec ses espaces et ses accents ; majuscules et minuscules sont indifférentes. Renommer une colonne renomme ses variables dans le modèle.
+- Une variable qui nomme une colonne inexistante reste telle quelle, et le bloc la signale sous son contenu.
+- Les valeurs s'affichent en texte : le nom des options, des personnes et des pages, les dates sous la forme `2026-12-13` (heures en UTC), une case à cocher en ✓ ou ✗.
+- Le contenu du modèle fait partie de la page partout : recherche, exports, PDF et assistant.
+- Hors d'une ligne d'une base qui affiche un contenu de modèle, par exemple une fois la page sortie de la base, le bloc l'indique et n'affiche rien.
+
 ## Une base dans une page
 
 - **Base de données** (`/database`) crée une nouvelle base et l'affiche dans la page.

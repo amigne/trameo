@@ -207,6 +207,20 @@ export {
   today,
 } from "./review.ts";
 export {
+  CONTENT_TEMPLATE,
+  columnKey,
+  dayText,
+  type RenderedRowTemplate,
+  type RowVariables,
+  renameColumnText,
+  renderRowTemplate,
+  rowVariables,
+  TEMPLATE_CONTENT,
+  type TemplateNode,
+  templateValueText,
+  type ValueNames,
+} from "./row-template.ts";
+export {
   DEFAULT_TEMPLATE,
   defaultWidth,
   type ItemKind,
@@ -268,6 +282,7 @@ export {
   createFromTemplate,
   createTemplate,
   isContentEmpty,
+  setContentTemplate,
   setDefaultTemplate,
   setTemplateParent,
   templateChain,

@@ -610,6 +610,7 @@ function DatabaseTable({
                   doc={db}
                   property={property}
                   editable={editable}
+                  databaseId={databaseId}
                   column
                   onHideColumn={() => setViewHidden(db, view.id, [...view.hidden, property.id])}
                   onMoveColumn={{

@@ -23,6 +23,7 @@ the tree (projection) and creates the initial state of a workspace.
       template   True          a template (ADR 0017); under a database, a row template
       templateParent str       the template it inherits from (ADR 0026)
       defaultTemplate str      folder or database: template of its new pages or rows
+      contentTemplate str      database: template shown in its rows (#347, `row_template.py`)
       width      str           display width: `wide` or `full`; missing = `narrow`
       trashedAt  float | None  date moved to the trash, in ms since the Unix epoch
       createdAt  float         creation date, in ms

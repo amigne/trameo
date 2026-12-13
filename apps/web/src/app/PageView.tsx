@@ -88,6 +88,7 @@ import { PresenceAvatars, usePresence } from "./presence.tsx";
 import { downloadPdf, PrintNotes, usePrintTitle } from "./print.tsx";
 import { PropertiesPanel } from "./properties.tsx";
 import { dayLabel, ReviewBanner, ReviewDialog } from "./reviews.tsx";
+import { contentTemplateOf, useRowTemplateHost } from "./row-template.tsx";
 import { errorMessage } from "./session.tsx";
 import { useDocument } from "./sync.ts";
 import { useSyncedHost } from "./synced.tsx";
@@ -195,6 +196,10 @@ function PageContent({
   const templateHost = useTemplateHost(pageId);
   const databases = useDatabaseHost(pageId, canWrite && !(record && tree.isInTrash(pageId)));
   const synced = useSyncedHost(canWrite && !(record && tree.isInTrash(pageId)));
+  // A row of a database showing a template (#347): its "Template content" block.
+  const rowTemplate = useRowTemplateHost(pageId);
+  const showsTemplate =
+    rowOf !== null && !record?.isTemplate && contentTemplateOf(tree, rowOf) !== null;
   const buttons = useButtonHost(pageId, workspace.info?.id ?? null, canManage, workspace.doc);
   const editorRef = useRef<Editor | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
@@ -834,6 +839,7 @@ function PageContent({
                       databases={databases}
                       templates={templateHost}
                       synced={synced}
+                      rowTemplate={showsTemplate ? rowTemplate : null}
                       buttons={buttons}
                       comments={commentHost}
                       assistant={edits.host}

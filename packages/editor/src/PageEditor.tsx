@@ -22,6 +22,7 @@ import type { PresenceHost } from "./presence.ts";
 import { scanUnknown, type UnknownContent, watchUnknown } from "./preserve.ts";
 import { type EditHost, editSlashItem, editToolbarItem, imageSlashItem } from "./proposals.ts";
 import type { BlockRegistry } from "./registry.ts";
+import type { RowTemplateHost } from "./row-template.ts";
 import { SlashCommand } from "./slash.tsx";
 import type { SyncedHost } from "./synced.ts";
 import type { TemplateHost } from "./templates.ts";
@@ -44,6 +45,8 @@ export interface PageEditorProps {
   dates?: DateHost | null;
   /** Databases shown inside the page (#17). */
   databases?: DatabaseHost | null;
+  /** Template content of database rows (#347). */
+  rowTemplate?: RowTemplateHost | null;
   /** Templates inserted from the slash menu (#19). */
   templates?: TemplateHost | null;
   /** Synced blocks (ADR 0028). */
@@ -119,6 +122,7 @@ export function PageEditor({
   people = null,
   dates = null,
   databases = null,
+  rowTemplate = null,
   templates = null,
   synced = null,
   buttons = null,
@@ -158,6 +162,7 @@ export function PageEditor({
         people,
         dates,
         databases,
+        rowTemplate,
         synced,
         buttons,
         comments,
@@ -187,6 +192,7 @@ export function PageEditor({
       people,
       dates,
       databases,
+      rowTemplate,
       synced,
       buttons,
       comments,

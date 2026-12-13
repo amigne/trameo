@@ -20,6 +20,7 @@ import { DATABASE_KIND } from "./database.ts";
 import { t } from "./i18n.ts";
 import { orderAt } from "./ops.ts";
 import { PROPERTIES } from "./properties.ts";
+import { CONTENT_TEMPLATE } from "./row-template.ts";
 import { DEFAULT_TEMPLATE, META, type PageEntry, pagesOf, TEMPLATE_PARENT } from "./schema.ts";
 import { readTree, type TreeSnapshot } from "./tree.ts";
 import { VIEWS } from "./views.ts";
@@ -125,7 +126,7 @@ export function duplicateItem(
       const to: PageEntry = new Y.Map();
       for (const [key, value] of from.entries()) {
         if (NOT_COPIED.has(key)) continue;
-        if (key === DEFAULT_TEMPLATE || key === TEMPLATE_PARENT) {
+        if (key === DEFAULT_TEMPLATE || key === TEMPLATE_PARENT || key === CONTENT_TEMPLATE) {
           // A row template of a copied database: its copy. Another template stays shared,
           // unless it belonged to a database left out.
           const mapped = remap(value);

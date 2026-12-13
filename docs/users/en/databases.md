@@ -151,6 +151,29 @@ Next to **New row**, the **Row templates** menu lists the templates of the datab
 
 A row template is edited like a page; it gives new rows its content and its values. See also [Templates](templates.md).
 
+## Template content of rows
+
+A row template can also be shown in every row, filled with the row's own values: a configuration, a sheet or a summary written once and kept up to date in each row.
+
+1. Create a row template (**Row templates** › **New row template**) and write its content with variables:
+   - `{{Name}}`: the name of the row;
+   - `{{date}}`: the day the row was created;
+   - `{{author}}`: who created the row;
+   - `{{prop:Column}}`: the value of a column, for example `{{prop:IP Address}}`.
+2. In the **Row templates** menu, under **Template content of rows**, choose the template.
+
+Every new row then starts with a **Template content** block that shows the template filled with its values. For the rows already there, click **Add the block to all rows** in the same menu, or insert the block in a row with `/template-content`.
+
+![A row showing the template content of its database](images/database-template-content.png)
+
+The block is read-only and always up to date: a change of a value, of the name of the row or of the template shows at once, on every device. The rest of the page is edited as usual. The block can be moved or deleted like any other block.
+
+- A column name is written as it is shown, with its spaces and accents; upper and lower case do not matter. Renaming a column renames its variables in the template.
+- A variable naming a column that does not exist stays as written, and the block lists it under its content.
+- Values are shown as text: the names of the options, people and pages, dates as `2026-12-13` (times in UTC), a checkbox as ✓ or ✗.
+- The template content is part of the page everywhere: search, exports, PDF and the assistant.
+- Outside a row of a database with a template content, for example once the page is moved out of the database, the block says so and shows nothing.
+
 ## A database inside a page
 
 - **Database** (`/database`) creates a new database and shows it in the page.

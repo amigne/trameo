@@ -30,6 +30,7 @@
  *     journal    string          `YYYY-MM-DD`: the page is that day's journal (#4, `journal.ts`)
  *     journalHome true           the folder where new journal pages go
  *     templateParent string      a template's parent template (#32, `templates.ts`)
+ *     contentTemplate string     database: template shown in its rows (#347, `row-template.ts`)
  *     tag:<id>   true            la page porte ce tag (une clé par tag)
  *     prop:<id>  any             property value (ADR 0014, `properties.ts`)
  *   tags: Y.Map<tagId, Y.Map>       tags de l'espace
@@ -166,6 +167,8 @@ export interface PageRecord {
   readonly journalHome: boolean;
   /** Folder: template of the pages created in it, or null. */
   readonly defaultTemplate: string | null;
+  /** Database: template shown by the "Template content" block of its rows (#347), or null. */
+  readonly contentTemplate: string | null;
   /** The parent of a template (#32). */
   readonly templateParent: string | null;
 }

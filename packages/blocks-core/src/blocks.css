@@ -1752,6 +1752,56 @@ body.trameo-resizing {
   hyphens: auto;
 }
 
+/* --- Template content of database rows (#347) ----------------------------------------- */
+.trameo-prose .trameo-template-content {
+  position: relative;
+  margin: 0.75rem 0;
+  padding: 0.25rem 0 0.25rem 0.75rem;
+  border-left: 2px solid var(--tr-border-strong, #d3d3cf);
+}
+.trameo-prose .trameo-template-content[data-selected] {
+  outline: 2px solid var(--tr-accent);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+.trameo-template-content-label {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--tr-text-faint, #9b9a97);
+  font-size: 11px;
+  user-select: none;
+}
+/* The editor inside: no room kept below its content. */
+.trameo-template-content .trameo-prose {
+  min-height: 0;
+}
+/* Nor for the empty paragraph an editor keeps after a last heading or list. */
+.trameo-template-content
+  .trameo-prose
+  > p:last-child:not(:first-child):has(> br.ProseMirror-trailingBreak:only-child) {
+  display: none;
+}
+.trameo-template-content-note {
+  margin: 0.25rem 0;
+  color: var(--tr-text-faint, #9b9a97);
+  font-size: 12px;
+}
+.trameo-prose .trameo-template-content .trameo-template-content-error {
+  color: var(--tr-danger, #d44c47);
+  font-size: 12px;
+}
+/* Printed: the content only. */
+@media print {
+  .trameo-template-content-label {
+    display: none;
+  }
+  .trameo-prose .trameo-template-content {
+    border-left: 0;
+    padding-left: 0;
+  }
+}
+
 /* --- Database view (#17) ---------------------------------------------------------------- */
 .trameo-prose .trameo-database-view {
   margin: 0.75rem 0;

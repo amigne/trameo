@@ -32,7 +32,6 @@ from trameo.blocks import (
     SYNCED_BLOCK,
     Node,
     escape_markdown,
-    expand_synced,
     export_path,
     file_names,
     fragment_to_json,
@@ -51,6 +50,7 @@ from trameo.documents.properties import (
     readable_value,
     root_entry,
 )
+from trameo.documents.row_template import TEMPLATE_CONTENT
 from trameo.documents.rows import database_rows
 from trameo.pdf import RendererBusy, RenderFailed
 from trameo.workspaces import root_doc_id
@@ -126,8 +126,8 @@ async def _page_markdown(
         raise ApiError(404, "not_a_page", "This item is not a page")
     loaded = await services.store.load(str(page_id))
     content: Node = fragment_to_json(loaded.doc.get(CONTENT, type=XmlFragment))
-    # Synced blocks show their content at every place (ADR 0028).
-    content = await expand_synced(content, services.synced_loader(page.workspace_id))
+    # Synced blocks show their content at every place (ADR 0028), a row its template (#347).
+    content = await services.page_expander(page.workspace_id)(content, page.id)
     # Current titles of the pages of the same workspace, for links between pages. Those of
     # another workspace are not revealed: the link keeps the title stored when inserted.
     pages = await services.documents.list_pages(page.workspace_id)
@@ -330,15 +330,15 @@ class PrintContentOut(BaseModel):
 
 
 def _unwrap_synced(node: Node) -> Node:
-    """The page with each synced block replaced by the blocks it shows: printed like the
-    rest of the page, without the frame of a synced block."""
+    """The page with each synced block, and each template content block (#347), replaced
+    by the blocks it shows: printed like the rest of the page, without a frame."""
     children = node.get("content")
     if not children:
         return node
     flat: list[Node] = []
     for child in children:
         unwrapped = _unwrap_synced(child)
-        if unwrapped.get("type") == SYNCED_BLOCK:
+        if unwrapped.get("type") in (SYNCED_BLOCK, TEMPLATE_CONTENT):
             flat.extend(unwrapped.get("content") or [])
         else:
             flat.append(unwrapped)
@@ -357,7 +357,7 @@ async def print_content(page_id: UUID, services: ServicesDep, user: CurrentUser)
         raise ApiError(404, "not_a_page", "This item is not a page")
     loaded = await services.store.load(str(page_id))
     content: Node = fragment_to_json(loaded.doc.get(CONTENT, type=XmlFragment))
-    content = await expand_synced(content, services.synced_loader(page.workspace_id))
+    content = await services.page_expander(page.workspace_id)(content, page.id)
     pages = await services.documents.list_pages(page.workspace_id)
     icon = page.icon if page.icon and not page.icon.startswith("icon:") else None
     return PrintContentOut(
