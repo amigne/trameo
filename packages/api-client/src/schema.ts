@@ -592,7 +592,12 @@ export interface paths {
         /** List Pages */
         get: operations["listPages"];
         put?: never;
-        post?: never;
+        /**
+         * Create
+         * @description Creates a page, from a template if one is given, with Markdown content and property
+         *     values. `[[Title]]` links point to the pages of the workspace with that title.
+         */
+        post: operations["createPage"];
         delete?: never;
         options?: never;
         head?: never;
@@ -788,6 +793,46 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pages/{page_id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Write
+         * @description Adds Markdown at the end of a page, or replaces its content with it.
+         */
+        post: operations["writePageContent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pages/{page_id}/properties": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Set Properties
+         * @description Sets property values of a page or a database row, by property name or id.
+         */
+        patch: operations["setPageProperties"];
         trace?: never;
     };
     "/api/v1/pages/{page_id}/history": {
@@ -2824,6 +2869,18 @@ export interface components {
             /** Threads */
             threads: components["schemas"]["ThreadOut"][];
         };
+        /** ContentIn */
+        ContentIn: {
+            /** Markdown */
+            markdown: string;
+            /**
+             * Mode
+             * @description Added at the end, or in place of the content.
+             * @default append
+             * @enum {string}
+             */
+            mode: "append" | "replace";
+        };
         /** ContextPageOut */
         ContextPageOut: {
             /**
@@ -3946,6 +4003,46 @@ export interface components {
             /** Owner Email */
             owner_email: string;
         };
+        /** PageCreateIn */
+        PageCreateIn: {
+            /**
+             * Title
+             * @default
+             */
+            title: string;
+            /**
+             * Parent Id
+             * @description A folder or page; none: the root.
+             */
+            parent_id?: string | null;
+            /**
+             * Template Id
+             * @description A template of the workspace: its content and properties.
+             */
+            template_id?: string | null;
+            /**
+             * Markdown
+             * @description Content, in Markdown; after the template's content, if any.
+             */
+            markdown?: string | null;
+            /**
+             * Properties
+             * @description Property values, by property name or id.
+             */
+            properties?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** PageCreatedOut */
+        PageCreatedOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+        };
         /** PageInfoOut */
         PageInfoOut: {
             /**
@@ -4009,6 +4106,14 @@ export interface components {
              * @default false
              */
             via_workspace: boolean;
+        };
+        /** PageWrittenOut */
+        PageWrittenOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
         };
         /** PasswordIn */
         PasswordIn: {
@@ -4123,6 +4228,16 @@ export interface components {
             /** Name */
             name?: string | null;
             preferences?: components["schemas"]["PreferencesIn"] | null;
+        };
+        /** PropertiesIn */
+        PropertiesIn: {
+            /**
+             * Values
+             * @description Values by property name or id; null empties a value.
+             */
+            values: {
+                [key: string]: unknown;
+            };
         };
         /** ProviderOut */
         ProviderOut: {
@@ -6124,6 +6239,53 @@ export interface operations {
             };
         };
     };
+    createPage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PageCreateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageCreatedOut"];
+                };
+            };
+            /** @description the role or the token does not allow writing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description unknown workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description unknown parent or template, or a property value that does not fit */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     listTags: {
         parameters: {
             query?: never;
@@ -6486,6 +6648,102 @@ export interface operations {
             };
             /** @description too many PDFs being made */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    writePageContent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContentIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageWrittenOut"];
+                };
+            };
+            /** @description the role or the token does not allow writing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description unknown page, or an item without content (folder) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    setPageProperties: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PropertiesIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageWrittenOut"];
+                };
+            };
+            /** @description the role or the token does not allow writing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description unknown page */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description unknown property, or a value that does not fit */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
