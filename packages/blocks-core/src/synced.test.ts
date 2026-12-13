@@ -128,7 +128,11 @@ describe("turnIntoSynced (#34)", () => {
       ],
     ]);
     expect(types(editor)).toEqual(["paragraph", "syncedBlock", "paragraph"]);
-    expect(editor.getJSON().content?.[1]?.attrs).toEqual({ blockId: null, blockVersion: null, syncId: "sync-1" });
+    expect(editor.getJSON().content?.[1]?.attrs).toEqual({
+      blockId: null,
+      blockVersion: null,
+      syncId: "sync-1",
+    });
     expect(editor.state.selection).toBeInstanceOf(NodeSelection);
   });
 
