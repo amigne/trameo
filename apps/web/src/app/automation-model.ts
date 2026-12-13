@@ -223,3 +223,19 @@ export function withoutSecrets(steps: readonly Step[]): Step[] {
         },
   );
 }
+
+/** Whether a setting applies, given the others: a schedule's day of the week only for a
+ * weekly one, and so on. */
+export function applies(entry: string, name: string, config: Config): boolean {
+  if (entry === "core.schedule") {
+    const every = config.every ?? "day";
+    if (name === "weekday") return every === "week";
+    if (name === "day") return every === "month";
+    if (name === "cron") return every === "cron";
+    if (name === "time") return every !== "cron";
+  }
+  if (entry === "core.date_reached" && name === "days")
+    return config.when === "before" || config.when === "after";
+  if (entry === "core.webhook_received" && name === "secret") return config.check === "signature";
+  return true;
+}

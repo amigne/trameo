@@ -426,6 +426,17 @@ class AutomationService:
         await self._set_state(automation_id, hook_hash=hook_hash(secret))
         return secret
 
+    async def active_with(self, trigger_types: Sequence[str]) -> list[AutomationInfo]:
+        """The active automations whose trigger is one of these types (time triggers)."""
+        async with self._engine.connect() as conn:
+            rows = await conn.execute(
+                select(Automation).where(
+                    Automation.state == "active",
+                    Automation.trigger["type"].astext.in_(list(trigger_types)),
+                )
+            )
+            return [_info(row) for row in rows]
+
     async def by_hook(self, secret: str) -> AutomationInfo | None:
         """The automation whose incoming webhook URL has this secret."""
         if not secret.startswith(HOOK_PREFIX) or len(secret) > 100:

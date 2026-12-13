@@ -19,6 +19,7 @@ from trameo.api.security import (
     SameOriginMiddleware,
 )
 from trameo.api.synced_cleanup import SyncedCleaner
+from trameo.api.time_triggers import TimeTriggers
 from trameo.api.v1 import router as v1_router
 from trameo.core.config import Settings, get_settings
 from trameo.db.engine import lifespan_engine
@@ -39,9 +40,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             # Automations run here, next to the sync hub; tests advance them by hand.
             runner = AutomationRunner(services.automations)
             page_triggers = PageTriggers(services)
+            time_triggers = TimeTriggers(services)
             if settings.env != "test":
                 runner.start()
                 page_triggers.start()
+                time_triggers.start()
             app.state.engine = engine
             app.state.services = services
             app.state.sync_hub = services.hub
@@ -55,6 +58,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 await cleaner.stop()
                 await importer.stop()
                 await page_triggers.stop()
+                await time_triggers.stop()
                 await runner.stop()
                 await services.projector.flush()
                 await services.references.flush()

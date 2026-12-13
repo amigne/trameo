@@ -29,6 +29,17 @@ const ENTRIES: Record<string, EntryText> = {
     description: () =>
       t("Another service calls the automation's secret URL; its body becomes the trigger's data."),
   },
+  "core.schedule": {
+    label: () => t("Schedule"),
+    description: () => t("Every day, week or month at a set time, or following a cron expression."),
+  },
+  "core.date_reached": {
+    label: () => t("Date reached"),
+    description: () =>
+      t(
+        "A date property of a page or a database row reaches a moment: the same day, or some days before or after.",
+      ),
+  },
   "core.compare": { label: () => t("Compare"), description: () => t("Compares two values.") },
   "core.notify": {
     label: () => t("Send a notification"),
@@ -101,10 +112,26 @@ const SETTINGS: Record<string, () => string> = {
   body: () => t("Body (JSON)"),
   secret: () => t("Signing secret"),
   check: () => t("Check"),
+  every: () => t("Every"),
+  time: () => t("Time"),
+  weekday: () => t("Day of the week"),
+  day: () => t("Day of the month"),
+  cron: () => t("Cron expression"),
+  time_zone: () => t("Time zone"),
+  when: () => t("When"),
+  days: () => t("Days"),
 };
 
 /** Help under some settings of Trameo's own entries. */
 export function settingHint(entry: string, name: string): string | undefined {
+  if (entry === "core.schedule" || entry === "core.date_reached") {
+    if (name === "cron") return t("Five fields: minute, hour, day, month, day of the week.");
+    if (name === "time_zone") return t("Your time zone by default.");
+    if (name === "time" && entry === "core.date_reached")
+      return t("Empty: the time of the date, or 9:00.");
+    if (name === "time") return t("Empty: 9:00.");
+    return undefined;
+  }
   if (entry === "core.webhook_received") {
     if (name === "check")
       return t(
@@ -153,6 +180,21 @@ const CHOICES: Record<string, () => string> = {
   url: () => t("The secret URL only"),
   signature: () => t("A signature of the body"),
   token: () => t("An API token"),
+  // `day` is also a setting; as a choice of "Every", it is the day.
+  day: () => t("Day"),
+  week: () => t("Week"),
+  month: () => t("Month"),
+  cron: () => t("Cron expression"),
+  monday: () => t("Monday"),
+  tuesday: () => t("Tuesday"),
+  wednesday: () => t("Wednesday"),
+  thursday: () => t("Thursday"),
+  friday: () => t("Friday"),
+  saturday: () => t("Saturday"),
+  sunday: () => t("Sunday"),
+  on: () => t("On the date"),
+  before: () => t("Days before"),
+  after: () => t("Days after"),
 };
 
 export function choiceLabel(entry: string, value: string): string {

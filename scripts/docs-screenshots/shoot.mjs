@@ -1639,6 +1639,33 @@ async function automationsScene(lang, t, data, out, page) {
     }),
     "incoming webhook automation",
   );
+  // Every Monday morning (#248).
+  const weeklyName = fr ? "Revue de la semaine" : "Weekly review";
+  await ok(
+    await data.api.post(base, {
+      data: {
+        name: weeklyName,
+        description: "",
+        trigger: {
+          type: "core.schedule",
+          config: { every: "week", weekday: "monday", time: "09:00", time_zone: "Europe/Paris" },
+        },
+        steps: [
+          {
+            id: "notify",
+            type: "action",
+            action: "core.notify",
+            config: {
+              to: ["author"],
+              title: fr ? "C'est l'heure de la revue" : "Time for the review",
+            },
+          },
+        ],
+        offline_mode: "online",
+      },
+    }),
+    "scheduled automation",
+  );
   // Two runs: one that goes through, one without a page, caught by the error handler.
   for (const runData of [{ page_id: trip, title: tripTitle }, { title: "?" }]) {
     await ok(
@@ -1694,6 +1721,14 @@ async function automationsScene(lang, t, data, out, page) {
       throw new Error(`incoming webhook: ${called.status()} ${await called.text()}`);
     console.log("  incoming webhook: ok");
   }
+  await settings.getByRole("button", { name: t("Cancel") }).click();
+
+  await settings.getByRole("button", { name: weeklyName, exact: true }).click();
+  await settings.getByLabel(t("Day of the week")).waitFor();
+  await page.evaluate(() => document.activeElement?.blur());
+  await settle(page);
+  await settings.screenshot({ path: join(out, "automation-schedule.png") });
+  console.log(`  ${lang}/images/automation-schedule.png`);
   await settings.getByRole("button", { name: t("Cancel") }).click();
 
   await settings.getByRole("button", { name: hookName, exact: true }).click();
