@@ -1,6 +1,6 @@
 import { type Editor, EditorContent, useEditor } from "@tiptap/react";
 import { i18n } from "@trameo/i18n";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type * as Y from "yjs";
 import { BlockHandle } from "./BlockHandle.tsx";
 import { BubbleToolbar, LinkBubble } from "./BubbleToolbar.tsx";
@@ -11,6 +11,7 @@ import { type CommentHost, commentToolbarItem } from "./comments.ts";
 import type { DatabaseHost } from "./databases.ts";
 import type { DateHost } from "./dates.ts";
 import { EDITABLE_META } from "./editable.ts";
+import { ownerOf } from "./entries.ts";
 import { CONTENT_FIELD, editorExtensions } from "./extensions.ts";
 import type { FileHost } from "./files.ts";
 import type { HistoryMark } from "./history-marks.ts";
@@ -61,6 +62,11 @@ export interface PageEditorProps {
   presence?: PresenceHost | null;
   /** Label of the editable area, for assistive technologies. */
   label?: string;
+  /**
+   * Modules whose entries ("/" menu, formatting toolbar) are hidden here: extension
+   * modules limited to other workspaces (#108). Their blocks still show.
+   */
+  hiddenModules?: readonly string[];
   /** Receives the editor once created (to give it the focus, for example), then null. */
   onEditor?: (editor: Editor | null) => void;
 }
@@ -123,7 +129,17 @@ export function PageEditor({
   presence = null,
   label,
   onEditor,
+  hiddenModules,
 }: PageEditorProps) {
+  const hiddenKey = hiddenModules?.length ? [...hiddenModules].sort().join("\n") : "";
+  const visible = useCallback(
+    <T extends object>(items: readonly T[]): readonly T[] => {
+      if (!hiddenKey) return items;
+      const hidden = new Set(hiddenKey.split("\n"));
+      return items.filter((item) => !hidden.has(ownerOf(item) ?? ""));
+    },
+    [hiddenKey],
+  );
   // A new language rebuilds the editor: node views, menus and placeholders take it.
   useEditorT();
   const language = i18n.language;
@@ -151,8 +167,12 @@ export function PageEditor({
         extra: [
           SlashCommand.configure({
             items: assistant
-              ? [...registry.slashItems, editSlashItem(assistant), imageSlashItem(assistant)]
-              : registry.slashItems,
+              ? [
+                  ...visible(registry.slashItems),
+                  editSlashItem(assistant),
+                  imageSlashItem(assistant),
+                ]
+              : visible(registry.slashItems),
             templates,
           }),
         ],
@@ -175,15 +195,16 @@ export function PageEditor({
       presence,
       templates,
       language,
+      visible,
     ],
   );
   const toolbarItems = useMemo(
     () => [
-      ...registry.toolbarItems,
+      ...visible(registry.toolbarItems),
       ...(comments ? [commentToolbarItem(comments)] : []),
       ...(assistant ? [editToolbarItem(assistant)] : []),
     ],
-    [registry, comments, assistant],
+    [registry, comments, assistant, visible],
   );
   // Content that even the completed schema cannot show: turn read-only rather than risk
   // overwriting it.

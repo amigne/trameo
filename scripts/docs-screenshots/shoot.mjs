@@ -573,6 +573,7 @@ async function shoot(page, lang, t, data) {
   await automationsScene(lang, t, data, out, page);
   await formulaScene(lang, t, data, out, page);
   await relationScene(lang, t, data, out, page);
+  await modulesScene(lang, t, data, out, page);
   await desktopConnectScene(lang, t, data, out);
   await phoneScene(lang, t, data, out);
 
@@ -2357,4 +2358,36 @@ async function formulaScene(lang, t, data, out, page) {
   await page.setViewportSize({ width: 1500, height: VIEWPORT.height });
   await saveShot(page, out, lang, "database-formula");
   await page.setViewportSize(VIEWPORT);
+}
+
+/** The reference module's package, built by run.sh (#108). */
+function progressPackage() {
+  return readFileSync(join(ROOT, "extensions/progress/progress-0.1.0.zip"));
+}
+
+/**
+ * Checking a module before installing it (#108): the reference module's package, shown
+ * with the security warning. Not installed: that would restart the server.
+ */
+async function modulesScene(lang, t, data, out, page) {
+  await page.goto(`${BASE}/`);
+  await page.getByRole("button", { name: t("Account: {{name}}", { name: "Ana" }) }).click();
+  await page.getByRole("menuitem", { name: t("Administration") }).click();
+  const admin = page.getByRole("dialog", { name: t("Administration") });
+  await admin.getByRole("tab", { name: t("Modules") }).click();
+  await admin.locator('input[type="file"]').setInputFiles({
+    name: "progress-0.1.0.zip",
+    mimeType: "application/zip",
+    buffer: progressPackage(),
+  });
+  const review = admin.getByRole("form", { name: t("Review the module") });
+  await review.waitFor({ timeout: 60_000 });
+  await review.evaluate((form) => form.scrollIntoView({ block: "start" }));
+  await page.mouse.move(VIEWPORT.width - 10, VIEWPORT.height - 10);
+  await settle(page);
+  await review.screenshot({ path: join(out, "admin-modules.png") });
+  console.log(`  ${lang}/images/admin-modules.png`);
+  await review.getByRole("button", { name: t("Cancel") }).click();
+  await page.keyboard.press("Escape");
+  void data;
 }

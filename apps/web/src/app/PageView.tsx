@@ -40,7 +40,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { registry } from "../modules.ts";
+import { hiddenModules, registry } from "../modules.ts";
 import { AliasesBar } from "./AliasesBar.tsx";
 import { AssistantPanel } from "./ai.tsx";
 import { createProposedDatabase } from "./ai-database.tsx";
@@ -823,6 +823,7 @@ function PageContent({
                     <PageEditor
                       doc={page.document.doc}
                       registry={registry}
+                      hiddenModules={[...hiddenModules(workspace.info?.id)]}
                       editable={editable && page.denied === null}
                       autofocus={!focusTitle && editable}
                       onEditor={onEditor}

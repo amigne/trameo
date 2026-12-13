@@ -1185,7 +1185,7 @@ wheels = [
 name = "trameo"
 version = "0.1.3"
 source = { editable = "." }
-default-groups = ["dev", "modules"]
+default-groups = ["dev", "examples", "modules"]
 dependencies = [
     { name = "alembic" },
     { name = "apprise" },
@@ -1197,6 +1197,7 @@ dependencies = [
     { name = "httpx" },
     { name = "markdown-it-py" },
     { name = "mdit-py-plugins" },
+    { name = "packaging" },
     { name = "procrastinate" },
     { name = "psycopg", extra = ["binary"] },
     { name = "pycrdt" },
@@ -1217,7 +1218,7 @@ dev = [
     { name = "testcontainers" },
     { name = "types-pyyaml" },
 ]
-modules = [
+examples = [
     { name = "trameo-block-progress" },
 ]
 
@@ -1233,6 +1234,7 @@ requires-dist = [
     { name = "httpx", specifier = ">=0.29.0,<1" },
     { name = "markdown-it-py", specifier = ">=4.3.0,<5" },
     { name = "mdit-py-plugins", specifier = ">=0.7.0,<0.8" },
+    { name = "packaging", specifier = ">=26.0" },
     { name = "procrastinate", specifier = ">=3.12.0" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3.9" },
     { name = "pycrdt", specifier = ">=0.14.13" },
@@ -1253,7 +1255,8 @@ dev = [
     { name = "testcontainers", extras = ["postgres"], specifier = ">=4.15.0" },
     { name = "types-pyyaml", specifier = "==6.0.12.20261111" },
 ]
-modules = [{ name = "trameo-block-progress", editable = "../extensions/progress/python" }]
+examples = [{ name = "trameo-block-progress", editable = "../extensions/progress/python" }]
+modules = []
 
 [[package]]
 name = "trameo-block-progress"

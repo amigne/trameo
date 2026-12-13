@@ -100,23 +100,16 @@ Ajoutez un fichier dans `fixtures/blocks/` avec `"modules": ["ha"]`, un document
 
 ## 4. Installer le module
 
-Le module est installé à la compilation, puis on reconstruit les images.
+Un module s'installe depuis l'interface, sans reconstruire les images ([ADR 0050](adr/0050-module-installer.md)) :
 
-**Web.** Ajoutez le paquet aux dépendances de `apps/web`, puis à la liste de `apps/web/src/modules.ts` :
+1. construisez le client et la roue (`pnpm --filter trameo-block-progress package` pour le module d'exemple) ;
+2. faites-en un paquet : `cd server && uv run trameo module pack ../extensions/progress` ;
+3. signez-le si vous le distribuez : `uv run trameo module sign <paquet> --key <clé>` ;
+4. un administrateur de l'instance l'installe dans **Administration › Modules**.
 
-```ts
-import haModule from "trameo-block-ha";
+Voir [Packaging and installing](module-api.md#packaging-and-installing) (en anglais) pour les vérifications faites à l'installation et au démarrage.
 
-export const modules = [coreModule, progressModule, haModule];
-```
-
-Si le module a une feuille de style, importez-la dans `apps/web/src/styles.css`. Un module placé dans `extensions/` fait partie de l'espace de travail pnpm : copiez aussi son `package.json` dans `deploy/web.Dockerfile`.
-
-**Serveur.** Ajoutez le paquet au groupe `modules` de `server/pyproject.toml`. Pour un dossier de `extensions/`, ajoutez aussi une source `path` dans `[tool.uv.sources]`. Lancez ensuite `uv lock`. Le point d'entrée suffit à le faire découvrir au démarrage ; le journal affiche `module de blocs chargé`.
-
-```bash
-docker compose up -d --build
-```
+Un module peut encore être intégré à l'image : ajoutez-le aux dépendances et à la liste `builtIn` de `apps/web/src/modules.ts`, et au groupe `modules` de `server/pyproject.toml`, puis reconstruisez les images.
 
 ## Ce qui se passe sans le module
 

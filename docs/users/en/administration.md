@@ -4,7 +4,7 @@ This section is for the administrator of the Trameo server. Click your name at t
 
 The tabs on the left are grouped into sections:
 
-- **Instance**: **Backups**, **AI assistant**, **PDF export**;
+- **Instance**: **Backups**, **Modules**, **AI assistant**, **PDF export**;
 - **People**: **Invitations**, **Accounts**, **API tokens**;
 - **Workspaces**: **Deleted workspaces**.
 
@@ -65,6 +65,49 @@ The **Backups** tab shows the state of the backups of the server:
 
 When the last backup failed or is late, a warning (**Backup failing** or **Backup late**) appears above your name in the sidebar; click it to open **Administration**.
 
+## Modules
+
+Extension modules add blocks to the editor and steps to automations. The **Modules** tab installs, updates and removes them for the whole instance. Only administrators of the instance see this tab.
+
+### Security
+
+A module runs with the full rights of Trameo. Its code runs on the server and in the browser of every member. It can read every workspace, the stored secrets and the database, reach the network, and stop Trameo from working. Install only modules from people you trust.
+
+Before a module is installed or updated, Trameo shows:
+
+- its name, version, author, license and source address;
+- the SHA-256 checksum of its package;
+- whether the package is signed: **Signed by a trusted key**, **Signed by a key that is not trusted here**, or **Not signed**, with a stronger warning for the last two;
+- the permissions it declares (network, files, notifications, pages, workspaces, secrets), shown for information: they are not enforced. An update marks the permissions it adds as **(new)**;
+- the parts of Trameo it uses outside the module API, if any.
+
+You confirm by typing the module's id.
+
+### Install or update a module
+
+1. Click **Install from a package…** and choose the module's `.zip` file, or paste the package's `https://` address and click **Check the package**.
+2. Read what Trameo shows, type the module's id, then click **Install the module** (or **Update the module**).
+
+![Checking a module before installing it](images/admin-modules.png)
+
+Trameo restarts in a few seconds to load the module; reload the application afterwards. Its blocks then appear in the “/” menu on every device, online and offline. An update brings the blocks already in the pages to the module's new version.
+
+### Manage the installed modules
+
+Each installed module shows its version, its signature and its status: **In service**, **Disabled**, or why it is not loaded, for example **Not loaded: its package changed since it was installed**.
+
+- **Enabled** turns the module on or off.
+- **Where it can be used**: **Every workspace**, or only the workspaces you tick. Elsewhere, its blocks stay visible but cannot be inserted.
+- **Remove** asks you to type the module's id. Its blocks stay in the pages, shown as unsupported, and the automations that use it are suspended.
+
+Turning a module off or removing it also suspends the automations that use it.
+
+The **Audit log** lists every installation, update, change and removal, with who made it, when, and the package's checksum.
+
+### Safe mode
+
+If a module stops Trameo from starting, the server can start in safe mode, without any extension module. A notice then shows at the top of the **Modules** tab: remove or turn off the module, then restart without safe mode.
+
 ## AI assistant
 
 The **AI assistant** tab turns the assistant on or off for the whole instance and sets its keys, the models allowed, semantic search, the MCP servers whose tools it may use, and how long conversations are kept: see [AI assistant](ai-assistant.md#for-the-administrator).
@@ -83,6 +126,10 @@ The **PDF export** tab chooses what **Export as PDF**, in the menu of a page, do
 ## Limitations
 
 - A PDF made by the server shows the page as it is saved on the server: changes still being sent from a device are not in it.
+- The permissions declared by a module are not enforced.
+- Installing, updating, turning off or removing a module restarts Trameo: connected members are reconnected after a few seconds.
+- The packages of the installed modules are not in the backups: after restoring a backup on a new server, install the modules again.
+- Safe mode, trusted signing keys and the largest package size are set on the server, not in the app.
 - A deleted workspace cannot be restored once it is erased, nor erased before its date.
 - Restoring a backup, encrypting the backups and setting up alerts are done on the server, not in the app.
 - A temporary password cannot be shown again once you click **Done**: reset the password again.

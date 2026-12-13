@@ -15,6 +15,7 @@ from trameo.api.v1 import (
     databases,
     deleted_workspaces,
     exports,
+    extensions,
     files,
     history,
     hooks,
@@ -57,6 +58,8 @@ router.include_router(covers.router)
 router.include_router(imports.router)
 router.include_router(exports.router)
 router.include_router(backups.router)
+router.include_router(extensions.admin_router)
+router.include_router(extensions.router)
 router.include_router(search.router)
 router.include_router(ai.router)
 router.include_router(ai_tools.router)

@@ -13,6 +13,11 @@ x-server-env: &server-env
   TRAMEO_FORWARDED_ALLOW_IPS: ${TRAMEO_FORWARDED_ALLOW_IPS:-}
   TRAMEO_SECURE_COOKIES: ${TRAMEO_SECURE_COOKIES:-}
   TRAMEO_FILES_DIR: /data/files
+  # Extension modules installed from the interface (#108): their packages, safe mode (starts
+  # without any of them), and the Ed25519 keys whose signatures are trusted.
+  TRAMEO_MODULES_DIR: /data/modules
+  TRAMEO_MODULES_SAFE_MODE: ${TRAMEO_MODULES_SAFE_MODE:-false}
+  TRAMEO_MODULES_TRUSTED_KEYS: ${TRAMEO_MODULES_TRUSTED_KEYS:-}
   TRAMEO_MAX_UPLOAD_MB: ${TRAMEO_MAX_UPLOAD_MB:-100}
   TRAMEO_FILES_GRACE_DAYS: ${TRAMEO_FILES_GRACE_DAYS:-30}
   TRAMEO_WORKSPACES_GRACE_DAYS: ${TRAMEO_WORKSPACES_GRACE_DAYS:-30}
@@ -89,6 +94,8 @@ services:
     environment: *server-env
     volumes:
       - files:/data/files
+      # Extension modules: the API installs them, the worker reads them.
+      - modules:/data/modules
       # Read-only: the API shows the status of the backups, the worker makes them.
       - backups:/data/backups:ro
     depends_on:
@@ -106,6 +113,7 @@ services:
       - files:/data/files
       - mirror:/data/mirror
       - backups:/data/backups
+      - modules:/data/modules:ro
     depends_on:
       # The api applies the migrations at startup; the worker waits until it is ready.
       api:
@@ -165,6 +173,7 @@ services:
 volumes:
   pgdata:
   files:
+  modules:
   mirror:
   backups:
   caddy_data:

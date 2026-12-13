@@ -26,6 +26,7 @@ from trameo.automations import (
     without_secrets,
 )
 from trameo.automations.registry import Entry, Setting
+from trameo.automations.service import uses_prefix
 
 router = APIRouter(tags=["automations"])
 
@@ -210,6 +211,22 @@ def _not_found() -> ApiError:
     return ApiError(status.HTTP_404_NOT_FOUND, "automation_not_found", "Automation not found")
 
 
+async def _check_modules(services: Services, workspace_id: UUID, body: AutomationIn) -> None:
+    """Refuses the entries of an extension module limited to other workspaces (#108)."""
+    for module in await services.extensions.modules():
+        allowed = module.workspace_ids or []
+        if not allowed or str(workspace_id) in allowed:
+            continue
+        prefix = f"x.{module.id}."
+        if uses_prefix(body.trigger, prefix) or uses_prefix(body.steps, prefix):
+            raise ApiError(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                "automation_invalid",
+                f"Invalid automation: the module “{module.id}” is not available in this workspace",
+                {"where": "module", "message": module.id},
+            )
+
+
 def _invalid(exc: DefinitionError) -> ApiError:
     return ApiError(
         status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -267,6 +284,7 @@ async def create_automation(
     workspace_id: UUID, body: AutomationIn, services: ServicesDep, user: CurrentUser
 ) -> AutomationOut:
     await require(services, user, workspace_id, "manage")
+    await _check_modules(services, workspace_id, body)
     try:
         created = await services.automations.create(workspace_id, user.user.id, body.draft())
     except DefinitionError as exc:
@@ -287,7 +305,8 @@ async def get_automation(
 async def update_automation(
     automation_id: UUID, body: AutomationIn, services: ServicesDep, user: CurrentUser
 ) -> AutomationOut:
-    await _managed(services, user, automation_id)
+    current = await _managed(services, user, automation_id)
+    await _check_modules(services, current.workspace_id, body)
     try:
         return _out(services, await services.automations.update(automation_id, body.draft()))
     except DefinitionError as exc:

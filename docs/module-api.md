@@ -138,7 +138,44 @@ The reference module shows the build:
 pnpm --filter trameo-block-progress package
 ```
 
-- the client: `vite build` in library mode, one ES module `dist/index.js`, with React and `@trameo/module-api` left external (`vite.config.ts`);
+- the client: `vite build` in library mode, one ES module `dist/index.js`, with React, `react/jsx-runtime`, `react-dom` and `@trameo/module-api` left external (`vite.config.ts`); its stylesheet is copied next to it (`dist/progress.css`);
 - the server: `uv build --wheel`, a wheel whose `pyproject.toml` declares the entry points.
 
-Until the installer (#108) loads modules at runtime, a module is still installed at build time, as `docs/modules.md` describes.
+The client bundle may import only those shared names, and its own files by relative paths: any other dependency is bundled. Trameo serves the bundle with the shared imports turned into the application's instances (`import { jsx } from "react/jsx-runtime"` becomes a read of `globalThis.__trameoShared`), since a browser resolves no bare name without an import map, which the strict CSP rules out. Static imports only: re-exporting or dynamically importing a shared name is refused. Every `.css` file next to the client entry is loaded with the module.
+
+Wheels must fit the server's Python and platform (`py3-none-any` for pure Python, the usual case). They must not contain the `trameo` or `trameo_module_api` packages.
+
+## Packaging and installing
+
+A package is a zip with the manifest at its root and the files it names:
+
+```bash
+cd server
+uv run trameo module pack ../extensions/progress            # progress-0.1.0.zip
+uv run trameo module keygen > signing-key.pem               # once; keep it secret
+uv run trameo module sign ../extensions/progress/progress-0.1.0.zip --key signing-key.pem
+```
+
+- `pack` writes the manifest, the client entry with the files next to it, and the wheels, with fixed dates: the same files give the same package.
+- `sign` adds `trameo-module.sig`, an Ed25519 signature of the content digest: the SHA-256 of the sorted lines `<SHA-256 of the file>  <path>` of every other file. `keygen` prints the private key (PEM) and, on its last line, the public key in base64. An administrator trusts it by adding it to `TRAMEO_MODULES_TRUSTED_KEYS`.
+
+An instance administrator installs the package from **Administration › Modules**, by upload or from an `https://` address. Before anything is stored or run, Trameo checks:
+
+- the paths (no absolute path, `..` or link), the number of files and the expanded size;
+- the manifest, the API range, the client entry and the wheels it names;
+- each wheel's tags against the server, and the entry points the manifest names in the wheels' `entry_points.txt`;
+- the client's imports (above), and the signature if there is one;
+- that the module's id, block types and marks are not taken by Trameo or another module.
+
+The administrator then sees the identity, checksum, signature status, declared permissions, and the imports of the core if any, and confirms by typing the module's id.
+
+The package is stored on the modules volume (`TRAMEO_MODULES_DIR`, `/data/modules`). At every start, the server and the worker check its SHA-256 against the one recorded at install, unpack its wheels into a folder of their own, and add it to `sys.path`: the entry points then find the module like the ones built in. A package whose checksum no longer matches is not loaded, and the administration shows why. After each install, update, change or removal, both processes restart by themselves (Docker starts them again). `TRAMEO_MODULES_SAFE_MODE=true` starts them without any extension module.
+
+Devices read the list of modules from `/api/v1/modules`, load the client entries before the application starts, and keep the list for a start without network. A file's address carries the package's checksum and never changes; the native applications keep the files for offline use.
+
+## Rules for a module
+
+- Talk to Trameo only through the module API and the contexts it gives (`StepContext`, `MarkdownContext`, the editor). Never import Trameo's code, read its tables or its settings.
+- Write no secret to the logs (`StepContext.log`): the settings marked secret, tokens, personal data.
+- Declare in the manifest every permission the module needs. They are shown to the administrator and recorded; they will be enforced once modules run isolated (#244).
+- Keep the blocks readable without the module: a conversion that only needs the stored attributes, and migrations for every change of their shape.

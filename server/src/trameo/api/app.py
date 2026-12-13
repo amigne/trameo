@@ -25,10 +25,13 @@ from trameo.api.time_triggers import TimeTriggers
 from trameo.api.v1 import router as v1_router
 from trameo.core.config import Settings, get_settings
 from trameo.db.engine import lifespan_engine
+from trameo.plugins.loader import activate, watch_state
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
+    # Extension modules (#108): checked and added before anything reads the entry points.
+    activate(settings.modules_dir, safe_mode=settings.modules_safe_mode)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -46,6 +49,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             review_reminders = ReviewReminders(services)
             time_triggers = TimeTriggers(services)
             if settings.env != "test":
+                watch_state(settings.modules_dir)
                 runner.start()
                 page_triggers.start()
                 page_watchers.start()

@@ -13,7 +13,7 @@
     "messages": "i18next-cli extract",
     "messages:check": "i18next-cli extract --ci --dry-run && i18next-cli status fr",
     "build": "vite build",
-    "package": "vite build && cd python && uv build --wheel --out-dir dist"
+    "package": "vite build && cp src/progress.css dist/progress.css && cd python && uv build --wheel --out-dir dist"
   },
   "peerDependencies": {
     "@trameo/module-api": "workspace:*",
