@@ -577,6 +577,7 @@ async function shoot(page, lang, t, data) {
   await rowTemplateScene(lang, t, data, out, page);
   await desktopConnectScene(lang, t, data, out);
   await desktopBrowserOnlyScene(lang, t, data, out);
+  await versionWarningScene(lang, t, data, out);
   await phoneScene(lang, t, data, out);
 
   // Deleting one's own account: a member of the workspace, password typed (not confirmed).
@@ -2332,6 +2333,44 @@ async function desktopBrowserOnlyScene(lang, t, data, out) {
     await own.getByRole("menuitem", { name: t("Administration") }).click();
     await own.getByRole("link", { name: t("Open in the browser") }).waitFor();
     await saveShot(own, out, lang, "desktop-browser-only");
+  } finally {
+    await context.close();
+  }
+}
+
+// The application warns when its server runs another version (#353).
+async function versionWarningScene(lang, t, data, out) {
+  const context = await data.browser.newContext({
+    baseURL: BASE,
+    viewport: VIEWPORT,
+    deviceScaleFactor: 1,
+    colorScheme: "light",
+    reducedMotion: "reduce",
+    locale: LOCALES[lang],
+  });
+  try {
+    await context.addInitScript(() => {
+      window.__TRAMEO_NATIVE__ = { platform: "windows", version: "0.3.0" };
+    });
+    await context.route("**/native/state", (route) =>
+      route.fulfill({ json: { server: "https://notes.example.org" } }),
+    );
+    // The server of the screenshots, as if it ran an older version.
+    await context.route("**/api/v1/instance", async (route) => {
+      const response = await route.fetch();
+      const json = await response.json();
+      await route.fulfill({ response, json: json.version ? { ...json, version: "0.2.0" } : json });
+    });
+    await ok(
+      await context.request.post("/api/v1/auth/login", {
+        data: { email: "ana@example.com", password: "docs-screenshots-46" },
+      }),
+      "login",
+    );
+    const own = await context.newPage();
+    await own.goto(BASE);
+    await own.getByRole("alert").filter({ hasText: "0.3.0" }).waitFor();
+    await saveShot(own, out, lang, "desktop-version-warning");
   } finally {
     await context.close();
   }

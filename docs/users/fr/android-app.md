@@ -36,6 +36,8 @@ L'application s'ouvre même sans réseau, avec les pages conservées sur le tél
 
 Téléchargez l'APK de la nouvelle version et ouvrez-le : il remplace la version précédente et garde votre connexion et vos pages.
 
+Utilisez l'application de la même version que votre serveur. Quand elles diffèrent, une barre en haut de la fenêtre l'indique, avec les deux versions ; fermez-la avec **Fermer** jusqu'au prochain lancement.
+
 ## Limitations
 
 - Le serveur doit être joignable en HTTPS.

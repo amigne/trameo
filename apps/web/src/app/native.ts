@@ -10,7 +10,7 @@ import { api } from "./api.ts";
 declare global {
   interface Window {
     /** Set by the native application before the page loads. */
-    __TRAMEO_NATIVE__?: { platform: string };
+    __TRAMEO_NATIVE__?: { platform: string; version?: string };
   }
 }
 

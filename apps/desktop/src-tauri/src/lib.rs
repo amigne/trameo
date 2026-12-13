@@ -71,8 +71,9 @@ fn asset<R: Runtime>(app: &AppHandle<R>, path: &str) -> Response<Vec<u8>> {
 /// go through a navigation instead, which opens them in the browser.
 fn init_script() -> String {
     let mut script = format!(
-        "window.__TRAMEO_NATIVE__ = {{ platform: {:?} }};",
-        std::env::consts::OS
+        "window.__TRAMEO_NATIVE__ = {{ platform: {:?}, version: {:?} }};",
+        std::env::consts::OS,
+        env!("CARGO_PKG_VERSION")
     );
     if cfg!(mobile) {
         script.push_str(
