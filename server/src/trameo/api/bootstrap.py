@@ -62,6 +62,7 @@ from trameo.jobs.notifications import build_notifications
 from trameo.jobs.reading import readable_file, synced_loader
 from trameo.notifications import NotificationService
 from trameo.pdf import PdfRenderer
+from trameo.plugins.service import ExtensionService
 from trameo.search import (
     DocumentTexts,
     IndexedBody,
@@ -257,6 +258,8 @@ class Services:
     print_tickets: PrintTickets
     # How the native clients open the sync WebSocket (ADR 0041).
     sync_tickets: SyncTickets
+    # Extension modules installed from the interface (#108).
+    extensions: ExtensionService
     # Import runner (ADR 0010), created once the services are gathered.
     importer: Any = None
 
@@ -412,6 +415,12 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
         hub=hub,
         authorizer=authorizer,
         blocks=BlockRegistry(installed_modules()),
+        extensions=ExtensionService(
+            engine,
+            settings.modules_dir,
+            max_mb=settings.modules_max_mb,
+            trusted=settings.modules_trusted_keys,
+        ),
         files=files,
         references=references,
         covers=covers,

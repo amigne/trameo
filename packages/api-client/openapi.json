@@ -4033,6 +4033,357 @@
         }
       }
     },
+    "/api/v1/admin/modules": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "List Modules",
+        "operationId": "listExtensionModules",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModulesOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/modules/inspect": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Inspect Upload",
+        "description": "Checks an uploaded package (raw body, a zip) without installing it.",
+        "operationId": "inspectModulePackage",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InspectionOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/modules/inspect-url": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Inspect Url",
+        "description": "Downloads a package (HTTPS only, through the address guard) and checks it.",
+        "operationId": "inspectModuleUrl",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UrlIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InspectionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/modules/install": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Install",
+        "description": "Installs or updates the package checked before, once its id is typed. The server and\nthe worker start again with it a few seconds later.",
+        "operationId": "installModule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstallIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModuleOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/modules/{module_id}": {
+      "patch": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Configure",
+        "description": "Enables or disables a module, or limits it to some workspaces.",
+        "operationId": "configureModule",
+        "parameters": [
+          {
+            "name": "module_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Module Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigureIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModuleOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Remove",
+        "description": "Removes a module. Its blocks stay in the pages, shown as unsupported; the automations\nthat use it are suspended.",
+        "operationId": "removeModule",
+        "parameters": [
+          {
+            "name": "module_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Module Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoveIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/modules/events": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Events",
+        "description": "The audit log of the modules, most recent first.",
+        "operationId": "listModuleEvents",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/EventOut"
+                  },
+                  "type": "array",
+                  "title": "Response Listmoduleevents"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/modules/workspaces": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Workspaces",
+        "description": "The instance's workspaces, to limit a module to some of them.",
+        "operationId": "listModuleWorkspaces",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/WorkspaceRef"
+                  },
+                  "type": "array",
+                  "title": "Response Listmoduleworkspaces"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/modules": {
+      "get": {
+        "tags": [
+          "modules"
+        ],
+        "summary": "Client Modules",
+        "description": "The extension modules the devices load (no sign-in: the printable page loads them\ntoo).",
+        "operationId": "listClientModules",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientModulesOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/modules/files/{module_id}/{tag}/{path}": {
+      "get": {
+        "tags": [
+          "modules"
+        ],
+        "summary": "Module File",
+        "operationId": "getModuleFile",
+        "parameters": [
+          {
+            "name": "module_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Module Id"
+            }
+          },
+          {
+            "name": "tag",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tag"
+            }
+          },
+          {
+            "name": "path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Path"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/search": {
       "get": {
         "tags": [
@@ -8084,6 +8435,72 @@
         ],
         "title": "ChatStatusOut"
       },
+      "ClientModuleOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "styles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Styles"
+          },
+          "workspace_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Workspace Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "sha256",
+          "url",
+          "styles",
+          "workspace_ids"
+        ],
+        "title": "ClientModuleOut"
+      },
+      "ClientModulesOut": {
+        "properties": {
+          "safe_mode": {
+            "type": "boolean",
+            "title": "Safe Mode"
+          },
+          "modules": {
+            "items": {
+              "$ref": "#/components/schemas/ClientModuleOut"
+            },
+            "type": "array",
+            "title": "Modules"
+          }
+        },
+        "type": "object",
+        "required": [
+          "safe_mode",
+          "modules"
+        ],
+        "title": "ClientModulesOut"
+      },
       "ColumnOut": {
         "properties": {
           "id": {
@@ -8327,6 +8744,38 @@
         ],
         "title": "CommentsOut"
       },
+      "ConfigureIn": {
+        "properties": {
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "workspace_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workspace Ids"
+          }
+        },
+        "type": "object",
+        "title": "ConfigureIn"
+      },
       "ConfirmIn": {
         "properties": {
           "workspace_id": {
@@ -8401,6 +8850,52 @@
           "title"
         ],
         "title": "ContextPageOut"
+      },
+      "Contributions": {
+        "properties": {
+          "blocks": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Blocks",
+            "default": []
+          },
+          "marks": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Marks",
+            "default": []
+          },
+          "triggers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Triggers",
+            "default": []
+          },
+          "conditions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Conditions",
+            "default": []
+          },
+          "actions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Actions",
+            "default": []
+          }
+        },
+        "type": "object",
+        "title": "Contributions"
       },
       "ConversationDetailOut": {
         "properties": {
@@ -8919,6 +9414,72 @@
         "title": "ErasedOut",
         "description": "Pages this person deleted for good (from the trash) during the period: one line in\nthe journal, however many they were."
       },
+      "EventOut": {
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "module_id": {
+            "type": "string",
+            "title": "Module Id"
+          },
+          "action": {
+            "type": "string",
+            "title": "Action"
+          },
+          "actor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          },
+          "sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sha256"
+          },
+          "details": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Details"
+          }
+        },
+        "type": "object",
+        "required": [
+          "at",
+          "module_id",
+          "action",
+          "actor",
+          "version",
+          "sha256",
+          "details"
+        ],
+        "title": "EventOut"
+      },
       "ExportOut": {
         "properties": {
           "id": {
@@ -9432,6 +9993,94 @@
           "chunks"
         ],
         "title": "IndexStatusOut"
+      },
+      "InspectionOut": {
+        "properties": {
+          "manifest": {
+            "$ref": "#/components/schemas/ManifestOut"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size"
+          },
+          "signature": {
+            "type": "string",
+            "title": "Signature"
+          },
+          "signer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signer"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "installed_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Installed Version"
+          },
+          "added_permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Added Permissions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "manifest",
+          "sha256",
+          "size",
+          "signature",
+          "signer",
+          "warnings",
+          "installed_version",
+          "added_permissions"
+        ],
+        "title": "InspectionOut"
+      },
+      "InstallIn": {
+        "properties": {
+          "sha256": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 64,
+            "title": "Sha256"
+          },
+          "confirm": {
+            "type": "string",
+            "maxLength": 40,
+            "title": "Confirm"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sha256",
+          "confirm"
+        ],
+        "title": "InstallIn"
       },
       "InstanceInfo": {
         "properties": {
@@ -10173,6 +10822,76 @@
         ],
         "title": "LoginIn"
       },
+      "ManifestOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "author": {
+            "type": "string",
+            "title": "Author"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "license": {
+            "type": "string",
+            "title": "License"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "api": {
+            "type": "string",
+            "title": "Api"
+          },
+          "client": {
+            "type": "boolean",
+            "title": "Client"
+          },
+          "server": {
+            "type": "boolean",
+            "title": "Server"
+          },
+          "contributes": {
+            "$ref": "#/components/schemas/Contributions"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Permissions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "version",
+          "author",
+          "source",
+          "license",
+          "description",
+          "api",
+          "client",
+          "server",
+          "contributes",
+          "permissions"
+        ],
+        "title": "ManifestOut"
+      },
       "MarkOut": {
         "properties": {
           "index": {
@@ -10586,6 +11305,140 @@
           "chat"
         ],
         "title": "ModelOut"
+      },
+      "ModuleOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "author": {
+            "type": "string",
+            "title": "Author"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "license": {
+            "type": "string",
+            "title": "License"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size"
+          },
+          "signature": {
+            "type": "string",
+            "title": "Signature"
+          },
+          "signer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signer"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Permissions"
+          },
+          "contributes": {
+            "$ref": "#/components/schemas/Contributions"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "workspace_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Workspace Ids"
+          },
+          "installed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Installed At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "version",
+          "author",
+          "source",
+          "license",
+          "description",
+          "sha256",
+          "size",
+          "signature",
+          "signer",
+          "permissions",
+          "contributes",
+          "enabled",
+          "workspace_ids",
+          "installed_at",
+          "updated_at",
+          "status"
+        ],
+        "title": "ModuleOut"
+      },
+      "ModulesOut": {
+        "properties": {
+          "safe_mode": {
+            "type": "boolean",
+            "title": "Safe Mode"
+          },
+          "modules": {
+            "items": {
+              "$ref": "#/components/schemas/ModuleOut"
+            },
+            "type": "array",
+            "title": "Modules"
+          }
+        },
+        "type": "object",
+        "required": [
+          "safe_mode",
+          "modules"
+        ],
+        "title": "ModulesOut"
       },
       "NewTokenOut": {
         "properties": {
@@ -12393,6 +13246,20 @@
         ],
         "title": "Release"
       },
+      "RemoveIn": {
+        "properties": {
+          "confirm": {
+            "type": "string",
+            "maxLength": 40,
+            "title": "Confirm"
+          }
+        },
+        "type": "object",
+        "required": [
+          "confirm"
+        ],
+        "title": "RemoveIn"
+      },
       "RoleIn": {
         "properties": {
           "role": {
@@ -13577,6 +14444,20 @@
         "title": "TurnIn",
         "description": "A proposal already made, and the person's remark on it."
       },
+      "UrlIn": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "title": "UrlIn"
+      },
       "UsageOut": {
         "properties": {
           "user_id": {
@@ -14041,6 +14922,25 @@
           "role"
         ],
         "title": "WorkspaceOut"
+      },
+      "WorkspaceRef": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "WorkspaceRef"
       },
       "WorkspaceSettingsIn": {
         "properties": {

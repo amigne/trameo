@@ -23,13 +23,13 @@ RUN uv python install
 COPY --from=extensions . /extensions
 COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen --no-dev --group modules --no-install-project --no-editable
+    uv sync --frozen --no-default-groups --group modules --no-install-project --no-editable
 
 # 3. The trameo package itself
 COPY README.md ./
 COPY src ./src
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen --no-dev --group modules --no-editable
+    uv sync --frozen --no-default-groups --group modules --no-editable
 
 FROM debian:trixie-20261123-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 # PostgreSQL client of the same major version as the server, for the backup
@@ -47,7 +47,7 @@ RUN apt-get update \
     && apt-get purge -y curl && apt-get autoremove -y \
     && rm -rf /var/lib/apt/lists/*
 RUN groupadd --system trameo && useradd --system --gid trameo --home /app trameo \
-    && mkdir -p /data/files /data/mirror /data/backups && chown -R trameo:trameo /data
+    && mkdir -p /data/files /data/mirror /data/backups /data/modules && chown -R trameo:trameo /data
 COPY --from=build /opt/python /opt/python
 COPY --from=build /app/.venv /app/.venv
 ENV PATH=/app/.venv/bin:$PATH \

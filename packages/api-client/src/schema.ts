@@ -1494,6 +1494,187 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/modules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Modules */
+        get: operations["listExtensionModules"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/modules/inspect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Inspect Upload
+         * @description Checks an uploaded package (raw body, a zip) without installing it.
+         */
+        post: operations["inspectModulePackage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/modules/inspect-url": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Inspect Url
+         * @description Downloads a package (HTTPS only, through the address guard) and checks it.
+         */
+        post: operations["inspectModuleUrl"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/modules/install": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Install
+         * @description Installs or updates the package checked before, once its id is typed. The server and
+         *     the worker start again with it a few seconds later.
+         */
+        post: operations["installModule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/modules/{module_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove
+         * @description Removes a module. Its blocks stay in the pages, shown as unsupported; the automations
+         *     that use it are suspended.
+         */
+        delete: operations["removeModule"];
+        options?: never;
+        head?: never;
+        /**
+         * Configure
+         * @description Enables or disables a module, or limits it to some workspaces.
+         */
+        patch: operations["configureModule"];
+        trace?: never;
+    };
+    "/api/v1/admin/modules/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Events
+         * @description The audit log of the modules, most recent first.
+         */
+        get: operations["listModuleEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/modules/workspaces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Workspaces
+         * @description The instance's workspaces, to limit a module to some of them.
+         */
+        get: operations["listModuleWorkspaces"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/modules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Client Modules
+         * @description The extension modules the devices load (no sign-in: the printable page loads them
+         *     too).
+         */
+        get: operations["listClientModules"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/modules/files/{module_id}/{tag}/{path}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Module File */
+        get: operations["getModuleFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/search": {
         parameters: {
             query?: never;
@@ -2877,6 +3058,28 @@ export interface components {
             /** @description The template of new pages at this location, sent too. */
             template?: components["schemas"]["ContextPageOut"] | null;
         };
+        /** ClientModuleOut */
+        ClientModuleOut: {
+            /** Id */
+            id: string;
+            /** Version */
+            version: string;
+            /** Sha256 */
+            sha256: string;
+            /** Url */
+            url: string;
+            /** Styles */
+            styles: string[];
+            /** Workspace Ids */
+            workspace_ids: string[];
+        };
+        /** ClientModulesOut */
+        ClientModulesOut: {
+            /** Safe Mode */
+            safe_mode: boolean;
+            /** Modules */
+            modules: components["schemas"]["ClientModuleOut"][];
+        };
         /** ColumnOut */
         ColumnOut: {
             /** Id */
@@ -2970,6 +3173,13 @@ export interface components {
             /** Threads */
             threads: components["schemas"]["ThreadOut"][];
         };
+        /** ConfigureIn */
+        ConfigureIn: {
+            /** Enabled */
+            enabled?: boolean | null;
+            /** Workspace Ids */
+            workspace_ids?: string[] | null;
+        };
         /** ConfirmIn */
         ConfirmIn: {
             /**
@@ -3011,6 +3221,34 @@ export interface components {
             id: string;
             /** Title */
             title: string;
+        };
+        /** Contributions */
+        Contributions: {
+            /**
+             * Blocks
+             * @default []
+             */
+            blocks: string[];
+            /**
+             * Marks
+             * @default []
+             */
+            marks: string[];
+            /**
+             * Triggers
+             * @default []
+             */
+            triggers: string[];
+            /**
+             * Conditions
+             * @default []
+             */
+            conditions: string[];
+            /**
+             * Actions
+             * @default []
+             */
+            actions: string[];
         };
         /** ConversationDetailOut */
         ConversationDetailOut: {
@@ -3240,6 +3478,28 @@ export interface components {
              */
             last_at: string;
         };
+        /** EventOut */
+        EventOut: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Module Id */
+            module_id: string;
+            /** Action */
+            action: string;
+            /** Actor */
+            actor: string | null;
+            /** Version */
+            version: string | null;
+            /** Sha256 */
+            sha256: string | null;
+            /** Details */
+            details: {
+                [key: string]: unknown;
+            };
+        };
         /** ExportOut */
         ExportOut: {
             /**
@@ -3443,6 +3703,31 @@ export interface components {
             pending: number;
             /** Chunks */
             chunks: number;
+        };
+        /** InspectionOut */
+        InspectionOut: {
+            manifest: components["schemas"]["ManifestOut"];
+            /** Sha256 */
+            sha256: string;
+            /** Size */
+            size: number;
+            /** Signature */
+            signature: string;
+            /** Signer */
+            signer: string | null;
+            /** Warnings */
+            warnings: string[];
+            /** Installed Version */
+            installed_version: string | null;
+            /** Added Permissions */
+            added_permissions: string[];
+        };
+        /** InstallIn */
+        InstallIn: {
+            /** Sha256 */
+            sha256: string;
+            /** Confirm */
+            confirm: string;
         };
         /** InstanceInfo */
         InstanceInfo: {
@@ -3684,6 +3969,32 @@ export interface components {
             /** Password */
             password: string;
         };
+        /** ManifestOut */
+        ManifestOut: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Version */
+            version: string;
+            /** Author */
+            author: string;
+            /** Source */
+            source: string;
+            /** License */
+            license: string;
+            /** Description */
+            description: string;
+            /** Api */
+            api: string;
+            /** Client */
+            client: boolean;
+            /** Server */
+            server: boolean;
+            contributes: components["schemas"]["Contributions"];
+            /** Permissions */
+            permissions: string[];
+        };
         /** MarkOut */
         MarkOut: {
             /** Index */
@@ -3850,6 +4161,57 @@ export interface components {
              * @default false
              */
             embedding: boolean;
+        };
+        /** ModuleOut */
+        ModuleOut: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Version */
+            version: string;
+            /** Author */
+            author: string;
+            /** Source */
+            source: string;
+            /** License */
+            license: string;
+            /** Description */
+            description: string;
+            /** Sha256 */
+            sha256: string;
+            /** Size */
+            size: number;
+            /** Signature */
+            signature: string;
+            /** Signer */
+            signer: string | null;
+            /** Permissions */
+            permissions: string[];
+            contributes: components["schemas"]["Contributions"];
+            /** Enabled */
+            enabled: boolean;
+            /** Workspace Ids */
+            workspace_ids: string[];
+            /**
+             * Installed At
+             * Format: date-time
+             */
+            installed_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Status */
+            status: string;
+        };
+        /** ModulesOut */
+        ModulesOut: {
+            /** Safe Mode */
+            safe_mode: boolean;
+            /** Modules */
+            modules: components["schemas"]["ModuleOut"][];
         };
         /** NewTokenOut */
         NewTokenOut: {
@@ -4535,6 +4897,11 @@ export interface components {
             /** Day */
             day: string;
         };
+        /** RemoveIn */
+        RemoveIn: {
+            /** Confirm */
+            confirm: string;
+        };
         /** RoleIn */
         RoleIn: {
             /**
@@ -4967,6 +5334,11 @@ export interface components {
             /** Remark */
             remark: string;
         };
+        /** UrlIn */
+        UrlIn: {
+            /** Url */
+            url: string;
+        };
         /** UsageOut */
         UsageOut: {
             /** User Id */
@@ -5158,6 +5530,16 @@ export interface components {
              * @enum {string}
              */
             role: "owner" | "editor" | "commenter" | "viewer";
+        };
+        /** WorkspaceRef */
+        WorkspaceRef: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
         };
         /** WorkspaceSettingsIn */
         WorkspaceSettingsIn: {
@@ -8430,6 +8812,271 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    listExtensionModules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModulesOut"];
+                };
+            };
+        };
+    };
+    inspectModulePackage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InspectionOut"];
+                };
+            };
+        };
+    };
+    inspectModuleUrl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UrlIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InspectionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    installModule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InstallIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModuleOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    removeModule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                module_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoveIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    configureModule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                module_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfigureIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModuleOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listModuleEvents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventOut"][];
+                };
+            };
+        };
+    };
+    listModuleWorkspaces: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceRef"][];
+                };
+            };
+        };
+    };
+    listClientModules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientModulesOut"];
+                };
+            };
+        };
+    };
+    getModuleFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                module_id: string;
+                tag: string;
+                path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

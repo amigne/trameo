@@ -26,6 +26,9 @@
       "path": "../../packages/blocks-core"
     },
     {
+      "path": "../../packages/module-api"
+    },
+    {
       "path": "../../extensions/progress"
     }
   ]

@@ -247,6 +247,8 @@ export function reasonLabel(reason: string): string {
       return t("it failed too many times in a row");
     case "rate":
       return t("it was started too often");
+    case "module":
+      return t("a module it uses was removed or disabled");
     case "paused":
       return t("it is paused");
     case "suspended":

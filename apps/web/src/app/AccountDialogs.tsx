@@ -38,6 +38,7 @@ import {
   MailPlus,
   MonitorSmartphone,
   Printer,
+  Puzzle,
   Sparkles,
   Trash2,
   UserRound,
@@ -54,6 +55,7 @@ import { DeleteAccount } from "./DeleteAccount.tsx";
 import { DeletedWorkspacesSection } from "./DeletedWorkspaces.tsx";
 import { useDateSettings } from "./dates.ts";
 import { t, useAppT } from "./i18n.ts";
+import { ModulesSection } from "./Modules.tsx";
 import { NewPasswordFields } from "./NewPasswordFields.tsx";
 import { invitationUrl } from "./navigation.ts";
 import { NotificationsSection } from "./notification-settings.tsx";
@@ -473,6 +475,12 @@ export function AdminDialog({
         label: t("Backups"),
         icon: <DatabaseBackup />,
         content: <BackupsSection open={open} />,
+      },
+      {
+        id: "modules",
+        label: t("Modules"),
+        icon: <Puzzle />,
+        content: <ModulesSection open={open} />,
       },
       {
         id: "ai",

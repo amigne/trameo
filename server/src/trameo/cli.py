@@ -7,6 +7,7 @@ import asyncio
 import json
 import logging
 import sys
+from pathlib import Path
 
 from trameo.core.config import get_settings
 from trameo.core.logging import configure_logging
@@ -58,12 +59,17 @@ def _worker() -> None:
     from trameo.backup import settings_from_env
     from trameo.backup.crypto import CryptoError
     from trameo.jobs.app import app
+    from trameo.plugins.loader import activate, watch_state
 
     # Backup keys that do not fit stop the worker at once, not at the night's backup.
     try:
         settings_from_env()
     except CryptoError as exc:
         sys.exit(str(exc))
+    # Extension modules (#108): the same as the server's; a change restarts the worker.
+    settings = get_settings()
+    activate(settings.modules_dir, safe_mode=settings.modules_safe_mode)
+    watch_state(settings.modules_dir)
 
     async def run() -> None:
         async with app.open_async():
@@ -235,6 +241,20 @@ def _former_command(command: str) -> None:
         )
 
 
+def _module(args: argparse.Namespace) -> None:
+    from trameo.plugins import pack
+
+    match args.action:
+        case "pack":
+            print(pack.pack(args.folder, args.output))
+        case "keygen":
+            private, public = pack.keygen()
+            print(private, end="")
+            print(f"# public key, for TRAMEO_MODULES_TRUSTED_KEYS: {public}")
+        case "sign":
+            print(pack.sign(args.package, args.key.read_bytes()))
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="trameo")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -277,6 +297,15 @@ def main(argv: list[str] | None = None) -> None:
         aliases=["rotate-ai-key"],
         help="encrypt the stored secrets again with the current TRAMEO_SECRETS_KEY",
     )
+    module = sub.add_parser("module", help="build and sign extension module packages")
+    module_sub = module.add_subparsers(dest="action", required=True)
+    pack = module_sub.add_parser("pack", help="zip a module's folder into a package")
+    pack.add_argument("folder", type=Path)
+    pack.add_argument("-o", "--output", type=Path)
+    module_sub.add_parser("keygen", help="print a new signing key and its public part")
+    sign = module_sub.add_parser("sign", help="sign a package with a private key (PEM file)")
+    sign.add_argument("package", type=Path)
+    sign.add_argument("--key", type=Path, required=True)
     args = parser.parse_args(argv)
 
     settings = get_settings()
@@ -302,6 +331,8 @@ def main(argv: list[str] | None = None) -> None:
             _with_identity("reset", args.email)
         case "backup":
             _backup(args.action, getattr(args, "name", None), yes=getattr(args, "yes", False))
+        case "module":
+            _module(args)
         case "generate-secrets-key" | "generate-ai-key":
             _former_command(args.command)
             _generate_secrets_key()

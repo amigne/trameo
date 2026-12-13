@@ -12,9 +12,11 @@ from tests.conftest import Account
 pytestmark = pytest.mark.db
 
 # The last revision; the tests below rewind a database past what it adds.
-HEAD = "0013_ai_mcp_servers"
-# What 0008_automations to 0013_ai_mcp_servers add, undone: as 0007_notifications left it.
+HEAD = "0014_extension_modules"
+# What 0008_automations to 0014_extension_modules add, undone: as 0007_notifications left it.
 AFTER_0007 = (
+    "DROP TABLE extension_events",
+    "DROP TABLE extension_modules",
     "ALTER TABLE ai_workspace_settings DROP COLUMN mcp_servers",
     "DROP TABLE ai_mcp_servers",
     "DROP INDEX ix_pages_review_at",

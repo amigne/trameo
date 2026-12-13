@@ -38,6 +38,11 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# The reference module's package, shown in the administration (#108): built here, where
+# pnpm and uv are, and read by the screenshots from the repository.
+pnpm --dir "$ROOT" --filter trameo-block-progress package >/dev/null
+(cd "$ROOT/server" && uv run trameo module pack ../extensions/progress >/dev/null)
+
 echo "Starting a disposable Trameo on port $PORT…"
 compose --profile pdf up -d --build --wait
 code=$(compose logs api | grep -oE '[A-Z2-9]{4}(-[A-Z2-9]{4}){3}' | tail -1)

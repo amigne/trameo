@@ -803,6 +803,21 @@ class AutomationService:
         if refused >= self.limits.refused_to_suspend:
             await self._suspend(automation, "rate")
 
+    async def suspend_for_module(self, module_id: str) -> int:
+        """Suspends the active automations that use a trigger, condition or action of a
+        module being removed or disabled (#108); their managers are told. Returns how many."""
+        prefix = f"x.{module_id}."
+        async with self._engine.connect() as conn:
+            rows = (
+                await conn.execute(select(Automation).where(Automation.state == "active"))
+            ).all()
+        found = 0
+        for row in rows:
+            if uses_prefix(row.trigger, prefix) or uses_prefix(row.steps, prefix):
+                await self._suspend(_info(row), "module")
+                found += 1
+        return found
+
     async def _suspend(self, automation: AutomationInfo, reason: str) -> None:
         async with self._engine.begin() as conn:
             changed = (
@@ -1250,6 +1265,20 @@ def _tag(trigger: dict[str, Any], steps: list[Any]) -> None:
                 walk(step.get("else", []))
 
     walk(steps)
+
+
+def uses_prefix(value: Any, prefix: str) -> bool:
+    """Whether a definition refers to an entry whose id starts with `prefix` (a trigger or
+    condition `type`, or an `action`)."""
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if key in ("type", "action") and isinstance(item, str) and item.startswith(prefix):
+                return True
+            if uses_prefix(item, prefix):
+                return True
+    elif isinstance(value, list):
+        return any(uses_prefix(item, prefix) for item in value)
+    return False
 
 
 def _untag(trigger: dict[str, Any], steps: list[Any]) -> None:

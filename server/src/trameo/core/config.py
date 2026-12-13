@@ -56,6 +56,14 @@ class Settings(BaseSettings):
     backup_public_key: str | None = None
     backup_private_key: SecretStr | None = None
 
+    # Extension modules installed from the interface (#108, ADR 0050): their packages, on a
+    # persistent volume; safe mode starts without any of them; Ed25519 public keys whose
+    # signatures are trusted (base64, separated by commas or spaces); largest package.
+    modules_dir: Path = Path("/data/modules")
+    modules_safe_mode: bool = False
+    modules_trusted_keys: str = ""
+    modules_max_mb: int = Field(default=50, ge=1)
+
     # Alerts: webhook (JSON POST) and/or email.
     alert_webhook_url: str | None = None
     alert_email: str | None = None

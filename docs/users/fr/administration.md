@@ -4,7 +4,7 @@ Cette section s'adresse à l'administrateur du serveur Trameo. Cliquez sur votre
 
 Les onglets de gauche sont regroupés en rubriques :
 
-- **Instance** : **Sauvegardes**, **Assistant IA**, **Export PDF** ;
+- **Instance** : **Sauvegardes**, **Modules**, **Assistant IA**, **Export PDF** ;
 - **Personnes** : **Invitations**, **Comptes**, **Jetons d'API** ;
 - **Espaces** : **Espaces supprimés**.
 
@@ -65,6 +65,49 @@ L'onglet **Sauvegardes** montre l'état des sauvegardes du serveur :
 
 Quand la dernière sauvegarde a échoué ou est en retard, un avertissement (**Sauvegarde en échec** ou **Sauvegarde en retard**) apparaît au-dessus de votre nom dans la barre latérale ; cliquez dessus pour ouvrir **Administration**.
 
+## Modules
+
+Les modules d'extension ajoutent des blocs à l'éditeur et des étapes aux automatisations. L'onglet **Modules** les installe, les met à jour et les supprime pour toute l'instance. Seuls les administrateurs de l'instance voient cet onglet.
+
+### Sécurité
+
+Un module s'exécute avec tous les droits de Trameo. Son code s'exécute sur le serveur et dans le navigateur de chaque membre. Il peut lire tous les espaces, les secrets enregistrés et la base de données, accéder au réseau, et empêcher Trameo de fonctionner. N'installez que des modules de personnes de confiance.
+
+Avant d'installer ou de mettre à jour un module, Trameo affiche :
+
+- son nom, sa version, son auteur, sa licence et l'adresse de sa source ;
+- la somme de contrôle SHA-256 de son paquet ;
+- si le paquet est signé : **Signé par une clé de confiance**, **Signé par une clé qui n'est pas reconnue ici** ou **Non signé**, avec un avertissement renforcé pour les deux derniers cas ;
+- les permissions qu'il déclare (réseau, fichiers, notifications, pages, espaces, secrets), affichées pour information : elles ne sont pas appliquées. Une mise à jour marque les permissions qu'elle ajoute comme **(nouvelle)** ;
+- les parties de Trameo qu'il utilise hors de l'API des modules, s'il y en a.
+
+Vous confirmez en tapant l'identifiant du module.
+
+### Installer ou mettre à jour un module
+
+1. Cliquez sur **Installer depuis un paquet…** et choisissez le fichier `.zip` du module, ou collez l'adresse `https://` du paquet et cliquez sur **Vérifier le paquet**.
+2. Lisez ce que Trameo affiche, tapez l'identifiant du module, puis cliquez sur **Installer le module** (ou **Mettre à jour le module**).
+
+![Examen d'un module avant son installation](images/admin-modules.png)
+
+Trameo redémarre en quelques secondes pour charger le module ; rechargez ensuite l'application. Ses blocs apparaissent alors dans le menu « / » sur tous les appareils, en ligne comme hors ligne. Une mise à jour fait passer les blocs déjà présents dans les pages à la nouvelle version du module.
+
+### Gérer les modules installés
+
+Chaque module installé affiche sa version, sa signature et son état : **En service**, **Désactivé**, ou la raison pour laquelle il n'est pas chargé, par exemple **Non chargé : son paquet a changé depuis son installation**.
+
+- **Activé** active ou désactive le module.
+- **Où il peut être utilisé** : **Tous les espaces**, ou seulement les espaces que vous cochez. Ailleurs, ses blocs restent visibles mais ne peuvent pas être insérés.
+- **Supprimer** vous demande de taper l'identifiant du module. Ses blocs restent dans les pages, affichés comme non pris en charge, et les automatisations qui l'utilisent sont suspendues.
+
+Désactiver ou supprimer un module suspend aussi les automatisations qui l'utilisent.
+
+Le **Journal d'audit** liste chaque installation, mise à jour, modification et suppression, avec son auteur, sa date et la somme de contrôle du paquet.
+
+### Mode sans échec
+
+Si un module empêche Trameo de démarrer, le serveur peut démarrer en mode sans échec, sans aucun module d'extension. Un avertissement s'affiche alors en haut de l'onglet **Modules** : supprimez ou désactivez le module, puis redémarrez sans le mode sans échec.
+
 ## Assistant IA
 
 L'onglet **Assistant IA** active ou désactive l'assistant pour toute l'instance et règle ses clés, les modèles autorisés, la recherche sémantique, les serveurs MCP dont il peut utiliser les outils, et la durée de conservation des conversations : voir [Assistant IA](ai-assistant.md#pour-ladministrateur).
@@ -83,6 +126,10 @@ L'onglet **Export PDF** choisit ce que fait **Exporter en PDF**, dans le menu d'
 ## Limitations
 
 - Un PDF produit par le serveur montre la page telle qu'elle est enregistrée sur le serveur : les modifications encore en cours d'envoi depuis un appareil n'y figurent pas.
+- Les permissions déclarées par un module ne sont pas appliquées.
+- Installer, mettre à jour, désactiver ou supprimer un module redémarre Trameo : les membres connectés sont reconnectés au bout de quelques secondes.
+- Les paquets des modules installés ne font pas partie des sauvegardes : après la restauration d'une sauvegarde sur un nouveau serveur, installez de nouveau les modules.
+- Le mode sans échec, les clés de signature de confiance et la taille maximale d'un paquet se règlent sur le serveur, pas dans l'application.
 - Un espace supprimé ne peut plus être restauré une fois effacé, ni être effacé avant sa date.
 - La restauration d'une sauvegarde, le chiffrement des sauvegardes et le réglage des alertes se font sur le serveur, pas dans l'application.
 - Un mot de passe temporaire ne peut plus être affiché une fois **Terminé** cliqué : réinitialisez de nouveau le mot de passe.
