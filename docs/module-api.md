@@ -87,7 +87,7 @@ BlockConverter("progressBar", to_markdown, plain_text, version=2, migrations={1:
 
 Test the steps on shared cases: a case of `fixtures/blocks` may give the document after migration (`migrated`), checked on both sides, like `progression-versions.json`.
 
-
+## The manifest
 
 Each module has a `trameo-module.json` at its root. The installer (#108) shows it to the administrator before anything runs.
 
