@@ -84,6 +84,6 @@ L'onglet **Export PDF** choisit ce que fait **Exporter en PDF**, dans le menu d'
 
 - Un PDF produit par le serveur montre la page telle qu'elle est enregistrée sur le serveur : les modifications encore en cours d'envoi depuis un appareil n'y figurent pas.
 - Un espace supprimé ne peut plus être restauré une fois effacé, ni être effacé avant sa date.
-- La restauration d'une sauvegarde et le réglage des alertes se font sur le serveur, pas dans l'application.
+- La restauration d'une sauvegarde, le chiffrement des sauvegardes et le réglage des alertes se font sur le serveur, pas dans l'application.
 - Un mot de passe temporaire ne peut plus être affiché une fois **Terminé** cliqué : réinitialisez de nouveau le mot de passe.
 - Un lien d'invitation ne peut plus être affiché une fois sa fenêtre fermée : annulez-le et créez-en un nouveau.

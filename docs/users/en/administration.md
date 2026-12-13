@@ -84,6 +84,6 @@ The **PDF export** tab chooses what **Export as PDF**, in the menu of a page, do
 
 - A PDF made by the server shows the page as it is saved on the server: changes still being sent from a device are not in it.
 - A deleted workspace cannot be restored once it is erased, nor erased before its date.
-- Restoring a backup and setting up alerts are done on the server, not in the app.
+- Restoring a backup, encrypting the backups and setting up alerts are done on the server, not in the app.
 - A temporary password cannot be shown again once you click **Done**: reset the password again.
 - An invitation link cannot be shown again once its window is closed: cancel it and create a new one.

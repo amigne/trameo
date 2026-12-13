@@ -2,6 +2,7 @@
 
 - **Statut** : accepté
 - **Date** : 2026-12-01
+- Complété par l'[ADR 0047](0047-backup-encryption.md) (chiffrement au repos, amigne/trameo#295).
 
 ## Contexte
 
