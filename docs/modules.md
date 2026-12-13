@@ -11,11 +11,12 @@ Un module comporte deux parties :
 
 La partie serveur est facultative. Sans elle, l'export d'une page reprend le texte du bloc, ou ses attributs dans un commentaire HTML.
 
+Un module importe uniquement l'API des modules, `@trameo/module-api` côté web et `trameo_module_api` côté serveur, et déclare la plage de versions qu'il prend en charge (`api: "^1.0"`) ainsi qu'un manifeste `trameo-module.json`. Voir [l'API des modules](module-api.md) (en anglais) et l'[ADR 0048](adr/0048-module-api.md).
+
 ## 1. Le bloc dans l'éditeur
 
 ```tsx
-import { Node } from "@tiptap/core";
-import { defineModule } from "@trameo/editor";
+import { defineModule, Node } from "@trameo/module-api";
 
 const Sensor = Node.create({
   name: "haSensor", // préfixé par le nom du module, et stocké dans les documents
@@ -30,6 +31,7 @@ const Sensor = Node.create({
 export default defineModule({
   id: "ha",
   name: "Home Assistant",
+  api: "^1.0",
   blocks: [
     {
       type: "haSensor",
@@ -65,12 +67,12 @@ Points à respecter :
 - **Couleurs par nom** (`red`, `blue`…, voir `COLORS` dans `@trameo/blocks-core`), pas par valeur : le thème choisit la teinte.
 - **Notes et liens dans l'export.** `ctx.footnote(texte)` renvoie l'appel de note (`[^1]`) et ajoute sa définition en fin de page ; `ctx.pageTitle(id)` donne le titre actuel d'une page de l'espace, ou null. Côté serveur : `ctx.footnote` et `ctx.page_title`. `ctx.root` donne le document entier en cours de conversion, comme le fait le sommaire (même nom des deux côtés).
 - **Un lien vers une page** passe par `pageHostOf(editor)` (recherche, ouverture) et `usePage(editor, id)` (titre actuel), sans connaître l'arbre ni le routage.
-- **Un bloc qui joint un fichier** l'enregistre dans un attribut nommé `fileId` ([ADR 0008](adr/0008-fichiers-joints.md)). Le serveur relève cet attribut pour les droits de lecture, le ménage et l'export zip, sans rien savoir du bloc. Dans la vue, `fileHostOf(editor)` donne l'hôte des fichiers (`add` pour envoyer un `File`, `canUpload`), et `useFile(editor, fileId)` l'adresse à afficher et l'état d'envoi. Dans l'export, `exportPath(fileId, nom)` donne le chemin du fichier dans le zip ; `trameo.blocks.export_path` fait de même côté serveur.
+- **Un bloc qui joint un fichier** l'enregistre dans un attribut nommé `fileId` ([ADR 0008](adr/0008-fichiers-joints.md)). Le serveur relève cet attribut pour les droits de lecture, le ménage et l'export zip, sans rien savoir du bloc. Dans la vue, `fileHostOf(editor)` donne l'hôte des fichiers (`add` pour envoyer un `File`, `canUpload`), et `useFile(editor, fileId)` l'adresse à afficher et l'état d'envoi. Dans l'export, `exportPath(fileId, nom)` donne le chemin du fichier dans le zip ; `export_path` de `trameo_module_api` fait de même côté serveur.
 
 ## 2. La conversion côté serveur
 
 ```python
-from trameo.blocks import BlockConverter, BlockModule, MarkdownContext, Node
+from trameo_module_api import BlockConverter, BlockModule, MarkdownContext, Node
 
 
 def to_markdown(node: Node, ctx: MarkdownContext) -> str:

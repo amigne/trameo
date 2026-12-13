@@ -18,6 +18,7 @@ import type {
 } from "./contract.ts";
 import { ownEntry } from "./entries.ts";
 import { MarkdownSerializer } from "./markdown.ts";
+import { apiRefusal } from "./module-api-version.ts";
 import { type KnownSchema, knownSchema } from "./preserve.ts";
 
 /** Nodes that are not blocks: the root and text. */
@@ -25,6 +26,8 @@ const BASE_NODES = new Set(["doc", "text"]);
 
 export class BlockRegistry {
   readonly modules: readonly TrameoModule[];
+  /** Why modules were refused (written for another module API). */
+  readonly refused: readonly string[];
   readonly blocks: ReadonlyMap<string, BlockDefinition>;
   readonly marks: ReadonlyMap<string, MarkDefinition>;
   readonly slashItems: readonly SlashItem[];
@@ -36,7 +39,17 @@ export class BlockRegistry {
   readonly known: KnownSchema;
   readonly #markdown: MarkdownSerializer;
 
-  constructor(modules: readonly TrameoModule[]) {
+  constructor(installed: readonly TrameoModule[]) {
+    const refused: string[] = [];
+    const modules = installed.filter((module) => {
+      const why = apiRefusal(module.id, module.api);
+      if (why) {
+        refused.push(why);
+        console.error(`Block module refused: ${why}`);
+      }
+      return why === null;
+    });
+    this.refused = refused;
     const blocks = new Map<string, BlockDefinition>();
     const marks = new Map<string, MarkDefinition>();
     const owners = new Map<string, string>();

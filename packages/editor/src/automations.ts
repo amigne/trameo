@@ -13,6 +13,7 @@ import type {
   AutomationTrigger,
   TrameoModule,
 } from "./contract.ts";
+import { apiRefusal } from "./module-api-version.ts";
 
 export const CORE_MODULE = "core";
 export const EXTERNAL_PREFIX = "x.";
@@ -37,6 +38,11 @@ export class AutomationCatalog {
     for (const module of modules) {
       const given = module.automations;
       if (!given) continue;
+      const outside = apiRefusal(module.id, module.api);
+      if (outside) {
+        refused.push(outside);
+        continue;
+      }
       const parts: [Map<string, Owned<AutomationEntry>>, readonly AutomationEntry[]][] = [
         [triggers, given.triggers ?? []],
         [conditions, given.conditions ?? []],

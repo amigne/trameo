@@ -11,20 +11,28 @@
   },
   "scripts": {
     "messages": "i18next-cli extract",
-    "messages:check": "i18next-cli extract --ci --dry-run && i18next-cli status fr"
+    "messages:check": "i18next-cli extract --ci --dry-run && i18next-cli status fr",
+    "build": "vite build",
+    "package": "vite build && cd python && uv build --wheel --out-dir dist"
   },
   "peerDependencies": {
-    "@trameo/editor": "workspace:*",
+    "@trameo/module-api": "workspace:*",
     "react": "^19.3.0"
   },
   "dependencies": {
-    "@tiptap/core": "3.35.1",
-    "@tiptap/react": "3.35.1",
     "lucide-react": "1.83.0"
   },
   "devDependencies": {
-    "@trameo/editor": "workspace:*",
+    "@trameo/module-api": "workspace:*",
     "@types/react": "19.3.3",
-    "react": "19.3.1"
-  }
+    "react": "19.3.1",
+    "vite": "8.4.0"
+  },
+  "files": [
+    "dist",
+    "python/dist",
+    "locales",
+    "trameo-module.json",
+    "README.md"
+  ]
 }

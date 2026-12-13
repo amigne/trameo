@@ -1,5 +1,8 @@
 /**
- * Example module: a "progress bar" block.
+ * Example module: a "progress bar" block, and the reference external module (#226).
+ *
+ * It only imports `@trameo/module-api` (TipTap included: Trameo provides it) and React,
+ * and declares the module API range it was written for (`api`).
  *
  * It shows everything a third-party module can bring, with the same tools as the core
  * blocks: a TipTap node, a React view, an entry of the "/" menu, conversion to Markdown
@@ -8,9 +11,18 @@
  * The block's type starts with the module's name (`progress…`) so as not to collide with
  * another module's blocks.
  */
-import { mergeAttributes, Node } from "@tiptap/core";
-import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
-import { type BlockNode, defineModule, type MarkdownContext, msg, useT } from "@trameo/editor";
+import {
+  type BlockNode,
+  defineModule,
+  type MarkdownContext,
+  mergeAttributes,
+  msg,
+  Node,
+  type NodeViewProps,
+  NodeViewWrapper,
+  ReactNodeViewRenderer,
+  useT,
+} from "@trameo/module-api";
 import { Gauge } from "lucide-react";
 import { useId } from "react";
 import en from "../locales/en.json" with { type: "json" };
@@ -123,6 +135,7 @@ export const ProgressBar = Node.create({
 export const progressModule = defineModule({
   id: "progress",
   name: "Progress bar (example)",
+  api: "^1.0",
   messages: { en, fr },
   blocks: [
     {

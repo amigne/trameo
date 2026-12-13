@@ -21,6 +21,8 @@ from importlib.metadata import entry_points
 from typing import TYPE_CHECKING, Any, Literal
 from uuid import UUID
 
+from trameo.core.modules import refusal
+
 if TYPE_CHECKING:
     from trameo.automations.service import Context
 
@@ -212,6 +214,8 @@ class AutomationModule:
     triggers: tuple[Trigger, ...] = ()
     conditions: tuple[Condition, ...] = ()
     actions: tuple[Action, ...] = ()
+    # Range of the module API it was written for (`^1.0`, ADR 0048); refused outside it.
+    api: str = ""
 
     def entries(self) -> list[Entry]:
         return [*self.triggers, *self.conditions, *self.actions]
@@ -222,7 +226,11 @@ class ModuleRefused(ValueError):
 
 
 def check_module(registry: Registry, module: AutomationModule) -> None:
-    """Refuses a module whose entries do not start with `x.` or reuse a declared id."""
+    """Refuses a module written for another module API, or whose entries do not start
+    with `x.` or reuse a declared id."""
+    refused = refusal(module.id, module.api)
+    if refused:
+        raise ModuleRefused(refused)
     seen: set[tuple[type, str]] = set()
     for entry in module.entries():
         if not entry.id.startswith(EXTERNAL_PREFIX) or len(entry.id) <= len(EXTERNAL_PREFIX):
