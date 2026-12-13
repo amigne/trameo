@@ -52,6 +52,10 @@ A WebSocket cannot carry an `Authorization` header, and the relay cannot carry a
 - A WebSocket with a ticket and no session cookie is exempt from the origin check: its page is served by the application, and the ticket is a secret no browser adds by itself.
 - Ticket refused (`401`): the token is no longer valid, the client stops; network failure: it retries as usual.
 
+### What stays in a browser (#352)
+
+The device token is a personal access token: the administration of the instance and the security pages of an account (password, devices, tokens, deleting the account) refuse it (ADR 0037). Instead of an error, the application shows what is done in a browser only, with a link to the same window on the server (`/?settings=admin`, `/?settings=account&tab=…`), opened in the person's browser; the web app opens the window that the address asks for, then takes the parameters out of it. Giving device tokens these rights, with the conditions it needs (a kind of token, an expiry, a protected storage), is left to #354.
+
 ### Links, downloads
 
 Links to other sites open in the default browser. Downloads (exports, attachments) go through WebView2's usual download bar.

@@ -31,7 +31,7 @@ export function SettingsDialog({
   title: string;
   description?: string;
   groups: SettingsGroup[];
-  initialTab?: string;
+  initialTab?: string | undefined;
 }) {
   const t = useUiT();
   const baseId = useId();

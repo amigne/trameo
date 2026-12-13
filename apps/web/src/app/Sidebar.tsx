@@ -43,11 +43,13 @@ import type * as Y from "yjs";
 import { AboutDialog } from "./About.tsx";
 import { AccountDialog, AdminDialog } from "./AccountDialogs.tsx";
 import { BackupWarning } from "./Backups.tsx";
+import { AdminInBrowserDialog, takeSettingsLink } from "./browser-only.tsx";
 import { collectionPath, createCollectionAndOpen, useCollections } from "./collections.tsx";
 import { ExportDialog } from "./ExportDialog.tsx";
 import { ImportDialog } from "./ImportDialog.tsx";
 import { t } from "./i18n.ts";
 import { useOpenJournal } from "./journal.tsx";
+import { native } from "./native.ts";
 import { navigate, tagPath } from "./navigation.ts";
 import { NotificationsButton } from "./notifications.tsx";
 import {
@@ -518,7 +520,11 @@ function WorkspaceSwitcher() {
 function AccountMenu() {
   const user = useUser();
   const { logout } = useSession();
-  const [dialog, setDialog] = useState<"account" | "admin" | "about" | null>(null);
+  // A link from the application (#352) may ask for a window of settings.
+  const [asked] = useState(takeSettingsLink);
+  const [dialog, setDialog] = useState<"account" | "admin" | "about" | null>(
+    asked?.dialog === "admin" && !user.is_admin ? null : (asked?.dialog ?? null),
+  );
   return (
     <>
       {user.is_admin && <BackupWarning onOpen={() => setDialog("admin")} />}
@@ -562,11 +568,22 @@ function AccountMenu() {
         </MenuContent>
       </Menu>
       {dialog === "account" && (
-        <AccountDialog open onOpenChange={(open) => setDialog(open ? "account" : null)} />
+        <AccountDialog
+          open
+          onOpenChange={(open) => setDialog(open ? "account" : null)}
+          initialTab={asked?.dialog === "account" ? asked.tab : undefined}
+        />
       )}
-      {dialog === "admin" && (
-        <AdminDialog open onOpenChange={(open) => setDialog(open ? "admin" : null)} />
-      )}
+      {dialog === "admin" &&
+        (native ? (
+          <AdminInBrowserDialog open onOpenChange={(open) => setDialog(open ? "admin" : null)} />
+        ) : (
+          <AdminDialog
+            open
+            onOpenChange={(open) => setDialog(open ? "admin" : null)}
+            initialTab={asked?.dialog === "admin" ? asked.tab : undefined}
+          />
+        ))}
       {dialog === "about" && (
         <AboutDialog open onOpenChange={(open) => setDialog(open ? "about" : null)} />
       )}

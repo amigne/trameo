@@ -14,7 +14,7 @@ Android 7 or later is required, on a 64-bit phone.
 
 At the first launch, the window **Connect to a server** asks for the **Server address**, your **Email address** and your **Password**, as in the [desktop application](desktop-app.md). Tap **Sign in**.
 
-The phone appears in your account, under **My account** → **API tokens**, with the model of the phone, for example “Trameo for Android (Pixel 9)”. Tap **Revoke** there to sign a lost phone out.
+The phone appears in your account, under **My account** → **API tokens**, with the model of the phone, for example “Trameo for Android (Pixel 9)”. Tap **Revoke** there, in a browser, to sign a lost phone out.
 
 ## On a phone screen
 
@@ -23,6 +23,10 @@ The sidebar is hidden: tap **Expand the sidebar** at the top left of the page to
 ![Trameo on a phone, the sidebar open](images/phone.png)
 
 The rest of Trameo works as on a computer: the “/” menu to insert blocks, databases (swipe a table sideways), search, comments and your account settings.
+
+## Done in a browser
+
+The administration of the instance, and in **My account** the tabs **Password**, **Devices**, **API tokens** and **Delete my account**, are done in a browser only. In the application, they show a short explanation and **Open in the browser**, which opens the same window of Trameo in your browser.
 
 ## Working offline
 
