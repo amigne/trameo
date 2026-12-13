@@ -560,6 +560,7 @@ async function shoot(page, lang, t, data) {
 
   await journalScene(lang, t, data, out);
   await commentsScene(lang, t, data, out, page);
+  await watchScene(lang, t, data, out, page);
   await notificationSettingsScene(lang, t, out, page);
   await assistantScene(lang, t, data, out, page);
   await semanticScene(lang, t, data, out, page);
@@ -1010,6 +1011,49 @@ async function commentsScene(lang, t, data, out, page) {
  * the trip and its answer, a subpage written by the assistant and accepted, then the AI
  * section of My account with the form to add a key.
  */
+/** Watching a folder with its subpages (#89): the page menu, then the list in My account
+ * (the watch is removed afterwards, so that the other scenes are unchanged). */
+async function watchScene(lang, t, data, out, page) {
+  const folder = await data.byTitle(data.content.folder);
+  await page.goto(`${BASE}/p/${folder}`);
+  await page.getByLabel(t("Folder title")).waitFor();
+  await page.getByRole("button", { name: t("Folder actions") }).click();
+  const watch = page.getByRole("menuitem", { name: t("Watch with its subpages") });
+  await watch.waitFor();
+  await watch.hover();
+  await settle(page);
+  const menu = page.getByRole("menu");
+  const box = await menu.boundingBox();
+  if (!box) throw new Error("page menu not shown");
+  await page.screenshot({
+    path: join(out, "watch-page.png"),
+    clip: { x: box.x - 16, y: box.y - 56, width: box.width + 32, height: box.height + 72 },
+  });
+  console.log(`  ${lang}/images/watch-page.png`);
+  await watch.click();
+  await page.getByRole("button", { name: t("Folder actions") }).click();
+  await page.getByRole("menuitem", { name: t("Stop watching (with its subpages)") }).waitFor();
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("button", { name: t("Account: {{name}}", { name: "Ana" }) }).click();
+  await page.getByRole("menuitem", { name: t("My account") }).click();
+  const account = page.getByRole("dialog", { name: t("My account") });
+  await account.getByRole("tab", { name: t("Notifications") }).click();
+  const section = account.locator("section").filter({
+    has: page.getByRole("heading", { name: t("Watched pages") }),
+  });
+  await section.getByText(data.content.folder, { exact: false }).waitFor();
+  await section.scrollIntoViewIfNeeded();
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.mouse.move(VIEWPORT.width - 10, VIEWPORT.height - 10);
+  await settle(page);
+  await section.screenshot({ path: join(out, "watched-pages.png") });
+  console.log(`  ${lang}/images/watched-pages.png`);
+  await section.getByRole("button", { name: t("Stop watching") }).click();
+  await section.getByText(t("You watch no page.")).waitFor();
+  await page.keyboard.press("Escape");
+}
+
 /** The Notifications tab of My account: channels, the grid, the quiet hours (#220), and
  * the form that adds a ntfy channel (#221). */
 async function notificationSettingsScene(lang, t, out, page) {

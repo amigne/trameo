@@ -7,7 +7,7 @@ from typing import Any
 from uuid import UUID
 
 from pycrdt import Doc
-from sqlalchemy import cast, delete, func, insert, or_, select
+from sqlalchemy import cast, delete, func, insert, or_, select, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -50,6 +50,15 @@ class ChangedUpdate:
     automation_id: UUID | None
     automation_run_id: UUID | None
     changes: dict[str, Any]
+
+
+@dataclass(frozen=True, slots=True)
+class EditedUpdate:
+    id: int
+    doc_id: str
+    author_id: UUID
+    # Entries of the item map it changed (a workspace's pages); None: not tracked.
+    touched: dict[str, Any] | None
 
 
 @dataclass(slots=True)
@@ -210,6 +219,22 @@ class DocStore:
                 )
                 for row in rows
             ]
+
+    async def edits_since(self, after: int, limit: int = 500) -> list[EditedUpdate]:
+        """Updates after an id that changed their document, with their author, in order
+        (watched pages, #89): those that changed nothing (`touched == {}`) are left out."""
+        async with self._engine.connect() as conn:
+            rows = await conn.execute(
+                select(DocUpdate.id, DocUpdate.doc_id, DocUpdate.author_id, DocUpdate.touched)
+                .where(
+                    DocUpdate.id > after,
+                    DocUpdate.author_id.is_not(None),
+                    or_(DocUpdate.touched.is_(None), DocUpdate.touched != text("'{}'::jsonb")),
+                )
+                .order_by(DocUpdate.id)
+                .limit(limit)
+            )
+            return [EditedUpdate(r.id, r.doc_id, r.author_id, r.touched) for r in rows]
 
     async def last_id(self) -> int:
         async with self._engine.connect() as conn:

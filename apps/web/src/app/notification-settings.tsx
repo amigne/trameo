@@ -26,6 +26,7 @@ import {
   subscribe,
   unsubscribe,
 } from "./push.ts";
+import { WatchedSection } from "./watches.tsx";
 
 type Settings = Schemas["NotificationSettingsOut"];
 type Channel = Schemas["NotificationChannelOut"];
@@ -69,6 +70,8 @@ function channelLabel(channel: { kind: string; name: string }): string {
 
 function eventLabel(type: EventType): { label: string; description: string } {
   switch (type.id) {
+    case "pages.changed":
+      return { label: t("Watched pages"), description: t("Someone changed a page you watch.") };
     case "comments.mention":
       return { label: t("Mentions"), description: t("Someone mentioned you in a comment.") };
     case "comments.reply":
@@ -196,6 +199,7 @@ export function NotificationsSection() {
           }
         />
       </section>
+      <WatchedSection />
       <QuietHours
         settings={settings}
         onChange={(body) => void update(api.PUT("/api/v1/notifications/quiet-hours", { body }))}

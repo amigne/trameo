@@ -132,6 +132,20 @@ def valid(secret: str, body: bytes, header: str) -> bool:
 
 Le service destinataire doit répondre avec un statut `2xx`. Sinon la notification est réessayée, puis le canal est marqué en échec.
 
+## Suivre des pages
+
+Pour être averti quand quelqu'un d'autre modifie une page, ouvrez son menu **Actions sur la page** (**Actions sur le dossier** pour un dossier) et choisissez **Suivre**. Pour un dossier ou une page qui a des sous-pages, **Suivre avec ses sous-pages** couvre aussi toutes les pages en dessous. **Ne plus suivre** y met fin.
+
+Une page sous une page suivie avec ses sous-pages, ou dans un espace de travail suivi, affiche **Suivie avec « … »** ou **Suivie avec l'espace de travail** dans son menu.
+
+![Le menu de la page, avec Suivre](images/watch-page.png)
+
+Une modification de son contenu, de son titre, de son icône, de ses propriétés ou de ses étiquettes, ou un déplacement, vous notifie sur la ligne **Pages suivies** de **Ce que vous recevez**. Tant que vous ne l'avez pas lue, les modifications suivantes de la même page pendant une heure mettent à jour cette notification au lieu d'en créer une nouvelle.
+
+Dans votre compte, l'onglet **Notifications**, **Pages suivies** liste ce que vous suivez et permet de ne plus le suivre. **Suivre tout l'espace de travail « … »** couvre toutes les pages de l'espace de travail courant.
+
+![La liste des pages suivies](images/watched-pages.png)
+
 ## La sévérité
 
 Chaque notification a une sévérité : basse, normale, haute ou urgente. Chaque type de notification a la sienne ; par exemple, une mention est normale et une réponse est basse.
