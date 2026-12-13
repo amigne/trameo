@@ -164,4 +164,4 @@ Une exécution démarrée par une personne (à la main, ou par une modification 
 - Une date atteinte il y a plus de deux jours ne démarre pas d'automatisation.
 - Sur un appareil sans réseau, les étapes qui modifient le contenu d'une page (**Insérer du contenu**, **Cocher des tâches**), les valeurs d'une ligne de base de données, ou qui ont besoin d'une page que l'appareil ne connaît pas encore, attendent le serveur.
 - Une automatisation modifiée depuis que l'appareil l'a vue ne se poursuit pas sur le serveur : l'exécution s'arrête au retour du réseau.
-- Une exécution dont les étapes faites sur l'appareil ne correspondent pas à l'automatisation ne se poursuit pas sur le serveur. Les valeurs produites sur l'appareil ne servent jamais dans l'adresse ni dans les en-têtes de **Appeler un webhook**.
+- Une exécution dont les étapes faites sur l'appareil ne correspondent pas à l'automatisation ne se poursuit pas sur le serveur, pas plus qu'une exécution qui donne comme page créée une page créée par quelqu'un d'autre. Les valeurs produites sur l'appareil ne servent jamais dans l'adresse ni dans les en-têtes de **Appeler un webhook**.
