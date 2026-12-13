@@ -14,9 +14,10 @@ import * as moduleApi from "@trameo/module-api";
 import * as React from "react";
 import * as jsxRuntime from "react/jsx-runtime";
 import * as ReactDOM from "react-dom";
+import { MODULES_KEY } from "./app/account-keys.ts";
 import { setExtensions } from "./modules.ts";
 
-const CACHE_KEY = "trameo.extensions";
+const CACHE_KEY = MODULES_KEY;
 
 interface ClientModule {
   id: string;
