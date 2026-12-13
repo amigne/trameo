@@ -432,10 +432,12 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
         sync_tickets=SyncTickets(),
     )
     # The core actions on pages need the services themselves (#249).
-    from trameo.api.automation_actions import page_actions
+    from trameo.api.ai_agent import ai_agent_action
+    from trameo.api.automation_actions import PageActions, page_actions
 
     for action in page_actions(services):
         automations.registry.add_action(action)
+    automations.registry.add_action(ai_agent_action(services, PageActions(services)))
     automations.registry.add_action(
         webhook_action(AddressPolicy.restricted(settings.automation_allowed_networks.split(",")))
     )

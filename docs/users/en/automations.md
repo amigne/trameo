@@ -58,6 +58,18 @@ The **Call a webhook** action sends an HTTP request to an outside service (n8n, 
 
 The steps after it get the status (`status`) and the response (`response`) of the call: `{{steps.<step>.response.id}}` is the `id` field of a JSON response. The run log shows the HTTP status of each call. A receiver that is busy or unreachable is called again a few times; an address on the server's local network is refused unless the administrator allows it.
 
+### Running an AI agent
+
+The **Run an AI agent** action gives a task to the AI and writes its answer in a page: a weekly digest, a summary of a folder, a list of open tasks…
+
+- **Task**: what the agent does, as you would ask the [assistant](ai-assistant.md). Variables may be used.
+- **Pages it reads**: a page or folder, with its subpages. Empty: the agent reads no page.
+- **Where it writes**: **At the end of a page**, **In place of a page's content**, or **In a new page**. For a page, **The page** (empty: the page of the trigger); for a new page, its folder, template and title (variables may be used, such as `{{date}}`).
+
+![A step that runs an AI agent](images/automation-ai-agent.png)
+
+The answer is written as is, without review; the page history shows it as written by the automation. The agent uses the AI keys and quota of the person the automation acts as, and reads only what that person can read. The steps after it get the page (`page_id`) and the answer (`text`); the run log shows the tokens used. A provider that is busy or unreachable is tried again a few times.
+
 ### Schedules and dates
 
 ![An automation that runs every Monday at 9:00](images/automation-schedule.png)
@@ -148,6 +160,7 @@ A run started by a person (manually, or by a change they made) acts with that pe
 - An automation that runs too often is refused, then suspended.
 - A run that lasts too long is stopped.
 - Runs are kept for 90 days.
+- An AI agent needs AI to be set up on the server, with a key the person the automation acts as may use; it does not run on a device without a network.
 - A date reached more than two days ago does not start an automation.
 - On a device without a network, steps that change a page's content (**Insert content**, **Check tasks**), set the values of a database row, or need a page the device does not know yet, wait for the server.
 - An automation changed since the device last saw it does not continue on the server: the run stops at the reconnection.

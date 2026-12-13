@@ -228,6 +228,19 @@ def write_content(page: Doc[Any], blocks: Sequence[Node]) -> bytes | None:
     return update
 
 
+def replace_content(page: Doc[Any], blocks: Sequence[Node]) -> bytes | None:
+    """Replaces the content of a page with blocks (an AI agent writing over it, #97)."""
+    fragment = page.get(CONTENT, type=XmlFragment)
+
+    def change() -> None:
+        while len(fragment.children):
+            del fragment.children[0]
+        write_fragment(fragment, {"content": list(blocks)})
+
+    _, update = _changes(page, change)
+    return update
+
+
 # --- Content -----------------------------------------------------------------------------
 
 

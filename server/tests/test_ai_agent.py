@@ -1,0 +1,156 @@
+"""The "Run an AI agent" action of automations (#97): what it sends, where it writes, and
+its failures."""
+
+from typing import Any
+from uuid import UUID
+
+import httpx
+import pytest
+from pycrdt import XmlFragment
+
+from tests.conftest import Account, MakeAccount
+from tests.test_ai import FakeProvider, _add, _team, fake  # noqa: F401
+from trameo.ai import agent_prompt, fit_pages
+from trameo.ai.prompts import ContextPage
+from trameo.blocks import fragment_to_json
+
+pytestmark = pytest.mark.db
+
+
+def test_agent_prompt_names_the_pages_and_the_day() -> None:
+    page = ContextPage(UUID(int=1), "Inbox", "# Inbox\n\nThree notes.")
+    prompt = agent_prompt("fr", fit_pages([page], 10_000), "Team", "Digest", "2026-12-13")
+    assert "French" in prompt
+    assert "Today is 2026-12-13." in prompt
+    assert "Three notes." in prompt
+    assert "“Digest”" in prompt
+    assert "You were given no page to read." in agent_prompt(
+        "en", fit_pages([], 10_000), "Team", "", "2026-12-13"
+    )
+
+
+def _texts(content: dict[str, Any]) -> list[str]:
+    def plain(node: dict[str, Any]) -> str:
+        if node.get("type") == "text":
+            return str(node["text"])
+        return "".join(plain(c) for c in node.get("content", []))
+
+    return [plain(b) for b in content.get("content", [])]
+
+
+async def _content(services: Any, page_id: UUID) -> list[str]:
+    doc = await services.load_doc(str(page_id))
+    return _texts(fragment_to_json(doc.get("content", type=XmlFragment)))
+
+
+async def _agent(
+    client: httpx.AsyncClient, account: Account, workspace: str, config: dict[str, Any]
+) -> str:
+    created = await client.post(
+        f"/api/v1/workspaces/{workspace}/automations",
+        headers=account.headers,
+        json={
+            "name": "Digest",
+            "trigger": {"type": "core.manual"},
+            "steps": [
+                {"id": "agent", "type": "action", "action": "core.ai_agent", "config": config}
+            ],
+        },
+    )
+    assert created.status_code == 201, created.text
+    return str(created.json()["id"])
+
+
+async def _run(client: httpx.AsyncClient, account: Account, automation_id: str) -> Any:
+    services = client._transport.app.state.services  # type: ignore[attr-defined]
+    started = await client.post(f"/api/v1/automations/{automation_id}/run", headers=account.headers)
+    assert started.status_code == 202, started.text
+    await services.automations.run_due()
+    return await services.automations.get_run(UUID(started.json()["id"]))
+
+
+async def test_agent_reads_and_writes(
+    client: httpx.AsyncClient,
+    fake: FakeProvider,  # noqa: F811
+    alice: Account,
+    make_account: MakeAccount,
+) -> None:
+    services = client._transport.app.state.services  # type: ignore[attr-defined]
+    workspace, (projet, tache, autre) = await _team(client, alice)
+    await _add(client, alice)
+    fake.answer = ["## Résumé\n\n", "Le budget est de 42 francs."]
+
+    appending = await _agent(
+        client,
+        alice,
+        workspace,
+        {
+            "prompt": "Résume le projet",
+            "sources": str(projet),
+            "mode": "append",
+            "page": str(autre),
+        },
+    )
+    run = await _run(client, alice, appending)
+    assert run.state == "succeeded", (run.error, run.log)
+    entry = run.log[0]
+    assert (entry["page_id"], entry["input_tokens"], entry["output_tokens"]) == (str(autre), 40, 4)
+    assert await _content(services, autre) == [
+        "Sans rapport.",
+        "Résumé",
+        "Le budget est de 42 francs.",
+    ]
+    sent = fake.chats[-1]["body"]["messages"]
+    system = sent[0]["content"]
+    # The source and its subpages, not the other pages.
+    assert "Le budget est de **42** francs." in system
+    assert "Une tâche secrète." in system
+    assert "Sans rapport." not in system
+    assert sent[-1]["content"] == "Résume le projet"
+    usage = await client.get("/api/v1/ai/usage", headers=alice.headers)
+    assert sum(line["input_tokens"] for line in usage.json()) >= 40
+
+    replacing = await _agent(
+        client, alice, workspace, {"prompt": "Réécris", "mode": "replace", "page": str(tache)}
+    )
+    assert (await _run(client, alice, replacing)).state == "succeeded"
+    assert await _content(services, tache) == ["Résumé", "Le budget est de 42 francs."]
+
+    creating = await _agent(
+        client,
+        alice,
+        workspace,
+        {
+            "prompt": "Un digest",
+            "mode": "new_page",
+            "title": "Digest {{date}}",
+            "folder": str(projet),
+        },
+    )
+    run = await _run(client, alice, creating)
+    assert run.state == "succeeded", (run.error, run.log)
+    new_page = UUID(run.log[-1]["page_id"])
+    page = await services.documents.get_page(new_page)
+    assert page is not None
+    assert page.parent_id == projet
+    assert page.title.startswith("Digest 20")
+    assert await _content(services, new_page) == ["Résumé", "Le budget est de 42 francs."]
+
+
+async def test_agent_failures(
+    client: httpx.AsyncClient,
+    fake: FakeProvider,  # noqa: F811
+    alice: Account,
+) -> None:
+    workspace, (projet, _, autre) = await _team(client, alice)
+    config = {"prompt": "Résume", "sources": str(projet), "mode": "append", "page": str(autre)}
+    no_key = await _run(client, alice, await _agent(client, alice, workspace, config))
+    assert (no_key.state, no_key.error) == ("failed", "No AI key can be used for this automation.")
+    assert fake.chats == []
+
+    await _add(client, alice)
+    fake.fail_chat = 401
+    refused = await _run(client, alice, await _agent(client, alice, workspace, config))
+    assert refused.state == "failed"
+    assert refused.error is not None
+    assert refused.error.startswith("The AI provider failed")

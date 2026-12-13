@@ -106,3 +106,13 @@ describe("applies", () => {
     expect(applies("core.notify", "title", {})).toBe(true);
   });
 });
+
+describe("AI agent settings", () => {
+  it("shows where it writes for the chosen mode", () => {
+    expect(applies("core.ai_agent", "page", { mode: "append" })).toBe(true);
+    expect(applies("core.ai_agent", "folder", { mode: "append" })).toBe(false);
+    expect(applies("core.ai_agent", "page", { mode: "new_page" })).toBe(false);
+    expect(applies("core.ai_agent", "title", { mode: "new_page" })).toBe(true);
+    expect(applies("core.ai_agent", "prompt", {})).toBe(true);
+  });
+});

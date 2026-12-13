@@ -58,6 +58,18 @@ L'action **Appeler un webhook** envoie une requête HTTP à un service extérieu
 
 Les étapes suivantes reçoivent le statut (`status`) et la réponse (`response`) de l'appel : `{{steps.<étape>.response.id}}` est le champ `id` d'une réponse JSON. Le journal des exécutions montre le statut HTTP de chaque appel. Un destinataire occupé ou injoignable est rappelé quelques fois ; une adresse du réseau local du serveur est refusée sauf si l'administrateur l'autorise.
 
+### Exécuter un agent IA
+
+L'action **Exécuter un agent IA** confie une tâche à l'IA et écrit sa réponse dans une page : un digest de la semaine, le résumé d'un dossier, la liste des tâches ouvertes…
+
+- **Tâche** : ce que fait l'agent, comme vous le demanderiez à l'[assistant](ai-assistant.md). Les variables peuvent être utilisées.
+- **Pages qu'il lit** : une page ou un dossier, avec ses sous-pages. Vide : l'agent ne lit aucune page.
+- **Où il écrit** : **À la fin d'une page**, **À la place du contenu d'une page** ou **Dans une nouvelle page**. Pour une page, **La page** (vide : la page du déclencheur) ; pour une nouvelle page, son dossier, son modèle et son titre (les variables peuvent être utilisées, comme `{{date}}`).
+
+![Une étape qui exécute un agent IA](images/automation-ai-agent.png)
+
+La réponse est écrite telle quelle, sans relecture ; l'historique de la page la montre comme écrite par l'automatisation. L'agent utilise les clés d'IA et le quota de la personne pour qui l'automatisation agit, et ne lit que ce que cette personne peut lire. Les étapes suivantes reçoivent la page (`page_id`) et la réponse (`text`) ; le journal des exécutions montre les jetons utilisés. Un fournisseur occupé ou injoignable est réessayé quelques fois.
+
 ### Planifications et dates
 
 ![Une automatisation qui s'exécute chaque lundi à 9:00](images/automation-schedule.png)
@@ -148,6 +160,7 @@ Une exécution démarrée par une personne (à la main, ou par une modification 
 - Une automatisation exécutée trop souvent est refusée, puis suspendue.
 - Une exécution trop longue est arrêtée.
 - Les exécutions sont conservées 90 jours.
+- Un agent IA a besoin que l'IA soit configurée sur le serveur, avec une clé que la personne pour qui l'automatisation agit peut utiliser ; il ne s'exécute pas sur un appareil sans réseau.
 - Une date atteinte il y a plus de deux jours ne démarre pas d'automatisation.
 - Sur un appareil sans réseau, les étapes qui modifient le contenu d'une page (**Insérer du contenu**, **Cocher des tâches**), les valeurs d'une ligne de base de données, ou qui ont besoin d'une page que l'appareil ne connaît pas encore, attendent le serveur.
 - Une automatisation modifiée depuis que l'appareil l'a vue ne se poursuit pas sur le serveur : l'exécution s'arrête au retour du réseau.

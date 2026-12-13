@@ -66,6 +66,11 @@ const ENTRIES: Record<string, EntryText> = {
     label: () => t("Add or remove tags"),
     description: () => t("Adds tags to a page (created if needed) or removes some."),
   },
+  "core.ai_agent": {
+    label: () => t("Run an AI agent"),
+    description: () =>
+      t("Gives a task to the AI, with pages it may read, and writes its answer in a page."),
+  },
   "core.webhook": {
     label: () => t("Call a webhook"),
     description: () => t("Sends an HTTP request to an outside service, with a JSON body."),
@@ -120,6 +125,9 @@ const SETTINGS: Record<string, () => string> = {
   time_zone: () => t("Time zone"),
   when: () => t("When"),
   days: () => t("Days"),
+  prompt: () => t("Task"),
+  sources: () => t("Pages it reads"),
+  mode: () => t("Where it writes"),
 };
 
 /** Help under some settings of Trameo's own entries. */
@@ -140,6 +148,15 @@ export function settingHint(entry: string, name: string): string | undefined {
     if (name === "secret") return t("For the signature check.");
     return undefined;
   }
+  if (entry === "core.ai_agent") {
+    if (name === "prompt")
+      return t("What the agent does, as you would ask the assistant. Variables may be used.");
+    if (name === "sources") return t("With its subpages. Empty: no page.");
+    if (name === "page") return t("Empty: the page of the trigger.");
+    if (name === "title")
+      return t("Variables may be used, such as {{example}}.", { example: "{{date}}" });
+    return undefined;
+  }
   if (entry !== "core.webhook") return undefined;
   switch (name) {
     case "headers":
@@ -158,6 +175,10 @@ export function settingLabel(entry: string, name: string, fallback: string): str
   if (entry === "core.notify" && name === "to") return t("Recipients");
   if (entry === "core.page_created" && name === "folder") return t("In the folder");
   if (entry === "core.property_changed" && name === "folder") return t("In the folder");
+  if (entry === "core.ai_agent" && name === "page") return t("The page");
+  if (entry === "core.ai_agent" && name === "folder") return t("Folder of the new page");
+  if (entry === "core.ai_agent" && name === "template") return t("Template of the new page");
+  if (entry === "core.ai_agent" && name === "title") return t("Title of the new page");
   if (entry.startsWith("core.")) return SETTINGS[name]?.() ?? fallback;
   return fallback || name;
 }
@@ -193,6 +214,9 @@ const CHOICES: Record<string, () => string> = {
   saturday: () => t("Saturday"),
   sunday: () => t("Sunday"),
   on: () => t("On the date"),
+  append: () => t("At the end of a page"),
+  replace: () => t("In place of a page's content"),
+  new_page: () => t("In a new page"),
   before: () => t("Days before"),
   after: () => t("Days after"),
 };
