@@ -572,6 +572,7 @@ async function shoot(page, lang, t, data) {
   await activityScene(lang, t, data, out, page);
   await automationsScene(lang, t, data, out, page);
   await formulaScene(lang, t, data, out, page);
+  await relationScene(lang, t, data, out, page);
   await desktopConnectScene(lang, t, data, out);
   await phoneScene(lang, t, data, out);
 
@@ -2297,6 +2298,28 @@ async function desktopConnectScene(lang, t, data, out) {
   } finally {
     await context.close();
   }
+}
+
+// A relation property (#318): the city page linked to the trip, its picker open.
+async function relationScene(lang, t, data, out, page) {
+  const name = lang === "fr" ? "Voyage" : "Trip";
+  const tripTitle = lang === "fr" ? "Voyage à Lisbonne" : "Trip to Lisbon";
+  const city = await data.byTitle(lang === "fr" ? "Lisbonne" : "Lisbon");
+  await page.goto(`${BASE}/p/${city}`);
+  const region = page.getByRole("region", { name: t("Properties") });
+  await region.waitFor();
+  await page.getByRole("button", { name: t("Add a property") }).click();
+  await page.getByLabel(t("Property name")).fill(name);
+  await page.getByRole("radio", { name: t("Relation"), exact: true }).click();
+  await page.getByRole("button", { name: t("Create"), exact: true }).click();
+  await region.getByRole("button", { name: `${name} : ${t("empty")}` }).click();
+  await page.getByLabel(t("Search a page"), { exact: true }).fill(tripTitle.slice(0, 6));
+  await page.getByRole("menuitemcheckbox", { name: tripTitle }).click();
+  await page.getByRole("menuitemcheckbox", { name: tripTitle, checked: true }).waitFor();
+  await settle(page);
+  await page.screenshot({ path: join(out, "relation-property.png") });
+  console.log(`  ${lang}/images/relation-property.png`);
+  await page.keyboard.press("Escape");
 }
 
 async function formulaScene(lang, t, data, out, page) {

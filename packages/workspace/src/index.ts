@@ -188,6 +188,7 @@ export {
   setOptionColor,
   setPropertyDisplay,
   setPropertyValue,
+  setRelationTarget,
   setRequired,
   setSingle,
   timeValue,

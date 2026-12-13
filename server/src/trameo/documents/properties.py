@@ -72,6 +72,7 @@ PROPERTY_TYPES = (
     "url",
     "email",
     "person",
+    "relation",
     "files",
     "createdTime",
     "editedTime",
@@ -97,6 +98,7 @@ def type_label(kind: str) -> str:
         "url": tr("link"),
         "email": tr("email"),
         "person": tr("person"),
+        "relation": tr("relation"),
         "files": tr("files"),
         "createdTime": tr("created time"),
         "editedTime": tr("edited time"),
@@ -172,10 +174,12 @@ class PropertyDef:
     display: str
     order: str
     options: tuple[OptionDef, ...] = ()
-    # A database column every row must fill (#4), a person property limited to one person
-    # (#23), the display of a number: see `properties.ts`.
+    # A database column every row must fill (#4), a person or relation property limited to
+    # one value (#23, #318), the display of a number: see `properties.ts`.
     required: bool = False
     single: bool = False
+    # The database whose rows a relation links to (#318); "" for any page.
+    relation_to: str = ""
     number_format: str = "plain"
     # Expression of a formula (#94); "" for the other types.
     formula: str = ""
@@ -241,6 +245,12 @@ def read_properties(doc: Doc[Any]) -> list[PropertyDef]:
                 _options(entry.get("options")),
                 required=entry.get("required") is True and kind not in COMPUTED_TYPES,
                 single=entry.get("single") is True,
+                relation_to=(
+                    str(entry.get("relationTo"))
+                    if isinstance(entry.get("relationTo"), str)
+                    and _valid_id(str(entry.get("relationTo")))
+                    else ""
+                ),
                 number_format=(
                     str(entry.get("numberFormat"))
                     if entry.get("numberFormat") in NUMBER_FORMATS
@@ -286,12 +296,26 @@ def normalize_value(prop: PropertyDef, raw: object) -> Any:
         return ids[:MAX_MULTI] or None
     if kind == "files":
         return file_items(raw) or None
-    if kind == "person":
+    if kind in ("person", "relation"):
+        # Account ids (#23) or page ids (#318).
         if not isinstance(raw, list):
             return None
-        people = list(dict.fromkeys(v for v in raw if isinstance(v, str) and _valid_id(v)))
-        return people[:MAX_MULTI] or None
+        ids = list(dict.fromkeys(v for v in raw if isinstance(v, str) and _valid_id(v)))
+        return ids[:MAX_MULTI] or None
     return None
+
+
+def page_titles(root: Doc[Any]) -> dict[str, str]:
+    """Titles of the pages of a root document outside the trash, by id: what a relation
+    shows (#318)."""
+    titles: dict[str, str] = {}
+    for key, entry in root.get("pages", type=Map).items():
+        if not isinstance(entry, Map) or entry.get("trashedAt"):
+            continue
+        title = entry.get("title")
+        text = str(title).strip() if isinstance(title, Text | str) else ""
+        titles[key] = text or tr("Untitled")
+    return titles
 
 
 def property_file_ids(doc: Doc[Any]) -> set[UUID]:
@@ -351,7 +375,12 @@ def _value(prop: PropertyDef, entry: Map[Any], stamps: Map[Any] | None) -> Any:
     return normalize_value(prop, _plain(entry.get(PROP_PREFIX + prop.id)))
 
 
-def _formula_input(prop: PropertyDef, value: Any, people: Mapping[str, str]) -> formula.Value:
+def _formula_input(
+    prop: PropertyDef,
+    value: Any,
+    people: Mapping[str, str],
+    titles: Mapping[str, str] | None = None,
+) -> formula.Value:
     """Value of a property as a formula reads it (`formulaInput` in TS)."""
     if prop.type == "checkbox":
         return value is True
@@ -367,6 +396,8 @@ def _formula_input(prop: PropertyDef, value: Any, people: Mapping[str, str]) -> 
         return ", ".join(name for name in (prop.option_name(v) for v in value) if name)
     if prop.type in ("person", "createdBy", "editedBy"):
         return ", ".join(people.get(v, v) for v in value)
+    if prop.type == "relation":
+        return ", ".join(t for t in ((titles or {}).get(v, "") for v in value) if t)
     if prop.type == "files":
         return ", ".join(item["name"] for item in value)
     return None
@@ -389,6 +420,7 @@ def formula_results(
     title: str = "",
     people: Mapping[str, str] | None = None,
     now: datetime | None = None,
+    titles: Mapping[str, str] | None = None,
 ) -> dict[str, formula.Result]:
     """Results of the formulas of a page, by property id, from its other values; the day
     and minute are UTC on the server (`PropertySnapshot.formulas` in TS)."""
@@ -411,7 +443,7 @@ def formula_results(
         if target is None:
             raise formula.FormulaError("property", name)
         if target.type != "formula":
-            return _formula_input(target, values.get(target.id), people or {})
+            return _formula_input(target, values.get(target.id), people or {}, titles)
         if target.id in running:
             raise formula.FormulaError("cycle", target.name)
         inner = result(target)
@@ -436,12 +468,14 @@ def _all_values(
     entry: Map[Any],
     stamps: Map[Any] | None,
     people: Mapping[str, str] | None,
+    titles: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     values = {p.id: _value(p, entry, stamps) for p in props if p.type != "formula"}
     if any(p.type == "formula" for p in props):
         title = stamps.get("title") if stamps is not None else None
         text = str(title) if isinstance(title, Text | str) else ""
-        for prop_id, result in formula_results(props, values, text, people).items():
+        results = formula_results(props, values, text, people, titles=titles)
+        for prop_id, result in results.items():
             values[prop_id] = None if result.error else formula_output(result.value)
     return values
 
@@ -470,14 +504,15 @@ def page_values(
     page_id: UUID,
     stamps: Map[Any] | None = None,
     people: Mapping[str, str] | None = None,
+    titles: Mapping[str, str] | None = None,
 ) -> list[tuple[PropertyDef, Any]]:
     """Filled properties of a page, in property order (computed values: see
-    `page_properties`)."""
+    `page_properties`; `titles`: pages' titles for relations, see `page_titles`)."""
     entry = doc.get("pages", type=Map).get(str(page_id))
     if not isinstance(entry, Map):
         return []
     props = read_properties(doc)
-    values = _all_values(props, entry, stamps if stamps is not None else entry, people)
+    values = _all_values(props, entry, stamps if stamps is not None else entry, people, titles)
     return [(prop, values[prop.id]) for prop in props if values[prop.id] is not None]
 
 
@@ -488,11 +523,22 @@ def _plain(value: object) -> object:
     return value
 
 
-def readable_value(prop: PropertyDef, value: Any, people: Mapping[str, str] | None = None) -> Any:
+def readable_value(
+    prop: PropertyDef,
+    value: Any,
+    people: Mapping[str, str] | None = None,
+    titles: Mapping[str, str] | None = None,
+) -> Any:
     """Value for an export (YAML front matter, CSV): option names instead of ids, people's
-    names (`people`: account id → name; never an e-mail) instead of account ids."""
+    names (`people`: account id → name; never an e-mail) instead of account ids, pages'
+    titles (`titles`, see `page_titles`) instead of page ids; a page deleted since is
+    left out."""
     if prop.type in ("person", "createdBy", "editedBy"):
         return [(people or {}).get(v) or former_member() for v in value]
+    if prop.type == "relation":
+        if titles is None:
+            return list(value)
+        return [titles[v] for v in value if v in titles]
     if prop.type == "files":
         return [item["name"] for item in value]
     if prop.type == "select":
@@ -628,8 +674,8 @@ class PropertyWriter:
                 value = str(value)[:MAX_TEXT_VALUE] if str(value).strip() else None
             elif item.type == "files":
                 value = file_items(value) or None
-            elif item.type == "person":
-                # Account ids, resolved by the import before writing (#23).
+            elif item.type in ("person", "relation"):
+                # Account ids, resolved by the import before writing (#23); page ids (#318).
                 ids = (
                     [str(v) for v in value if _valid_id(str(v))] if isinstance(value, list) else []
                 )

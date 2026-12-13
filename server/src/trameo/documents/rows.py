@@ -87,6 +87,13 @@ def _account(value: object) -> str | None:
     return value if isinstance(value, str) else None
 
 
+def _page_id(value: str) -> bool:
+    try:
+        return str(UUID(value)) == value
+    except ValueError:
+        return False
+
+
 def read_row(root: Doc[Any], db: Doc[Any], node: PageNode) -> Row:
     entry = root_entry(root, node.id)
     get = entry.get if entry is not None else (lambda _key: None)
@@ -175,6 +182,14 @@ def stored_value(
             )
         if column.single and len(ids) > 1:
             raise RowError(f"{name}: a single person", column=name)
+        return ids[:MAX_MULTI] or None
+    if kind == "relation":
+        # Page ids of the workspace (#318): a page deleted since is not checked here.
+        if not isinstance(raw, list) or not all(isinstance(v, str) and _page_id(v) for v in raw):
+            raise RowError(f"{name}: a list of page ids is expected", column=name)
+        ids = list(dict.fromkeys(raw))
+        if column.single and len(ids) > 1:
+            raise RowError(f"{name}: a single page", column=name)
         return ids[:MAX_MULTI] or None
     if kind == "files":
         if not isinstance(raw, list):

@@ -23,6 +23,7 @@ function record(id: string, p: CaseProperty): PropertyRecord {
     numberFormat: "plain",
     required: false,
     single: false,
+    relationTo: null,
     formula: p.formula ?? "",
     formulaType: null,
   };

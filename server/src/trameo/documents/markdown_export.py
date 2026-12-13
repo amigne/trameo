@@ -26,6 +26,7 @@ from trameo.core.planned import DEFAULT_COVER_POSITION
 from trameo.documents.covers import ICON_EXPORT_NAME, icon_file_id, page_cover
 from trameo.documents.properties import (
     page_properties,
+    page_titles,
     page_values,
     read_properties,
     readable_value,
@@ -224,6 +225,7 @@ def front_matter(
                 data["updated"] = edited
     tags = read_tags(doc)
     names = {t.id: t.name for t in tags.tags}
+    titles = page_titles(doc)
     if node is not None:
         found = [names[t] for t in tags.resolve(node.tag_ids) if t in names]
         if found:
@@ -263,7 +265,7 @@ def front_matter(
                 export_path(i["fileId"], i["name"]) if "fileId" in i else i["url"] for i in value
             ]
             continue
-        readable = None if value is None else readable_value(prop, value, people)
+        readable = None if value is None else readable_value(prop, value, people, titles)
         # A property carried empty is written `name:` (ADR 0017): Obsidian reads it back.
         data[prop.name] = None if readable in (None, "", []) else readable
     if not data:
@@ -312,10 +314,11 @@ def database_table(
         "| " + " | ".join(_cell(c) for c in [tr("Name"), *(c.name for c in columns)]) + " |",
         "|" + " --- |" * (len(columns) + 1),
     ]
+    titles = page_titles(root)
     for row in rows:
         values = {
-            prop.id: readable_value(prop, value, people)
-            for prop, value in page_values(db, row.id, root_entry(root, row.id))
+            prop.id: readable_value(prop, value, people, titles)
+            for prop, value in page_values(db, row.id, root_entry(root, row.id), titles=titles)
         }
         name = _cell(row.title.strip() or tr("Untitled"))
         href = link(str(row.id))

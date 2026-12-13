@@ -61,8 +61,10 @@ import {
   setOptionColor,
   setPropertyDisplay,
   setPropertyValue,
+  setRelationTarget,
   setRequired,
   setSingle,
+  type TreeSnapshot,
 } from "@trameo/workspace";
 import {
   ArrowLeft,
@@ -76,11 +78,14 @@ import {
   ChevronDown,
   ChevronRight,
   CircleDot,
+  Database,
   ExternalLink,
   Eye,
   EyeOff,
+  FileText,
   Hash,
   Link,
+  Link2,
   List,
   Paperclip,
   Pencil,
@@ -109,11 +114,15 @@ import { useDateSettings } from "./dates.ts";
 import { FilesDisplay, FilesValue } from "./file-values.tsx";
 import { FormulaDialog, formulaErrorMessage } from "./formula.tsx";
 import { t } from "./i18n.ts";
+import { pageLabel } from "./labels.ts";
+import { navigateToPage } from "./navigation.ts";
 import { formatNumber, NUMBER_FORMAT_LABEL } from "./numbers.ts";
+import { usePageTitles } from "./page-titles.ts";
 import { useMembers } from "./people.ts";
 import { RetypeSub } from "./retype.tsx";
 import { type User, useUser } from "./session.tsx";
 import { ColorPicker, tagStyle } from "./tags.tsx";
+import { useWorkspace } from "./workspace.tsx";
 
 export const PROPERTY_TYPE_LABEL: Record<KnownPropertyType, string> = {
   get text() {
@@ -142,6 +151,9 @@ export const PROPERTY_TYPE_LABEL: Record<KnownPropertyType, string> = {
   },
   get person() {
     return t("Person");
+  },
+  get relation() {
+    return t("Relation");
   },
   get files() {
     return t("Files");
@@ -173,6 +185,7 @@ const TYPE_ICON: Record<KnownPropertyType, ComponentType<{ className?: string }>
   url: Link,
   email: AtSign,
   person: UserRound,
+  relation: Link2,
   files: Paperclip,
   createdTime: CalendarPlus,
   editedTime: CalendarClock,
@@ -281,9 +294,10 @@ export function PropertiesPanel({
   usage?: ReadonlyMap<string, number>;
 }) {
   const members = useMembers();
+  const titles = usePageTitles();
   const values = useMemo(
-    () => properties.values(raw, page, { names: members.name }),
-    [properties, raw, page, members.name],
+    () => properties.values(raw, page, { names: members.name, titles }),
+    [properties, raw, page, members.name, titles],
   );
   const row = prepare !== undefined;
   // Row pages only: the columns hidden by their display, shown on demand.
@@ -537,6 +551,19 @@ export function PropertyName({
             {property.single && <span aria-hidden>✓</span>}
           </MenuItem>
         )}
+        {property.type === "relation" && (
+          <>
+            <MenuItem
+              icon={Link2}
+              onSelect={() => setSingle(doc, property.id, !property.single)}
+              aria-checked={property.single}
+            >
+              <span className="flex-1">{t("One page only")}</span>
+              {property.single && <span aria-hidden>✓</span>}
+            </MenuItem>
+            <RelationTargetSub doc={doc} property={property} />
+          </>
+        )}
         {onRemove && (
           <MenuItem icon={X} onSelect={onRemove}>
             {t("Remove from this page")}
@@ -754,7 +781,213 @@ export function ValueEditor({
           onChange={onChange}
         />
       );
+    case "relation":
+      return (
+        <RelationValue
+          property={property}
+          selected={Array.isArray(value) ? (value as string[]) : []}
+          editable={editable}
+          onChange={onChange}
+        />
+      );
   }
+}
+
+/** The pages a relation may link to: the rows of its database, or any page. */
+function relationCandidates(tree: TreeSnapshot, property: PropertyRecord) {
+  const all = property.relationTo
+    ? tree.children(property.relationTo).filter((p) => p.kind === "page")
+    : [...tree.pages.values()].filter(
+        (p) => (p.kind === "page" || p.kind === "database") && !p.isTemplate,
+      );
+  return all.filter((p) => !tree.isInTrash(p.id));
+}
+
+/** A page linked by a relation: its title, opening the page (#318). */
+export function RelationChip({
+  id,
+  title,
+  onRemove,
+}: {
+  id: string;
+  title: string;
+  onRemove?: (() => void) | undefined;
+}) {
+  return (
+    <span className="inline-flex h-6 max-w-56 items-center gap-1 rounded-md bg-bg-subtle px-1.5 text-[12px]">
+      <FileText className="size-3 shrink-0 text-fg-faint" aria-hidden />
+      <a
+        href={`#/p/${id}`}
+        className="truncate hover:underline"
+        onClick={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          navigateToPage(id);
+        }}
+      >
+        {title}
+      </a>
+      {onRemove && (
+        <button
+          type="button"
+          aria-label={t("Remove {{name}}", { name: title })}
+          className="-mr-0.5 rounded-sm opacity-60 hover:opacity-100"
+          onClick={(event) => {
+            event.stopPropagation();
+            onRemove();
+          }}
+        >
+          <X className="size-3" />
+        </button>
+      )}
+    </span>
+  );
+}
+
+function RelationValue({
+  property,
+  selected,
+  editable,
+  onChange,
+}: {
+  property: PropertyRecord;
+  selected: readonly string[];
+  editable: boolean;
+  onChange: (value: PropertyValue | undefined) => void;
+}) {
+  const { tree } = useWorkspace();
+  const titles = usePageTitles();
+  const [query, setQuery] = useState("");
+  const field = useFieldPopover((open) => !open && setQuery(""));
+  // A page deleted since is not shown.
+  const shown = selected.filter((id) => titles(id) !== "");
+  const chips = (remove: boolean) =>
+    shown.map((id) => (
+      <RelationChip
+        key={id}
+        id={id}
+        title={titles(id)}
+        onRemove={
+          remove
+            ? () => {
+                const rest = selected.filter((s) => s !== id);
+                onChange(rest.length ? rest : undefined);
+              }
+            : undefined
+        }
+      />
+    ));
+  if (!editable)
+    return <div className="flex min-h-7 flex-wrap items-center gap-1 px-1.5">{chips(false)}</div>;
+  const wanted = fold(query.trim());
+  const found = relationCandidates(tree, property)
+    .filter((p) => fold(p.title).includes(wanted))
+    .sort((a, b) => pageLabel(a.title).localeCompare(pageLabel(b.title)))
+    .slice(0, 50);
+  const toggle = (id: string) => {
+    if (selected.includes(id)) {
+      const rest = selected.filter((s) => s !== id);
+      onChange(rest.length ? rest : undefined);
+    } else {
+      onChange(property.single ? [id] : [...selected, id]);
+    }
+  };
+  return (
+    <Popover {...field.root}>
+      <PopoverTrigger asChild>
+        <button
+          ref={field.triggerRef}
+          type="button"
+          aria-label={`${property.name} : ${shown.map(titles).join(", ") || t("empty")}`}
+          className="flex min-h-7 w-full flex-wrap items-center gap-1 rounded-md px-1.5 py-0.5 text-left hover:bg-bg-hover"
+        >
+          {shown.length ? chips(false) : <span className="text-fg-faint">{t("Empty")}</span>}
+        </button>
+      </PopoverTrigger>
+      <PopoverContent className="w-80" {...field.content}>
+        <div className="flex flex-col gap-1">
+          {shown.length > 0 && <div className="flex flex-wrap gap-1 pb-1">{chips(true)}</div>}
+          <input
+            aria-label={t("Search a page")}
+            placeholder={t("Search a page…")}
+            value={query}
+            className="h-7 rounded-md border border-border bg-bg px-2 outline-none focus:border-accent"
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter" || !found[0]) return;
+              event.preventDefault();
+              toggle(found[0].id);
+            }}
+          />
+          <ul aria-label={t("Pages")} className="flex max-h-64 flex-col overflow-y-auto">
+            {found.map((page) => (
+              <li key={page.id}>
+                <button
+                  type="button"
+                  role="menuitemcheckbox"
+                  aria-checked={selected.includes(page.id)}
+                  className="flex h-8 w-full items-center gap-2 rounded-md px-1.5 text-left hover:bg-bg-hover"
+                  onClick={() => toggle(page.id)}
+                >
+                  <FileText className="size-3.5 shrink-0 text-fg-faint" aria-hidden />
+                  <span className="truncate">{pageLabel(page.title)}</span>
+                  {selected.includes(page.id) && (
+                    <span aria-hidden className="ml-auto text-accent">
+                      ✓
+                    </span>
+                  )}
+                </button>
+              </li>
+            ))}
+            {found.length === 0 && (
+              <li className="px-1.5 py-1 text-fg-faint">{t("No page found")}</li>
+            )}
+          </ul>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** The pages a relation links to: any page, or the rows of a database (#318). */
+function RelationTargetSub({ doc, property }: { doc: Y.Doc; property: PropertyRecord }) {
+  const { tree } = useWorkspace();
+  const databases = [...tree.pages.values()]
+    .filter((p) => p.kind === "database" && !tree.isInTrash(p.id) && !p.isTemplate)
+    .sort((a, b) => pageLabel(a.title).localeCompare(pageLabel(b.title)));
+  const current = property.relationTo ? tree.get(property.relationTo) : undefined;
+  return (
+    <MenuSub>
+      <MenuSubTrigger icon={Database}>
+        <span className="flex-1">{t("Links to")}</span>
+        <span className="truncate text-fg-faint">
+          {current ? pageLabel(current.title) : t("Any page")}
+        </span>
+      </MenuSubTrigger>
+      <MenuSubContent className="max-h-80 overflow-y-auto">
+        <MenuItem
+          onSelect={() => setRelationTarget(doc, property.id, null)}
+          aria-checked={!property.relationTo}
+        >
+          <span className="flex-1">{t("Any page")}</span>
+          {!property.relationTo && <span aria-hidden>✓</span>}
+        </MenuItem>
+        {databases.length > 0 && <MenuSeparator />}
+        {databases.map((database) => (
+          <MenuItem
+            key={database.id}
+            onSelect={() => setRelationTarget(doc, property.id, database.id)}
+            aria-checked={property.relationTo === database.id}
+          >
+            <span className="flex-1 truncate">
+              {t("Rows of {{name}}", { name: pageLabel(database.title) })}
+            </span>
+            {property.relationTo === database.id && <span aria-hidden>✓</span>}
+          </MenuItem>
+        ))}
+      </MenuSubContent>
+    </MenuSub>
+  );
 }
 
 function initial(name: string): string {
@@ -1615,6 +1848,7 @@ export function ValueDisplay({
 }) {
   const settings = useDateSettings();
   const members = useMembers();
+  const titles = usePageTitles();
   if (value === undefined || value === "") return null;
   switch (columnValueType(property)) {
     case "checkbox":
@@ -1660,6 +1894,16 @@ export function ValueDisplay({
           ))}
         </span>
       ) : null;
+    case "relation": {
+      const ids = Array.isArray(value) ? (value as string[]).filter((id) => titles(id)) : [];
+      return ids.length > 0 ? (
+        <span className="inline-flex flex-wrap gap-1">
+          {ids.map((id) => (
+            <RelationChip key={id} id={id} title={titles(id)} />
+          ))}
+        </span>
+      ) : null;
+    }
     default:
       return typeof value === "string" ? (
         <span className="line-clamp-2 break-words">{value}</span>

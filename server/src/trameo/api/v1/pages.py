@@ -45,6 +45,7 @@ from trameo.documents.markdown_export import file_name, front_matter
 from trameo.documents.models import Page
 from trameo.documents.properties import (
     page_properties,
+    page_titles,
     page_values,
     read_properties,
     readable_value,
@@ -206,10 +207,11 @@ def database_csv(
     out = io.StringIO()
     writer = csv.writer(out)
     writer.writerow([csv_cell(tr("Name")), *(csv_cell(c.name) for c in columns)])
+    titles = page_titles(root)
     for row in rows:
         values = {
-            prop.id: readable_value(prop, value, people)
-            for prop, value in page_values(db, row.id, root_entry(root, row.id))
+            prop.id: readable_value(prop, value, people, titles)
+            for prop, value in page_values(db, row.id, root_entry(root, row.id), titles=titles)
         }
         cells: list[str] = [csv_cell(row.title.strip())]
         for column in columns:
