@@ -4315,7 +4315,7 @@
           "modules"
         ],
         "summary": "Client Modules",
-        "description": "The extension modules the devices load (no sign-in: the printable page loads them\ntoo).",
+        "description": "The extension modules the devices load (no sign-in needed: the sign-in screen loads\nthem too). A module limited to some workspaces is listed only to their members, with\nthose of its workspaces they belong to (#362).",
         "operationId": "listClientModules",
         "responses": {
           "200": {
