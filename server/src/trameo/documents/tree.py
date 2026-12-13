@@ -13,6 +13,9 @@ the tree (projection) and creates the initial state of a workspace.
       cover      dict          cover image (#15, `covers.py`)
       description str          short text under the title (databases, #17)
       locked     True          read-only until unlocked (#4); absent = unlocked
+      reviewAt   str           `YYYY-MM-DD`: review due on that day (#113)
+      reviewEvery int          days between reviews (absent: one review)
+      reviewOwner str          account reminded when the review is due
       aliases    list[str]     other names of the page (#4): search and `[[` links
       listView   dict          a folder's columns, sort and filters (#4, `listview.ts`)
       journal    str           `YYYY-MM-DD`: the page is that day's journal (#4)
@@ -45,6 +48,7 @@ import unicodedata
 import uuid
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field, replace
+from datetime import date
 from typing import Any
 from uuid import UUID
 
@@ -92,6 +96,9 @@ class PageNode:
     tag_ids: tuple[UUID, ...] = ()
     # A template (ADR 0017), or a row template under a database (#19).
     template: bool = False
+    # Review due on that day (#113), and the account reminded.
+    review_at: date | None = None
+    review_owner: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -194,9 +201,20 @@ def read_tree(doc: Doc[Any]) -> list[PageNode]:
                 kind=kind[:MAX_KIND] if isinstance(kind, str) and kind else "page",
                 tag_ids=_tag_ids(entry),
                 template=entry.get("template") is True,
+                review_at=_day(entry.get("reviewAt")),
+                review_owner=_uuid(entry.get("reviewOwner")),
             )
         )
     return nodes
+
+
+def _day(value: object) -> date | None:
+    if not isinstance(value, str) or len(value) != 10:
+        return None
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        return None
 
 
 def _live_synced(entry: object) -> bool:

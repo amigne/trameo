@@ -40,6 +40,7 @@ AUTOMATION_MESSAGE = "automations.notify"
 AUTOMATION_FAILED = "automations.failed"
 AUTOMATION_SUSPENDED = "automations.suspended"
 PAGE_CHANGED = "pages.changed"
+REVIEW_DUE = "pages.review_due"
 # Changes to a watched page by others, within this time, make one notification (#89).
 WATCH_WINDOW = timedelta(hours=1)
 
@@ -72,6 +73,11 @@ def _reply(n: Mapping[str, Any], ctx: Mapping[str, Any], language: str) -> Rende
 def _page_changed(n: Mapping[str, Any], ctx: Mapping[str, Any], language: str) -> Rendered:
     with speaking(language):
         return Rendered(tr("{actor} changed “{page}”", actor=_who(ctx), page=ctx.get("page")))
+
+
+def _review_due(n: Mapping[str, Any], ctx: Mapping[str, Any], language: str) -> Rendered:
+    with speaking(language):
+        return Rendered(tr("“{page}” is due for review", page=ctx.get("page")))
 
 
 def _key_order(n: Mapping[str, Any], ctx: Mapping[str, Any], language: str) -> Rendered:
@@ -184,6 +190,14 @@ def core_event_types() -> list[EventType]:
             default_severity="normal",
             page_bound=True,
             group_window=WATCH_WINDOW,
+        ),
+        EventType(
+            REVIEW_DUE,
+            "Reviews due",
+            "A page you review is due for review.",
+            _review_due,
+            default_severity="normal",
+            page_bound=True,
         ),
         EventType(
             AI_KEY_ORDER,

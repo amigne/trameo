@@ -4,7 +4,7 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 from uuid import UUID
 
@@ -26,6 +26,7 @@ from trameo.documents.tree import (
 logger = logging.getLogger(__name__)
 
 # Ids per statement when claiming page ids (PostgreSQL limits bound parameters).
+_PROJECT_BATCH = 2000
 _CLAIM_BATCH = 5000
 
 
@@ -117,6 +118,8 @@ class DocumentService:
                     if node.trashed_at_ms is not None
                     else None
                 ),
+                "review_at": node.review_at,
+                "review_owner": node.review_owner,
                 "projected_at": datetime.now(UTC),
             }
             for node in nodes
@@ -125,8 +128,9 @@ class DocumentService:
         if rows:
             gone = gone.where(Page.id.not_in([row["id"] for row in rows]))
         await conn.execute(gone)
-        if rows:
-            stmt = insert(Page).values(rows)
+        # In batches: a statement takes at most 65535 parameters.
+        for start in range(0, len(rows), _PROJECT_BATCH):
+            stmt = insert(Page).values(rows[start : start + _PROJECT_BATCH])
             # A page never changes workspace: only update within the same workspace.
             await conn.execute(
                 stmt.on_conflict_do_update(
@@ -140,6 +144,8 @@ class DocumentService:
                             "title",
                             "icon",
                             "trashed_at",
+                            "review_at",
+                            "review_owner",
                             "projected_at",
                         )
                     },
@@ -188,6 +194,19 @@ class DocumentService:
         async with self._engine.connect() as conn:
             row = (await conn.execute(select(Page).where(Page.id == page_id))).first()
             return None if row is None else Page(**row._mapping)
+
+    async def reviews_due(self, day: date) -> list[Page]:
+        """Pages out of the trash whose review is due on or before `day`, with someone to
+        remind (#113)."""
+        async with self._engine.connect() as conn:
+            rows = await conn.execute(
+                select(Page).where(
+                    Page.review_at <= day,
+                    Page.review_owner.is_not(None),
+                    Page.trashed_at.is_(None),
+                )
+            )
+            return [Page(**row._mapping) for row in rows]
 
     async def get_pages(self, page_ids: list[UUID]) -> dict[UUID, Page]:
         """The pages among `page_ids` still in a tree (trash included)."""

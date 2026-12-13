@@ -18,6 +18,7 @@ import {
   trashPage,
 } from "@trameo/workspace";
 import {
+  CalendarClock,
   Copy,
   CopyPlus,
   FileArchive,
@@ -86,6 +87,7 @@ import { usePeopleHost } from "./people.ts";
 import { PresenceAvatars, usePresence } from "./presence.tsx";
 import { downloadPdf, PrintNotes, usePrintTitle } from "./print.tsx";
 import { PropertiesPanel } from "./properties.tsx";
+import { dayLabel, ReviewBanner, ReviewDialog } from "./reviews.tsx";
 import { errorMessage } from "./session.tsx";
 import { useDocument } from "./sync.ts";
 import { useSyncedHost } from "./synced.tsx";
@@ -199,6 +201,7 @@ function PageContent({
   const [moving, setMoving] = useState(false);
   const [applying, setApplying] = useState(false);
   const [addingAlias, setAddingAlias] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
   // Revealed once the menu has closed, or it would take the focus back from the field.
   const revealAlias = useRef(false);
   useAnchorScroll(editor);
@@ -537,6 +540,13 @@ function PageContent({
                     >
                       {record.locked ? t("Unlock the page") : t("Lock the page")}
                     </MenuItem>
+                    {!isTemplate && (
+                      <MenuItem icon={CalendarClock} onSelect={() => setReviewing(true)}>
+                        {record.review
+                          ? t("Review date: {{date}}…", { date: dayLabel(record.review.at) })
+                          : t("Set a review date…")}
+                      </MenuItem>
+                    )}
                     {editable && (
                       <MenuItem
                         icon={Tags}
@@ -671,6 +681,15 @@ function PageContent({
             : t("Read only: your role in this workspace does not allow changing pages.")}
         </div>
       )}
+      {reviewing && (
+        <ReviewDialog
+          root={root}
+          pageId={pageId}
+          record={record}
+          open
+          onOpenChange={setReviewing}
+        />
+      )}
       {inTrash && canWrite && (
         <TrashBanner
           onRestore={() => restorePage(root, pageId)}
@@ -732,6 +751,11 @@ function PageContent({
                     readOnly={!editable}
                     onSubmit={enterContent}
                   />
+                )}
+                {!inTrash && !isTemplate && (
+                  <div className="print:hidden">
+                    <ReviewBanner root={root} pageId={pageId} record={record} canWrite={canWrite} />
+                  </div>
                 )}
                 <DescriptionInput
                   value={record.description}

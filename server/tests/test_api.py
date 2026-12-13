@@ -12,9 +12,11 @@ from tests.conftest import Account
 pytestmark = pytest.mark.db
 
 # The last revision; the tests below rewind a database past what it adds.
-HEAD = "0011_page_watches"
-# What 0008_automations to 0011_page_watches add, undone: as 0007_notifications left it.
+HEAD = "0012_page_reviews"
+# What 0008_automations to 0012_page_reviews add, undone: as 0007_notifications left it.
 AFTER_0007 = (
+    "DROP INDEX ix_pages_review_at",
+    "ALTER TABLE pages DROP COLUMN review_at, DROP COLUMN review_owner",
     "DROP TABLE page_watches",
     "DROP TABLE automation_cursor",
     "ALTER TABLE doc_updates DROP COLUMN changes, DROP COLUMN automation_run_id",

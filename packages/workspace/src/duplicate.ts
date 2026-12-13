@@ -35,6 +35,9 @@ const NOT_COPIED = new Set([
   "editedAt",
   "editedBy",
   "locked",
+  "reviewAt",
+  "reviewEvery",
+  "reviewOwner",
   "journal",
   "journalHome",
 ]);
