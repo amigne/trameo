@@ -8,6 +8,7 @@ import { isDay } from "./day.ts";
 import { LIST_VIEW, type ListView, readListView } from "./listview.ts";
 import { rawValues } from "./properties.ts";
 import { type Review, readReview } from "./review.ts";
+import { CONTENT_TEMPLATE } from "./row-template.ts";
 import {
   DEFAULT_TEMPLATE,
   defaultWidth,
@@ -49,6 +50,7 @@ interface RawPage {
   journal: string | null;
   journalHome: boolean;
   defaultTemplate: string | null;
+  contentTemplate: string | null;
   templateParent: string | null;
 }
 
@@ -129,6 +131,11 @@ function readRaw(doc: Y.Doc): RawPage[] {
         typeof entry.get(DEFAULT_TEMPLATE) === "string" &&
         PAGE_ID_PATTERN.test(entry.get(DEFAULT_TEMPLATE) as string)
           ? (entry.get(DEFAULT_TEMPLATE) as string)
+          : null,
+      contentTemplate:
+        typeof entry.get(CONTENT_TEMPLATE) === "string" &&
+        PAGE_ID_PATTERN.test(entry.get(CONTENT_TEMPLATE) as string)
+          ? (entry.get(CONTENT_TEMPLATE) as string)
           : null,
       templateParent:
         typeof entry.get(TEMPLATE_PARENT) === "string" &&

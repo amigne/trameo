@@ -38,6 +38,11 @@ function plainText(node: Block): string {
     .join("");
 }
 
+/** A text holding only `{{PARENT}}`. */
+export function isParentMacroText(text: string): boolean {
+  return PARENT_MACRO.test(text);
+}
+
 /** A top-level paragraph holding only `{{PARENT}}`. */
 export function isParentMacro(node: unknown): boolean {
   return (

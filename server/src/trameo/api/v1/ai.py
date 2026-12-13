@@ -82,7 +82,7 @@ from trameo.api.bootstrap import Services
 from trameo.api.errors import ApiError
 from trameo.api.security import CurrentAdmin, CurrentUser, ServicesDep
 from trameo.api.v1.workspaces import require
-from trameo.blocks import Node, escape_markdown, expand_synced, fragment_to_json
+from trameo.blocks import Node, escape_markdown, fragment_to_json
 from trameo.core.attributes import clean_aliases
 from trameo.core.i18n import current_language, language_of, tr
 from trameo.core.notify import Event
@@ -1054,7 +1054,7 @@ async def _markdown(services: Services, page: Page, pages: list[Page]) -> list[C
         entry = root_entry(root, UUID(other))
         return clean_aliases(entry.get("aliases")) if entry is not None else []
 
-    loader = services.synced_loader(page.workspace_id)
+    expand = services.page_expander(page.workspace_id)
     out: list[ContextPage] = []
     for item in pages:
         title = item.title.strip() or tr("Untitled")
@@ -1062,7 +1062,7 @@ async def _markdown(services: Services, page: Page, pages: list[Page]) -> list[C
         if item.kind == "page":
             doc = await services.load_doc(str(item.id))
             content: Node = fragment_to_json(doc.get(CONTENT, type=XmlFragment))
-            content = await expand_synced(content, loader)
+            content = await expand(content, item.id)
             body = services.blocks.to_markdown(content, titles.get, aliases)
         out.append(ContextPage(item.id, title, f"# {escape_markdown(title)}\n\n{body}".strip()))
     return out

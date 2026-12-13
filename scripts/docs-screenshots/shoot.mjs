@@ -574,6 +574,7 @@ async function shoot(page, lang, t, data) {
   await formulaScene(lang, t, data, out, page);
   await relationScene(lang, t, data, out, page);
   await modulesScene(lang, t, data, out, page);
+  await rowTemplateScene(lang, t, data, out, page);
   await desktopConnectScene(lang, t, data, out);
   await phoneScene(lang, t, data, out);
 
@@ -2390,4 +2391,63 @@ async function modulesScene(lang, t, data, out, page) {
   await review.getByRole("button", { name: t("Cancel") }).click();
   await page.keyboard.press("Escape");
   void data;
+}
+
+/**
+ * Template content of rows (#347): a row template of the activities written with
+ * variables, shown in every row; the row "Oceanarium" with its rendered block.
+ */
+async function rowTemplateScene(lang, t, data, out, page) {
+  const fr = lang === "fr";
+  const { status, day, cost } = data.content.columns;
+  const title = fr ? "Fiche d'activité" : "Activity sheet";
+  const lines = fr
+    ? [
+        `## Fiche : {{Name}}`,
+        `Statut : {{prop:${status}}}`,
+        `Jour : {{prop:${day}}}`,
+        `Budget : {{prop:${cost}}} €`,
+      ]
+    : [
+        `## Sheet: {{Name}}`,
+        `Status: {{prop:${status}}}`,
+        `Day: {{prop:${day}}}`,
+        `Budget: €{{prop:${cost}}}`,
+      ];
+  await page.goto(`${BASE}/p/${data.databaseId}`);
+  const menu = page.getByRole("button", { name: t("Row templates") });
+  await menu.click();
+  await page.getByRole("menuitem", { name: t("New row template") }).click();
+  const titleField = page.getByLabel(t("Page title"));
+  await titleField.waitFor();
+  await titleField.fill(title);
+  const editor = page.locator(".ProseMirror").first();
+  await editor.click();
+  for (const line of lines) {
+    await page.keyboard.type(line);
+    await page.keyboard.press("Enter");
+  }
+  await settle(page);
+
+  await page.goto(`${BASE}/p/${data.databaseId}`);
+  await menu.click();
+  // The second list of templates: the one shown in the rows.
+  await page.getByRole("menuitemradio", { name: title }).nth(1).click();
+  await menu.click();
+  await page.getByRole("menuitem", { name: t("Add the block to all rows") }).click();
+  await settle(page);
+
+  const row = await data.byTitle(fr ? "Océanarium" : "Oceanarium");
+  await page.goto(`${BASE}/p/${row}`);
+  const block = page.locator(".trameo-template-content");
+  await block
+    .getByText(fr ? "Fiche : Océanarium" : "Sheet: Oceanarium")
+    .waitFor({ timeout: 30_000 });
+  // The caret in the row's own text, under the block.
+  await page.locator(".ProseMirror").first().locator(":scope > p").last().click();
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.mouse.move(VIEWPORT.width - 10, VIEWPORT.height - 10);
+  await settle(page);
+  await page.screenshot({ path: join(out, "database-template-content.png") });
+  console.log(`  ${lang}/images/database-template-content.png`);
 }

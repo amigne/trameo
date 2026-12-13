@@ -166,9 +166,9 @@ Pour transformer des blocs existants en bloc synchronisé, sélectionnez-les (du
 
 **Base de données** (`/database`) crée une nouvelle base dans la page ; **Vue d'une base de données** (`/linked-database`) affiche une base existante de l'espace. Les deux sont décrites dans [Bases de données](databases.md#une-base-dans-une-page).
 
-## Barre de progression
+## Contenu du modèle
 
-Une **Barre de progression** (`/progress`) affiche un pourcentage, avec un libellé.
+Dans une ligne de base de données, **Contenu du modèle** (`/template-content`) affiche le modèle de la base rempli avec les valeurs de la ligne ; voir [Bases de données](databases.md#contenu-du-modèle-dans-les-lignes).
 
 ## Limitations
 

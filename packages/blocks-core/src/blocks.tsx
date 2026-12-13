@@ -43,6 +43,7 @@ import { syncedBlock } from "./synced.tsx";
 import { tableBlocks } from "./table.tsx";
 import { tabBlocks } from "./tabs.tsx";
 import { taskItem, taskItemMarkdown } from "./tasks.tsx";
+import { templateContent } from "./template-content.tsx";
 import { tableOfContents } from "./toc.tsx";
 import { toggleBlocks } from "./toggle.tsx";
 
@@ -268,6 +269,7 @@ export const coreBlocks: readonly BlockDefinition[] = [
   automationButton,
   databaseView,
   syncedBlock,
+  templateContent,
   ...mediaBlocks,
   importedBlock,
 ];

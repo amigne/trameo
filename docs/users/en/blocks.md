@@ -166,9 +166,9 @@ To turn blocks that already exist into a synced block, select them (from text in
 
 **Database** (`/database`) creates a new database inside the page; **View of a database** (`/linked-database`) shows an existing database of the workspace. Both are described in [Databases](databases.md#a-database-inside-a-page).
 
-## Progress bar
+## Template content
 
-A **Progress bar** (`/progress`) shows a percentage, with a label.
+In a row of a database, **Template content** (`/template-content`) shows the template of the database filled with the values of the row; see [Databases](databases.md#template-content-of-rows).
 
 ## Limitations
 

@@ -19,6 +19,7 @@ import { type PresenceHost, RemoteCursors } from "./presence.ts";
 import { preservingExtensions, type UnknownContent } from "./preserve.ts";
 import { AiProposals, type EditHost } from "./proposals.ts";
 import type { BlockRegistry } from "./registry.ts";
+import { type RowTemplateHost, RowTemplateSupport } from "./row-template.ts";
 import { type SyncedHost, SyncedSupport } from "./synced.ts";
 
 /** Name of the Yjs fragment that holds the blocks of a page. */
@@ -39,6 +40,8 @@ export interface EditorSetup {
   dates?: DateHost | null;
   /** Databases shown inside pages (#17). */
   databases?: DatabaseHost | null;
+  /** Template content of database rows (#347). */
+  rowTemplate?: RowTemplateHost | null;
   /** Synced blocks (ADR 0028). */
   synced?: SyncedHost | null;
   /** Buttons that run an automation (#250). */
@@ -65,6 +68,7 @@ export function editorExtensions({
   people = null,
   dates = null,
   databases = null,
+  rowTemplate = null,
   synced = null,
   buttons = null,
   comments = null,
@@ -87,6 +91,7 @@ export function editorExtensions({
     PeopleSupport.configure({ host: people }),
     DateSupport.configure({ host: dates }),
     DatabaseSupport.configure({ host: databases }),
+    RowTemplateSupport.configure({ host: rowTemplate }),
     SyncedSupport.configure({ host: synced }),
     ButtonSupport.configure({ host: buttons }),
     BlockIds,
