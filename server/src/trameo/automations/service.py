@@ -247,6 +247,48 @@ def _run(row: Any) -> RunInfo:
     )
 
 
+# The only condition a device evaluates itself (`automation-engine.ts`).
+DEVICE_CONDITION = "core.compare"
+# Names, in a run's variables, of the steps whose outputs a device sent (#359).
+DEVICE_STEPS = "device_steps"
+
+
+class _NeedsServer(Exception):
+    """The device cannot evaluate this condition: it stops before it."""
+
+
+@dataclass(slots=True)
+class _Replayed:
+    cursor: list[dict[str, Any]]
+    steps: dict[str, Any]
+    error: dict[str, Any] | None
+
+
+def _frames(cursor: Sequence[Any]) -> list[tuple[list[Any], int]] | None:
+    """The positions of a cursor, without the attempts; None when it is malformed."""
+    out: list[tuple[list[Any], int]] = []
+    for frame in cursor:
+        if not isinstance(frame, Mapping):
+            return None
+        path, i = frame.get("path"), frame.get("i")
+        if not isinstance(path, list) or not isinstance(i, int) or isinstance(i, bool):
+            return None
+        out.append((list(path), i))
+    return out
+
+
+def _without_device_values(variables: Mapping[str, Any]) -> dict[str, Any]:
+    """The variables without the outputs a device sent (#359)."""
+    device = set(variables.get(DEVICE_STEPS) or ())
+    if not device:
+        return dict(variables)
+    steps = variables.get("steps") or {}
+    return {
+        **variables,
+        "steps": {key: value for key, value in steps.items() if key not in device},
+    }
+
+
 def _steps_at(steps: list[Any], path: Sequence[Any]) -> list[Any]:
     """The list of steps a cursor frame walks: `[]` the top, `[2, "then"]` a branch."""
     current: Any = steps
@@ -639,6 +681,8 @@ class AutomationService:
         automation = await self.get(automation_id)
         now = self.now()
         state, reason = ("failed" if failed else "succeeded"), None
+        device_steps: dict[str, Any] = {}
+        device_error: dict[str, Any] | None = None
         if not finished:
             state = "queued"
             if automation.updated_at != definition_at:
@@ -647,6 +691,23 @@ class AutomationService:
                 state, reason = "refused", automation.state
             elif not await self._author_manages(automation):
                 state, reason = "refused", "author_left"
+            else:
+                # The device's word is not taken (#359): the server walks the definition
+                # again and must stop where the device says it stopped.
+                replayed = await self._replay_device_run(
+                    automation,
+                    run_id,
+                    trigger_data,
+                    variables,
+                    triggered_by,
+                    min(started_at, now),
+                )
+                if replayed is None or _frames(replayed.cursor) != _frames(cursor):
+                    state, reason = "refused", "device_cursor"
+                else:
+                    cursor = replayed.cursor
+                    device_steps = replayed.steps
+                    device_error = replayed.error
         async with self._engine.begin() as conn:
             if state == "queued" and await self._held(conn, automation.workspace_id):
                 state, reason = "refused", "held"
@@ -673,13 +734,11 @@ class AutomationService:
                         cursor=cursor if state == "queued" else [],
                         variables={
                             "trigger": dict(trigger_data),
-                            "steps": dict(variables.get("steps") or {}),
+                            # Only the outputs of the steps the device ran (#359).
+                            "steps": device_steps,
+                            DEVICE_STEPS: sorted(device_steps),
                             # Stopped inside an error handler: its error.
-                            **(
-                                {"error": variables["error"]}
-                                if isinstance(variables.get("error"), dict)
-                                else {}
-                            ),
+                            **({"error": device_error} if device_error is not None else {}),
                         },
                         log=log,
                         error=error if state in ("failed", "succeeded") else None,
@@ -1067,9 +1126,16 @@ class AutomationService:
                 # Settings without {{variables}} (a JSON body, resolved by its action once
                 # parsed) are given as written.
                 verbatim = {x.name for x in action.settings if not x.variables}
+                # Values made on a device never reach these settings (#359).
+                guarded = {x.name for x in action.settings if not x.device_values}
+                trusted = _without_device_values(variables)
                 config = {
                     key: (
-                        revealed if key in verbatim else resolve(revealed, variables, context.now)
+                        revealed
+                        if key in verbatim
+                        else resolve(
+                            revealed, trusted if key in guarded else variables, context.now
+                        )
                     )
                     for key, value in (step.get("config") or {}).items()
                     for revealed in (self.reveal(automation.id, value),)
@@ -1143,6 +1209,101 @@ class AutomationService:
         run = await save("succeeded", finished_at=self.now(), due_at=None)
         await self._succeeded(automation)
         return run
+
+    async def _replay_device_run(
+        self,
+        automation: AutomationInfo,
+        run_id: UUID,
+        trigger_data: Mapping[str, Any],
+        variables: Mapping[str, Any],
+        triggered_by: UUID,
+        when: datetime,
+    ) -> _Replayed | None:
+        """Where a run made on a device must have stopped (#359): the device's walk again,
+        with its conditions evaluated here, until the first step it could not run. None
+        when what the device sent does not fit the definition."""
+        sent = variables.get("steps")
+        sent_steps: Mapping[str, Any] = sent if isinstance(sent, Mapping) else {}
+        sent_error = variables.get("error")
+        steps: dict[str, Any] = {}
+        error: dict[str, Any] | None = None
+        context = Context(
+            service=self,
+            run_id=run_id,
+            automation_id=automation.id,
+            automation_name=automation.name,
+            author_id=automation.author_id,
+            workspace_id=automation.workspace_id,
+            acting_id=triggered_by,
+            triggered_by=triggered_by,
+            depth=0,
+            now=when,
+            variables={"trigger": dict(trigger_data), "steps": steps},
+        )
+        definition: list[Any] = automation.steps
+        cursor: list[dict[str, Any]] = [{"path": [], "i": 0, "attempts": 0}]
+        while cursor:
+            frame = cursor[-1]
+            items = _steps_at(definition, frame["path"])
+            if frame["i"] >= len(items):
+                cursor.pop()
+                continue
+            index = frame["i"]
+            step = items[index]
+            if step.get("type") == "if":
+                try:
+                    result = await self._device_condition(
+                        context, step.get("condition") or {"all": []}, automation.id
+                    )
+                except _NeedsServer:
+                    return _Replayed(cursor, steps, error)
+                except StepError:
+                    return None
+                frame["i"] = index + 1
+                branch = "then" if result else "else"
+                cursor.append({"path": [*frame["path"], index, branch], "i": 0, "attempts": 0})
+                continue
+            entry = self.registry.actions.get(step.get("action", ""))
+            output = sent_steps.get(step["id"])
+            if entry is None or entry.where == "server":
+                return _Replayed(cursor, steps, error)
+            if isinstance(output, Mapping):
+                steps[step["id"]] = dict(output)
+                frame["i"] = index + 1
+                continue
+            if (
+                isinstance(sent_error, Mapping)
+                and sent_error.get("step") == step["id"]
+                and step.get("catch")
+            ):
+                error = {"message": str(sent_error.get("message", "")), "step": step["id"]}
+                context.variables["error"] = error
+                frame["i"] = index + 1
+                cursor.append({"path": [*frame["path"], index, "catch"], "i": 0, "attempts": 0})
+                continue
+            # Neither an output nor a handled failure: the device stopped before it.
+            return _Replayed(cursor, steps, error)
+        # The walk ends here: the device had nothing left for the server.
+        return None
+
+    async def _device_condition(
+        self, context: Context, condition: dict[str, Any], automation_id: UUID
+    ) -> bool:
+        """A condition as the device evaluates it: only comparisons, in the same order;
+        any other condition makes it stop (`_NeedsServer`)."""
+        if "all" in condition:
+            for part in condition["all"]:
+                if not await self._device_condition(context, part, automation_id):
+                    return False
+            return True
+        if "any" in condition:
+            for part in condition["any"]:
+                if await self._device_condition(context, part, automation_id):
+                    return True
+            return False
+        if condition.get("type") != DEVICE_CONDITION:
+            raise _NeedsServer
+        return await self._condition(context, condition, automation_id)
 
     async def _condition(
         self, context: Context, condition: dict[str, Any], automation_id: UUID

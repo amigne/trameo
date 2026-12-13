@@ -1740,6 +1740,7 @@
   "Wednesday": "Mercredi",
   "Week": "Semaine",
   "What the agent does, as you would ask the assistant. Variables may be used.": "Ce que fait l'agent, comme vous le demanderiez à l'assistant. Les variables peuvent être utilisées.",
+  "what the device sent does not match the automation": "ce que l'appareil a envoyé ne correspond pas à l'automatisation",
   "What the page should contain": "Ce que la page doit contenir",
   "What the token is for": "À quoi sert ce jeton",
   "What you receive": "Ce que vous recevez",

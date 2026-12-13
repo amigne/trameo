@@ -49,6 +49,9 @@ class Setting:
     choices: tuple[str, ...] = ()
     # Text settings may hold {{variables}}, resolved when the step runs.
     variables: bool = True
+    # Whether values made on a device (the outputs of a run continued here, #359) may
+    # fill it: not for where a request goes or what credentials it carries.
+    device_values: bool = True
 
 
 @dataclass(frozen=True, slots=True)
