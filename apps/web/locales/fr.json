@@ -1361,6 +1361,7 @@
   "The assistant proposed a database that cannot be read. Ask again.": "L'assistant a proposé une base de données illisible. Redemandez.",
   "The author of the automation": "L'auteur de l'automatisation",
   "The automation could not start.": "L'automatisation n'a pas pu démarrer.",
+  "The automation failed.": "L'automatisation a échoué.",
   "The automation has a URL. A new one replaces it: the current one stops working.": "L'automatisation a une URL. Une nouvelle la remplace : l'actuelle cesse de fonctionner.",
   "The automation has no URL yet.": "L'automatisation n'a pas encore d'URL.",
   "The automations could not be loaded.": "Les automatisations n'ont pas pu être chargées.",

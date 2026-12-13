@@ -1,12 +1,20 @@
 /**
  * The host of the button blocks of a page (#250): the state of each button for the reader,
- * a click and the wait for its run, the automations an owner can link. Without a network,
- * buttons are disabled: running automations on the device comes with #246.
+ * a click and the wait for its run, the automations an owner can link. Without a network
+ * (#246), a button whose automation the device knows runs it here as far as it can; the
+ * run goes to the server when the network comes back, which continues it if needed.
  */
+
+import type { Schemas } from "@trameo/api-client";
 import type { ButtonAutomation, ButtonHost, ButtonOutcome, ButtonState } from "@trameo/editor";
 import { useEffect, useMemo } from "react";
+import type * as Y from "yjs";
 import { api } from "./api.ts";
+import { type EngineResult, runOnDevice, type Step, startsOnDevice } from "./automation-engine.ts";
+import { DEVICE_ACTIONS, deviceActions } from "./device-actions.ts";
+import { queueDeviceRun, sendDeviceRuns } from "./device-runs.ts";
 import { t } from "./i18n.ts";
+import { deviceName } from "./push.ts";
 import { openWorkspaceSettings } from "./WorkspaceDialogs.tsx";
 
 const FINISHED = new Set(["succeeded", "failed", "refused", "stopped"]);
@@ -14,10 +22,32 @@ const POLL_MS = 1000;
 const MAX_WAIT_MS = 6 * 60_000;
 
 type Listener = () => void;
+type Definition = Schemas["ButtonDefinition"];
+interface Known {
+  state: ButtonState;
+  definition: Definition | null;
+}
 
-export function createButtonHost(pageId: string, workspaceId: string, manages: boolean) {
+// What a device remembers of a button, to run it without a network.
+const cacheKey = (pageId: string, blockId: string) => `trameo.button:${pageId}:${blockId}`;
+
+function remembered(pageId: string, blockId: string): Known | null {
+  try {
+    return JSON.parse(localStorage.getItem(cacheKey(pageId, blockId)) ?? "null") as Known | null;
+  } catch {
+    return null;
+  }
+}
+
+export function createButtonHost(
+  pageId: string,
+  workspaceId: string,
+  manages: boolean,
+  root: Y.Doc | null = null,
+) {
   const listeners = new Set<Listener>();
   const states = new Map<string, ButtonState | null>();
+  const definitions = new Map<string, Definition | null>();
   const loading = new Set<string>();
   let automations: readonly ButtonAutomation[] = [];
   const notify = () => {
@@ -32,13 +62,21 @@ export function createButtonHost(pageId: string, workspaceId: string, manages: b
         params: { path: { page_id: pageId, block_id: blockId } },
       });
       if (data) {
-        states.set(blockId, {
+        const state: ButtonState = {
           automationId: data.automation_id ?? null,
           name: data.name,
           canClick: data.can_click,
           reason: data.reason ?? null,
           canSeeLog: data.can_see_log,
-        });
+        };
+        states.set(blockId, state);
+        definitions.set(blockId, data.definition ?? null);
+        try {
+          const known: Known = { state, definition: data.definition ?? null };
+          localStorage.setItem(cacheKey(pageId, blockId), JSON.stringify(known));
+        } catch {
+          // Storage full: the button just will not run offline.
+        }
         notify();
       }
     } catch {
@@ -79,6 +117,51 @@ export function createButtonHost(pageId: string, workspaceId: string, manages: b
     return { state: "failed", error: t("The run is taking long; see its log later.") };
   };
 
+  /** A click without a network: the device runs what it can, the server the rest later. */
+  const clickOffline = async (blockId: string): Promise<ButtonOutcome> => {
+    const definition = definitions.get(blockId);
+    if (!root || !definition)
+      return { state: "failed", error: t("This button needs the network.") };
+    const allowed = new Set(definition.local_actions);
+    const local = (action: string) => allowed.has(action) && DEVICE_ACTIONS.has(action);
+    const steps = definition.steps as Step[];
+    const trigger = { page_id: pageId, block_id: blockId, via: "button" };
+    const startedAt = new Date().toISOString();
+    let result: EngineResult;
+    try {
+      result = startsOnDevice(steps, definition.offline_mode, local)
+        ? await runOnDevice(steps, trigger, deviceActions(root, allowed))
+        : {
+            finished: false,
+            failed: false,
+            error: null,
+            log: [],
+            cursor: [{ path: [], i: 0, attempts: 0 }],
+            variables: { trigger, steps: {} },
+          };
+    } catch (error) {
+      return { state: "failed", error: error instanceof Error ? error.message : String(error) };
+    }
+    queueDeviceRun(pageId, blockId, {
+      id: crypto.randomUUID(),
+      device: deviceName(),
+      started_at: startedAt,
+      definition_at: definition.updated_at,
+      finished: result.finished,
+      failed: result.failed,
+      error: result.error,
+      log: result.log,
+      cursor: result.cursor,
+      variables: result.variables,
+    });
+    // The network may be back already.
+    void sendDeviceRuns();
+    if (!result.finished) return { state: "queued" };
+    return result.failed
+      ? { state: "failed", error: result.error ?? t("The automation failed.") }
+      : { state: "done" };
+  };
+
   const host: ButtonHost & { refresh(): void; dispose(): void } = {
     automations: () => automations,
     subscribe(listener) {
@@ -87,11 +170,13 @@ export function createButtonHost(pageId: string, workspaceId: string, manages: b
     },
     state(blockId) {
       if (!states.has(blockId)) {
-        states.set(blockId, null);
+        const known = remembered(pageId, blockId);
+        states.set(blockId, known?.state ?? null);
+        definitions.set(blockId, known?.definition ?? null);
         void load(blockId);
       }
       const state = states.get(blockId) ?? null;
-      if (state?.canClick && !navigator.onLine)
+      if (state?.canClick && !navigator.onLine && !(root && definitions.get(blockId)))
         return { ...state, canClick: false, reason: "offline" };
       return state;
     },
@@ -99,6 +184,7 @@ export function createButtonHost(pageId: string, workspaceId: string, manages: b
       void load(blockId);
     },
     async click(blockId) {
+      if (!navigator.onLine) return clickOffline(blockId);
       try {
         const { data, error } = await api.POST("/api/v1/pages/{page_id}/buttons/{block_id}/run", {
           params: { path: { page_id: pageId, block_id: blockId } },
@@ -113,7 +199,8 @@ export function createButtonHost(pageId: string, workspaceId: string, manages: b
             : { state: "failed", error: data.error ?? data.reason ?? data.state };
         return await wait(blockId, data.id);
       } catch {
-        return { state: "failed", error: t("This button needs the network.") };
+        // The network dropped meanwhile.
+        return clickOffline(blockId);
       }
     },
     openLog(automationId) {
@@ -137,10 +224,11 @@ export function useButtonHost(
   pageId: string,
   workspaceId: string | null,
   manages: boolean,
+  root: Y.Doc | null = null,
 ): ButtonHost | null {
   const host = useMemo(
-    () => (workspaceId ? createButtonHost(pageId, workspaceId, manages) : null),
-    [pageId, workspaceId, manages],
+    () => (workspaceId ? createButtonHost(pageId, workspaceId, manages, root) : null),
+    [pageId, workspaceId, manages, root],
   );
   useEffect(() => {
     if (!host) return;

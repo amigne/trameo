@@ -2108,6 +2108,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pages/{page_id}/buttons/{block_id}/device-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Device Run
+         * @description A click made without a network (#246): the run as the device made it, recorded in
+         *     the log, and continued here when the device stopped at a step that needs the server.
+         *     The person must still be allowed to click.
+         */
+        post: operations["sendButtonDeviceRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pages/{page_id}/buttons/{block_id}/runs/{run_id}": {
         parameters: {
             query?: never;
@@ -2472,6 +2494,24 @@ export interface components {
             /** Date */
             date: string;
         };
+        /**
+         * ButtonDefinition
+         * @description What a device needs to run the automation without a network (#246): its steps,
+         *     secrets left out, and the actions it can run itself.
+         */
+        ButtonDefinition: {
+            /** Steps */
+            steps: unknown[];
+            /** Offline Mode */
+            offline_mode: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Local Actions */
+            local_actions: string[];
+        };
         /** ButtonOut */
         ButtonOut: {
             /** Automation Id */
@@ -2488,6 +2528,7 @@ export interface components {
             reason: string | null;
             /** Can See Log */
             can_see_log: boolean;
+            definition?: components["schemas"]["ButtonDefinition"] | null;
         };
         /** ButtonRunOut */
         ButtonRunOut: {
@@ -2845,6 +2886,55 @@ export interface components {
             /** Token */
             token: string;
             user: components["schemas"]["UserOut"];
+        };
+        /**
+         * DeviceRunIn
+         * @description A run made on a device without a network (#246), sent at the reconnection.
+         */
+        DeviceRunIn: {
+            /**
+             * Id
+             * Format: uuid
+             * @description Chosen by the device: sent again, it is not recorded twice.
+             */
+            id: string;
+            /** Device */
+            device: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * Definition At
+             * Format: date-time
+             * @description `updated_at` of the definition it ran.
+             */
+            definition_at: string;
+            /**
+             * Finished
+             * @description Done on the device; otherwise the server continues.
+             */
+            finished: boolean;
+            /**
+             * Failed
+             * @default false
+             */
+            failed: boolean;
+            /** Error */
+            error?: string | null;
+            /** Log */
+            log?: {
+                [key: string]: unknown;
+            }[];
+            /** Cursor */
+            cursor?: {
+                [key: string]: unknown;
+            }[];
+            /** Variables */
+            variables?: {
+                [key: string]: unknown;
+            };
         };
         /** EditIn */
         EditIn: {
@@ -9126,6 +9216,42 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ButtonRunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sendButtonDeviceRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page_id: string;
+                block_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceRunIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };

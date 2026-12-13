@@ -605,6 +605,96 @@ class AutomationService:
             self.wake()
         return run
 
+    async def record_device_run(
+        self,
+        automation_id: UUID,
+        run_id: UUID,
+        trigger_data: Mapping[str, Any],
+        triggered_by: UUID,
+        *,
+        device: str,
+        started_at: datetime,
+        definition_at: datetime,
+        finished: bool,
+        failed: bool,
+        log: list[Any],
+        cursor: list[dict[str, Any]],
+        variables: dict[str, Any],
+        error: str | None = None,
+    ) -> tuple[RunInfo, bool]:
+        """A run started on a device without a network (#246), sent at the reconnection:
+        done there (`finished`), or to be continued here from its cursor and variables.
+
+        The device chose the run's id: sent again, it is not recorded twice (the second
+        value is False then). A run made from a definition changed since is recorded but
+        not continued; nor is one the guards refuse now (paused, held, over its rate).
+        """
+        automation = await self.get(automation_id)
+        now = self.now()
+        state, reason = ("failed" if failed else "succeeded"), None
+        if not finished:
+            state = "queued"
+            if automation.updated_at != definition_at:
+                state, reason = "stopped", "changed"
+            elif automation.state != "active":
+                state, reason = "refused", automation.state
+            elif not await self._author_manages(automation):
+                state, reason = "refused", "author_left"
+        async with self._engine.begin() as conn:
+            if state == "queued" and await self._held(conn, automation.workspace_id):
+                state, reason = "refused", "held"
+            if state == "queued":
+                reason = await self._over_rate(conn, automation_id, now)
+                if reason is not None:
+                    state = "refused"
+            row = (
+                await conn.execute(
+                    insert(AutomationRun)
+                    .values(
+                        id=run_id,
+                        automation_id=automation_id,
+                        workspace_id=automation.workspace_id,
+                        trigger_type=automation.trigger.get("type", ""),
+                        triggered_by=triggered_by,
+                        acting_id=triggered_by,
+                        device=device[:200],
+                        depth=0,
+                        parent_run_id=None,
+                        state=state,
+                        reason=reason,
+                        definition=automation.steps,
+                        cursor=cursor if state == "queued" else [],
+                        variables={
+                            "trigger": dict(trigger_data),
+                            "steps": dict(variables.get("steps") or {}),
+                            # Stopped inside an error handler: its error.
+                            **(
+                                {"error": variables["error"]}
+                                if isinstance(variables.get("error"), dict)
+                                else {}
+                            ),
+                        },
+                        log=log,
+                        error=error if state in ("failed", "succeeded") else None,
+                        due_at=now if state == "queued" else None,
+                        finished_at=None if state == "queued" else now,
+                        created_at=min(started_at, now),
+                    )
+                    .on_conflict_do_nothing(index_elements=["id"])
+                    .returning(*AutomationRun.__table__.c)
+                )
+            ).first()
+        if row is None:
+            return await self.get_run(run_id), False
+        run = _run(row)
+        if state == "failed":
+            await self._failed(automation, run)
+        elif state == "succeeded":
+            await self._succeeded(automation)
+        if state == "queued" and self.wake is not None:
+            self.wake()
+        return run, True
+
     async def dispatch(
         self,
         workspace_id: UUID,

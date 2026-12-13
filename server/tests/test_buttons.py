@@ -122,7 +122,7 @@ def test_runs_offline(app: FastAPI) -> None:
         fake.offline_mode = mode  # type: ignore[attr-defined]
         return fake
 
-    local = {"id": "a", "type": "action", "action": "core.check_tasks", "config": {}}
+    local = {"id": "a", "type": "action", "action": "core.change_tags", "config": {}}
     server = {"id": "b", "type": "action", "action": "core.notify", "config": {}}
     assert runs_offline(services, info([local]))
     assert not runs_offline(services, info([server]))

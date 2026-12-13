@@ -24,6 +24,9 @@ export interface ButtonState {
 export type ButtonOutcome =
   | { readonly state: "running" }
   | { readonly state: "done" }
+  /** Run on the device as far as it could; the server finishes it when the network is
+   * back (#246). */
+  | { readonly state: "queued" }
   | { readonly state: "failed"; readonly error: string };
 
 export interface ButtonHost {

@@ -1777,6 +1777,83 @@ async function automationsScene(lang, t, data, out, page) {
     clip: { x: box.x - 16, y: box.y - 16, width: box.width + 32, height: box.height + 32 },
   });
   console.log(`  ${lang}/images/automation-button.png`);
+  // Offline (#246): a button whose automation creates a page, then notifies. The device
+  // creates the page; the server sends the notification once the network is back.
+  {
+    const offlineName = fr ? "Note hors ligne" : "Offline note";
+    const made = await ok(
+      await data.api.post(base, {
+        data: {
+          name: offlineName,
+          description: "",
+          trigger: { type: "core.manual" },
+          offline_mode: "partial",
+          steps: [
+            {
+              id: "create",
+              type: "action",
+              action: "core.create_page",
+              config: { title: offlineName },
+            },
+            {
+              id: "tell",
+              type: "action",
+              action: "core.notify",
+              config: { to: ["trigger"], title: "{{steps.create.page_id}}" },
+            },
+          ],
+        },
+      }),
+      "offline automation",
+    );
+    // Read again: the buttons list the automations the page knew when it opened.
+    await page.reload();
+    await editor.locator(".trameo-button-block").first().waitFor();
+    await editor.locator("p").last().click();
+    await page.keyboard.press("End");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("/button");
+    await page.keyboard.press("Enter");
+    const second = page.locator(".trameo-button-block").last();
+    await second.getByRole("button", { name: t("Button settings") }).click();
+    await second.getByLabel(t("Automation")).selectOption({ label: offlineName });
+    await second.getByRole("button", { name: t("Button settings") }).click();
+    const run = second.getByRole("button", { name: offlineName });
+    await run.waitFor();
+    // Shown online once: the device knows the automation.
+    await page.waitForTimeout(1500);
+    await page.context().setOffline(true);
+    await run.click();
+    await second.getByText(t("Finishes when the network is back"), { exact: true }).waitFor();
+    await page.mouse.move(VIEWPORT.width - 10, VIEWPORT.height - 10);
+    await settle(page);
+    const offlineBox = await second.boundingBox();
+    if (!offlineBox) throw new Error("offline button not shown");
+    await page.screenshot({
+      path: join(out, "automation-offline.png"),
+      clip: {
+        x: offlineBox.x - 16,
+        y: offlineBox.y - 16,
+        width: offlineBox.width + 32,
+        height: offlineBox.height + 32,
+      },
+    });
+    console.log(`  ${lang}/images/automation-offline.png`);
+    await page.context().setOffline(false);
+    let runs = [];
+    for (let i = 0; i < 60; i += 1) {
+      runs = await ok(await data.api.get(`/api/v1/automations/${made.id}/runs`), "runs");
+      if (runs.length && runs.every((r) => r.state === "succeeded")) break;
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+    if (runs.length !== 1 || runs[0].state !== "succeeded" || !runs[0].device)
+      throw new Error(
+        `offline run: ${JSON.stringify(runs)} queue: ${await page.evaluate(() => localStorage.getItem("trameo.deviceRuns"))}`,
+      );
+    const [entry] = runs[0].log;
+    if (!entry?.device) throw new Error(`offline run log: ${JSON.stringify(runs[0].log)}`);
+    console.log("  offline button: ok");
+  }
   // The error handler notified Ana: read, so that the bell of the next scenes is unchanged.
   const read = await data.api.post("/api/v1/notifications/read", { data: { ids: null } });
   if (!read.ok()) throw new Error(`read notifications: ${read.status()}`);

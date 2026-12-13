@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { AppShell } from "./app/AppShell.tsx";
+import { startDeviceRuns } from "./app/device-runs.ts";
 import { applyStoredFormats } from "./app/formats.ts";
 import { loadNative } from "./app/native.ts";
 import { PrintShell, printedPage } from "./app/PrintShell.tsx";
@@ -12,6 +13,7 @@ import "./styles.css";
 applyTheme(readTheme());
 applyStoredFormats();
 startPushWorker();
+startDeviceRuns();
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 30_000, retry: 1 } },
