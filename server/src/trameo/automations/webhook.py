@@ -96,9 +96,9 @@ def webhook_action(
         "Call a webhook",
         "Sends an HTTP request to an outside service, with a JSON body.",
         settings=(
-            Setting("url", "text", "URL", required=True),
+            Setting("url", "text", "URL", required=True, device_values=False),
             Setting("method", "choice", "Method", choices=METHODS),
-            Setting("headers", "text", "Headers"),
+            Setting("headers", "text", "Headers", device_values=False),
             Setting("body", "text", "Body (JSON)", variables=False),
             Setting("secret", "text", "Signing secret", secret=True, variables=False),
         ),

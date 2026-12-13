@@ -243,6 +243,8 @@ export function reasonLabel(reason: string): string {
   switch (reason) {
     case "author_left":
       return t("its author can no longer manage the workspace");
+    case "device_cursor":
+      return t("what the device sent does not match the automation");
     case "failures":
       return t("it failed too many times in a row");
     case "rate":

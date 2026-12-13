@@ -1688,6 +1688,7 @@
   "Wednesday": "Wednesday",
   "Week": "Week",
   "What the agent does, as you would ask the assistant. Variables may be used.": "What the agent does, as you would ask the assistant. Variables may be used.",
+  "what the device sent does not match the automation": "what the device sent does not match the automation",
   "What the page should contain": "What the page should contain",
   "What the token is for": "What the token is for",
   "What you receive": "What you receive",
