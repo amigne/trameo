@@ -36,6 +36,11 @@ from trameo.identity import (
     WrongPassword,
     is_time_zone,
 )
+from trameo.identity.preferences import (
+    DEFAULT_SIDEBAR_WIDTH,
+    MAX_SIDEBAR_WIDTH,
+    MIN_SIDEBAR_WIDTH,
+)
 from trameo.identity.tokens import MAX_TOKEN_NAME
 
 router = APIRouter(tags=["auth"])
@@ -62,6 +67,8 @@ class PreferencesOut(BaseModel):
     ai_confirm: bool
     # Properties shown at the top of pages, instead of behind a button (#157).
     show_properties: bool = False
+    # Width of the sidebar, in CSS pixels (#325).
+    sidebar_width: int = DEFAULT_SIDEBAR_WIDTH
 
 
 class UserOut(BaseModel):
@@ -117,6 +124,7 @@ class PreferencesIn(BaseModel):
     number_format: NumberFormat | None = None
     ai_confirm: bool | None = None
     show_properties: bool | None = None
+    sidebar_width: int | None = Field(default=None, ge=MIN_SIDEBAR_WIDTH, le=MAX_SIDEBAR_WIDTH)
 
     @field_validator("time_zone")
     @classmethod

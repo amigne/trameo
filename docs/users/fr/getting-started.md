@@ -52,6 +52,8 @@ De haut en bas :
 
 Pour masquer la barre latérale, cliquez sur **Replier la barre latérale** en haut de celle-ci, ou appuyez sur <kbd>Ctrl</kbd> + <kbd>\\</kbd>. Faites-la revenir avec **Déplier la barre latérale** ou les mêmes touches.
 
+Pour changer la largeur de la barre latérale, faites glisser son bord droit ; un double clic sur le bord revient à la largeur par défaut. Au clavier, placez le focus sur le bord (**Largeur de la barre latérale**) et appuyez sur <kbd>←</kbd> ou <kbd>→</kbd>. La largeur est conservée dans votre compte, sur tous vos appareils.
+
 Sur un téléphone, la barre latérale est masquée : touchez **Déplier la barre latérale** en haut à gauche de la page pour l'ouvrir par-dessus la page. Elle se ferme quand vous ouvrez une page, ou quand vous touchez à côté.
 
 ### Le haut d'une page

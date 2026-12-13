@@ -3831,6 +3831,8 @@ export interface components {
             ai_confirm?: boolean | null;
             /** Show Properties */
             show_properties?: boolean | null;
+            /** Sidebar Width */
+            sidebar_width?: number | null;
         };
         /**
          * PreferencesOut
@@ -3861,6 +3863,11 @@ export interface components {
              * @default false
              */
             show_properties: boolean;
+            /**
+             * Sidebar Width
+             * @default 256
+             */
+            sidebar_width: number;
         };
         /** PrintContentOut */
         PrintContentOut: {

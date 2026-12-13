@@ -10434,6 +10434,19 @@
               }
             ],
             "title": "Show Properties"
+          },
+          "sidebar_width": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 480.0,
+                "minimum": 200.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sidebar Width"
           }
         },
         "type": "object",
@@ -10528,6 +10541,11 @@
             "type": "boolean",
             "title": "Show Properties",
             "default": false
+          },
+          "sidebar_width": {
+            "type": "integer",
+            "title": "Sidebar Width",
+            "default": 256
           }
         },
         "type": "object",

@@ -315,6 +315,31 @@ async function shoot(page, lang, t, data) {
   await save("properties-hidden");
   await showProperties.click();
   await page.getByRole("region", { name: t("Properties") }).waitFor();
+  // Width of the sidebar (#325): the arrows on its edge change it, kept in the account.
+  {
+    const nav = page.getByRole("navigation", { name: t("Main navigation") });
+    const edge = page.getByRole("separator", { name: t("Width of the sidebar") });
+    const before = (await nav.boundingBox())?.width ?? 0;
+    await edge.focus();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    await until(
+      "wider sidebar",
+      async () => ((await nav.boundingBox())?.width ?? 0) >= before + 30,
+    );
+    await page.waitForTimeout(1000);
+    await page.reload();
+    await nav.waitFor();
+    const kept = (await nav.boundingBox())?.width ?? 0;
+    if (kept < before + 30) throw new Error(`sidebar width not kept: ${before} → ${kept}`);
+    await edge.dblclick();
+    await until(
+      "default sidebar",
+      async () => Math.abs(((await nav.boundingBox())?.width ?? 0) - before) < 2,
+    );
+    console.log("  sidebar width: ok");
+    await page.getByRole("region", { name: t("Properties") }).waitFor();
+  }
   // Keyboard (#317): Tab out of an open value picker goes to the next field, Shift+Tab to
   // the previous one, the picker closed.
   {
@@ -325,6 +350,11 @@ async function shoot(page, lang, t, data) {
       const label = await first.getAttribute("aria-label");
       await first.click();
       await page.locator("[data-radix-popper-content-wrapper]").waitFor();
+      await until("focus in the picker", () =>
+        page.evaluate(
+          () => !!document.activeElement?.closest("[data-radix-popper-content-wrapper]"),
+        ),
+      );
       await page.keyboard.press("Tab");
       await page.locator("[data-radix-popper-content-wrapper]").waitFor({ state: "detached" });
       const after = await region.evaluate((el) => ({
