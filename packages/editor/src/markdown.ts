@@ -12,6 +12,7 @@ import type {
   MarkdownOptions,
   MarkNode,
 } from "./contract.ts";
+import { storedVersion } from "./migrations.ts";
 
 const INLINE_ESCAPE = /[\\`*_[\]~<]/g;
 const LINE_START = /^(#|>|-|\+|\d+[.)])/;
@@ -128,8 +129,14 @@ export class MarkdownSerializer implements MarkdownContext {
       .join(separator);
   }
 
-  block(node: BlockNode): string {
+  /** The block's definition, unless the block is newer than its module (#227). */
+  #definition(node: BlockNode): BlockDefinition | undefined {
     const definition = this.#blocks.get(node.type);
+    return definition && storedVersion(node.attrs) <= definition.version ? definition : undefined;
+  }
+
+  block(node: BlockNode): string {
+    const definition = this.#definition(node);
     if (definition?.toMarkdown) return definition.toMarkdown(node, this);
     return this.#fallback(node);
   }
@@ -184,7 +191,7 @@ export class MarkdownSerializer implements MarkdownContext {
 
   text(node: BlockNode): string {
     if (node.type === "text") return node.text ?? "";
-    const definition = this.#blocks.get(node.type);
+    const definition = this.#definition(node);
     if (definition?.plainText) return definition.plainText(node, this);
     const content = node.content ?? [];
     const inline = content.some((child) => child.type === "text");

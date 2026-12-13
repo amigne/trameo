@@ -12,6 +12,7 @@ interface Fixture {
   description: string;
   modules?: string[];
   doc: BlockNode;
+  migrated?: BlockNode;
   markdown: string;
   text: string;
 }
@@ -29,6 +30,7 @@ describe("shared client/server cases", () => {
   for (const [name, fixture] of fixtures) {
     const missing = (fixture.modules ?? []).filter((id) => !installed.has(id));
     it.skipIf(missing.length > 0)(`${name} : ${fixture.description}`, () => {
+      if (fixture.migrated) expect(registry.migrate(fixture.doc)).toEqual(fixture.migrated);
       expect(registry.toMarkdown(fixture.doc)).toBe(fixture.markdown);
       expect(registry.plainText(fixture.doc)).toBe(fixture.text);
     });

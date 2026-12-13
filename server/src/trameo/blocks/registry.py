@@ -11,12 +11,13 @@ Installing the package in the server's environment is enough for it to be loaded
 
 import logging
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from importlib.metadata import entry_points
 from typing import Any, Protocol
 
 from trameo.blocks.content import Node
 from trameo.blocks.markdown import MarkdownSerializer
+from trameo.blocks.migrations import Step, migrate_tree, migration_problem
 from trameo.core.modules import refusal
 
 ENTRY_POINT_GROUP = "trameo.blocks"
@@ -51,6 +52,12 @@ class BlockConverter:
     """Without a conversion, the children's content is kept as is."""
     plain_text: Converter | None = None
     """Without a conversion, the text of the descendants."""
+    version: int = 1
+    """Version of the block's shape (#227); a block newer than this is converted as an
+    unknown block."""
+    migrations: Mapping[int, Step] = field(default_factory=dict)
+    """`migrations[n]` gives the attributes of a version n block at version n+1
+    (see `migrations.py`)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,6 +84,15 @@ class DuplicateBlockError(ValueError):
     pass
 
 
+def module_problem(module: BlockModule) -> str | None:
+    """Why a module cannot be loaded (a block whose version and migrations disagree)."""
+    for block in module.blocks:
+        problem = migration_problem(block.version, block.migrations)
+        if problem:
+            return f"module “{module.id}”: the block “{block.type}” {problem}"
+    return None
+
+
 class BlockRegistry:
     def __init__(self, modules: Iterable[BlockModule]) -> None:
         self.modules = tuple(modules)
@@ -88,6 +104,9 @@ class BlockRegistry:
             if module.id in ids:
                 raise DuplicateBlockError(f"module “{module.id}” loaded twice")
             ids.add(module.id)
+            problem = module_problem(module)
+            if problem:
+                raise DuplicateBlockError(problem)
             for kind, items, target in (
                 ("bloc", module.blocks, blocks),
                 ("marque", module.marks, marks),
@@ -103,7 +122,15 @@ class BlockRegistry:
                     target[item.type] = item  # type: ignore[assignment]
         self.blocks: Mapping[str, BlockConverter] = blocks
         self.marks: Mapping[str, MarkConverter] = marks
+        self._versions = {
+            b.type: (b.version, b.migrations) for b in blocks.values() if b.migrations
+        }
         self._serializer = MarkdownSerializer(blocks, marks)
+
+    def migrate(self, doc: Node) -> Node:
+        """The document with its blocks brought to the installed modules' versions
+        (#227); never written back."""
+        return migrate_tree(doc, self._versions) if self._versions else doc
 
     def to_markdown(
         self,
@@ -118,10 +145,10 @@ class BlockRegistry:
         `page_target` gives where such a link goes in an export of files (#12), instead
         of the address of the page in the application (server only).
         """
-        return self._serializer.document(doc, page_title, page_aliases, page_target)
+        return self._serializer.document(self.migrate(doc), page_title, page_aliases, page_target)
 
     def plain_text(self, doc: Node) -> str:
-        return self._serializer.document_text(doc)
+        return self._serializer.document_text(self.migrate(doc))
 
 
 def installed_modules() -> list[BlockModule]:
@@ -138,7 +165,7 @@ def installed_modules() -> list[BlockModule]:
         if not isinstance(module, BlockModule):
             log.error("entry point “%s” does not refer to a BlockModule", entry.name)
             continue
-        refused = refusal(module.id, module.api)
+        refused = refusal(module.id, module.api) or module_problem(module)
         if refused:
             log.error("block module refused: %s", refused)
             continue

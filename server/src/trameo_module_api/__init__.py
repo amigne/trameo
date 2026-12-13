@@ -36,12 +36,14 @@ from trameo.blocks import (
     Node,
     export_path,
 )
+from trameo.blocks.migrations import VERSION_ATTR, Step, stored_version
 from trameo.core.modules import API_VERSION, supports
 from trameo.core.notify import Event
 
 __all__ = [
     "API_VERSION",
     "FILE_ATTR",
+    "VERSION_ATTR",
     "Action",
     "AutomationModule",
     "BlockConverter",
@@ -52,9 +54,11 @@ __all__ = [
     "MarkdownContext",
     "Node",
     "Setting",
+    "Step",
     "StepContext",
     "StepError",
     "Trigger",
     "export_path",
+    "stored_version",
     "supports",
 ]

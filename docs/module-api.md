@@ -59,7 +59,35 @@ A block receives what it needs through its contexts: the editor in its node view
 
 The context is the only door: a module that keeps to it can later run its server side in a separate process limited to its permissions (#244) without changing.
 
-## The manifest
+## Block migrations
+
+A block's `version` is the version of its stored shape. To change that shape (rename an attribute, change a value's unit), increase `version` and declare a step from the previous version, with the same result on both sides:
+
+```ts
+{
+  type: "progressBar",
+  version: 2,
+  migrations: { 1: (node) => ({ ...node.attrs, value: clampValue(node.attrs?.value) }) },
+}
+```
+
+```python
+def to_v2(node: Node) -> dict[str, Any]:
+    attrs = dict(node.get("attrs") or {})
+    return {**attrs, "value": clamp_value(attrs.get("value"))}
+
+BlockConverter("progressBar", to_markdown, plain_text, version=2, migrations={1: to_v2})
+```
+
+- `migrations[n]` gets the block at version n and returns its **attributes** at version n+1. The type and the content of a block never change: two devices that migrate the same block at the same time then write the same values.
+- A version without a step changed nothing stored (an optional attribute added with a default value). A step outside 1 to `version - 1` makes Trameo refuse the module.
+- The version is stored in the block's `blockVersion` attribute (`VERSION_ATTR`), once the block has been migrated or when it is created by a module that declares migrations; without it, a block is version 1 (`storedVersion`, `stored_version`).
+- When a page opens, Trameo writes the migrations into it, as one change; blocks that arrive later from an older device are migrated as they arrive. Exports, search and the mirror migrate the blocks they read without writing, so that a page nobody has opened since the update converts as the new version.
+- A block newer than the installed module is kept as it is: the editor shows a notice in its place and refuses changes to it (it can be moved or deleted as a whole); the conversions treat it as a block of a missing module.
+
+Test the steps on shared cases: a case of `fixtures/blocks` may give the document after migration (`migrated`), checked on both sides, like `progression-versions.json`.
+
+
 
 Each module has a `trameo-module.json` at its root. The installer (#108) shows it to the administrator before anything runs.
 

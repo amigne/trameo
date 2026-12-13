@@ -33,7 +33,7 @@ On reconstruit ensuite les images. Le code d'un module est donc relu, compilé e
 - Ajouter un module demande de reconstruire les images : rien ne s'installe depuis l'interface pour l'instant.
 - Un module s'exécute avec les mêmes droits que Trameo (dans le navigateur comme sur le serveur). Il faut donc lui faire confiance comme à une dépendance.
 - Le type d'un bloc est stocké dans les documents. Le renommer revient à créer un autre bloc. Les types des modules tiers sont préfixés par le nom du module (`progressBar`).
-- Le champ `version` des blocs est prévu pour des migrations, qui ne sont pas encore implémentées.
+- Le champ `version` des blocs sert aux migrations ([ADR 0049](0049-block-migrations.md)).
 
 ## Options écartées
 

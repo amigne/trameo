@@ -88,4 +88,5 @@ Collez ou déposez des images et des fichiers dans une page : chacun devient un 
 ## Limitations
 
 - Un bloc ajouté par un module qui n'est pas installé sur votre serveur Trameo s'affiche comme « non pris en charge ici » : il est conservé tel quel, et peut être déplacé ou supprimé en entier.
+- Un bloc écrit par une version de son module plus récente que celle installée sur votre serveur Trameo s'affiche comme tel : il est conservé tel quel, ne peut pas être modifié, et peut être déplacé ou supprimé en entier. Les blocs écrits par une version plus ancienne du module sont mis à jour à l'ouverture de la page.
 - Une page qui contient du contenu que votre version de Trameo ne sait pas afficher reste en lecture seule.

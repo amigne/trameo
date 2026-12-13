@@ -131,6 +131,13 @@ export {
   moveListItem,
 } from "./list-drop.ts";
 export { escapeLineStart, escapeMarkdown, indentLines, stableJson } from "./markdown.ts";
+export {
+  migrateFragment,
+  migrateTree,
+  storedVersion,
+  VERSION_ATTR,
+  type Versioned,
+} from "./migrations.ts";
 export { apiRefusal, MODULE_API_VERSION, supportsApi } from "./module-api-version.ts";
 export { PageEditor, type PageEditorProps } from "./PageEditor.tsx";
 export {

@@ -68,6 +68,9 @@ export interface PageEditorProps {
 /** Content unknown to the schema, updated when a block of a missing module arrives. */
 function useUnknownContent(doc: Y.Doc, registry: BlockRegistry): UnknownContent {
   const fragment = useMemo(() => doc.getXmlFragment(CONTENT_FIELD), [doc]);
+  // Blocks of an older module version are migrated before the editor reads them (#227);
+  // migrating again changes nothing.
+  useMemo(() => registry.migrateContent(fragment), [fragment, registry]);
   const [state, setState] = useState(() => ({
     fragment,
     registry,
@@ -89,7 +92,12 @@ function useUnknownContent(doc: Y.Doc, registry: BlockRegistry): UnknownContent 
       );
     };
     update(scanUnknown(fragment, registry.known));
-    return watchUnknown(fragment, registry.known, () => latest.current, update);
+    const stopMigrations = registry.watchContent(fragment);
+    const stopUnknown = watchUnknown(fragment, registry.known, () => latest.current, update);
+    return () => {
+      stopMigrations();
+      stopUnknown();
+    };
   }, [fragment, registry]);
   return unknown;
 }
