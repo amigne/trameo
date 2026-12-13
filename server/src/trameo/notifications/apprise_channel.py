@@ -88,11 +88,36 @@ def check(url: str) -> str:
     scheme = urlsplit(url).scheme.lower()
     if scheme not in SCHEMES:
         raise ChannelSettingsError("unsupported_service")
-    import apprise
-
-    if apprise.Apprise.instantiate(url) is None:
+    if _one_service(url) is None:
         raise ChannelSettingsError("invalid_url")
     return url
+
+
+def _one_service(url: str) -> Any:
+    """Apprise reads several services from one text (separated by spaces or commas): the
+    URL must give exactly one, of an allowed kind (#364). None otherwise."""
+    import apprise
+
+    target = apprise.Apprise()
+    if not target.add(url) or len(target) != 1:
+        return None
+    if not all(_schemes_of(service) & SCHEMES for service in target):
+        return None
+    return target
+
+
+def _schemes_of(service: Any) -> set[str]:
+    declared: Any = (
+        getattr(service, "secure_protocol", None),
+        getattr(service, "protocol", None),
+    )
+    found: set[str] = set()
+    for value in declared:
+        if isinstance(value, str):
+            found.add(value.lower())
+        elif isinstance(value, (list, tuple, set)):
+            found.update(str(item).lower() for item in value)
+    return found
 
 
 def with_priority(url: str, severity: str) -> str:
@@ -146,8 +171,9 @@ def _send(url: str, title: str, body: str, urgent: bool, policy: AddressPolicy) 
     capture = apprise.LogCapture(level=logging.WARNING)  # type: ignore[no-untyped-call]
     with guarded_sockets(policy) as guard, capture as logs:
         try:
-            target = apprise.Apprise()
-            if not target.add(url):
+            # Checked again: a URL sealed before #364 may name several services.
+            target = _one_service(url)
+            if target is None:
                 raise DeliveryError("invalid_url")
             sent = target.notify(
                 body=body,

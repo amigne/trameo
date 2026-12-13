@@ -81,6 +81,36 @@ def test_only_http_services_are_accepted() -> None:
         check("")
 
 
+def test_one_url_names_one_service() -> None:
+    """#364: Apprise reads several services from one text; only one is accepted."""
+    for url in (
+        "ntfys://ntfy.sh/topic json://127.0.0.1/x",
+        "ntfys://ntfy.sh/topic,json://127.0.0.1/x",
+        "ntfys://ntfy.sh/topic, mailto://user:pass@example.org",
+        "ntfys://ntfy.sh/a ntfys://ntfy.sh/b",
+    ):
+        with pytest.raises(ChannelSettingsError, match="invalid_url"):
+            check(url)
+    # A comma inside one service's settings stays one service.
+    assert check("ntfys://ntfy.sh/topic?tags=a,b") == "ntfys://ntfy.sh/topic?tags=a,b"
+
+
+def test_a_sealed_url_naming_several_services_is_not_sent() -> None:
+    """#364: a URL saved before the check is refused when sending."""
+    from trameo.core.network import AddressPolicy
+    from trameo.notifications.apprise_channel import _send
+    from trameo.notifications.registry import DeliveryError
+
+    with pytest.raises(DeliveryError, match="invalid_url"):
+        _send(
+            "ntfys://ntfy.sh/topic json://127.0.0.1/x",
+            "Title",
+            "Body",
+            False,
+            AddressPolicy.restricted([]),
+        )
+
+
 def test_priority_follows_the_severity_unless_set() -> None:
     assert with_priority("ntfy://h.org/t", "urgent") == "ntfy://h.org/t?priority=max"
     assert with_priority("ntfy://h.org/t?priority=min", "urgent") == "ntfy://h.org/t?priority=min"

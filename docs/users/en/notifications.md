@@ -68,7 +68,7 @@ To receive notifications on your phone with [ntfy](https://ntfy.sh):
 6. If your server requires it, enter an **Access token (optional)** (it starts with `tk_`).
 7. Click **Add**, then **Send a test**: the notification shows on your phone.
 
-For another service, choose **Other service (Apprise address)** and enter its address in the [Apprise format](https://github.com/caronc/apprise/wiki), for example `gotifys://gotify.example.org/token` or `tgram://bot-token/chat-id`. Services reached over the web are accepted.
+For another service, choose **Other service (Apprise address)** and enter its address in the [Apprise format](https://github.com/caronc/apprise/wiki), for example `gotifys://gotify.example.org/token` or `tgram://bot-token/chat-id`. Services reached over the web are accepted, one service per channel.
 
 The address is stored encrypted and is not shown again: the channel shows only the service and its server. **Change** gives the channel a new name or address; **Remove** deletes it.
 
