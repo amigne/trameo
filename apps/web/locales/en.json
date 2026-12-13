@@ -1312,6 +1312,7 @@
   "The assistant proposed a database that cannot be read. Ask again.": "The assistant proposed a database that cannot be read. Ask again.",
   "The author of the automation": "The author of the automation",
   "The automation could not start.": "The automation could not start.",
+  "The automation failed.": "The automation failed.",
   "The automation has a URL. A new one replaces it: the current one stops working.": "The automation has a URL. A new one replaces it: the current one stops working.",
   "The automation has no URL yet.": "The automation has no URL yet.",
   "The automations could not be loaded.": "The automations could not be loaded.",

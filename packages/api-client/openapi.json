@@ -5879,6 +5879,69 @@
         }
       }
     },
+    "/api/v1/pages/{page_id}/buttons/{block_id}/device-runs": {
+      "post": {
+        "tags": [
+          "automations"
+        ],
+        "summary": "Send Device Run",
+        "description": "A click made without a network (#246): the run as the device made it, recorded in\nthe log, and continued here when the device stopped at a step that needs the server.\nThe person must still be allowed to click.",
+        "operationId": "sendButtonDeviceRun",
+        "parameters": [
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Page Id"
+            }
+          },
+          {
+            "name": "block_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Block Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceRunIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ButtonRunOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/pages/{page_id}/buttons/{block_id}/runs/{run_id}": {
       "get": {
         "tags": [
@@ -6746,6 +6809,40 @@
         ],
         "title": "BuildDetails"
       },
+      "ButtonDefinition": {
+        "properties": {
+          "steps": {
+            "items": {},
+            "type": "array",
+            "title": "Steps"
+          },
+          "offline_mode": {
+            "type": "string",
+            "title": "Offline Mode"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "local_actions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Local Actions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "steps",
+          "offline_mode",
+          "updated_at",
+          "local_actions"
+        ],
+        "title": "ButtonDefinition",
+        "description": "What a device needs to run the automation without a network (#246): its steps,\nsecrets left out, and the actions it can run itself."
+      },
       "ButtonOut": {
         "properties": {
           "automation_id": {
@@ -6790,6 +6887,16 @@
           "can_see_log": {
             "type": "boolean",
             "title": "Can See Log"
+          },
+          "definition": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ButtonDefinition"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -7718,6 +7825,87 @@
           "user"
         ],
         "title": "DeviceOut"
+      },
+      "DeviceRunIn": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id",
+            "description": "Chosen by the device: sent again, it is not recorded twice."
+          },
+          "device": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Device"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At"
+          },
+          "definition_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Definition At",
+            "description": "`updated_at` of the definition it ran."
+          },
+          "finished": {
+            "type": "boolean",
+            "title": "Finished",
+            "description": "Done on the device; otherwise the server continues."
+          },
+          "failed": {
+            "type": "boolean",
+            "title": "Failed",
+            "default": false
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "log": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Log"
+          },
+          "cursor": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Cursor"
+          },
+          "variables": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Variables"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "device",
+          "started_at",
+          "definition_at",
+          "finished"
+        ],
+        "title": "DeviceRunIn",
+        "description": "A run made on a device without a network (#246), sent at the reconnection."
       },
       "EditIn": {
         "properties": {

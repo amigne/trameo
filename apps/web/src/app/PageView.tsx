@@ -192,7 +192,7 @@ function PageContent({
   const templateHost = useTemplateHost(pageId);
   const databases = useDatabaseHost(pageId, canWrite && !(record && tree.isInTrash(pageId)));
   const synced = useSyncedHost(canWrite && !(record && tree.isInTrash(pageId)));
-  const buttons = useButtonHost(pageId, workspace.info?.id ?? null, canManage);
+  const buttons = useButtonHost(pageId, workspace.info?.id ?? null, canManage, workspace.doc);
   const editorRef = useRef<Editor | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [moving, setMoving] = useState(false);

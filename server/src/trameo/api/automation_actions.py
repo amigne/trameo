@@ -316,7 +316,8 @@ def page_actions(services: Services) -> list[Action]:
                 Setting("template", "page", "Template"),
             ),
             outputs=("page_id", "inserted"),
-            where="both",
+            # Changes a page's content: done by the server (#246).
+            where="server",
             run=actions.insert,
         ),
         Action(
@@ -338,7 +339,8 @@ def page_actions(services: Services) -> list[Action]:
                 Setting("heading", "text", "Under the heading"),
             ),
             outputs=("page_id", "changed"),
-            where="both",
+            # Changes a page's content: done by the server (#246).
+            where="server",
             run=actions.check,
         ),
         Action(

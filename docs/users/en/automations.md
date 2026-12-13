@@ -104,6 +104,16 @@ A step that failed because of the network or the server is tried again a few tim
 
 Each step says whether it can run **Offline too** or needs the network (**Online only**). When an automation mixes both, **Without a network** lets you choose whether it waits for the network to run everything, or runs on the device what can run there.
 
+A button clicked without a network runs its automation on your device, if the device has shown the button online before:
+
+- When every step can run offline, the whole run happens on the device. **Run finished** appears as usual.
+- When the automation runs on the device what can run there, the device runs the steps up to the first one that needs the network, and the button shows **Finishes when the network is back**. The server goes on from that step when the device is online again (for example, it sends the notification about the page the device created).
+- When the automation waits for the network, nothing runs before the device is online again; the server then runs it entirely.
+
+![A button run without a network, finishing when the network is back](images/automation-offline.png)
+
+Each run is sent to the server once the device is back online, and appears in the **Run log** with the device. It is never run twice. Automations started by a change (a page created, a property changed) run on the server, once the change reaches it.
+
 ## Buttons
 
 A **Button** block (`/button` in a page) runs an automation when someone clicks it.
@@ -118,7 +128,7 @@ The gear next to the button opens its settings:
 
 The run acts with the rights of the person who clicks, and its trigger data is the page. After a click, the button says whether the run is going, done or failed; the owner of the workspace gets a link to the run log.
 
-A button is disabled, with the reason on hover, when you cannot use it, when its automation is paused, suspended or deleted, or without a network.
+A button is disabled, with the reason on hover, when you cannot use it, when its automation is paused, suspended or deleted, or, without a network, when this device has never shown it online.
 
 In a Markdown export, a button becomes its label.
 
@@ -139,4 +149,5 @@ A run started by a person (manually, or by a change they made) acts with that pe
 - A run that lasts too long is stopped.
 - Runs are kept for 90 days.
 - A date reached more than two days ago does not start an automation.
-- Automations run only on the server for now.
+- On a device without a network, steps that change a page's content (**Insert content**, **Check tasks**), set the values of a database row, or need a page the device does not know yet, wait for the server.
+- An automation changed since the device last saw it does not continue on the server: the run stops at the reconnection.

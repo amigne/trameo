@@ -104,6 +104,16 @@ Une étape qui a échoué à cause du réseau ou du serveur est retentée quelqu
 
 Chaque étape indique si elle peut s'exécuter **Aussi hors ligne** ou si elle a besoin du réseau (**En ligne seulement**). Quand une automatisation mélange les deux, **Sans réseau** permet de choisir si elle attend le réseau pour tout exécuter, ou si elle exécute sur l'appareil ce qui peut l'être.
 
+Un bouton cliqué sans réseau exécute son automatisation sur votre appareil, si l'appareil a déjà affiché le bouton en ligne :
+
+- Quand toutes les étapes peuvent s'exécuter hors ligne, toute l'exécution a lieu sur l'appareil. **Terminé** s'affiche comme d'habitude.
+- Quand l'automatisation exécute sur l'appareil ce qui peut l'être, l'appareil exécute les étapes jusqu'à la première qui a besoin du réseau, et le bouton affiche **Se termine au retour du réseau**. Le serveur reprend à partir de cette étape quand l'appareil est de nouveau en ligne (par exemple, il envoie la notification sur la page que l'appareil a créée).
+- Quand l'automatisation attend le réseau, rien ne s'exécute avant que l'appareil soit de nouveau en ligne ; le serveur l'exécute alors entièrement.
+
+![Un bouton exécuté sans réseau, qui se termine au retour du réseau](images/automation-offline.png)
+
+Chaque exécution est envoyée au serveur dès que l'appareil est de nouveau en ligne, et apparaît dans le **Journal des exécutions** avec l'appareil. Elle n'est jamais exécutée deux fois. Les automatisations démarrées par une modification (une page créée, une propriété modifiée) s'exécutent sur le serveur, dès que la modification lui parvient.
+
 ## Boutons
 
 Un bloc **Bouton** (`/button` dans une page) exécute une automatisation quand on clique dessus.
@@ -118,7 +128,7 @@ La roue dentée à côté du bouton ouvre ses réglages :
 
 L'exécution agit avec les droits de la personne qui clique, et la page est sa donnée de déclenchement. Après un clic, le bouton indique si l'exécution est en cours, faite ou en échec ; le propriétaire de l'espace a un lien vers le journal.
 
-Un bouton est désactivé, avec la raison au survol, quand vous ne pouvez pas l'utiliser, quand son automatisation est en pause, suspendue ou supprimée, ou sans réseau.
+Un bouton est désactivé, avec la raison au survol, quand vous ne pouvez pas l'utiliser, quand son automatisation est en pause, suspendue ou supprimée, ou, sans réseau, quand cet appareil ne l'a jamais affiché en ligne.
 
 Dans un export Markdown, un bouton devient son libellé.
 
@@ -139,4 +149,5 @@ Une exécution démarrée par une personne (à la main, ou par une modification 
 - Une exécution trop longue est arrêtée.
 - Les exécutions sont conservées 90 jours.
 - Une date atteinte il y a plus de deux jours ne démarre pas d'automatisation.
-- Pour l'instant, les automatisations ne s'exécutent que sur le serveur.
+- Sur un appareil sans réseau, les étapes qui modifient le contenu d'une page (**Insérer du contenu**, **Cocher des tâches**), les valeurs d'une ligne de base de données, ou qui ont besoin d'une page que l'appareil ne connaît pas encore, attendent le serveur.
+- Une automatisation modifiée depuis que l'appareil l'a vue ne se poursuit pas sur le serveur : l'exécution s'arrête au retour du réseau.
