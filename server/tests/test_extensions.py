@@ -31,13 +31,22 @@ import D,{defineModule as d}from"@trameo/module-api";import"./style.js";
 export default d({id:"demo",name:"Demo",api:"^1.0",blocks:[]});"""
 
 
+# A fixed date: `writestr(name, …)` stamps the current time, so the same content built
+# two seconds apart would not give the same checksum (#372).
+FIXED_DATE = (2026, 1, 1, 0, 0, 0)
+
+
+def _entry(name: str) -> zipfile.ZipInfo:
+    return zipfile.ZipInfo(name, date_time=FIXED_DATE)
+
+
 def wheel(name: str = "trameo_demo", *, tag: str = "py3-none-any", body: str = "") -> bytes:
     """A small wheel whose module declares block and automation entry points."""
     buffer = io.BytesIO()
     dist = f"{name}-1.0.0.dist-info"
     with zipfile.ZipFile(buffer, "w") as archive:
         archive.writestr(
-            f"{name}/__init__.py",
+            _entry(f"{name}/__init__.py"),
             body
             or (
                 "from trameo_module_api import BlockConverter, BlockModule\n"
@@ -46,11 +55,13 @@ def wheel(name: str = "trameo_demo", *, tag: str = "py3-none-any", body: str = "
             ),
         )
         archive.writestr(
-            f"{dist}/METADATA", f"Metadata-Version: 2.1\nName: {name}\nVersion: 1.0.0\n"
+            _entry(f"{dist}/METADATA"), f"Metadata-Version: 2.1\nName: {name}\nVersion: 1.0.0\n"
         )
-        archive.writestr(f"{dist}/WHEEL", f"Wheel-Version: 1.0\nTag: {tag}\n")
-        archive.writestr(f"{dist}/entry_points.txt", f"[trameo.blocks]\ndemo = {name}:module\n")
-        archive.writestr(f"{dist}/RECORD", "")
+        archive.writestr(_entry(f"{dist}/WHEEL"), f"Wheel-Version: 1.0\nTag: {tag}\n")
+        archive.writestr(
+            _entry(f"{dist}/entry_points.txt"), f"[trameo.blocks]\ndemo = {name}:module\n"
+        )
+        archive.writestr(_entry(f"{dist}/RECORD"), "")
     return buffer.getvalue()
 
 
@@ -93,7 +104,7 @@ def build(
     entries.update(files or {})
     with zipfile.ZipFile(path, "w") as archive:
         for entry, body in entries.items():
-            archive.writestr(entry, body)
+            archive.writestr(_entry(entry), body)
     return path
 
 
