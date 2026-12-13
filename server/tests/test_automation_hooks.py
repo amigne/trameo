@@ -158,6 +158,32 @@ async def test_personal_token(
     assert accepted.status_code == 202, accepted.text
 
 
+async def test_a_token_limited_to_other_workspaces_is_refused(
+    client: httpx.AsyncClient, alice: Account
+) -> None:
+    """#361: the token's workspace limit applies to incoming webhooks too."""
+    automation = await _automation(client, alice, {"check": "token"})
+    path = await _url(client, alice, automation["id"])
+    other = await client.post("/api/v1/workspaces", headers=alice.headers, json={"name": "B"})
+    assert other.status_code == 201, other.text
+
+    async def limited_to(workspace_id: str) -> str:
+        response = await client.post(
+            "/api/v1/me/tokens",
+            headers=alice.headers,
+            json={"name": "Hook", "access": "write", "workspace_ids": [workspace_id]},
+        )
+        assert response.status_code == 201, response.text
+        return str(response.json()["token"])
+
+    elsewhere = await limited_to(other.json()["id"])
+    refused = await client.post(path, json={}, headers={"Authorization": f"Bearer {elsewhere}"})
+    assert refused.status_code == 403
+    here = await limited_to(str(alice.workspace_id))
+    accepted = await client.post(path, json={}, headers={"Authorization": f"Bearer {here}"})
+    assert accepted.status_code == 202, accepted.text
+
+
 async def test_bodies_and_limits(app: FastAPI, client: httpx.AsyncClient, alice: Account) -> None:
     automation = await _automation(client, alice)
     path = await _url(client, alice, automation["id"])
