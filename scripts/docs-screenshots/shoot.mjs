@@ -315,6 +315,33 @@ async function shoot(page, lang, t, data) {
   await save("properties-hidden");
   await showProperties.click();
   await page.getByRole("region", { name: t("Properties") }).waitFor();
+  // Keyboard (#317): Tab out of an open value picker goes to the next field, Shift+Tab to
+  // the previous one, the picker closed.
+  {
+    const region = page.getByRole("region", { name: t("Properties") });
+    const pickers = region.locator('button[aria-haspopup="dialog"]');
+    if ((await pickers.count()) >= 2) {
+      const first = pickers.nth(0);
+      const label = await first.getAttribute("aria-label");
+      await first.click();
+      await page.locator("[data-radix-popper-content-wrapper]").waitFor();
+      await page.keyboard.press("Tab");
+      await page.locator("[data-radix-popper-content-wrapper]").waitFor({ state: "detached" });
+      const after = await region.evaluate((el) => ({
+        inRegion: el.contains(document.activeElement),
+        label: document.activeElement?.getAttribute("aria-label") ?? "",
+        html: document.activeElement?.outerHTML.slice(0, 160) ?? "",
+      }));
+      if (!after.inRegion || after.label === label) {
+        throw new Error(`Tab out of a property picker went to ${JSON.stringify(after)}`);
+      }
+      await page.keyboard.press("Shift+Tab");
+      const back = await page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+      if (back !== label) throw new Error(`Shift+Tab went to ${back}, not ${label}`);
+      console.log("  keyboard between property fields: ok");
+      await page.evaluate(() => document.activeElement?.blur());
+    }
+  }
 
   // Locked with the padlock of the header (#182), then unlocked again.
   await page.getByRole("button", { name: t("Page unlocked — lock it") }).click();

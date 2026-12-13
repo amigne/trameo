@@ -94,7 +94,15 @@ import {
   UserRoundPlus,
   X,
 } from "lucide-react";
-import { type ComponentType, useEffect, useId, useMemo, useState } from "react";
+import {
+  type ComponentType,
+  type KeyboardEvent as ReactKeyboardEvent,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type * as Y from "yjs";
 import { api } from "./api.ts";
 import { useDateSettings } from "./dates.ts";
@@ -800,6 +808,7 @@ function PersonValue({
 }) {
   const members = useMembers();
   const [query, setQuery] = useState("");
+  const field = useFieldPopover((open) => !open && setQuery(""));
   const chips = (remove: boolean) =>
     selected.map((id) => (
       <PersonChip
@@ -828,9 +837,10 @@ function PersonValue({
     }
   };
   return (
-    <Popover onOpenChange={(open) => !open && setQuery("")}>
+    <Popover {...field.root}>
       <PopoverTrigger asChild>
         <button
+          ref={field.triggerRef}
           type="button"
           aria-label={`${property.name} : ${selected.map((id) => members.name(id)).join(", ") || t("empty")}`}
           className="flex min-h-7 w-full flex-wrap items-center gap-1 rounded-md px-1.5 py-0.5 text-left hover:bg-bg-hover"
@@ -838,7 +848,7 @@ function PersonValue({
           {selected.length ? chips(false) : <span className="text-fg-faint">{t("Empty")}</span>}
         </button>
       </PopoverTrigger>
-      <PopoverContent className="w-72">
+      <PopoverContent className="w-72" {...field.content}>
         <div className="flex flex-col gap-1">
           {selected.length > 0 && <div className="flex flex-wrap gap-1 pb-1">{chips(true)}</div>}
           <input
@@ -1065,6 +1075,7 @@ function DateValue({
 }) {
   const settings = useDateSettings();
   const id = useId();
+  const field = useFieldPopover();
   const text = value ? formatDateRange(value.start, value.end, settings) : null;
   if (!editable) return <span className="flex h-7 items-center px-1.5">{text}</span>;
   const withTime = value?.start.includes("T") ?? false;
@@ -1073,9 +1084,10 @@ function DateValue({
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   })();
   return (
-    <Popover>
+    <Popover {...field.root}>
       <PopoverTrigger asChild>
         <button
+          ref={field.triggerRef}
           type="button"
           aria-label={`${name} : ${text ?? t("empty")}`}
           className={cn(fieldClass, "text-left", !text && "text-fg-faint")}
@@ -1083,7 +1095,7 @@ function DateValue({
           {text ?? t("Empty")}
         </button>
       </PopoverTrigger>
-      <PopoverContent className="flex w-72 flex-col gap-2 p-2">
+      <PopoverContent className="flex w-72 flex-col gap-2 p-2" {...field.content}>
         <label className="flex items-center gap-2" htmlFor={`${id}-start`}>
           <span className="w-12 text-fg-muted">{value?.end ? t("Start") : t("Date")}</span>
           <DateInput
@@ -1163,6 +1175,73 @@ function DateValue({
   );
 }
 
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/** The field before or after `from` in the page, for Tab out of a picker (#317). */
+function neighbour(from: HTMLElement, back: boolean): HTMLElement | null {
+  const all = Array.from(document.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
+    (el) => el.offsetParent !== null && !el.closest("[data-radix-popper-content-wrapper]"),
+  );
+  const at = all.indexOf(from);
+  if (at < 0) return null;
+  return all[back ? at - 1 : at + 1] ?? null;
+}
+
+/**
+ * Keyboard of a value picker (select, person, date): the picker opens below its field, out
+ * of the page's order, so Tab and Shift+Tab close it and go to the next or previous field,
+ * and the arrows move between its choices (#317).
+ */
+function useFieldPopover(onOpenChange?: (open: boolean) => void) {
+  const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const leaving = useRef<"next" | "back" | null>(null);
+  const change = (next: boolean) => {
+    setOpen(next);
+    onOpenChange?.(next);
+  };
+  return {
+    root: { open, onOpenChange: change },
+    triggerRef,
+    content: {
+      onKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>) => {
+        if (event.key === "Tab") {
+          event.preventDefault();
+          leaving.current = event.shiftKey ? "back" : "next";
+          change(false);
+          return;
+        }
+        if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+        const target = event.target as HTMLElement;
+        if (target.tagName !== "BUTTON" && target.tagName !== "INPUT") return;
+        if (target.tagName === "INPUT" && (target as HTMLInputElement).type !== "text") return;
+        const items = Array.from(
+          event.currentTarget.querySelectorAll<HTMLElement>(
+            'input[type="text"], input:not([type]), button:not([disabled])',
+          ),
+        );
+        const at = items.indexOf(target);
+        const next = items[at + (event.key === "ArrowDown" ? 1 : -1)];
+        if (next) {
+          event.preventDefault();
+          next.focus();
+        }
+      },
+      onCloseAutoFocus: (event: Event) => {
+        const direction = leaving.current;
+        leaving.current = null;
+        const trigger = triggerRef.current;
+        if (!direction || !trigger) return;
+        const target = neighbour(trigger, direction === "back");
+        if (!target) return;
+        event.preventDefault();
+        target.focus();
+      },
+    },
+  };
+}
+
 function OptionChip({
   option,
   onRemove,
@@ -1223,12 +1302,14 @@ function SelectValue({
         }
       />
     ));
+  const field = useFieldPopover();
   if (!editable)
     return <div className="flex min-h-7 flex-wrap items-center gap-1 px-1.5">{chips(false)}</div>;
   return (
-    <Popover>
+    <Popover {...field.root}>
       <PopoverTrigger asChild>
         <button
+          ref={field.triggerRef}
           type="button"
           aria-label={`${property.name} : ${chosen.map((o) => o.name).join(", ") || t("empty")}`}
           className="flex min-h-7 w-full flex-wrap items-center gap-1 rounded-md px-1.5 py-0.5 text-left hover:bg-bg-hover"
@@ -1236,7 +1317,7 @@ function SelectValue({
           {chosen.length ? chips(false) : <span className="text-fg-faint">{t("Empty")}</span>}
         </button>
       </PopoverTrigger>
-      <PopoverContent className="w-72">
+      <PopoverContent className="w-72" {...field.content}>
         <OptionPicker doc={doc} property={property} selected={selected} onChange={onChange} />
       </PopoverContent>
     </Popover>

@@ -21,6 +21,10 @@ Your choice applies to every page, and is kept in your account on all your devic
 
 Each page shows only the properties it carries, even when they are empty. **Hide empty properties** hides the empty ones on that page.
 
+## Filling properties with the keyboard
+
+<kbd>Tab</kbd> moves to the next property and <kbd>Shift</kbd> + <kbd>Tab</kbd> to the previous one, also from an open list of options, people or dates: the list closes and the next property gets the focus. In an open list, <kbd>↓</kbd> and <kbd>↑</kbd> move between its choices, <kbd>Enter</kbd> or <kbd>Space</kbd> picks one, and <kbd>Esc</kbd> closes the list.
+
 ## Types of properties
 
 | Type                              | Value                                                                                                                  |
