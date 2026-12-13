@@ -1,8 +1,6 @@
 {
   "description": "Versions du bloc « progress » (#227) : les blocs v1 migrés en v2 (valeur entière de 0 à 100), un bloc v3 plus récent que le module laissé tel quel et converti comme un bloc inconnu",
-  "modules": [
-    "progress"
-  ],
+  "modules": ["progress"],
   "doc": {
     "type": "doc",
     "content": [
