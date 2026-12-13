@@ -1,0 +1,574 @@
+{
+  "_comment": "Cases checked by @trameo/module-api and trameo.core.modules (#226): error is the field the manifest is refused for; ok null is a range that cannot be read.",
+  "manifests": [
+    {
+      "name": "complete",
+      "manifest": {
+        "id": "weather",
+        "name": "Weather",
+        "version": "1.2.0",
+        "author": "Ana",
+        "source": "https://example.org/weather",
+        "license": "MIT",
+        "api": "^1.0",
+        "client": "dist/index.js",
+        "server": {
+          "wheels": ["python/weather-1.2.0-py3-none-any.whl"],
+          "blocks": "weather:module",
+          "automations": "weather.auto:automations"
+        },
+        "contributes": {
+          "blocks": ["weatherCard"],
+          "automations": {
+            "actions": ["x.weather.fetch"]
+          }
+        },
+        "permissions": ["network"],
+        "translations": ["en", "fr"]
+      },
+      "error": null
+    },
+    {
+      "name": "client only",
+      "manifest": {
+        "id": "weather",
+        "name": "Weather",
+        "version": "1.2.0",
+        "author": "Ana",
+        "source": "https://example.org/weather",
+        "license": "MIT",
+        "api": "^1.0",
+        "client": "dist/index.js",
+        "contributes": {
+          "blocks": ["weatherCard"]
+        },
+        "permissions": ["network"],
+        "translations": ["en", "fr"]
+      },
+      "error": null
+    },
+    {
+      "name": "not an object",
+      "manifest": [],
+      "error": "manifest"
+    },
+    {
+      "name": "reserved id",
+      "manifest": {
+        "id": "core",
+        "name": "Weather",
+        "version": "1.2.0",
+        "author": "Ana",
+        "source": "https://example.org/weather",
+        "license": "MIT",
+        "api": "^1.0",
+        "client": "dist/index.js",
+        "server": {
+          "wheels": ["python/weather-1.2.0-py3-none-any.whl"],
+          "blocks": "weather:module",
+          "automations": "weather.auto:automations"
+        },
+        "contributes": {
+          "blocks": ["weatherCard"],
+          "automations": {
+            "actions": ["x.weather.fetch"]
+          }
+        },
+        "permissions": ["network"],
+        "translations": ["en", "fr"]
+      },
+      "error": "id"
+    },
+    {
+      "name": "id with capitals",
+      "manifest": {
+        "id": "Weather",
+        "name": "Weather",
+        "version": "1.2.0",
+        "author": "Ana",
+        "source": "https://example.org/weather",
+        "license": "MIT",
+        "api": "^1.0",
+        "client": "dist/index.js",
+        "server": {
+          "wheels": ["python/weather-1.2.0-py3-none-any.whl"],
+          "blocks": "weather:module",
+          "automations": "weather.auto:automations"
+        },
+        "contributes": {
+          "blocks": ["weatherCard"],
+          "automations": {
+            "actions": ["x.weather.fetch"]
+          }
+        },
+        "permissions": ["network"],
+        "translations": ["en", "fr"]
+      },
+      "error": "id"
+    },
+    {
+      "name": "version not semver",
+      "manifest": {
+        "id": "weather",
+        "name": "Weather",
+        "version": "1.2",
+        "author": "Ana",
+        "source": "https://example.org/weather",
+        "license": "MIT",
+        "api": "^1.0",
+        "client": "dist/index.js",
+        "server": {
+          "wheels": ["python/weather-1.2.0-py3-none-any.whl"],
+          "blocks": "weather:module",
+          "automations": "weather.auto:automations"
+        },
+        "contributes": {
+          "blocks": ["weatherCard"],
+          "automations": {
+            "actions": ["x.weather.fetch"]
+          }
+        },
+        "permissions": ["network"],
+        "translations": ["en", "fr"]
+      },
+      "error": "version"
+    },
+    {
+      "name": "source over http",
+      "manifest": {
+        "id": "weather",
+        "name": "Weather",
+        "version": "1.2.0",
+        "author": "Ana",
+        "source": "http://example.org",
+        "license": "MIT",
+        "api": "^1.0",
+        "client": "dist/index.js",
+        "server": {
+          "wheels": ["python/weather-1.2.0-py3-none-any.whl"],
+          "blocks": "weather:module",
+          "automations": "weather.auto:automations"
+        },
+        "contributes": {
+          "blocks": ["weatherCard"],
+          "automations": {
+            "actions": ["x.weather.fetch"]
+          }
+        },
+        "permissions": ["network"],
+        "translations": ["en", "fr"]
+      },
+      "error": "source"
+    },
+    {
+      "name": "api unreadable",
+      "manifest": {
+        "id": "weather",
+        "name": "Weather",
+        "version": "1.2.0",
+        "author": "Ana",
+        "source": "https://example.org/weather",
+        "license": "MIT",
+        "api": ">=one",
+        "client": "dist/index.js",
+        "server": {
+          "wheels": ["python/weather-1.2.0-py3-none-any.whl"],
+          "blocks": "weather:module",
+          "automations": "weather.auto:automations"
+        },
+        "contributes": {
+          "blocks": ["weatherCard"],
+          "automations": {
+            "actions": ["x.weather.fetch"]
+          }
+        },
+        "permissions": ["network"],
+        "translations": ["en", "fr"]
+      },
+      "error": "api"
+    },
+    {
+      "name": "client outside the folder",
+      "manifest": {
+        "id": "weather",
+        "name": "Weather",
+        "version": "1.2.0",
+        "author": "Ana",
+        "source": "https://example.org/weather",
+        "license": "MIT",
+        "api": "^1.0",
+        "client": "../evil.js",
+        "server": {
+          "wheels": ["python/weather-1.2.0-py3-none-any.whl"],
+          "blocks": "weather:module",
+          "automations": "weather.auto:automations"
+        },
+        "contributes": {
+          "blocks": ["weatherCard"],
+          "automations": {
+            "actions": ["x.weather.fetch"]
+          }
+        },
+        "permissions": ["network"],
+        "translations": ["en", "fr"]
+      },
+      "error": "client"
+    },
+    {
+      "name": "absolute client",
+      "manifest": {
+        "id": "weather",
+        "name": "Weather",
+        "version": "1.2.0",
+        "author": "Ana",
+        "source": "https://example.org/weather",
+        "license": "MIT",
+        "api": "^1.0",
+        "client": "/etc/x.js",
+        "server": {
+          "wheels": ["python/weather-1.2.0-py3-none-any.whl"],
+          "blocks": "weather:module",
+          "automations": "weather.auto:automations"
+        },
+        "contributes": {
+          "blocks": ["weatherCard"],
+          "automations": {
+            "actions": ["x.weather.fetch"]
+          }
+        },
+        "permissions": ["network"],
+        "translations": ["en", "fr"]
+      },
+      "error": "client"
+    },
+    {
+      "name": "wheel not a wheel",
+      "manifest": {
+        "id": "weather",
+        "name": "Weather",
+        "version": "1.2.0",
+        "author": "Ana",
+        "source": "https://example.org/weather",
+        "license": "MIT",
+        "api": "^1.0",
+        "client": "dist/index.js",
+        "server": {
+          "wheels": ["python/x.tar.gz"]
+        },
+        "contributes": {
+          "blocks": ["weatherCard"],
+          "automations": {
+            "actions": ["x.weather.fetch"]
+          }
+        },
+        "permissions": ["network"],
+        "translations": ["en", "fr"]
+      },
+      "error": "server.wheels"
+    },
+    {
+      "name": "server entry without wheel",
+      "manifest": {
+        "id": "weather",
+        "name": "Weather",
+        "version": "1.2.0",
+        "author": "Ana",
+        "source": "https://example.org/weather",
+        "license": "MIT",
+        "api": "^1.0",
+        "client": "dist/index.js",
+        "server": {
+          "blocks": "weather:module"
+        },
+        "contributes": {
+          "blocks": ["weatherCard"],
+          "automations": {
+            "actions": ["x.weather.fetch"]
+          }
+        },
+        "permissions": ["network"],
+        "translations": ["en", "fr"]
+      },
+      "error": "server.wheels"
+    },
+    {
+      "name": "bad entry point",
+      "manifest": {
+        "id": "weather",
+        "name": "Weather",
+        "version": "1.2.0",
+        "author": "Ana",
+        "source": "https://example.org/weather",
+        "license": "MIT",
+        "api": "^1.0",
+        "client": "dist/index.js",
+        "server": {
+          "wheels": ["w.whl"],
+          "blocks": "weather"
+        },
+        "contributes": {
+          "blocks": ["weatherCard"],
+          "automations": {
+            "actions": ["x.weather.fetch"]
+          }
+        },
+        "permissions": ["network"],
+        "translations": ["en", "fr"]
+      },
+      "error": "server.blocks"
+    },
+    {
+      "name": "action of another module",
+      "manifest": {
+        "id": "weather",
+        "name": "Weather",
+        "version": "1.2.0",
+        "author": "Ana",
+        "source": "https://example.org/weather",
+        "license": "MIT",
+        "api": "^1.0",
+        "client": "dist/index.js",
+        "server": {
+          "wheels": ["python/weather-1.2.0-py3-none-any.whl"],
+          "blocks": "weather:module",
+          "automations": "weather.auto:automations"
+        },
+        "contributes": {
+          "automations": {
+            "actions": ["x.other.fetch"]
+          }
+        },
+        "permissions": ["network"],
+        "translations": ["en", "fr"]
+      },
+      "error": "contributes.automations.actions"
+    },
+    {
+      "name": "block named twice",
+      "manifest": {
+        "id": "weather",
+        "name": "Weather",
+        "version": "1.2.0",
+        "author": "Ana",
+        "source": "https://example.org/weather",
+        "license": "MIT",
+        "api": "^1.0",
+        "client": "dist/index.js",
+        "server": {
+          "wheels": ["python/weather-1.2.0-py3-none-any.whl"],
+          "blocks": "weather:module",
+          "automations": "weather.auto:automations"
+        },
+        "contributes": {
+          "blocks": ["a", "a"]
+        },
+        "permissions": ["network"],
+        "translations": ["en", "fr"]
+      },
+      "error": "contributes.blocks"
+    },
+    {
+      "name": "unknown permission",
+      "manifest": {
+        "id": "weather",
+        "name": "Weather",
+        "version": "1.2.0",
+        "author": "Ana",
+        "source": "https://example.org/weather",
+        "license": "MIT",
+        "api": "^1.0",
+        "client": "dist/index.js",
+        "server": {
+          "wheels": ["python/weather-1.2.0-py3-none-any.whl"],
+          "blocks": "weather:module",
+          "automations": "weather.auto:automations"
+        },
+        "contributes": {
+          "blocks": ["weatherCard"],
+          "automations": {
+            "actions": ["x.weather.fetch"]
+          }
+        },
+        "permissions": ["root"],
+        "translations": ["en", "fr"]
+      },
+      "error": "permissions"
+    },
+    {
+      "name": "nothing to run",
+      "manifest": {
+        "id": "weather",
+        "name": "Weather",
+        "version": "1.2.0",
+        "author": "Ana",
+        "source": "https://example.org/weather",
+        "license": "MIT",
+        "api": "^1.0",
+        "contributes": {
+          "blocks": ["weatherCard"],
+          "automations": {
+            "actions": ["x.weather.fetch"]
+          }
+        },
+        "permissions": ["network"],
+        "translations": ["en", "fr"]
+      },
+      "error": "manifest"
+    },
+    {
+      "name": "missing author",
+      "manifest": {
+        "id": "weather",
+        "name": "Weather",
+        "version": "1.2.0",
+        "source": "https://example.org/weather",
+        "license": "MIT",
+        "api": "^1.0",
+        "client": "dist/index.js",
+        "server": {
+          "wheels": ["python/weather-1.2.0-py3-none-any.whl"],
+          "blocks": "weather:module",
+          "automations": "weather.auto:automations"
+        },
+        "contributes": {
+          "blocks": ["weatherCard"],
+          "automations": {
+            "actions": ["x.weather.fetch"]
+          }
+        },
+        "permissions": ["network"],
+        "translations": ["en", "fr"]
+      },
+      "error": "author"
+    },
+    {
+      "name": "bad language",
+      "manifest": {
+        "id": "weather",
+        "name": "Weather",
+        "version": "1.2.0",
+        "author": "Ana",
+        "source": "https://example.org/weather",
+        "license": "MIT",
+        "api": "^1.0",
+        "client": "dist/index.js",
+        "server": {
+          "wheels": ["python/weather-1.2.0-py3-none-any.whl"],
+          "blocks": "weather:module",
+          "automations": "weather.auto:automations"
+        },
+        "contributes": {
+          "blocks": ["weatherCard"],
+          "automations": {
+            "actions": ["x.weather.fetch"]
+          }
+        },
+        "permissions": ["network"],
+        "translations": ["french"]
+      },
+      "error": "translations"
+    }
+  ],
+  "ranges": [
+    {
+      "range": "^1.0",
+      "version": "1.0.0",
+      "ok": true
+    },
+    {
+      "range": "^1.0",
+      "version": "1.9.3",
+      "ok": true
+    },
+    {
+      "range": "^1.0",
+      "version": "2.0.0",
+      "ok": false
+    },
+    {
+      "range": "^1.2",
+      "version": "1.1.9",
+      "ok": false
+    },
+    {
+      "range": "^0.3",
+      "version": "0.3.5",
+      "ok": true
+    },
+    {
+      "range": "^0.3",
+      "version": "0.4.0",
+      "ok": false
+    },
+    {
+      "range": "~1.2",
+      "version": "1.2.9",
+      "ok": true
+    },
+    {
+      "range": "~1.2",
+      "version": "1.3.0",
+      "ok": false
+    },
+    {
+      "range": "~1",
+      "version": "1.9.0",
+      "ok": true
+    },
+    {
+      "range": ">=1.0,<2",
+      "version": "1.5.0",
+      "ok": true
+    },
+    {
+      "range": ">= 1.0 < 2",
+      "version": "2.0.0",
+      "ok": false
+    },
+    {
+      "range": "1.0.0",
+      "version": "1.0.0",
+      "ok": true
+    },
+    {
+      "range": "1.0.0",
+      "version": "1.0.1",
+      "ok": false
+    },
+    {
+      "range": "1",
+      "version": "1.4.0",
+      "ok": true
+    },
+    {
+      "range": "1.2",
+      "version": "1.3.0",
+      "ok": false
+    },
+    {
+      "range": "*",
+      "version": "7.0.0",
+      "ok": true
+    },
+    {
+      "range": ">1.0.0",
+      "version": "1.0.0",
+      "ok": false
+    },
+    {
+      "range": "<=1.0",
+      "version": "1.0.0",
+      "ok": true
+    },
+    {
+      "range": "",
+      "version": "1.0.0",
+      "ok": null
+    },
+    {
+      "range": ">=x.y",
+      "version": "1.0.0",
+      "ok": null
+    }
+  ]
+}

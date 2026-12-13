@@ -223,6 +223,11 @@ export interface TrameoModule {
   /** Stable id, for example "core" or "progress". */
   readonly id: string;
   readonly name: string;
+  /**
+   * Range of the module API it was written for (`^1.0`, ADR 0048). Outside it the module
+   * is refused, and its blocks stay in documents as unsupported blocks.
+   */
+  readonly api?: string;
   readonly blocks?: readonly BlockDefinition[];
   readonly marks?: readonly MarkDefinition[];
   /** Extensions without a node or mark (shortcuts, behaviors, shared attributes). */

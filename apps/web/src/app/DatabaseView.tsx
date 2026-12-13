@@ -717,6 +717,7 @@ function DatabaseTable({
                         ensureRow(db, row.id);
                         setPropertyValue(db, row.id, property.id, value);
                       }}
+                      pageId={row.id}
                     />
                   </td>
                 ))}

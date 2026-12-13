@@ -3,7 +3,7 @@
 import math
 from typing import Any
 
-from trameo.blocks import BlockConverter, BlockModule, MarkdownContext, Node
+from trameo_module_api import BlockConverter, BlockModule, MarkdownContext, Node
 
 PROGRESS_TYPE = "progressBar"
 SEGMENTS = 10
@@ -45,4 +45,5 @@ module = BlockModule(
     id="progress",
     name="Progress bar (example)",
     blocks=(BlockConverter(PROGRESS_TYPE, to_markdown, plain_text),),
+    api="^1.0",
 )

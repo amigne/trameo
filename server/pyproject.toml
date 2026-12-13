@@ -33,6 +33,10 @@ trameo = "trameo.cli:main"
 requires = ["uv_build>=0.13.10,<0.14.0"]
 build-backend = "uv_build"
 
+[tool.uv.build-backend]
+# `trameo_module_api`: the public door of extension modules (#226, ADR 0048).
+module-name = ["trameo", "trameo_module_api"]
+
 [dependency-groups]
 # Block modules installed with the server (see docs/modules.md). They are discovered
 # through their `trameo.blocks` entry point: adding them here is enough.
@@ -71,7 +75,7 @@ ignore = ["RUF001", "RUF002", "RUF003"] # accented text in strings and comments
 [tool.mypy]
 python_version = "3.15"
 strict = true
-packages = ["trameo"]
+packages = ["trameo", "trameo_module_api"]
 mypy_path = "src"
 
 [[tool.mypy.overrides]]

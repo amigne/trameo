@@ -17,6 +17,9 @@
       "path": "packages/editor"
     },
     {
+      "path": "packages/module-api"
+    },
+    {
       "path": "packages/workspace"
     },
     {

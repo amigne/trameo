@@ -29,7 +29,9 @@ from trameo.automations.models import (
     AutomationHold,
     AutomationRun,
 )
+from trameo.automations.module_context import StepContext
 from trameo.automations.registry import (
+    CORE,
     SECRET,
     DefinitionError,
     Registry,
@@ -197,6 +199,11 @@ class Context:
 
     async def notify(self, events: Sequence[Event]) -> int:
         return await self.service.emit(events)
+
+
+def _door(context: Context, module: str) -> Any:
+    """The core's entries get the `Context`; a module's, the narrower `StepContext`."""
+    return context if module == CORE else StepContext(context, module)
 
 
 def _info(row: Any) -> AutomationInfo:
@@ -1053,7 +1060,9 @@ class AutomationService:
                     for revealed in (self.reveal(automation.id, value),)
                 }
                 remaining = max(0.001, (budget - spent) / 1000)
-                outputs = await asyncio.wait_for(action.run(context, config), timeout=remaining)
+                outputs = await asyncio.wait_for(
+                    action.run(_door(context, action.module), config), timeout=remaining
+                )
             except (StepError, TimeoutError) as exc:
                 error = (
                     exc
@@ -1142,7 +1151,9 @@ class AutomationService:
             key: self.reveal(automation_id, value)
             for key, value in (condition.get("config") or {}).items()
         }
-        return await entry.check(context, resolve(config, context.variables, context.now))
+        return await entry.check(
+            _door(context, entry.module), resolve(config, context.variables, context.now)
+        )
 
     async def _succeeded(self, automation: AutomationInfo) -> None:
         if automation.consecutive_failures:

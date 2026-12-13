@@ -17,6 +17,7 @@ from typing import Any, Protocol
 
 from trameo.blocks.content import Node
 from trameo.blocks.markdown import MarkdownSerializer
+from trameo.core.modules import refusal
 
 ENTRY_POINT_GROUP = "trameo.blocks"
 log = logging.getLogger(__name__)
@@ -67,6 +68,9 @@ class BlockModule:
     name: str
     blocks: tuple[BlockConverter, ...] = ()
     marks: tuple[MarkConverter, ...] = ()
+    # Range of the module API it was written for (`^1.0`, ADR 0048); refused outside it:
+    # its blocks then stay in documents as blocks this server does not know.
+    api: str = ""
 
 
 class DuplicateBlockError(ValueError):
@@ -133,6 +137,10 @@ def installed_modules() -> list[BlockModule]:
             continue
         if not isinstance(module, BlockModule):
             log.error("entry point “%s” does not refer to a BlockModule", entry.name)
+            continue
+        refused = refusal(module.id, module.api)
+        if refused:
+            log.error("block module refused: %s", refused)
             continue
         modules.append(module)
         log.info("block module loaded: %s (%s)", module.id, module.name)
