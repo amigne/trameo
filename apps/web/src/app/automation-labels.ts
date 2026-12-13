@@ -50,6 +50,10 @@ const ENTRIES: Record<string, EntryText> = {
     label: () => t("Add or remove tags"),
     description: () => t("Adds tags to a page (created if needed) or removes some."),
   },
+  "core.webhook": {
+    label: () => t("Call a webhook"),
+    description: () => t("Sends an HTTP request to an outside service, with a JSON body."),
+  },
   "core.move_page": {
     label: () => t("Move a page"),
     description: () => t("Moves a page to a folder or to the root, or puts it in the trash."),
@@ -86,7 +90,27 @@ const SETTINGS: Record<string, () => string> = {
   add: () => t("Add"),
   remove: () => t("Remove"),
   trash: () => t("To the trash"),
+  url: () => t("URL"),
+  method: () => t("Method"),
+  headers: () => t("Headers"),
+  body: () => t("Body (JSON)"),
+  secret: () => t("Signing secret"),
 };
+
+/** Help under some settings of Trameo's own entries. */
+export function settingHint(entry: string, name: string): string | undefined {
+  if (entry !== "core.webhook") return undefined;
+  switch (name) {
+    case "headers":
+      return t("One per line: Name: value.");
+    case "body":
+      return t("JSON; variables may be used in its values. Empty: a description of the run.");
+    case "secret":
+      return t("Optional: signs each request, so that the receiver can check it.");
+    default:
+      return undefined;
+  }
+}
 
 /** A setting's label: Trameo's own translated; a module's as it gives it. */
 export function settingLabel(entry: string, name: string, fallback: string): string {

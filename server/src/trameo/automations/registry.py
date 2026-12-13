@@ -86,15 +86,21 @@ class Condition(Entry):
 @dataclass(frozen=True, slots=True)
 class Action(Entry):
     run: ActionRun | None = None
+    # Outputs also written in the run's log (the status of a webhook call…).
+    logged: tuple[str, ...] = ()
 
 
 class StepError(Exception):
     """An action failed. `temporary`: worth retrying (network, a busy service)."""
 
-    def __init__(self, message: str, temporary: bool = False) -> None:
+    def __init__(
+        self, message: str, temporary: bool = False, details: Mapping[str, Any] | None = None
+    ) -> None:
         super().__init__(message)
         self.message = message
         self.temporary = temporary
+        # Written in the run's log beside the error (the HTTP status of a failed call…).
+        self.details = dict(details or {})
 
 
 class DefinitionError(ValueError):
