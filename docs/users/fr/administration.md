@@ -67,7 +67,7 @@ Quand la dernière sauvegarde a échoué ou est en retard, un avertissement (**S
 
 ## Assistant IA
 
-L'onglet **Assistant IA** active ou désactive l'assistant pour toute l'instance et règle ses clés, les modèles autorisés, la recherche sémantique et la durée de conservation des conversations : voir [Assistant IA](ai-assistant.md#pour-ladministrateur).
+L'onglet **Assistant IA** active ou désactive l'assistant pour toute l'instance et règle ses clés, les modèles autorisés, la recherche sémantique, les serveurs MCP dont il peut utiliser les outils, et la durée de conservation des conversations : voir [Assistant IA](ai-assistant.md#pour-ladministrateur).
 
 ## Export PDF
 

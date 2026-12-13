@@ -4809,6 +4809,47 @@
         }
       }
     },
+    "/api/v1/ai/chat/confirm": {
+      "post": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Chat Confirm",
+        "description": "The person's answer to a tool waiting for confirmation: the tool runs (or not),\nthen the answer goes on, as the events of `aiChat` (without `meta`).",
+        "operationId": "aiChatConfirm",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "text/event-stream": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/ai/answer-blocks": {
       "post": {
         "tags": [
@@ -5222,6 +5263,301 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/ai/mcp-servers": {
+      "get": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "List Servers",
+        "operationId": "listAiMcpServers",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/McpServerOut"
+                  },
+                  "type": "array",
+                  "title": "Response Listaimcpservers"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Add Server",
+        "description": "Declares an MCP server, after connecting to it and listing its tools.",
+        "operationId": "addAiMcpServer",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpServerIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpServerTestedOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid URL, or the server could not be used"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/ai/mcp-servers/{server_id}/tools": {
+      "get": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Server Tools",
+        "operationId": "listAiMcpServerTools",
+        "parameters": [
+          {
+            "name": "server_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Server Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/McpToolOut"
+                  },
+                  "title": "Response Listaimcpservertools"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "unknown server"
+          },
+          "422": {
+            "description": "unreachable"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/ai/mcp-servers/{server_id}": {
+      "patch": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Update Server",
+        "operationId": "updateAiMcpServer",
+        "parameters": [
+          {
+            "name": "server_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Server Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpServerChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpServerOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "unknown server"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Delete Server",
+        "operationId": "deleteAiMcpServer",
+        "parameters": [
+          {
+            "name": "server_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Server Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ai/workspaces/{workspace_id}/mcp-servers": {
+      "get": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Workspace Servers",
+        "description": "The MCP servers of the instance, and whether the assistant may use them here.",
+        "operationId": "getAiWorkspaceMcp",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WorkspaceMcpOut"
+                  },
+                  "title": "Response Getaiworkspacemcp"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Save Workspace Servers",
+        "description": "Chooses the MCP servers the assistant may use in a workspace (owners).",
+        "operationId": "saveAiWorkspaceMcp",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspaceMcpIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WorkspaceMcpOut"
+                  },
+                  "title": "Response Saveaiworkspacemcp"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -7991,6 +8327,37 @@
         ],
         "title": "CommentsOut"
       },
+      "ConfirmIn": {
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Workspace Id"
+          },
+          "conversation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Conversation Id"
+          },
+          "pending_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Pending Id"
+          },
+          "approve": {
+            "type": "boolean",
+            "title": "Approve"
+          }
+        },
+        "type": "object",
+        "required": [
+          "workspace_id",
+          "conversation_id",
+          "pending_id",
+          "approve"
+        ],
+        "title": "ConfirmIn"
+      },
       "ContentIn": {
         "properties": {
           "markdown": {
@@ -9827,6 +10194,194 @@
           "mark"
         ],
         "title": "MarkOut"
+      },
+      "McpServerChange": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          },
+          "header": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9-]{1,100}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Header"
+          },
+          "secret": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 4000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Secret"
+          },
+          "clear_secret": {
+            "type": "boolean",
+            "title": "Clear Secret",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "McpServerChange"
+      },
+      "McpServerIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "url": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Url"
+          },
+          "header": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9-]{1,100}$",
+            "title": "Header",
+            "default": "Authorization"
+          },
+          "secret": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 4000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Secret"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "url"
+        ],
+        "title": "McpServerIn"
+      },
+      "McpServerOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "header": {
+            "type": "string",
+            "title": "Header"
+          },
+          "hint": {
+            "type": "string",
+            "title": "Hint"
+          },
+          "has_secret": {
+            "type": "boolean",
+            "title": "Has Secret"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "url",
+          "header",
+          "hint",
+          "has_secret"
+        ],
+        "title": "McpServerOut"
+      },
+      "McpServerTestedOut": {
+        "properties": {
+          "server": {
+            "$ref": "#/components/schemas/McpServerOut"
+          },
+          "tools": {
+            "items": {
+              "$ref": "#/components/schemas/McpToolOut"
+            },
+            "type": "array",
+            "title": "Tools"
+          }
+        },
+        "type": "object",
+        "required": [
+          "server",
+          "tools"
+        ],
+        "title": "McpServerTestedOut"
+      },
+      "McpToolOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "read_only": {
+            "type": "boolean",
+            "title": "Read Only"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "title",
+          "description",
+          "read_only"
+        ],
+        "title": "McpToolOut"
       },
       "MemberIn": {
         "properties": {
@@ -13385,6 +13940,48 @@
           "name"
         ],
         "title": "WorkspaceIn"
+      },
+      "WorkspaceMcpIn": {
+        "properties": {
+          "servers": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Servers"
+          }
+        },
+        "type": "object",
+        "required": [
+          "servers"
+        ],
+        "title": "WorkspaceMcpIn"
+      },
+      "WorkspaceMcpOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "enabled"
+        ],
+        "title": "WorkspaceMcpOut"
       },
       "WorkspaceName": {
         "properties": {

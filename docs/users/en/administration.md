@@ -67,7 +67,7 @@ When the last backup failed or is late, a warning (**Backup failing** or **Backu
 
 ## AI assistant
 
-The **AI assistant** tab turns the assistant on or off for the whole instance and sets its keys, the models allowed, semantic search and how long conversations are kept: see [AI assistant](ai-assistant.md#for-the-administrator).
+The **AI assistant** tab turns the assistant on or off for the whole instance and sets its keys, the models allowed, semantic search, the MCP servers whose tools it may use, and how long conversations are kept: see [AI assistant](ai-assistant.md#for-the-administrator).
 
 ## PDF export
 

@@ -151,6 +151,16 @@ Seules les clés d'un fournisseur qui propose un modèle de génération d'image
 
 Générer une image demande le droit de modifier les pages de l'espace, et une telle clé.
 
+## Outils d'autres services
+
+Quand l'administrateur a déclaré des serveurs MCP (un agenda, un suivi de tickets, la domotique…) et qu'un propriétaire de l'espace les a choisis, l'assistant peut utiliser leurs outils pour répondre : consulter les prochains événements, créer un ticket… Chaque outil utilisé s'affiche au-dessus de la réponse, avec son résultat : **exécuté**, **en échec** ou **non exécuté**.
+
+Un outil qui ne fait que lire s'exécute aussitôt. Tout autre montre d'abord ce qu'il s'apprête à faire, avec ses valeurs : cliquez sur **Exécuter** pour le laisser faire, ou sur **Ne pas exécuter** ; l'assistant poursuit alors sa réponse.
+
+![Un outil qui attend une confirmation](images/ai-mcp-confirm.png)
+
+Un propriétaire choisit les serveurs dans **Membres et réglages** › **Assistant IA**, sous **Outils de serveurs MCP**.
+
 ## Clés
 
 L'assistant a besoin d'une clé. Il en existe trois sortes :
@@ -215,6 +225,9 @@ Les réglages de l'instance sont dans **Administration** › **Assistant IA** :
 - **Recherche sémantique** : choisissez un **Modèle d'embedding** parmi ceux des clés de l'instance pour trouver les pages par le sens dans la recherche et permettre à l'assistant de répondre à partir de tout l'espace. Le texte de chaque page des espaces où l'IA est active est alors envoyé au fournisseur de cette clé pour être indexé, puis tenu à jour ; la ligne en dessous indique combien de pages sont indexées et combien attendent. Changer de modèle réindexe toutes les pages ; **Aucun : pas de recherche sémantique** supprime l'index. **La recherche sémantique est active** la met en pause sans supprimer l'index. Pour une clé ajoutée avant, utilisez **Lister à nouveau les modèles** pour que ses modèles d'embedding apparaissent.
 - **Conserver les conversations de l'assistant (mois)** : 0 les garde pour toujours.
 - **Clés de l'instance** : les clés que vous offrez à toute l'instance.
+- **Serveurs MCP** : cliquez sur **Ajouter un serveur MCP**, donnez un **Nom**, l'**Adresse** de son point d'accès MCP et, s'il en demande un, un **En-tête** et sa **Valeur** (par exemple `Authorization` et `Bearer` suivi d'un jeton). Trameo s'y connecte et liste ses outils, chacun marqué **Lecture seule** ou **Demande confirmation**. La valeur de l'en-tête n'est plus jamais affichée.
+
+![Les serveurs MCP de l'instance](images/ai-mcp-servers.png)
 
 ## Limitations
 
@@ -237,3 +250,7 @@ Les réglages de l'instance sont dans **Administration** › **Assistant IA** :
 - Une image proposée ne peut pas être affinée : demandez une nouvelle image avec une autre description.
 - Une clé ne peut plus être affichée une fois ajoutée : remplacez-la si vous l'avez perdue.
 - L'assistant est indisponible tant que l'administrateur du serveur ne l'a pas configuré.
+- Les outils des serveurs MCP ne servent qu'aux questions à l'assistant, pas pour écrire ou modifier des pages ni dans les automatisations.
+- Un serveur MCP injoignable est laissé de côté pour la réponse ; l'assistant l'indique au-dessus.
+- Un outil qui attend une confirmation est oublié au bout de 15 minutes.
+- Seuls les serveurs MCP joignables en HTTP (Streamable HTTP) peuvent être déclarés.

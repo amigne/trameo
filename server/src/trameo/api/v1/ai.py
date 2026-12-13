@@ -38,10 +38,12 @@ from trameo.ai import (
     AiSettings,
     AiUnavailable,
     BlockedAddress,
+    Calls,
     ContextPage,
     ContextPassage,
     ContextTemplate,
     Delta,
+    Done,
     Feature,
     InvalidUrl,
     KeyInfo,
@@ -66,8 +68,16 @@ from trameo.ai import (
 )
 from trameo.ai.database import BadDatabase, DatabaseSpec, database_of
 from trameo.ai.prompts import PAGES_SHARE, PASSAGES_SHARE
-from trameo.ai.providers import Usage, estimate_tokens
+from trameo.ai.providers import ToolCall, Usage, estimate_tokens
 from trameo.api import ai_context
+from trameo.api.ai_tools import (
+    MAX_ROUNDS,
+    PENDING,
+    OfferedTool,
+    PendingTurn,
+    Toolbox,
+    new_turn_id,
+)
 from trameo.api.bootstrap import Services
 from trameo.api.errors import ApiError
 from trameo.api.security import CurrentAdmin, CurrentUser, ServicesDep
@@ -1261,74 +1271,246 @@ async def _chat(
     await services.ai.add_message(conversation.id, "user", body.message, pages=[*sent, *sources])
     titles = {p.id: p.title for p in context.pages}
 
-    async def events() -> AsyncIterator[bytes]:
-        started = time.monotonic()
-        written: list[str] = []
-        usage = None
-        error: str | None = None
-        yield _event(
-            "meta",
-            {
-                "conversation_id": str(conversation.id),
-                "key_id": str(key.id),
-                "model": model.id,
-                "pages": [{"id": str(i), "title": titles[i]} for i in sent],
-                "truncated": context.truncated,
-                "sources": [{"id": str(i), "title": t} for i, t in sources.items()],
-                "template": (
-                    {"id": str(template.id), "title": template.title} if template else None
-                ),
-            },
-        )
-        try:
-            async for event in services.ai.stream(key, model.id, system, messages, settings):
-                if isinstance(event, Delta):
-                    written.append(event.text)
-                    yield _event("delta", {"text": event.text})
-                else:
-                    usage = event.usage
-        except ProviderError as exc:
-            error = exc.reason
-        except BlockedAddress:
-            error = "address_blocked"
-        except Unreadable:
-            error = "key_unreadable"
-        except BaseException:
-            error = "stopped"
-            raise
-        finally:
-            with anyio.CancelScope(shield=True):
-                text = "".join(written)
-                if text or error:
-                    await services.ai.add_message(
-                        conversation.id, "assistant", text, model=model.id, error=error
-                    )
-                in_tokens, out_tokens = await _finish(
-                    services,
-                    user=user,
-                    workspace_id=body.workspace_id,
-                    key=key,
-                    model=model.id,
-                    feature="chat",
-                    sent=[system, *(m.content for m in messages)],
-                    text=text,
-                    usage=usage,
-                    error=error,
-                    started=started,
-                )
-        if error is not None:
-            yield _event("error", {"reason": error})
-        else:
-            yield _event(
-                "done",
-                {"input_tokens": in_tokens, "output_tokens": out_tokens},
-            )
-
+    meta = {
+        "conversation_id": str(conversation.id),
+        "key_id": str(key.id),
+        "model": model.id,
+        "pages": [{"id": str(i), "title": titles[i]} for i in sent],
+        "truncated": context.truncated,
+        "sources": [{"id": str(i), "title": t} for i, t in sources.items()],
+        "template": ({"id": str(template.id), "title": template.title} if template else None),
+    }
     return StreamingResponse(
-        events(),
+        _turn(
+            services,
+            user=user,
+            workspace_id=body.workspace_id,
+            conversation_id=conversation.id,
+            key=key,
+            model=model.id,
+            settings=settings,
+            system=system,
+            messages=list(messages),
+            meta=meta,
+        ),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+def _add_usage(total: Usage | None, usage: Usage) -> Usage:
+    if total is None:
+        return Usage(usage.input_tokens, usage.output_tokens, estimated=usage.estimated)
+    total.input_tokens += usage.input_tokens
+    total.output_tokens += usage.output_tokens
+    total.estimated = total.estimated or usage.estimated
+    return total
+
+
+def _tool_event(tool: OfferedTool | None, call: ToolCall, state: str) -> bytes:
+    return _event(
+        "tool",
+        {
+            "id": call.id,
+            "server": tool.server if tool else "",
+            "tool": tool.remote.title if tool else call.name,
+            "state": state,
+        },
+    )
+
+
+async def _turn(
+    services: Services,
+    *,
+    user: SessionUser,
+    workspace_id: UUID,
+    conversation_id: UUID,
+    key: KeyInfo,
+    model: str,
+    settings: AiSettings,
+    system: str,
+    messages: list[Message],
+    meta: dict[str, Any] | None = None,
+    pending: PendingTurn | None = None,
+    approve: bool = False,
+) -> AsyncIterator[bytes]:
+    """The answer of the chatbot, as server-sent events: `meta` (first request only),
+    `delta` (text), `tool` (a tool of an MCP server called: running, done, failed or
+    refused), `confirm` (a tool waits for the person's answer), then `done` (tokens; with
+    `waiting` when a tool waits) or `error` (reason). Between rounds, the model gets the
+    results of the tools it called (#217)."""
+    started = time.monotonic()
+    written: list[str] = []
+    usage: Usage | None = None
+    error: str | None = None
+    paused: PendingTurn | None = None
+    toolbox = Toolbox(services)
+    if meta is not None:
+        yield _event("meta", meta)
+    try:
+        await toolbox.open(workspace_id)
+        if meta is not None and toolbox.unavailable:
+            yield _event("tools_unavailable", {"servers": toolbox.unavailable})
+        queue: list[ToolCall] = []
+        rounds = 0
+        if pending is not None:
+            rounds = pending.rounds
+            first, *queue = pending.calls
+            tool = toolbox.find(first.name)
+            if tool is not None and approve:
+                yield _tool_event(tool, first, "running")
+                result = await toolbox.call(tool, first)
+                yield _tool_event(tool, first, "failed" if result.failed else "done")
+                answer = result.text
+            else:
+                yield _tool_event(tool, first, "refused")
+                answer = "The person refused to run this tool. Do not try it again."
+            messages.append(Message("tool", answer, call_id=first.id, call_name=first.name))
+        while True:
+            while queue:
+                call = queue.pop(0)
+                tool = toolbox.find(call.name)
+                if tool is None:
+                    messages.append(
+                        Message("tool", "Unknown tool.", call_id=call.id, call_name=call.name)
+                    )
+                    continue
+                if tool.confirm:
+                    paused = PENDING.keep(
+                        PendingTurn(
+                            new_turn_id(),
+                            user.user.id,
+                            workspace_id,
+                            conversation_id,
+                            key.id,
+                            model,
+                            system,
+                            list(messages),
+                            [call, *queue],
+                            rounds,
+                        )
+                    )
+                    yield _event(
+                        "confirm",
+                        {
+                            "pending_id": str(paused.id),
+                            "id": call.id,
+                            "server": tool.server,
+                            "tool": tool.remote.title,
+                            "description": tool.remote.description,
+                            "arguments": call.arguments,
+                        },
+                    )
+                    break
+                yield _tool_event(tool, call, "running")
+                result = await toolbox.call(tool, call)
+                yield _tool_event(tool, call, "failed" if result.failed else "done")
+                messages.append(Message("tool", result.text, call_id=call.id, call_name=call.name))
+            if paused is not None:
+                break
+            text: list[str] = []
+            calls: tuple[ToolCall, ...] = ()
+            offered = toolbox.specs if rounds < MAX_ROUNDS else []
+            async for event in services.ai.stream(key, model, system, messages, settings, offered):
+                if isinstance(event, Delta):
+                    written.append(event.text)
+                    text.append(event.text)
+                    yield _event("delta", {"text": event.text})
+                elif isinstance(event, Calls):
+                    calls = event.calls
+                elif isinstance(event, Done):
+                    usage = _add_usage(usage, event.usage)
+            if not calls:
+                break
+            rounds += 1
+            messages.append(Message("assistant", "".join(text), calls=calls))
+            queue = list(calls)
+    except ProviderError as exc:
+        error = exc.reason
+    except BlockedAddress:
+        error = "address_blocked"
+    except Unreadable:
+        error = "key_unreadable"
+    except BaseException:
+        error = "stopped"
+        raise
+    finally:
+        with anyio.CancelScope(shield=True):
+            await toolbox.close()
+            answer_text = "".join(written)
+            if answer_text or error:
+                await services.ai.add_message(
+                    conversation_id, "assistant", answer_text, model=model, error=error
+                )
+            in_tokens, out_tokens = await _finish(
+                services,
+                user=user,
+                workspace_id=workspace_id,
+                key=key,
+                model=model,
+                feature="chat",
+                sent=[system, *(m.content for m in messages)],
+                text=answer_text,
+                usage=usage,
+                error=error,
+                started=started,
+            )
+    if error is not None:
+        yield _event("error", {"reason": error})
+    else:
+        done: dict[str, Any] = {"input_tokens": in_tokens, "output_tokens": out_tokens}
+        if paused is not None:
+            done["waiting"] = True
+        yield _event("done", done)
+
+
+class ConfirmIn(BaseModel):
+    workspace_id: UUID
+    conversation_id: UUID
+    pending_id: UUID
+    approve: bool
+
+
+@router.post(
+    "/ai/chat/confirm",
+    operation_id="aiChatConfirm",
+    responses={200: {"content": {"text/event-stream": {}}}},
+)
+async def chat_confirm(
+    body: ConfirmIn, services: ServicesDep, user: CurrentUser
+) -> StreamingResponse:
+    """The person's answer to a tool waiting for confirmation: the tool runs (or not),
+    then the answer goes on, as the events of `aiChat` (without `meta`)."""
+    slot = Slot()
+    try:
+        settings, _, keys, reason = await _chat_state(services, user, body.workspace_id)
+        if reason is not None:
+            raise ApiError(status.HTTP_409_CONFLICT, f"ai_{reason}", "AI is unavailable here")
+        pending = PENDING.take(body.pending_id, user.user.id, body.conversation_id)
+        if pending is None or pending.workspace_id != body.workspace_id:
+            raise ApiError(404, "ai_pending_not_found", "Nothing waits for an answer")
+        key = await _choose_key(services, user, keys, pending.key_id, slot)
+        response = StreamingResponse(
+            _turn(
+                services,
+                user=user,
+                workspace_id=body.workspace_id,
+                conversation_id=pending.conversation_id,
+                key=key,
+                model=pending.model,
+                settings=settings,
+                system=pending.system,
+                messages=pending.messages,
+                pending=pending,
+                approve=body.approve,
+            ),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+        return _holding(response, slot)
+    except BaseException:
+        slot.release()
+        raise
 
 
 # --- Writing a page -----------------------------------------------------------------------
@@ -1574,7 +1756,7 @@ async def _blocks_stream(
                 if isinstance(event, Delta):
                     written.append(event.text)
                     yield _event("delta", {"text": event.text})
-                else:
+                elif isinstance(event, Done):
                     usage = event.usage
         except ProviderError as exc:
             error = exc.reason

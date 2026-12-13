@@ -564,6 +564,7 @@ async function shoot(page, lang, t, data) {
   await reviewScene(lang, t, data, out, page);
   await notificationSettingsScene(lang, t, out, page);
   await assistantScene(lang, t, data, out, page);
+  await mcpToolsScene(lang, t, data, out, page);
   await semanticScene(lang, t, data, out, page);
   await trameoArchiveScene(lang, t, data, out, page);
   await historyScene(lang, t, data, out, page);
@@ -1368,6 +1369,75 @@ async function assistantScene(lang, t, data, out, page) {
   await admin.screenshot({ path: join(out, "admin-pdf.png") });
   console.log(`  ${lang}/images/admin-pdf.png`);
   await page.keyboard.press("Escape");
+}
+
+/**
+ * Tools of an MCP server in the assistant (#217): the stand-in calendar declared in the
+ * administration, chosen for the workspace, then a tool that waits for confirmation. Removed
+ * at the end, so that the other screenshots stay without it.
+ */
+async function mcpToolsScene(lang, t, data, out, page) {
+  const url = process.env.FAKE_LLM_URL;
+  if (!url) return;
+  const added = await ok(
+    await data.api.post("/api/v1/admin/ai/mcp-servers", {
+      data: {
+        name: lang === "fr" ? "Agenda" : "Calendar",
+        url: url.replace(/\/v1$/, "/mcp"),
+        header: "Authorization",
+        secret: "Bearer calendar-token-1234",
+      },
+    }),
+    "MCP server",
+  );
+  const server = added.server.id;
+  await page.goto(`${BASE}/`);
+  await page.getByRole("button", { name: t("Account: {{name}}", { name: "Ana" }) }).click();
+  await page.getByRole("menuitem", { name: t("Administration") }).click();
+  const admin = page.getByRole("dialog", { name: t("Administration") });
+  await admin.getByRole("tab", { name: t("AI assistant") }).click();
+  const section = admin.getByText(t("MCP servers"), { exact: true });
+  await section.waitFor();
+  await admin
+    .getByRole("button", { name: t("Tools of {{name}}", { name: added.server.name }) })
+    .click();
+  await admin.getByText(t("Asks for confirmation")).waitFor();
+  await admin.getByRole("button", { name: t("Add an MCP server") }).scrollIntoViewIfNeeded();
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.mouse.move(VIEWPORT.width - 10, VIEWPORT.height - 10);
+  await settle(page);
+  await admin.screenshot({ path: join(out, "ai-mcp-servers.png") });
+  console.log(`  ${lang}/images/ai-mcp-servers.png`);
+  await page.keyboard.press("Escape");
+
+  const choices = `/api/v1/ai/workspaces/${data.workspace.id}/mcp-servers`;
+  await ok(await data.api.put(choices, { data: { servers: [server] } }), "MCP choice");
+  const tripTitle = lang === "fr" ? "Voyage à Lisbonne" : "Trip to Lisbon";
+  await page.goto(`${BASE}/p/${await data.byTitle(tripTitle)}`);
+  await page.locator(".ProseMirror").first().waitFor();
+  await page.getByRole("button", { name: t("Assistant"), exact: true }).click();
+  const panel = page.getByRole("complementary", { name: t("Assistant") });
+  const input = panel.getByLabel(t("Question for the assistant"));
+  await input.waitFor();
+  await input.fill(
+    lang === "fr"
+      ? "Ajoute à l'agenda une relecture du budget vendredi à 10 h"
+      : "Add a review of the budget to the calendar on Friday at 10:00",
+  );
+  await panel.getByRole("button", { name: t("Send"), exact: true }).click();
+  const run = panel.getByRole("button", { name: t("Run"), exact: true });
+  await run.waitFor();
+  await page.evaluate(() => document.activeElement?.blur());
+  await saveShot(page, out, lang, "ai-mcp-confirm");
+  await run.click();
+  await panel
+    .getByText(lang === "fr" ? "vendredi à 10 h" : "Friday at 10:00", { exact: false })
+    .last()
+    .waitFor();
+  await panel.getByRole("button", { name: t("Close the assistant") }).click();
+
+  await ok(await data.api.put(choices, { data: { servers: [] } }), "MCP choice");
+  await ok(await data.api.delete(`/api/v1/admin/ai/mcp-servers/${server}`), "MCP server");
 }
 
 /**

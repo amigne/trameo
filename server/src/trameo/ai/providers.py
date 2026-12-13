@@ -13,7 +13,7 @@ import base64
 import binascii
 import json
 import re
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Final, Literal, get_args
 
@@ -22,7 +22,7 @@ import httpx
 Provider = Literal["anthropic", "openai", "gemini", "mistral", "deepseek", "voyage", "custom"]
 PROVIDERS: Final[tuple[Provider, ...]] = get_args(Provider)
 
-Role = Literal["user", "assistant"]
+Role = Literal["user", "assistant", "tool"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -144,9 +144,32 @@ def chat_capable(model_id: str) -> bool:
 
 
 @dataclass(frozen=True, slots=True)
+class ToolSpec:
+    """A tool the model may call (#217): its name, what it does, its JSON schema."""
+
+    name: str
+    description: str
+    parameters: dict[str, Any]
+
+
+@dataclass(frozen=True, slots=True)
+class ToolCall:
+    id: str
+    name: str
+    arguments: dict[str, Any]
+    # Opaque data a provider needs back with the call (Gemini's thought signature).
+    signature: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class Message:
     role: Role
     content: str
+    # An assistant message: the tools it called.
+    calls: tuple[ToolCall, ...] = ()
+    # A tool message: the call it answers.
+    call_id: str | None = None
+    call_name: str | None = None
 
 
 @dataclass(slots=True)
@@ -164,11 +187,26 @@ class Delta:
 
 
 @dataclass(frozen=True, slots=True)
+class Calls:
+    """The tools the model calls, at the end of its answer."""
+
+    calls: tuple[ToolCall, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class Done:
     usage: Usage
 
 
-type StreamEvent = Delta | Done
+type StreamEvent = Delta | Calls | Done
+
+
+def _arguments(raw: str) -> dict[str, Any]:
+    try:
+        value = json.loads(raw) if raw.strip() else {}
+    except ValueError:
+        return {}
+    return value if isinstance(value, dict) else {}
 
 
 @dataclass(frozen=True, slots=True)
@@ -346,17 +384,56 @@ async def _anthropic_models(endpoint: Endpoint) -> list[ModelInfo]:
     return found
 
 
+def _anthropic_messages(messages: list[Message]) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for m in messages:
+        if m.role == "tool":
+            block = {"type": "tool_result", "tool_use_id": m.call_id, "content": m.content}
+            last = out[-1] if out else None
+            if (
+                last is not None
+                and last["role"] == "user"
+                and isinstance(last["content"], list)
+                and last["content"][-1].get("type") == "tool_result"
+            ):
+                last["content"].append(block)
+            else:
+                out.append({"role": "user", "content": [block]})
+        elif m.calls:
+            content: list[dict[str, Any]] = (
+                [{"type": "text", "text": m.content}] if m.content else []
+            )
+            content += [
+                {"type": "tool_use", "id": c.id, "name": c.name, "input": c.arguments}
+                for c in m.calls
+            ]
+            out.append({"role": "assistant", "content": content})
+        else:
+            out.append({"role": m.role, "content": m.content})
+    return out
+
+
 async def _anthropic_chat(
-    endpoint: Endpoint, model: str, system: str, messages: list[Message]
+    endpoint: Endpoint,
+    model: str,
+    system: str,
+    messages: list[Message],
+    tools: Sequence[ToolSpec] = (),
 ) -> AsyncIterator[StreamEvent]:
-    body = {
+    body: dict[str, Any] = {
         "model": model,
         "max_tokens": ANSWER_TOKENS,
         "system": system,
-        "messages": [{"role": m.role, "content": m.content} for m in messages],
+        "messages": _anthropic_messages(messages),
         "stream": True,
     }
+    if tools:
+        body["tools"] = [
+            {"name": t.name, "description": t.description, "input_schema": t.parameters}
+            for t in tools
+        ]
     usage = Usage()
+    used: dict[int, tuple[str, str, list[str]]] = {}
     async with endpoint.client.stream(
         "POST", f"{endpoint.base_url}/v1/messages", json=body, headers=_anthropic_headers(endpoint)
     ) as response:
@@ -367,14 +444,30 @@ async def _anthropic_chat(
             if kind == "message_start":
                 message = payload.get("message") or {}
                 usage.input_tokens = _int((message.get("usage") or {}).get("input_tokens"))
+            elif kind == "content_block_start":
+                block = payload.get("content_block") or {}
+                if block.get("type") == "tool_use":
+                    index = _int(payload.get("index"))
+                    used[index] = (str(block.get("id") or ""), str(block.get("name") or ""), [])
             elif kind == "content_block_delta":
                 delta = payload.get("delta") or {}
                 if delta.get("type") == "text_delta" and isinstance(delta.get("text"), str):
                     yield Delta(delta["text"])
+                elif delta.get("type") == "input_json_delta":
+                    index = _int(payload.get("index"))
+                    if index in used and isinstance(delta.get("partial_json"), str):
+                        used[index][2].append(delta["partial_json"])
             elif kind == "message_delta":
                 usage.output_tokens = _int((payload.get("usage") or {}).get("output_tokens"))
             elif kind == "error":
                 raise ProviderError("provider_error")
+    if used:
+        yield Calls(
+            tuple(
+                ToolCall(id or f"call_{i}", name, _arguments("".join(parts)))
+                for i, (id, name, parts) in sorted(used.items())
+            )
+        )
     yield Done(usage)
 
 
@@ -414,15 +507,51 @@ async def _openai_models(endpoint: Endpoint) -> list[ModelInfo]:
     return found
 
 
+def _openai_message(m: Message) -> dict[str, Any]:
+    if m.role == "tool":
+        return {"role": "tool", "tool_call_id": m.call_id, "content": m.content}
+    if not m.calls:
+        return {"role": m.role, "content": m.content}
+    return {
+        "role": "assistant",
+        "content": m.content or None,
+        "tool_calls": [
+            {
+                "id": c.id,
+                "type": "function",
+                "function": {"name": c.name, "arguments": json.dumps(c.arguments)},
+            }
+            for c in m.calls
+        ],
+    }
+
+
 async def _openai_chat(
-    endpoint: Endpoint, model: str, system: str, messages: list[Message]
+    endpoint: Endpoint,
+    model: str,
+    system: str,
+    messages: list[Message],
+    tools: Sequence[ToolSpec] = (),
 ) -> AsyncIterator[StreamEvent]:
     body: dict[str, Any] = {
         "model": model,
         "messages": [{"role": "system", "content": system}]
-        + [{"role": m.role, "content": m.content} for m in messages],
+        + [_openai_message(m) for m in messages],
         "stream": True,
     }
+    if tools:
+        body["tools"] = [
+            {
+                "type": "function",
+                "function": {
+                    "name": t.name,
+                    "description": t.description,
+                    "parameters": t.parameters,
+                },
+            }
+            for t in tools
+        ]
+    used: dict[int, tuple[list[str], list[str], list[str]]] = {}
     if endpoint.preset.usage_option:
         body["stream_options"] = {"include_usage": True}
     usage = Usage()
@@ -450,11 +579,30 @@ async def _openai_chat(
                 if isinstance(text, str) and text:
                     written.append(text)
                     yield Delta(text)
+                for call in (delta or {}).get("tool_calls") or []:
+                    if not isinstance(call, dict):
+                        continue
+                    ids, names, parts = used.setdefault(_int(call.get("index")), ([], [], []))
+                    if isinstance(call.get("id"), str) and not ids:
+                        ids.append(call["id"])
+                    function = call.get("function") or {}
+                    if isinstance(function.get("name"), str) and not names:
+                        names.append(function["name"])
+                    if isinstance(function.get("arguments"), str):
+                        parts.append(function["arguments"])
+                        written.append(function["arguments"])
     if not usage.input_tokens and not usage.output_tokens:
         usage = Usage(
             sum(estimate_tokens(m.content) for m in messages) + estimate_tokens(system),
             estimate_tokens("".join(written)),
             estimated=True,
+        )
+    if used:
+        yield Calls(
+            tuple(
+                ToolCall(ids[0] if ids else f"call_{i}", "".join(names), _arguments("".join(parts)))
+                for i, (ids, names, parts) in sorted(used.items())
+            )
         )
     yield Done(usage)
 
@@ -503,17 +651,60 @@ async def _gemini_models(endpoint: Endpoint) -> list[ModelInfo]:
     return found
 
 
+def _gemini_contents(messages: list[Message]) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for m in messages:
+        if m.role == "tool":
+            part = {"functionResponse": {"name": m.call_name, "response": {"content": m.content}}}
+            last = out[-1] if out else None
+            if (
+                last is not None
+                and last["role"] == "user"
+                and "functionResponse" in last["parts"][-1]
+            ):
+                last["parts"].append(part)
+            else:
+                out.append({"role": "user", "parts": [part]})
+        elif m.calls:
+            parts: list[dict[str, Any]] = [{"text": m.content}] if m.content else []
+            for c in m.calls:
+                call: dict[str, Any] = {"functionCall": {"name": c.name, "args": c.arguments}}
+                if c.signature:
+                    call["thoughtSignature"] = c.signature
+                parts.append(call)
+            out.append({"role": "model", "parts": parts})
+        else:
+            role = "model" if m.role == "assistant" else "user"
+            out.append({"role": role, "parts": [{"text": m.content}]})
+    return out
+
+
 async def _gemini_chat(
-    endpoint: Endpoint, model: str, system: str, messages: list[Message]
+    endpoint: Endpoint,
+    model: str,
+    system: str,
+    messages: list[Message],
+    tools: Sequence[ToolSpec] = (),
 ) -> AsyncIterator[StreamEvent]:
-    body = {
+    body: dict[str, Any] = {
         "systemInstruction": {"parts": [{"text": system}]},
-        "contents": [
-            {"role": "model" if m.role == "assistant" else "user", "parts": [{"text": m.content}]}
-            for m in messages
-        ],
+        "contents": _gemini_contents(messages),
     }
+    if tools:
+        body["tools"] = [
+            {
+                "functionDeclarations": [
+                    {
+                        "name": t.name,
+                        "description": t.description,
+                        "parametersJsonSchema": t.parameters,
+                    }
+                    for t in tools
+                ]
+            }
+        ]
     usage = Usage()
+    calls: list[ToolCall] = []
     async with endpoint.client.stream(
         "POST",
         f"{endpoint.base_url}/v1beta/models/{model}:streamGenerateContent",
@@ -536,6 +727,20 @@ async def _gemini_chat(
                     text = part.get("text") if isinstance(part, dict) else None
                     if isinstance(text, str) and text and not part.get("thought"):
                         yield Delta(text)
+                    function = part.get("functionCall") if isinstance(part, dict) else None
+                    if isinstance(function, dict) and isinstance(function.get("name"), str):
+                        args = function.get("args")
+                        signature = part.get("thoughtSignature")
+                        calls.append(
+                            ToolCall(
+                                str(function.get("id") or f"call_{len(calls)}"),
+                                function["name"],
+                                args if isinstance(args, dict) else {},
+                                signature if isinstance(signature, str) else None,
+                            )
+                        )
+    if calls:
+        yield Calls(tuple(calls))
     yield Done(usage)
 
 
@@ -804,17 +1009,23 @@ async def list_models(endpoint: Endpoint) -> list[ModelInfo]:
 
 
 async def stream_chat(
-    endpoint: Endpoint, model: str, system: str, messages: list[Message]
+    endpoint: Endpoint,
+    model: str,
+    system: str,
+    messages: list[Message],
+    tools: Sequence[ToolSpec] = (),
 ) -> AsyncIterator[StreamEvent]:
+    """The answer of a model: text deltas, then the tools it calls (if `tools` were
+    offered), then the token counts."""
     family = endpoint.preset.family
     if family == "anthropic":
-        stream = _anthropic_chat(endpoint, model, system, messages)
+        stream = _anthropic_chat(endpoint, model, system, messages, tools)
     elif family == "gemini":
-        stream = _gemini_chat(endpoint, model, system, messages)
+        stream = _gemini_chat(endpoint, model, system, messages, tools)
     elif family == "voyage":
         raise ProviderError("not_supported")
     else:
-        stream = _openai_chat(endpoint, model, system, messages)
+        stream = _openai_chat(endpoint, model, system, messages, tools)
     try:
         async for event in stream:
             yield event

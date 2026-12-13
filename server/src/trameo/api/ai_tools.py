@@ -1,0 +1,173 @@
+"""Tools of external MCP servers in the assistant (#217).
+
+The administrator declares MCP servers; a workspace's owners choose those its assistant
+may use. For a chat in that workspace, the toolbox connects to them, offers their tools
+to the model, and calls the ones it asks for. A tool that does not declare itself as only
+reading waits for the person's confirmation: the turn is kept aside (`PendingTurns`) until
+they answer, for a few minutes."""
+
+from __future__ import annotations
+
+import logging
+import re
+import time
+import uuid
+from contextlib import AsyncExitStack
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any
+from uuid import UUID
+
+from trameo.ai import Message, ToolCall, ToolSpec, Unreadable
+from trameo.ai.mcp_client import McpError, McpSession, RemoteTool, ToolResult
+from trameo.core.network import AddressPolicy, BlockedAddress, client_for
+
+if TYPE_CHECKING:
+    from trameo.api.bootstrap import Services
+
+logger = logging.getLogger(__name__)
+
+MAX_TOOLS = 64
+# Rounds of tool calls in one answer.
+MAX_ROUNDS = 8
+PENDING_SECONDS = 15 * 60
+MAX_PENDING = 1000
+_NAME = re.compile(r"[^a-zA-Z0-9_-]+")
+
+
+@dataclass(frozen=True, slots=True)
+class OfferedTool:
+    spec: ToolSpec
+    server_id: UUID
+    server: str
+    remote: RemoteTool
+
+    @property
+    def confirm(self) -> bool:
+        return not self.remote.read_only
+
+
+def _schema(raw: dict[str, Any]) -> dict[str, Any]:
+    schema = {k: v for k, v in raw.items() if k != "$schema"}
+    schema["type"] = "object"
+    schema.setdefault("properties", {})
+    return schema
+
+
+def _name(server: str, tool: str, taken: set[str]) -> str:
+    base = _NAME.sub("_", f"{server}__{tool}").strip("_")[:60] or "tool"
+    name, n = base, 1
+    while name in taken:
+        n += 1
+        name = f"{base[:57]}_{n}"
+    taken.add(name)
+    return name
+
+
+class Toolbox:
+    """The tools of a workspace's MCP servers, for one request."""
+
+    def __init__(self, services: Services) -> None:
+        self._services = services
+        self._stack = AsyncExitStack()
+        self._sessions: dict[UUID, McpSession] = {}
+        self.tools: list[OfferedTool] = []
+        # Servers that could not be reached: their names.
+        self.unavailable: list[str] = []
+
+    @property
+    def specs(self) -> list[ToolSpec]:
+        return [tool.spec for tool in self.tools]
+
+    def find(self, name: str) -> OfferedTool | None:
+        return next((t for t in self.tools if t.spec.name == name), None)
+
+    async def open(self, workspace_id: UUID) -> Toolbox:
+        """Connects to the servers chosen for the workspace and lists their tools."""
+        services = self._services
+        chosen = set(await services.ai.workspace_mcp(workspace_id))
+        if not chosen:
+            return self
+        taken: set[str] = set()
+        transport = services.ai.transport
+        for server in await services.ai.mcp_servers():
+            if server.id not in chosen or len(self.tools) >= MAX_TOOLS:
+                continue
+            try:
+                headers = await services.ai.mcp_headers(server.id)
+                client = await self._stack.enter_async_context(
+                    client_for(AddressPolicy(open=True), transport)
+                )
+                session = McpSession(client, server.url, headers)
+                await session.start()
+                remote = await session.tools()
+            except (McpError, Unreadable, BlockedAddress) as exc:
+                logger.warning("MCP server %s unavailable: %s", server.name, exc)
+                self.unavailable.append(server.name)
+                continue
+            self._sessions[server.id] = session
+            for tool in remote[: MAX_TOOLS - len(self.tools)]:
+                spec = ToolSpec(
+                    _name(server.name, tool.name, taken),
+                    f"[{server.name}] {tool.title}: {tool.description}".strip(),
+                    _schema(tool.schema),
+                )
+                self.tools.append(OfferedTool(spec, server.id, server.name, tool))
+        return self
+
+    async def call(self, tool: OfferedTool, call: ToolCall) -> ToolResult:
+        session = self._sessions[tool.server_id]
+        try:
+            return await session.call(tool.remote.name, call.arguments)
+        except McpError as exc:
+            logger.warning("MCP tool %s of %s failed: %s", tool.remote.name, tool.server, exc)
+            return ToolResult(f"The tool could not be called ({exc.reason}).", True)
+
+    async def close(self) -> None:
+        await self._stack.aclose()
+
+
+@dataclass(slots=True)
+class PendingTurn:
+    """A turn stopped at a tool that waits for the person's confirmation."""
+
+    id: UUID
+    user_id: UUID
+    workspace_id: UUID
+    conversation_id: UUID
+    key_id: UUID
+    model: str
+    system: str
+    messages: list[Message]
+    # The call waiting, then the other calls of the same round.
+    calls: list[ToolCall]
+    rounds: int
+    expires: float = field(default=0.0)
+
+
+class PendingTurns:
+    def __init__(self) -> None:
+        self._turns: dict[UUID, PendingTurn] = {}
+
+    def keep(self, turn: PendingTurn) -> PendingTurn:
+        now = time.monotonic()
+        for key in [k for k, t in self._turns.items() if t.expires < now]:
+            del self._turns[key]
+        while len(self._turns) >= MAX_PENDING:
+            del self._turns[next(iter(self._turns))]
+        turn.expires = now + PENDING_SECONDS
+        self._turns[turn.id] = turn
+        return turn
+
+    def take(self, turn_id: UUID, user_id: UUID, conversation_id: UUID) -> PendingTurn | None:
+        turn = self._turns.get(turn_id)
+        if turn is None or turn.user_id != user_id or turn.conversation_id != conversation_id:
+            return None
+        del self._turns[turn_id]
+        return turn if turn.expires >= time.monotonic() else None
+
+
+PENDING = PendingTurns()
+
+
+def new_turn_id() -> UUID:
+    return uuid.uuid4()

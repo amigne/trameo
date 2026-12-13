@@ -6,6 +6,8 @@
  * in the expected language. Images are a drawing of a tram in Lisbon, made here.
  * For semantic search (#121) it also embeds texts by subject, answers from the passages it
  * is given with links to their pages, and writes a page following the template it is given.
+ * For the tools of MCP servers (#217) it is also a calendar's MCP server at /mcp, and asks
+ * to create an event when a question mentions the calendar.
  * It runs next to the disposable Trameo of `run.sh`, never on a real instance.
  */
 import { createServer } from "node:http";
@@ -303,6 +305,45 @@ function drawing(width, height) {
   ]);
 }
 
+// The calendar's MCP server: two tools, one that only reads.
+function mcpResult(message) {
+  if (message.method === "initialize")
+    return {
+      protocolVersion: message.params?.protocolVersion ?? "2025-06-18",
+      capabilities: { tools: {} },
+      serverInfo: { name: "calendar" },
+    };
+  if (message.method === "tools/list")
+    return {
+      tools: [
+        {
+          name: "next_events",
+          title: "Next events",
+          description: "The events of the next days.",
+          inputSchema: { type: "object", properties: { days: { type: "integer" } } },
+          annotations: { readOnlyHint: true },
+        },
+        {
+          name: "create_event",
+          title: "Create an event",
+          description: "Adds an event to the team calendar.",
+          inputSchema: {
+            type: "object",
+            properties: {
+              title: { type: "string" },
+              start: { type: "string" },
+              duration_minutes: { type: "integer" },
+            },
+            required: ["title", "start"],
+          },
+        },
+      ],
+    };
+  if (message.method === "tools/call")
+    return { content: [{ type: "text", text: `Created: ${message.params?.arguments?.title}` }] };
+  return {};
+}
+
 function body(request) {
   return new Promise((resolve) => {
     const parts = [];
@@ -345,8 +386,55 @@ createServer(async (request, response) => {
     response.end(JSON.stringify({ data: [{ b64_json: image.toString("base64") }] }));
     return;
   }
+  if (request.method === "POST" && request.url === "/mcp") {
+    const message = JSON.parse(await body(request));
+    if (message.id === undefined) {
+      response.writeHead(202);
+      response.end();
+      return;
+    }
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(JSON.stringify({ jsonrpc: "2.0", id: message.id, result: mcpResult(message) }));
+    return;
+  }
   if (request.method === "POST" && request.url === "/v1/chat/completions") {
     const sent = JSON.parse(await body(request));
+    const last = sent.messages?.at(-1);
+    const tool = (sent.tools ?? []).find((t) => t.function?.name?.endsWith("create_event"));
+    if (tool && last?.role === "user" && /calendar|agenda/i.test(last.content ?? "")) {
+      const french = /agenda/i.test(last.content);
+      const args = JSON.stringify({
+        title: french ? "Relecture du budget du voyage" : "Review of the trip budget",
+        start: "2026-12-18T10:00",
+        duration_minutes: 30,
+      });
+      const call = {
+        index: 0,
+        id: "call-1",
+        function: { name: tool.function.name, arguments: args },
+      };
+      response.writeHead(200, { "content-type": "text/event-stream" });
+      response.write(
+        `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}\n\n`,
+      );
+      response.write(
+        `data: ${JSON.stringify({ choices: [], usage: { prompt_tokens: 300, completion_tokens: 40 } })}\n\n`,
+      );
+      response.end("data: [DONE]\n\n");
+      return;
+    }
+    if (last?.role === "tool") {
+      const french = /agenda/i.test(
+        sent.messages.findLast((m) => m.role === "user")?.content ?? "",
+      );
+      const text = french
+        ? "C'est fait : la relecture du budget est dans l'agenda vendredi à 10 h."
+        : "Done: the review of the budget is in the calendar on Friday at 10:00.";
+      response.writeHead(200, { "content-type": "text/event-stream" });
+      response.write(`data: ${JSON.stringify({ choices: [{ delta: { content: text } }] })}\n\n`);
+      response.end("data: [DONE]\n\n");
+      return;
+    }
     const system = sent.messages?.[0]?.content ?? "";
     const writing = system.includes("writing assistant");
     const editing = system.includes("editing assistant");
