@@ -29,6 +29,8 @@ COMPARE = "core.compare"
 PAGE_CREATED = "core.page_created"
 PROPERTY_CHANGED = "core.property_changed"
 NOTIFY = "core.notify"
+WEBHOOK_RECEIVED = "core.webhook_received"
+HOOK_CHECKS = ("url", "signature", "token")
 NOTIFY_EVENT = "automations.notify"
 
 OPERATORS = ("equals", "differs", "contains", "empty", "not_empty", "greater", "less")
@@ -212,6 +214,22 @@ def core_registry() -> Registry:
             where="both",
             personal=True,
             matches=_property_changed,
+        )
+    )
+    registry.add_trigger(
+        Trigger(
+            WEBHOOK_RECEIVED,
+            "Incoming webhook",
+            "Another service calls the automation's secret URL; its JSON body becomes the "
+            "trigger's data.",
+            settings=(
+                Setting("check", "choice", "Check", choices=HOOK_CHECKS),
+                Setting("secret", "text", "Signing secret", secret=True, variables=False),
+            ),
+            outputs=("body", "query"),
+            where="server",
+            # No person is behind the call: the run acts with its author's rights.
+            personal=False,
         )
     )
     registry.add_condition(

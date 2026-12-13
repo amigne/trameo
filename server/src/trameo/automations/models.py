@@ -44,6 +44,17 @@ class Automation(Base):
     consecutive_failures: Mapped[int] = mapped_column(Integer, server_default=text("0"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # SHA-256 of the secret of its incoming webhook URL (#215); the secret is not kept.
+    hook_hash: Mapped[str | None] = mapped_column(String(64))
+
+    __table_args__ = (
+        Index(
+            "uq_automations_hook_hash",
+            "hook_hash",
+            unique=True,
+            postgresql_where=text("hook_hash IS NOT NULL"),
+        ),
+    )
 
 
 class AutomationRun(Base):

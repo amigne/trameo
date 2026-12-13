@@ -5512,6 +5512,50 @@
         }
       }
     },
+    "/api/v1/automations/{automation_id}/hook": {
+      "post": {
+        "tags": [
+          "automations"
+        ],
+        "summary": "New Hook",
+        "description": "A new secret URL for an automation started by an incoming webhook (#215); the\nprevious URL stops working.",
+        "operationId": "newAutomationHook",
+        "parameters": [
+          {
+            "name": "automation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Automation Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HookOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/automations/{automation_id}/runs": {
       "get": {
         "tags": [
@@ -5669,6 +5713,52 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/hooks/{secret}": {
+      "post": {
+        "tags": [
+          "automations"
+        ],
+        "summary": "Call Hook",
+        "description": "Starts the automation whose URL this is, with `{{trigger.body}}` (the JSON body, a\nform, or the text) and `{{trigger.query}}` (the query string).",
+        "operationId": "callAutomationHook",
+        "parameters": [
+          {
+            "name": "secret",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Secret"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HookAccepted"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Refused: unknown URL, wrong signature or token."
           },
           "422": {
             "description": "Validation Error",
@@ -6375,6 +6465,12 @@
               }
             ],
             "description": "In the list only."
+          },
+          "has_hook": {
+            "type": "boolean",
+            "title": "Has Hook",
+            "description": "Whether it has an incoming webhook URL.",
+            "default": false
           }
         },
         "type": "object",
@@ -8045,6 +8141,55 @@
           "workspaces"
         ],
         "title": "HoldsOut"
+      },
+      "HookAccepted": {
+        "properties": {
+          "accepted": {
+            "type": "boolean",
+            "title": "Accepted"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "accepted"
+        ],
+        "title": "HookAccepted"
+      },
+      "HookOut": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "title": "Url",
+            "description": "The secret URL; shown once, a new one replaces it."
+          }
+        },
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "title": "HookOut"
       },
       "ImageIn": {
         "properties": {

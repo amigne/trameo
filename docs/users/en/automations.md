@@ -31,6 +31,7 @@ An automation is **Suspended** when it failed too many times in a row, when it w
    - **Run manually**: only **Run now** starts it.
    - **Page created**: in the whole workspace, or **In the folder** you choose, **Including its subfolders** if you tick it.
    - **Property changed**: a **Property** of a page or a database row, optionally only **From** or **To** a value (case is ignored). Templates never start an automation.
+   - **Incoming webhook**: another service starts it by calling its secret URL (see [Starting from another service](#starting-from-another-service)).
 3. Under **Then**, **Add a step**:
    - an action, with its settings;
    - **Condition (if / then / else)**: the steps under **Then** run when the condition holds, those under **Otherwise** when it does not. **Add a condition** lets you require **All the conditions** or **Any of the conditions**.
@@ -54,6 +55,30 @@ The **Call a webhook** action sends an HTTP request to an outside service (n8n, 
 ![A step that calls a webhook](images/automation-webhook.png)
 
 The steps after it get the status (`status`) and the response (`response`) of the call: `{{steps.<step>.response.id}}` is the `id` field of a JSON response. The run log shows the HTTP status of each call. A receiver that is busy or unreachable is called again a few times; an address on the server's local network is refused unless the administrator allows it.
+
+### Starting from another service
+
+With the **Incoming webhook** trigger, another service (a form, a monitoring tool, a script…) starts the automation by sending a request to its secret URL.
+
+![An automation started by an incoming webhook, with its URL](images/automation-incoming-webhook.png)
+
+1. Save the automation, then click **Create the URL**. Copy the URL: it is shown only once. **New URL** makes another one; the previous one stops working.
+2. The other service sends a `POST` request to this URL, usually with a JSON body:
+
+   ```bash
+   curl -X POST "https://notes.example.org/api/v1/hooks/th_…" \
+     -H "Content-Type: application/json" \
+     -d '{"subject": "Printer B2 is out of paper"}'
+   ```
+
+3. The body is available to the steps as `{{trigger.body}}`: for example, a **Create a page** step with the title `Request: {{trigger.body.subject}}`. A form body works too, and the query string is in `{{trigger.query}}`.
+
+**Check** adds a second safeguard besides the secret URL:
+
+- **A signature of the body**: the service signs each request with the **Signing secret**, as the [webhooks of notifications](notifications.md#webhooks) are signed.
+- **An API token**: the request carries `Authorization: Bearer <token>`, an [API token](getting-started.md#api-tokens) with write access of a member who can edit the workspace. That member is shown as the person behind the run.
+
+The call is answered at once: `202` with `"accepted": true` when the run starts, or `"accepted": false` and the reason (the automation is paused, or ran too often). A wrong URL, signature or token is refused (`403`). The body is limited to 64 KB. The run acts with the rights of the automation's author, and appears in the **Run log**.
 
 ### When a step fails
 

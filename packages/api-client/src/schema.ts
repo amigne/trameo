@@ -1970,6 +1970,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/automations/{automation_id}/hook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * New Hook
+         * @description A new secret URL for an automation started by an incoming webhook (#215); the
+         *     previous URL stops working.
+         */
+        post: operations["newAutomationHook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/automations/{automation_id}/runs": {
         parameters: {
             query?: never;
@@ -2019,6 +2040,27 @@ export interface paths {
          */
         put: operations["setAutomationHold"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hooks/{secret}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Call Hook
+         * @description Starts the automation whose URL this is, with `{{trigger.body}}` (the JSON body, a
+         *     form, or the text) and `{{trigger.query}}` (the query string).
+         */
+        post: operations["callAutomationHook"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2334,6 +2376,12 @@ export interface components {
             updated_at: string;
             /** @description In the list only. */
             last_run?: components["schemas"]["RunOut"] | null;
+            /**
+             * Has Hook
+             * @description Whether it has an incoming webhook URL.
+             * @default false
+             */
+            has_hook: boolean;
         };
         /** AutomationRefOut */
         AutomationRefOut: {
@@ -2961,6 +3009,23 @@ export interface components {
             instance: boolean;
             /** Workspaces */
             workspaces: string[];
+        };
+        /** HookAccepted */
+        HookAccepted: {
+            /** Accepted */
+            accepted: boolean;
+            /** Run Id */
+            run_id?: string | null;
+            /** Reason */
+            reason?: string | null;
+        };
+        /** HookOut */
+        HookOut: {
+            /**
+             * Url
+             * @description The secret URL; shown once, a new one replaces it.
+             */
+            url: string;
         };
         /** ImageIn */
         ImageIn: {
@@ -8828,6 +8893,37 @@ export interface operations {
             };
         };
     };
+    newAutomationHook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                automation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HookOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     listAutomationRuns: {
         parameters: {
             query?: {
@@ -8934,6 +9030,44 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HoldsOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    callAutomationHook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                secret: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HookAccepted"];
+                };
+            };
+            /** @description Refused: unknown URL, wrong signature or token. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
