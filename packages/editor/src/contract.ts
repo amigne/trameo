@@ -118,8 +118,15 @@ export interface ContextToolbar {
 export interface BlockDefinition {
   /** Name of the ProseMirror node, stored in documents. Prefix it for a third-party module. */
   readonly type: string;
-  /** Version of the block's format, for future migrations. */
+  /** Version of the block's stored shape (#227). A block newer than this is kept as is. */
   readonly version: number;
+  /**
+   * `migrations[n]` gives the attributes of a version n block at version n+1. A version
+   * without a step changed nothing stored. Steps only change attributes.
+   */
+  readonly migrations?: Readonly<
+    Record<number, (node: BlockNode) => Readonly<Record<string, unknown>>>
+  >;
   /** TipTap node and related extensions (shortcuts, input rules…). */
   readonly extensions: readonly AnyExtension[];
   readonly slash?: readonly SlashItem[];

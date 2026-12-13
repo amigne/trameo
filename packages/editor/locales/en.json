@@ -6,6 +6,7 @@
   "An illustration drawn from a description": "An illustration drawn from a description",
   "Assistant": "Assistant",
   "Block": "Block",
+  "Block “{{name}}” from a newer version of its module": "Block “{{name}}” from a newer version of its module",
   "Block “{{name}}” not supported here": "Block “{{name}}” not supported here",
   "Cancel": "Cancel",
   "Comment": "Comment",
@@ -46,5 +47,6 @@
   "This block comes from a module missing on this device. It is kept as is.": "This block comes from a module missing on this device. It is kept as is.",
   "This page contains content this version of Trameo cannot show. It stays read-only so nothing is lost.": "This page contains content this version of Trameo cannot show. It stays read-only so nothing is lost.",
   "Toggle block title": "Toggle block title",
-  "Type “/” to insert a block": "Type “/” to insert a block"
+  "Type “/” to insert a block": "Type “/” to insert a block",
+  "Update the module on this device to edit it. It is kept as is.": "Update the module on this device to edit it. It is kept as is."
 }

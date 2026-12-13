@@ -88,4 +88,5 @@ Paste or drop images and files in a page: each one becomes an image, video, audi
 ## Limitations
 
 - A block added by a module that is not installed on your Trameo server is shown as “not supported here”: it is kept as it is, and can be moved or deleted as a whole.
+- A block written by a newer version of its module than the one installed on your Trameo server is shown as such: it is kept as it is, cannot be edited, and can be moved or deleted as a whole. Blocks written by an older version of the module are updated when the page is opened.
 - A page holding content that your version of Trameo cannot show stays read-only.

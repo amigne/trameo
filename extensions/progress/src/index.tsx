@@ -140,7 +140,9 @@ export const progressModule = defineModule({
   blocks: [
     {
       type: PROGRESS_TYPE,
-      version: 1,
+      // 2 (#227): the value is stored as an integer between 0 and 100.
+      version: 2,
+      migrations: { 1: (node) => ({ ...node.attrs, value: clampValue(node.attrs?.value) }) },
       extensions: [ProgressBar],
       toMarkdown,
       plainText,

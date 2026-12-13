@@ -41,9 +41,17 @@ def plain_text(node: Node, ctx: MarkdownContext) -> str:
     return f"{label} {value} %" if label else f"{value} %"
 
 
+def to_v2(node: Node) -> dict[str, Any]:
+    """Version 2 (#227): the value is stored as an integer between 0 and 100."""
+    attrs = dict(node.get("attrs") or {})
+    return {**attrs, "value": clamp_value(attrs.get("value"))}
+
+
 module = BlockModule(
     id="progress",
     name="Progress bar (example)",
-    blocks=(BlockConverter(PROGRESS_TYPE, to_markdown, plain_text),),
+    blocks=(
+        BlockConverter(PROGRESS_TYPE, to_markdown, plain_text, version=2, migrations={1: to_v2}),
+    ),
     api="^1.0",
 )

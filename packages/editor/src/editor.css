@@ -1116,3 +1116,9 @@ body.trameo-list-dragging .prosemirror-dropcursor-inline {
   white-space: nowrap;
   user-select: none;
 }
+
+/* --- Blocks newer than their module (#227) -------------------------------- */
+
+.trameo-newer {
+  display: none;
+}

@@ -10,6 +10,7 @@ from collections.abc import Callable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
 from trameo.blocks.content import Node
+from trameo.blocks.migrations import stored_version
 
 if TYPE_CHECKING:
     from trameo.blocks.registry import BlockConverter, MarkConverter
@@ -123,8 +124,15 @@ class MarkdownSerializer:
         parts = (self.block(node) for node in nodes or [])
         return separator.join(part for part in parts if part != "")
 
-    def block(self, node: Node) -> str:
+    def _converter(self, node: Node) -> BlockConverter | None:
+        """The block's converter, unless the block is newer than its module (#227)."""
         converter = self._blocks.get(node.get("type", ""))
+        if converter is None or stored_version(node) > converter.version:
+            return None
+        return converter
+
+    def block(self, node: Node) -> str:
+        converter = self._converter(node)
         if converter is not None and converter.to_markdown is not None:
             return converter.to_markdown(node, self)
         return self._fallback(node)
@@ -182,7 +190,7 @@ class MarkdownSerializer:
     def text(self, node: Node) -> str:
         if node.get("type") == "text":
             return str(node.get("text", ""))
-        converter = self._blocks.get(node.get("type", ""))
+        converter = self._converter(node)
         if converter is not None and converter.plain_text is not None:
             return converter.plain_text(node, self)
         content = node.get("content") or []

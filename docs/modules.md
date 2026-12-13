@@ -58,7 +58,7 @@ export default defineModule({
 Points à respecter :
 
 - **Le type est définitif.** Il est enregistré dans chaque page qui contient le bloc. Préfixez-le par l'identifiant du module, en camelCase, sans tiret.
-- **Les attributs aussi.** Pour faire évoluer un bloc, ajoutez des attributs avec une valeur par défaut plutôt que d'en renommer, et incrémentez `version`.
+- **Les attributs aussi.** Pour faire évoluer un bloc, ajoutez des attributs avec une valeur par défaut, et incrémentez `version`. Pour renommer ou transformer un attribut, déclarez une migration (`migrations`, des deux côtés) : voir [Block migrations](module-api.md#block-migrations) et l'[ADR 0049](adr/0049-block-migrations.md).
 - **La conversion travaille sur le JSON ProseMirror** (`BlockNode`), pas sur l'éditeur : elle doit rester pure. `ctx` fournit `blocks`, `inline`, `text`, `indent` et `escape`, avec les mêmes règles que le serveur.
 - Deux modules ne peuvent pas déclarer le même type : le registre refuse de démarrer et nomme les deux modules.
 - **Chaque entrée du menu « / » a une commande en anglais** (`command`), la même quelle que soit la langue de l'interface : minuscules, chiffres et tirets, unique parmi tous les modules (le registre refuse sinon). Elle passe avant le titre dans la recherche et s'affiche à droite de l'entrée. Préfixez-la par l'identifiant du module.

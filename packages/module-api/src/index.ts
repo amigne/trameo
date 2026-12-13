@@ -54,12 +54,14 @@ export {
   MODULE_API_VERSION,
   msg,
   type SlashItem,
+  storedVersion,
   supportsApi,
   type ToolbarItem,
   type ToolbarPanelProps,
   type TrameoModule,
   useFile,
   useT,
+  VERSION_ATTR,
 } from "@trameo/editor";
 export {
   type Contributions,
