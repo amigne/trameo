@@ -340,3 +340,50 @@ async def test_a_created_page_must_be_new_or_made_by_the_person(
     other = await client.post("/api/v1/workspaces", headers=admin.headers, json={"name": "B"})
     elsewhere = await attach_page(database, other.json()["id"])
     assert (await sent(elsewhere))["reason"] == "device_cursor"
+
+
+async def test_a_run_cannot_start_before_its_definition(
+    app: FastAPI, client: httpx.AsyncClient, admin: Account, make_account: MakeAccount
+) -> None:
+    """#375: a device cannot have run a definition before it existed; a clock a few
+    minutes late is allowed, and the run is then dated from the definition."""
+    ctx = await _setup(app, client, admin, make_account)
+    editor = ctx["editor"]
+    definition = (await client.get(ctx["url"], headers=editor.headers)).json()["definition"]
+    path = f"{ctx['url']}/device-runs"
+    changed_at = datetime.fromisoformat(definition["updated_at"])
+
+    long_before = await client.post(
+        path,
+        headers=editor.headers,
+        json=_run(
+            definition["updated_at"],
+            started_at=(changed_at - timedelta(days=30)).isoformat(),
+        ),
+    )
+    assert (long_before.json()["state"], long_before.json()["reason"]) == (
+        "refused",
+        "device_time",
+    )
+
+    late_clock = await client.post(
+        path,
+        headers=editor.headers,
+        json=_run(
+            definition["updated_at"],
+            started_at=(changed_at - timedelta(minutes=2)).isoformat(),
+        ),
+    )
+    assert late_clock.json()["state"] == "queued"
+    run = await app.state.services.automations.get_run(late_clock.json()["id"])
+    assert run.created_at == changed_at
+
+    future = await client.post(
+        path,
+        headers=editor.headers,
+        json=_run(
+            definition["updated_at"], started_at=(datetime.now(UTC) + timedelta(days=1)).isoformat()
+        ),
+    )
+    recorded = await app.state.services.automations.get_run(future.json()["id"])
+    assert recorded.created_at <= datetime.now(UTC)

@@ -1436,6 +1436,7 @@
   "The commented passage was deleted": "The commented passage was deleted",
   "The content of this version was copied.": "The content of this version was copied.",
   "The description goes to {{provider}} ({{model}}).": "The description goes to {{provider}} ({{model}}).",
+  "the device says it started before the automation's last change": "the device says it started before the automation's last change",
   "The devices where you are signed in. Sign out the ones you no longer use.": "The devices where you are signed in. Sign out the ones you no longer use.",
   "The emojis could not be loaded.": "The emojis could not be loaded.",
   "The expiry date must be in the future": "The expiry date must be in the future",

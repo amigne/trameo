@@ -245,6 +245,8 @@ export function reasonLabel(reason: string): string {
       return t("its author can no longer manage the workspace");
     case "device_cursor":
       return t("what the device sent does not match the automation");
+    case "device_time":
+      return t("the device says it started before the automation's last change");
     case "failures":
       return t("it failed too many times in a row");
     case "rate":
