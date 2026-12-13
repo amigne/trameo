@@ -31,7 +31,11 @@ from trameo.plugins.loader import activate, watch_state
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     # Extension modules (#108): checked and added before anything reads the entry points.
-    activate(settings.modules_dir, safe_mode=settings.modules_safe_mode)
+    activate(
+        settings.modules_dir,
+        safe_mode=settings.modules_safe_mode,
+        limit_mb=settings.modules_max_mb,
+    )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:

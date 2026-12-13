@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from trameo.plugins.package import sha256_file
+from trameo.plugins.package import sha256_file, wheel_files, wheels_allowed
 
 log = logging.getLogger(__name__)
 
@@ -116,18 +116,20 @@ def write_state(modules_dir: Path, modules: list[Installed]) -> None:
     temporary.replace(modules_dir / STATE_FILE)
 
 
-def _unpack_wheels(package: Path, wheels: list[str], target: Path) -> None:
+def _unpack_wheels(package: Path, wheels: list[str], target: Path, limit_mb: int) -> None:
+    """Unpacks the wheels, checked as at install (#363): a package changed on disk since
+    is refused by its checksum, but the checks do not rely on it."""
+    allowed = wheels_allowed(limit_mb * 1024 * 1024)
     with zipfile.ZipFile(package) as archive:
         for wheel in wheels:
             with archive.open(wheel) as raw, zipfile.ZipFile(raw) as inner:
-                for info in inner.infolist():
-                    name = Path(info.filename)
-                    if name.is_absolute() or ".." in name.parts:
-                        raise ValueError(f"unsafe path in {wheel}: {info.filename}")
-                inner.extractall(target)
+                files, size = wheel_files(wheel, inner, allowed)
+                allowed -= size
+                for info in files.values():
+                    inner.extract(info, target)
 
 
-def activate(modules_dir: Path, *, safe_mode: bool) -> Activation:
+def activate(modules_dir: Path, *, safe_mode: bool, limit_mb: int = 50) -> Activation:
     """Checks and adds the installed modules to `sys.path`, once per process."""
     with _lock:
         if ACTIVATION.done:
@@ -166,7 +168,7 @@ def activate(modules_dir: Path, *, safe_mode: bool) -> Activation:
                 wheels = [str(w) for w in (manifest.get("server") or {}).get("wheels", [])]
                 target = runtime / module.id
                 target.mkdir()
-                _unpack_wheels(package, wheels, target)
+                _unpack_wheels(package, wheels, target, limit_mb)
             except (OSError, ValueError, KeyError, zipfile.BadZipFile) as exc:
                 ACTIVATION.errors[module.id] = "unreadable"
                 log.error("modules: “%s” could not be unpacked: %s", module.id, exc)
