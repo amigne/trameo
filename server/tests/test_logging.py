@@ -14,6 +14,10 @@ from trameo.core.logging import AccessLogRedactor, JsonFormatter, redact_target
     [
         ("/api/v1/invitations/token/abcDEF_123-x", "/api/v1/invitations/token/***"),
         ("/api/v1/invitations/token/abc/accept", "/api/v1/invitations/token/***/accept"),
+        # The secret URL of an incoming webhook (#360).
+        ("/api/v1/hooks/trh_secret123", "/api/v1/hooks/***"),
+        ("/api/v1/hooks/trh_secret123?source=ci", "/api/v1/hooks/***?source=ci"),
+        ("/api/v1/automations/abc/hook", "/api/v1/automations/abc/hook"),
         ("/sync?ticket=trs_secret&generation=4", "/sync?ticket=***&generation=4"),
         (
             "/api/v1/covers/external?url=https%3A%2F%2Fexample.org%2Fa.png%3Fk%3Ds",

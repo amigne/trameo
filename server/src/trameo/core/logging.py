@@ -23,9 +23,10 @@ class JsonFormatter(logging.Formatter):
         return json.dumps(payload, ensure_ascii=False)
 
 
-# Secrets that travel in a request's address (#288): an invitation token in the path, and
-# query parameters that are tickets or addresses given by someone.
-_PATH_SECRET: Final = re.compile(r"(/invitations/token/)[^/?#]+")
+# Secrets that travel in a request's address (#288): an invitation token or the secret of
+# an incoming webhook (#360) in the path, and query parameters that are tickets or
+# addresses given by someone.
+_PATH_SECRET: Final = re.compile(r"(/invitations/token/|/hooks/)[^/?#]+")
 _QUERY_SECRETS: Final = frozenset({"ticket", "token", "url"})
 MASK: Final = "***"
 
