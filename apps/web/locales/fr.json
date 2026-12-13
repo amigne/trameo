@@ -1487,6 +1487,7 @@
   "The commented passage was deleted": "Le passage commenté a été supprimé",
   "The content of this version was copied.": "Le contenu de cette version a été copié.",
   "The description goes to {{provider}} ({{model}}).": "La description part chez {{provider}} ({{model}}).",
+  "the device says it started before the automation's last change": "l'appareil dit avoir commencé avant la dernière modification de l'automatisation",
   "The devices where you are signed in. Sign out the ones you no longer use.": "Les appareils sur lesquels vous êtes connecté. Déconnectez ceux que vous n'utilisez plus.",
   "The emojis could not be loaded.": "Les émojis n'ont pas pu être chargés.",
   "The expiry date must be in the future": "La date d'expiration doit être dans le futur",

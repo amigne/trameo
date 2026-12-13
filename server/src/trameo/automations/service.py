@@ -264,6 +264,9 @@ DEVICE_OUTPUTS: dict[str, tuple[str, ...]] = {
     "core.change_tags": (),
     "core.move_page": (),
 }
+# How late a device's clock may be: a run that started earlier than that before the
+# definition it ran is not continued (#375).
+DEVICE_CLOCK_SKEW = timedelta(minutes=10)
 # Names, in a run's variables, of the steps whose outputs a device sent (#359).
 DEVICE_STEPS = "device_steps"
 
@@ -697,6 +700,9 @@ class AutomationService:
         """
         automation = await self.get(automation_id)
         now = self.now()
+        # When the device says it started, within what can be true (#375): not after now,
+        # nor before the definition it ran, give or take a device clock running late.
+        started = min(max(started_at, definition_at), now)
         state, reason = ("failed" if failed else "succeeded"), None
         device_steps: dict[str, Any] = {}
         device_error: dict[str, Any] | None = None
@@ -708,6 +714,8 @@ class AutomationService:
                 state, reason = "refused", automation.state
             elif not await self._author_manages(automation):
                 state, reason = "refused", "author_left"
+            elif started_at < definition_at - DEVICE_CLOCK_SKEW:
+                state, reason = "refused", "device_time"
             else:
                 # The device's word is not taken (#359): the server walks the definition
                 # again and must stop where the device says it stopped.
@@ -717,7 +725,7 @@ class AutomationService:
                     trigger_data,
                     variables,
                     triggered_by,
-                    min(started_at, now),
+                    started,
                 )
                 if replayed is None or _frames(replayed.cursor) != _frames(cursor):
                     state, reason = "refused", "device_cursor"
@@ -761,7 +769,7 @@ class AutomationService:
                         error=error if state in ("failed", "succeeded") else None,
                         due_at=now if state == "queued" else None,
                         finished_at=None if state == "queued" else now,
-                        created_at=min(started_at, now),
+                        created_at=started,
                     )
                     .on_conflict_do_nothing(index_elements=["id"])
                     .returning(*AutomationRun.__table__.c)
