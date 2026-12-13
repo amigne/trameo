@@ -16,6 +16,7 @@ from uuid import UUID
 from trameo.ai import (
     BlockedAddress,
     Delta,
+    Done,
     KeyInfo,
     Message,
     ProviderError,
@@ -121,7 +122,7 @@ class AiAgent:
             ):
                 if isinstance(event, Delta):
                     written.append(event.text)
-                else:
+                elif isinstance(event, Done):
                     usage = event.usage
         except ProviderError as exc:
             error = exc.reason
