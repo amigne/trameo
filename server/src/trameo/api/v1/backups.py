@@ -74,7 +74,7 @@ def _out(info: BackupInfo) -> BackupOut:
 @router.get("", operation_id="getBackups")
 async def get_backups(admin: CurrentAdmin) -> BackupStateOut:
     del admin
-    settings = settings_from_env()
+    settings = settings_from_env(keys=False)
     service = BackupService(settings)
     health = service.health()
     return BackupStateOut(
@@ -104,7 +104,7 @@ async def start_backup(admin: CurrentAdmin) -> None:
 
     from trameo.jobs.app import app, backup_now
 
-    if BackupService(settings_from_env()).layout.running() is not None:
+    if BackupService(settings_from_env(keys=False)).layout.running() is not None:
         raise ApiError(status.HTTP_409_CONFLICT, "backup_running", "A backup is already running")
     try:
         async with app.open_async():

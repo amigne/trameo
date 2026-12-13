@@ -5,7 +5,10 @@ that a restore does not "forget" the backups made since.
 
     backups/
       blobs/sha256/ab/cd/<digest>      attached files, shared
+      blobs/sha256/ab/cd/<digest>.<key id>  the same, sealed (#295)
       <name>/db.dump                   pg_dump in custom format
+      <name>/db.dump.sealed            the same, sealed: the clear one is removed once
+                                       the backup is proved
       <name>/manifest.json             what the backup holds
       <name>/verification.json         result of the proof
       <name>/failure.json              error, if the backup failed
@@ -27,6 +30,8 @@ NAME_FORMAT = "%Y-%m-%dT%H%M%SZ"
 _NAME = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{6}Z(?:-\d+)?$")
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 DUMP = "db.dump"
+SEALED_DUMP = "db.dump.sealed"
+_KEY_ID = re.compile(r"^[0-9a-f]{16}$")
 MANIFEST = "manifest.json"
 VERIFICATION = "verification.json"
 FAILURE = "failure.json"
@@ -34,6 +39,17 @@ FAILURE = "failure.json"
 STALE_LOCK_SECONDS = 6 * 3600
 
 Status = Literal["ok", "failed", "running", "unverified"]
+
+
+def blob_name(sha256: str, key_id: str | None) -> str:
+    return sha256 if key_id is None else f"{sha256}.{key_id}"
+
+
+def sealed_key(manifest: dict[str, Any]) -> str | None:
+    """Id of the key a backup is sealed with, or None for a clear backup (#295)."""
+    sealed = manifest.get("sealed")
+    key_id = sealed.get("key_id") if isinstance(sealed, dict) else None
+    return key_id if isinstance(key_id, str) and _KEY_ID.match(key_id) else None
 
 
 def valid_name(name: str) -> bool:
@@ -77,10 +93,13 @@ class Layout:
         self.root = root
         self.blobs = root / "blobs" / "sha256"
 
-    def blob(self, sha256: str) -> Path:
+    def blob(self, sha256: str, key_id: str | None = None) -> Path:
+        """An attached file, clear or sealed with the key `key_id` (#295)."""
         if not _SHA256.match(sha256):
             raise ValueError("empreinte invalide")
-        return self.blobs / sha256[:2] / sha256[2:4] / sha256
+        if key_id is not None and not _KEY_ID.match(key_id):
+            raise ValueError("invalid key id")
+        return self.blobs / sha256[:2] / sha256[2:4] / blob_name(sha256, key_id)
 
     def dir(self, name: str) -> Path:
         if not valid_name(name):

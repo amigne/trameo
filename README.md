@@ -6,7 +6,7 @@ Application de notes et de connaissances **local-first** et auto-hébergée, sou
 - Architecture : [docs/architecture.md](docs/architecture.md)
 - Décisions : [docs/adr/](docs/adr/)
 - Importer des notes (Obsidian, Notion — par archive ou par connexion —, Joplin, AFFiNE, Markdown) : [docs/import.md](docs/import.md)
-- Sauvegarder et restaurer l'instance (sauvegarde quotidienne prouvée par une restauration, alertes) : [docs/sauvegarde.md](docs/sauvegarde.md)
+- Sauvegarder et restaurer l'instance (sauvegarde quotidienne prouvée par une restauration, alertes, chiffrement) : [docs/sauvegarde.md](docs/sauvegarde.md) ([English](docs/backup.md))
 
 ## Déployer
 

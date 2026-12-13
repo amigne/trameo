@@ -19,12 +19,24 @@ from tests.test_import import PNG, _wait, zip_bytes
 from trameo.backup import (
     AlertConfig,
     BackupConfig,
+    BackupError,
     BackupService,
     BackupSettings,
     Layout,
     Notifier,
 )
-from trameo.backup.layout import MANIFEST, VERIFICATION, write_json
+from trameo.backup.crypto import (
+    CHUNK,
+    HEADER,
+    TAG,
+    CryptoError,
+    Sealer,
+    new_key_pair,
+    new_secret_key,
+    sealed_size,
+    sealer_from,
+)
+from trameo.backup.layout import DUMP, MANIFEST, SEALED_DUMP, VERIFICATION, write_json
 from trameo.core.config import get_settings
 
 PG_DOCKER = Path(__file__).parent / "bin" / "pg-docker"
@@ -62,7 +74,14 @@ class _Hook:
         return httpx.MockTransport(handle)
 
 
-def _service(root: Path, dsn: str, files: Path, hook: _Hook, keep: int = 14) -> BackupService:
+def _service(
+    root: Path,
+    dsn: str,
+    files: Path,
+    hook: _Hook,
+    keep: int = 14,
+    sealer: Sealer | None = None,
+) -> BackupService:
     settings = BackupSettings(
         backup=BackupConfig(
             dsn=dsn,
@@ -70,6 +89,7 @@ def _service(root: Path, dsn: str, files: Path, hook: _Hook, keep: int = 14) -> 
             files_dir=files,
             pg_dump=_tool("pg_dump"),
             pg_restore=_tool("pg_restore"),
+            sealer=sealer,
         ),
         alerts=AlertConfig(webhook_url="https://alertes.example/hook"),
         keep=keep,
@@ -211,6 +231,129 @@ async def test_attached_file_missing_from_the_instance(migrated: str, tmp_path: 
     assert info.status == "failed"
     assert "missing" in (info.error or "")
     assert [h["title"] for h in hook.received] == ["Backup failed"]
+
+
+async def _photo(client: httpx.AsyncClient, alice: Account) -> str:
+    data = zip_bytes({"Coffre/Accueil.md": "# Scellé\n\n![[photo.png]]", "Coffre/photo.png": PNG})
+    url = f"/api/v1/workspaces/{alice.workspace_id}/imports?source=obsidian&name=s.zip"
+    response = await client.post(url, headers=alice.headers, content=data)
+    job = await _wait(client, alice, response.json()["id"])
+    assert job["status"] == "done", job
+    return hashlib.sha256(PNG).hexdigest()
+
+
+def _nothing_clear(root: Path, name: str, sha: str) -> None:
+    """A sealed backup keeps no clear copy: no dump, no attached file, no PNG bytes."""
+    folder = root / name
+    assert not (folder / DUMP).exists()
+    assert (folder / SEALED_DUMP).is_file()
+    assert not Layout(root).blob(sha).exists()
+    for path in root.rglob("*"):
+        if path.is_file():
+            assert PNG not in path.read_bytes(), path
+
+
+@pytest.mark.db
+async def test_sealed_with_a_secret_key(
+    client: httpx.AsyncClient, alice: Account, migrated: str, tmp_path: Path
+) -> None:
+    sha = await _photo(client, alice)
+    settings = get_settings()
+    dsn = settings.database_url_sync
+    root = tmp_path / "backups"
+    sealer = sealer_from(new_secret_key(), None)
+    service = _service(root, dsn, settings.files_dir, _Hook(), sealer=sealer)
+    info = await service.run("manual")
+    assert info.status == "ok", info.checks
+    assert {c["name"] for c in info.checks} >= {"restore", "documents", "sealing"}
+    _nothing_clear(root, info.name, sha)
+    manifest = json.loads((root / info.name / MANIFEST).read_text())
+    assert manifest["sealed"]["mode"] == "secret"
+    # Proved again later: the sealed dump is opened, the files' digests computed again.
+    again = await service.verify(info.name)
+    assert again.status == "ok", again.checks
+    assert any(c["name"] == "restore" and c["ok"] for c in again.checks)
+    # Another key: the proof says so; no key: the restore refuses.
+    other = _service(
+        root, dsn, settings.files_dir, _Hook(), sealer=sealer_from(new_secret_key(), None)
+    )
+    assert (await other.verify(info.name)).status == "failed"
+    target = "trameo_restaure_scelle"
+    async with await AsyncConnection.connect(dsn, autocommit=True) as conn:
+        await conn.execute(sql.SQL("DROP DATABASE IF EXISTS {}").format(sql.Identifier(target)))
+        await conn.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(target)))
+    target_dsn = make_conninfo(dsn, dbname=target)
+    files = tmp_path / "restored-files"
+    with pytest.raises(BackupError, match="no backup key"):
+        await _service(root, target_dsn, files, _Hook()).restore(info.name)
+    restorer = _service(root, target_dsn, files, _Hook(), sealer=sealer)
+    result = await restorer.restore(info.name)
+    assert result["files_restored"] >= 1
+    assert (files / "sha256" / sha[:2] / sha[2:4] / sha).read_bytes() == PNG
+    async with await AsyncConnection.connect(target_dsn) as conn:
+        cur = await conn.execute("SELECT count(*) FROM pages")
+        row = await cur.fetchone()
+        assert row is not None
+        assert row[0] == info.counts["pages"]
+    async with await AsyncConnection.connect(dsn, autocommit=True) as conn:
+        await conn.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(target)))
+
+
+@pytest.mark.db
+async def test_sealed_with_a_public_key(
+    client: httpx.AsyncClient, alice: Account, migrated: str, tmp_path: Path
+) -> None:
+    sha = await _photo(client, alice)
+    settings = get_settings()
+    dsn = settings.database_url_sync
+    root = tmp_path / "backups"
+    private, public = new_key_pair()
+    service = _service(root, dsn, settings.files_dir, _Hook(), sealer=sealer_from(None, public))
+    # The proof restores the dump before it is sealed.
+    info = await service.run("manual")
+    assert info.status == "ok", info.checks
+    assert any(c["name"] == "restore" and c["ok"] for c in info.checks)
+    _nothing_clear(root, info.name, sha)
+    # Proved again without the private key: sizes and digests of the sealed files only.
+    again = await service.verify(info.name)
+    assert again.status == "ok", again.checks
+    assert "private key" in next(c["detail"] for c in again.checks if c["name"] == "restore")
+    # The restore needs the private key.
+    files = tmp_path / "restored-files"
+    with pytest.raises(BackupError, match="private key"):
+        await _service(root, dsn, files, _Hook(), sealer=sealer_from(None, public)).restore(
+            info.name
+        )
+    reader = sealer_from(None, public, private)
+    assert reader is not None
+    proved = await _service(root, dsn, settings.files_dir, _Hook(), sealer=reader).verify(info.name)
+    assert any(c["name"] == "documents" and c["ok"] for c in proved.checks), proved.checks
+
+
+def test_sealed_files_detect_changes(tmp_path: Path) -> None:
+    sealer = sealer_from(new_secret_key(), None)
+    assert sealer is not None
+    for size in (0, 10, CHUNK, CHUNK + 1, 2 * CHUNK + 5):
+        clear = tmp_path / f"clear-{size}"
+        content = bytes(i % 251 for i in range(size))
+        clear.write_bytes(content)
+        sealed = tmp_path / f"sealed-{size}"
+        assert sealer.seal_file(clear, sealed) == hashlib.sha256(content).hexdigest()
+        assert sealed.stat().st_size == sealed_size(size)
+        opened = tmp_path / f"opened-{size}"
+        sealer.open_file(sealed, opened)
+        assert opened.read_bytes() == content
+    data = (tmp_path / f"sealed-{CHUNK + 1}").read_bytes()
+    for broken in (data[:-1], data[: HEADER + CHUNK + TAG], data[:100] + b"x" + data[101:]):
+        (tmp_path / "broken").write_bytes(broken)
+        with pytest.raises(CryptoError):
+            sealer.open_file(tmp_path / "broken", None)
+    with pytest.raises(CryptoError):
+        sealer_from(new_secret_key(), new_key_pair()[1])
+    with pytest.raises(CryptoError, match="does not match"):
+        sealer_from(None, new_key_pair()[1], new_key_pair()[0])
+    with pytest.raises(CryptoError, match="starting with"):
+        sealer_from(new_key_pair()[1], None)
 
 
 # --- Without a database: status, retention, alerts -------------------------------------------

@@ -55,7 +55,15 @@ def _serve(*, reload: bool, migrate: bool) -> None:
 
 
 def _worker() -> None:
+    from trameo.backup import settings_from_env
+    from trameo.backup.crypto import CryptoError
     from trameo.jobs.app import app
+
+    # Backup keys that do not fit stop the worker at once, not at the night's backup.
+    try:
+        settings_from_env()
+    except CryptoError as exc:
+        sys.exit(str(exc))
 
     async def run() -> None:
         async with app.open_async():
@@ -112,8 +120,22 @@ def _with_identity(action: str, email: str | None = None) -> None:
 
 def _backup(action: str, name: str | None, *, yes: bool) -> None:
     from trameo.backup import BackupBusy, BackupError, BackupInfo, BackupService, settings_from_env
+    from trameo.backup.crypto import CryptoError, new_key_pair, new_secret_key
 
-    service = BackupService(settings_from_env())
+    if action == "keys":
+        # New keys for TRAMEO_BACKUP_KEY, or for TRAMEO_BACKUP_PUBLIC_KEY and the private key
+        # kept away from the server (#295).
+        if yes:
+            print(f"TRAMEO_BACKUP_KEY={new_secret_key()}")
+        else:
+            private, public = new_key_pair()
+            print(f"TRAMEO_BACKUP_PUBLIC_KEY={public}")
+            print(f"TRAMEO_BACKUP_PRIVATE_KEY={private}")
+        return
+    try:
+        service = BackupService(settings_from_env())
+    except CryptoError as exc:
+        sys.exit(str(exc))
 
     def show(info: BackupInfo) -> None:
         size = f"{info.size / 1e6:.1f} Mo"
@@ -239,6 +261,12 @@ def main(argv: list[str] | None = None) -> None:
     restore = backup_sub.add_parser("restore", help="restore a backup (API stopped)")
     restore.add_argument("name")
     restore.add_argument("--yes", action="store_true", help="confirm the replacement")
+    keys = backup_sub.add_parser(
+        "keys", help="print new encryption keys: a public and a private key, or --secret"
+    )
+    keys.add_argument(
+        "--secret", dest="yes", action="store_true", help="a secret key (TRAMEO_BACKUP_KEY)"
+    )
     sub.add_parser(
         "generate-secrets-key",
         aliases=["generate-ai-key"],

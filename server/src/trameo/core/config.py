@@ -50,6 +50,11 @@ class Settings(BaseSettings):
     backup_max_age_hours: int = Field(default=36, ge=1)
     pg_dump: str = "pg_dump"
     pg_restore: str = "pg_restore"
+    # Encryption of the backups at rest (#295, ADR 0047): a secret key, or a public key
+    # (the private key is given only to read the backups back). See `backup/crypto.py`.
+    backup_key: SecretStr | None = None
+    backup_public_key: str | None = None
+    backup_private_key: SecretStr | None = None
 
     # Alerts: webhook (JSON POST) and/or email.
     alert_webhook_url: str | None = None
