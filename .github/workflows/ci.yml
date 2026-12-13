@@ -58,11 +58,11 @@ jobs:
           version: "0.13.10"
           enable-cache: true
       - run: pnpm install --frozen-lockfile
-      - name: API client up to date with the server
+      - name: API client and public API document up to date with the server
         run: |
           (cd server && uv sync --frozen)
           pnpm api:generate
-          git diff --exit-code -- packages/api-client
+          git diff --exit-code -- packages/api-client docs/api
       - name: Lint and formatting (Biome)
         run: pnpm lint
       - name: Types (tsc 7)

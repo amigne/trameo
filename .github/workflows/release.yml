@@ -214,6 +214,9 @@ jobs:
           pattern: release-*
           merge-multiple: true
           path: installers
+      # The reference of the public API (#213), as generated at the tag.
+      - name: Public API document
+        run: cp docs/api/openapi.json installers/trameo-openapi.json
       # docs/releases/<tag>.md when it exists, else notes from the merged pull requests.
       - name: Create the release
         env:
@@ -228,7 +231,9 @@ jobs:
             "- \`ghcr.io/${owner}/trameo-web:${VERSION}\`" "" \
             "Update: \`TRAMEO_VERSION=${VERSION}\` in \`.env\`, then \`docker compose pull && docker compose up -d\`." "" \
             "## Applications" "" \
-            "Windows (\`Trameo-${VERSION}-windows-x64-setup.exe\`) and Android (\`Trameo-${VERSION}-android-arm64.apk\`), below: see the user guide.")
+            "Windows (\`Trameo-${VERSION}-windows-x64-setup.exe\`) and Android (\`Trameo-${VERSION}-android-arm64.apk\`), below: see the user guide." "" \
+            "## API" "" \
+            "The reference of the public API: \`trameo-openapi.json\`, below.")
           flags=()
           if [ "$PRERELEASE" = "true" ]; then flags+=(--prerelease); else flags+=(--latest); fi
           notes="docs/releases/${GITHUB_REF_NAME}.md"

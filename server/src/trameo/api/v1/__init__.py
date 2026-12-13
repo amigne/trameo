@@ -23,6 +23,7 @@ from trameo.api.v1 import (
     me,
     meta,
     notifications,
+    page_writes,
     pages,
     search,
     sessions,
@@ -44,6 +45,7 @@ router.include_router(users.router)
 router.include_router(workspaces.router)
 router.include_router(deleted_workspaces.router)
 router.include_router(pages.router)
+router.include_router(page_writes.router)
 router.include_router(history.router)
 router.include_router(activity.router)
 router.include_router(comments.router)

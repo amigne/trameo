@@ -69,6 +69,36 @@ def _names(value: object) -> list[str]:
     return [part.strip() for part in str(value).split(",") if part.strip()]
 
 
+async def _copy(services: Services, doc_id: str) -> Doc[Any]:
+    source = await services.load_doc(doc_id)
+    doc: Doc[Any] = Doc()
+    doc.apply_update(source.get_update())
+    return doc
+
+
+async def template_blocks(
+    services: Services, workspace_id: UUID, template_id: UUID, variables: dict[str, str]
+) -> list[dict[str, Any]]:
+    """The content of a template, its parents' in place of `{{PARENT}}`, variables filled.
+    Raises `OperationError` for a template that does not exist."""
+    root = await _copy(services, root_doc_id(workspace_id))
+    chain = template_chain(root, template_id)
+    if not chain:
+        raise OperationError("The template does not exist.")
+    contents = {page: content_json(await _copy(services, str(page))) for page in chain}
+
+    def parent_of(page: UUID) -> UUID | None:
+        entry = root_entry(root, page)
+        raw = entry.get("templateParent") if entry is not None else None
+        try:
+            found = UUID(raw) if isinstance(raw, str) else None
+        except ValueError:
+            return None
+        return found if found in contents else None
+
+    return render_template(template_id, contents.get, parent_of, variables)
+
+
 class PageActions:
     def __init__(self, services: Services) -> None:
         self.services = services
@@ -113,24 +143,15 @@ class PageActions:
     async def _template_blocks(
         self, context: Context, template_id: UUID, title: str
     ) -> list[dict[str, Any]]:
-        root = await self._copy(root_doc_id(context.workspace_id))
-        chain = template_chain(root, template_id)
-        if not chain:
-            raise StepError("The template does not exist.")
-        contents = {page: content_json(await self._copy(str(page))) for page in chain}
-
-        def parent_of(page: UUID) -> UUID | None:
-            entry = root_entry(root, page)
-            raw = entry.get("templateParent") if entry is not None else None
-            try:
-                found = UUID(raw) if isinstance(raw, str) else None
-            except ValueError:
-                return None
-            return found if found in contents else None
-
-        return render_template(
-            template_id, contents.get, parent_of, await self._variables(context, title)
-        )
+        try:
+            return await template_blocks(
+                self.services,
+                context.workspace_id,
+                template_id,
+                await self._variables(context, title),
+            )
+        except OperationError as exc:
+            raise StepError(str(exc)) from exc
 
     # Actions
 

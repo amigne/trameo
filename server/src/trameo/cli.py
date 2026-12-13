@@ -64,10 +64,14 @@ def _worker() -> None:
     asyncio.run(run())
 
 
-def _openapi() -> None:
+def _openapi(public: bool) -> None:
     from trameo.api.app import create_app
+    from trameo.api.public import public_openapi
 
-    json.dump(create_app().openapi(), sys.stdout, ensure_ascii=False, indent=2)
+    document = create_app().openapi()
+    if public:
+        document = public_openapi(document)
+    json.dump(document, sys.stdout, ensure_ascii=False, indent=2)
     sys.stdout.write("\n")
 
 
@@ -219,7 +223,10 @@ def main(argv: list[str] | None = None) -> None:
     )
     sub.add_parser("worker", help="start the background job worker")
     sub.add_parser("migrate", help="migrate the database to the latest version")
-    sub.add_parser("openapi", help="write the OpenAPI specification to standard output")
+    openapi = sub.add_parser("openapi", help="write the OpenAPI specification to standard output")
+    openapi.add_argument(
+        "--public", action="store_true", help="only the public API, promised stable"
+    )
     sub.add_parser("setup-code", help="issue a code to create the first account")
     reset = sub.add_parser("reset-password", help="change the password of an account")
     reset.add_argument("email")
@@ -260,7 +267,7 @@ def main(argv: list[str] | None = None) -> None:
         case "migrate":
             _migrate()
         case "openapi":
-            _openapi()
+            _openapi(args.public)
         case "setup-code":
             _with_identity("setup")
         case "reset-password":

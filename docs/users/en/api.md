@@ -1,0 +1,71 @@
+# API
+
+Scripts and other applications use Trameo through its API: they list the pages of a workspace, read and write pages as Markdown, set properties, add database rows, send files and search.
+
+## Getting started
+
+1. Create an [API token](getting-started.md#api-tokens): **Read and write** to change pages, **Read only** otherwise.
+2. Send it with each request, in the `Authorization: Bearer <token>` header.
+
+The token acts with your rights, in the workspaces it reaches. Its changes show in the [page history](history.md) as yours, and can be undone there.
+
+The reference of the API, an OpenAPI document, is published with each version of Trameo (`trameo-openapi.json`). It can be opened in any OpenAPI viewer.
+
+## Examples
+
+With `TRAMEO` the address of the server and `TOKEN` the token:
+
+List your workspaces, then the pages of one of them:
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" "$TRAMEO/api/v1/workspaces"
+curl -H "Authorization: Bearer $TOKEN" "$TRAMEO/api/v1/workspaces/<workspace>/pages"
+```
+
+Read a page as Markdown:
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" "$TRAMEO/api/v1/pages/<page>/markdown"
+```
+
+Create a page from Markdown, in a folder, with a property value:
+
+```bash
+curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  "$TRAMEO/api/v1/workspaces/<workspace>/pages" \
+  -d '{"title": "Release notes", "parent_id": "<folder>", "markdown": "## Changes\n\n- [ ] Tag", "properties": {"Status": "Draft"}}'
+```
+
+Add text at the end of a page (`"mode": "replace"` replaces its content):
+
+```bash
+curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  "$TRAMEO/api/v1/pages/<page>/content" -d '{"markdown": "Done **today**."}'
+```
+
+Change a property:
+
+```bash
+curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  "$TRAMEO/api/v1/pages/<page>/properties" -d '{"values": {"Status": "Done"}}'
+```
+
+## What the API covers
+
+- Workspaces, and the tree of a workspace: pages, folders, databases, with their tags.
+- Pages read as Markdown; pages created from Markdown, optionally from a [template](templates.md); Markdown added at the end of a page or in place of its content. `[[Title]]` links to the pages of the workspace with that title.
+- Property values of pages and database rows, by property name or id.
+- [Databases](databases.md): reading one, adding, changing and removing rows, exporting as CSV.
+- Tags, files (sending and reading), and [search](search.md), by words or by meaning.
+
+## Conventions
+
+- Errors: a JSON body with `detail` (a message), `code` (stable, for scripts) and `params`. 401: missing or invalid token; 403: not allowed (role, read-only token); 404: unknown, or not visible to you; 422: invalid input; 429: too many requests, try again after the delay of the `Retry-After` header.
+- Lists return all their items; searches return at most `limit` results.
+- Versions: within `/api/v1`, the operations of the reference keep their paths, parameters and fields; new optional parameters and new fields may appear. An operation that must change is first marked deprecated in the reference, and kept for at least two versions.
+
+## Limits
+
+- A token cannot manage tokens, the password, devices or the instance.
+- Creating folders, comments, automations and workspace members are not part of the API.
+- Requests made with one token are limited in number per minute.

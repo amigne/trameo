@@ -1497,6 +1497,57 @@
             }
           }
         }
+      },
+      "post": {
+        "tags": [
+          "pages"
+        ],
+        "summary": "Create",
+        "description": "Creates a page, from a template if one is given, with Markdown content and property\nvalues. `[[Title]]` links point to the pages of the workspace with that title.",
+        "operationId": "createPage",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PageCreateIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageCreatedOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the role or the token does not allow writing"
+          },
+          "404": {
+            "description": "unknown workspace"
+          },
+          "422": {
+            "description": "unknown parent or template, or a property value that does not fit"
+          }
+        }
       }
     },
     "/api/v1/workspaces/{workspace_id}/tags": {
@@ -1938,6 +1989,119 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/pages/{page_id}/content": {
+      "post": {
+        "tags": [
+          "pages"
+        ],
+        "summary": "Write",
+        "description": "Adds Markdown at the end of a page, or replaces its content with it.",
+        "operationId": "writePageContent",
+        "parameters": [
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Page Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContentIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageWrittenOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the role or the token does not allow writing"
+          },
+          "404": {
+            "description": "unknown page, or an item without content (folder)"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pages/{page_id}/properties": {
+      "patch": {
+        "tags": [
+          "pages"
+        ],
+        "summary": "Set Properties",
+        "description": "Sets property values of a page or a database row, by property name or id.",
+        "operationId": "setPageProperties",
+        "parameters": [
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Page Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PropertiesIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageWrittenOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the role or the token does not allow writing"
+          },
+          "404": {
+            "description": "unknown page"
+          },
+          "422": {
+            "description": "unknown property, or a value that does not fit"
           }
         }
       }
@@ -7827,6 +7991,31 @@
         ],
         "title": "CommentsOut"
       },
+      "ContentIn": {
+        "properties": {
+          "markdown": {
+            "type": "string",
+            "maxLength": 1000000,
+            "minLength": 1,
+            "title": "Markdown"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "append",
+              "replace"
+            ],
+            "title": "Mode",
+            "description": "Added at the end, or in place of the content.",
+            "default": "append"
+          }
+        },
+        "type": "object",
+        "required": [
+          "markdown"
+        ],
+        "title": "ContentIn"
+      },
       "ContextPageOut": {
         "properties": {
           "id": {
@@ -10734,6 +10923,89 @@
         ],
         "title": "OwnedTokenOut"
       },
+      "PageCreateIn": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Title",
+            "default": ""
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id",
+            "description": "A folder or page; none: the root."
+          },
+          "template_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Id",
+            "description": "A template of the workspace: its content and properties."
+          },
+          "markdown": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Markdown",
+            "description": "Content, in Markdown; after the template's content, if any."
+          },
+          "properties": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Properties",
+            "description": "Property values, by property name or id."
+          }
+        },
+        "type": "object",
+        "title": "PageCreateIn"
+      },
+      "PageCreatedOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title"
+        ],
+        "title": "PageCreatedOut"
+      },
       "PageInfoOut": {
         "properties": {
           "id": {
@@ -10897,6 +11169,20 @@
         ],
         "title": "PageWatchOut",
         "description": "Whether the page is watched, and how: itself (with or without its subpages),\nthrough a page above it watched with its subpages, or through its workspace."
+      },
+      "PageWrittenOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "PageWrittenOut"
       },
       "PasswordIn": {
         "properties": {
@@ -11294,6 +11580,22 @@
         },
         "type": "object",
         "title": "ProfileIn"
+      },
+      "PropertiesIn": {
+        "properties": {
+          "values": {
+            "additionalProperties": true,
+            "type": "object",
+            "minProperties": 1,
+            "title": "Values",
+            "description": "Values by property name or id; null empties a value."
+          }
+        },
+        "type": "object",
+        "required": [
+          "values"
+        ],
+        "title": "PropertiesIn"
       },
       "ProviderOut": {
         "properties": {
