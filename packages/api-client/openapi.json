@@ -6004,6 +6004,292 @@
           }
         }
       }
+    },
+    "/api/v1/pages/{page_id}/watch": {
+      "get": {
+        "tags": [
+          "watches"
+        ],
+        "summary": "Get Page Watch",
+        "operationId": "getPageWatch",
+        "parameters": [
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Page Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageWatchOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "watches"
+        ],
+        "summary": "Watch Page",
+        "operationId": "watchPage",
+        "parameters": [
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Page Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WatchIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageWatchOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "watches"
+        ],
+        "summary": "Unwatch Page",
+        "operationId": "unwatchPage",
+        "parameters": [
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Page Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageWatchOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/watch": {
+      "get": {
+        "tags": [
+          "watches"
+        ],
+        "summary": "Get Workspace Watch",
+        "operationId": "getWorkspaceWatch",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceWatchOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "watches"
+        ],
+        "summary": "Watch Workspace",
+        "operationId": "watchWorkspace",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceWatchOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "watches"
+        ],
+        "summary": "Unwatch Workspace",
+        "operationId": "unwatchWorkspace",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceWatchOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/watches": {
+      "get": {
+        "tags": [
+          "watches"
+        ],
+        "summary": "List Watches",
+        "description": "What the account watches, in the workspaces it is still a member of; pages it can\nno longer find (erased) are left out.",
+        "operationId": "listWatches",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/WatchOut"
+                  },
+                  "type": "array",
+                  "title": "Response Listwatches"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -10565,6 +10851,53 @@
         ],
         "title": "PageOut"
       },
+      "PageWatchOut": {
+        "properties": {
+          "watching": {
+            "type": "boolean",
+            "title": "Watching"
+          },
+          "subpages": {
+            "type": "boolean",
+            "title": "Subpages"
+          },
+          "via_page_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Via Page Id"
+          },
+          "via_page_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Via Page Title"
+          },
+          "via_workspace": {
+            "type": "boolean",
+            "title": "Via Workspace",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "watching",
+          "subpages"
+        ],
+        "title": "PageWatchOut",
+        "description": "Whether the page is watched, and how: itself (with or without its subpages),\nthrough a page above it watched with its subpages, or through its workspace."
+      },
       "PasswordIn": {
         "properties": {
           "current_password": {
@@ -12671,6 +13004,72 @@
         "type": "object",
         "title": "ViewSpec"
       },
+      "WatchIn": {
+        "properties": {
+          "subpages": {
+            "type": "boolean",
+            "title": "Subpages",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "WatchIn"
+      },
+      "WatchOut": {
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Workspace Id"
+          },
+          "workspace_name": {
+            "type": "string",
+            "title": "Workspace Name"
+          },
+          "page_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "subpages": {
+            "type": "boolean",
+            "title": "Subpages"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "workspace_id",
+          "workspace_name",
+          "page_id",
+          "title",
+          "subpages",
+          "created_at"
+        ],
+        "title": "WatchOut"
+      },
       "WorkspaceIn": {
         "properties": {
           "name": {
@@ -12769,6 +13168,19 @@
           "disabled"
         ],
         "title": "WorkspaceSettingsOut"
+      },
+      "WorkspaceWatchOut": {
+        "properties": {
+          "watching": {
+            "type": "boolean",
+            "title": "Watching"
+          }
+        },
+        "type": "object",
+        "required": [
+          "watching"
+        ],
+        "title": "WorkspaceWatchOut"
       },
       "WriteIn": {
         "properties": {

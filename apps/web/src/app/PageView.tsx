@@ -108,6 +108,7 @@ import {
   consumeWriter,
   onThreadRequest,
 } from "./ui-state.ts";
+import { PageWatchItems } from "./watches.tsx";
 import { pageLabel, useProperties, useWorkspace } from "./workspace.tsx";
 
 const NO_VALUES: Readonly<Record<string, unknown>> = {};
@@ -553,6 +554,12 @@ function PageContent({
                     )}
                     <MenuSeparator />
                   </>
+                )}
+                {!inTrash && (
+                  <PageWatchItems
+                    pageId={pageId}
+                    hasSubpages={record.kind === "folder" || tree.children(pageId).length > 0}
+                  />
                 )}
                 <MenuItem icon={Link} onSelect={() => void copyPageLink(pageId)}>
                   {t("Copy link")}

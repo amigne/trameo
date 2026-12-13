@@ -6,6 +6,8 @@
   channel; a missing cell takes the event type's default.
 - `notification_deliveries`: one per notification and channel other than the bell.
 - `notification_settings`: the quiet hours of an account.
+- `page_watches`: pages (with or without their subpages) and workspaces an account
+  watches (#89).
 """
 
 from datetime import datetime, time
@@ -145,3 +147,37 @@ class NotificationSettings(Base):
     quiet_end: Mapped[time] = mapped_column(Time, server_default=text("'07:00'"))
     # Urgent notifications go through the quiet hours unless the member holds them too.
     quiet_urgent: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+
+
+class PageWatch(Base):
+    """A page (and, with `subpages`, all below it) or, without a page, a whole workspace
+    whose changes by others an account is told about (#89)."""
+
+    __tablename__ = "page_watches"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    user_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="CASCADE"))
+    workspace_id: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("workspaces.id", ondelete="CASCADE")
+    )
+    page_id: Mapped[UUID | None] = mapped_column(Uuid)
+    subpages: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        Index(
+            "uq_page_watches_page",
+            "user_id",
+            "page_id",
+            unique=True,
+            postgresql_where=text("page_id IS NOT NULL"),
+        ),
+        Index(
+            "uq_page_watches_workspace",
+            "user_id",
+            "workspace_id",
+            unique=True,
+            postgresql_where=text("page_id IS NULL"),
+        ),
+        Index("ix_page_watches_workspace_id", "workspace_id"),
+    )

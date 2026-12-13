@@ -49,6 +49,7 @@ import { useMembers } from "./people.ts";
 import { TitleInput } from "./TitleInput.tsx";
 import { TrashBanner } from "./TrashBanner.tsx";
 import { consumeTitleFocus } from "./ui-state.ts";
+import { PageWatchItems } from "./watches.tsx";
 import { pageLabel, useWorkspace } from "./workspace.tsx";
 
 function pageLabelOr(template: PageRecord | undefined): string {
@@ -159,6 +160,7 @@ export function FolderView({
                   <MenuSeparator />
                 </>
               )}
+              {!inTrash && <PageWatchItems pageId={folderId} hasSubpages />}
               <MenuItem icon={Link} onSelect={() => void copyPageLink(folderId)}>
                 {t("Copy link")}
               </MenuItem>

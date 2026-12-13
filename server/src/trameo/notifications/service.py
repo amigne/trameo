@@ -22,6 +22,7 @@ from trameo.notifications.models import (
     NotificationDelivery,
     NotificationPreference,
     NotificationSettings,
+    PageWatch,
 )
 from trameo.notifications.registry import (
     BELL,
@@ -214,6 +215,17 @@ async def forget_pages(conn: AsyncConnection, page_ids: Collection[UUID]) -> Non
     ids = list(page_ids)
     if ids:
         await conn.execute(delete(Notification).where(Notification.page_id.in_(ids)))
+        await conn.execute(delete(PageWatch).where(PageWatch.page_id.in_(ids)))
+
+
+@dataclass(frozen=True, slots=True)
+class Watch:
+    """A page an account watches, with or without its subpages; no page: a workspace."""
+
+    workspace_id: UUID
+    page_id: UUID | None
+    subpages: bool
+    created_at: datetime
 
 
 class NotificationService:
@@ -977,6 +989,71 @@ class NotificationService:
                 delete(Notification).where(Notification.created_at < self._clock() - RETENTION)
             )
             return int(result.rowcount)
+
+    # --- Watched pages (#89) -------------------------------------------------------------
+
+    async def watch(
+        self, user_id: UUID, workspace_id: UUID, page_id: UUID | None, subpages: bool = False
+    ) -> None:
+        """Watches a page (or a workspace, without a page); again: changes `subpages`."""
+        async with self._engine.begin() as conn:
+            where = (
+                PageWatch.page_id == page_id
+                if page_id is not None
+                else (PageWatch.workspace_id == workspace_id) & PageWatch.page_id.is_(None)
+            )
+            changed = await conn.execute(
+                update(PageWatch)
+                .where(PageWatch.user_id == user_id, where)
+                .values(subpages=subpages)
+                .returning(PageWatch.id)
+            )
+            if changed.first() is None:
+                await conn.execute(
+                    pg_insert(PageWatch)
+                    .values(
+                        user_id=user_id,
+                        workspace_id=workspace_id,
+                        page_id=page_id,
+                        subpages=subpages and page_id is not None,
+                    )
+                    .on_conflict_do_nothing()
+                )
+
+    async def unwatch(self, user_id: UUID, workspace_id: UUID, page_id: UUID | None) -> None:
+        where = (
+            PageWatch.page_id == page_id
+            if page_id is not None
+            else (PageWatch.workspace_id == workspace_id) & PageWatch.page_id.is_(None)
+        )
+        async with self._engine.begin() as conn:
+            await conn.execute(delete(PageWatch).where(PageWatch.user_id == user_id, where))
+
+    async def watches(self, user_id: UUID, workspace_id: UUID | None = None) -> list[Watch]:
+        query = select(
+            PageWatch.workspace_id, PageWatch.page_id, PageWatch.subpages, PageWatch.created_at
+        ).where(PageWatch.user_id == user_id)
+        if workspace_id is not None:
+            query = query.where(PageWatch.workspace_id == workspace_id)
+        async with self._engine.connect() as conn:
+            rows = await conn.execute(query.order_by(PageWatch.created_at))
+            return [Watch(r.workspace_id, r.page_id, r.subpages, r.created_at) for r in rows]
+
+    async def watchers(
+        self, workspace_id: UUID, page_id: UUID, ancestors: Sequence[UUID]
+    ) -> set[UUID]:
+        """Accounts watching a page: itself, an ancestor with its subpages, or the
+        workspace (whether they may still read it is checked when notifying)."""
+        async with self._engine.connect() as conn:
+            rows = await conn.execute(
+                select(PageWatch.user_id).where(
+                    PageWatch.workspace_id == workspace_id,
+                    (PageWatch.page_id.is_(None))
+                    | (PageWatch.page_id == page_id)
+                    | (PageWatch.page_id.in_(list(ancestors)) & PageWatch.subpages),
+                )
+            )
+            return {row.user_id for row in rows}
 
 
 __all__ = [

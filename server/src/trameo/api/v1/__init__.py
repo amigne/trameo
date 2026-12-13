@@ -28,6 +28,7 @@ from trameo.api.v1 import (
     sessions,
     tokens,
     users,
+    watches,
     workspaces,
 )
 
@@ -58,3 +59,4 @@ router.include_router(ai.router)
 router.include_router(automations.router)
 router.include_router(hooks.router)
 router.include_router(buttons.router)
+router.include_router(watches.router)

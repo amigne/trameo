@@ -132,6 +132,20 @@ def valid(secret: str, body: bytes, header: str) -> bool:
 
 The receiving service must answer with a `2xx` status. Otherwise the notification is tried again, then the channel is marked as failing.
 
+## Watching pages
+
+To be told when someone else changes a page, open its **Page actions** menu (**Folder actions** for a folder) and choose **Watch**. For a folder or a page with subpages, **Watch with its subpages** also covers every page below it. **Stop watching** ends it.
+
+A page below a page watched with its subpages, or in a watched workspace, shows **Watched with “…”** or **Watched with the workspace** in its menu.
+
+![The page menu, with Watch](images/watch-page.png)
+
+A change to its content, title, icon, properties or tags, or a move, notifies you on the **Watched pages** row of **What you receive**. While you have not read it, further changes to the same page within an hour update that notification instead of making a new one.
+
+In your account, the **Notifications** tab, **Watched pages** lists what you watch and lets you stop watching it. **Watch the whole workspace “…”** covers every page of the current workspace.
+
+![The list of watched pages](images/watched-pages.png)
+
 ## Severity
 
 Every notification has a severity: low, normal, high or urgent. Each kind of notification has its own; for example, a mention is normal and a reply is low.

@@ -13,6 +13,7 @@ from trameo.api.bootstrap import build_services, prepare_instance
 from trameo.api.errors import install_error_handler
 from trameo.api.importer import Importer, prepare_imports
 from trameo.api.page_triggers import PageTriggers
+from trameo.api.page_watches import PageWatchers
 from trameo.api.security import (
     LanguageMiddleware,
     PlainHttpWarningMiddleware,
@@ -40,10 +41,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             # Automations run here, next to the sync hub; tests advance them by hand.
             runner = AutomationRunner(services.automations)
             page_triggers = PageTriggers(services)
+            page_watchers = PageWatchers(services)
             time_triggers = TimeTriggers(services)
             if settings.env != "test":
                 runner.start()
                 page_triggers.start()
+                page_watchers.start()
                 time_triggers.start()
             app.state.engine = engine
             app.state.services = services
@@ -58,6 +61,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 await cleaner.stop()
                 await importer.stop()
                 await page_triggers.stop()
+                await page_watchers.stop()
                 await time_triggers.stop()
                 await runner.stop()
                 await services.projector.flush()

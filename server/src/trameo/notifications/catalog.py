@@ -39,6 +39,9 @@ TEST = "notifications.test"
 AUTOMATION_MESSAGE = "automations.notify"
 AUTOMATION_FAILED = "automations.failed"
 AUTOMATION_SUSPENDED = "automations.suspended"
+PAGE_CHANGED = "pages.changed"
+# Changes to a watched page by others, within this time, make one notification (#89).
+WATCH_WINDOW = timedelta(hours=1)
 
 
 def _who(ctx: Mapping[str, Any]) -> str:
@@ -64,6 +67,11 @@ def _reply(n: Mapping[str, Any], ctx: Mapping[str, Any], language: str) -> Rende
     with speaking(language):
         title = tr("{actor} replied in “{page}”", actor=_who(ctx), page=ctx.get("page"))
         return Rendered(_grouped(title, n), _excerpt(n))
+
+
+def _page_changed(n: Mapping[str, Any], ctx: Mapping[str, Any], language: str) -> Rendered:
+    with speaking(language):
+        return Rendered(tr("{actor} changed “{page}”", actor=_who(ctx), page=ctx.get("page")))
 
 
 def _key_order(n: Mapping[str, Any], ctx: Mapping[str, Any], language: str) -> Rendered:
@@ -167,6 +175,15 @@ def core_event_types() -> list[EventType]:
             _reply,
             default_severity="low",
             page_bound=True,
+        ),
+        EventType(
+            PAGE_CHANGED,
+            "Watched pages",
+            "Someone changed a page you watch.",
+            _page_changed,
+            default_severity="normal",
+            page_bound=True,
+            group_window=WATCH_WINDOW,
         ),
         EventType(
             AI_KEY_ORDER,
