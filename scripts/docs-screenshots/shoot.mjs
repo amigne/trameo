@@ -576,6 +576,7 @@ async function shoot(page, lang, t, data) {
   await modulesScene(lang, t, data, out, page);
   await rowTemplateScene(lang, t, data, out, page);
   await desktopConnectScene(lang, t, data, out);
+  await desktopBrowserOnlyScene(lang, t, data, out);
   await phoneScene(lang, t, data, out);
 
   // Deleting one's own account: a member of the workspace, password typed (not confirmed).
@@ -2297,6 +2298,40 @@ async function desktopConnectScene(lang, t, data, out) {
     await own.getByLabel(t("Server address")).fill("notes.example.org");
     await own.getByLabel(t("Email address")).fill("ana@example.com");
     await saveShot(own, out, lang, "desktop-connect");
+  } finally {
+    await context.close();
+  }
+}
+
+// In the application, the administration points to the browser (#352).
+async function desktopBrowserOnlyScene(lang, t, data, out) {
+  const context = await data.browser.newContext({
+    baseURL: BASE,
+    viewport: VIEWPORT,
+    deviceScaleFactor: 1,
+    colorScheme: "light",
+    reducedMotion: "reduce",
+    locale: LOCALES[lang],
+  });
+  try {
+    await context.addInitScript(() => {
+      window.__TRAMEO_NATIVE__ = { platform: "windows" };
+    });
+    await context.route("**/native/state", (route) =>
+      route.fulfill({ json: { server: "https://notes.example.org" } }),
+    );
+    await ok(
+      await context.request.post("/api/v1/auth/login", {
+        data: { email: "ana@example.com", password: "docs-screenshots-46" },
+      }),
+      "login",
+    );
+    const own = await context.newPage();
+    await own.goto(BASE);
+    await own.getByRole("button", { name: t("Account: {{name}}", { name: "Ana" }) }).click();
+    await own.getByRole("menuitem", { name: t("Administration") }).click();
+    await own.getByRole("link", { name: t("Open in the browser") }).waitFor();
+    await saveShot(own, out, lang, "desktop-browser-only");
   } finally {
     await context.close();
   }

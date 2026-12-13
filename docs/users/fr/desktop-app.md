@@ -21,13 +21,19 @@ Cliquez sur **Se connecter**. L'application ouvre alors vos espaces de travail c
 
 ![Connexion de l'application de bureau à un serveur](images/desktop-connect.png)
 
-Chaque ordinateur où vous vous connectez apparaît dans votre compte, sous **Mon compte** → **Jetons d'API**, avec le nom de l'ordinateur, par exemple « Trameo for Windows (LAPTOP-ANA) ». Cliquez sur **Révoquer** pour déconnecter un ordinateur perdu ou vendu.
+Chaque ordinateur où vous vous connectez apparaît dans votre compte, sous **Mon compte** → **Jetons d'API**, avec le nom de l'ordinateur, par exemple « Trameo for Windows (LAPTOP-ANA) ». Cliquez sur **Révoquer**, dans un navigateur, pour déconnecter un ordinateur perdu ou vendu.
 
 Si l'administrateur vous a donné un mot de passe temporaire, choisissez d'abord votre propre mot de passe dans un navigateur, puis connectez-vous dans l'application.
 
 ## Travail hors ligne
 
 L'application s'ouvre même sans réseau, avec les pages conservées sur l'ordinateur. Le haut de la page affiche **Hors ligne** ; vos modifications sont envoyées dès que le serveur est de nouveau joignable (**Synchronisé**). Voir [Hors ligne et synchronisation](offline-and-sync.md).
+
+## Dans un navigateur
+
+L'administration de l'instance et, dans **Mon compte**, les onglets **Mot de passe**, **Appareils**, **Jetons d'API** et **Supprimer mon compte** se font uniquement dans un navigateur. Dans l'application, ils affichent une courte explication et **Ouvrir dans le navigateur**, qui ouvre la même fenêtre de Trameo dans votre navigateur.
+
+![Dans l'application, l'administration renvoie vers le navigateur](images/desktop-browser-only.png)
 
 ## Liens, téléchargements et déconnexion
 
