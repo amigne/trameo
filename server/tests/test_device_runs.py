@@ -4,7 +4,7 @@ sent at the reconnection, continued here from where the device stopped, never tw
 import os
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
@@ -14,6 +14,9 @@ from tests.conftest import Account, MakeAccount, attach_page
 from tests.test_buttons import _write_button
 
 pytestmark = pytest.mark.db
+
+# A page created on the device, not yet known to the server.
+NEW_PAGE = str(uuid4())
 
 
 async def _setup(
@@ -68,7 +71,7 @@ def _run(definition_at: str, **fields: Any) -> dict[str, Any]:
         "finished": False,
         "log": [{"step": "create", "type": "action", "result": "ok", "action": "core.create_page"}],
         "cursor": [{"path": [], "i": 1, "attempts": 0}],
-        "variables": {"steps": {"create": {"page_id": "p-123"}}},
+        "variables": {"steps": {"create": {"page_id": NEW_PAGE}}},
         **fields,
     }
 
@@ -102,14 +105,14 @@ async def test_a_partial_run_is_continued_once(
     assert run.state == "succeeded", (run.error, run.log)
     assert run.device == "Laptop"
     assert [(e["step"], e["result"]) for e in run.log] == [("create", "ok"), ("tell", "ok")]
-    assert "Ready: p-123" in await _titles(client, editor)
+    assert f"Ready: {NEW_PAGE}" in await _titles(client, editor)
 
     # Sent again (a retry after a lost answer): the same run, not executed twice.
     again = await client.post(f"{ctx['url']}/device-runs", headers=editor.headers, json=body)
     assert again.status_code == 201
     assert again.json()["id"] == sent.json()["id"]
     await services.automations.run_due()
-    assert (await _titles(client, editor)).count("Ready: p-123") == 1
+    assert (await _titles(client, editor)).count(f"Ready: {NEW_PAGE}") == 1
 
 
 async def test_finished_changed_and_refused_runs(
@@ -182,7 +185,12 @@ async def test_a_forged_cursor_is_not_continued(
         headers=editor.headers,
         json=_run(
             definition["updated_at"],
-            variables={"steps": {"create": {"page_id": "p-9"}, "tell": {"forged": True}}},
+            variables={
+                "steps": {
+                    "create": {"page_id": NEW_PAGE, "extra": "dropped"},
+                    "tell": {"forged": True},
+                }
+            },
         ),
     )
     assert forged.json()["state"] == "queued"
@@ -196,7 +204,7 @@ async def test_a_forged_cursor_is_not_continued(
                 select(AutomationRun.variables).where(AutomationRun.id == forged.json()["id"])
             )
         ).scalar_one()
-    assert kept["steps"] == {"create": {"page_id": "p-9"}}
+    assert kept["steps"] == {"create": {"page_id": NEW_PAGE}}
     assert kept["device_steps"] == ["create"]
 
 
@@ -281,3 +289,54 @@ def test_device_values_never_reach_guarded_settings() -> None:
     )
     assert resolve("{{steps.server.id}}", trusted, now) == "ok"
     assert resolve("{{steps.create.page_id}}", variables, now) == "evil.example"
+
+
+async def test_a_created_page_must_be_new_or_made_by_the_person(
+    app: FastAPI, client: httpx.AsyncClient, admin: Account, make_account: MakeAccount
+) -> None:
+    """#374: the page a device says it created is new, or was created by the person who
+    clicked, in the automation's workspace; otherwise the run is not continued."""
+    from pycrdt import Doc
+
+    from trameo.workspaces import root_doc_id
+
+    ctx = await _setup(app, client, admin, make_account)
+    editor = ctx["editor"]
+    workspace_id = ctx["automation"]["workspace_id"]
+    definition = (await client.get(ctx["url"], headers=editor.headers)).json()["definition"]
+    path = f"{ctx['url']}/device-runs"
+    store = app.state.services.store
+    database = os.environ["TRAMEO_DATABASE_URL"]
+
+    async def created(author: Account | None) -> str:
+        page_id = await attach_page(database, workspace_id)
+        if author is not None:
+            await store.append(
+                root_doc_id(UUID(workspace_id)),
+                # A valid update that changes nothing: the root is read again by others.
+                Doc().get_update(),
+                UUID(author.user_id),
+                changes={"created": {page_id: {"kind": "page"}}},
+            )
+        return page_id
+
+    async def sent(page_id: str) -> dict[str, Any]:
+        response = await client.post(
+            path,
+            headers=editor.headers,
+            json=_run(
+                definition["updated_at"],
+                variables={"steps": {"create": {"page_id": page_id}}},
+            ),
+        )
+        assert response.status_code == 201, response.text
+        return dict(response.json())
+
+    mine = await sent(await created(editor))
+    assert mine["state"] == "queued"
+    for page_id in (await created(ctx["admin"]), await created(None), "not-a-page"):
+        refused = await sent(page_id)
+        assert (refused["state"], refused["reason"]) == ("refused", "device_cursor"), page_id
+    other = await client.post("/api/v1/workspaces", headers=admin.headers, json={"name": "B"})
+    elsewhere = await attach_page(database, other.json()["id"])
+    assert (await sent(elsewhere))["reason"] == "device_cursor"

@@ -164,4 +164,4 @@ A run started by a person (manually, or by a change they made) acts with that pe
 - A date reached more than two days ago does not start an automation.
 - On a device without a network, steps that change a page's content (**Insert content**, **Check tasks**), set the values of a database row, or need a page the device does not know yet, wait for the server.
 - An automation changed since the device last saw it does not continue on the server: the run stops at the reconnection.
-- A run whose steps on the device do not match the automation is not continued on the server. Values made on the device are never used in the address or the headers of **Call a webhook**.
+- A run whose steps on the device do not match the automation is not continued on the server, nor one that gives as the page it created a page created by someone else. Values made on the device are never used in the address or the headers of **Call a webhook**.

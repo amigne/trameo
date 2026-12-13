@@ -420,6 +420,7 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
         notifier=notifications,
         writer=HubWriter(hub),
         box=secrets_box(settings),
+        pages=PageOrigins(documents, store),
         limits=Limits(
             max_depth=settings.automation_max_depth,
             per_minute=settings.automation_per_minute,
@@ -474,6 +475,24 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
         webhook_action(AddressPolicy.restricted(settings.automation_allowed_networks.split(",")))
     )
     return services
+
+
+class PageOrigins:
+    """Who created a page, from the sync updates that added it to its workspace (#374)."""
+
+    def __init__(self, documents: DocumentService, store: DocStore) -> None:
+        self._documents = documents
+        self._store = store
+
+    async def created_by(self, workspace_id: UUID, page_id: UUID, user_id: UUID) -> bool | None:
+        claim = await self._documents.page_owner(page_id)
+        if claim is not None and claim.workspace_id != workspace_id:
+            return False
+        page = await self._documents.get_page(page_id)
+        if page is None:
+            # Not in the tree yet: a page the device created, still on its way.
+            return None
+        return user_id in await self._store.creators(root_doc_id(workspace_id), str(page_id))
 
 
 class AutomationRights:

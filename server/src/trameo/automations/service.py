@@ -95,6 +95,13 @@ class Rights(Protocol):
         ...
 
 
+class PageOrigins(Protocol):
+    async def created_by(self, workspace_id: UUID, page_id: UUID, user_id: UUID) -> bool | None:
+        """Whether the account created the page in the workspace; None while the server
+        does not know the page yet (created on a device, still on its way)."""
+        ...
+
+
 class Writer(Protocol):
     async def write(self, doc_id: str, update: bytes, acting: Acting) -> None:
         """Applies a change to a document for an automation's run (history, sync)."""
@@ -249,6 +256,14 @@ def _run(row: Any) -> RunInfo:
 
 # The only condition a device evaluates itself (`automation-engine.ts`).
 DEVICE_CONDITION = "core.compare"
+# The actions a device runs itself (`device-actions.ts`), with the outputs it gives
+# (#374): any other output a device sends for them is not taken.
+DEVICE_OUTPUTS: dict[str, tuple[str, ...]] = {
+    "core.create_page": ("page_id", "title"),
+    "core.set_properties": (),
+    "core.change_tags": (),
+    "core.move_page": (),
+}
 # Names, in a run's variables, of the steps whose outputs a device sent (#359).
 DEVICE_STEPS = "device_steps"
 
@@ -320,8 +335,10 @@ class AutomationService:
         limits: Limits | None = None,
         clock: Callable[[], datetime] | None = None,
         wake: Callable[[], None] | None = None,
+        pages: PageOrigins | None = None,
     ) -> None:
         self._engine = engine
+        self.pages = pages
         self.registry = registry
         self.rights = rights
         self.notifier = notifier
@@ -1265,10 +1282,13 @@ class AutomationService:
                 continue
             entry = self.registry.actions.get(step.get("action", ""))
             output = sent_steps.get(step["id"])
-            if entry is None or entry.where == "server":
+            if entry is None or entry.where == "server" or entry.id not in DEVICE_OUTPUTS:
                 return _Replayed(cursor, steps, error)
             if isinstance(output, Mapping):
-                steps[step["id"]] = dict(output)
+                kept = await self._device_outputs(automation, entry.id, output, triggered_by)
+                if kept is None:
+                    return None
+                steps[step["id"]] = kept
                 frame["i"] = index + 1
                 continue
             if (
@@ -1285,6 +1305,32 @@ class AutomationService:
             return _Replayed(cursor, steps, error)
         # The walk ends here: the device had nothing left for the server.
         return None
+
+    async def _device_outputs(
+        self,
+        automation: AutomationInfo,
+        action: str,
+        output: Mapping[str, Any],
+        user_id: UUID,
+    ) -> dict[str, Any] | None:
+        """The outputs a device sent for one of its steps, as far as they can be believed
+        (#374): only those its action gives on a device, and a created page that is new or
+        was created by this person in the automation's workspace. None: not believable."""
+        kept = {key: output[key] for key in DEVICE_OUTPUTS[action] if key in output}
+        if "title" in kept:
+            kept["title"] = str(kept["title"])
+        if "page_id" in kept:
+            try:
+                page_id = UUID(str(kept["page_id"]))
+            except ValueError:
+                return None
+            kept["page_id"] = str(page_id)
+            if (
+                self.pages is not None
+                and await self.pages.created_by(automation.workspace_id, page_id, user_id) is False
+            ):
+                return None
+        return kept
 
     async def _device_condition(
         self, context: Context, condition: dict[str, Any], automation_id: UUID

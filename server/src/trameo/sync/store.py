@@ -191,6 +191,17 @@ class DocStore:
                 for row in rows
             ]
 
+    async def creators(self, doc_id: str, entry_id: str) -> set[UUID | None]:
+        """The authors of the updates of a document that created an entry (#374)."""
+        async with self._engine.connect() as conn:
+            rows = await conn.execute(
+                select(DocUpdate.author_id).where(
+                    DocUpdate.doc_id == doc_id,
+                    DocUpdate.changes["created"].has_key(entry_id),
+                )
+            )
+            return {row[0] for row in rows}
+
     async def changes_since(self, after: int, limit: int = 200) -> list[ChangedUpdate]:
         """Updates after an id that changed properties or created entries, in order (the
         page triggers of automations, #247)."""
