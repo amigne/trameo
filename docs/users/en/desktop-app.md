@@ -45,6 +45,10 @@ The administration of the instance, and in **My account** the tabs **Password**,
 
 Download the installer of the new version and open it: it replaces the previous version and keeps your connection and your pages.
 
+Use the application of the same version as your server. When they differ, a bar at the top of the window says so, with both versions; close it with **Close** until the next start.
+
+![The application warns that the server runs another version](images/desktop-version-warning.png)
+
 ## Limitations
 
 - The application does not update itself.

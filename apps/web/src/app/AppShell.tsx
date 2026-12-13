@@ -8,6 +8,7 @@ import {
   SetupScreen,
 } from "./AuthScreens.tsx";
 import { CollectionView } from "./collections.tsx";
+import { CrashBoundary } from "./crash.tsx";
 import { WorkspaceIcons } from "./file-values.tsx";
 import { LoomListener } from "./flourish.tsx";
 import { GenerationDialog } from "./generation.tsx";
@@ -32,6 +33,7 @@ import { TabBar, TabsKeeper } from "./tabs.tsx";
 import { TemplatesView } from "./templates.tsx";
 import { applyTheme, nextTheme, readTheme, type Theme } from "./theme.ts";
 import { Toaster } from "./toasts.tsx";
+import { VersionWarning } from "./version-warning.tsx";
 import { useWorkspace, WorkspaceProvider } from "./workspace.tsx";
 
 export function AppShell() {
@@ -39,10 +41,12 @@ export function AppShell() {
   // re-renders the whole tree, which reads its texts with the module-level `t`.
   useAppT();
   return (
-    <SessionProvider>
-      <Gate />
-      <GenerationDialog />
-    </SessionProvider>
+    <CrashBoundary>
+      <SessionProvider>
+        <Gate />
+        <GenerationDialog />
+      </SessionProvider>
+    </CrashBoundary>
   );
 }
 
@@ -160,6 +164,7 @@ function Layout() {
         )}
       </div>
       <div className="flex min-w-0 flex-1 flex-col print:block">
+        <VersionWarning />
         <TabBar />
         {route.kind === "page" && <PageView key={route.id} pageId={route.id} onExpand={expand} />}
         {route.kind === "trash" && <TrashView onExpand={expand} />}

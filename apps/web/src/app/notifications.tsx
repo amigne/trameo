@@ -57,6 +57,8 @@ function iconOf(item: Notification) {
 export function NotificationsButton({ className }: { className?: string }) {
   const [open, setOpen] = useState(false);
   const query = useNotifications();
+  // A server older than #220 sends no `failing` (#353).
+  const failing = query.data?.failing ?? [];
   const queryClient = useQueryClient();
   const { info, select } = useWorkspace();
   useFormats();
@@ -126,7 +128,7 @@ export function NotificationsButton({ className }: { className?: string }) {
             </p>
           ) : !query.data ? (
             <p className="px-2 py-3 text-fg-faint">{t("Loading…")}</p>
-          ) : query.data.items.length === 0 && query.data.failing.length === 0 ? (
+          ) : query.data.items.length === 0 && failing.length === 0 ? (
             <p className="px-2 py-3 text-fg-faint">
               {t(
                 "Nothing yet. You will be told here when someone mentions you or replies to you in a comment.",
@@ -134,7 +136,7 @@ export function NotificationsButton({ className }: { className?: string }) {
             </p>
           ) : (
             <>
-              {query.data.failing.map((channel) => (
+              {failing.map((channel) => (
                 <p
                   key={channel.id}
                   role="alert"

@@ -45,6 +45,10 @@ L'administration de l'instance et, dans **Mon compte**, les onglets **Mot de pas
 
 Téléchargez l'installateur de la nouvelle version et ouvrez-le : il remplace la version précédente et garde votre connexion et vos pages.
 
+Utilisez l'application de la même version que votre serveur. Quand elles diffèrent, une barre en haut de la fenêtre l'indique, avec les deux versions ; fermez-la avec **Fermer** jusqu'au prochain lancement.
+
+![L'application signale que le serveur a une autre version](images/desktop-version-warning.png)
+
 ## Limitations
 
 - L'application ne se met pas à jour toute seule.
