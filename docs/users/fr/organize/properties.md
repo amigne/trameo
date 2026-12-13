@@ -21,6 +21,10 @@ Votre choix vaut pour toutes les pages, et il est gardé dans votre compte, sur 
 
 Chaque page n'affiche que les propriétés qu'elle porte, même vides. **Masquer les propriétés vides** masque les propriétés vides sur cette page.
 
+## Remplir les propriétés au clavier
+
+<kbd>Tab</kbd> passe à la propriété suivante et <kbd>Maj</kbd> + <kbd>Tab</kbd> à la précédente, y compris depuis une liste ouverte d'options, de personnes ou de dates : la liste se ferme et la propriété suivante prend le focus. Dans une liste ouverte, <kbd>↓</kbd> et <kbd>↑</kbd> passent d'un choix à l'autre, <kbd>Entrée</kbd> ou <kbd>Espace</kbd> en choisit un, et <kbd>Échap</kbd> ferme la liste.
+
 ## Types de propriétés
 
 | Type                                           | Valeur                                                                                                                                                   |
