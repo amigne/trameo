@@ -35,6 +35,7 @@ import { ExitWrapperOnEnter } from "./exit.ts";
 import { footnote } from "./footnote.tsx";
 import { msg, t } from "./i18n.ts";
 import { importedBlock } from "./imported.tsx";
+import { MarkdownPaste } from "./markdown-paste.ts";
 import { mathBlocks } from "./math.tsx";
 import { FileDropPaste, mediaBlocks } from "./media.tsx";
 import { mention } from "./mention.tsx";
@@ -276,6 +277,12 @@ export const coreBlocks: readonly BlockDefinition[] = [
 
 /** List shortcuts (Tab, Shift+Tab, Backspace), leaving callouts and quotes, pasted or
  * dropped files, alignment of paragraphs and headings. */
-export const coreExtensions = [ListKeymap, ExitWrapperOnEnter, FileDropPaste, TextAlignment];
+export const coreExtensions = [
+  ListKeymap,
+  ExitWrapperOnEnter,
+  FileDropPaste,
+  MarkdownPaste,
+  TextAlignment,
+];
 
 export { Callout };
