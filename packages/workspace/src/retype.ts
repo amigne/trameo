@@ -4,6 +4,7 @@
  * emptied, and the page keeps the property (`null`). `planRetype` counts both before the
  * user confirms; `retype` applies. Works on the root document and on a database document.
  * Person values (#23) convert through names: `people` gives the members of the workspace.
+ * Relation values (#318) convert through the pages' titles (`titles`).
  */
 import * as Y from "yjs";
 import { t } from "./i18n.ts";
@@ -63,6 +64,7 @@ export function valueText(
   property: PropertyRecord,
   value: PropertyValue,
   people: readonly Person[] = [],
+  titles: (id: string) => string = () => "",
 ): string {
   const name = (id: string) => property.options.find((o) => o.id === id)?.name ?? "";
   switch (property.type) {
@@ -79,6 +81,11 @@ export function valueText(
     case "person":
       return (value as readonly string[])
         .map((id) => people.find((p) => p.id === id)?.name ?? "")
+        .filter(Boolean)
+        .join(", ");
+    case "relation":
+      return (value as readonly string[])
+        .map((id) => titles(id))
         .filter(Boolean)
         .join(", ");
     case "files":
@@ -109,6 +116,7 @@ function convert(
   value: PropertyValue,
   to: KnownPropertyType,
   people: readonly Person[],
+  titles: (id: string) => string,
 ): Converted {
   if (from.type === "select" && to === "multiSelect") return { kind: "value", value: [value] };
   if (from.type === "multiSelect" && to === "select") {
@@ -117,7 +125,7 @@ function convert(
   }
   if (from.type === "number" && to === "checkbox") return { kind: "value", value: value !== 0 };
   if (from.type === "checkbox" && to === "number") return { kind: "value", value: value ? 1 : 0 };
-  const text = valueText(from, value, people).trim();
+  const text = valueText(from, value, people, titles).trim();
   switch (to) {
     case "text":
       // Nothing left to write (an account that left, a deleted choice): emptied.
@@ -158,7 +166,8 @@ function convert(
       return names.length > 0 ? { kind: "names", names } : { kind: "lost" };
     }
     case "files":
-      // Nothing becomes a file (#24): only a files property keeps files.
+    case "relation":
+      // Nothing becomes a file (#24) nor a relation (#318).
       return { kind: "lost" };
     case "person": {
       // Names matched to members (accents and case ignored); others are dropped.
@@ -182,6 +191,16 @@ function convert(
   }
 }
 
+/** Titles of the pages of a document, for relation values: by default, a database
+ * document's rows have none here, and the caller gives the root document's. */
+function pageTitles(doc: Y.Doc): (id: string) => string {
+  return (id) => {
+    const entry = pagesOf(doc).get(id);
+    const title = entry instanceof Y.Map ? entry.get("title") : undefined;
+    return title instanceof Y.Text ? title.toString().trim() : "";
+  };
+}
+
 function entries(doc: Y.Doc, id: string): [Y.Map<unknown>, unknown][] {
   const key = PROP_PREFIX + id;
   const out: [Y.Map<unknown>, unknown][] = [];
@@ -197,6 +216,7 @@ export function planRetype(
   id: string,
   to: KnownPropertyType,
   people: readonly Person[] = [],
+  titles: (id: string) => string = pageTitles(doc),
 ): RetypePlan {
   const from = readProperties(doc).get(id);
   if (!from) throw new Error(`unknown property: ${id}`);
@@ -213,7 +233,7 @@ export function planRetype(
       empty += 1;
       continue;
     }
-    const result = convert(from, value, to, people);
+    const result = convert(from, value, to, people, titles);
     if (result.kind === "lost") lost += 1;
     else {
       converted += 1;
@@ -229,6 +249,7 @@ export function retype(
   id: string,
   to: KnownPropertyType,
   people: readonly Person[] = [],
+  titles: (id: string) => string = pageTitles(doc),
 ): RetypePlan {
   const from = readProperties(doc).get(id);
   if (!from) throw new Error(`unknown property: ${id}`);
@@ -236,18 +257,19 @@ export function retype(
     throw new Error(`a computed property is never retyped: ${id}`);
   }
   if (from.type === to) return { converted: 0, empty: 0, lost: 0, partial: 0 };
-  const plan = planRetype(doc, id, to, people);
+  const plan = planRetype(doc, id, to, people, titles);
   const key = PROP_PREFIX + id;
   const values = entries(doc, id).map(([entry, raw]) => {
     const value = normalizeValue(from, raw);
-    return [entry, value === undefined ? null : convert(from, value, to, people)] as const;
+    return [entry, value === undefined ? null : convert(from, value, to, people, titles)] as const;
   });
   doc.transact(() => {
     const definition = propertiesOf(doc).get(id);
     if (!definition) return;
     definition.set("type", to);
     if (to !== "number") definition.delete("numberFormat");
-    if (to !== "person") definition.delete("single");
+    if (to !== "person" && to !== "relation") definition.delete("single");
+    if (to !== "relation") definition.delete("relationTo");
     if (!isSelect(to)) definition.delete("options");
     else if (!(definition.get("options") instanceof Y.Map)) definition.set("options", new Y.Map());
     for (const [entry, result] of values) {

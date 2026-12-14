@@ -14,7 +14,7 @@ Android 7 ou plus récent est nécessaire, sur un téléphone 64 bits.
 
 Au premier lancement, la fenêtre **Se connecter à un serveur** demande l'**Adresse du serveur**, votre **Adresse e-mail** et votre **Mot de passe**, comme dans l'[application de bureau](desktop-app.md). Touchez **Se connecter**.
 
-Le téléphone apparaît dans votre compte, sous **Mon compte** → **Jetons d'API**, avec le modèle du téléphone, par exemple « Trameo for Android (Pixel 9) ». Touchez **Révoquer** pour déconnecter un téléphone perdu.
+Le téléphone apparaît dans votre compte, sous **Mon compte** → **Jetons d'API**, avec le modèle du téléphone, par exemple « Trameo for Android (Pixel 9) ». Touchez **Révoquer**, dans un navigateur, pour déconnecter un téléphone perdu.
 
 ## Sur un écran de téléphone
 
@@ -24,6 +24,10 @@ La barre latérale est masquée : touchez **Déplier la barre latérale** en hau
 
 Le reste de Trameo fonctionne comme sur un ordinateur : le menu « / » pour insérer des blocs, les bases de données (faites glisser un tableau sur le côté), la recherche, les commentaires et les réglages de votre compte.
 
+## Dans un navigateur
+
+L'administration de l'instance et, dans **Mon compte**, les onglets **Mot de passe**, **Appareils**, **Jetons d'API** et **Supprimer mon compte** se font uniquement dans un navigateur. Dans l'application, ils affichent une courte explication et **Ouvrir dans le navigateur**, qui ouvre la même fenêtre de Trameo dans votre navigateur.
+
 ## Travail hors ligne
 
 L'application s'ouvre même sans réseau, avec les pages conservées sur le téléphone. Vos modifications sont envoyées dès que le serveur est de nouveau joignable (**Synchronisé**). Voir [Hors ligne et synchronisation](offline-and-sync.md).
@@ -31,6 +35,8 @@ L'application s'ouvre même sans réseau, avec les pages conservées sur le tél
 ## Mise à jour
 
 Téléchargez l'APK de la nouvelle version et ouvrez-le : il remplace la version précédente et garde votre connexion et vos pages.
+
+Utilisez l'application de la même version que votre serveur. Quand elles diffèrent, une barre en haut de la fenêtre l'indique, avec les deux versions ; fermez-la avec **Fermer** jusqu'au prochain lancement.
 
 ## Limitations
 

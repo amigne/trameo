@@ -18,8 +18,10 @@ import {
   readTree,
   removePropertyFromPage,
   renameProperty,
+  setFormula,
   setPropertyDisplay,
   setPropertyValue,
+  setRelationTarget,
   setSingle,
 } from "./index.ts";
 
@@ -214,6 +216,38 @@ describe("person properties (#23)", () => {
     expect(readProperties(doc).get(p)?.single).toBe(true);
     setSingle(doc, p, false);
     expect(propertiesOfDoc(doc, p).has("single")).toBe(false);
+  });
+});
+
+describe("relation properties (#318)", () => {
+  const page = "00000000-0000-4000-8000-0000000000a1";
+
+  it("keeps page ids only, once each", () => {
+    const relation = { type: "relation", options: [] } as const;
+    expect(normalizeValue(relation, [page, "Lancement", page, 3])).toEqual([page]);
+    expect(normalizeValue(relation, [])).toBeUndefined();
+    expect(normalizeValue(relation, page)).toBeUndefined();
+  });
+
+  it("links to any page or to the rows of a database", () => {
+    const doc = new Y.Doc();
+    const p = createProperty(doc, "Projet", "relation");
+    expect(readProperties(doc).get(p)?.relationTo).toBeNull();
+    setRelationTarget(doc, p, page);
+    expect(readProperties(doc).get(p)?.relationTo).toBe(page);
+    setRelationTarget(doc, p, null);
+    expect(propertiesOfDoc(doc, p).has("relationTo")).toBe(false);
+  });
+
+  it("gives pages' titles to formulas", () => {
+    const doc = new Y.Doc();
+    const p = createProperty(doc, "Projet", "relation");
+    const f = createProperty(doc, "Résumé", "formula");
+    setFormula(doc, f, 'prop("Projet")');
+    const values = readProperties(doc).values({ [p]: [page] }, undefined, {
+      titles: (id) => (id === page ? "Lancement" : ""),
+    });
+    expect(values.get(f)).toBe("Lancement");
   });
 });
 

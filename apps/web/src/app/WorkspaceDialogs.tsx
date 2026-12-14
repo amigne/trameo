@@ -10,10 +10,11 @@ import {
   SettingsDialog,
   type SettingsTab,
 } from "@trameo/ui";
-import { LogOut, Settings2, Sparkles, Trash2, UserMinus, UsersRound } from "lucide-react";
+import { LogOut, Settings2, Sparkles, Trash2, UserMinus, UsersRound, Workflow } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { AiWorkspaceSection } from "./ai-settings.tsx";
 import { api } from "./api.ts";
+import { AutomationsSection } from "./automations.tsx";
 import { deletedWorkspacesKey } from "./DeletedWorkspaces.tsx";
 import { t } from "./i18n.ts";
 import { navigate } from "./navigation.ts";
@@ -102,14 +103,35 @@ export function CreateWorkspaceDialog({
   );
 }
 
+/** Where the workspace settings open: a tab, and an automation's run log (#250). */
+export interface SettingsTarget {
+  tab?: string;
+  automationId?: string;
+}
+
+const OPEN_SETTINGS = "trameo:workspace-settings";
+
+/** Opens the settings of the current workspace (the sidebar listens). */
+export function openWorkspaceSettings(target: SettingsTarget): void {
+  window.dispatchEvent(new CustomEvent<SettingsTarget>(OPEN_SETTINGS, { detail: target }));
+}
+
+export function onOpenWorkspaceSettings(listener: (target: SettingsTarget) => void): () => void {
+  const handler = (event: Event) => listener((event as CustomEvent<SettingsTarget>).detail);
+  window.addEventListener(OPEN_SETTINGS, handler);
+  return () => window.removeEventListener(OPEN_SETTINGS, handler);
+}
+
 export function WorkspaceDialog({
   workspace,
   open,
   onOpenChange,
+  target,
 }: {
   workspace: WorkspaceInfo;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  target?: SettingsTarget | undefined;
 }) {
   const user = useUser();
   const queryClient = useQueryClient();
@@ -333,6 +355,12 @@ export function WorkspaceDialog({
       icon: <Sparkles />,
       content: <AiWorkspaceSection workspaceId={workspace.id} />,
     });
+    tabs.push({
+      id: "automations",
+      label: t("Automations"),
+      icon: <Workflow />,
+      content: <AutomationsSection workspaceId={workspace.id} openRuns={target?.automationId} />,
+    });
   }
 
   return (
@@ -348,6 +376,7 @@ export function WorkspaceDialog({
           : t("Your role: {{role}}.", { role: roleLabel[workspace.role] })
       }
       groups={[{ tabs }]}
+      {...(target?.tab ? { initialTab: target.tab } : {})}
     />
   );
 }

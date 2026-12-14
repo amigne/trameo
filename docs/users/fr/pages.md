@@ -57,6 +57,20 @@ Les membres qui ne peuvent pas modifier la page voient un cadenas fermé quand e
 
 ![Une page verrouillée, avec le cadenas fermé en haut à droite](images/locked-page.png)
 
+## Dates de relecture
+
+Pour revérifier une page plus tard, choisissez **Définir une date de relecture…** dans **Actions sur la page**. Choisissez le jour dans **À relire le**, la fréquence ensuite dans **Alors** (**Une seule fois**, **Chaque semaine**, **Chaque mois**, **Tous les 3 mois**, **Tous les 6 mois** ou **Chaque année**), et le membre qui reçoit le rappel dans **Relecteur**, puis **Enregistrer**.
+
+![Définir la date de relecture d'une page](images/review-date.png)
+
+À partir de ce jour, la page indique qu'elle était à relire. **Marquer comme relue** avance la date de relecture de l'intervalle choisi, ou la retire après une relecture faite **Une seule fois**.
+
+![Une page à relire](images/review-due.png)
+
+Le jour de la relecture, le relecteur reçoit une [notification](notifications.md) sur la ligne **Relectures à faire** de **Ce que vous recevez**.
+
+**Pages à relire**, dans le menu de l'espace de travail (son nom en haut de la barre latérale), liste les pages qui ont une date de relecture, la plus proche d'abord ; celles à relire sont signalées. **Retirer la date de relecture** dans la fenêtre de la date de relecture la retire.
+
 ## Copier le lien d'une page
 
 Pour envoyer une page à un autre membre de l'espace, choisissez **Copier le lien** dans **Actions sur la page**, ou dans le menu de la page dans l'arbre. Le message « Lien copié » le confirme : collez le lien dans un message ou une autre application. Les dossiers et les bases de données ont aussi **Copier le lien**, dans leur menu d'actions.
@@ -152,6 +166,7 @@ Ouvrez **Corbeille** en bas de la barre latérale pour voir tous les éléments 
 ## Limitations
 
 - Un élément supprimé définitivement ne peut pas être récupéré.
+- Une page dupliquée ne garde pas la date de relecture de l'originale.
 - Les dossiers ne peuvent pas être dupliqués.
 - Sans connexion réseau, une copie ne reçoit que le contenu des pages déjà ouvertes sur cet appareil ; un message signale quand une partie du contenu n'a pas pu être copiée.
 - Si votre rôle dans un espace ne permet que la lecture, les pages sont en lecture seule : le message « Lecture seule : votre rôle dans cet espace ne permet pas de modifier les pages. » s'affiche, et l'arbre ne peut pas être modifié. Les commentateurs voient aussi les pages en lecture seule, et peuvent les [commenter](comments.md).

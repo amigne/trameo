@@ -6,10 +6,10 @@ to the workspace), search and server jobs, which do not have to decode the Yjs
 documents.
 """
 
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
 
-from sqlalchemy import DateTime, ForeignKey, Index, String, Text, Uuid, func, text
+from sqlalchemy import Date, DateTime, ForeignKey, Index, String, Text, Uuid, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from trameo.db.models import Base
@@ -31,11 +31,17 @@ class Page(Base):
     title: Mapped[str] = mapped_column(Text)
     icon: Mapped[str | None] = mapped_column(String(64))
     trashed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Review due on that day (#113), and the account reminded.
+    review_at: Mapped[date | None] = mapped_column(Date)
+    review_owner: Mapped[UUID | None] = mapped_column(Uuid)
     projected_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
 
-    __table_args__ = (Index("ix_pages_workspace_id_parent_id", "workspace_id", "parent_id"),)
+    __table_args__ = (
+        Index("ix_pages_workspace_id_parent_id", "workspace_id", "parent_id"),
+        Index("ix_pages_review_at", "review_at", postgresql_where=text("review_at IS NOT NULL")),
+    )
 
 
 class Tag(Base):

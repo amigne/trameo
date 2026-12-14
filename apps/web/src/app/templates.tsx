@@ -26,11 +26,13 @@ import {
   createRowFromTemplate,
   createRowTemplate,
   createTemplate,
+  databaseRows,
   fillText,
   isContentEmpty,
   type PageRecord,
   readTree,
   renderTemplate,
+  setContentTemplate,
   setDefaultTemplate,
   setTemplateParent,
   type TemplateVariables,
@@ -47,6 +49,7 @@ import { Header } from "./Header.tsx";
 import { ItemIcon } from "./ItemList.tsx";
 import { t } from "./i18n.ts";
 import { navigateToPage } from "./navigation.ts";
+import { addTemplateBlock, contentTemplateOf } from "./row-template.tsx";
 import { holdDocument } from "./sync.ts";
 import { templateAuthor } from "./template-author.ts";
 import { notify } from "./toasts.tsx";
@@ -221,18 +224,24 @@ export function newRow(
   const tree = readTree(root);
   const wanted =
     templateId === undefined ? (tree.get(databaseId)?.defaultTemplate ?? null) : templateId;
+  // A database showing a template (#347): its block at the top of every new row.
+  const block = contentTemplateOf(tree, databaseId) !== null;
   if (wanted === null || !tree.rowTemplates(databaseId).some((t) => t.id === wanted)) {
-    return createRow(root, db, databaseId);
+    const id = createRow(root, db, databaseId);
+    if (block) void addTemplateBlock([id]).catch(() => undefined);
+    return id;
   }
   const id = createRowFromTemplate(root, db, databaseId, wanted);
-  void writeTemplate(root, wanted, id, "keep").catch((error: unknown) =>
-    notify(
-      t("Template content not copied: {{error}}", {
-        error: error instanceof Error ? error.message : error,
-      }),
-      "error",
-    ),
-  );
+  void writeTemplate(root, wanted, id, "keep")
+    .then(() => (block ? addTemplateBlock([id]) : 0))
+    .catch((error: unknown) =>
+      notify(
+        t("Template content not copied: {{error}}", {
+          error: error instanceof Error ? error.message : error,
+        }),
+        "error",
+      ),
+    );
   return id;
 }
 
@@ -252,6 +261,7 @@ export function RowTemplatesMenu({
   const { tree } = useWorkspace();
   const templates = tree.rowTemplates(databaseId);
   const current = tree.get(databaseId)?.defaultTemplate ?? null;
+  const shown = contentTemplateOf(tree, databaseId);
   return (
     <Menu>
       <MenuTrigger asChild>
@@ -302,6 +312,42 @@ export function RowTemplatesMenu({
                 </MenuRadioItem>
               ))}
             </MenuRadioGroup>
+            <MenuSeparator />
+            <MenuLabel>{t("Template content of rows")}</MenuLabel>
+            <MenuRadioGroup
+              value={shown ?? ""}
+              onValueChange={(value) =>
+                setContentTemplate(root, databaseId, value === "" ? null : value)
+              }
+            >
+              <MenuRadioItem value="">{t("None")}</MenuRadioItem>
+              {templates.map((template) => (
+                <MenuRadioItem key={template.id} value={template.id}>
+                  {pageLabel(template.title)}
+                </MenuRadioItem>
+              ))}
+            </MenuRadioGroup>
+            {shown !== null && (
+              <MenuItem
+                icon={LayoutTemplate}
+                onSelect={() => {
+                  const rows = databaseRows(tree, databaseId)
+                    .filter((row) => !row.isTemplate)
+                    .map((row) => row.id);
+                  void addTemplateBlock(rows).then(
+                    (count) =>
+                      notify(
+                        count === 0
+                          ? t("Every row already has the block.")
+                          : t("Block added to {{count}} rows.", { count }),
+                      ),
+                    () => notify(t("The block could not be added to every row."), "error"),
+                  );
+                }}
+              >
+                {t("Add the block to all rows")}
+              </MenuItem>
+            )}
           </>
         )}
       </MenuContent>

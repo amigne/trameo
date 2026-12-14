@@ -1,6 +1,6 @@
 {
   "name": "@trameo/web",
-  "version": "0.1.3",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "license": "BSD-3-Clause",
@@ -20,13 +20,13 @@
     "@trameo/blocks-core": "workspace:*",
     "@trameo/editor": "workspace:*",
     "@trameo/i18n": "workspace:*",
+    "@trameo/module-api": "workspace:*",
     "@trameo/sync": "workspace:*",
     "@trameo/ui": "workspace:*",
     "@trameo/workspace": "workspace:*",
     "lucide-react": "1.83.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "trameo-block-progress": "workspace:*",
     "yjs": "13.6.33"
   },
   "devDependencies": {
@@ -39,6 +39,7 @@
     "@vitejs/plugin-react": "6.3.0",
     "emojibase-data": "18.0.0",
     "tailwindcss": "4.3.5",
+    "trameo-block-progress": "workspace:*",
     "vite": "8.4.0",
     "vitest": "5.1.2"
   }

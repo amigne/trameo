@@ -7,6 +7,11 @@ import { translate } from "@trameo/i18n";
 
 const owners = new WeakMap<object, string>();
 
+/** The module an entry comes from, if any. */
+export function ownerOf(entry: object): string | undefined {
+  return owners.get(entry);
+}
+
 /** Records the module an entry comes from (done by the registry). */
 export function ownEntry(entry: object, namespace: string): void {
   owners.set(entry, namespace);

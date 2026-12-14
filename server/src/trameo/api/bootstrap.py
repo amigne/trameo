@@ -8,23 +8,25 @@ invitation…) therefore live here too.
 import logging
 import time
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import Any, Literal, cast
 from uuid import UUID
 
 from pycrdt import Doc, XmlFragment
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from trameo.access import AccessService, Membership, Role, allows
+from trameo.access import Action as RoleAction
 from trameo.access.scope import cap_role
 from trameo.ai import AiService, KeyBox
 from trameo.api.print_tickets import PrintTickets
 from trameo.api.sync_tickets import SyncTickets
+from trameo.automations import AutomationService, Limits, full_registry
+from trameo.automations.webhook import webhook_action
 from trameo.blocks import (
     BlockRegistry,
     LoadSynced,
     collect_file_ids,
     collect_synced_ids,
-    expand_synced,
     fragment_to_json,
     installed_modules,
 )
@@ -34,8 +36,10 @@ from trameo.comments import (
     parse_comments_doc_id,
     refusal,
 )
+from trameo.core.actor import Acting
 from trameo.core.config import Settings
 from trameo.core.i18n import tr
+from trameo.core.network import AddressPolicy
 from trameo.documents import (
     CONTENT,
     PAGES,
@@ -48,13 +52,23 @@ from trameo.documents import (
 )
 from trameo.documents.covers import cover_file_ids, cover_ref_key
 from trameo.documents.properties import property_file_ids
+from trameo.documents.row_template import has_template_content, template_rows
 from trameo.documents.search_text import body_text, page_content, root_props, row_props
 from trameo.files import AttachmentInfo, FileService, LocalStorage, ReferenceProjector
 from trameo.identity import IdentityService, SessionUser, UserInfo
 from trameo.identity.tokens import TokenService
 from trameo.instance import SettingsService
-from trameo.jobs.reading import readable_file, synced_loader
+from trameo.jobs.notifications import build_notifications
+from trameo.jobs.reading import (
+    ExpandPage,
+    member_names,
+    page_expander,
+    readable_file,
+    synced_loader,
+)
+from trameo.notifications import NotificationService
 from trameo.pdf import PdfRenderer
+from trameo.plugins.service import ExtensionService
 from trameo.search import (
     DocumentTexts,
     IndexedBody,
@@ -233,11 +247,15 @@ class Services:
     indexer: SearchIndexer
     # Index by meaning (ADR 0033), filled by the worker.
     semantic: SemanticIndex
-    # Comments and notifications (ADR 0031).
+    # Comments (ADR 0031).
     comments: CommentService
     comment_projector: CommentProjector
+    # Notifications (ADR 0037).
+    notifications: NotificationService
     # AI providers and chatbot (ADR 0032).
     ai: AiService
+    # Automations (ADR 0038); runs advanced by `AutomationRunner`.
+    automations: AutomationService
     # Personal access tokens (ADR 0037).
     tokens: TokenService
     # Settings of the instance, and the PDF made by the server (ADR 0038).
@@ -246,6 +264,8 @@ class Services:
     print_tickets: PrintTickets
     # How the native clients open the sync WebSocket (ADR 0041).
     sync_tickets: SyncTickets
+    # Extension modules installed from the interface (#108).
+    extensions: ExtensionService
     # Import runner (ADR 0010), created once the services are gathered.
     importer: Any = None
 
@@ -257,6 +277,19 @@ class Services:
     def synced_loader(self, workspace_id: UUID) -> LoadSynced:
         """Content of the synced blocks shown in a page of this workspace (ADR 0028)."""
         return synced_loader(self.documents, self.load_doc, workspace_id)
+
+    async def people(self, workspace_id: UUID) -> dict[str, str]:
+        """Account id → name of the members of a workspace (never an e-mail)."""
+        return await member_names(self.access, self.identity, workspace_id)
+
+    def page_expander(self, workspace_id: UUID) -> ExpandPage:
+        """What pages of this workspace show from elsewhere, for every read but the editor:
+        template content of rows (#347), synced blocks (ADR 0028)."""
+
+        async def people() -> dict[str, str]:
+            return await self.people(workspace_id)
+
+        return page_expander(self.documents, self.load_doc, workspace_id, people)
 
     def revoke_user(self, user_id: UUID) -> None:
         """Their rights changed: forget the cache and close their sync connections."""
@@ -302,9 +335,7 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
     search = SearchService(engine)
 
     async def people(workspace_id: UUID) -> dict[str, str]:
-        members = await access.members(workspace_id)
-        users = await identity.users_by_ids([m.user_id for m in members])
-        return {str(uid): (user.name or "").strip() or "Membre" for uid, user in users.items()}
+        return await member_names(access, identity, workspace_id)
 
     async def load_doc(doc_id: str) -> Doc[Any]:
         loaded = hub.loaded_doc(doc_id)
@@ -316,9 +347,14 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
         # Read at once: no update can come in between.
         content = page_content(doc)
         ids = collect_synced_ids(content)
-        if ids:
-            loader = synced_loader(documents, load_doc, await workspace_of(page_id))
-            content = await expand_synced(content, loader)
+        if ids or has_template_content(content):
+            workspace_id = await workspace_of(page_id)
+
+            async def names() -> dict[str, str]:
+                return await people(workspace_id) if workspace_id is not None else {}
+
+            expand = page_expander(documents, load_doc, workspace_id, names)
+            content = await expand(content, page_id)
         return IndexedBody(body_text(content, registry), tuple(ids))
 
     texts = DocumentTexts(
@@ -326,9 +362,11 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
         root_props=root_props,
         row_props=row_props,
         root_doc_id=root_doc_id,
+        template_rows=template_rows,
     )
     indexer = SearchIndexer(search, texts, people, workspace_of, load_doc)
-    comments = CommentService(engine)
+    notifications = build_notifications(engine, settings, identity, access, documents)
+    comments = CommentService(engine, notifications)
 
     async def page_readers(page_id: UUID) -> set[str] | None:
         workspace_id = await workspace_of(page_id)
@@ -375,7 +413,22 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
         indexer.start_catch_up(workspace_id)
 
     projector.on_projected = on_projected
-    return Services(
+    automations = AutomationService(
+        engine,
+        full_registry(),
+        AutomationRights(access, documents),
+        notifier=notifications,
+        writer=HubWriter(hub),
+        box=secrets_box(settings),
+        pages=PageOrigins(documents, store),
+        limits=Limits(
+            max_depth=settings.automation_max_depth,
+            per_minute=settings.automation_per_minute,
+            per_day=settings.automation_per_day,
+            max_seconds=settings.automation_max_seconds,
+        ),
+    )
+    services = Services(
         engine=engine,
         store=store,
         identity=identity,
@@ -386,6 +439,12 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
         hub=hub,
         authorizer=authorizer,
         blocks=BlockRegistry(installed_modules()),
+        extensions=ExtensionService(
+            engine,
+            settings.modules_dir,
+            max_mb=settings.modules_max_mb,
+            trusted=settings.modules_trusted_keys,
+        ),
         files=files,
         references=references,
         covers=covers,
@@ -396,13 +455,87 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
         semantic=SemanticIndex(engine),
         comments=comments,
         comment_projector=comment_projector,
+        notifications=notifications,
         ai=AiService(engine, secrets_box(settings)),
+        automations=automations,
         tokens=TokenService(engine),
         instance=SettingsService(engine),
         pdf=PdfRenderer(settings.pdf_renderer_url, settings.pdf_page_url),
         print_tickets=PrintTickets(),
         sync_tickets=SyncTickets(),
     )
+    # The core actions on pages need the services themselves (#249).
+    from trameo.api.ai_agent import ai_agent_action
+    from trameo.api.automation_actions import PageActions, page_actions
+
+    for action in page_actions(services):
+        automations.registry.add_action(action)
+    automations.registry.add_action(ai_agent_action(services, PageActions(services)))
+    automations.registry.add_action(
+        webhook_action(AddressPolicy.restricted(settings.automation_allowed_networks.split(",")))
+    )
+    return services
+
+
+class PageOrigins:
+    """Who created a page, from the sync updates that added it to its workspace (#374)."""
+
+    def __init__(self, documents: DocumentService, store: DocStore) -> None:
+        self._documents = documents
+        self._store = store
+
+    async def created_by(self, workspace_id: UUID, page_id: UUID, user_id: UUID) -> bool | None:
+        claim = await self._documents.page_owner(page_id)
+        if claim is not None and claim.workspace_id != workspace_id:
+            return False
+        page = await self._documents.get_page(page_id)
+        if page is None:
+            # Not in the tree yet: a page the device created, still on its way.
+            return None
+        return user_id in await self._store.creators(root_doc_id(workspace_id), str(page_id))
+
+
+class AutomationRights:
+    """Rights of the accounts automations act for (ADR 0038), from the workspace roles."""
+
+    def __init__(self, access: AccessService, documents: DocumentService) -> None:
+        self._access = access
+        self._documents = documents
+
+    async def manages(self, user_id: UUID, workspace_id: UUID) -> bool:
+        return allows(await self._access.workspace_role(user_id, workspace_id), "manage")
+
+    async def can(self, user_id: UUID, page_id: UUID, action: str) -> bool:
+        page = await self._documents.get_page(page_id)
+        if page is None or action not in ("read", "write"):
+            return False
+        role = await self._access.workspace_role(user_id, page.workspace_id)
+        return allows(role, "write" if action == "write" else "read")
+
+    async def allows(self, user_id: UUID, workspace_id: UUID, action: str) -> bool:
+        role = await self._access.workspace_role(user_id, workspace_id)
+        return action in ("read", "comment", "write", "manage") and allows(
+            role, cast(RoleAction, action)
+        )
+
+    async def members(self, workspace_id: UUID) -> list[UUID]:
+        return [m.user_id for m in await self._access.members(workspace_id)]
+
+    async def managers(self, workspace_id: UUID) -> list[UUID]:
+        return [
+            m.user_id for m in await self._access.members(workspace_id) if allows(m.role, "manage")
+        ]
+
+
+class HubWriter:
+    """An automation's page changes go through the sync hub: stored with their author and
+    automation, sent to the connected devices, projected."""
+
+    def __init__(self, hub: SyncHub) -> None:
+        self._hub = hub
+
+    async def write(self, doc_id: str, update: bytes, acting: Acting) -> None:
+        await self._hub.apply_server_update(doc_id, update, acting)
 
 
 def secrets_box(settings: Settings) -> KeyBox | None:
@@ -471,6 +604,8 @@ def writer_of(principal: object | None) -> UUID | None:
         return principal.user.id
     if isinstance(principal, UUID):
         return principal
+    if isinstance(principal, Acting):
+        return principal.user_id
     return NOBODY
 
 

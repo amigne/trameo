@@ -151,6 +151,16 @@ Only keys whose provider offers a model that generates images can be used: OpenA
 
 Generating an image needs the right to change pages in the workspace, and such a key.
 
+## Tools of other services
+
+When the administrator has declared MCP servers (a calendar, an issue tracker, home automation…) and an owner of the workspace has chosen them, the assistant can use their tools while answering: look up the next events, create a ticket… Each tool used shows above the answer, with its result: **ran**, **failed to run** or **not run**.
+
+A tool that only reads runs at once. Any other first shows what it is about to do, with its values: click **Run** to let it, or **Don't run**; the assistant then goes on with its answer.
+
+![A tool waiting for confirmation](images/ai-mcp-confirm.png)
+
+An owner chooses the servers in **Members and settings** › **AI assistant**, under **Tools of MCP servers**.
+
 ## Keys
 
 The assistant needs a key. There are three kinds:
@@ -215,6 +225,9 @@ The settings of the instance are in **Administration** › **AI assistant**:
 - **Semantic search**: choose an **Embedding model** among those of the instance keys to find pages by meaning in search and let the assistant answer from the whole workspace. The text of every page of the workspaces where AI is on is then sent to the provider of that key to be indexed, and kept up to date; the line below says how many pages are indexed and how many are waiting. Changing the model indexes every page again; **None: no semantic search** removes the index. **Semantic search is on** pauses it without removing the index. For a key added before, use **List the models again** for its embedding models to appear.
 - **Keep the assistant conversations (months)**: 0 keeps them forever.
 - **Instance keys**: the keys you offer to the whole instance.
+- **MCP servers**: click **Add an MCP server**, give a **Name**, the **Address** of its MCP endpoint and, if it asks for one, a **Header** and its **Value** (for example `Authorization` and `Bearer` followed by a token). Trameo connects to it and lists its tools, each marked **Reads only** or **Asks for confirmation**. The value of the header is never shown again.
+
+![The MCP servers of the instance](images/ai-mcp-servers.png)
 
 ## Limitations
 
@@ -237,3 +250,7 @@ The settings of the instance are in **Administration** › **AI assistant**:
 - An image proposal cannot be refined: ask for a new image with another description.
 - A key cannot be shown again once added: replace it if you lost it.
 - The assistant is unavailable until the administrator of the server has set it up.
+- Tools of MCP servers are used in questions to the assistant only, not to write or edit pages nor in automations.
+- An MCP server that cannot be reached is left out of the answer; the assistant says so above it.
+- A tool waiting for confirmation is forgotten after 15 minutes.
+- Only MCP servers reached over HTTP (Streamable HTTP) can be declared.

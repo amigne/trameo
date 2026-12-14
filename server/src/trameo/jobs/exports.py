@@ -23,7 +23,7 @@ from pycrdt import Doc
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from trameo.access import AccessService
-from trameo.blocks import BlockRegistry, Node, expand_synced, export_path, file_names
+from trameo.blocks import BlockRegistry, Node, export_path, file_names
 from trameo.blocks.registry import installed_modules
 from trameo.core.attributes import clean_aliases
 from trameo.core.i18n import tr
@@ -43,7 +43,7 @@ from trameo.documents.properties import page_properties, root_entry
 from trameo.documents.search_text import page_content
 from trameo.files import FileService
 from trameo.identity import IdentityService
-from trameo.jobs.reading import readable_file, synced_loader
+from trameo.jobs.reading import page_expander, readable_file
 from trameo.sync import DocStore
 from trameo.transfer.exports import STALLED, ExportJobs
 from trameo.workspaces import WorkspaceService, root_doc_id
@@ -113,7 +113,10 @@ class WorkspaceExporter:
         async def load_doc(doc_id: str) -> Doc[Any]:
             return (await self.store.load(doc_id)).doc
 
-        load_synced = synced_loader(self.documents, load_doc, workspace_id)
+        async def known_people() -> dict[str, str]:
+            return people
+
+        expand = page_expander(self.documents, load_doc, workspace_id, known_people)
         out = WorkspaceArchive()
         # (directory, file id) → names under which the pages of that directory cite it.
         cited: dict[tuple[str, UUID], set[str]] = defaultdict(set)
@@ -151,7 +154,7 @@ class WorkspaceExporter:
                 )
             else:
                 content = page_content(await load_doc(str(item.node.id)))
-                content = await expand_synced(content, load_synced)
+                content = await expand(content, item.node.id)
                 content = rewrite_links(content, href)
                 body = self.blocks.to_markdown(content, titles.get, aliases, href)
             out.texts[path] = head + body if body else head or "\n"

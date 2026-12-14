@@ -4,6 +4,7 @@ import { Dropcursor, Gapcursor, Placeholder, TrailingNode } from "@tiptap/extens
 import type * as Y from "yjs";
 import { AnchorFlash } from "./anchors.ts";
 import { BlockIds } from "./block-ids.ts";
+import { type ButtonHost, ButtonSupport } from "./buttons.ts";
 import { type CommentHost, CommentSupport } from "./comments.ts";
 import { type DatabaseHost, DatabaseSupport } from "./databases.ts";
 import { type DateHost, DateSupport } from "./dates.ts";
@@ -18,6 +19,7 @@ import { type PresenceHost, RemoteCursors } from "./presence.ts";
 import { preservingExtensions, type UnknownContent } from "./preserve.ts";
 import { AiProposals, type EditHost } from "./proposals.ts";
 import type { BlockRegistry } from "./registry.ts";
+import { type RowTemplateHost, RowTemplateSupport } from "./row-template.ts";
 import { type SyncedHost, SyncedSupport } from "./synced.ts";
 
 /** Name of the Yjs fragment that holds the blocks of a page. */
@@ -38,8 +40,12 @@ export interface EditorSetup {
   dates?: DateHost | null;
   /** Databases shown inside pages (#17). */
   databases?: DatabaseHost | null;
+  /** Template content of database rows (#347). */
+  rowTemplate?: RowTemplateHost | null;
   /** Synced blocks (ADR 0028). */
   synced?: SyncedHost | null;
+  /** Buttons that run an automation (#250). */
+  buttons?: ButtonHost | null;
   /** Comments on passages (ADR 0031). */
   comments?: CommentHost | null;
   /** Edits by the assistant, shown as proposals (#79). */
@@ -62,7 +68,9 @@ export function editorExtensions({
   people = null,
   dates = null,
   databases = null,
+  rowTemplate = null,
   synced = null,
+  buttons = null,
   comments = null,
   assistant = null,
   historyMarks = null,
@@ -83,7 +91,9 @@ export function editorExtensions({
     PeopleSupport.configure({ host: people }),
     DateSupport.configure({ host: dates }),
     DatabaseSupport.configure({ host: databases }),
+    RowTemplateSupport.configure({ host: rowTemplate }),
     SyncedSupport.configure({ host: synced }),
+    ButtonSupport.configure({ host: buttons }),
     BlockIds,
     CommentSupport.configure({ host: comments }),
     AiProposals.configure({ host: assistant }),

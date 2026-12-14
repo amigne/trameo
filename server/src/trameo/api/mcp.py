@@ -1,0 +1,354 @@
+"""The MCP server (#216): external AI tools search, read and write a workspace through
+the Model Context Protocol, at `/api/mcp` (Streamable HTTP transport, stateless: each POST
+carries one JSON-RPC message and gets a JSON answer).
+
+A personal access token authenticates the client (ADR 0037). Each tool is one call of the
+public API (ADR 0045) made with that token: the same rights, the same limits, the same
+history. A read-only token is offered the reading tools only, and the API refuses its
+writes anyway."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from typing import Any
+
+import httpx
+from fastapi import APIRouter, Request, Response, status
+from fastapi.responses import JSONResponse
+
+from trameo import __version__
+from trameo.api.security import bearer_token, services_of
+
+router = APIRouter()
+
+# The protocol versions understood, the newest last.
+VERSIONS = ("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25")
+MAX_BODY = 2_000_000
+
+Api = Callable[..., Awaitable[httpx.Response]]
+
+
+@dataclass(frozen=True, slots=True)
+class Tool:
+    name: str
+    title: str
+    description: str
+    properties: dict[str, Any]
+    required: tuple[str, ...]
+    writes: bool
+    call: Callable[[Api, dict[str, Any]], Awaitable[str]]
+
+    def describe(self) -> dict[str, Any]:
+        return {
+            "name": self.name,
+            "title": self.title,
+            "description": self.description,
+            "inputSchema": {
+                "type": "object",
+                "properties": self.properties,
+                "required": list(self.required),
+                "additionalProperties": False,
+            },
+            "annotations": {
+                "readOnlyHint": not self.writes,
+                "destructiveHint": self.name == "edit_page",
+                "openWorldHint": False,
+            },
+        }
+
+
+class ToolFailed(Exception):
+    """The API refused the call: the message goes back to the model."""
+
+
+def _id(description: str) -> dict[str, Any]:
+    return {"type": "string", "format": "uuid", "description": description}
+
+
+async def _json(response: httpx.Response) -> Any:
+    if response.status_code >= 400:
+        try:
+            detail = response.json().get("detail", response.text)
+        except ValueError:
+            detail = response.text
+        raise ToolFailed(f"{response.status_code}: {detail}")
+    return response.json()
+
+
+async def _text(response: httpx.Response) -> str:
+    if response.status_code >= 400:
+        await _json(response)
+    return response.text
+
+
+def _dump(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False, indent=1)
+
+
+async def _workspaces(api: Api, args: dict[str, Any]) -> str:
+    spaces = await _json(await api("GET", "/api/v1/workspaces", None))
+    return _dump([{k: w.get(k) for k in ("id", "name", "role")} for w in spaces])
+
+
+async def _tree(api: Api, args: dict[str, Any]) -> str:
+    workspace = args["workspace_id"]
+    pages = await _json(await api("GET", f"/api/v1/workspaces/{workspace}/pages", None))
+    tags = {
+        t["id"]: t["name"]
+        for t in await _json(await api("GET", f"/api/v1/workspaces/{workspace}/tags", None))
+    }
+    return _dump(
+        [
+            {
+                "id": p["id"],
+                "kind": p["kind"],
+                "title": p["title"],
+                "parent_id": p["parent_id"],
+                "tags": [tags[t] for t in p.get("tag_ids", []) if t in tags],
+            }
+            for p in pages
+            if p.get("trashed_at") is None
+        ]
+    )
+
+
+async def _search(api: Api, args: dict[str, Any]) -> str:
+    params = {"workspace_id": args["workspace_id"], "q": args["query"]}
+    if "limit" in args:
+        params["limit"] = args["limit"]
+    path = "/api/v1/search/semantic" if args.get("by_meaning") else "/api/v1/search"
+    return _dump(await _json(await api("GET", path, None, params)))
+
+
+async def _read_page(api: Api, args: dict[str, Any]) -> str:
+    return await _text(await api("GET", f"/api/v1/pages/{args['page_id']}/markdown", None))
+
+
+async def _read_database(api: Api, args: dict[str, Any]) -> str:
+    return (await _text(await api("GET", f"/api/v1/pages/{args['database_id']}/csv", None))).lstrip(
+        "﻿"
+    )
+
+
+async def _create_page(api: Api, args: dict[str, Any]) -> str:
+    workspace = args.pop("workspace_id")
+    created = await _json(await api("POST", f"/api/v1/workspaces/{workspace}/pages", args))
+    return _dump(created)
+
+
+async def _edit_page(api: Api, args: dict[str, Any]) -> str:
+    page = args.pop("page_id")
+    return _dump(await _json(await api("POST", f"/api/v1/pages/{page}/content", args)))
+
+
+async def _set_properties(api: Api, args: dict[str, Any]) -> str:
+    page = args["page_id"]
+    body = {"values": args["values"]}
+    return _dump(await _json(await api("PATCH", f"/api/v1/pages/{page}/properties", body)))
+
+
+TOOLS = (
+    Tool(
+        "list_workspaces",
+        "List workspaces",
+        "The workspaces this token reaches, with your role in each.",
+        {},
+        (),
+        False,
+        _workspaces,
+    ),
+    Tool(
+        "list_pages",
+        "List the pages of a workspace",
+        "The tree of a workspace: pages, folders and databases, with their parent and tags.",
+        {"workspace_id": _id("The workspace.")},
+        ("workspace_id",),
+        False,
+        _tree,
+    ),
+    Tool(
+        "search",
+        "Search pages",
+        "Searches the pages of a workspace by words, or by meaning (`by_meaning`), "
+        "and returns the matching pages with an excerpt.",
+        {
+            "workspace_id": _id("The workspace."),
+            "query": {"type": "string", "minLength": 1},
+            "by_meaning": {"type": "boolean", "default": False},
+            "limit": {"type": "integer", "minimum": 1, "maximum": 20},
+        },
+        ("workspace_id", "query"),
+        False,
+        _search,
+    ),
+    Tool(
+        "read_page",
+        "Read a page",
+        "The content of a page, in Markdown.",
+        {"page_id": _id("The page.")},
+        ("page_id",),
+        False,
+        _read_page,
+    ),
+    Tool(
+        "read_database",
+        "Read a database",
+        "The rows of a database, as CSV with a header line.",
+        {"database_id": _id("The database.")},
+        ("database_id",),
+        False,
+        _read_database,
+    ),
+    Tool(
+        "create_page",
+        "Create a page",
+        "Creates a page from Markdown, at the root or under a folder or page, optionally "
+        "from a template, with property values. [[Title]] links to the page of that title.",
+        {
+            "workspace_id": _id("The workspace."),
+            "title": {"type": "string"},
+            "parent_id": _id("A folder or page; none: the root."),
+            "template_id": _id("A template of the workspace."),
+            "markdown": {"type": "string"},
+            "properties": {"type": "object", "description": "Values by property name."},
+        },
+        ("workspace_id", "title"),
+        True,
+        _create_page,
+    ),
+    Tool(
+        "edit_page",
+        "Write in a page",
+        "Adds Markdown at the end of a page (`append`), or replaces its content (`replace`).",
+        {
+            "page_id": _id("The page."),
+            "markdown": {"type": "string", "minLength": 1},
+            "mode": {"type": "string", "enum": ["append", "replace"], "default": "append"},
+        },
+        ("page_id", "markdown"),
+        True,
+        _edit_page,
+    ),
+    Tool(
+        "set_properties",
+        "Set properties",
+        "Sets property values of a page or a database row, by property name; null empties.",
+        {"page_id": _id("The page or row."), "values": {"type": "object"}},
+        ("page_id", "values"),
+        True,
+        _set_properties,
+    ),
+)
+_BY_NAME = {tool.name: tool for tool in TOOLS}
+
+
+def _result(message_id: Any, result: Any) -> dict[str, Any]:
+    return {"jsonrpc": "2.0", "id": message_id, "result": result}
+
+
+def _error(message_id: Any, code: int, message: str) -> dict[str, Any]:
+    return {"jsonrpc": "2.0", "id": message_id, "error": {"code": code, "message": message}}
+
+
+def _unauthorized(detail: str) -> JSONResponse:
+    return JSONResponse(
+        {"detail": detail, "code": "token_invalid", "params": {}},
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        headers={"WWW-Authenticate": 'Bearer realm="trameo"'},
+    )
+
+
+async def _handle(
+    message: dict[str, Any], tools: tuple[Tool, ...], api: Api
+) -> dict[str, Any] | None:
+    method = message.get("method")
+    message_id = message.get("id")
+    if not isinstance(method, str):
+        return _error(message_id, -32600, "Invalid request")
+    if "id" not in message:  # a notification: nothing to answer
+        return None
+    params = message.get("params") or {}
+    match method:
+        case "initialize":
+            asked = params.get("protocolVersion")
+            return _result(
+                message_id,
+                {
+                    "protocolVersion": asked if asked in VERSIONS else VERSIONS[-1],
+                    "capabilities": {"tools": {"listChanged": False}},
+                    "serverInfo": {"name": "trameo", "title": "Trameo", "version": __version__},
+                    "instructions": (
+                        "Trameo is a note-taking application. Find the workspace with "
+                        "list_workspaces, its pages with list_pages or search, then read them "
+                        "with read_page. Pages are written in Markdown."
+                    ),
+                },
+            )
+        case "ping":
+            return _result(message_id, {})
+        case "tools/list":
+            return _result(message_id, {"tools": [tool.describe() for tool in tools]})
+        case "tools/call":
+            tool = next((t for t in tools if t.name == params.get("name")), None)
+            if tool is None:
+                return _error(message_id, -32602, f"Unknown tool: {params.get('name')}")
+            arguments = params.get("arguments") or {}
+            if not isinstance(arguments, dict):
+                return _error(message_id, -32602, "Arguments must be an object")
+            missing = [name for name in tool.required if name not in arguments]
+            if missing:
+                return _error(message_id, -32602, f"Missing arguments: {', '.join(missing)}")
+            try:
+                text = await tool.call(api, dict(arguments))
+            except ToolFailed as exc:
+                return _result(
+                    message_id, {"content": [{"type": "text", "text": str(exc)}], "isError": True}
+                )
+            return _result(message_id, {"content": [{"type": "text", "text": text}]})
+        case _:
+            return _error(message_id, -32601, f"Unknown method: {method}")
+
+
+@router.get("/api/mcp", include_in_schema=False)
+async def no_stream() -> Response:
+    """No stream opened by the server: the transport's GET is not offered."""
+    return Response(status_code=status.HTTP_405_METHOD_NOT_ALLOWED, headers={"Allow": "POST"})
+
+
+@router.post("/api/mcp", include_in_schema=False)
+async def mcp(request: Request) -> Response:
+    token = bearer_token(request)
+    if not token:
+        return _unauthorized("A personal access token is required")
+    services = services_of(request)
+    host = request.client.host if request.client else None
+    user = await services.tokens.resolve(token, host)
+    if user is None or user.token is None:
+        return _unauthorized("Invalid, expired or revoked token")
+    tools = tuple(t for t in TOOLS if not (t.writes and user.token.read_only))
+
+    raw = await request.body()
+    if len(raw) > MAX_BODY:
+        return JSONResponse(_error(None, -32600, "Message too large"), status_code=413)
+    try:
+        message = json.loads(raw)
+    except ValueError:
+        return JSONResponse(_error(None, -32700, "Parse error"), status_code=400)
+    if not isinstance(message, dict):
+        return JSONResponse(_error(None, -32600, "One message per request"), status_code=400)
+
+    headers = {"Authorization": f"Bearer {token}"}
+    transport = httpx.ASGITransport(app=request.app, client=(host or "127.0.0.1", 0))
+    async with httpx.AsyncClient(transport=transport, base_url="http://trameo") as client:
+
+        async def api(
+            method: str, path: str, body: Any = None, params: dict[str, Any] | None = None
+        ) -> httpx.Response:
+            return await client.request(method, path, headers=headers, json=body, params=params)
+
+        answer = await _handle(message, tools, api)
+    if answer is None:
+        return Response(status_code=status.HTTP_202_ACCEPTED)
+    return JSONResponse(answer)

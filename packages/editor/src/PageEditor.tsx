@@ -1,15 +1,17 @@
 import { type Editor, EditorContent, useEditor } from "@tiptap/react";
 import { i18n } from "@trameo/i18n";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type * as Y from "yjs";
 import { BlockHandle } from "./BlockHandle.tsx";
 import { BubbleToolbar, LinkBubble } from "./BubbleToolbar.tsx";
+import type { ButtonHost } from "./buttons.ts";
 import { CommentBubble } from "./CommentBubble.tsx";
 import { ContextToolbars } from "./ContextToolbars.tsx";
 import { type CommentHost, commentToolbarItem } from "./comments.ts";
 import type { DatabaseHost } from "./databases.ts";
 import type { DateHost } from "./dates.ts";
 import { EDITABLE_META } from "./editable.ts";
+import { ownerOf } from "./entries.ts";
 import { CONTENT_FIELD, editorExtensions } from "./extensions.ts";
 import type { FileHost } from "./files.ts";
 import type { HistoryMark } from "./history-marks.ts";
@@ -20,6 +22,7 @@ import type { PresenceHost } from "./presence.ts";
 import { scanUnknown, type UnknownContent, watchUnknown } from "./preserve.ts";
 import { type EditHost, editSlashItem, editToolbarItem, imageSlashItem } from "./proposals.ts";
 import type { BlockRegistry } from "./registry.ts";
+import type { RowTemplateHost } from "./row-template.ts";
 import { SlashCommand } from "./slash.tsx";
 import type { SyncedHost } from "./synced.ts";
 import type { TemplateHost } from "./templates.ts";
@@ -42,10 +45,14 @@ export interface PageEditorProps {
   dates?: DateHost | null;
   /** Databases shown inside the page (#17). */
   databases?: DatabaseHost | null;
+  /** Template content of database rows (#347). */
+  rowTemplate?: RowTemplateHost | null;
   /** Templates inserted from the slash menu (#19). */
   templates?: TemplateHost | null;
   /** Synced blocks (ADR 0028). */
   synced?: SyncedHost | null;
+  /** Buttons that run an automation (#250). */
+  buttons?: ButtonHost | null;
   /** Copies the link of a block of the page, given its identifier (#61). */
   copyBlockLink?: ((blockId: string) => void) | null;
   /** Comments on passages (ADR 0031). */
@@ -58,6 +65,11 @@ export interface PageEditorProps {
   presence?: PresenceHost | null;
   /** Label of the editable area, for assistive technologies. */
   label?: string;
+  /**
+   * Modules whose entries ("/" menu, formatting toolbar) are hidden here: extension
+   * modules limited to other workspaces (#108). Their blocks still show.
+   */
+  hiddenModules?: readonly string[];
   /** Receives the editor once created (to give it the focus, for example), then null. */
   onEditor?: (editor: Editor | null) => void;
 }
@@ -65,6 +77,9 @@ export interface PageEditorProps {
 /** Content unknown to the schema, updated when a block of a missing module arrives. */
 function useUnknownContent(doc: Y.Doc, registry: BlockRegistry): UnknownContent {
   const fragment = useMemo(() => doc.getXmlFragment(CONTENT_FIELD), [doc]);
+  // Blocks of an older module version are migrated before the editor reads them (#227);
+  // migrating again changes nothing.
+  useMemo(() => registry.migrateContent(fragment), [fragment, registry]);
   const [state, setState] = useState(() => ({
     fragment,
     registry,
@@ -86,7 +101,12 @@ function useUnknownContent(doc: Y.Doc, registry: BlockRegistry): UnknownContent 
       );
     };
     update(scanUnknown(fragment, registry.known));
-    return watchUnknown(fragment, registry.known, () => latest.current, update);
+    const stopMigrations = registry.watchContent(fragment);
+    const stopUnknown = watchUnknown(fragment, registry.known, () => latest.current, update);
+    return () => {
+      stopMigrations();
+      stopUnknown();
+    };
   }, [fragment, registry]);
   return unknown;
 }
@@ -102,8 +122,10 @@ export function PageEditor({
   people = null,
   dates = null,
   databases = null,
+  rowTemplate = null,
   templates = null,
   synced = null,
+  buttons = null,
   copyBlockLink = null,
   comments = null,
   assistant = null,
@@ -111,7 +133,17 @@ export function PageEditor({
   presence = null,
   label,
   onEditor,
+  hiddenModules,
 }: PageEditorProps) {
+  const hiddenKey = hiddenModules?.length ? [...hiddenModules].sort().join("\n") : "";
+  const visible = useCallback(
+    <T extends object>(items: readonly T[]): readonly T[] => {
+      if (!hiddenKey) return items;
+      const hidden = new Set(hiddenKey.split("\n"));
+      return items.filter((item) => !hidden.has(ownerOf(item) ?? ""));
+    },
+    [hiddenKey],
+  );
   // A new language rebuilds the editor: node views, menus and placeholders take it.
   useEditorT();
   const language = i18n.language;
@@ -130,7 +162,9 @@ export function PageEditor({
         people,
         dates,
         databases,
+        rowTemplate,
         synced,
+        buttons,
         comments,
         assistant,
         historyMarks,
@@ -138,8 +172,12 @@ export function PageEditor({
         extra: [
           SlashCommand.configure({
             items: assistant
-              ? [...registry.slashItems, editSlashItem(assistant), imageSlashItem(assistant)]
-              : registry.slashItems,
+              ? [
+                  ...visible(registry.slashItems),
+                  editSlashItem(assistant),
+                  imageSlashItem(assistant),
+                ]
+              : visible(registry.slashItems),
             templates,
           }),
         ],
@@ -154,22 +192,25 @@ export function PageEditor({
       people,
       dates,
       databases,
+      rowTemplate,
       synced,
+      buttons,
       comments,
       assistant,
       historyMarks,
       presence,
       templates,
       language,
+      visible,
     ],
   );
   const toolbarItems = useMemo(
     () => [
-      ...registry.toolbarItems,
+      ...visible(registry.toolbarItems),
       ...(comments ? [commentToolbarItem(comments)] : []),
       ...(assistant ? [editToolbarItem(assistant)] : []),
     ],
-    [registry, comments, assistant],
+    [registry, comments, assistant, visible],
   );
   // Content that even the completed schema cannot show: turn read-only rather than risk
   // overwriting it.

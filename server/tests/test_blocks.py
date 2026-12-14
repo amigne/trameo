@@ -47,6 +47,8 @@ def test_shared_case(path: Path) -> None:
     if missing:
         pytest.skip(f"modules absents : {missing}")
     doc = through_yjs(case["doc"])
+    if "migrated" in case:
+        assert registry.migrate(doc) == case["migrated"]
     assert registry.to_markdown(doc) == case["markdown"]
     assert registry.plain_text(doc) == case["text"]
 

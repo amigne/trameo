@@ -1,0 +1,20 @@
+{
+  "id": "progress",
+  "name": "Progress bar (example)",
+  "version": "0.1.0",
+  "author": "Trameo",
+  "source": "https://github.com/amigne/trameo/tree/master/extensions/progress",
+  "license": "BSD-3-Clause",
+  "description": "A progress bar block: the reference external module.",
+  "api": "^1.0",
+  "client": "dist/index.js",
+  "server": {
+    "wheels": ["python/dist/trameo_block_progress-0.1.0-py3-none-any.whl"],
+    "blocks": "trameo_block_progress:module"
+  },
+  "contributes": {
+    "blocks": ["progressBar"]
+  },
+  "permissions": [],
+  "translations": ["en", "fr"]
+}

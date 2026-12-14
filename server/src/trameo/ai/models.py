@@ -47,9 +47,29 @@ class AiWorkspaceSettings(Base):
         Uuid, ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
     )
     disabled: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    # MCP servers of the instance the assistant may use here (#217).
+    mcp_servers: Mapped[list[UUID]] = mapped_column(ARRAY(Uuid), server_default="{}")
     updated_by: Mapped[UUID | None] = mapped_column(
         Uuid, ForeignKey("users.id", ondelete="SET NULL")
     )
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class AiMcpServer(Base):
+    """An MCP server declared by the administrator (#217): its tools are offered to the
+    assistant in the workspaces that chose it. The value of its authentication header is
+    sealed like the keys' secrets."""
+
+    __tablename__ = "ai_mcp_servers"
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    name: Mapped[str] = mapped_column(String(100))
+    url: Mapped[str] = mapped_column(String(500))
+    header: Mapped[str] = mapped_column(String(100), server_default="Authorization")
+    secret: Mapped[bytes | None] = mapped_column(LargeBinary)
+    master_id: Mapped[str | None] = mapped_column(String(16))
+    hint: Mapped[str] = mapped_column(String(8), server_default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

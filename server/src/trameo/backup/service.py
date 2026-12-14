@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from trameo.backup.alerts import AlertConfig, Notifier
+from trameo.backup.crypto import sealer_from
 from trameo.backup.layout import BackupInfo, Layout, read_json, write_json
 from trameo.backup.run import (
     BackupConfig,
@@ -181,7 +182,9 @@ class BackupService:
         write_json(path, value)
 
 
-def settings_from_env() -> BackupSettings:
+def settings_from_env(*, keys: bool = True) -> BackupSettings:
+    """The settings of the instance; `keys=False` leaves out the encryption keys (the API
+    only reads the status). Raises `CryptoError` for keys that do not fit."""
     from trameo.core.config import get_settings
 
     s = get_settings()
@@ -192,6 +195,13 @@ def settings_from_env() -> BackupSettings:
             files_dir=s.files_dir,
             pg_dump=s.pg_dump,
             pg_restore=s.pg_restore,
+            sealer=sealer_from(
+                s.backup_key.get_secret_value() if s.backup_key else None,
+                s.backup_public_key,
+                s.backup_private_key.get_secret_value() if s.backup_private_key else None,
+            )
+            if keys
+            else None,
         ),
         alerts=AlertConfig(
             webhook_url=s.alert_webhook_url,

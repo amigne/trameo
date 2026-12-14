@@ -2,14 +2,19 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { AppShell } from "./app/AppShell.tsx";
+import { startDeviceRuns } from "./app/device-runs.ts";
 import { applyStoredFormats } from "./app/formats.ts";
 import { loadNative } from "./app/native.ts";
 import { PrintShell, printedPage } from "./app/PrintShell.tsx";
+import { startPushWorker } from "./app/push.ts";
 import { applyTheme, readTheme } from "./app/theme.ts";
+import { loadExtensions } from "./extensions.ts";
 import "./styles.css";
 
 applyTheme(readTheme());
 applyStoredFormats();
+startPushWorker();
+startDeviceRuns();
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 30_000, retry: 1 } },
@@ -21,13 +26,16 @@ if (!root) throw new Error("#root element not found");
 // The printable page of the PDF made by the server (#2): no sign-in, sync nor interface.
 const printed = printedPage(location.pathname);
 
-// The native clients first read which server they are connected to (ADR 0041).
-void loadNative().then(() =>
-  createRoot(root).render(
-    <StrictMode>
-      <QueryClientProvider client={queryClient}>
-        {printed ? <PrintShell pageId={printed} /> : <AppShell />}
-      </QueryClientProvider>
-    </StrictMode>,
-  ),
-);
+// The native clients first read which server they are connected to (ADR 0041), then the
+// extension modules installed on it are loaded (#108).
+void loadNative()
+  .then(loadExtensions)
+  .then(() =>
+    createRoot(root).render(
+      <StrictMode>
+        <QueryClientProvider client={queryClient}>
+          {printed ? <PrintShell pageId={printed} /> : <AppShell />}
+        </QueryClientProvider>
+      </StrictMode>,
+    ),
+  );

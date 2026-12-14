@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 from trameo.ai.models import (
     AiConversation,
     AiKey,
+    AiMcpServer,
     AiMessage,
     AiSettingsRow,
     AiUsage,
@@ -35,6 +36,7 @@ from trameo.ai.providers import (
     Purpose,
     Shape,
     StreamEvent,
+    ToolSpec,
     embed,
     generate_image,
     list_models,
@@ -93,6 +95,17 @@ class QuotaState:
     @property
     def exhausted(self) -> bool:
         return self.used >= self.tokens
+
+
+@dataclass(frozen=True, slots=True)
+class McpServerInfo:
+    id: UUID
+    name: str
+    url: str
+    header: str
+    # The end of the header's value, to recognize it.
+    hint: str
+    has_secret: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -256,6 +269,110 @@ class AiService:
                 .on_conflict_do_update(
                     index_elements=[AiWorkspaceSettings.workspace_id],
                     set_={"disabled": disabled, "updated_by": by, "updated_at": func.now()},
+                )
+            )
+
+    # --- MCP servers (#217) ----------------------------------------------------------------
+
+    @staticmethod
+    def _server(row: AiMcpServer) -> McpServerInfo:
+        return McpServerInfo(
+            row.id, row.name, row.url, row.header, row.hint, row.secret is not None
+        )
+
+    async def mcp_servers(self) -> list[McpServerInfo]:
+        async with AsyncSession(self._engine) as session:
+            rows = await session.scalars(select(AiMcpServer).order_by(AiMcpServer.name))
+            return [self._server(row) for row in rows]
+
+    async def add_mcp_server(
+        self, *, name: str, url: str, header: str, secret: str | None
+    ) -> McpServerInfo:
+        if self._box is None:
+            raise AiUnavailable
+        row = AiMcpServer(
+            id=uuid.uuid4(), name=name.strip()[:MAX_LABEL], url=url, header=header.strip()
+        )
+        self._seal_server(row, secret)
+        async with AsyncSession(self._engine, expire_on_commit=False) as session:
+            session.add(row)
+            await session.commit()
+        return self._server(row)
+
+    def _seal_server(self, row: AiMcpServer, secret: str | None) -> None:
+        if not secret:
+            row.secret, row.master_id, row.hint = None, None, ""
+            return
+        if self._box is None:
+            raise AiUnavailable
+        sealed = self._box.seal(secret.strip(), f"mcp|{row.id}")
+        row.secret, row.master_id, row.hint = sealed.data, sealed.master_id, hint(secret)
+
+    async def update_mcp_server(
+        self,
+        server_id: UUID,
+        *,
+        name: str | None = None,
+        url: str | None = None,
+        header: str | None = None,
+        secret: str | None = None,
+        clear_secret: bool = False,
+    ) -> McpServerInfo | None:
+        async with AsyncSession(self._engine, expire_on_commit=False) as session:
+            row = await session.get(AiMcpServer, server_id)
+            if row is None:
+                return None
+            if name is not None:
+                row.name = name.strip()[:MAX_LABEL] or row.name
+            if url is not None:
+                row.url = url
+            if header is not None:
+                row.header = header.strip() or row.header
+            if secret or clear_secret:
+                self._seal_server(row, secret)
+            row.updated_at = datetime.now(UTC)
+            await session.commit()
+            return self._server(row)
+
+    async def delete_mcp_server(self, server_id: UUID) -> bool:
+        async with self._engine.begin() as conn:
+            gone = await conn.execute(delete(AiMcpServer).where(AiMcpServer.id == server_id))
+            await conn.execute(
+                update(AiWorkspaceSettings)
+                .where(AiWorkspaceSettings.mcp_servers.contains([server_id]))
+                .values(mcp_servers=func.array_remove(AiWorkspaceSettings.mcp_servers, server_id))
+            )
+        return bool(gone.rowcount)
+
+    async def mcp_headers(self, server_id: UUID) -> dict[str, str]:
+        """The authentication header of a server, opened. Raises `Unreadable`."""
+        async with AsyncSession(self._engine) as session:
+            row = await session.get(AiMcpServer, server_id)
+        if row is None or row.secret is None or row.master_id is None:
+            return {}
+        if self._box is None:
+            raise Unreadable
+        return {row.header: self._box.open(Sealed(row.master_id, row.secret), f"mcp|{row.id}")}
+
+    async def workspace_mcp(self, workspace_id: UUID) -> list[UUID]:
+        """The MCP servers a workspace lets the assistant use, among those that exist."""
+        async with self._engine.connect() as conn:
+            chosen = await conn.scalar(
+                select(AiWorkspaceSettings.mcp_servers).where(
+                    AiWorkspaceSettings.workspace_id == workspace_id
+                )
+            )
+            known = set(await conn.scalars(select(AiMcpServer.id)))
+        return [server for server in chosen or [] if server in known]
+
+    async def set_workspace_mcp(self, workspace_id: UUID, servers: list[UUID], by: UUID) -> None:
+        async with self._engine.begin() as conn:
+            await conn.execute(
+                insert(AiWorkspaceSettings)
+                .values(workspace_id=workspace_id, mcp_servers=servers, updated_by=by)
+                .on_conflict_do_update(
+                    index_elements=[AiWorkspaceSettings.workspace_id],
+                    set_={"mcp_servers": servers, "updated_by": by, "updated_at": func.now()},
                 )
             )
 
@@ -465,6 +582,26 @@ class AiService:
                 sealed = self._box.seal(secret, _context(row))
                 row.secret, row.master_id = sealed.data, sealed.master_id
                 done += 1
+            servers = await session.scalars(
+                select(AiMcpServer).where(AiMcpServer.secret.is_not(None))
+            )
+            for server in servers:
+                if (
+                    server.master_id == self._box.current_id
+                    or server.master_id is None
+                    or server.secret is None
+                ):
+                    continue
+                try:
+                    opened = self._box.open(
+                        Sealed(server.master_id, server.secret), f"mcp|{server.id}"
+                    )
+                except Unreadable:
+                    failed += 1
+                    continue
+                sealed = self._box.seal(opened, f"mcp|{server.id}")
+                server.secret, server.master_id = sealed.data, sealed.master_id
+                done += 1
             await session.commit()
         return done, failed
 
@@ -540,12 +677,13 @@ class AiService:
         system: str,
         messages: list[Message],
         settings: AiSettings,
+        tools: Sequence[ToolSpec] = (),
     ) -> AsyncIterator[StreamEvent]:
         secret = await self.key_secret(key.id)
         policy = self.policy(key.level, key.base_url, settings)
         async with client_for(policy, self.transport) as client:
             async for event in stream_chat(
-                self.endpoint(key, secret, settings, client), model, system, messages
+                self.endpoint(key, secret, settings, client), model, system, messages, tools
             ):
                 yield event
 

@@ -90,6 +90,7 @@ FR: dict[str, str] = {
     "Page too long to convert: kept as raw Markdown": "Page trop longue pour être convertie : gardée en Markdown brut",
     "People: the only account of the source ({account}) goes to the account that imports": "Personnes : le seul compte de la source ({account}) est attribué au compte qui importe",
     "person": "personne",
+    "relation": "relation",
     "Properties": "Propriétés",
     "Property “{name}”: people missing from the workspace, not kept: {listed}": "Propriété « {name} » : personnes absentes de l'espace, non reprises : {listed}",
     "Rule on tags “{method}” not kept": "Règle sur les tags « {method} » non reprise",
@@ -133,6 +134,39 @@ FR: dict[str, str] = {
     "{source} import": "Import {source}",
     "“Or” filter not kept (Trameo combines filters with “and”)": "Filtre « ou » non repris (Trameo combine les filtres par « et »)",
     "… other warnings not listed.": "… autres avertissements non listés.",
+    "Someone": "Quelqu'un",
+    " ({count} times)": " ({count} fois)",
+    "{actor} mentioned you in “{page}”": "{actor} vous a mentionné dans « {page} »",
+    "{actor} replied in “{page}”": "{actor} a répondu dans « {page} »",
+    "{actor} changed “{page}”": "{actor} a modifié « {page} »",
+    "“{page}” is due for review": "« {page} » est à relire",
+    "An administrator changed the order in which AI keys are used": "Un administrateur a changé l'ordre d'utilisation des clés d'IA",
+    "e-mail": "courriel",
+    "bell": "cloche",
+    "Notifications cannot be sent to “{channel}”": "Les notifications ne peuvent pas être envoyées vers « {channel} »",
+    "The last attempts failed: {error}": "Les derniers essais ont échoué : {error}",
+    "low": "basse",
+    "normal": "normale",
+    "high": "haute",
+    "urgent": "urgente",
+    "Test notification": "Notification de test",
+    "This channel works. Severity: {severity}.": "Ce canal fonctionne. Sévérité : {severity}.",
+    "To choose what you receive: My account → Notifications, in Trameo.": "Pour choisir ce que vous recevez : Mon compte → Notifications, dans Trameo.",
+    "Open in Trameo": "Ouvrir dans Trameo",
+    "{count} notifications": "{count} notifications",
+    "Urgent": "Urgent",
+    "A former member": "Un ancien membre",
+    "Message from the automation “{name}”": "Message de l'automatisation « {name} »",
+    "Too many automations triggered one another.": (
+        "Trop d'automatisations se sont déclenchées les unes les autres."
+    ),
+    "The automation “{name}” failed": "L'automatisation « {name} » a échoué",
+    "Its author can no longer manage the workspace: reassign it.": (
+        "Son auteur ne peut plus gérer l'espace : réattribuez-la."
+    ),
+    "It was triggered too often.": "Elle a été déclenchée trop souvent.",
+    "It failed several times in a row.": "Elle a échoué plusieurs fois de suite.",
+    "The automation “{name}” was suspended": "L'automatisation « {name} » a été suspendue",
 }
 
 CATALOGS: dict[str, dict[str, str]] = {"fr": FR}

@@ -11,11 +11,12 @@ Un module comporte deux parties :
 
 La partie serveur est facultative. Sans elle, l'export d'une page reprend le texte du bloc, ou ses attributs dans un commentaire HTML.
 
+Un module importe uniquement l'API des modules, `@trameo/module-api` côté web et `trameo_module_api` côté serveur, et déclare la plage de versions qu'il prend en charge (`api: "^1.0"`) ainsi qu'un manifeste `trameo-module.json`. Voir [l'API des modules](module-api.md) (en anglais) et l'[ADR 0048](adr/0048-module-api.md).
+
 ## 1. Le bloc dans l'éditeur
 
 ```tsx
-import { Node } from "@tiptap/core";
-import { defineModule } from "@trameo/editor";
+import { defineModule, Node } from "@trameo/module-api";
 
 const Sensor = Node.create({
   name: "haSensor", // préfixé par le nom du module, et stocké dans les documents
@@ -30,6 +31,7 @@ const Sensor = Node.create({
 export default defineModule({
   id: "ha",
   name: "Home Assistant",
+  api: "^1.0",
   blocks: [
     {
       type: "haSensor",
@@ -56,7 +58,7 @@ export default defineModule({
 Points à respecter :
 
 - **Le type est définitif.** Il est enregistré dans chaque page qui contient le bloc. Préfixez-le par l'identifiant du module, en camelCase, sans tiret.
-- **Les attributs aussi.** Pour faire évoluer un bloc, ajoutez des attributs avec une valeur par défaut plutôt que d'en renommer, et incrémentez `version`.
+- **Les attributs aussi.** Pour faire évoluer un bloc, ajoutez des attributs avec une valeur par défaut, et incrémentez `version`. Pour renommer ou transformer un attribut, déclarez une migration (`migrations`, des deux côtés) : voir [Block migrations](module-api.md#block-migrations) et l'[ADR 0049](adr/0049-block-migrations.md).
 - **La conversion travaille sur le JSON ProseMirror** (`BlockNode`), pas sur l'éditeur : elle doit rester pure. `ctx` fournit `blocks`, `inline`, `text`, `indent` et `escape`, avec les mêmes règles que le serveur.
 - Deux modules ne peuvent pas déclarer le même type : le registre refuse de démarrer et nomme les deux modules.
 - **Chaque entrée du menu « / » a une commande en anglais** (`command`), la même quelle que soit la langue de l'interface : minuscules, chiffres et tirets, unique parmi tous les modules (le registre refuse sinon). Elle passe avant le titre dans la recherche et s'affiche à droite de l'entrée. Préfixez-la par l'identifiant du module.
@@ -65,12 +67,12 @@ Points à respecter :
 - **Couleurs par nom** (`red`, `blue`…, voir `COLORS` dans `@trameo/blocks-core`), pas par valeur : le thème choisit la teinte.
 - **Notes et liens dans l'export.** `ctx.footnote(texte)` renvoie l'appel de note (`[^1]`) et ajoute sa définition en fin de page ; `ctx.pageTitle(id)` donne le titre actuel d'une page de l'espace, ou null. Côté serveur : `ctx.footnote` et `ctx.page_title`. `ctx.root` donne le document entier en cours de conversion, comme le fait le sommaire (même nom des deux côtés).
 - **Un lien vers une page** passe par `pageHostOf(editor)` (recherche, ouverture) et `usePage(editor, id)` (titre actuel), sans connaître l'arbre ni le routage.
-- **Un bloc qui joint un fichier** l'enregistre dans un attribut nommé `fileId` ([ADR 0008](adr/0008-fichiers-joints.md)). Le serveur relève cet attribut pour les droits de lecture, le ménage et l'export zip, sans rien savoir du bloc. Dans la vue, `fileHostOf(editor)` donne l'hôte des fichiers (`add` pour envoyer un `File`, `canUpload`), et `useFile(editor, fileId)` l'adresse à afficher et l'état d'envoi. Dans l'export, `exportPath(fileId, nom)` donne le chemin du fichier dans le zip ; `trameo.blocks.export_path` fait de même côté serveur.
+- **Un bloc qui joint un fichier** l'enregistre dans un attribut nommé `fileId` ([ADR 0008](adr/0008-fichiers-joints.md)). Le serveur relève cet attribut pour les droits de lecture, le ménage et l'export zip, sans rien savoir du bloc. Dans la vue, `fileHostOf(editor)` donne l'hôte des fichiers (`add` pour envoyer un `File`, `canUpload`), et `useFile(editor, fileId)` l'adresse à afficher et l'état d'envoi. Dans l'export, `exportPath(fileId, nom)` donne le chemin du fichier dans le zip ; `export_path` de `trameo_module_api` fait de même côté serveur.
 
 ## 2. La conversion côté serveur
 
 ```python
-from trameo.blocks import BlockConverter, BlockModule, MarkdownContext, Node
+from trameo_module_api import BlockConverter, BlockModule, MarkdownContext, Node
 
 
 def to_markdown(node: Node, ctx: MarkdownContext) -> str:
@@ -98,23 +100,16 @@ Ajoutez un fichier dans `fixtures/blocks/` avec `"modules": ["ha"]`, un document
 
 ## 4. Installer le module
 
-Le module est installé à la compilation, puis on reconstruit les images.
+Un module s'installe depuis l'interface, sans reconstruire les images ([ADR 0050](adr/0050-module-installer.md)) :
 
-**Web.** Ajoutez le paquet aux dépendances de `apps/web`, puis à la liste de `apps/web/src/modules.ts` :
+1. construisez le client et la roue (`pnpm --filter trameo-block-progress package` pour le module d'exemple) ;
+2. faites-en un paquet : `cd server && uv run trameo module pack ../extensions/progress` ;
+3. signez-le si vous le distribuez : `uv run trameo module sign <paquet> --key <clé>` ;
+4. un administrateur de l'instance l'installe dans **Administration › Modules**.
 
-```ts
-import haModule from "trameo-block-ha";
+Voir [Packaging and installing](module-api.md#packaging-and-installing) (en anglais) pour les vérifications faites à l'installation et au démarrage.
 
-export const modules = [coreModule, progressModule, haModule];
-```
-
-Si le module a une feuille de style, importez-la dans `apps/web/src/styles.css`. Un module placé dans `extensions/` fait partie de l'espace de travail pnpm : copiez aussi son `package.json` dans `deploy/web.Dockerfile`.
-
-**Serveur.** Ajoutez le paquet au groupe `modules` de `server/pyproject.toml`. Pour un dossier de `extensions/`, ajoutez aussi une source `path` dans `[tool.uv.sources]`. Lancez ensuite `uv lock`. Le point d'entrée suffit à le faire découvrir au démarrage ; le journal affiche `module de blocs chargé`.
-
-```bash
-docker compose up -d --build
-```
+Un module peut encore être intégré à l'image : ajoutez-le aux dépendances et à la liste `builtIn` de `apps/web/src/modules.ts`, et au groupe `modules` de `server/pyproject.toml`, puis reconstruisez les images.
 
 ## Ce qui se passe sans le module
 

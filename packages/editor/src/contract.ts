@@ -118,8 +118,15 @@ export interface ContextToolbar {
 export interface BlockDefinition {
   /** Name of the ProseMirror node, stored in documents. Prefix it for a third-party module. */
   readonly type: string;
-  /** Version of the block's format, for future migrations. */
+  /** Version of the block's stored shape (#227). A block newer than this is kept as is. */
   readonly version: number;
+  /**
+   * `migrations[n]` gives the attributes of a version n block at version n+1. A version
+   * without a step changed nothing stored. Steps only change attributes.
+   */
+  readonly migrations?: Readonly<
+    Record<number, (node: BlockNode) => Readonly<Record<string, unknown>>>
+  >;
   /** TipTap node and related extensions (shortcuts, input rules…). */
   readonly extensions: readonly AnyExtension[];
   readonly slash?: readonly SlashItem[];
@@ -144,10 +151,90 @@ export interface MarkDefinition {
   readonly toolbar?: ToolbarItem;
 }
 
+/** A setting of an automation trigger, condition or action (ADR 0044). */
+export interface AutomationSetting {
+  readonly name: string;
+  readonly kind?:
+    | "text"
+    | "number"
+    | "boolean"
+    | "choice"
+    | "members"
+    | "page"
+    | "property"
+    | "any";
+  /** English, marked with `msg`; translated when shown. */
+  readonly label?: string;
+  readonly required?: boolean;
+  /** Stored encrypted on the server and never sent to devices. */
+  readonly secret?: boolean;
+  readonly choices?: readonly string[];
+}
+
+/** What a step gets when it runs on the device (#246). */
+export interface AutomationLocalContext {
+  readonly workspaceId: string;
+  readonly automationId: string;
+  readonly runId: string;
+  /** The account the run acts for. */
+  readonly actingId: string;
+  readonly variables: Readonly<Record<string, unknown>>;
+  readonly now: Date;
+}
+
+/**
+ * An entry of the automation catalogs. Ids of modules other than the core start with
+ * `x.` (`x.progress.set`), like their "/" commands start with `x`.
+ */
+export interface AutomationEntry {
+  readonly id: string;
+  /** English, marked with `msg`; translated when shown. */
+  readonly label: string;
+  readonly description?: string;
+  readonly settings?: readonly AutomationSetting[];
+  /** Names the next steps can read as `{{steps.<id>.<name>}}`. */
+  readonly outputs?: readonly string[];
+  /** `local`: a device can run it alone, without a network; `server`; or `both`. */
+  readonly where: "local" | "server" | "both";
+}
+
+export interface AutomationTrigger extends AutomationEntry {
+  /** A person is behind each run (a button, a page change): it uses their rights. */
+  readonly personal?: boolean;
+}
+
+export interface AutomationCondition extends AutomationEntry {
+  /** How the device checks it, for `local` and `both` conditions. */
+  readonly check?: (
+    context: AutomationLocalContext,
+    config: Readonly<Record<string, unknown>>,
+  ) => boolean | Promise<boolean>;
+}
+
+export interface AutomationAction extends AutomationEntry {
+  /** How the device runs it, for `local` and `both` actions. */
+  readonly run?: (
+    context: AutomationLocalContext,
+    config: Readonly<Record<string, unknown>>,
+  ) => Promise<Readonly<Record<string, unknown>> | undefined>;
+}
+
+/** What a module adds to the automation catalogs; the server side declares the same ids. */
+export interface AutomationContributions {
+  readonly triggers?: readonly AutomationTrigger[];
+  readonly conditions?: readonly AutomationCondition[];
+  readonly actions?: readonly AutomationAction[];
+}
+
 export interface TrameoModule {
   /** Stable id, for example "core" or "progress". */
   readonly id: string;
   readonly name: string;
+  /**
+   * Range of the module API it was written for (`^1.0`, ADR 0048). Outside it the module
+   * is refused, and its blocks stay in documents as unsupported blocks.
+   */
+  readonly api?: string;
   readonly blocks?: readonly BlockDefinition[];
   readonly marks?: readonly MarkDefinition[];
   /** Extensions without a node or mark (shortcuts, behaviors, shared attributes). */
@@ -161,6 +248,8 @@ export interface TrameoModule {
    * `msg`) and are translated when shown.
    */
   readonly messages?: Catalogs;
+  /** Triggers, conditions and actions for automations (#226, ADR 0044). */
+  readonly automations?: AutomationContributions;
 }
 
 /** Typing helper to write a module. */

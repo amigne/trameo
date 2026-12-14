@@ -274,6 +274,7 @@ async def test_display_preferences(client: httpx.AsyncClient, alice: Account) ->
         "number_format": None,
         "ai_confirm": False,
         "show_properties": False,
+        "sidebar_width": 256,
     }
 
     changed = await client.patch(
@@ -290,6 +291,7 @@ async def test_display_preferences(client: httpx.AsyncClient, alice: Account) ->
         "number_format": None,
         "ai_confirm": False,
         "show_properties": False,
+        "sidebar_width": 256,
     }
     # A single field changes; the name is not touched.
     changed = await client.patch(
@@ -305,6 +307,7 @@ async def test_display_preferences(client: httpx.AsyncClient, alice: Account) ->
         "number_format": None,
         "ai_confirm": False,
         "show_properties": False,
+        "sidebar_width": 256,
     }
     toned = await client.patch(
         "/api/v1/me", headers=alice.headers, json={"preferences": {"emoji_skin_tone": 3}}
@@ -321,6 +324,16 @@ async def test_display_preferences(client: httpx.AsyncClient, alice: Account) ->
         "/api/v1/me", headers=alice.headers, json={"preferences": {"emoji_skin_tone": 6}}
     )
     assert out_of_range.status_code == 422
+    # Width of the sidebar (#325), within its bounds.
+    wide = await client.patch(
+        "/api/v1/me", headers=alice.headers, json={"preferences": {"sidebar_width": 352}}
+    )
+    assert wide.json()["preferences"]["sidebar_width"] == 352
+    for width in (120, 900):
+        refused = await client.patch(
+            "/api/v1/me", headers=alice.headers, json={"preferences": {"sidebar_width": width}}
+        )
+        assert refused.status_code == 422
     assert changed.json()["name"] == session["user"]["name"]
     again = (await client.get("/api/v1/auth/session", headers=alice.headers)).json()
     assert again["user"]["preferences"]["date_format"] == "iso"

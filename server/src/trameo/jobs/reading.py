@@ -1,16 +1,41 @@
 """Reading rules shared by the API and the worker (which may not import the API)."""
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from typing import Any
 from uuid import UUID
 
 from pycrdt import Doc
 
 from trameo.access import AccessService, allows
-from trameo.blocks import LoadSynced, Node
+from trameo.blocks import LoadSynced, Node, expand_synced
 from trameo.documents import SYNCED_KIND, DocumentService
+from trameo.documents.properties import (
+    former_member,
+    page_titles,
+    page_values,
+    read_properties,
+    root_entry,
+)
+from trameo.documents.row_template import (
+    CONTENT_TEMPLATE,
+    Column,
+    RenderedRowTemplate,
+    ValueNames,
+    expand_template_content,
+    render_row_template,
+    row_variables,
+)
 from trameo.documents.search_text import page_content
+from trameo.documents.tree import read_tree
 from trameo.files import AttachmentInfo, FileService
+from trameo.identity import IdentityService
+from trameo.workspaces import root_doc_id
+
+LoadDoc = Callable[[str], Awaitable[Doc[Any]]]
+# Account id → name of the members of the workspace.
+People = Callable[[], Awaitable[Mapping[str, str]]]
+# Content of a page with what it shows from elsewhere (ADR 0028, #347).
+ExpandPage = Callable[[Node, UUID], Awaitable[Node]]
 
 
 def synced_loader(
@@ -31,6 +56,84 @@ def synced_loader(
         return page_content(await load_doc(str(sync_id)))
 
     return load
+
+
+async def member_names(
+    access: AccessService, identity: IdentityService, workspace_id: UUID
+) -> dict[str, str]:
+    """Account id → name of the members of a workspace, for person values (never an
+    e-mail)."""
+    members = await access.members(workspace_id)
+    users = await identity.users_by_ids([m.user_id for m in members])
+    return {str(uid): (user.name or "").strip() or "Membre" for uid, user in users.items()}
+
+
+async def render_row_template_of(
+    load_doc: LoadDoc, workspace_id: UUID, page_id: UUID, people: People
+) -> RenderedRowTemplate | None:
+    """The template content of a row page (#347), filled with its values; None when the
+    page is not a row of a database showing a template of the same workspace."""
+    root = await load_doc(root_doc_id(workspace_id))
+    nodes = {node.id: node for node in read_tree(root)}
+    row = nodes.get(page_id)
+    database = nodes.get(row.parent_id) if row is not None and row.parent_id else None
+    if row is None or database is None or database.kind != "database":
+        return None
+    database_entry = root_entry(root, database.id)
+    raw = database_entry.get(CONTENT_TEMPLATE) if database_entry is not None else None
+    try:
+        template_id = UUID(raw) if isinstance(raw, str) else None
+    except ValueError:
+        template_id = None
+    template = nodes.get(template_id) if template_id is not None else None
+    if template is None or not template.template or template.trashed_at_ms is not None:
+        return None
+    template_content = page_content(await load_doc(str(template.id)))
+    database_doc = await load_doc(str(database.id))
+    names = dict(await people())
+    titles = page_titles(root)
+    entry = root_entry(root, page_id)
+    values = {
+        prop.id: value for prop, value in page_values(database_doc, page_id, entry, names, titles)
+    }
+    columns = [
+        Column(p.id, p.name, p.type, tuple((o.id, o.name) for o in p.options))
+        for p in read_properties(database_doc)
+    ]
+    created_by = entry.get("createdBy") if entry is not None else None
+    variables = row_variables(
+        row.title,
+        entry.get("createdAt") if entry is not None else None,
+        created_by if isinstance(created_by, str) else None,
+        columns,
+        values,
+        ValueNames(
+            person=lambda account: names.get(account) or former_member(),
+            page=titles.get,
+        ),
+    )
+    return render_row_template(template_content, variables)
+
+
+def page_expander(
+    documents: DocumentService, load_doc: LoadDoc, workspace_id: UUID | None, people: People
+) -> ExpandPage:
+    """Shows in a page's content what it shows from elsewhere: the template content of a
+    row (#347), then the synced blocks (ADR 0028). For every read but the editor: exports,
+    search, assistant, API."""
+    load_synced = synced_loader(documents, load_doc, workspace_id)
+
+    async def expand(content: Node, page_id: UUID) -> Node:
+        if workspace_id is not None:
+            workspace = workspace_id
+
+            async def render() -> RenderedRowTemplate | None:
+                return await render_row_template_of(load_doc, workspace, page_id, people)
+
+            content = await expand_template_content(content, render)
+        return await expand_synced(content, load_synced)
+
+    return expand
 
 
 async def readable_file(

@@ -315,6 +315,63 @@ async function shoot(page, lang, t, data) {
   await save("properties-hidden");
   await showProperties.click();
   await page.getByRole("region", { name: t("Properties") }).waitFor();
+  // Width of the sidebar (#325): the arrows on its edge change it, kept in the account.
+  {
+    const nav = page.getByRole("navigation", { name: t("Main navigation") });
+    const edge = page.getByRole("separator", { name: t("Width of the sidebar") });
+    const before = (await nav.boundingBox())?.width ?? 0;
+    await edge.focus();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    await until(
+      "wider sidebar",
+      async () => ((await nav.boundingBox())?.width ?? 0) >= before + 30,
+    );
+    await page.waitForTimeout(1000);
+    await page.reload();
+    await nav.waitFor();
+    const kept = (await nav.boundingBox())?.width ?? 0;
+    if (kept < before + 30) throw new Error(`sidebar width not kept: ${before} → ${kept}`);
+    await edge.dblclick();
+    await until(
+      "default sidebar",
+      async () => Math.abs(((await nav.boundingBox())?.width ?? 0) - before) < 2,
+    );
+    console.log("  sidebar width: ok");
+    await page.getByRole("region", { name: t("Properties") }).waitFor();
+  }
+  // Keyboard (#317): Tab out of an open value picker goes to the next field, Shift+Tab to
+  // the previous one, the picker closed.
+  {
+    const region = page.getByRole("region", { name: t("Properties") });
+    const pickers = region.locator('button[aria-haspopup="dialog"]');
+    if ((await pickers.count()) >= 2) {
+      const first = pickers.nth(0);
+      const label = await first.getAttribute("aria-label");
+      await first.click();
+      await page.locator("[data-radix-popper-content-wrapper]").waitFor();
+      await until("focus in the picker", () =>
+        page.evaluate(
+          () => !!document.activeElement?.closest("[data-radix-popper-content-wrapper]"),
+        ),
+      );
+      await page.keyboard.press("Tab");
+      await page.locator("[data-radix-popper-content-wrapper]").waitFor({ state: "detached" });
+      const after = await region.evaluate((el) => ({
+        inRegion: el.contains(document.activeElement),
+        label: document.activeElement?.getAttribute("aria-label") ?? "",
+        html: document.activeElement?.outerHTML.slice(0, 160) ?? "",
+      }));
+      if (!after.inRegion || after.label === label) {
+        throw new Error(`Tab out of a property picker went to ${JSON.stringify(after)}`);
+      }
+      await page.keyboard.press("Shift+Tab");
+      const back = await page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+      if (back !== label) throw new Error(`Shift+Tab went to ${back}, not ${label}`);
+      console.log("  keyboard between property fields: ok");
+      await page.evaluate(() => document.activeElement?.blur());
+    }
+  }
 
   // Locked with the padlock of the header (#182), then unlocked again.
   await page.getByRole("button", { name: t("Page unlocked — lock it") }).click();
@@ -503,14 +560,24 @@ async function shoot(page, lang, t, data) {
 
   await journalScene(lang, t, data, out);
   await commentsScene(lang, t, data, out, page);
+  await watchScene(lang, t, data, out, page);
+  await reviewScene(lang, t, data, out, page);
+  await notificationSettingsScene(lang, t, out, page);
   await assistantScene(lang, t, data, out, page);
+  await mcpToolsScene(lang, t, data, out, page);
   await semanticScene(lang, t, data, out, page);
   await trameoArchiveScene(lang, t, data, out, page);
   await historyScene(lang, t, data, out, page);
   await presenceScene(lang, t, data, out, page);
   await activityScene(lang, t, data, out, page);
+  await automationsScene(lang, t, data, out, page);
   await formulaScene(lang, t, data, out, page);
+  await relationScene(lang, t, data, out, page);
+  await modulesScene(lang, t, data, out, page);
+  await rowTemplateScene(lang, t, data, out, page);
   await desktopConnectScene(lang, t, data, out);
+  await desktopBrowserOnlyScene(lang, t, data, out);
+  await versionWarningScene(lang, t, data, out);
   await phoneScene(lang, t, data, out);
 
   // Deleting one's own account: a member of the workspace, password typed (not confirmed).
@@ -921,10 +988,11 @@ async function commentsScene(lang, t, data, out, page) {
     return (await bell.getByText("1", { exact: true }).count()) > 0;
   });
   await bell.click();
-  const sentence = t("{{name}} mentioned you in “{{page}}”", {
-    name: "Bruno Costa",
-    page: tripTitle,
-  });
+  // The bell shows the server's words, in the account's language.
+  const sentence =
+    lang === "fr"
+      ? `Bruno Costa vous a mentionné dans « ${tripTitle} »`
+      : `Bruno Costa mentioned you in “${tripTitle}”`;
   const item = page.getByRole("button", { name: sentence });
   await item.waitFor();
   await page.mouse.move(VIEWPORT.width - 10, VIEWPORT.height - 10);
@@ -950,6 +1018,141 @@ async function commentsScene(lang, t, data, out, page) {
  * the trip and its answer, a subpage written by the assistant and accepted, then the AI
  * section of My account with the form to add a key.
  */
+/** A review date (#113): the window, then the page once due (the date is removed
+ * afterwards, so that the other scenes are unchanged). */
+async function reviewScene(lang, t, data, out, page) {
+  const tripTitle = lang === "fr" ? "Voyage à Lisbonne" : "Trip to Lisbon";
+  const trip = await data.byTitle(tripTitle);
+  await page.goto(`${BASE}/p/${trip}`);
+  await page.locator(".ProseMirror").first().waitFor();
+  await page.getByRole("button", { name: t("Page actions") }).click();
+  await page.getByRole("menuitem", { name: t("Set a review date…") }).click();
+  const dialog = page.getByRole("dialog", { name: t("Review date") });
+  const past = new Date(Date.now() - 3 * 86_400_000);
+  const pad = (n) => String(n).padStart(2, "0");
+  const day = `${past.getFullYear()}-${pad(past.getMonth() + 1)}-${pad(past.getDate())}`;
+  await dialog.getByLabel(t("Review on")).fill(day);
+  await dialog.getByLabel(t("Then")).selectOption({ label: t("Every 6 months") });
+  await dialog.getByLabel(t("Reviewer")).selectOption({ label: "Ana" });
+  await page.evaluate(() => document.activeElement?.blur());
+  await settle(page);
+  await dialog.screenshot({ path: join(out, "review-date.png") });
+  console.log(`  ${lang}/images/review-date.png`);
+  await dialog.getByRole("button", { name: t("Save") }).click();
+  const banner = page.getByRole("status").filter({ hasText: t("Mark as reviewed") });
+  await banner.waitFor();
+  await page.mouse.move(VIEWPORT.width - 10, VIEWPORT.height - 10);
+  await settle(page);
+  const title = await page.getByLabel(t("Page title")).boundingBox();
+  const box = await banner.boundingBox();
+  if (!title || !box) throw new Error("review banner not shown");
+  await page.screenshot({
+    path: join(out, "review-due.png"),
+    clip: {
+      x: box.x - 24,
+      y: title.y - 16,
+      width: box.width + 48,
+      height: box.y + box.height - title.y + 32,
+    },
+  });
+  console.log(`  ${lang}/images/review-due.png`);
+  await banner.getByRole("button", { name: t("Mark as reviewed") }).click();
+  await banner.waitFor({ state: "detached" });
+  await page.getByRole("button", { name: t("Page actions") }).click();
+  await page.getByRole("menuitem", { name: /…$/ }).filter({ hasText: ":" }).first().click();
+  await dialog.getByRole("button", { name: t("Remove the review date") }).click();
+  await dialog.waitFor({ state: "detached" });
+}
+
+/** Watching a folder with its subpages (#89): the page menu, then the list in My account
+ * (the watch is removed afterwards, so that the other scenes are unchanged). */
+async function watchScene(lang, t, data, out, page) {
+  const folder = await data.byTitle(data.content.folder);
+  await page.goto(`${BASE}/p/${folder}`);
+  await page.getByLabel(t("Folder title")).waitFor();
+  await page.getByRole("button", { name: t("Folder actions") }).click();
+  const watch = page.getByRole("menuitem", { name: t("Watch with its subpages") });
+  await watch.waitFor();
+  await watch.hover();
+  await settle(page);
+  const menu = page.getByRole("menu");
+  const box = await menu.boundingBox();
+  if (!box) throw new Error("page menu not shown");
+  await page.screenshot({
+    path: join(out, "watch-page.png"),
+    clip: { x: box.x - 16, y: box.y - 56, width: box.width + 32, height: box.height + 72 },
+  });
+  console.log(`  ${lang}/images/watch-page.png`);
+  await watch.click();
+  await page.getByRole("button", { name: t("Folder actions") }).click();
+  await page.getByRole("menuitem", { name: t("Stop watching (with its subpages)") }).waitFor();
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("button", { name: t("Account: {{name}}", { name: "Ana" }) }).click();
+  await page.getByRole("menuitem", { name: t("My account") }).click();
+  const account = page.getByRole("dialog", { name: t("My account") });
+  await account.getByRole("tab", { name: t("Notifications") }).click();
+  const section = account.locator("section").filter({
+    has: page.getByRole("heading", { name: t("Watched pages") }),
+  });
+  await section.getByText(data.content.folder, { exact: false }).waitFor();
+  await section.scrollIntoViewIfNeeded();
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.mouse.move(VIEWPORT.width - 10, VIEWPORT.height - 10);
+  await settle(page);
+  await section.screenshot({ path: join(out, "watched-pages.png") });
+  console.log(`  ${lang}/images/watched-pages.png`);
+  await section.getByRole("button", { name: t("Stop watching") }).click();
+  await section.getByText(t("You watch no page.")).waitFor();
+  await page.keyboard.press("Escape");
+}
+
+/** The Notifications tab of My account: channels, the grid, the quiet hours (#220), and
+ * the form that adds a ntfy channel (#221). */
+async function notificationSettingsScene(lang, t, out, page) {
+  await page.getByRole("button", { name: t("Account: {{name}}", { name: "Ana" }) }).click();
+  await page.getByRole("menuitem", { name: t("My account") }).click();
+  const account = page.getByRole("dialog", { name: t("My account") });
+  await account.getByRole("tab", { name: t("Notifications") }).click();
+  await account.getByText(t("What you receive")).waitFor();
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.mouse.move(VIEWPORT.width - 10, VIEWPORT.height - 10);
+  await settle(page);
+  await account.screenshot({ path: join(out, "notification-settings.png") });
+  console.log(`  ${lang}/images/notification-settings.png`);
+  // Adding a ntfy channel (#221), not saved.
+  await account.getByRole("button", { name: t("Add a channel") }).click();
+  const form = account.locator("form").filter({ has: page.getByLabel(t("Topic")) });
+  await form.getByLabel(t("Name")).fill(t("My phone"));
+  await form.getByLabel(t("Topic")).fill("trameo-ana-x7k2p9");
+  await form.scrollIntoViewIfNeeded();
+  await page.evaluate(() => document.activeElement?.blur());
+  await settle(page);
+  await form.screenshot({ path: join(out, "notification-channel-add.png") });
+  console.log(`  ${lang}/images/notification-channel-add.png`);
+  await form.getByRole("button", { name: t("Cancel") }).click();
+  // Adding a webhook (#223), not saved.
+  await account.getByRole("button", { name: t("Add a channel") }).click();
+  const hook = account
+    .locator("form")
+    .filter({ has: page.getByLabel(t("Service"), { exact: true }) })
+    .last();
+  await hook.getByLabel(t("Service")).selectOption("webhook");
+  await hook.getByLabel(t("Name"), { exact: true }).fill(t("My automation tool"));
+  await hook.getByLabel(t("Address (URL)")).fill("https://hooks.example.org/trameo");
+  await hook
+    .getByLabel(t("Headers (optional), one “Name: value” per line"))
+    .fill("X-Api-Key: 3f9c…");
+  await hook.getByRole("button", { name: t("Generate") }).click();
+  await hook.scrollIntoViewIfNeeded();
+  await page.evaluate(() => document.activeElement?.blur());
+  await settle(page);
+  await hook.screenshot({ path: join(out, "notification-webhook.png") });
+  console.log(`  ${lang}/images/notification-webhook.png`);
+  await hook.getByRole("button", { name: t("Cancel") }).click();
+  await page.keyboard.press("Escape");
+}
+
 async function assistantScene(lang, t, data, out, page) {
   const url = process.env.FAKE_LLM_URL;
   if (!url) {
@@ -1174,6 +1377,75 @@ async function assistantScene(lang, t, data, out, page) {
 }
 
 /**
+ * Tools of an MCP server in the assistant (#217): the stand-in calendar declared in the
+ * administration, chosen for the workspace, then a tool that waits for confirmation. Removed
+ * at the end, so that the other screenshots stay without it.
+ */
+async function mcpToolsScene(lang, t, data, out, page) {
+  const url = process.env.FAKE_LLM_URL;
+  if (!url) return;
+  const added = await ok(
+    await data.api.post("/api/v1/admin/ai/mcp-servers", {
+      data: {
+        name: lang === "fr" ? "Agenda" : "Calendar",
+        url: url.replace(/\/v1$/, "/mcp"),
+        header: "Authorization",
+        secret: "Bearer calendar-token-1234",
+      },
+    }),
+    "MCP server",
+  );
+  const server = added.server.id;
+  await page.goto(`${BASE}/`);
+  await page.getByRole("button", { name: t("Account: {{name}}", { name: "Ana" }) }).click();
+  await page.getByRole("menuitem", { name: t("Administration") }).click();
+  const admin = page.getByRole("dialog", { name: t("Administration") });
+  await admin.getByRole("tab", { name: t("AI assistant") }).click();
+  const section = admin.getByText(t("MCP servers"), { exact: true });
+  await section.waitFor();
+  await admin
+    .getByRole("button", { name: t("Tools of {{name}}", { name: added.server.name }) })
+    .click();
+  await admin.getByText(t("Asks for confirmation")).waitFor();
+  await admin.getByRole("button", { name: t("Add an MCP server") }).scrollIntoViewIfNeeded();
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.mouse.move(VIEWPORT.width - 10, VIEWPORT.height - 10);
+  await settle(page);
+  await admin.screenshot({ path: join(out, "ai-mcp-servers.png") });
+  console.log(`  ${lang}/images/ai-mcp-servers.png`);
+  await page.keyboard.press("Escape");
+
+  const choices = `/api/v1/ai/workspaces/${data.workspace.id}/mcp-servers`;
+  await ok(await data.api.put(choices, { data: { servers: [server] } }), "MCP choice");
+  const tripTitle = lang === "fr" ? "Voyage à Lisbonne" : "Trip to Lisbon";
+  await page.goto(`${BASE}/p/${await data.byTitle(tripTitle)}`);
+  await page.locator(".ProseMirror").first().waitFor();
+  await page.getByRole("button", { name: t("Assistant"), exact: true }).click();
+  const panel = page.getByRole("complementary", { name: t("Assistant") });
+  const input = panel.getByLabel(t("Question for the assistant"));
+  await input.waitFor();
+  await input.fill(
+    lang === "fr"
+      ? "Ajoute à l'agenda une relecture du budget vendredi à 10 h"
+      : "Add a review of the budget to the calendar on Friday at 10:00",
+  );
+  await panel.getByRole("button", { name: t("Send"), exact: true }).click();
+  const run = panel.getByRole("button", { name: t("Run"), exact: true });
+  await run.waitFor();
+  await page.evaluate(() => document.activeElement?.blur());
+  await saveShot(page, out, lang, "ai-mcp-confirm");
+  await run.click();
+  await panel
+    .getByText(lang === "fr" ? "vendredi à 10 h" : "Friday at 10:00", { exact: false })
+    .last()
+    .waitFor();
+  await panel.getByRole("button", { name: t("Close the assistant") }).click();
+
+  await ok(await data.api.put(choices, { data: { servers: [] } }), "MCP choice");
+  await ok(await data.api.delete(`/api/v1/admin/ai/mcp-servers/${server}`), "MCP server");
+}
+
+/**
  * Semantic search (#121): the embedding model of the stand-in, the index filled by the
  * worker, a page found by meaning in search, an answer of the assistant with its sources,
  * and a page written in the Journal folder, following its template. Turned off at the end,
@@ -1395,172 +1667,403 @@ async function historyScene(lang, t, data, out, page) {
  * The activity of the day under today's journal page (#174): the pages Ana changed today,
  * in all her workspaces; one of them opens on her changes of the day.
  */
-/**
- * Presence (#88): Bruno, editor since the history scene, selects a passage of the trip;
- * Ana sees his avatar in the header and his selection with his name.
- */
-async function presenceScene(lang, t, data, out, page) {
-  const tripTitle = lang === "fr" ? "Voyage à Lisbonne" : "Trip to Lisbon";
-  const renamed = lang === "fr" ? "Voyage à Lisbonne et Porto" : "Trip to Lisbon and Porto";
-  const trip = (await data.byTitle(tripTitle)) ?? (await data.byTitle(renamed));
-  const context = await data.browser.newContext({
-    baseURL: BASE,
-    viewport: VIEWPORT,
-    deviceScaleFactor: 1,
-    colorScheme: "light",
-    reducedMotion: "reduce",
-    timezoneId: "Europe/Lisbon",
-  });
-  try {
+async function automationsScene(lang, t, data, out, page) {
+  const fr = lang === "fr";
+  const folder = await data.byTitle(data.content.folder);
+  const tripTitle = fr ? "Voyage à Lisbonne" : "Trip to Lisbon";
+  const trip = await data.byTitle(tripTitle);
+  const base = `/api/v1/workspaces/${data.workspace.id}/automations`;
+  const prepare = await ok(
+    await data.api.post(base, {
+      data: {
+        name: fr ? "Préparer un voyage" : "Prepare a trip",
+        description: "",
+        trigger: { type: "core.page_created", config: { folder } },
+        steps: [
+          {
+            id: "checklist",
+            type: "action",
+            action: "core.insert_blocks",
+            config: {
+              position: "end",
+              markdown: fr
+                ? "## À préparer\n- [ ] Billets\n- [ ] Hébergement"
+                : "## To prepare\n- [ ] Tickets\n- [ ] Lodging",
+            },
+            catch: [
+              {
+                id: "warn",
+                type: "action",
+                action: "core.notify",
+                config: {
+                  to: ["author"],
+                  title: fr ? "Liste non ajoutée" : "Checklist not added",
+                  message: "{{error.message}}",
+                },
+              },
+            ],
+          },
+          {
+            id: "far",
+            type: "if",
+            condition: {
+              type: "core.compare",
+              config: {
+                left: "{{trigger.title}}",
+                operator: "contains",
+                right: fr ? "Lisbonne" : "Lisbon",
+              },
+            },
+            then: [
+              {
+                id: "tag",
+                type: "action",
+                action: "core.change_tags",
+                config: { add: "portugal" },
+              },
+            ],
+            else: [],
+          },
+        ],
+        offline_mode: "online",
+      },
+    }),
+    "automation",
+  );
+  await ok(
+    await data.api.post(base, {
+      data: {
+        name: fr ? "Tâches faites" : "Tasks done",
+        description: "",
+        trigger: {
+          type: "core.property_changed",
+          config: { property: data.content.columns.status, to: fr ? "Terminé" : "Done" },
+        },
+        steps: [
+          {
+            id: "check",
+            type: "action",
+            action: "core.check_tasks",
+            config: { checked: true },
+          },
+        ],
+        offline_mode: "online",
+      },
+    }),
+    "second automation",
+  );
+  // A webhook to an outside tool (#214), shown in the editor.
+  const hookName = fr ? "Prévenir l'outil de l'équipe" : "Tell the team's tool";
+  await ok(
+    await data.api.post(base, {
+      data: {
+        name: hookName,
+        description: "",
+        // Manual: no call during the other scenes.
+        trigger: { type: "core.manual" },
+        steps: [
+          {
+            id: "hook",
+            type: "action",
+            action: "core.webhook",
+            config: {
+              url: "https://hooks.example.org/trameo/new-page",
+              method: "POST",
+              headers: "X-Api-Key: k-7f3a",
+              body: '{\n  "title": "{{trigger.title}}",\n  "page": "{{trigger.page_id}}"\n}',
+            },
+          },
+        ],
+        offline_mode: "online",
+      },
+    }),
+    "webhook automation",
+  );
+  // Started by another service (#215): its URL is made in the editor.
+  const formName = fr ? "Demandes du formulaire" : "Requests from the form";
+  await ok(
+    await data.api.post(base, {
+      data: {
+        name: formName,
+        description: "",
+        trigger: { type: "core.webhook_received", config: { check: "url" } },
+        steps: [
+          {
+            id: "create",
+            type: "action",
+            action: "core.create_page",
+            config: {
+              title: fr
+                ? "Demande : {{trigger.body.subject}}"
+                : "Request: {{trigger.body.subject}}",
+              folder,
+            },
+          },
+        ],
+        offline_mode: "online",
+      },
+    }),
+    "incoming webhook automation",
+  );
+  // Every Monday morning (#248).
+  const weeklyName = fr ? "Revue de la semaine" : "Weekly review";
+  await ok(
+    await data.api.post(base, {
+      data: {
+        name: weeklyName,
+        description: "",
+        trigger: {
+          type: "core.schedule",
+          config: { every: "week", weekday: "monday", time: "09:00", time_zone: "Europe/Paris" },
+        },
+        steps: [
+          {
+            id: "notify",
+            type: "action",
+            action: "core.notify",
+            config: {
+              to: ["author"],
+              title: fr ? "C'est l'heure de la revue" : "Time for the review",
+            },
+          },
+        ],
+        offline_mode: "online",
+      },
+    }),
+    "scheduled automation",
+  );
+  // An AI agent (#97): every Friday, a digest of the folder in a new page.
+  const agentName = fr ? "Digest du vendredi" : "Friday digest";
+  await ok(
+    await data.api.post(base, {
+      data: {
+        name: agentName,
+        description: "",
+        trigger: {
+          type: "core.schedule",
+          config: { every: "week", weekday: "friday", time: "17:00", time_zone: "Europe/Paris" },
+        },
+        steps: [
+          {
+            id: "agent",
+            type: "action",
+            action: "core.ai_agent",
+            config: {
+              prompt: fr
+                ? "Résume en quelques points ce qui a été décidé cette semaine, puis liste les tâches ouvertes."
+                : "Sum up in a few points what was decided this week, then list the open tasks.",
+              sources: folder,
+              mode: "new_page",
+              folder,
+              title: fr ? "Digest du {{date}}" : "Digest of {{date}}",
+            },
+          },
+        ],
+        offline_mode: "online",
+      },
+    }),
+    "AI agent automation",
+  );
+  // Two runs: one that goes through, one without a page, caught by the error handler.
+  for (const runData of [{ page_id: trip, title: tripTitle }, { title: "?" }]) {
     await ok(
-      await context.request.post("/api/v1/auth/login", {
-        data: { email: "bruno@example.com", password: "docs-screenshots-46" },
-      }),
-      "login",
+      await data.api.post(`/api/v1/automations/${prepare.id}/run`, { data: { data: runData } }),
+      "run",
     );
-    const bruno = await context.newPage();
-    await bruno.goto(`${BASE}/`);
-    const session = await ok(await context.request.get("/api/v1/auth/session"), "session");
-    await bruno.evaluate(
-      ([key, id]) => localStorage.setItem(key, JSON.stringify(id)),
-      [`trameo.workspace.${session.user.id}`, data.workspace.id],
-    );
-    await bruno.goto(`${BASE}/p/${trip}`);
-    // The first words of the trip: the history scene put back an earlier version of it.
-    const intro = bruno.locator(".ProseMirror").first().locator(":scope > p").first();
-    // A first device of the account sometimes opens the page before its content arrives:
-    // once more after a reload.
-    await intro.waitFor({ timeout: 30_000 }).catch(async () => {
-      await bruno.reload();
-      await intro.waitFor({ timeout: 60_000 });
-    });
-    await intro.click();
-    const words = ((await intro.textContent()) ?? "").split(" ").slice(0, 4).join(" ");
-    await selectText(bruno, words);
-
-    await page.goto(`${BASE}/p/${trip}`);
-    await page.locator(".ProseMirror").first().waitFor();
-    await page
-      .getByRole("img", { name: t("Also on this page: {{names}}", { names: "Bruno Costa" }) })
-      .waitFor();
-    const cursor = page.locator(".trameo-remote-cursor-label").first();
-    await cursor.waitFor();
-    await cursor.evaluate((label) => label.scrollIntoView({ block: "center" }));
-    await saveShot(page, out, lang, "presence");
-  } finally {
-    await context.close();
   }
-}
-
-/**
- * Formula columns (#94): a column added to the database, its formula written in its
- * window, then the computed values in the table.
- */
-// Trameo on a phone (#92): the trip page, the sidebar open over it as a drawer.
-async function phoneScene(lang, t, data, out) {
-  const tripTitle = lang === "fr" ? "Voyage à Lisbonne" : "Trip to Lisbon";
-  const renamed = lang === "fr" ? "Voyage à Lisbonne et Porto" : "Trip to Lisbon and Porto";
-  const trip = (await data.byTitle(tripTitle)) ?? (await data.byTitle(renamed));
-  const context = await data.browser.newContext({
-    baseURL: BASE,
-    viewport: { width: 390, height: 844 },
-    deviceScaleFactor: 2,
-    isMobile: true,
-    hasTouch: true,
-    colorScheme: "light",
-    reducedMotion: "reduce",
-    timezoneId: "Europe/Lisbon",
-    userAgent: PHONE_AGENT,
-  });
-  try {
-    await ok(
-      await context.request.post("/api/v1/auth/login", {
-        data: { email: "ana@example.com", password: "docs-screenshots-46" },
-      }),
-      "login",
-    );
-    const phone = await context.newPage();
-    await phone.goto(`${BASE}/`);
-    await phone.evaluate(
-      ([key, value]) => localStorage.setItem(key, JSON.stringify(value)),
-      [`trameo.workspace.${data.userId}`, data.workspace.id],
-    );
-    await phone.goto(`${BASE}/p/${trip}`);
-    await phone.locator(".ProseMirror").first().waitFor({ timeout: 60_000 });
-    await phone
-      .getByRole("button", { name: t("Expand the sidebar") })
-      .first()
-      .click();
-    await phone.getByRole("navigation", { name: t("Main navigation") }).waitFor();
-    await settle(phone);
-    await phone.screenshot({ path: join(out, "phone.png") });
-    console.log(`  ${lang}/images/phone.png`);
-  } finally {
-    await context.close();
+  for (let i = 0; i < 60; i += 1) {
+    const runs = await ok(await data.api.get(`/api/v1/automations/${prepare.id}/runs`), "runs");
+    if (runs.every((r) => !["queued", "running", "waiting"].includes(r.state))) break;
+    await new Promise((resolve) => setTimeout(resolve, 500));
   }
-}
 
-// Sign-in of the desktop application (#91): the web app as the application serves it,
-// not connected to a server yet.
-async function desktopConnectScene(lang, t, data, out) {
-  const context = await data.browser.newContext({
-    baseURL: BASE,
-    viewport: VIEWPORT,
-    deviceScaleFactor: 1,
-    colorScheme: "light",
-    reducedMotion: "reduce",
-    locale: LOCALES[lang],
-  });
-  try {
-    await context.addInitScript(() => {
-      window.__TRAMEO_NATIVE__ = { platform: "windows" };
-    });
-    await context.route("**/native/state", (route) => route.fulfill({ json: { server: null } }));
-    const own = await context.newPage();
-    await own.goto(BASE);
-    await own.getByLabel(t("Server address")).fill("notes.example.org");
-    await own.getByLabel(t("Email address")).fill("ana@example.com");
-    await saveShot(own, out, lang, "desktop-connect");
-  } finally {
-    await context.close();
-  }
-}
-
-async function formulaScene(lang, t, data, out, page) {
-  const name = lang === "fr" ? "Par personne" : "Per person";
-  await page.goto(`${BASE}/p/${data.databaseId}`);
-  // The record view is the one left open by the database scene.
-  await page.getByRole("tab", { name: t("Table") }).click();
-  await page.getByRole("button", { name: t("Add a column") }).click();
-  await page.getByLabel(t("Property name")).fill(name);
-  await page.getByRole("radio", { name: t("Formula"), exact: true }).click();
-  await page.getByRole("button", { name: t("Create"), exact: true }).click();
-  const header = page.locator("thead th[data-column]").filter({ hasText: name });
-  await header.waitFor();
-  await header.getByRole("button").first().click();
-  await page.getByRole("menuitem", { name: t("Edit the formula…") }).click();
-  const field = page.getByLabel(t("Formula"), { exact: true });
-  await field.fill(`round(prop("${data.content.columns.cost}") / 2, 2)`);
-  const dialog = page.getByRole("dialog");
-  await dialog.getByRole("status").filter({ hasText: /^$/ }).waitFor();
-  await settle(page);
-  await dialog.screenshot({ path: join(out, "formula.png") });
-  console.log(`  ${lang}/images/formula.png`);
-  await dialog.getByRole("button", { name: t("Save") }).click();
-  await dialog.waitFor({ state: "detached" });
-  const half = new Intl.NumberFormat(lang).format(data.content.rows[0].cost / 2);
-  await page.locator("tbody td").filter({ hasText: half }).first().waitFor();
-  // Adding the column scrolled the table to its end: back to the Name column.
   await page
-    .locator("table")
-    .first()
-    .evaluate((table) => {
-      for (let node = table.parentElement; node; node = node.parentElement) node.scrollLeft = 0;
+    .getByRole("button", {
+      name: t("Workspace: {{name}}. Switch workspace", { name: data.workspace.name }),
+    })
+    .click();
+  await page.getByRole("menuitem", { name: t("Members and settings") }).click();
+  const settings = page.getByRole("dialog", { name: t("Workspace settings") });
+  await settings.getByRole("tab", { name: t("Automations") }).click();
+  await settings.getByText(t("Never run")).first().waitFor();
+  await page.evaluate(() => document.activeElement?.blur());
+  await settle(page);
+  await settings.screenshot({ path: join(out, "automations.png") });
+  console.log(`  ${lang}/images/automations.png`);
+
+  const name = fr ? "Préparer un voyage" : "Prepare a trip";
+  await settings.getByRole("button", { name, exact: true }).click();
+  await settings.getByText(t("If this step fails")).waitFor();
+  // The error handler and the condition, below the trigger.
+  await settings.getByText(t("Otherwise"), { exact: true }).scrollIntoViewIfNeeded();
+  await page.evaluate(() => document.activeElement?.blur());
+  await settle(page);
+  await settings.screenshot({ path: join(out, "automation-editor.png") });
+  console.log(`  ${lang}/images/automation-editor.png`);
+  await settings.getByRole("button", { name: t("Cancel") }).click();
+
+  await settings.getByRole("button", { name: formName, exact: true }).click();
+  await settings.getByRole("button", { name: t("Create the URL") }).click();
+  await settings.getByLabel(t("URL of the automation")).waitFor();
+  await page.evaluate(() => document.activeElement?.blur());
+  await settle(page);
+  await settings.screenshot({ path: join(out, "automation-incoming-webhook.png") });
+  console.log(`  ${lang}/images/automation-incoming-webhook.png`);
+  // The URL works: a call with a JSON body starts a run.
+  {
+    const url = await settings.getByLabel(t("URL of the automation")).inputValue();
+    const called = await data.api.post(new URL(url).pathname, {
+      data: { subject: fr ? "Imprimante B2" : "Printer B2" },
     });
-  // Wider, for the Name column and the formula to show together.
-  await page.setViewportSize({ width: 1500, height: VIEWPORT.height });
-  await saveShot(page, out, lang, "database-formula");
-  await page.setViewportSize(VIEWPORT);
+    if (called.status() !== 202 || !(await called.json()).accepted)
+      throw new Error(`incoming webhook: ${called.status()} ${await called.text()}`);
+    console.log("  incoming webhook: ok");
+  }
+  await settings.getByRole("button", { name: t("Cancel") }).click();
+
+  await settings.getByRole("button", { name: weeklyName, exact: true }).click();
+  await settings.getByLabel(t("Day of the week")).waitFor();
+  await page.evaluate(() => document.activeElement?.blur());
+  await settle(page);
+  await settings.screenshot({ path: join(out, "automation-schedule.png") });
+  console.log(`  ${lang}/images/automation-schedule.png`);
+  await settings.getByRole("button", { name: t("Cancel") }).click();
+
+  await settings.getByRole("button", { name: agentName, exact: true }).click();
+  await settings.getByLabel(t("Task")).waitFor();
+  await settings.getByLabel(t("Title of the new page")).scrollIntoViewIfNeeded();
+  await page.evaluate(() => document.activeElement?.blur());
+  await settle(page);
+  await settings.screenshot({ path: join(out, "automation-ai-agent.png") });
+  console.log(`  ${lang}/images/automation-ai-agent.png`);
+  await settings.getByRole("button", { name: t("Cancel") }).click();
+
+  await settings.getByRole("button", { name: hookName, exact: true }).click();
+  await settings.getByLabel(t("Body (JSON)")).waitFor();
+  await settings.getByLabel(t("Body (JSON)")).scrollIntoViewIfNeeded();
+  await page.evaluate(() => document.activeElement?.blur());
+  await settle(page);
+  await settings.screenshot({ path: join(out, "automation-webhook.png") });
+  console.log(`  ${lang}/images/automation-webhook.png`);
+  await settings.getByRole("button", { name: t("Cancel") }).click();
+
+  await settings.getByRole("button", { name: t("Actions on {{name}}", { name }) }).click();
+  await page.getByRole("menuitem", { name: t("Run log") }).click();
+  const rows = settings.locator("li button[aria-expanded]");
+  await rows.first().waitFor();
+  for (const row of await rows.all()) await row.click();
+  await page.evaluate(() => document.activeElement?.blur());
+  await settle(page);
+  await settings.screenshot({ path: join(out, "automation-runs.png") });
+  console.log(`  ${lang}/images/automation-runs.png`);
+  await page.keyboard.press("Escape");
+
+  // A button in a page (#250), set to run the automation, then clicked.
+  await page.goto(`${BASE}/p/${trip}`);
+  const editor = page.locator(".ProseMirror").first();
+  await editor.locator("h2").first().click();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.type("/button");
+  await page.keyboard.press("Enter");
+  const block = page.locator(".trameo-button-block").first();
+  await block.getByRole("button", { name: t("Button settings") }).click();
+  await block.getByLabel(t("Automation")).selectOption({ label: name });
+  await block.getByLabel(t("Label")).fill(fr ? "Préparer le voyage" : "Prepare the trip");
+  await block.getByLabel(t("Icon")).fill("🧳");
+  await block.getByLabel(t("Who can click")).selectOption("readers");
+  await block.getByRole("button", { name: fr ? "Préparer le voyage" : "Prepare the trip" }).click();
+  await block.getByText(t("Run finished"), { exact: true }).waitFor({ timeout: 30_000 });
+  await page.mouse.move(VIEWPORT.width - 10, VIEWPORT.height - 10);
+  await settle(page);
+  const box = await block.boundingBox();
+  if (!box) throw new Error("button block not shown");
+  await page.screenshot({
+    path: join(out, "automation-button.png"),
+    clip: { x: box.x - 16, y: box.y - 16, width: box.width + 32, height: box.height + 32 },
+  });
+  console.log(`  ${lang}/images/automation-button.png`);
+  // Offline (#246): a button whose automation creates a page, then notifies. The device
+  // creates the page; the server sends the notification once the network is back.
+  {
+    const offlineName = fr ? "Note hors ligne" : "Offline note";
+    const made = await ok(
+      await data.api.post(base, {
+        data: {
+          name: offlineName,
+          description: "",
+          trigger: { type: "core.manual" },
+          offline_mode: "partial",
+          steps: [
+            {
+              id: "create",
+              type: "action",
+              action: "core.create_page",
+              config: { title: offlineName },
+            },
+            {
+              id: "tell",
+              type: "action",
+              action: "core.notify",
+              config: { to: ["trigger"], title: "{{steps.create.page_id}}" },
+            },
+          ],
+        },
+      }),
+      "offline automation",
+    );
+    // Read again: the buttons list the automations the page knew when it opened.
+    await page.reload();
+    await editor.locator(".trameo-button-block").first().waitFor();
+    await editor.locator("p").last().click();
+    await page.keyboard.press("End");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("/button");
+    await page.keyboard.press("Enter");
+    const second = page.locator(".trameo-button-block").last();
+    await second.getByRole("button", { name: t("Button settings") }).click();
+    await second.getByLabel(t("Automation")).selectOption({ label: offlineName });
+    await second.getByRole("button", { name: t("Button settings") }).click();
+    const run = second.getByRole("button", { name: offlineName });
+    await run.waitFor();
+    // Shown online once: the device knows the automation.
+    await page.waitForTimeout(1500);
+    await page.context().setOffline(true);
+    await run.click();
+    await second.getByText(t("Finishes when the network is back"), { exact: true }).waitFor();
+    await page.mouse.move(VIEWPORT.width - 10, VIEWPORT.height - 10);
+    await settle(page);
+    const offlineBox = await second.boundingBox();
+    if (!offlineBox) throw new Error("offline button not shown");
+    await page.screenshot({
+      path: join(out, "automation-offline.png"),
+      clip: {
+        x: offlineBox.x - 16,
+        y: offlineBox.y - 16,
+        width: offlineBox.width + 32,
+        height: offlineBox.height + 32,
+      },
+    });
+    console.log(`  ${lang}/images/automation-offline.png`);
+    await page.context().setOffline(false);
+    let runs = [];
+    for (let i = 0; i < 60; i += 1) {
+      runs = await ok(await data.api.get(`/api/v1/automations/${made.id}/runs`), "runs");
+      if (runs.length && runs.every((r) => r.state === "succeeded")) break;
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+    if (runs.length !== 1 || runs[0].state !== "succeeded" || !runs[0].device)
+      throw new Error(
+        `offline run: ${JSON.stringify(runs)} queue: ${await page.evaluate(() => localStorage.getItem("trameo.deviceRuns"))}`,
+      );
+    const [entry] = runs[0].log;
+    if (!entry?.device) throw new Error(`offline run log: ${JSON.stringify(runs[0].log)}`);
+    console.log("  offline button: ok");
+  }
+  // The error handler notified Ana: read, so that the bell of the next scenes is unchanged.
+  const read = await data.api.post("/api/v1/notifications/read", { data: { ids: null } });
+  if (!read.ok()) throw new Error(`read notifications: ${read.status()}`);
 }
 
 async function activityScene(lang, t, data, out, page) {
@@ -1676,3 +2179,349 @@ async function main() {
 }
 
 await main();
+
+/**
+ * Presence (#88): Bruno, editor since the history scene, selects a passage of the trip;
+ * Ana sees his avatar in the header and his selection with his name.
+ */
+async function presenceScene(lang, t, data, out, page) {
+  const tripTitle = lang === "fr" ? "Voyage à Lisbonne" : "Trip to Lisbon";
+  const renamed = lang === "fr" ? "Voyage à Lisbonne et Porto" : "Trip to Lisbon and Porto";
+  const trip = (await data.byTitle(tripTitle)) ?? (await data.byTitle(renamed));
+  const context = await data.browser.newContext({
+    baseURL: BASE,
+    viewport: VIEWPORT,
+    deviceScaleFactor: 1,
+    colorScheme: "light",
+    reducedMotion: "reduce",
+    timezoneId: "Europe/Lisbon",
+  });
+  try {
+    await ok(
+      await context.request.post("/api/v1/auth/login", {
+        data: { email: "bruno@example.com", password: "docs-screenshots-46" },
+      }),
+      "login",
+    );
+    const bruno = await context.newPage();
+    await bruno.goto(`${BASE}/`);
+    const session = await ok(await context.request.get("/api/v1/auth/session"), "session");
+    await bruno.evaluate(
+      ([key, id]) => localStorage.setItem(key, JSON.stringify(id)),
+      [`trameo.workspace.${session.user.id}`, data.workspace.id],
+    );
+    await bruno.goto(`${BASE}/p/${trip}`);
+    // The first words of the trip: the history scene put back an earlier version of it.
+    const intro = bruno.locator(".ProseMirror").first().locator(":scope > p").first();
+    // A first device of the account sometimes opens the page before its content arrives:
+    // once more after a reload.
+    await intro.waitFor({ timeout: 30_000 }).catch(async () => {
+      await bruno.reload();
+      await intro.waitFor({ timeout: 60_000 });
+    });
+    await intro.click();
+    const words = ((await intro.textContent()) ?? "").split(" ").slice(0, 4).join(" ");
+    await selectText(bruno, words);
+
+    await page.goto(`${BASE}/p/${trip}`);
+    await page.locator(".ProseMirror").first().waitFor();
+    await page
+      .getByRole("img", { name: t("Also on this page: {{names}}", { names: "Bruno Costa" }) })
+      .waitFor();
+    const cursor = page.locator(".trameo-remote-cursor-label").first();
+    await cursor.waitFor();
+    await cursor.evaluate((label) => label.scrollIntoView({ block: "center" }));
+    await saveShot(page, out, lang, "presence");
+  } finally {
+    await context.close();
+  }
+}
+
+async function phoneScene(lang, t, data, out) {
+  const tripTitle = lang === "fr" ? "Voyage à Lisbonne" : "Trip to Lisbon";
+  const renamed = lang === "fr" ? "Voyage à Lisbonne et Porto" : "Trip to Lisbon and Porto";
+  const trip = (await data.byTitle(tripTitle)) ?? (await data.byTitle(renamed));
+  const context = await data.browser.newContext({
+    baseURL: BASE,
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 2,
+    isMobile: true,
+    hasTouch: true,
+    colorScheme: "light",
+    reducedMotion: "reduce",
+    timezoneId: "Europe/Lisbon",
+    userAgent: PHONE_AGENT,
+  });
+  try {
+    await ok(
+      await context.request.post("/api/v1/auth/login", {
+        data: { email: "ana@example.com", password: "docs-screenshots-46" },
+      }),
+      "login",
+    );
+    const phone = await context.newPage();
+    await phone.goto(`${BASE}/`);
+    await phone.evaluate(
+      ([key, value]) => localStorage.setItem(key, JSON.stringify(value)),
+      [`trameo.workspace.${data.userId}`, data.workspace.id],
+    );
+    await phone.goto(`${BASE}/p/${trip}`);
+    await phone.locator(".ProseMirror").first().waitFor({ timeout: 60_000 });
+    await phone
+      .getByRole("button", { name: t("Expand the sidebar") })
+      .first()
+      .click();
+    await phone.getByRole("navigation", { name: t("Main navigation") }).waitFor();
+    await settle(phone);
+    await phone.screenshot({ path: join(out, "phone.png") });
+    console.log(`  ${lang}/images/phone.png`);
+  } finally {
+    await context.close();
+  }
+}
+
+async function desktopConnectScene(lang, t, data, out) {
+  const context = await data.browser.newContext({
+    baseURL: BASE,
+    viewport: VIEWPORT,
+    deviceScaleFactor: 1,
+    colorScheme: "light",
+    reducedMotion: "reduce",
+    locale: LOCALES[lang],
+  });
+  try {
+    await context.addInitScript(() => {
+      window.__TRAMEO_NATIVE__ = { platform: "windows" };
+    });
+    await context.route("**/native/state", (route) => route.fulfill({ json: { server: null } }));
+    const own = await context.newPage();
+    await own.goto(BASE);
+    await own.getByLabel(t("Server address")).fill("notes.example.org");
+    await own.getByLabel(t("Email address")).fill("ana@example.com");
+    await saveShot(own, out, lang, "desktop-connect");
+  } finally {
+    await context.close();
+  }
+}
+
+// In the application, the administration points to the browser (#352).
+async function desktopBrowserOnlyScene(lang, t, data, out) {
+  const context = await data.browser.newContext({
+    baseURL: BASE,
+    viewport: VIEWPORT,
+    deviceScaleFactor: 1,
+    colorScheme: "light",
+    reducedMotion: "reduce",
+    locale: LOCALES[lang],
+  });
+  try {
+    await context.addInitScript(() => {
+      window.__TRAMEO_NATIVE__ = { platform: "windows" };
+    });
+    await context.route("**/native/state", (route) =>
+      route.fulfill({ json: { server: "https://notes.example.org" } }),
+    );
+    await ok(
+      await context.request.post("/api/v1/auth/login", {
+        data: { email: "ana@example.com", password: "docs-screenshots-46" },
+      }),
+      "login",
+    );
+    const own = await context.newPage();
+    await own.goto(BASE);
+    await own.getByRole("button", { name: t("Account: {{name}}", { name: "Ana" }) }).click();
+    await own.getByRole("menuitem", { name: t("Administration") }).click();
+    await own.getByRole("link", { name: t("Open in the browser") }).waitFor();
+    await saveShot(own, out, lang, "desktop-browser-only");
+  } finally {
+    await context.close();
+  }
+}
+
+// The application warns when its server runs another version (#353).
+async function versionWarningScene(lang, t, data, out) {
+  const context = await data.browser.newContext({
+    baseURL: BASE,
+    viewport: VIEWPORT,
+    deviceScaleFactor: 1,
+    colorScheme: "light",
+    reducedMotion: "reduce",
+    locale: LOCALES[lang],
+  });
+  try {
+    await context.addInitScript(() => {
+      window.__TRAMEO_NATIVE__ = { platform: "windows", version: "0.3.0" };
+    });
+    await context.route("**/native/state", (route) =>
+      route.fulfill({ json: { server: "https://notes.example.org" } }),
+    );
+    // The server of the screenshots, as if it ran an older version.
+    await context.route("**/api/v1/instance", async (route) => {
+      const response = await route.fetch();
+      const json = await response.json();
+      await route.fulfill({ response, json: json.version ? { ...json, version: "0.2.0" } : json });
+    });
+    await ok(
+      await context.request.post("/api/v1/auth/login", {
+        data: { email: "ana@example.com", password: "docs-screenshots-46" },
+      }),
+      "login",
+    );
+    const own = await context.newPage();
+    await own.goto(BASE);
+    await own.getByRole("alert").filter({ hasText: "0.3.0" }).waitFor();
+    await saveShot(own, out, lang, "desktop-version-warning");
+  } finally {
+    await context.close();
+  }
+}
+
+// A relation property (#318): the city page linked to the trip, its picker open.
+async function relationScene(lang, t, data, out, page) {
+  const name = lang === "fr" ? "Voyage" : "Trip";
+  const tripTitle = lang === "fr" ? "Voyage à Lisbonne" : "Trip to Lisbon";
+  const city = await data.byTitle(lang === "fr" ? "Lisbonne" : "Lisbon");
+  await page.goto(`${BASE}/p/${city}`);
+  const region = page.getByRole("region", { name: t("Properties") });
+  await region.waitFor();
+  await page.getByRole("button", { name: t("Add a property") }).click();
+  await page.getByLabel(t("Property name")).fill(name);
+  await page.getByRole("radio", { name: t("Relation"), exact: true }).click();
+  await page.getByRole("button", { name: t("Create"), exact: true }).click();
+  await region.getByRole("button", { name: `${name} : ${t("empty")}` }).click();
+  await page.getByLabel(t("Search a page"), { exact: true }).fill(tripTitle.slice(0, 6));
+  await page.getByRole("menuitemcheckbox", { name: tripTitle }).click();
+  await page.getByRole("menuitemcheckbox", { name: tripTitle, checked: true }).waitFor();
+  await settle(page);
+  await page.screenshot({ path: join(out, "relation-property.png") });
+  console.log(`  ${lang}/images/relation-property.png`);
+  await page.keyboard.press("Escape");
+}
+
+async function formulaScene(lang, t, data, out, page) {
+  const name = lang === "fr" ? "Par personne" : "Per person";
+  await page.goto(`${BASE}/p/${data.databaseId}`);
+  // The record view is the one left open by the database scene.
+  await page.getByRole("tab", { name: t("Table") }).click();
+  await page.getByRole("button", { name: t("Add a column") }).click();
+  await page.getByLabel(t("Property name")).fill(name);
+  await page.getByRole("radio", { name: t("Formula"), exact: true }).click();
+  await page.getByRole("button", { name: t("Create"), exact: true }).click();
+  const header = page.locator("thead th[data-column]").filter({ hasText: name });
+  await header.waitFor();
+  await header.getByRole("button").first().click();
+  await page.getByRole("menuitem", { name: t("Edit the formula…") }).click();
+  const field = page.getByLabel(t("Formula"), { exact: true });
+  await field.fill(`round(prop("${data.content.columns.cost}") / 2, 2)`);
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("status").filter({ hasText: /^$/ }).waitFor();
+  await settle(page);
+  await dialog.screenshot({ path: join(out, "formula.png") });
+  console.log(`  ${lang}/images/formula.png`);
+  await dialog.getByRole("button", { name: t("Save") }).click();
+  await dialog.waitFor({ state: "detached" });
+  const half = new Intl.NumberFormat(lang).format(data.content.rows[0].cost / 2);
+  await page.locator("tbody td").filter({ hasText: half }).first().waitFor();
+  // Adding the column scrolled the table to its end: back to the Name column.
+  await page
+    .locator("table")
+    .first()
+    .evaluate((table) => {
+      for (let node = table.parentElement; node; node = node.parentElement) node.scrollLeft = 0;
+    });
+  // Wider, for the Name column and the formula to show together.
+  await page.setViewportSize({ width: 1500, height: VIEWPORT.height });
+  await saveShot(page, out, lang, "database-formula");
+  await page.setViewportSize(VIEWPORT);
+}
+
+/** The reference module's package, built by run.sh (#108). */
+function progressPackage() {
+  return readFileSync(join(ROOT, "extensions/progress/progress-0.1.0.zip"));
+}
+
+/**
+ * Checking a module before installing it (#108): the reference module's package, shown
+ * with the security warning. Not installed: that would restart the server.
+ */
+async function modulesScene(lang, t, data, out, page) {
+  await page.goto(`${BASE}/`);
+  await page.getByRole("button", { name: t("Account: {{name}}", { name: "Ana" }) }).click();
+  await page.getByRole("menuitem", { name: t("Administration") }).click();
+  const admin = page.getByRole("dialog", { name: t("Administration") });
+  await admin.getByRole("tab", { name: t("Modules") }).click();
+  await admin.locator('input[type="file"]').setInputFiles({
+    name: "progress-0.1.0.zip",
+    mimeType: "application/zip",
+    buffer: progressPackage(),
+  });
+  const review = admin.getByRole("form", { name: t("Review the module") });
+  await review.waitFor({ timeout: 60_000 });
+  await review.evaluate((form) => form.scrollIntoView({ block: "start" }));
+  await page.mouse.move(VIEWPORT.width - 10, VIEWPORT.height - 10);
+  await settle(page);
+  await review.screenshot({ path: join(out, "admin-modules.png") });
+  console.log(`  ${lang}/images/admin-modules.png`);
+  await review.getByRole("button", { name: t("Cancel") }).click();
+  await page.keyboard.press("Escape");
+  void data;
+}
+
+/**
+ * Template content of rows (#347): a row template of the activities written with
+ * variables, shown in every row; the row "Oceanarium" with its rendered block.
+ */
+async function rowTemplateScene(lang, t, data, out, page) {
+  const fr = lang === "fr";
+  const { status, day, cost } = data.content.columns;
+  const title = fr ? "Fiche d'activité" : "Activity sheet";
+  const lines = fr
+    ? [
+        `## Fiche : {{Name}}`,
+        `Statut : {{prop:${status}}}`,
+        `Jour : {{prop:${day}}}`,
+        `Budget : {{prop:${cost}}} €`,
+      ]
+    : [
+        `## Sheet: {{Name}}`,
+        `Status: {{prop:${status}}}`,
+        `Day: {{prop:${day}}}`,
+        `Budget: €{{prop:${cost}}}`,
+      ];
+  await page.goto(`${BASE}/p/${data.databaseId}`);
+  const menu = page.getByRole("button", { name: t("Row templates") });
+  await menu.click();
+  await page.getByRole("menuitem", { name: t("New row template") }).click();
+  const titleField = page.getByLabel(t("Page title"));
+  await titleField.waitFor();
+  await titleField.fill(title);
+  const editor = page.locator(".ProseMirror").first();
+  await editor.click();
+  for (const line of lines) {
+    await page.keyboard.type(line);
+    await page.keyboard.press("Enter");
+  }
+  await settle(page);
+
+  await page.goto(`${BASE}/p/${data.databaseId}`);
+  await menu.click();
+  // The second list of templates: the one shown in the rows.
+  await page.getByRole("menuitemradio", { name: title }).nth(1).click();
+  await menu.click();
+  await page.getByRole("menuitem", { name: t("Add the block to all rows") }).click();
+  await settle(page);
+
+  const row = await data.byTitle(fr ? "Océanarium" : "Oceanarium");
+  await page.goto(`${BASE}/p/${row}`);
+  const block = page.locator(".trameo-template-content");
+  await block
+    .getByText(fr ? "Fiche : Océanarium" : "Sheet: Oceanarium")
+    .waitFor({ timeout: 30_000 });
+  // The caret in the row's own text, under the block.
+  await page.locator(".ProseMirror").first().locator(":scope > p").last().click();
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.mouse.move(VIEWPORT.width - 10, VIEWPORT.height - 10);
+  await settle(page);
+  await page.screenshot({ path: join(out, "database-template-content.png") });
+  console.log(`  ${lang}/images/database-template-content.png`);
+}

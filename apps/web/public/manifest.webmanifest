@@ -1,0 +1,9 @@
+{
+  "name": "Trameo",
+  "short_name": "Trameo",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

@@ -13,7 +13,7 @@
     "lint": "biome check .",
     "format": "biome check --write .",
     "test": "pnpm -r test",
-    "api:generate": "pnpm --filter @trameo/api-client generate",
+    "api:generate": "pnpm --filter @trameo/api-client generate && cd server && uv run trameo openapi --public > ../docs/api/openapi.json",
     "messages:check": "node --test scripts/plural-forms.test.mjs && pnpm -r --if-present messages:check",
     "docs:check": "node --test scripts/user-docs.test.mjs scripts/user-wiki.test.mjs && node scripts/check-user-docs.mjs",
     "docs:screenshots": "scripts/docs-screenshots/run.sh"

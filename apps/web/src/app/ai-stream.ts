@@ -16,16 +16,35 @@ export type ChatEvent =
       template?: { id: string; title: string } | null;
     }
   | { kind: "delta"; text: string }
+  /** A tool of an MCP server (#217): running, then done, failed or refused. */
+  | { kind: "tool"; id: string; server: string; tool: string; state: ToolState }
+  /** A tool that waits for the person's answer before it runs. */
+  | ({ kind: "confirm" } & ToolConfirm)
+  /** MCP servers that could not be reached: the answer goes on without their tools. */
+  | { kind: "tools_unavailable"; servers: string[] }
   | {
       kind: "done";
       input_tokens: number;
       output_tokens: number;
+      /** A tool waits for the person's answer. */
+      waiting?: boolean;
       /** A written page: the blocks to insert (ProseMirror JSON). */
       blocks?: unknown[];
       /** A page written as a database (#278): created on accepting, instead of blocks. */
       database?: Schemas["DatabaseSpec"] | null;
     }
   | { kind: "error"; reason: string };
+
+export type ToolState = "running" | "done" | "failed" | "refused";
+
+export interface ToolConfirm {
+  pending_id: string;
+  id: string;
+  server: string;
+  tool: string;
+  description: string;
+  arguments: Record<string, unknown>;
+}
 
 /** Splits a stream of server-sent events into events; returns what is left unfinished. */
 export function parseEvents(buffer: string, emit: (event: ChatEvent) => void): string {
@@ -46,4 +65,50 @@ export function parseEvents(buffer: string, emit: (event: ChatEvent) => void): s
     }
   }
   return rest;
+}
+
+export interface ChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  pages?: { id: string; title: string }[];
+  /** An answer: the pages whose passages were found and sent (ADR 0033). */
+  sources?: { id: string; title: string }[];
+  error?: string | null;
+  pending?: boolean;
+  /** Tools of MCP servers called for this answer (#217). */
+  tools?: { id: string; server: string; tool: string; state: ToolState }[];
+  /** A tool waiting for the person's answer. */
+  confirm?: ToolConfirm | null;
+  /** MCP servers that could not be reached. */
+  unavailable?: string[];
+}
+
+/** An event of an answer, applied to its message. */
+export function applyEvent(
+  update: (change: (message: ChatMessage) => ChatMessage) => void,
+  event: ChatEvent,
+) {
+  if (event.kind === "delta") {
+    update((m) => ({ ...m, content: m.content + event.text }));
+  } else if (event.kind === "tool") {
+    const { kind: _, ...tool } = event;
+    update((m) => {
+      const tools = m.tools ?? [];
+      const known = tools.some((x) => x.id === tool.id);
+      return {
+        ...m,
+        tools: known ? tools.map((x) => (x.id === tool.id ? tool : x)) : [...tools, tool],
+      };
+    });
+  } else if (event.kind === "confirm") {
+    const { kind: _, ...confirm } = event;
+    update((m) => ({ ...m, confirm }));
+  } else if (event.kind === "tools_unavailable") {
+    update((m) => ({ ...m, unavailable: event.servers }));
+  } else if (event.kind === "error") {
+    update((m) => ({ ...m, error: event.reason, pending: false }));
+  } else if (event.kind === "done") {
+    update((m) => ({ ...m, pending: false }));
+  }
 }

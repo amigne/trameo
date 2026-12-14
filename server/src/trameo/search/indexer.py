@@ -6,7 +6,9 @@
 - after each projection of a tree, pages whose content was never indexed (new, imported,
   restored) are read from the store: that is also how the index is first filled;
 - the text of a page includes the synced blocks it shows (ADR 0028): when the text of a
-  synced content changes, the pages that show it are read again.
+  synced content changes, the pages that show it are read again;
+- the text of a row includes the template of its database, filled with its values (#347):
+  the rows are read again when their values, their name or the template change.
 
 Bursts of changes (typing) are grouped: one read per document every `delay` seconds.
 """
@@ -49,6 +51,8 @@ class DocumentTexts:
     row_props: Callable[[Doc[Any], Mapping[str, str]], Mapping[UUID, str]]
     # Id of the root document of a workspace.
     root_doc_id: Callable[[UUID], str]
+    # Rows showing a template, from a root document (#347, `row_template.template_rows`).
+    template_rows: Callable[[Doc[Any]], Mapping[UUID, Any]] = lambda _root: {}
 
 
 @dataclass(eq=False)
@@ -68,6 +72,11 @@ class SearchIndexer:
     _tasks: dict[tuple[str, UUID], asyncio.Task[None]] = field(default_factory=dict)
     _catching_up: set[UUID | None] = field(default_factory=set)
     _background: set[asyncio.Task[int]] = field(default_factory=set)
+    # Rows showing a template, by workspace, as last read from its root document (#347).
+    _shown: dict[UUID, Mapping[UUID, Any]] = field(default_factory=dict)
+    # Values of the rows of each database, as last read: only rows whose values changed
+    # are read again.
+    _row_values: dict[UUID, Mapping[UUID, str]] = field(default_factory=dict)
 
     def notify_page(self, page_id: UUID, doc: Doc[Any]) -> None:
         self._pages[page_id] = doc
@@ -103,7 +112,8 @@ class SearchIndexer:
                 self._schedule(kind, key)
 
     async def _index_page(self, page_id: UUID, doc: Doc[Any]) -> None:
-        rows_raw = bool(self.texts.row_props(doc, {}))
+        values = self.texts.row_props(doc, {})
+        rows_raw = bool(values)
         body = await self.texts.body(page_id, doc)
         written = await self.service.write_body(page_id, body.text, body.synced_ids)
         if written.synced:
@@ -115,16 +125,50 @@ class SearchIndexer:
                 if showing.page_id not in self._pages:
                     self._pages[showing.page_id] = None
                 self._schedule("page", showing.page_id)
+        workspace_id = await self.workspace_of(page_id)
+        if workspace_id is None:
+            return
+        # Rows showing this page (a changed template), or rows of this database whose values
+        # changed (#347).
+        before = self._row_values.get(page_id)
         if rows_raw:
-            workspace_id = await self.workspace_of(page_id)
-            if workspace_id is None:
-                return
+            self._row_values[page_id] = values
+        for row_id in await self._showing_template(workspace_id, page_id, written.text):
+            if row_id in values and before is not None and before.get(row_id) == values[row_id]:
+                continue
+            self._read_again(row_id)
+        if rows_raw:
             people = await self.people(workspace_id)
             await self.service.write_rows(self.texts.row_props(doc, people))
+
+    def _read_again(self, page_id: UUID) -> None:
+        if page_id not in self._pages:
+            self._pages[page_id] = None
+        self._schedule("page", page_id)
+
+    async def _showing_template(
+        self, workspace_id: UUID, page_id: UUID, text_changed: bool
+    ) -> list[UUID]:
+        shown = self._shown.get(workspace_id)
+        if shown is None:
+            root = await self.load(self.texts.root_doc_id(workspace_id))
+            shown = self._shown[workspace_id] = self.texts.template_rows(root)
+        return [
+            row_id
+            for row_id, item in shown.items()
+            if item.database_id == page_id or (text_changed and item.template_id == page_id)
+        ]
 
     async def _index_root(self, workspace_id: UUID, doc: Doc[Any]) -> None:
         people = await self.people(workspace_id)
         await self.service.write_props(self.texts.root_props(doc, people))
+        # Rows whose name or template changed (#347).
+        before = self._shown.get(workspace_id)
+        shown = self._shown[workspace_id] = self.texts.template_rows(doc)
+        if before is not None:
+            for row_id, item in shown.items():
+                if before.get(row_id) != item:
+                    self._read_again(row_id)
         # Pages deleted for good, contents registered: the orphans may change (#35).
         await self._refresh_orphans(workspace_id)
 

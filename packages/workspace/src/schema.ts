@@ -22,11 +22,15 @@
  *                                absent: never changed since its creation), `stamp.ts`
  *     editedBy   string          account of that change
  *     locked     true            read-only for everyone until unlocked (#4; absent: unlocked)
+ *     reviewAt   string          `YYYY-MM-DD`: review due on that day (#113, `review.ts`)
+ *     reviewEvery number         days between reviews (absent: one review)
+ *     reviewOwner string         account reminded when the review is due
  *     aliases    JSON            other titles (#4): `[string]`, used by search and `[[`
  *     listView   JSON            a folder's columns, sort and filters (#4, `listview.ts`)
  *     journal    string          `YYYY-MM-DD`: the page is that day's journal (#4, `journal.ts`)
  *     journalHome true           the folder where new journal pages go
  *     templateParent string      a template's parent template (#32, `templates.ts`)
+ *     contentTemplate string     database: template shown in its rows (#347, `row-template.ts`)
  *     tag:<id>   true            la page porte ce tag (une clé par tag)
  *     prop:<id>  any             property value (ADR 0014, `properties.ts`)
  *   tags: Y.Map<tagId, Y.Map>       tags de l'espace
@@ -54,6 +58,7 @@
 import type * as Y from "yjs";
 import type { PageCover } from "./covers.ts";
 import type { ListView } from "./listview.ts";
+import type { Review } from "./review.ts";
 
 export const SCHEMA_VERSION = 2;
 export const PAGES = "pages";
@@ -144,6 +149,8 @@ export interface PageRecord {
   readonly editedBy: string | null;
   /** Read-only for everyone until unlocked (#4). */
   readonly locked: boolean;
+  /** When the page should be reviewed (#113), or null. */
+  readonly review: Review | null;
   /** Other titles (#4), found by search and `[[`. */
   readonly aliases: readonly string[];
   /** Tags tels qu'écrits (identifiants bruts, triés) ; voir `TagSnapshot.resolve`. */
@@ -160,6 +167,8 @@ export interface PageRecord {
   readonly journalHome: boolean;
   /** Folder: template of the pages created in it, or null. */
   readonly defaultTemplate: string | null;
+  /** Database: template shown by the "Template content" block of its rows (#347), or null. */
+  readonly contentTemplate: string | null;
   /** The parent of a template (#32). */
   readonly templateParent: string | null;
 }

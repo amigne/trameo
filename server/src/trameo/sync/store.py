@@ -7,7 +7,7 @@ from typing import Any
 from uuid import UUID
 
 from pycrdt import Doc
-from sqlalchemy import cast, delete, func, insert, or_, select
+from sqlalchemy import cast, delete, func, insert, or_, select, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -38,6 +38,27 @@ class StoredChange:
     author_id: UUID | None
     at: datetime
     fields: tuple[str, ...]
+    # The automation that made it for its author (ADR 0044), if any.
+    automation_id: UUID | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ChangedUpdate:
+    id: int
+    doc_id: str
+    author_id: UUID | None
+    automation_id: UUID | None
+    automation_run_id: UUID | None
+    changes: dict[str, Any]
+
+
+@dataclass(frozen=True, slots=True)
+class EditedUpdate:
+    id: int
+    doc_id: str
+    author_id: UUID
+    # Entries of the item map it changed (a workspace's pages); None: not tracked.
+    touched: dict[str, Any] | None
 
 
 @dataclass(slots=True)
@@ -86,11 +107,22 @@ class DocStore:
         data: bytes,
         author_id: UUID | None = None,
         touched: Touched | None = None,
+        automation_id: UUID | None = None,
+        automation_run_id: UUID | None = None,
+        changes: dict[str, Any] | None = None,
     ) -> int:
         async with self._engine.begin() as conn:
             result = await conn.execute(
                 insert(DocUpdate)
-                .values(doc_id=doc_id, data=data, author_id=author_id, touched=touched)
+                .values(
+                    doc_id=doc_id,
+                    data=data,
+                    author_id=author_id,
+                    touched=touched,
+                    automation_id=automation_id,
+                    automation_run_id=automation_run_id,
+                    changes=changes,
+                )
                 .returning(DocUpdate.id)
             )
             return int(result.scalar_one())
@@ -138,6 +170,7 @@ class DocStore:
                     DocUpdate.author_id,
                     DocUpdate.created_at,
                     DocUpdate.touched[item_id].label("fields"),
+                    DocUpdate.automation_id,
                 )
                 .where(
                     or_(DocUpdate.doc_id == item_id, DocUpdate.touched.has_key(item_id)),
@@ -153,9 +186,71 @@ class DocStore:
                     author_id=row.author_id,
                     at=row.created_at,
                     fields=tuple(row.fields or ()) if row.doc_id != item_id else (),
+                    automation_id=row.automation_id,
                 )
                 for row in rows
             ]
+
+    async def creators(self, doc_id: str, entry_id: str) -> set[UUID | None]:
+        """The authors of the updates of a document that created an entry (#374)."""
+        async with self._engine.connect() as conn:
+            rows = await conn.execute(
+                select(DocUpdate.author_id).where(
+                    DocUpdate.doc_id == doc_id,
+                    DocUpdate.changes["created"].has_key(entry_id),
+                )
+            )
+            return {row[0] for row in rows}
+
+    async def changes_since(self, after: int, limit: int = 200) -> list[ChangedUpdate]:
+        """Updates after an id that changed properties or created entries, in order (the
+        page triggers of automations, #247)."""
+        async with self._engine.connect() as conn:
+            rows = await conn.execute(
+                select(
+                    DocUpdate.id,
+                    DocUpdate.doc_id,
+                    DocUpdate.author_id,
+                    DocUpdate.automation_id,
+                    DocUpdate.automation_run_id,
+                    DocUpdate.changes,
+                )
+                .where(DocUpdate.id > after, DocUpdate.changes.is_not(None))
+                .order_by(DocUpdate.id)
+                .limit(limit)
+            )
+            return [
+                ChangedUpdate(
+                    row.id,
+                    row.doc_id,
+                    row.author_id,
+                    row.automation_id,
+                    row.automation_run_id,
+                    row.changes,
+                )
+                for row in rows
+            ]
+
+    async def edits_since(self, after: int, limit: int = 500) -> list[EditedUpdate]:
+        """Updates after an id that changed their document, with their author, in order
+        (watched pages, #89): those that changed nothing (`touched == {}`) are left out."""
+        async with self._engine.connect() as conn:
+            rows = await conn.execute(
+                select(DocUpdate.id, DocUpdate.doc_id, DocUpdate.author_id, DocUpdate.touched)
+                .where(
+                    DocUpdate.id > after,
+                    DocUpdate.author_id.is_not(None),
+                    or_(DocUpdate.touched.is_(None), DocUpdate.touched != text("'{}'::jsonb")),
+                )
+                .order_by(DocUpdate.id)
+                .limit(limit)
+            )
+            return [EditedUpdate(r.id, r.doc_id, r.author_id, r.touched) for r in rows]
+
+    async def last_id(self) -> int:
+        async with self._engine.connect() as conn:
+            found = (await conn.execute(select(func.max(DocUpdate.id)))).scalar_one()
+            return int(found or 0)
 
     async def replay(self, doc_id: str, upto_update_id: int) -> AsyncIterator[tuple[int, bytes]]:
         """The updates of a document up to an id included, from the start, in order."""

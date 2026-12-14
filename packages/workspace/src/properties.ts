@@ -9,7 +9,9 @@
  *     order      string     fractional order key among properties
  *     createdAt  number     ms
  *     required   boolean    database columns only: a row must have a value (true or absent)
- *     single     boolean    person only: at most one person (true or absent; #23)
+ *     single     boolean    person or relation: at most one (true or absent; #23, #318)
+ *     relationTo string     relation only: the database whose rows it links to (#318);
+ *                           absent: any page of the workspace
  *     options    Y.Map<optionId, Y.Map>   choices of `select` / `multiSelect`
  *       name     string
  *       color    string     `TAG_COLORS`
@@ -27,6 +29,8 @@
  *   multiSelect       option ids (array)
  *   person            account ids (array, #23); an account that left the workspace keeps
  *                     its id and shows as such
+ *   relation          page ids (array, #318): pages or database rows of the workspace; a
+ *                     page deleted since keeps its id and is not shown
  *   files             [{ fileId, name, type? }] workspace files (ADR 0008), or
  *                     [{ url, name }] external links, in order (#24)
  *
@@ -78,6 +82,7 @@ export const PROPERTY_TYPES = [
   "url",
   "email",
   "person",
+  "relation",
   "files",
   "createdTime",
   "editedTime",
@@ -227,8 +232,10 @@ export interface PropertyRecord {
   readonly numberFormat: NumberFormat;
   /** A database column every row must fill (#4): enforced by the interface, flagged when missing. */
   readonly required: boolean;
-  /** A person property limited to one person (#23): enforced by the interface. */
+  /** A person or relation property limited to one value (#23, #318): enforced by the interface. */
   readonly single: boolean;
+  /** A relation limited to the rows of a database (#318); null: any page. */
+  readonly relationTo: string | null;
   /** Expression of a formula (#94); "" for the other types. */
   readonly formula: string;
   /** Type of a formula's result, for sorting and filtering; null for the other types. */
@@ -373,7 +380,8 @@ export function normalizeValue(
       }
       return items.length > 0 ? items.slice(0, MAX_MULTI) : undefined;
     }
-    case "person": {
+    case "person":
+    case "relation": {
       if (!Array.isArray(raw)) return undefined;
       const ids = [
         ...new Set(
@@ -392,6 +400,7 @@ function formulaInput(
   property: PropertyRecord,
   value: PropertyValue | undefined,
   names: (id: string) => string,
+  titles: (id: string) => string,
 ): FormulaValue {
   if (property.type === "checkbox") return value === true;
   if (value === undefined) return null;
@@ -416,6 +425,8 @@ function formulaInput(
     case "createdBy":
     case "editedBy":
       return (value as readonly string[]).map(names).join(", ");
+    case "relation":
+      return (value as readonly string[]).map(titles).filter(Boolean).join(", ");
     case "files":
       return (value as readonly FileValue[]).map((f) => f.name).join(", ");
     default:
@@ -448,9 +459,11 @@ export function formulaErrorOf(
   return ERRORS.get(values)?.get(propertyId);
 }
 
-/** How formulas are computed: people's names, and the day and minute (tests fix them). */
+/** How formulas are computed: people's names, pages' titles, and the day and minute (tests fix them). */
 export interface FormulaOptions {
   readonly names?: (id: string) => string;
+  /** Title of a page, for relations (#318); "" for a page that is not known. */
+  readonly titles?: (id: string) => string;
   readonly today?: string;
   readonly now?: string;
 }
@@ -557,6 +570,7 @@ export class PropertySnapshot {
     const results = new Map<string, FormulaResult>();
     const running = new Set<string>();
     const names = options.names ?? ((id: string) => id);
+    const titles = options.titles ?? (() => "");
     const now = new Date();
     const result = (property: PropertyRecord): FormulaResult => {
       const known = results.get(property.id);
@@ -580,7 +594,8 @@ export class PropertySnapshot {
       prop: (name) => {
         const target = this.byName(name);
         if (!target) throw new FormulaError("property", name);
-        if (target.type !== "formula") return formulaInput(target, values.get(target.id), names);
+        if (target.type !== "formula")
+          return formulaInput(target, values.get(target.id), names, titles);
         if (running.has(target.id)) throw new FormulaError("cycle", target.name);
         const inner = result(target);
         if ("error" in inner) throw inner.error;
@@ -620,6 +635,11 @@ export function readProperties(doc: Y.Doc): PropertySnapshot {
       // A computed value cannot be asked for.
       required: entry.get("required") === true && !isComputedType(type),
       single: entry.get("single") === true,
+      relationTo:
+        typeof entry.get("relationTo") === "string" &&
+        PAGE_ID_PATTERN.test(entry.get("relationTo") as string)
+          ? (entry.get("relationTo") as string)
+          : null,
       formula:
         type === "formula" && typeof entry.get("formula") === "string"
           ? (entry.get("formula") as string)
@@ -885,7 +905,16 @@ export function setRequired(doc: Y.Doc, id: string, required: boolean): void {
   });
 }
 
-/** Limits a person property to one person, or allows several again (the key is removed). */
+/** Limits a relation to the rows of a database (#318), or to any page again (null). */
+export function setRelationTarget(doc: Y.Doc, id: string, databaseId: string | null): void {
+  doc.transact(() => {
+    const entry = definition(doc, id);
+    if (databaseId) entry.set("relationTo", databaseId);
+    else entry.delete("relationTo");
+  });
+}
+
+/** Limits a person or relation property to one value, or allows several again (the key is removed). */
 export function setSingle(doc: Y.Doc, id: string, single: boolean): void {
   doc.transact(() => {
     const entry = definition(doc, id);

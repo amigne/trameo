@@ -57,6 +57,20 @@ Members who cannot edit the page see a closed padlock when it is locked, without
 
 ![A locked page, with the closed padlock at the top right](images/locked-page.png)
 
+## Review dates
+
+To check a page again later, choose **Set a review date…** in **Page actions**. Choose the day in **Review on**, how often after that in **Then** (**Once**, **Every week**, **Every month**, **Every 3 months**, **Every 6 months** or **Every year**), and the member reminded in **Reviewer**, then **Save**.
+
+![Setting the review date of a page](images/review-date.png)
+
+From that day on, the page shows that it was due for review. **Mark as reviewed** moves the review date forward by the chosen interval, or removes it after a review done **Once**.
+
+![A page due for review](images/review-due.png)
+
+On the review day, the reviewer receives a [notification](notifications.md) on the **Reviews due** row of **What you receive**.
+
+**Pages to review**, in the menu of the workspace (its name at the top of the sidebar), lists the pages with a review date, the earliest first; those due are marked. **Remove the review date** in the review date window removes it.
+
 ## Copying the link of a page
 
 To send a page to another member of the workspace, choose **Copy link** in **Page actions**, or in the menu of the page in the tree. The message “Link copied” confirms it: paste the link in a message or another application. Folders and databases have **Copy link** too, in their actions menu.
@@ -152,6 +166,7 @@ Open **Trash** at the bottom of the sidebar to see every deleted item:
 ## Limitations
 
 - An item deleted for good cannot be brought back.
+- A duplicated page does not keep the review date of the original.
 - Folders cannot be duplicated.
 - Without a network connection, a duplicate only gets the content of the pages already opened on this device; a message says when some content could not be copied.
 - If your role in a workspace only allows reading, pages are read-only: the message “Read only: your role in this workspace does not allow changing pages.” is shown, and the tree cannot be changed. Commenters see pages read-only too, and can [comment](comments.md) on them.

@@ -3,6 +3,12 @@ export type { Editor, JSONContent } from "@tiptap/react";
 export { msg, translator, useT } from "@trameo/i18n";
 export { revealAnchor } from "./anchors.ts";
 export {
+  AutomationCatalog,
+  CORE_MODULE,
+  EXTERNAL_PREFIX,
+  type Owned,
+} from "./automations.ts";
+export {
   BLOCK_ID_ATTR,
   BlockIds,
   canHaveBlockId,
@@ -11,6 +17,14 @@ export {
   findBlock,
   newBlockId,
 } from "./block-ids.ts";
+export {
+  type ButtonAutomation,
+  type ButtonHost,
+  type ButtonOutcome,
+  type ButtonState,
+  ButtonSupport,
+  buttonHostOf,
+} from "./buttons.ts";
 export { CommentComposer, type CommentComposerProps } from "./CommentComposer.tsx";
 export {
   type AnchoredThread,
@@ -23,6 +37,13 @@ export {
   selectionAnchor,
 } from "./comments.ts";
 export {
+  type AutomationAction,
+  type AutomationCondition,
+  type AutomationContributions,
+  type AutomationEntry,
+  type AutomationLocalContext,
+  type AutomationSetting,
+  type AutomationTrigger,
   type BlockDefinition,
   type BlockNode,
   type ContextToolbar,
@@ -110,6 +131,14 @@ export {
   moveListItem,
 } from "./list-drop.ts";
 export { escapeLineStart, escapeMarkdown, indentLines, stableJson } from "./markdown.ts";
+export {
+  migrateFragment,
+  migrateTree,
+  storedVersion,
+  VERSION_ATTR,
+  type Versioned,
+} from "./migrations.ts";
+export { apiRefusal, MODULE_API_VERSION, supportsApi } from "./module-api-version.ts";
 export { PageEditor, type PageEditorProps } from "./PageEditor.tsx";
 export {
   anchorOf,
@@ -158,6 +187,13 @@ export {
   showProposal,
 } from "./proposals.ts";
 export { BlockRegistry } from "./registry.ts";
+export {
+  type RowTemplateEmbedProps,
+  type RowTemplateHost,
+  RowTemplateSupport,
+  rowTemplateHostOf,
+  TEMPLATE_CONTENT,
+} from "./row-template.ts";
 export { templateHostOf } from "./slash.tsx";
 export {
   canTurnIntoSynced,

@@ -30,6 +30,7 @@ import {
 } from "@trameo/ui";
 import {
   ArchiveRestore,
+  Bell,
   DatabaseBackup,
   KeyRound,
   KeySquare,
@@ -37,6 +38,7 @@ import {
   MailPlus,
   MonitorSmartphone,
   Printer,
+  Puzzle,
   Sparkles,
   Trash2,
   UserRound,
@@ -48,13 +50,17 @@ import { AccountsSection } from "./AccountAdmin.tsx";
 import { AiAccountSection, AiAdminSection } from "./ai-settings.tsx";
 import { api, useInstance } from "./api.ts";
 import { BackupsSection } from "./Backups.tsx";
+import { AccountInBrowser } from "./browser-only.tsx";
 import { CopyField } from "./CopyField.tsx";
 import { DeleteAccount } from "./DeleteAccount.tsx";
 import { DeletedWorkspacesSection } from "./DeletedWorkspaces.tsx";
 import { useDateSettings } from "./dates.ts";
 import { t, useAppT } from "./i18n.ts";
+import { ModulesSection } from "./Modules.tsx";
 import { NewPasswordFields } from "./NewPasswordFields.tsx";
+import { native } from "./native.ts";
 import { invitationUrl } from "./navigation.ts";
+import { NotificationsSection } from "./notification-settings.tsx";
 import { PdfSettingsSection } from "./PdfSettings.tsx";
 import { SessionsSection } from "./Sessions.tsx";
 import { errorMessage, type User, useSession, useUser } from "./session.tsx";
@@ -78,9 +84,11 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 export function AccountDialog({
   open,
   onOpenChange,
+  initialTab,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  initialTab?: string | undefined;
 }) {
   const user = useUser();
   const { refresh } = useSession();
@@ -147,7 +155,9 @@ export function AccountDialog({
         id: "password",
         label: t("Password"),
         icon: <KeyRound />,
-        content: (
+        content: native ? (
+          <AccountInBrowser tab="password" />
+        ) : (
           <form className="flex flex-col gap-3" onSubmit={savePassword}>
             <Field label={t("Current password")}>
               {(props) => (
@@ -187,19 +197,19 @@ export function AccountDialog({
         id: "sessions",
         label: t("Devices"),
         icon: <MonitorSmartphone />,
-        content: <SessionsSection />,
+        content: native ? <AccountInBrowser tab="sessions" /> : <SessionsSection />,
       },
       {
         id: "tokens",
         label: t("API tokens"),
         icon: <KeySquare />,
-        content: <OwnTokensSection />,
+        content: native ? <AccountInBrowser tab="tokens" /> : <OwnTokensSection />,
       },
       {
         id: "delete",
         label: t("Delete my account"),
         icon: <UserX />,
-        content: <DeleteAccount />,
+        content: native ? <AccountInBrowser tab="delete" /> : <DeleteAccount />,
       },
     ],
   };
@@ -207,6 +217,12 @@ export function AccountDialog({
     label: t("Preferences"),
     tabs: [
       { id: "display", label: t("Display"), icon: <Languages />, content: <DisplaySection /> },
+      {
+        id: "notifications",
+        label: t("Notifications"),
+        icon: <Bell />,
+        content: <NotificationsSection />,
+      },
       { id: "ai", label: t("AI assistant"), icon: <Sparkles />, content: <AiAccountSection /> },
     ],
   };
@@ -218,6 +234,7 @@ export function AccountDialog({
       title={t("My account")}
       description={user.email}
       groups={[account, preferences]}
+      initialTab={initialTab}
     />
   );
 }
@@ -414,9 +431,11 @@ function timeZones(): string[] {
 export function AdminDialog({
   open,
   onOpenChange,
+  initialTab,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  initialTab?: string | undefined;
 }) {
   const queryClient = useQueryClient();
   const { workspaces } = useWorkspace();
@@ -465,6 +484,12 @@ export function AdminDialog({
         label: t("Backups"),
         icon: <DatabaseBackup />,
         content: <BackupsSection open={open} />,
+      },
+      {
+        id: "modules",
+        label: t("Modules"),
+        icon: <Puzzle />,
+        content: <ModulesSection open={open} />,
       },
       {
         id: "ai",
@@ -640,6 +665,7 @@ export function AdminDialog({
       }}
       title={t("Administration")}
       groups={[instanceGroup, people, workspacesGroup]}
+      initialTab={initialTab}
     />
   );
 }
