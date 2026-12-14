@@ -523,6 +523,20 @@ def tree_date(tree: dict[str, Any]) -> str:
 
 
 @pytest.mark.db
+async def test_empty_archive_or_lost_body(client: httpx.AsyncClient, alice: Account) -> None:
+    """A client that sent bytes the server never got is told so, not "empty archive" (#321)."""
+    url = f"/api/v1/workspaces/{alice.workspace_id}/imports?source=markdown"
+    empty = await client.post(url, headers=alice.headers, content=b"")
+    assert empty.status_code == 400
+    assert empty.json()["code"] == "archive_empty"
+    lost = await client.post(
+        url, headers={**alice.headers, "X-Trameo-Upload-Size": "22528"}, content=b""
+    )
+    assert lost.status_code == 400
+    assert lost.json()["code"] == "upload_lost"
+
+
+@pytest.mark.db
 async def test_archive_unreadable_or_too_large(client: httpx.AsyncClient, alice: Account) -> None:
     url = f"/api/v1/workspaces/{alice.workspace_id}/imports?source=markdown"
     response = await client.post(url, headers=alice.headers, content=b"pas un zip")

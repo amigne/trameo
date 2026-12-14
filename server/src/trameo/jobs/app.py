@@ -111,6 +111,80 @@ async def semantic_index(timestamp: int) -> None:
         )
 
 
+@app.periodic(cron="* * * * *")
+@app.task(name="trameo.notifications_tick", queue="notifications", lock="notifications")
+async def notifications_tick(timestamp: int) -> None:
+    """Sends the notifications that became due: retries, ends of quiet hours, digests."""
+    del timestamp
+    await deliver_notifications()
+
+
+@app.task(
+    name="trameo.notifications_deliver",
+    queue="notifications",
+    lock="notifications",
+    queueing_lock="notifications_deliver",
+)
+async def notifications_deliver() -> None:
+    """Sends the notifications due now, asked for right after they are made (ADR 0043)."""
+    await deliver_notifications()
+
+
+@app.periodic(cron="13 4 * * *")
+@app.task(name="trameo.notifications_purge", queue="maintenance")
+async def notifications_purge(timestamp: int) -> None:
+    """Removes the notifications older than 90 days (ADR 0043)."""
+    del timestamp
+    from trameo.db.engine import lifespan_engine
+    from trameo.jobs.notifications import build_notifications
+
+    settings = get_settings()
+    async with lifespan_engine(str(settings.database_url)) as engine:
+        removed = await build_notifications(engine, settings).purge()
+    if removed:
+        logger.info("notifications past their retention removed: %d", removed)
+
+
+@app.periodic(cron="23 4 * * *")
+@app.task(name="trameo.automations_purge", queue="maintenance")
+async def automations_purge(timestamp: int) -> None:
+    """Removes the automation runs older than 90 days (ADR 0044)."""
+    del timestamp
+    from datetime import UTC, datetime
+
+    from trameo.automations import purge_runs
+    from trameo.db.engine import lifespan_engine
+
+    settings = get_settings()
+    async with lifespan_engine(str(settings.database_url)) as engine:
+        removed = await purge_runs(engine, datetime.now(UTC))
+    if removed:
+        logger.info("automation runs past their retention removed: %d", removed)
+
+
+async def deliver_notifications() -> None:
+    from trameo.db.engine import lifespan_engine
+    from trameo.jobs.notifications import build_notifications
+    from trameo.notifications.service import BATCH
+
+    settings = get_settings()
+    async with lifespan_engine(str(settings.database_url)) as engine:
+        service = build_notifications(engine, settings)
+        while True:
+            report = await service.deliver_due()
+            if report.sent or report.failed or report.retried or report.skipped:
+                logger.info(
+                    "notifications: %d sent, %d retried, %d failed, %d skipped%s",
+                    report.sent,
+                    report.retried,
+                    report.failed,
+                    report.skipped,
+                    f" ({report.errors[0]})" if report.errors else "",
+                )
+            if report.taken < BATCH:
+                break
+
+
 @app.periodic(cron=get_settings().backup_cron)
 @app.task(name="trameo.backup", queue="backup", queueing_lock="backup")
 async def scheduled_backup(timestamp: int) -> None:

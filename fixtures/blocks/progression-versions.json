@@ -1,0 +1,94 @@
+{
+  "description": "Versions du bloc « progress » (#227) : les blocs v1 migrés en v2 (valeur entière de 0 à 100), un bloc v3 plus récent que le module laissé tel quel et converti comme un bloc inconnu",
+  "modules": ["progress"],
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "progressBar",
+        "attrs": {
+          "value": "40",
+          "label": "Texte"
+        }
+      },
+      {
+        "type": "progressBar",
+        "attrs": {
+          "value": 12.7,
+          "label": ""
+        }
+      },
+      {
+        "type": "progressBar",
+        "attrs": {
+          "value": -5,
+          "label": "Bas",
+          "blockVersion": 1
+        }
+      },
+      {
+        "type": "progressBar",
+        "attrs": {
+          "value": 80,
+          "label": "Déjà",
+          "blockVersion": 2
+        }
+      },
+      {
+        "type": "progressBar",
+        "attrs": {
+          "value": 50,
+          "label": "Futur",
+          "blockVersion": 3
+        }
+      }
+    ]
+  },
+  "migrated": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "progressBar",
+        "attrs": {
+          "value": 40,
+          "label": "Texte",
+          "blockVersion": 2
+        }
+      },
+      {
+        "type": "progressBar",
+        "attrs": {
+          "value": 12,
+          "label": "",
+          "blockVersion": 2
+        }
+      },
+      {
+        "type": "progressBar",
+        "attrs": {
+          "value": 0,
+          "label": "Bas",
+          "blockVersion": 2
+        }
+      },
+      {
+        "type": "progressBar",
+        "attrs": {
+          "value": 80,
+          "label": "Déjà",
+          "blockVersion": 2
+        }
+      },
+      {
+        "type": "progressBar",
+        "attrs": {
+          "value": 50,
+          "label": "Futur",
+          "blockVersion": 3
+        }
+      }
+    ]
+  },
+  "markdown": "▰▰▰▰▱▱▱▱▱▱ 40 % — Texte\n\n▰▱▱▱▱▱▱▱▱▱ 12 %\n\n▱▱▱▱▱▱▱▱▱▱ 0 % — Bas\n\n▰▰▰▰▰▰▰▰▱▱ 80 % — Déjà\n\n<!-- trameo:progressBar {\"blockVersion\":3,\"label\":\"Futur\",\"value\":50} -->\n",
+  "text": "Texte 40 %\n12 %\nBas 0 %\nDéjà 80 %"
+}

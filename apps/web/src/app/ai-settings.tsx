@@ -12,6 +12,7 @@ import { ArrowDown, ArrowUp, BarChart3, RefreshCw, Trash2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { api } from "./api.ts";
 import { t, useAppT } from "./i18n.ts";
+import { McpAdminSection, McpWorkspaceSection } from "./mcp-settings.tsx";
 import { errorMessage, useSession, useUser } from "./session.tsx";
 import { type Role, roleLabel } from "./workspace.tsx";
 
@@ -657,6 +658,7 @@ export function AiWorkspaceSection({ workspaceId }: { workspaceId: string }) {
         )}
       </p>
       <AiKeys level="workspace" workspaceId={workspaceId} />
+      <McpWorkspaceSection workspaceId={workspaceId} />
     </div>
   );
 }
@@ -898,6 +900,7 @@ export function AiAdminSection({ open }: { open: boolean }) {
         </p>
         <AiKeys level="global" />
       </div>
+      <McpAdminSection open={open} />
     </div>
   );
 }

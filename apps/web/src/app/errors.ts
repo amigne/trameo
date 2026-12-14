@@ -97,6 +97,8 @@ const MESSAGES: Record<string, (params: Params) => string> = {
   import_failed: () => t("Unexpected error during the import (see the log)."),
   workspace_gone: () => t("The workspace no longer exists"),
   archive_empty: () => t("Empty archive"),
+  upload_lost: () =>
+    t("The file did not reach the server. Try again, or import it from a web browser."),
   archive_too_large: () => t("Archive too large"),
   archive_unreadable: () => t("Unreadable archive: neither zip nor tar"),
   archive_entry_unreadable: (p) => t("Unreadable entry: {{name}}", p),

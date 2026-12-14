@@ -160,7 +160,7 @@ export function useWriter() {
           else if (event.kind === "delta")
             update((p) => ({ ...p, markdown: p.markdown + event.text }));
           else if (event.kind === "error") update((p) => failed(p, event.reason));
-          else
+          else if (event.kind === "done")
             update((p) => {
               const version = {
                 markdown: p.markdown,

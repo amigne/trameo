@@ -4278,7 +4278,7 @@ dependencies = [
 
 [[package]]
 name = "trameo-desktop"
-version = "0.1.3"
+version = "0.2.0"
 dependencies = [
  "http",
  "reqwest",
@@ -4289,6 +4289,7 @@ dependencies = [
  "tauri-plugin-opener",
  "tokio",
  "url",
+ "webpki-root-certs",
 ]
 
 [[package]]

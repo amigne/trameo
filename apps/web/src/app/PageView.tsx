@@ -18,6 +18,7 @@ import {
   trashPage,
 } from "@trameo/workspace";
 import {
+  CalendarClock,
   Copy,
   CopyPlus,
   FileArchive,
@@ -39,13 +40,14 @@ import {
   Trash2,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { registry } from "../modules.ts";
+import { hiddenModules, registry } from "../modules.ts";
 import { AliasesBar } from "./AliasesBar.tsx";
 import { AssistantPanel } from "./ai.tsx";
 import { createProposedDatabase } from "./ai-database.tsx";
 import { useAssistantEdits } from "./ai-edit.tsx";
 import { insertBlocks, ProposalView, useWriter, WriteDialog, WriteStarter } from "./ai-write.tsx";
 import { api, useInstance } from "./api.ts";
+import { useButtonHost } from "./buttons.ts";
 import { CollectionSub } from "./collections.tsx";
 import {
   CommentsPanel,
@@ -85,6 +87,8 @@ import { usePeopleHost } from "./people.ts";
 import { PresenceAvatars, usePresence } from "./presence.tsx";
 import { downloadPdf, PrintNotes, usePrintTitle } from "./print.tsx";
 import { PropertiesPanel } from "./properties.tsx";
+import { dayLabel, ReviewBanner, ReviewDialog } from "./reviews.tsx";
+import { contentTemplateOf, useRowTemplateHost } from "./row-template.tsx";
 import { errorMessage } from "./session.tsx";
 import { useDocument } from "./sync.ts";
 import { useSyncedHost } from "./synced.tsx";
@@ -107,6 +111,7 @@ import {
   consumeWriter,
   onThreadRequest,
 } from "./ui-state.ts";
+import { PageWatchItems } from "./watches.tsx";
 import { pageLabel, useProperties, useWorkspace } from "./workspace.tsx";
 
 const NO_VALUES: Readonly<Record<string, unknown>> = {};
@@ -191,11 +196,17 @@ function PageContent({
   const templateHost = useTemplateHost(pageId);
   const databases = useDatabaseHost(pageId, canWrite && !(record && tree.isInTrash(pageId)));
   const synced = useSyncedHost(canWrite && !(record && tree.isInTrash(pageId)));
+  // A row of a database showing a template (#347): its "Template content" block.
+  const rowTemplate = useRowTemplateHost(pageId);
+  const showsTemplate =
+    rowOf !== null && !record?.isTemplate && contentTemplateOf(tree, rowOf) !== null;
+  const buttons = useButtonHost(pageId, workspace.info?.id ?? null, canManage, workspace.doc);
   const editorRef = useRef<Editor | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [moving, setMoving] = useState(false);
   const [applying, setApplying] = useState(false);
   const [addingAlias, setAddingAlias] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
   // Revealed once the menu has closed, or it would take the focus back from the field.
   const revealAlias = useRef(false);
   useAnchorScroll(editor);
@@ -534,6 +545,13 @@ function PageContent({
                     >
                       {record.locked ? t("Unlock the page") : t("Lock the page")}
                     </MenuItem>
+                    {!isTemplate && (
+                      <MenuItem icon={CalendarClock} onSelect={() => setReviewing(true)}>
+                        {record.review
+                          ? t("Review date: {{date}}…", { date: dayLabel(record.review.at) })
+                          : t("Set a review date…")}
+                      </MenuItem>
+                    )}
                     {editable && (
                       <MenuItem
                         icon={Tags}
@@ -551,6 +569,12 @@ function PageContent({
                     )}
                     <MenuSeparator />
                   </>
+                )}
+                {!inTrash && (
+                  <PageWatchItems
+                    pageId={pageId}
+                    hasSubpages={record.kind === "folder" || tree.children(pageId).length > 0}
+                  />
                 )}
                 <MenuItem icon={Link} onSelect={() => void copyPageLink(pageId)}>
                   {t("Copy link")}
@@ -662,6 +686,15 @@ function PageContent({
             : t("Read only: your role in this workspace does not allow changing pages.")}
         </div>
       )}
+      {reviewing && (
+        <ReviewDialog
+          root={root}
+          pageId={pageId}
+          record={record}
+          open
+          onOpenChange={setReviewing}
+        />
+      )}
       {inTrash && canWrite && (
         <TrashBanner
           onRestore={() => restorePage(root, pageId)}
@@ -723,6 +756,11 @@ function PageContent({
                     readOnly={!editable}
                     onSubmit={enterContent}
                   />
+                )}
+                {!inTrash && !isTemplate && (
+                  <div className="print:hidden">
+                    <ReviewBanner root={root} pageId={pageId} record={record} canWrite={canWrite} />
+                  </div>
                 )}
                 <DescriptionInput
                   value={record.description}
@@ -790,6 +828,7 @@ function PageContent({
                     <PageEditor
                       doc={page.document.doc}
                       registry={registry}
+                      hiddenModules={[...hiddenModules(workspace.info?.id)]}
                       editable={editable && page.denied === null}
                       autofocus={!focusTitle && editable}
                       onEditor={onEditor}
@@ -800,6 +839,8 @@ function PageContent({
                       databases={databases}
                       templates={templateHost}
                       synced={synced}
+                      rowTemplate={showsTemplate ? rowTemplate : null}
+                      buttons={buttons}
                       comments={commentHost}
                       assistant={edits.host}
                       copyBlockLink={copyBlockLink}

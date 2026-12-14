@@ -21,6 +21,10 @@ Your choice applies to every page, and is kept in your account on all your devic
 
 Each page shows only the properties it carries, even when they are empty. **Hide empty properties** hides the empty ones on that page.
 
+## Filling properties with the keyboard
+
+<kbd>Tab</kbd> moves to the next property and <kbd>Shift</kbd> + <kbd>Tab</kbd> to the previous one, also from an open list of options, people or dates: the list closes and the next property gets the focus. In an open list, <kbd>↓</kbd> and <kbd>↑</kbd> move between its choices, <kbd>Enter</kbd> or <kbd>Space</kbd> picks one, and <kbd>Esc</kbd> closes the list.
+
 ## Types of properties
 
 | Type                              | Value                                                                                                                  |
@@ -34,6 +38,7 @@ Each page shows only the properties it carries, even when they are empty. **Hide
 | **Link (URL)**                    | A web address; **Open the link** opens it. Only web, email and phone addresses open; any other value stays plain text. |
 | **Email**                         | An email address.                                                                                                      |
 | **Person**                        | One or several members of the workspace.                                                                               |
+| **Relation**                      | One or several pages of the workspace, or rows of a database.                                                          |
 | **Files**                         | Attached files.                                                                                                        |
 | **Created time**, **Edited time** | When the page was created and last changed.                                                                            |
 | **Created by**, **Edited by**     | Who created the page and who changed it last.                                                                          |
@@ -47,6 +52,14 @@ The last four types are **Filled in automatically**: they cannot be edited.
 
 Click the value, then type to search the options. **Create “…”** adds a new option. Next to each option, you can rename it, change its color, or delete it on every page.
 
+### Pages of a relation
+
+![A relation property linking a page to another one](../images/relation-property.png)
+
+Click the value, then type to search the pages; click a page to add or remove it. A linked page is shown by its title: click it to open the page. A page deleted since is no longer shown.
+
+In the menu of the property, **Links to** chooses which pages it offers: **Any page** of the workspace, or the rows of one database. **One page only** keeps a single page.
+
 ### Format of a number
 
 In the menu of a number property, **Format: Number** (it shows the current format) offers: **Number**, **Number with thousands separator**, **Percent**, or a currency (**Euro (€)**, **US dollar ($)**, **Pound sterling (£)**, **Swiss franc (CHF)**, **Yen (¥)** and others). Numbers are typed and shown with your own decimal separator.
@@ -57,6 +70,7 @@ Click the name of a property on a page:
 
 - **Rename** it (on every page);
 - **One person only**, for a person property;
+- **One page only** and **Links to**, for a relation property (see below);
 - **Format: Number** (or the current format), for a number property;
 - **Remove from this page**: the property stays in the workspace;
 - **Delete the property…**, then **Delete from all pages**: the property and all its values are erased.

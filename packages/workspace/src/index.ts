@@ -188,12 +188,38 @@ export {
   setOptionColor,
   setPropertyDisplay,
   setPropertyValue,
+  setRelationTarget,
   setRequired,
   setSingle,
   timeValue,
   valueType,
 } from "./properties.ts";
 export { type Person, planRetype, type RetypePlan, retype, valueText } from "./retype.ts";
+export {
+  addDays,
+  clearReview,
+  isReviewDue,
+  MAX_REVIEW_EVERY,
+  markReviewed,
+  type Review,
+  readReview,
+  setReview,
+  today,
+} from "./review.ts";
+export {
+  CONTENT_TEMPLATE,
+  columnKey,
+  dayText,
+  type RenderedRowTemplate,
+  type RowVariables,
+  renameColumnText,
+  renderRowTemplate,
+  rowVariables,
+  TEMPLATE_CONTENT,
+  type TemplateNode,
+  templateValueText,
+  type ValueNames,
+} from "./row-template.ts";
 export {
   DEFAULT_TEMPLATE,
   defaultWidth,
@@ -256,6 +282,7 @@ export {
   createFromTemplate,
   createTemplate,
   isContentEmpty,
+  setContentTemplate,
   setDefaultTemplate,
   setTemplateParent,
   templateChain,

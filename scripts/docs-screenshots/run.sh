@@ -8,7 +8,8 @@ set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 PLAYWRIGHT_IMAGE=mcr.microsoft.com/playwright:v1.65.1-noble
-PROJECT=trameo-docs-screenshots
+# Another name and port let two checkouts take screenshots at the same time.
+PROJECT=${DOCS_SCREENSHOTS_PROJECT:-trameo-docs-screenshots}
 PORT=${DOCS_SCREENSHOTS_PORT:-18090}
 
 ENV_DIR=$(mktemp -d)
@@ -19,6 +20,8 @@ TRAMEO_HTTPS_PORT=$((PORT + 1))
 TRAMEO_SITE_ADDRESS=:80
 TRAMEO_VERSION=docs-screenshots
 TRAMEO_SECRETS_KEY=$(head -c 32 /dev/urandom | base64)
+# A mail server, so that the e-mail channel shows as available (nothing is sent to it).
+TRAMEO_SMTP_HOST=localhost
 EOF
 compose() {
   docker compose -p "$PROJECT" --env-file "$ENV_DIR/.env" -f "$ROOT/docker-compose.yml" "$@"
@@ -34,6 +37,11 @@ cleanup() {
   rm -rf "$ENV_DIR"
 }
 trap cleanup EXIT
+
+# The reference module's package, shown in the administration (#108): built here, where
+# pnpm and uv are, and read by the screenshots from the repository.
+pnpm --dir "$ROOT" --filter trameo-block-progress package >/dev/null
+(cd "$ROOT/server" && uv run trameo module pack ../extensions/progress >/dev/null)
 
 echo "Starting a disposable Trameo on port $PORT…"
 compose --profile pdf up -d --build --wait

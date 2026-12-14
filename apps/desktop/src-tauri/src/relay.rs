@@ -151,6 +151,29 @@ pub fn device_name() -> String {
     }
 }
 
+/// Where the server serves the files of the extension modules (#108).
+const MODULE_FILES: &str = "/api/v1/modules/files/";
+
+/// Keeps a module file on the device; a copy that cannot be written is fetched again later.
+fn keep(path: &std::path::Path, body: &[u8]) {
+    if let Some(dir) = path.parent()
+        && std::fs::create_dir_all(dir).is_ok()
+    {
+        let _ = std::fs::write(path, body);
+    }
+}
+
+fn module_type(path: &std::path::Path) -> &'static str {
+    match path.extension().and_then(|e| e.to_str()) {
+        Some("js" | "mjs") => "text/javascript",
+        Some("css") => "text/css",
+        Some("json") => "application/json",
+        Some("svg") => "image/svg+xml",
+        Some("png") => "image/png",
+        _ => "application/octet-stream",
+    }
+}
+
 fn json_response(status: StatusCode, body: Value) -> Response<Vec<u8>> {
     Response::builder()
         .status(status)
@@ -175,13 +198,31 @@ fn unreachable_server() -> Response<Vec<u8>> {
     )
 }
 
+/// The certificate authorities the relay trusts for HTTPS. On Android, the system's
+/// checker that reqwest uses by default needs Java code the application does not bundle,
+/// and stops at the first HTTPS request: the public authorities are used instead.
+#[cfg(target_os = "android")]
+fn trusted_roots(builder: reqwest::ClientBuilder) -> reqwest::ClientBuilder {
+    builder.tls_certs_only(
+        webpki_root_certs::TLS_SERVER_ROOT_CERTS
+            .iter()
+            .filter_map(|der| reqwest::Certificate::from_der(der).ok()),
+    )
+}
+
+/// Elsewhere, the system's own certificate authorities.
+#[cfg(not(target_os = "android"))]
+fn trusted_roots(builder: reqwest::ClientBuilder) -> reqwest::ClientBuilder {
+    builder
+}
+
 impl Relay {
     /// `file` keeps the connection between launches.
     pub fn new(file: PathBuf, device: String) -> Self {
         let connection = std::fs::read(&file)
             .ok()
             .and_then(|bytes| serde_json::from_slice::<Connection>(&bytes).ok());
-        let client = reqwest::Client::builder()
+        let client = trusted_roots(reqwest::Client::builder())
             .connect_timeout(Duration::from_secs(10))
             .user_agent(format!(
                 "Trameo/{} ({})",
@@ -260,7 +301,45 @@ impl Relay {
         }
     }
 
+    /// Files of the extension modules (#108): their address carries the package's
+    /// checksum, so a copy kept on the device never goes stale. Kept, they load the
+    /// modules without network.
+    fn module_cache(&self, request: &Request<Vec<u8>>) -> Option<PathBuf> {
+        if request.method() != Method::GET {
+            return None;
+        }
+        let rest = request.uri().path().strip_prefix(MODULE_FILES)?;
+        let safe_part = |part: &str| !part.is_empty() && part != "." && part != "..";
+        let safe_char = |c: char| c.is_ascii_alphanumeric() || "-_./".contains(c);
+        if !rest.split('/').all(safe_part) || !rest.chars().all(safe_char) {
+            return None;
+        }
+        let dir = self.file.parent()?.join("modules");
+        Some(dir.join(rest.replace('/', "~")))
+    }
+
     async fn forward(&self, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
+        let cached = self.module_cache(request);
+        if let Some(path) = &cached
+            && let Ok(body) = std::fs::read(path)
+        {
+            return Response::builder()
+                .status(StatusCode::OK)
+                .header("content-type", module_type(path))
+                .header("cache-control", "public, max-age=31536000, immutable")
+                .body(body)
+                .expect("valid response");
+        }
+        let response = self.forward_to_server(request).await;
+        if let Some(path) = cached
+            && response.status() == StatusCode::OK
+        {
+            keep(&path, response.body());
+        }
+        response
+    }
+
+    async fn forward_to_server(&self, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
         let Some(connection) = self.connection() else {
             return error(
                 StatusCode::SERVICE_UNAVAILABLE,
@@ -492,6 +571,36 @@ mod tests {
                 Reply::Response(_) => panic!("{path} relayed"),
             }
         }
+    }
+
+    #[tokio::test]
+    async fn module_files_are_kept_for_offline_use() {
+        let file = temp_file("modules");
+        let relay = Relay::new(file.clone(), "Test".into());
+        let path = "/api/v1/modules/files/demo/0123456789abcdef/dist/index.js";
+        let kept = relay.module_cache(&request("GET", path, "")).expect("cached path");
+        let dir = file.parent().unwrap().join("modules");
+        assert_eq!(kept, dir.join("demo~0123456789abcdef~dist~index.js"));
+        std::fs::create_dir_all(kept.parent().unwrap()).unwrap();
+        std::fs::write(&kept, b"export default 1;").unwrap();
+        // Served from the device, without a server.
+        match relay.handle(&request("GET", path, "")).await {
+            Reply::Response(response) => {
+                assert_eq!(response.status(), StatusCode::OK);
+                assert_eq!(response.headers()["content-type"], "text/javascript");
+                assert_eq!(response.body(), b"export default 1;");
+            }
+            Reply::Asset(_) => panic!("not relayed"),
+        }
+        for other in [
+            "/api/v1/modules/files/demo/../../secret",
+            "/api/v1/modules/files/",
+            "/api/v1/modules",
+        ] {
+            assert!(relay.module_cache(&request("GET", other, "")).is_none(), "{other}");
+        }
+        assert!(relay.module_cache(&request("POST", path, "")).is_none());
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[tokio::test]

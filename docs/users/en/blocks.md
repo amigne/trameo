@@ -100,6 +100,10 @@ The tab you open only changes what you see: each reader starts on the first tab.
 
 A **Table of contents** (`/toc`) lists the headings of the page, and stays up to date as you write. Click an entry to scroll to its heading, in the same page.
 
+## Buttons
+
+A **Button** (`/button`) runs an automation when clicked. See [Buttons](automations.md#buttons).
+
 ## Footnotes
 
 A **Footnote** (`/footnote`) adds a numbered call in the text. Click it to write the text of the note. Notes are numbered in the order of the page; when printing and exporting, they are gathered at the end of the page.
@@ -162,9 +166,9 @@ To turn blocks that already exist into a synced block, select them (from text in
 
 **Database** (`/database`) creates a new database inside the page; **View of a database** (`/linked-database`) shows an existing database of the workspace. Both are described in [Databases](databases.md#a-database-inside-a-page).
 
-## Progress bar
+## Template content
 
-A **Progress bar** (`/progress`) shows a percentage, with a label.
+In a row of a database, **Template content** (`/template-content`) shows the template of the database filled with the values of the row; see [Databases](databases.md#template-content-of-rows).
 
 ## Limitations
 

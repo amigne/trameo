@@ -85,6 +85,16 @@ def write_fragment(fragment: XmlFragment, doc: Node) -> None:
     pending: list[tuple[XmlText, list[Node]]] = []
     for block in doc.get("content", []):
         fragment.children.append(_build(block, pending))
+    write_runs(pending)
+
+
+def build_element(node: Node, pending: list[tuple[XmlText, list[Node]]]) -> XmlElement:
+    """An element for a block, to attach to a document; its text goes in `pending`, written
+    by `write_runs` once attached."""
+    return _build(node, pending)
+
+
+def write_runs(pending: list[tuple[XmlText, list[Node]]]) -> None:
     # Formatted text can only be written once the element is attached to the document.
     for text, runs in pending:
         for run in runs:

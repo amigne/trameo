@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Trameo",
-    "version": "0.1.3"
+    "version": "0.2.0"
   },
   "paths": {
     "/healthz": {
@@ -1497,6 +1497,57 @@
             }
           }
         }
+      },
+      "post": {
+        "tags": [
+          "pages"
+        ],
+        "summary": "Create",
+        "description": "Creates a page, from a template if one is given, with Markdown content and property\nvalues. `[[Title]]` links point to the pages of the workspace with that title.",
+        "operationId": "createPage",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PageCreateIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageCreatedOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the role or the token does not allow writing"
+          },
+          "404": {
+            "description": "unknown workspace"
+          },
+          "422": {
+            "description": "unknown parent or template, or a property value that does not fit"
+          }
+        }
       }
     },
     "/api/v1/workspaces/{workspace_id}/tags": {
@@ -1938,6 +1989,119 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/pages/{page_id}/content": {
+      "post": {
+        "tags": [
+          "pages"
+        ],
+        "summary": "Write",
+        "description": "Adds Markdown at the end of a page, or replaces its content with it.",
+        "operationId": "writePageContent",
+        "parameters": [
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Page Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContentIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageWrittenOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the role or the token does not allow writing"
+          },
+          "404": {
+            "description": "unknown page, or an item without content (folder)"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pages/{page_id}/properties": {
+      "patch": {
+        "tags": [
+          "pages"
+        ],
+        "summary": "Set Properties",
+        "description": "Sets property values of a page or a database row, by property name or id.",
+        "operationId": "setPageProperties",
+        "parameters": [
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Page Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PropertiesIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageWrittenOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the role or the token does not allow writing"
+          },
+          "404": {
+            "description": "unknown page"
+          },
+          "422": {
+            "description": "unknown property, or a value that does not fit"
           }
         }
       }
@@ -2469,7 +2633,7 @@
           "notifications"
         ],
         "summary": "List Notifications",
-        "description": "The latest notifications, the most recent first, and how many are unread.",
+        "description": "The latest notifications of the bell, the most recent first, how many are unread,\nand the channels that keep failing.",
         "operationId": "listNotifications",
         "responses": {
           "200": {
@@ -2506,6 +2670,319 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/settings": {
+      "get": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Get Settings",
+        "description": "Event types, channels, the grid of accepted severities and the quiet hours.",
+        "operationId": "getNotificationSettings",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationSettingsOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/preferences": {
+      "put": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Set Preferences",
+        "description": "Sets cells of the grid: the severities accepted for an event type on a channel.",
+        "operationId": "setNotificationPreferences",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationPreferencesIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationSettingsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/quiet-hours": {
+      "put": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Set Quiet Hours",
+        "description": "Quiet hours, in the account's time zone: channels other than the bell wait.",
+        "operationId": "setQuietHours",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuietHoursIO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationSettingsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/channels/{channel_id}": {
+      "patch": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Update Channel",
+        "description": "Turns a channel on or off, or changes its delivery mode (digests).",
+        "operationId": "updateNotificationChannel",
+        "parameters": [
+          {
+            "name": "channel_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Channel Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationChannelIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationChannelOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Delete Channel",
+        "description": "Removes an added channel; the bell and e-mail cannot be removed.",
+        "operationId": "deleteNotificationChannel",
+        "parameters": [
+          {
+            "name": "channel_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Channel Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/push-key": {
+      "get": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Push Key",
+        "description": "The key browsers subscribe with, to receive notifications by Web Push.",
+        "operationId": "getPushKey",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushKeyOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/channels": {
+      "post": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Add Channel",
+        "description": "Adds a channel (ntfy and other services through Apprise). It accepts high and\nurgent notifications until the preferences say otherwise.",
+        "operationId": "addNotificationChannel",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationChannelCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationChannelOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/channels/{channel_id}/test": {
+      "post": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Test Channel",
+        "description": "Sends a test to one channel, whatever the preferences and the quiet hours.",
+        "operationId": "testNotificationChannel",
+        "parameters": [
+          {
+            "name": "channel_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Channel Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChannelTestIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelTestOut"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -3556,6 +4033,357 @@
         }
       }
     },
+    "/api/v1/admin/modules": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "List Modules",
+        "operationId": "listExtensionModules",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModulesOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/modules/inspect": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Inspect Upload",
+        "description": "Checks an uploaded package (raw body, a zip) without installing it.",
+        "operationId": "inspectModulePackage",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InspectionOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/modules/inspect-url": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Inspect Url",
+        "description": "Downloads a package (HTTPS only, through the address guard) and checks it.",
+        "operationId": "inspectModuleUrl",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UrlIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InspectionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/modules/install": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Install",
+        "description": "Installs or updates the package checked before, once its id is typed. The server and\nthe worker start again with it a few seconds later.",
+        "operationId": "installModule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstallIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModuleOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/modules/{module_id}": {
+      "patch": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Configure",
+        "description": "Enables or disables a module, or limits it to some workspaces.",
+        "operationId": "configureModule",
+        "parameters": [
+          {
+            "name": "module_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Module Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigureIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModuleOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Remove",
+        "description": "Removes a module. Its blocks stay in the pages, shown as unsupported; the automations\nthat use it are suspended.",
+        "operationId": "removeModule",
+        "parameters": [
+          {
+            "name": "module_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Module Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoveIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/modules/events": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Events",
+        "description": "The audit log of the modules, most recent first.",
+        "operationId": "listModuleEvents",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/EventOut"
+                  },
+                  "type": "array",
+                  "title": "Response Listmoduleevents"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/modules/workspaces": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Workspaces",
+        "description": "The instance's workspaces, to limit a module to some of them.",
+        "operationId": "listModuleWorkspaces",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/WorkspaceRef"
+                  },
+                  "type": "array",
+                  "title": "Response Listmoduleworkspaces"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/modules": {
+      "get": {
+        "tags": [
+          "modules"
+        ],
+        "summary": "Client Modules",
+        "description": "The extension modules the devices load (no sign-in needed: the sign-in screen loads\nthem too). A module limited to some workspaces is listed only to their members, with\nthose of its workspaces they belong to (#362).",
+        "operationId": "listClientModules",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientModulesOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/modules/files/{module_id}/{tag}/{path}": {
+      "get": {
+        "tags": [
+          "modules"
+        ],
+        "summary": "Module File",
+        "operationId": "getModuleFile",
+        "parameters": [
+          {
+            "name": "module_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Module Id"
+            }
+          },
+          {
+            "name": "tag",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tag"
+            }
+          },
+          {
+            "name": "path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Path"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/search": {
       "get": {
         "tags": [
@@ -4332,6 +5160,47 @@
         }
       }
     },
+    "/api/v1/ai/chat/confirm": {
+      "post": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Chat Confirm",
+        "description": "The person's answer to a tool waiting for confirmation: the tool runs (or not),\nthen the answer goes on, as the events of `aiChat` (without `meta`).",
+        "operationId": "aiChatConfirm",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "text/event-stream": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/ai/answer-blocks": {
       "post": {
         "tags": [
@@ -4758,6 +5627,1520 @@
           }
         }
       }
+    },
+    "/api/v1/admin/ai/mcp-servers": {
+      "get": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "List Servers",
+        "operationId": "listAiMcpServers",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/McpServerOut"
+                  },
+                  "type": "array",
+                  "title": "Response Listaimcpservers"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Add Server",
+        "description": "Declares an MCP server, after connecting to it and listing its tools.",
+        "operationId": "addAiMcpServer",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpServerIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpServerTestedOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid URL, or the server could not be used"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/ai/mcp-servers/{server_id}/tools": {
+      "get": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Server Tools",
+        "operationId": "listAiMcpServerTools",
+        "parameters": [
+          {
+            "name": "server_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Server Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/McpToolOut"
+                  },
+                  "title": "Response Listaimcpservertools"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "unknown server"
+          },
+          "422": {
+            "description": "unreachable"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/ai/mcp-servers/{server_id}": {
+      "patch": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Update Server",
+        "operationId": "updateAiMcpServer",
+        "parameters": [
+          {
+            "name": "server_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Server Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpServerChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpServerOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "unknown server"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Delete Server",
+        "operationId": "deleteAiMcpServer",
+        "parameters": [
+          {
+            "name": "server_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Server Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ai/workspaces/{workspace_id}/mcp-servers": {
+      "get": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Workspace Servers",
+        "description": "The MCP servers of the instance, and whether the assistant may use them here.",
+        "operationId": "getAiWorkspaceMcp",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WorkspaceMcpOut"
+                  },
+                  "title": "Response Getaiworkspacemcp"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Save Workspace Servers",
+        "description": "Chooses the MCP servers the assistant may use in a workspace (owners).",
+        "operationId": "saveAiWorkspaceMcp",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspaceMcpIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WorkspaceMcpOut"
+                  },
+                  "title": "Response Saveaiworkspacemcp"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/automations/catalog": {
+      "get": {
+        "tags": [
+          "automations"
+        ],
+        "summary": "Get Catalog",
+        "description": "The triggers, conditions and actions automations can use.",
+        "operationId": "getAutomationCatalog",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationCatalogOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/automations": {
+      "get": {
+        "tags": [
+          "automations"
+        ],
+        "summary": "List Automations",
+        "operationId": "listAutomations",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AutomationOut"
+                  },
+                  "title": "Response Listautomations"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "automations"
+        ],
+        "summary": "Create Automation",
+        "operationId": "createAutomation",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AutomationIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/automations/{automation_id}": {
+      "get": {
+        "tags": [
+          "automations"
+        ],
+        "summary": "Get Automation",
+        "operationId": "getAutomation",
+        "parameters": [
+          {
+            "name": "automation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Automation Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "automations"
+        ],
+        "summary": "Update Automation",
+        "operationId": "updateAutomation",
+        "parameters": [
+          {
+            "name": "automation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Automation Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AutomationIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "automations"
+        ],
+        "summary": "Delete Automation",
+        "operationId": "deleteAutomation",
+        "parameters": [
+          {
+            "name": "automation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Automation Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/automations/{automation_id}/pause": {
+      "post": {
+        "tags": [
+          "automations"
+        ],
+        "summary": "Pause Automation",
+        "operationId": "pauseAutomation",
+        "parameters": [
+          {
+            "name": "automation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Automation Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/automations/{automation_id}/resume": {
+      "post": {
+        "tags": [
+          "automations"
+        ],
+        "summary": "Resume Automation",
+        "description": "Active again after a pause or a suspension, its failures forgotten.",
+        "operationId": "resumeAutomation",
+        "parameters": [
+          {
+            "name": "automation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Automation Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/automations/{automation_id}/reassign": {
+      "post": {
+        "tags": [
+          "automations"
+        ],
+        "summary": "Reassign Automation",
+        "description": "The user becomes the author: runs without a person behind them act with their\nrights. The automation is active again.",
+        "operationId": "reassignAutomation",
+        "parameters": [
+          {
+            "name": "automation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Automation Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/automations/{automation_id}/run": {
+      "post": {
+        "tags": [
+          "automations"
+        ],
+        "summary": "Run Automation",
+        "description": "“Run now”: a run with the user behind it. A run that cannot start is returned\n`refused` (paused, held, over its rate) or `stopped`, with the reason.",
+        "operationId": "runAutomation",
+        "parameters": [
+          {
+            "name": "automation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Automation Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RunIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/automations/{automation_id}/hook": {
+      "post": {
+        "tags": [
+          "automations"
+        ],
+        "summary": "New Hook",
+        "description": "A new secret URL for an automation started by an incoming webhook (#215); the\nprevious URL stops working.",
+        "operationId": "newAutomationHook",
+        "parameters": [
+          {
+            "name": "automation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Automation Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HookOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/automations/{automation_id}/runs": {
+      "get": {
+        "tags": [
+          "automations"
+        ],
+        "summary": "List Runs",
+        "operationId": "listAutomationRuns",
+        "parameters": [
+          {
+            "name": "automation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Automation Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RunOut"
+                  },
+                  "title": "Response Listautomationruns"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/automations/{automation_id}/runs/{run_id}": {
+      "get": {
+        "tags": [
+          "automations"
+        ],
+        "summary": "Get Run",
+        "operationId": "getAutomationRun",
+        "parameters": [
+          {
+            "name": "automation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Automation Id"
+            }
+          },
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/automations/holds": {
+      "get": {
+        "tags": [
+          "automations"
+        ],
+        "summary": "Get Holds",
+        "operationId": "getAutomationHolds",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HoldsOut"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "automations"
+        ],
+        "summary": "Set Hold",
+        "description": "Holds or releases every automation of a workspace, or of the instance.",
+        "operationId": "setAutomationHold",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HoldIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HoldsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/hooks/{secret}": {
+      "post": {
+        "tags": [
+          "automations"
+        ],
+        "summary": "Call Hook",
+        "description": "Starts the automation whose URL this is, with `{{trigger.body}}` (the JSON body, a\nform, or the text) and `{{trigger.query}}` (the query string).",
+        "operationId": "callAutomationHook",
+        "parameters": [
+          {
+            "name": "secret",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Secret"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HookAccepted"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Refused: unknown URL, wrong signature or token."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pages/{page_id}/buttons/{block_id}": {
+      "get": {
+        "tags": [
+          "automations"
+        ],
+        "summary": "Get Button",
+        "description": "What a button shows to this person: its automation, whether they can click.",
+        "operationId": "getButton",
+        "parameters": [
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Page Id"
+            }
+          },
+          {
+            "name": "block_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Block Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ButtonOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pages/{page_id}/buttons/{block_id}/run": {
+      "post": {
+        "tags": [
+          "automations"
+        ],
+        "summary": "Run Button",
+        "description": "A click: the automation runs with the rights of the person who clicks, with the\npage as its trigger data.",
+        "operationId": "runButton",
+        "parameters": [
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Page Id"
+            }
+          },
+          {
+            "name": "block_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Block Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ButtonRunOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pages/{page_id}/buttons/{block_id}/device-runs": {
+      "post": {
+        "tags": [
+          "automations"
+        ],
+        "summary": "Send Device Run",
+        "description": "A click made without a network (#246): the run as the device made it, recorded in\nthe log, and continued here when the device stopped at a step that needs the server.\nThe person must still be allowed to click.",
+        "operationId": "sendButtonDeviceRun",
+        "parameters": [
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Page Id"
+            }
+          },
+          {
+            "name": "block_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Block Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceRunIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ButtonRunOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pages/{page_id}/buttons/{block_id}/runs/{run_id}": {
+      "get": {
+        "tags": [
+          "automations"
+        ],
+        "summary": "Get Button Run",
+        "description": "The outcome of a run this person started with the button.",
+        "operationId": "getButtonRun",
+        "parameters": [
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Page Id"
+            }
+          },
+          {
+            "name": "block_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Block Id"
+            }
+          },
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ButtonRunOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pages/{page_id}/watch": {
+      "get": {
+        "tags": [
+          "watches"
+        ],
+        "summary": "Get Page Watch",
+        "operationId": "getPageWatch",
+        "parameters": [
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Page Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageWatchOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "watches"
+        ],
+        "summary": "Watch Page",
+        "operationId": "watchPage",
+        "parameters": [
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Page Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WatchIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageWatchOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "watches"
+        ],
+        "summary": "Unwatch Page",
+        "operationId": "unwatchPage",
+        "parameters": [
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Page Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageWatchOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/watch": {
+      "get": {
+        "tags": [
+          "watches"
+        ],
+        "summary": "Get Workspace Watch",
+        "operationId": "getWorkspaceWatch",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceWatchOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "watches"
+        ],
+        "summary": "Watch Workspace",
+        "operationId": "watchWorkspace",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceWatchOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "watches"
+        ],
+        "summary": "Unwatch Workspace",
+        "operationId": "unwatchWorkspace",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceWatchOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/watches": {
+      "get": {
+        "tags": [
+          "watches"
+        ],
+        "summary": "List Watches",
+        "description": "What the account watches, in the workspaces it is still a member of; pages it can\nno longer find (erased) are left out.",
+        "operationId": "listWatches",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/WatchOut"
+                  },
+                  "type": "array",
+                  "title": "Response Listwatches"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -5124,6 +7507,216 @@
         ],
         "title": "AuthorOut"
       },
+      "AutomationCatalogOut": {
+        "properties": {
+          "triggers": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogEntryOut"
+            },
+            "type": "array",
+            "title": "Triggers"
+          },
+          "conditions": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogEntryOut"
+            },
+            "type": "array",
+            "title": "Conditions"
+          },
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogEntryOut"
+            },
+            "type": "array",
+            "title": "Actions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "triggers",
+          "conditions",
+          "actions"
+        ],
+        "title": "AutomationCatalogOut"
+      },
+      "AutomationIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Description",
+            "default": ""
+          },
+          "trigger": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Trigger",
+            "description": "{type, config}: an entry of the catalog."
+          },
+          "steps": {
+            "items": {},
+            "type": "array",
+            "title": "Steps",
+            "description": "Actions {id, type: 'action', action, config, catch?} and branches {id, type: 'if', condition, then, else}. Secret settings: {'secret': true} keeps the stored value."
+          },
+          "offline_mode": {
+            "type": "string",
+            "enum": [
+              "online",
+              "partial"
+            ],
+            "title": "Offline Mode",
+            "default": "online"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "trigger"
+        ],
+        "title": "AutomationIn"
+      },
+      "AutomationOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Workspace Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "trigger": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Trigger"
+          },
+          "steps": {
+            "items": {},
+            "type": "array",
+            "title": "Steps"
+          },
+          "offline_mode": {
+            "type": "string",
+            "title": "Offline Mode"
+          },
+          "author_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Author Id"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "active",
+              "paused",
+              "suspended"
+            ],
+            "title": "State"
+          },
+          "suspended_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suspended Reason"
+          },
+          "consecutive_failures": {
+            "type": "integer",
+            "title": "Consecutive Failures"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "last_run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "In the list only."
+          },
+          "has_hook": {
+            "type": "boolean",
+            "title": "Has Hook",
+            "description": "Whether it has an incoming webhook URL.",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "workspace_id",
+          "name",
+          "description",
+          "trigger",
+          "steps",
+          "offline_mode",
+          "author_id",
+          "state",
+          "suspended_reason",
+          "consecutive_failures",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "AutomationOut"
+      },
+      "AutomationRefOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "AutomationRefOut"
+      },
       "BackupCheckOut": {
         "properties": {
           "name": {
@@ -5353,6 +7946,281 @@
         ],
         "title": "BuildDetails"
       },
+      "ButtonDefinition": {
+        "properties": {
+          "steps": {
+            "items": {},
+            "type": "array",
+            "title": "Steps"
+          },
+          "offline_mode": {
+            "type": "string",
+            "title": "Offline Mode"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "local_actions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Local Actions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "steps",
+          "offline_mode",
+          "updated_at",
+          "local_actions"
+        ],
+        "title": "ButtonDefinition",
+        "description": "What a device needs to run the automation without a network (#246): its steps,\nsecrets left out, and the actions it can run itself."
+      },
+      "ButtonOut": {
+        "properties": {
+          "automation_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Automation Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "state": {
+            "type": "string",
+            "title": "State"
+          },
+          "offline": {
+            "type": "boolean",
+            "title": "Offline"
+          },
+          "can_click": {
+            "type": "boolean",
+            "title": "Can Click"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "can_see_log": {
+            "type": "boolean",
+            "title": "Can See Log"
+          },
+          "definition": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ButtonDefinition"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "automation_id",
+          "name",
+          "state",
+          "offline",
+          "can_click",
+          "reason",
+          "can_see_log"
+        ],
+        "title": "ButtonOut"
+      },
+      "ButtonRunOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "state": {
+            "type": "string",
+            "title": "State"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "state",
+          "reason",
+          "error"
+        ],
+        "title": "ButtonRunOut"
+      },
+      "CatalogEntryOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "settings": {
+            "items": {
+              "$ref": "#/components/schemas/SettingOut"
+            },
+            "type": "array",
+            "title": "Settings"
+          },
+          "outputs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Outputs"
+          },
+          "where": {
+            "type": "string",
+            "enum": [
+              "local",
+              "server",
+              "both"
+            ],
+            "title": "Where"
+          },
+          "module": {
+            "type": "string",
+            "title": "Module"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "description",
+          "settings",
+          "outputs",
+          "where",
+          "module"
+        ],
+        "title": "CatalogEntryOut"
+      },
+      "ChannelKindOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          },
+          "supports_digest": {
+            "type": "boolean",
+            "title": "Supports Digest"
+          },
+          "addable": {
+            "type": "boolean",
+            "title": "Addable",
+            "description": "A member can add channels of this kind.",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "available",
+          "supports_digest"
+        ],
+        "title": "ChannelKindOut"
+      },
+      "ChannelTestIn": {
+        "properties": {
+          "severity": {
+            "type": "string",
+            "enum": [
+              "low",
+              "normal",
+              "high",
+              "urgent"
+            ],
+            "title": "Severity",
+            "default": "normal"
+          }
+        },
+        "type": "object",
+        "title": "ChannelTestIn"
+      },
+      "ChannelTestOut": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "error"
+        ],
+        "title": "ChannelTestOut"
+      },
       "ChatIn": {
         "properties": {
           "workspace_id": {
@@ -5566,6 +8434,72 @@
           "pages"
         ],
         "title": "ChatStatusOut"
+      },
+      "ClientModuleOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "styles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Styles"
+          },
+          "workspace_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Workspace Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "sha256",
+          "url",
+          "styles",
+          "workspace_ids"
+        ],
+        "title": "ClientModuleOut"
+      },
+      "ClientModulesOut": {
+        "properties": {
+          "safe_mode": {
+            "type": "boolean",
+            "title": "Safe Mode"
+          },
+          "modules": {
+            "items": {
+              "$ref": "#/components/schemas/ClientModuleOut"
+            },
+            "type": "array",
+            "title": "Modules"
+          }
+        },
+        "type": "object",
+        "required": [
+          "safe_mode",
+          "modules"
+        ],
+        "title": "ClientModulesOut"
       },
       "ColumnOut": {
         "properties": {
@@ -5810,6 +8744,94 @@
         ],
         "title": "CommentsOut"
       },
+      "ConfigureIn": {
+        "properties": {
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "workspace_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workspace Ids"
+          }
+        },
+        "type": "object",
+        "title": "ConfigureIn"
+      },
+      "ConfirmIn": {
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Workspace Id"
+          },
+          "conversation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Conversation Id"
+          },
+          "pending_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Pending Id"
+          },
+          "approve": {
+            "type": "boolean",
+            "title": "Approve"
+          }
+        },
+        "type": "object",
+        "required": [
+          "workspace_id",
+          "conversation_id",
+          "pending_id",
+          "approve"
+        ],
+        "title": "ConfirmIn"
+      },
+      "ContentIn": {
+        "properties": {
+          "markdown": {
+            "type": "string",
+            "maxLength": 1000000,
+            "minLength": 1,
+            "title": "Markdown"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "append",
+              "replace"
+            ],
+            "title": "Mode",
+            "description": "Added at the end, or in place of the content.",
+            "default": "append"
+          }
+        },
+        "type": "object",
+        "required": [
+          "markdown"
+        ],
+        "title": "ContentIn"
+      },
       "ContextPageOut": {
         "properties": {
           "id": {
@@ -5828,6 +8850,52 @@
           "title"
         ],
         "title": "ContextPageOut"
+      },
+      "Contributions": {
+        "properties": {
+          "blocks": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Blocks",
+            "default": []
+          },
+          "marks": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Marks",
+            "default": []
+          },
+          "triggers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Triggers",
+            "default": []
+          },
+          "conditions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Conditions",
+            "default": []
+          },
+          "actions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Actions",
+            "default": []
+          }
+        },
+        "type": "object",
+        "title": "Contributions"
       },
       "ConversationDetailOut": {
         "properties": {
@@ -6095,6 +9163,87 @@
         ],
         "title": "DeviceOut"
       },
+      "DeviceRunIn": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id",
+            "description": "Chosen by the device: sent again, it is not recorded twice."
+          },
+          "device": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Device"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At"
+          },
+          "definition_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Definition At",
+            "description": "`updated_at` of the definition it ran."
+          },
+          "finished": {
+            "type": "boolean",
+            "title": "Finished",
+            "description": "Done on the device; otherwise the server continues."
+          },
+          "failed": {
+            "type": "boolean",
+            "title": "Failed",
+            "default": false
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "log": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Log"
+          },
+          "cursor": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Cursor"
+          },
+          "variables": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Variables"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "device",
+          "started_at",
+          "definition_at",
+          "finished"
+        ],
+        "title": "DeviceRunIn",
+        "description": "A run made on a device without a network (#246), sent at the reconnection."
+      },
       "EditIn": {
         "properties": {
           "workspace_id": {
@@ -6265,6 +9414,72 @@
         "title": "ErasedOut",
         "description": "Pages this person deleted for good (from the trash) during the period: one line in\nthe journal, however many they were."
       },
+      "EventOut": {
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "module_id": {
+            "type": "string",
+            "title": "Module Id"
+          },
+          "action": {
+            "type": "string",
+            "title": "Action"
+          },
+          "actor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          },
+          "sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sha256"
+          },
+          "details": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Details"
+          }
+        },
+        "type": "object",
+        "required": [
+          "at",
+          "module_id",
+          "action",
+          "actor",
+          "version",
+          "sha256",
+          "details"
+        ],
+        "title": "EventOut"
+      },
       "ExportOut": {
         "properties": {
           "id": {
@@ -6383,6 +9598,42 @@
         ],
         "title": "ExportOut"
       },
+      "FailingChannelOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "last_error"
+        ],
+        "title": "FailingChannelOut"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -6433,6 +9684,103 @@
           "truncated"
         ],
         "title": "HistoryOut"
+      },
+      "HoldIn": {
+        "properties": {
+          "workspace_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workspace Id",
+            "description": "None: the whole instance."
+          },
+          "held": {
+            "type": "boolean",
+            "title": "Held"
+          }
+        },
+        "type": "object",
+        "required": [
+          "held"
+        ],
+        "title": "HoldIn"
+      },
+      "HoldsOut": {
+        "properties": {
+          "instance": {
+            "type": "boolean",
+            "title": "Instance"
+          },
+          "workspaces": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Workspaces"
+          }
+        },
+        "type": "object",
+        "required": [
+          "instance",
+          "workspaces"
+        ],
+        "title": "HoldsOut"
+      },
+      "HookAccepted": {
+        "properties": {
+          "accepted": {
+            "type": "boolean",
+            "title": "Accepted"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "accepted"
+        ],
+        "title": "HookAccepted"
+      },
+      "HookOut": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "title": "Url",
+            "description": "The secret URL; shown once, a new one replaces it."
+          }
+        },
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "title": "HookOut"
       },
       "ImageIn": {
         "properties": {
@@ -6645,6 +9993,94 @@
           "chunks"
         ],
         "title": "IndexStatusOut"
+      },
+      "InspectionOut": {
+        "properties": {
+          "manifest": {
+            "$ref": "#/components/schemas/ManifestOut"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size"
+          },
+          "signature": {
+            "type": "string",
+            "title": "Signature"
+          },
+          "signer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signer"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "installed_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Installed Version"
+          },
+          "added_permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Added Permissions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "manifest",
+          "sha256",
+          "size",
+          "signature",
+          "signer",
+          "warnings",
+          "installed_version",
+          "added_permissions"
+        ],
+        "title": "InspectionOut"
+      },
+      "InstallIn": {
+        "properties": {
+          "sha256": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 64,
+            "title": "Sha256"
+          },
+          "confirm": {
+            "type": "string",
+            "maxLength": 40,
+            "title": "Confirm"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sha256",
+          "confirm"
+        ],
+        "title": "InstallIn"
       },
       "InstanceInfo": {
         "properties": {
@@ -7386,6 +10822,76 @@
         ],
         "title": "LoginIn"
       },
+      "ManifestOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "author": {
+            "type": "string",
+            "title": "Author"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "license": {
+            "type": "string",
+            "title": "License"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "api": {
+            "type": "string",
+            "title": "Api"
+          },
+          "client": {
+            "type": "boolean",
+            "title": "Client"
+          },
+          "server": {
+            "type": "boolean",
+            "title": "Server"
+          },
+          "contributes": {
+            "$ref": "#/components/schemas/Contributions"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Permissions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "version",
+          "author",
+          "source",
+          "license",
+          "description",
+          "api",
+          "client",
+          "server",
+          "contributes",
+          "permissions"
+        ],
+        "title": "ManifestOut"
+      },
       "MarkOut": {
         "properties": {
           "index": {
@@ -7407,6 +10913,194 @@
           "mark"
         ],
         "title": "MarkOut"
+      },
+      "McpServerChange": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          },
+          "header": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9-]{1,100}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Header"
+          },
+          "secret": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 4000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Secret"
+          },
+          "clear_secret": {
+            "type": "boolean",
+            "title": "Clear Secret",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "McpServerChange"
+      },
+      "McpServerIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "url": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Url"
+          },
+          "header": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9-]{1,100}$",
+            "title": "Header",
+            "default": "Authorization"
+          },
+          "secret": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 4000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Secret"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "url"
+        ],
+        "title": "McpServerIn"
+      },
+      "McpServerOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "header": {
+            "type": "string",
+            "title": "Header"
+          },
+          "hint": {
+            "type": "string",
+            "title": "Hint"
+          },
+          "has_secret": {
+            "type": "boolean",
+            "title": "Has Secret"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "url",
+          "header",
+          "hint",
+          "has_secret"
+        ],
+        "title": "McpServerOut"
+      },
+      "McpServerTestedOut": {
+        "properties": {
+          "server": {
+            "$ref": "#/components/schemas/McpServerOut"
+          },
+          "tools": {
+            "items": {
+              "$ref": "#/components/schemas/McpToolOut"
+            },
+            "type": "array",
+            "title": "Tools"
+          }
+        },
+        "type": "object",
+        "required": [
+          "server",
+          "tools"
+        ],
+        "title": "McpServerTestedOut"
+      },
+      "McpToolOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "read_only": {
+            "type": "boolean",
+            "title": "Read Only"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "title",
+          "description",
+          "read_only"
+        ],
+        "title": "McpToolOut"
       },
       "MemberIn": {
         "properties": {
@@ -7612,6 +11306,140 @@
         ],
         "title": "ModelOut"
       },
+      "ModuleOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "author": {
+            "type": "string",
+            "title": "Author"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "license": {
+            "type": "string",
+            "title": "License"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size"
+          },
+          "signature": {
+            "type": "string",
+            "title": "Signature"
+          },
+          "signer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signer"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Permissions"
+          },
+          "contributes": {
+            "$ref": "#/components/schemas/Contributions"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "workspace_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Workspace Ids"
+          },
+          "installed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Installed At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "version",
+          "author",
+          "source",
+          "license",
+          "description",
+          "sha256",
+          "size",
+          "signature",
+          "signer",
+          "permissions",
+          "contributes",
+          "enabled",
+          "workspace_ids",
+          "installed_at",
+          "updated_at",
+          "status"
+        ],
+        "title": "ModuleOut"
+      },
+      "ModulesOut": {
+        "properties": {
+          "safe_mode": {
+            "type": "boolean",
+            "title": "Safe Mode"
+          },
+          "modules": {
+            "items": {
+              "$ref": "#/components/schemas/ModuleOut"
+            },
+            "type": "array",
+            "title": "Modules"
+          }
+        },
+        "type": "object",
+        "required": [
+          "safe_mode",
+          "modules"
+        ],
+        "title": "ModulesOut"
+      },
       "NewTokenOut": {
         "properties": {
           "id": {
@@ -7715,20 +11543,256 @@
         ],
         "title": "NewTokenOut"
       },
+      "NotificationChannelCreate": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "description": "`apprise`, `webhook` or `webpush`."
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Name",
+            "default": ""
+          },
+          "settings": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Settings",
+            "description": "Apprise: `url`, `title_only`. Webhook: `url`, `headers`, `secret`, `title_only`. Web Push: `endpoint`, `p256dh`, `auth` of the browser's subscription. Secrets are sealed and never shown again."
+          },
+          "delivery_mode": {
+            "type": "string",
+            "title": "Delivery Mode",
+            "default": "immediate"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "settings"
+        ],
+        "title": "NotificationChannelCreate"
+      },
+      "NotificationChannelIn": {
+        "properties": {
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "delivery_mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Mode"
+          },
+          "digest_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+                "examples": [
+                  "08:00"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Digest Time"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "settings": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Settings",
+            "description": "New settings of an added channel; an Apprise `url` left out is kept."
+          }
+        },
+        "type": "object",
+        "title": "NotificationChannelIn"
+      },
+      "NotificationChannelOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "builtin": {
+            "type": "boolean",
+            "title": "Builtin"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "available": {
+            "type": "boolean",
+            "title": "Available",
+            "description": "False when the server cannot use it (no SMTP…)."
+          },
+          "delivery_mode": {
+            "type": "string",
+            "title": "Delivery Mode",
+            "description": "`immediate`, `hourly` or `daily`."
+          },
+          "digest_time": {
+            "type": "string",
+            "title": "Digest Time"
+          },
+          "failing_since": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failing Since"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          },
+          "settings": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Settings",
+            "description": "What can be shown of its settings (Apprise: `summary`, `title_only`)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "builtin",
+          "enabled",
+          "available",
+          "delivery_mode",
+          "digest_time",
+          "failing_since",
+          "last_error"
+        ],
+        "title": "NotificationChannelOut"
+      },
+      "NotificationEventTypeOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "default_severity": {
+            "type": "string",
+            "enum": [
+              "low",
+              "normal",
+              "high",
+              "urgent"
+            ],
+            "title": "Default Severity"
+          },
+          "locked": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Locked",
+            "description": "Kinds of channels on which it cannot be refused."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "description",
+          "default_severity",
+          "locked"
+        ],
+        "title": "NotificationEventTypeOut"
+      },
       "NotificationOut": {
         "properties": {
           "id": {
             "type": "integer",
             "title": "Id"
           },
-          "kind": {
+          "event_type": {
+            "type": "string",
+            "title": "Event Type",
+            "description": "`comments.mention`, `comments.reply`, `ai.key_order`…"
+          },
+          "severity": {
             "type": "string",
             "enum": [
-              "mention",
-              "reply",
-              "ai_key_order"
+              "low",
+              "normal",
+              "high",
+              "urgent"
             ],
-            "title": "Kind"
+            "title": "Severity"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "description": "The notification in words, in the account's language."
           },
           "workspace_id": {
             "anyOf": [
@@ -7801,16 +11865,22 @@
               }
             ],
             "title": "Actor Name",
-            "description": "Name of the comment's author, if known."
+            "description": "Name of the account that caused it, if known."
           },
           "excerpt": {
             "type": "string",
             "title": "Excerpt"
           },
+          "count": {
+            "type": "integer",
+            "title": "Count",
+            "description": "How many events were grouped into it."
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
-            "title": "Created At"
+            "title": "Created At",
+            "description": "Date of its latest event."
           },
           "read": {
             "type": "boolean",
@@ -7820,7 +11890,9 @@
         "type": "object",
         "required": [
           "id",
-          "kind",
+          "event_type",
+          "severity",
+          "title",
           "workspace_id",
           "page_id",
           "page_title",
@@ -7829,10 +11901,156 @@
           "actor_id",
           "actor_name",
           "excerpt",
+          "count",
           "created_at",
           "read"
         ],
         "title": "NotificationOut"
+      },
+      "NotificationPreferenceIn": {
+        "properties": {
+          "event_type": {
+            "type": "string",
+            "title": "Event Type"
+          },
+          "channel_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Channel Id"
+          },
+          "severities": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "low",
+                    "normal",
+                    "high",
+                    "urgent"
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Severities",
+            "description": "None: back to the default."
+          }
+        },
+        "type": "object",
+        "required": [
+          "event_type",
+          "channel_id",
+          "severities"
+        ],
+        "title": "NotificationPreferenceIn"
+      },
+      "NotificationPreferenceOut": {
+        "properties": {
+          "event_type": {
+            "type": "string",
+            "title": "Event Type"
+          },
+          "channel_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Channel Id"
+          },
+          "severities": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "low",
+                "normal",
+                "high",
+                "urgent"
+              ]
+            },
+            "type": "array",
+            "title": "Severities"
+          },
+          "default": {
+            "type": "boolean",
+            "title": "Default"
+          }
+        },
+        "type": "object",
+        "required": [
+          "event_type",
+          "channel_id",
+          "severities",
+          "default"
+        ],
+        "title": "NotificationPreferenceOut"
+      },
+      "NotificationPreferencesIn": {
+        "properties": {
+          "cells": {
+            "items": {
+              "$ref": "#/components/schemas/NotificationPreferenceIn"
+            },
+            "type": "array",
+            "title": "Cells"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cells"
+        ],
+        "title": "NotificationPreferencesIn"
+      },
+      "NotificationSettingsOut": {
+        "properties": {
+          "event_types": {
+            "items": {
+              "$ref": "#/components/schemas/NotificationEventTypeOut"
+            },
+            "type": "array",
+            "title": "Event Types"
+          },
+          "kinds": {
+            "items": {
+              "$ref": "#/components/schemas/ChannelKindOut"
+            },
+            "type": "array",
+            "title": "Kinds"
+          },
+          "channels": {
+            "items": {
+              "$ref": "#/components/schemas/NotificationChannelOut"
+            },
+            "type": "array",
+            "title": "Channels"
+          },
+          "preferences": {
+            "items": {
+              "$ref": "#/components/schemas/NotificationPreferenceOut"
+            },
+            "type": "array",
+            "title": "Preferences"
+          },
+          "quiet_hours": {
+            "$ref": "#/components/schemas/QuietHoursIO"
+          },
+          "mail_links": {
+            "type": "boolean",
+            "title": "Mail Links",
+            "description": "Whether e-mails carry links (public URL set)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "event_types",
+          "kinds",
+          "channels",
+          "preferences",
+          "quiet_hours",
+          "mail_links"
+        ],
+        "title": "NotificationSettingsOut"
       },
       "NotificationsOut": {
         "properties": {
@@ -7846,12 +12064,21 @@
           "unread": {
             "type": "integer",
             "title": "Unread"
+          },
+          "failing": {
+            "items": {
+              "$ref": "#/components/schemas/FailingChannelOut"
+            },
+            "type": "array",
+            "title": "Failing",
+            "description": "Channels that keep failing."
           }
         },
         "type": "object",
         "required": [
           "items",
-          "unread"
+          "unread",
+          "failing"
         ],
         "title": "NotificationsOut"
       },
@@ -8104,6 +12331,89 @@
         ],
         "title": "OwnedTokenOut"
       },
+      "PageCreateIn": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Title",
+            "default": ""
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id",
+            "description": "A folder or page; none: the root."
+          },
+          "template_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Id",
+            "description": "A template of the workspace: its content and properties."
+          },
+          "markdown": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Markdown",
+            "description": "Content, in Markdown; after the template's content, if any."
+          },
+          "properties": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Properties",
+            "description": "Property values, by property name or id."
+          }
+        },
+        "type": "object",
+        "title": "PageCreateIn"
+      },
+      "PageCreatedOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title"
+        ],
+        "title": "PageCreatedOut"
+      },
       "PageInfoOut": {
         "properties": {
           "id": {
@@ -8220,6 +12530,67 @@
           "tag_ids"
         ],
         "title": "PageOut"
+      },
+      "PageWatchOut": {
+        "properties": {
+          "watching": {
+            "type": "boolean",
+            "title": "Watching"
+          },
+          "subpages": {
+            "type": "boolean",
+            "title": "Subpages"
+          },
+          "via_page_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Via Page Id"
+          },
+          "via_page_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Via Page Title"
+          },
+          "via_workspace": {
+            "type": "boolean",
+            "title": "Via Workspace",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "watching",
+          "subpages"
+        ],
+        "title": "PageWatchOut",
+        "description": "Whether the page is watched, and how: itself (with or without its subpages),\nthrough a page above it watched with its subpages, or through its workspace."
+      },
+      "PageWrittenOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "PageWrittenOut"
       },
       "PasswordIn": {
         "properties": {
@@ -8423,6 +12794,19 @@
               }
             ],
             "title": "Show Properties"
+          },
+          "sidebar_width": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 480.0,
+                "minimum": 200.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sidebar Width"
           }
         },
         "type": "object",
@@ -8517,6 +12901,11 @@
             "type": "boolean",
             "title": "Show Properties",
             "default": false
+          },
+          "sidebar_width": {
+            "type": "integer",
+            "title": "Sidebar Width",
+            "default": 256
           }
         },
         "type": "object",
@@ -8600,6 +12989,22 @@
         "type": "object",
         "title": "ProfileIn"
       },
+      "PropertiesIn": {
+        "properties": {
+          "values": {
+            "additionalProperties": true,
+            "type": "object",
+            "minProperties": 1,
+            "title": "Values",
+            "description": "Values by property name or id; null empties a value."
+          }
+        },
+        "type": "object",
+        "required": [
+          "values"
+        ],
+        "title": "PropertiesIn"
+      },
       "ProviderOut": {
         "properties": {
           "id": {
@@ -8653,6 +13058,64 @@
           "url_required"
         ],
         "title": "ProviderOut"
+      },
+      "PushKeyOut": {
+        "properties": {
+          "public_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Public Key",
+            "description": "VAPID public key (base64url) for `PushManager.subscribe`; null when the server has no secrets key."
+          }
+        },
+        "type": "object",
+        "required": [
+          "public_key"
+        ],
+        "title": "PushKeyOut"
+      },
+      "QuietHoursIO": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "start": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "title": "Start",
+            "examples": [
+              "08:00"
+            ]
+          },
+          "end": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "title": "End",
+            "examples": [
+              "08:00"
+            ]
+          },
+          "urgent": {
+            "type": "boolean",
+            "title": "Urgent",
+            "description": "Urgent notifications go through the quiet hours."
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled",
+          "start",
+          "end",
+          "urgent"
+        ],
+        "title": "QuietHoursIO"
       },
       "QuotaIn": {
         "properties": {
@@ -8782,6 +13245,20 @@
           "day"
         ],
         "title": "Release"
+      },
+      "RemoveIn": {
+        "properties": {
+          "confirm": {
+            "type": "string",
+            "maxLength": 40,
+            "title": "Confirm"
+          }
+        },
+        "type": "object",
+        "required": [
+          "confirm"
+        ],
+        "title": "RemoveIn"
       },
       "RoleIn": {
         "properties": {
@@ -8956,6 +13433,176 @@
           "title"
         ],
         "title": "RowSpec"
+      },
+      "RunIn": {
+        "properties": {
+          "data": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Data",
+            "description": "What the run gets as {{trigger.…}}."
+          }
+        },
+        "type": "object",
+        "title": "RunIn"
+      },
+      "RunOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "automation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Automation Id"
+          },
+          "trigger_type": {
+            "type": "string",
+            "title": "Trigger Type"
+          },
+          "triggered_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Triggered By"
+          },
+          "acting_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Acting Id"
+          },
+          "device": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device"
+          },
+          "depth": {
+            "type": "integer",
+            "title": "Depth"
+          },
+          "parent_run_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Run Id"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "waiting",
+              "succeeded",
+              "failed",
+              "stopped",
+              "refused"
+            ],
+            "title": "State"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "log": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Log"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "spent_ms": {
+            "type": "integer",
+            "title": "Spent Ms"
+          },
+          "due_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due At"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "automation_id",
+          "trigger_type",
+          "triggered_by",
+          "acting_id",
+          "device",
+          "depth",
+          "parent_run_id",
+          "state",
+          "reason",
+          "log",
+          "error",
+          "spent_ms",
+          "due_at",
+          "created_at",
+          "finished_at"
+        ],
+        "title": "RunOut"
       },
       "SearchHitOut": {
         "properties": {
@@ -9133,6 +13780,47 @@
           "hits"
         ],
         "title": "SemanticOut"
+      },
+      "SettingOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "required": {
+            "type": "boolean",
+            "title": "Required"
+          },
+          "secret": {
+            "type": "boolean",
+            "title": "Secret"
+          },
+          "choices": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Choices"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "kind",
+          "label",
+          "required",
+          "secret",
+          "choices"
+        ],
+        "title": "SettingOut"
       },
       "SettingsIn": {
         "properties": {
@@ -9756,6 +14444,20 @@
         "title": "TurnIn",
         "description": "A proposal already made, and the person's remark on it."
       },
+      "UrlIn": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "title": "UrlIn"
+      },
       "UsageOut": {
         "properties": {
           "user_id": {
@@ -9908,6 +14610,16 @@
               }
             ]
           },
+          "automation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AutomationRefOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "started_at": {
             "type": "string",
             "format": "date-time",
@@ -10030,6 +14742,72 @@
         "type": "object",
         "title": "ViewSpec"
       },
+      "WatchIn": {
+        "properties": {
+          "subpages": {
+            "type": "boolean",
+            "title": "Subpages",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "WatchIn"
+      },
+      "WatchOut": {
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Workspace Id"
+          },
+          "workspace_name": {
+            "type": "string",
+            "title": "Workspace Name"
+          },
+          "page_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "subpages": {
+            "type": "boolean",
+            "title": "Subpages"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "workspace_id",
+          "workspace_name",
+          "page_id",
+          "title",
+          "subpages",
+          "created_at"
+        ],
+        "title": "WatchOut"
+      },
       "WorkspaceIn": {
         "properties": {
           "name": {
@@ -10043,6 +14821,48 @@
           "name"
         ],
         "title": "WorkspaceIn"
+      },
+      "WorkspaceMcpIn": {
+        "properties": {
+          "servers": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Servers"
+          }
+        },
+        "type": "object",
+        "required": [
+          "servers"
+        ],
+        "title": "WorkspaceMcpIn"
+      },
+      "WorkspaceMcpOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "enabled"
+        ],
+        "title": "WorkspaceMcpOut"
       },
       "WorkspaceName": {
         "properties": {
@@ -10103,6 +14923,25 @@
         ],
         "title": "WorkspaceOut"
       },
+      "WorkspaceRef": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "WorkspaceRef"
+      },
       "WorkspaceSettingsIn": {
         "properties": {
           "disabled": {
@@ -10128,6 +14967,19 @@
           "disabled"
         ],
         "title": "WorkspaceSettingsOut"
+      },
+      "WorkspaceWatchOut": {
+        "properties": {
+          "watching": {
+            "type": "boolean",
+            "title": "Watching"
+          }
+        },
+        "type": "object",
+        "required": [
+          "watching"
+        ],
+        "title": "WorkspaceWatchOut"
       },
       "WriteIn": {
         "properties": {

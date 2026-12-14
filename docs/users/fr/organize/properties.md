@@ -21,6 +21,10 @@ Votre choix vaut pour toutes les pages, et il est gardé dans votre compte, sur 
 
 Chaque page n'affiche que les propriétés qu'elle porte, même vides. **Masquer les propriétés vides** masque les propriétés vides sur cette page.
 
+## Remplir les propriétés au clavier
+
+<kbd>Tab</kbd> passe à la propriété suivante et <kbd>Maj</kbd> + <kbd>Tab</kbd> à la précédente, y compris depuis une liste ouverte d'options, de personnes ou de dates : la liste se ferme et la propriété suivante prend le focus. Dans une liste ouverte, <kbd>↓</kbd> et <kbd>↑</kbd> passent d'un choix à l'autre, <kbd>Entrée</kbd> ou <kbd>Espace</kbd> en choisit un, et <kbd>Échap</kbd> ferme la liste.
+
 ## Types de propriétés
 
 | Type                                           | Valeur                                                                                                                                                   |
@@ -34,6 +38,7 @@ Chaque page n'affiche que les propriétés qu'elle porte, même vides. **Masquer
 | **Lien (URL)**                                 | Une adresse web ; **Ouvrir le lien** l'ouvre. Seules les adresses web, de courriel et de téléphone s'ouvrent ; toute autre valeur reste du texte simple. |
 | **Courriel**                                   | Une adresse e-mail.                                                                                                                                      |
 | **Personne**                                   | Un ou plusieurs membres de l'espace.                                                                                                                     |
+| **Relation**                                   | Une ou plusieurs pages de l'espace, ou lignes d'une base de données.                                                                                     |
 | **Fichiers**                                   | Des fichiers joints.                                                                                                                                     |
 | **Date de création**, **Date de modification** | Quand la page a été créée et modifiée pour la dernière fois.                                                                                             |
 | **Créé par**, **Modifié par**                  | Qui a créé la page et qui l'a modifiée en dernier.                                                                                                       |
@@ -47,6 +52,14 @@ Les quatre derniers types sont **Renseignée automatiquement** : ils ne se modif
 
 Cliquez sur la valeur, puis tapez pour chercher parmi les options. **Créer « … »** ajoute une nouvelle option. À côté de chaque option, vous pouvez la renommer, changer sa couleur, ou la supprimer de toutes les pages.
 
+### Pages d'une relation
+
+![Une propriété relation qui lie une page à une autre](../images/relation-property.png)
+
+Cliquez sur la valeur, puis tapez pour chercher les pages ; cliquez sur une page pour l'ajouter ou la retirer. Une page liée s'affiche par son titre : cliquez dessus pour ouvrir la page. Une page supprimée depuis n'est plus affichée.
+
+Dans le menu de la propriété, **Lie à** choisit les pages proposées : **N'importe quelle page** de l'espace, ou les lignes d'une base de données. **Une seule page** n'en garde qu'une.
+
 ### Format d'un nombre
 
 Dans le menu d'une propriété nombre, **Format : Nombre** (il affiche le format actuel) propose : **Nombre**, **Nombre avec séparateur de milliers**, **Pourcentage**, ou une devise (**Euro (€)**, **Dollar américain ($)**, **Livre sterling (£)**, **Franc suisse (CHF)**, **Yen (¥)** et d'autres). Les nombres se saisissent et s'affichent avec votre propre séparateur décimal.
@@ -57,6 +70,7 @@ Cliquez sur le nom d'une propriété sur une page :
 
 - **Renommer** (sur toutes les pages) ;
 - **Une seule personne**, pour une propriété personne ;
+- **Une seule page** et **Lie à**, pour une propriété relation (voir plus bas) ;
 - **Format : Nombre** (ou le format actuel), pour une propriété nombre ;
 - **Retirer de cette page** : la propriété reste dans l'espace ;
 - **Supprimer la propriété…**, puis **Supprimer de toutes les pages** : la propriété et toutes ses valeurs sont effacées.

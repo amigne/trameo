@@ -12,9 +12,41 @@ from tests.conftest import Account
 pytestmark = pytest.mark.db
 
 # The last revision; the tests below rewind a database past what it adds.
-HEAD = "0006_tokens_and_settings"
-# What the revisions after 0005_history_and_activity add, removed to rewind a database.
+HEAD = "0007_notifications_automations"
+# What 0007_notifications_automations adds, undone: as 0006_tokens_and_settings left it.
+AFTER_0006 = (
+    "DROP TABLE extension_events",
+    "DROP TABLE extension_modules",
+    "ALTER TABLE ai_workspace_settings DROP COLUMN mcp_servers",
+    "DROP TABLE ai_mcp_servers",
+    "DROP INDEX ix_pages_review_at",
+    "ALTER TABLE pages DROP COLUMN review_at, DROP COLUMN review_owner",
+    "DROP TABLE page_watches",
+    "DROP TABLE automation_cursor",
+    "ALTER TABLE doc_updates DROP COLUMN changes, DROP COLUMN automation_run_id",
+    "ALTER TABLE doc_updates DROP COLUMN automation_id",
+    "DROP TABLE automation_holds",
+    "DROP TABLE automation_runs",
+    "DROP TABLE automations",
+    "DROP TABLE notification_settings",
+    "DROP TABLE notification_deliveries",
+    "DROP TABLE notification_preferences",
+    "DROP TABLE notification_channels",
+    "ALTER TABLE notifications DROP CONSTRAINT uq_notifications_user_id",
+    "DROP INDEX ix_notifications_dedup_key",
+    "DROP INDEX ix_notifications_page_id",
+    "ALTER TABLE notifications ADD COLUMN kind varchar(16) NOT NULL DEFAULT 'mention', "
+    "ADD COLUMN thread_id varchar(64), ADD COLUMN comment_id varchar(64), "
+    "DROP COLUMN event_type, DROP COLUMN severity, DROP COLUMN payload, "
+    "DROP COLUMN group_key, DROP COLUMN dedup_key, DROP COLUMN count, "
+    "DROP COLUMN in_bell, DROP COLUMN updated_at",
+    "ALTER TABLE notifications ADD CONSTRAINT uq_notifications_user_id "
+    "UNIQUE (user_id, comment_id)",
+    "CREATE INDEX ix_notifications_comment_id ON notifications (comment_id)",
+)
+# What 0006_tokens_and_settings (and later) add, undone: as 0005_history_and_activity left it.
 AFTER_0005 = (
+    *AFTER_0006,
     "DROP TABLE synced_orphans",
     "ALTER TABLE pages ALTER COLUMN icon TYPE varchar(32)",
     "DROP TABLE instance_settings",
@@ -180,6 +212,8 @@ async def test_database_at_squashed_search_and_admin_head_is_taken_over(migrated
         await conn.execute(
             text("UPDATE alembic_version SET version_num = '0008_deleted_workspaces'")
         )
+        for statement in AFTER_0005:
+            await conn.execute(text(statement))
         # The squashed revisions did not have what 0004_comments_and_ai adds.
         for table in (
             "page_embeddings",
@@ -194,7 +228,7 @@ async def test_database_at_squashed_search_and_admin_head_is_taken_over(migrated
             "comment_index",
         ):
             await conn.execute(text(f"DROP TABLE {table}"))
-        for statement in (*AFTER_0005, *AFTER_0004):
+        for statement in AFTER_0004:
             await conn.execute(text(statement))
     await _upgrade(migrated)
     async with engine.connect() as conn:
@@ -243,6 +277,25 @@ async def test_database_at_squashed_tokens_and_settings_head_is_taken_over(
     engine = create_async_engine(migrated)
     async with engine.begin() as conn:
         await conn.execute(text("UPDATE alembic_version SET version_num = '0009_synced_orphans'"))
+        for statement in AFTER_0006:
+            await conn.execute(text(statement))
+    await _upgrade(migrated)
+    async with engine.connect() as conn:
+        version = (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one()
+    await engine.dispose()
+    assert version == HEAD
+
+
+async def test_database_at_squashed_notifications_automations_head_is_taken_over(
+    migrated: str,
+) -> None:
+    # A database at 0014_extension_modules, the last of the revisions squashed into
+    # 0007_notifications_automations, already has its whole schema: it only changes revision.
+    engine = create_async_engine(migrated)
+    async with engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE alembic_version SET version_num = '0014_extension_modules'")
+        )
     await _upgrade(migrated)
     async with engine.connect() as conn:
         version = (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one()

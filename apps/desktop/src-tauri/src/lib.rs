@@ -71,8 +71,9 @@ fn asset<R: Runtime>(app: &AppHandle<R>, path: &str) -> Response<Vec<u8>> {
 /// go through a navigation instead, which opens them in the browser.
 fn init_script() -> String {
     let mut script = format!(
-        "window.__TRAMEO_NATIVE__ = {{ platform: {:?} }};",
-        std::env::consts::OS
+        "window.__TRAMEO_NATIVE__ = {{ platform: {:?}, version: {:?} }};",
+        std::env::consts::OS,
+        env!("CARGO_PKG_VERSION")
     );
     if cfg!(mobile) {
         script.push_str(
@@ -160,6 +161,10 @@ pub fn run() {
                 .inner_size(1280.0, 820.0)
                 .min_inner_size(420.0, 520.0)
                 .initialization_script(init_script())
+                // The window's own drag and drop catches every drag on Windows, so the
+                // page's (pages in the sidebar, blocks, files on the editor) never got a
+                // drop (#328). The page handles dropped files itself.
+                .disable_drag_drop_handler()
                 .on_navigation(move |url| {
                     if is_app_url(url) || matches!(url.scheme(), "about" | "blob" | "data") {
                         return true;

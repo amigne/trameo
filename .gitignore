@@ -8,6 +8,8 @@ dist/
 build/
 *.tsbuildinfo
 storybook-static/
+# Extension module packages (`trameo module pack`, #108)
+extensions/*/*.zip
 
 # Python
 __pycache__/

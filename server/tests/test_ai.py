@@ -1036,8 +1036,8 @@ async def test_workspace_key_levels_roles_and_order(
     assert await keys_of(editor) == ["global:Instance", "workspace:Team", "personal:Own"]
     for account, told in ((alice, True), (editor, True), (viewer, False)):
         notes = (await client.get("/api/v1/notifications", headers=account.headers)).json()
-        kinds = [n["kind"] for n in notes["items"]]
-        assert ("ai_key_order" in kinds) is told
+        kinds = [n["event_type"] for n in notes["items"]]
+        assert ("ai.key_order" in kinds) is told
 
     # The owner turns AI off in the workspace, for every level.
     off = await client.put(

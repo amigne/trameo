@@ -25,6 +25,7 @@ import {
   Quote,
 } from "lucide-react";
 import { TextAlignment } from "./align.tsx";
+import { automationButton } from "./button.tsx";
 import { Callout, calloutBlock } from "./callout.tsx";
 import { codeBlock } from "./code.tsx";
 import { columnBlocks } from "./columns.tsx";
@@ -42,6 +43,7 @@ import { syncedBlock } from "./synced.tsx";
 import { tableBlocks } from "./table.tsx";
 import { tabBlocks } from "./tabs.tsx";
 import { taskItem, taskItemMarkdown } from "./tasks.tsx";
+import { templateContent } from "./template-content.tsx";
 import { tableOfContents } from "./toc.tsx";
 import { toggleBlocks } from "./toggle.tsx";
 
@@ -264,8 +266,10 @@ export const coreBlocks: readonly BlockDefinition[] = [
   ...columnBlocks,
   ...tabBlocks,
   tableOfContents,
+  automationButton,
   databaseView,
   syncedBlock,
+  templateContent,
   ...mediaBlocks,
   importedBlock,
 ];

@@ -50,6 +50,19 @@ class Settings(BaseSettings):
     backup_max_age_hours: int = Field(default=36, ge=1)
     pg_dump: str = "pg_dump"
     pg_restore: str = "pg_restore"
+    # Encryption of the backups at rest (#295, ADR 0047): a secret key, or a public key
+    # (the private key is given only to read the backups back). See `backup/crypto.py`.
+    backup_key: SecretStr | None = None
+    backup_public_key: str | None = None
+    backup_private_key: SecretStr | None = None
+
+    # Extension modules installed from the interface (#108, ADR 0050): their packages, on a
+    # persistent volume; safe mode starts without any of them; Ed25519 public keys whose
+    # signatures are trusted (base64, separated by commas or spaces); largest package.
+    modules_dir: Path = Path("/data/modules")
+    modules_safe_mode: bool = False
+    modules_trusted_keys: str = ""
+    modules_max_mb: int = Field(default=50, ge=1)
 
     # Alerts: webhook (JSON POST) and/or email.
     alert_webhook_url: str | None = None
@@ -61,6 +74,21 @@ class Settings(BaseSettings):
     smtp_from: str | None = None
     # "starttls" (port 587), "tls" (port 465) or "none" (local relay).
     smtp_security: Literal["starttls", "tls", "none"] = "starttls"
+    # Hosts or networks (CIDR, comma-separated) that notification channels may reach besides
+    # public addresses: a self-hosted ntfy on the local network (#221).
+    notify_allowed_networks: str = ""
+    # Address at which people open Trameo (https://notes.example.org), for the links of
+    # e-mail notifications (ADR 0043). Without it, mails carry no links.
+    public_url: str | None = None
+
+    # Automations (ADR 0044): guards of each automation.
+    automation_max_depth: int = Field(default=5, ge=0, le=50)
+    automation_per_minute: int = Field(default=60, ge=1)
+    automation_per_day: int = Field(default=1000, ge=1)
+    automation_max_seconds: int = Field(default=300, ge=1)
+    # Hosts or networks (CIDR, comma-separated) the "Call a webhook" action may reach besides
+    # public addresses (#214).
+    automation_allowed_networks: str = ""
 
     # Interface defaults (ADR 0027): the locale when the browser asks for none offered, and
     # the zone of times for whoever has not chosen one.

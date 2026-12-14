@@ -1,0 +1,957 @@
+{
+  "names": {
+    "people": {
+      "u1": "Ana Silva",
+      "u2": "Bruno"
+    },
+    "pages": {
+      "p1": "LAB01",
+      "p2": "LAB02"
+    }
+  },
+  "render": [
+    {
+      "name": "issue example",
+      "template": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "heading",
+            "attrs": {
+              "level": 2
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "Base configuration for {{Name}}"
+              }
+            ]
+          },
+          {
+            "type": "codeBlock",
+            "attrs": {
+              "language": "cisco"
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "hostname {{Name}}\n!\ninterface GigabitEthernet0/0\n ip address {{prop:IP Address}} 255.255.255.0\n no shutdown\nexit\n!\nip route 0.0.0.0 0.0.0.0 {{prop:Default GW}} name DefaultGW"
+              }
+            ]
+          }
+        ]
+      },
+      "row": {
+        "name": "LAB01",
+        "date": "2026-12-13",
+        "author": "Ana Silva",
+        "values": {
+          "ip address": "192.168.100.10",
+          "default gw": "192.168.100.1",
+          "vide": ""
+        }
+      },
+      "content": [
+        {
+          "type": "heading",
+          "attrs": {
+            "level": 2
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "Base configuration for LAB01"
+            }
+          ]
+        },
+        {
+          "type": "codeBlock",
+          "attrs": {
+            "language": "cisco"
+          },
+          "content": [
+            {
+              "type": "text",
+              "text": "hostname LAB01\n!\ninterface GigabitEthernet0/0\n ip address 192.168.100.10 255.255.255.0\n no shutdown\nexit\n!\nip route 0.0.0.0 0.0.0.0 192.168.100.1 name DefaultGW"
+            }
+          ]
+        }
+      ],
+      "unknown": []
+    },
+    {
+      "name": "system variables, any case, spaces, marks kept",
+      "template": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "{{ name }} by "
+              },
+              {
+                "type": "text",
+                "text": "{{AUTHOR}}",
+                "marks": [
+                  {
+                    "type": "bold"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " on {{Date}}"
+              }
+            ]
+          }
+        ]
+      },
+      "row": {
+        "name": "LAB01",
+        "date": "2026-12-13",
+        "author": "Ana Silva",
+        "values": {
+          "ip address": "192.168.100.10",
+          "default gw": "192.168.100.1",
+          "vide": ""
+        }
+      },
+      "content": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "text",
+              "text": "LAB01 by "
+            },
+            {
+              "type": "text",
+              "text": "Ana Silva",
+              "marks": [
+                {
+                  "type": "bold"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "text": " on 2026-12-13"
+            }
+          ]
+        }
+      ],
+      "unknown": []
+    },
+    {
+      "name": "column names: case, spaces and accents",
+      "template": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "{{prop:  ip   ADDRESS }} / {{prop:Défaut}}"
+              }
+            ]
+          }
+        ]
+      },
+      "row": {
+        "name": "LAB01",
+        "date": "2026-12-13",
+        "author": "Ana Silva",
+        "values": {
+          "ip address": "192.168.100.10",
+          "default gw": "192.168.100.1",
+          "vide": "",
+          "défaut": "oui"
+        }
+      },
+      "content": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "text",
+              "text": "192.168.100.10 / oui"
+            }
+          ]
+        }
+      ],
+      "unknown": []
+    },
+    {
+      "name": "unknown column kept as written, reported once",
+      "template": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "{{prop:Missing}} and {{prop:Missing}}"
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "{{prop:Other}}"
+              }
+            ]
+          }
+        ]
+      },
+      "row": {
+        "name": "LAB01",
+        "date": "2026-12-13",
+        "author": "Ana Silva",
+        "values": {
+          "ip address": "192.168.100.10",
+          "default gw": "192.168.100.1",
+          "vide": ""
+        }
+      },
+      "content": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "text",
+              "text": "{{prop:Missing}} and {{prop:Missing}}"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "text",
+              "text": "{{prop:Other}}"
+            }
+          ]
+        }
+      ],
+      "unknown": ["{{prop:Missing}}", "{{prop:Other}}"]
+    },
+    {
+      "name": "other double braces untouched",
+      "template": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "{{ title }} {{time}} {{ item.name }}"
+              }
+            ]
+          }
+        ]
+      },
+      "row": {
+        "name": "LAB01",
+        "date": "2026-12-13",
+        "author": "Ana Silva",
+        "values": {
+          "ip address": "192.168.100.10",
+          "default gw": "192.168.100.1",
+          "vide": ""
+        }
+      },
+      "content": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "text",
+              "text": "{{ title }} {{time}} {{ item.name }}"
+            }
+          ]
+        }
+      ],
+      "unknown": []
+    },
+    {
+      "name": "an empty value removes the text node",
+      "template": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "{{prop:vide}}"
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "a"
+              },
+              {
+                "type": "text",
+                "text": "{{prop:Vide}}",
+                "marks": [
+                  {
+                    "type": "italic"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": "b"
+              }
+            ]
+          }
+        ]
+      },
+      "row": {
+        "name": "LAB01",
+        "date": "2026-12-13",
+        "author": "Ana Silva",
+        "values": {
+          "ip address": "192.168.100.10",
+          "default gw": "192.168.100.1",
+          "vide": ""
+        }
+      },
+      "content": [
+        {
+          "type": "paragraph"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "text",
+              "text": "a"
+            },
+            {
+              "type": "text",
+              "text": "b"
+            }
+          ]
+        }
+      ],
+      "unknown": []
+    },
+    {
+      "name": "values never change the structure",
+      "template": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "{{prop:markup}}"
+              }
+            ]
+          }
+        ]
+      },
+      "row": {
+        "name": "LAB01",
+        "date": "2026-12-13",
+        "author": "Ana Silva",
+        "values": {
+          "markup": "**bold**\n```\n# title"
+        }
+      },
+      "content": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "text",
+              "text": "**bold**\n```\n# title"
+            }
+          ]
+        }
+      ],
+      "unknown": []
+    },
+    {
+      "name": "simplified template: left-out blocks and the PARENT macro",
+      "template": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "{{PARENT}}"
+              }
+            ]
+          },
+          {
+            "type": "syncedBlock",
+            "attrs": {
+              "syncId": "0190e3b2-7a6b-7000-8000-000000000001"
+            }
+          },
+          {
+            "type": "databaseView",
+            "attrs": {
+              "databaseId": "0190e3b2-7a6b-7000-8000-000000000002"
+            }
+          },
+          {
+            "type": "templateContent"
+          },
+          {
+            "type": "bulletList",
+            "content": [
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "{{Name}}"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "templateContent"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "horizontalRule"
+          }
+        ]
+      },
+      "row": {
+        "name": "LAB01",
+        "date": "2026-12-13",
+        "author": "Ana Silva",
+        "values": {
+          "ip address": "192.168.100.10",
+          "default gw": "192.168.100.1",
+          "vide": ""
+        }
+      },
+      "content": [
+        {
+          "type": "bulletList",
+          "content": [
+            {
+              "type": "listItem",
+              "content": [
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "LAB01"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "listItem"
+            }
+          ]
+        },
+        {
+          "type": "horizontalRule"
+        }
+      ],
+      "unknown": []
+    },
+    {
+      "name": "no template",
+      "template": null,
+      "row": {
+        "name": "LAB01",
+        "date": "2026-12-13",
+        "author": "Ana Silva",
+        "values": {
+          "ip address": "192.168.100.10",
+          "default gw": "192.168.100.1",
+          "vide": ""
+        }
+      },
+      "content": [],
+      "unknown": []
+    }
+  ],
+  "values": [
+    {
+      "type": "text",
+      "value": "hello",
+      "text": "hello",
+      "options": [
+        {
+          "id": "o1",
+          "name": "Lab",
+          "color": "blue",
+          "order": "a"
+        },
+        {
+          "id": "o2",
+          "name": "Prod",
+          "color": "red",
+          "order": "b"
+        }
+      ]
+    },
+    {
+      "type": "number",
+      "value": 42,
+      "text": "42",
+      "options": [
+        {
+          "id": "o1",
+          "name": "Lab",
+          "color": "blue",
+          "order": "a"
+        },
+        {
+          "id": "o2",
+          "name": "Prod",
+          "color": "red",
+          "order": "b"
+        }
+      ]
+    },
+    {
+      "type": "number",
+      "value": 42.0,
+      "text": "42",
+      "options": [
+        {
+          "id": "o1",
+          "name": "Lab",
+          "color": "blue",
+          "order": "a"
+        },
+        {
+          "id": "o2",
+          "name": "Prod",
+          "color": "red",
+          "order": "b"
+        }
+      ]
+    },
+    {
+      "type": "number",
+      "value": 3.25,
+      "text": "3.25",
+      "options": [
+        {
+          "id": "o1",
+          "name": "Lab",
+          "color": "blue",
+          "order": "a"
+        },
+        {
+          "id": "o2",
+          "name": "Prod",
+          "color": "red",
+          "order": "b"
+        }
+      ]
+    },
+    {
+      "type": "number",
+      "value": -0.5,
+      "text": "-0.5",
+      "options": [
+        {
+          "id": "o1",
+          "name": "Lab",
+          "color": "blue",
+          "order": "a"
+        },
+        {
+          "id": "o2",
+          "name": "Prod",
+          "color": "red",
+          "order": "b"
+        }
+      ]
+    },
+    {
+      "type": "checkbox",
+      "value": true,
+      "text": "✓",
+      "options": [
+        {
+          "id": "o1",
+          "name": "Lab",
+          "color": "blue",
+          "order": "a"
+        },
+        {
+          "id": "o2",
+          "name": "Prod",
+          "color": "red",
+          "order": "b"
+        }
+      ]
+    },
+    {
+      "type": "checkbox",
+      "value": false,
+      "text": "✗",
+      "options": [
+        {
+          "id": "o1",
+          "name": "Lab",
+          "color": "blue",
+          "order": "a"
+        },
+        {
+          "id": "o2",
+          "name": "Prod",
+          "color": "red",
+          "order": "b"
+        }
+      ]
+    },
+    {
+      "type": "select",
+      "value": "o2",
+      "text": "Prod",
+      "options": [
+        {
+          "id": "o1",
+          "name": "Lab",
+          "color": "blue",
+          "order": "a"
+        },
+        {
+          "id": "o2",
+          "name": "Prod",
+          "color": "red",
+          "order": "b"
+        }
+      ]
+    },
+    {
+      "type": "select",
+      "value": "gone",
+      "text": "",
+      "options": [
+        {
+          "id": "o1",
+          "name": "Lab",
+          "color": "blue",
+          "order": "a"
+        },
+        {
+          "id": "o2",
+          "name": "Prod",
+          "color": "red",
+          "order": "b"
+        }
+      ]
+    },
+    {
+      "type": "multiSelect",
+      "value": ["o1", "gone", "o2"],
+      "text": "Lab, Prod",
+      "options": [
+        {
+          "id": "o1",
+          "name": "Lab",
+          "color": "blue",
+          "order": "a"
+        },
+        {
+          "id": "o2",
+          "name": "Prod",
+          "color": "red",
+          "order": "b"
+        }
+      ]
+    },
+    {
+      "type": "person",
+      "value": ["u1", "u2"],
+      "text": "Ana Silva, Bruno",
+      "options": [
+        {
+          "id": "o1",
+          "name": "Lab",
+          "color": "blue",
+          "order": "a"
+        },
+        {
+          "id": "o2",
+          "name": "Prod",
+          "color": "red",
+          "order": "b"
+        }
+      ]
+    },
+    {
+      "type": "relation",
+      "value": ["p2", "deleted", "p1"],
+      "text": "LAB02, LAB01",
+      "options": [
+        {
+          "id": "o1",
+          "name": "Lab",
+          "color": "blue",
+          "order": "a"
+        },
+        {
+          "id": "o2",
+          "name": "Prod",
+          "color": "red",
+          "order": "b"
+        }
+      ]
+    },
+    {
+      "type": "files",
+      "value": [
+        {
+          "fileId": "0190e3b2-7a6b-7000-8000-000000000003",
+          "name": "config.txt"
+        },
+        {
+          "url": "https://example.com/a.pdf",
+          "name": "a.pdf"
+        }
+      ],
+      "text": "config.txt, a.pdf",
+      "options": [
+        {
+          "id": "o1",
+          "name": "Lab",
+          "color": "blue",
+          "order": "a"
+        },
+        {
+          "id": "o2",
+          "name": "Prod",
+          "color": "red",
+          "order": "b"
+        }
+      ]
+    },
+    {
+      "type": "date",
+      "value": {
+        "start": "2026-12-13"
+      },
+      "text": "2026-12-13",
+      "options": [
+        {
+          "id": "o1",
+          "name": "Lab",
+          "color": "blue",
+          "order": "a"
+        },
+        {
+          "id": "o2",
+          "name": "Prod",
+          "color": "red",
+          "order": "b"
+        }
+      ]
+    },
+    {
+      "type": "date",
+      "value": {
+        "start": "2026-12-13T14:30Z",
+        "end": "2026-12-14T09:05Z"
+      },
+      "text": "2026-12-13 14:30 UTC → 2026-12-14 09:05 UTC",
+      "options": [
+        {
+          "id": "o1",
+          "name": "Lab",
+          "color": "blue",
+          "order": "a"
+        },
+        {
+          "id": "o2",
+          "name": "Prod",
+          "color": "red",
+          "order": "b"
+        }
+      ]
+    },
+    {
+      "type": "createdTime",
+      "value": {
+        "start": "2026-12-13T08:00Z"
+      },
+      "text": "2026-12-13 08:00 UTC",
+      "options": [
+        {
+          "id": "o1",
+          "name": "Lab",
+          "color": "blue",
+          "order": "a"
+        },
+        {
+          "id": "o2",
+          "name": "Prod",
+          "color": "red",
+          "order": "b"
+        }
+      ]
+    },
+    {
+      "type": "formula",
+      "value": "computed",
+      "text": "computed",
+      "options": [
+        {
+          "id": "o1",
+          "name": "Lab",
+          "color": "blue",
+          "order": "a"
+        },
+        {
+          "id": "o2",
+          "name": "Prod",
+          "color": "red",
+          "order": "b"
+        }
+      ]
+    },
+    {
+      "type": "formula",
+      "value": 12.5,
+      "text": "12.5",
+      "options": [
+        {
+          "id": "o1",
+          "name": "Lab",
+          "color": "blue",
+          "order": "a"
+        },
+        {
+          "id": "o2",
+          "name": "Prod",
+          "color": "red",
+          "order": "b"
+        }
+      ]
+    },
+    {
+      "type": "formula",
+      "value": true,
+      "text": "✓",
+      "options": [
+        {
+          "id": "o1",
+          "name": "Lab",
+          "color": "blue",
+          "order": "a"
+        },
+        {
+          "id": "o2",
+          "name": "Prod",
+          "color": "red",
+          "order": "b"
+        }
+      ]
+    },
+    {
+      "type": "formula",
+      "value": {
+        "start": "2026-12-25"
+      },
+      "text": "2026-12-25",
+      "options": [
+        {
+          "id": "o1",
+          "name": "Lab",
+          "color": "blue",
+          "order": "a"
+        },
+        {
+          "id": "o2",
+          "name": "Prod",
+          "color": "red",
+          "order": "b"
+        }
+      ]
+    },
+    {
+      "type": "url",
+      "value": "https://example.com",
+      "text": "https://example.com",
+      "options": [
+        {
+          "id": "o1",
+          "name": "Lab",
+          "color": "blue",
+          "order": "a"
+        },
+        {
+          "id": "o2",
+          "name": "Prod",
+          "color": "red",
+          "order": "b"
+        }
+      ]
+    },
+    {
+      "type": "text",
+      "value": null,
+      "text": "",
+      "options": [
+        {
+          "id": "o1",
+          "name": "Lab",
+          "color": "blue",
+          "order": "a"
+        },
+        {
+          "id": "o2",
+          "name": "Prod",
+          "color": "red",
+          "order": "b"
+        }
+      ]
+    }
+  ],
+  "days": [
+    {
+      "ms": 1797155280000,
+      "text": "2026-12-13"
+    },
+    {
+      "ms": 0,
+      "text": ""
+    },
+    {
+      "ms": null,
+      "text": ""
+    }
+  ]
+}

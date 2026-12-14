@@ -7,6 +7,7 @@ import asyncio
 import json
 import logging
 import sys
+from pathlib import Path
 
 from trameo.core.config import get_settings
 from trameo.core.logging import configure_logging
@@ -55,7 +56,24 @@ def _serve(*, reload: bool, migrate: bool) -> None:
 
 
 def _worker() -> None:
+    from trameo.backup import settings_from_env
+    from trameo.backup.crypto import CryptoError
     from trameo.jobs.app import app
+    from trameo.plugins.loader import activate, watch_state
+
+    # Backup keys that do not fit stop the worker at once, not at the night's backup.
+    try:
+        settings_from_env()
+    except CryptoError as exc:
+        sys.exit(str(exc))
+    # Extension modules (#108): the same as the server's; a change restarts the worker.
+    settings = get_settings()
+    activate(
+        settings.modules_dir,
+        safe_mode=settings.modules_safe_mode,
+        limit_mb=settings.modules_max_mb,
+    )
+    watch_state(settings.modules_dir)
 
     async def run() -> None:
         async with app.open_async():
@@ -64,10 +82,14 @@ def _worker() -> None:
     asyncio.run(run())
 
 
-def _openapi() -> None:
+def _openapi(public: bool) -> None:
     from trameo.api.app import create_app
+    from trameo.api.public import public_openapi
 
-    json.dump(create_app().openapi(), sys.stdout, ensure_ascii=False, indent=2)
+    document = create_app().openapi()
+    if public:
+        document = public_openapi(document)
+    json.dump(document, sys.stdout, ensure_ascii=False, indent=2)
     sys.stdout.write("\n")
 
 
@@ -108,8 +130,22 @@ def _with_identity(action: str, email: str | None = None) -> None:
 
 def _backup(action: str, name: str | None, *, yes: bool) -> None:
     from trameo.backup import BackupBusy, BackupError, BackupInfo, BackupService, settings_from_env
+    from trameo.backup.crypto import CryptoError, new_key_pair, new_secret_key
 
-    service = BackupService(settings_from_env())
+    if action == "keys":
+        # New keys for TRAMEO_BACKUP_KEY, or for TRAMEO_BACKUP_PUBLIC_KEY and the private key
+        # kept away from the server (#295).
+        if yes:
+            print(f"TRAMEO_BACKUP_KEY={new_secret_key()}")
+        else:
+            private, public = new_key_pair()
+            print(f"TRAMEO_BACKUP_PUBLIC_KEY={public}")
+            print(f"TRAMEO_BACKUP_PRIVATE_KEY={private}")
+        return
+    try:
+        service = BackupService(settings_from_env())
+    except CryptoError as exc:
+        sys.exit(str(exc))
 
     def show(info: BackupInfo) -> None:
         size = f"{info.size / 1e6:.1f} Mo"
@@ -209,6 +245,20 @@ def _former_command(command: str) -> None:
         )
 
 
+def _module(args: argparse.Namespace) -> None:
+    from trameo.plugins import pack
+
+    match args.action:
+        case "pack":
+            print(pack.pack(args.folder, args.output))
+        case "keygen":
+            private, public = pack.keygen()
+            print(private, end="")
+            print(f"# public key, for TRAMEO_MODULES_TRUSTED_KEYS: {public}")
+        case "sign":
+            print(pack.sign(args.package, args.key.read_bytes()))
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="trameo")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -219,7 +269,10 @@ def main(argv: list[str] | None = None) -> None:
     )
     sub.add_parser("worker", help="start the background job worker")
     sub.add_parser("migrate", help="migrate the database to the latest version")
-    sub.add_parser("openapi", help="write the OpenAPI specification to standard output")
+    openapi = sub.add_parser("openapi", help="write the OpenAPI specification to standard output")
+    openapi.add_argument(
+        "--public", action="store_true", help="only the public API, promised stable"
+    )
     sub.add_parser("setup-code", help="issue a code to create the first account")
     reset = sub.add_parser("reset-password", help="change the password of an account")
     reset.add_argument("email")
@@ -232,6 +285,12 @@ def main(argv: list[str] | None = None) -> None:
     restore = backup_sub.add_parser("restore", help="restore a backup (API stopped)")
     restore.add_argument("name")
     restore.add_argument("--yes", action="store_true", help="confirm the replacement")
+    keys = backup_sub.add_parser(
+        "keys", help="print new encryption keys: a public and a private key, or --secret"
+    )
+    keys.add_argument(
+        "--secret", dest="yes", action="store_true", help="a secret key (TRAMEO_BACKUP_KEY)"
+    )
     sub.add_parser(
         "generate-secrets-key",
         aliases=["generate-ai-key"],
@@ -242,6 +301,15 @@ def main(argv: list[str] | None = None) -> None:
         aliases=["rotate-ai-key"],
         help="encrypt the stored secrets again with the current TRAMEO_SECRETS_KEY",
     )
+    module = sub.add_parser("module", help="build and sign extension module packages")
+    module_sub = module.add_subparsers(dest="action", required=True)
+    pack = module_sub.add_parser("pack", help="zip a module's folder into a package")
+    pack.add_argument("folder", type=Path)
+    pack.add_argument("-o", "--output", type=Path)
+    module_sub.add_parser("keygen", help="print a new signing key and its public part")
+    sign = module_sub.add_parser("sign", help="sign a package with a private key (PEM file)")
+    sign.add_argument("package", type=Path)
+    sign.add_argument("--key", type=Path, required=True)
     args = parser.parse_args(argv)
 
     settings = get_settings()
@@ -260,13 +328,15 @@ def main(argv: list[str] | None = None) -> None:
         case "migrate":
             _migrate()
         case "openapi":
-            _openapi()
+            _openapi(args.public)
         case "setup-code":
             _with_identity("setup")
         case "reset-password":
             _with_identity("reset", args.email)
         case "backup":
             _backup(args.action, getattr(args, "name", None), yes=getattr(args, "yes", False))
+        case "module":
+            _module(args)
         case "generate-secrets-key" | "generate-ai-key":
             _former_command(args.command)
             _generate_secrets_key()

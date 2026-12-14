@@ -38,7 +38,7 @@ COLUMN_TYPES = (
     "editedBy",
 )
 # Types whose values the assistant cannot give: accounts, files, and computed ones.
-NO_VALUES = ("person", "files", "createdTime", "editedTime", "createdBy", "editedBy")
+NO_VALUES = ("person", "relation", "files", "createdTime", "editedTime", "createdBy", "editedBy")
 NUMBER_FORMATS = (
     "plain",
     "thousands",

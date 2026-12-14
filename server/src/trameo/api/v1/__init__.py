@@ -5,26 +5,33 @@ from fastapi import APIRouter
 from trameo.api.v1 import (
     activity,
     ai,
+    ai_tools,
     auth,
+    automations,
     backups,
+    buttons,
     comments,
     covers,
     databases,
     deleted_workspaces,
     exports,
+    extensions,
     files,
     history,
+    hooks,
     imports,
     instance_settings,
     invitations,
     me,
     meta,
     notifications,
+    page_writes,
     pages,
     search,
     sessions,
     tokens,
     users,
+    watches,
     workspaces,
 )
 
@@ -40,6 +47,7 @@ router.include_router(users.router)
 router.include_router(workspaces.router)
 router.include_router(deleted_workspaces.router)
 router.include_router(pages.router)
+router.include_router(page_writes.router)
 router.include_router(history.router)
 router.include_router(activity.router)
 router.include_router(comments.router)
@@ -50,5 +58,12 @@ router.include_router(covers.router)
 router.include_router(imports.router)
 router.include_router(exports.router)
 router.include_router(backups.router)
+router.include_router(extensions.admin_router)
+router.include_router(extensions.router)
 router.include_router(search.router)
 router.include_router(ai.router)
+router.include_router(ai_tools.router)
+router.include_router(automations.router)
+router.include_router(hooks.router)
+router.include_router(buttons.router)
+router.include_router(watches.router)

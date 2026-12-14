@@ -14,6 +14,7 @@ import {
   useMemo,
   useRef,
 } from "react";
+import { keysOfPreviousAccount } from "./account-keys.ts";
 import { api } from "./api.ts";
 import { serverMessage } from "./errors.ts";
 import { startFiles, stopFiles } from "./files.ts";
@@ -52,15 +53,8 @@ function remember(user: User | null): void {
  */
 async function forgetPreviousAccount(previous: string, current: string): Promise<void> {
   try {
-    for (const key of Object.keys(localStorage)) {
-      if (
-        key.startsWith("trameo.") &&
-        key !== "trameo.theme" &&
-        key !== USER_KEY &&
-        !key.includes(current)
-      ) {
-        localStorage.removeItem(key);
-      }
+    for (const key of keysOfPreviousAccount(Object.keys(localStorage), current, USER_KEY)) {
+      localStorage.removeItem(key);
     }
   } catch {
     // storage unavailable (private browsing): do without

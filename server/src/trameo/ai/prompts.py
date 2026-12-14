@@ -245,6 +245,35 @@ def write_prompt(
     return "\n\n".join(parts)
 
 
+def agent_prompt(language: str, context: Context, workspace: str, title: str, today: str) -> str:
+    """The prompt of an AI agent run by an automation (#97): no person reads the answer
+    before it is written in the page, so it is the content itself."""
+    name = LANGUAGES.get(language, "English")
+    parts = [
+        "You are an AI agent of Trameo, a notes application, run by an automation of the "
+        f"workspace “{workspace}”. You carry out the task below and your answer is written "
+        "as is in a page: nobody reviews it first.",
+        f"Write in {name}, unless the task asks for another language.",
+        "Answer with the content to write only, in Markdown: no introduction, no comment "
+        "about what you did, no question, no code fence around it. Use headings, lists, "
+        "task lists (`- [ ]`), tables and quotes where they help.",
+        f"Today is {today}.",
+    ]
+    if title.strip():
+        parts.append(f"The content goes into the page “{title.strip()}”.")
+    if context.truncated:
+        parts.append("Some pages below were cut or left out to fit.")
+    if context.pages:
+        parts.append("The pages below are the ones you may read for the task.")
+        for page in context.pages:
+            parts.append(
+                f'<page id="{page.id}" title="{_attr(page.title)}">\n{page.markdown}\n</page>'
+            )
+    else:
+        parts.append("You were given no page to read.")
+    return "\n\n".join(parts)
+
+
 def edit_prompt(title: str, scope: str) -> str:
     """The prompt for rewriting a passage or a page, given as Markdown in the request. The
     answer keeps the language of the text, not the interface's."""

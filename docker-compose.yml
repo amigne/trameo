@@ -13,6 +13,11 @@ x-server-env: &server-env
   TRAMEO_FORWARDED_ALLOW_IPS: ${TRAMEO_FORWARDED_ALLOW_IPS:-}
   TRAMEO_SECURE_COOKIES: ${TRAMEO_SECURE_COOKIES:-}
   TRAMEO_FILES_DIR: /data/files
+  # Extension modules installed from the interface (#108): their packages, safe mode (starts
+  # without any of them), and the Ed25519 keys whose signatures are trusted.
+  TRAMEO_MODULES_DIR: /data/modules
+  TRAMEO_MODULES_SAFE_MODE: ${TRAMEO_MODULES_SAFE_MODE:-false}
+  TRAMEO_MODULES_TRUSTED_KEYS: ${TRAMEO_MODULES_TRUSTED_KEYS:-}
   TRAMEO_MAX_UPLOAD_MB: ${TRAMEO_MAX_UPLOAD_MB:-100}
   TRAMEO_FILES_GRACE_DAYS: ${TRAMEO_FILES_GRACE_DAYS:-30}
   TRAMEO_WORKSPACES_GRACE_DAYS: ${TRAMEO_WORKSPACES_GRACE_DAYS:-30}
@@ -34,6 +39,10 @@ x-server-env: &server-env
   TRAMEO_BACKUP_CRON: ${TRAMEO_BACKUP_CRON:-30 3 * * *}
   TRAMEO_BACKUP_KEEP: ${TRAMEO_BACKUP_KEEP:-14}
   TRAMEO_BACKUP_MAX_AGE_HOURS: ${TRAMEO_BACKUP_MAX_AGE_HOURS:-36}
+  # Encryption at rest (ADR 0047); the private key is given only to restore.
+  TRAMEO_BACKUP_KEY: ${TRAMEO_BACKUP_KEY:-}
+  TRAMEO_BACKUP_PUBLIC_KEY: ${TRAMEO_BACKUP_PUBLIC_KEY:-}
+  TRAMEO_BACKUP_PRIVATE_KEY: ${TRAMEO_BACKUP_PRIVATE_KEY:-}
   TRAMEO_ALERT_WEBHOOK_URL: ${TRAMEO_ALERT_WEBHOOK_URL:-}
   TRAMEO_ALERT_EMAIL: ${TRAMEO_ALERT_EMAIL:-}
   TRAMEO_SMTP_HOST: ${TRAMEO_SMTP_HOST:-}
@@ -42,6 +51,13 @@ x-server-env: &server-env
   TRAMEO_SMTP_PASSWORD: ${TRAMEO_SMTP_PASSWORD:-}
   TRAMEO_SMTP_FROM: ${TRAMEO_SMTP_FROM:-}
   TRAMEO_SMTP_SECURITY: ${TRAMEO_SMTP_SECURITY:-starttls}
+  TRAMEO_PUBLIC_URL: ${TRAMEO_PUBLIC_URL:-}
+  TRAMEO_NOTIFY_ALLOWED_NETWORKS: ${TRAMEO_NOTIFY_ALLOWED_NETWORKS:-}
+  TRAMEO_AUTOMATION_MAX_DEPTH: ${TRAMEO_AUTOMATION_MAX_DEPTH:-5}
+  TRAMEO_AUTOMATION_PER_MINUTE: ${TRAMEO_AUTOMATION_PER_MINUTE:-60}
+  TRAMEO_AUTOMATION_PER_DAY: ${TRAMEO_AUTOMATION_PER_DAY:-1000}
+  TRAMEO_AUTOMATION_MAX_SECONDS: ${TRAMEO_AUTOMATION_MAX_SECONDS:-300}
+  TRAMEO_AUTOMATION_ALLOWED_NETWORKS: ${TRAMEO_AUTOMATION_ALLOWED_NETWORKS:-}
   TRAMEO_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-trameo}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is empty or missing, choose one in .env (for example openssl rand -base64 24)}@postgres:5432/${POSTGRES_DB:-trameo}
 
 services:
@@ -80,6 +96,8 @@ services:
     environment: *server-env
     volumes:
       - files:/data/files
+      # Extension modules: the API installs them, the worker reads them.
+      - modules:/data/modules
       # Read-only: the API shows the status of the backups, the worker makes them.
       - backups:/data/backups:ro
     depends_on:
@@ -97,6 +115,7 @@ services:
       - files:/data/files
       - mirror:/data/mirror
       - backups:/data/backups
+      - modules:/data/modules:ro
     depends_on:
       # The api applies the migrations at startup; the worker waits until it is ready.
       api:
@@ -156,6 +175,7 @@ services:
 volumes:
   pgdata:
   files:
+  modules:
   mirror:
   backups:
   caddy_data:

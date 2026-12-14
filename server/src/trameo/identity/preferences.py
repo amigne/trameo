@@ -37,6 +37,11 @@ def is_time_zone(value: object) -> bool:
     return isinstance(value, str) and (value == "UTC" or value in _zones())
 
 
+MIN_SIDEBAR_WIDTH = 200
+MAX_SIDEBAR_WIDTH = 480
+DEFAULT_SIDEBAR_WIDTH = 256
+
+
 @dataclass(frozen=True, slots=True)
 class Preferences:
     date_format: DateFormat = "medium"
@@ -57,6 +62,8 @@ class Preferences:
     (ADR 0032)."""
     show_properties: bool = False
     """Show the properties at the top of pages; hidden behind a button by default (#157)."""
+    sidebar_width: int = DEFAULT_SIDEBAR_WIDTH
+    """Width of the sidebar in CSS pixels, chosen by dragging its edge (#325)."""
 
     @classmethod
     def of(cls, raw: object) -> Preferences:
@@ -90,6 +97,13 @@ class Preferences:
         shown = raw.get("show_properties")
         if isinstance(shown, bool):
             prefs = replace(prefs, show_properties=shown)
+        width = raw.get("sidebar_width")
+        if (
+            isinstance(width, int)
+            and not isinstance(width, bool)
+            and MIN_SIDEBAR_WIDTH <= width <= MAX_SIDEBAR_WIDTH
+        ):
+            prefs = replace(prefs, sidebar_width=width)
         return prefs
 
     def as_json(self) -> dict[str, Any]:
@@ -103,6 +117,7 @@ class Preferences:
             "number_format": self.number_format,
             "ai_confirm": self.ai_confirm,
             "show_properties": self.show_properties,
+            "sidebar_width": self.sidebar_width,
         }
 
 

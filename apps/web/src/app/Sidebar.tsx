@@ -10,6 +10,7 @@ import {
 } from "@trameo/ui";
 import type { TagSnapshot, TreeSnapshot } from "@trameo/workspace";
 import {
+  CalendarClock,
   CalendarDays,
   Check,
   ChevronsUpDown,
@@ -37,16 +38,18 @@ import {
   UserRound,
   Users,
 } from "lucide-react";
-import { type ComponentType, type ReactNode, useState } from "react";
+import { type ComponentType, type ReactNode, useEffect, useState } from "react";
 import type * as Y from "yjs";
 import { AboutDialog } from "./About.tsx";
 import { AccountDialog, AdminDialog } from "./AccountDialogs.tsx";
 import { BackupWarning } from "./Backups.tsx";
+import { AdminInBrowserDialog, takeSettingsLink } from "./browser-only.tsx";
 import { collectionPath, createCollectionAndOpen, useCollections } from "./collections.tsx";
 import { ExportDialog } from "./ExportDialog.tsx";
 import { ImportDialog } from "./ImportDialog.tsx";
 import { t } from "./i18n.ts";
 import { useOpenJournal } from "./journal.tsx";
+import { native } from "./native.ts";
 import { navigate, tagPath } from "./navigation.ts";
 import { NotificationsButton } from "./notifications.tsx";
 import {
@@ -55,10 +58,17 @@ import {
   createFolderAndOpen,
   PageTree,
 } from "./PageTree.tsx";
+import { ReviewsDialog } from "./reviews.tsx";
 import { useSession, useUser } from "./session.tsx";
+import { SidebarResizer, useSidebarWidth } from "./sidebar-width.tsx";
 import { TagDot } from "./tags.tsx";
 import type { Theme } from "./theme.ts";
-import { CreateWorkspaceDialog, WorkspaceDialog } from "./WorkspaceDialogs.tsx";
+import {
+  CreateWorkspaceDialog,
+  onOpenWorkspaceSettings,
+  type SettingsTarget,
+  WorkspaceDialog,
+} from "./WorkspaceDialogs.tsx";
 import { WorkspaceImportDialog } from "./WorkspaceImportDialog.tsx";
 import { roleLabel, useWorkspace } from "./workspace.tsx";
 
@@ -113,14 +123,19 @@ export function Sidebar({
   const openJournal = useOpenJournal();
   const ThemeIcon = themeIcon[theme];
   const trashCount = tree.trash.length;
+  const [width, resize, commitWidth, stepWidth] = useSidebarWidth();
   return (
     <nav
       aria-label={t("Main navigation")}
       className={cn(
-        "flex h-full shrink-0 flex-col border-r border-border bg-bg-subtle print:hidden",
-        drawer ? "w-[min(18rem,85vw)] shadow-pop" : "w-64",
+        "relative flex h-full shrink-0 flex-col border-r border-border bg-bg-subtle print:hidden",
+        drawer && "w-[min(18rem,85vw)] shadow-pop",
       )}
+      style={drawer ? undefined : { width }}
     >
+      {!drawer && (
+        <SidebarResizer width={width} onResize={resize} onCommit={commitWidth} onStep={stepWidth} />
+      )}
       <div className="flex items-center gap-1 px-2 pt-2">
         <WorkspaceSwitcher />
         <Button
@@ -368,8 +383,17 @@ function Initial({ name, className }: { name: string; className?: string }) {
 function WorkspaceSwitcher() {
   const { info, workspaces, select, canWrite } = useWorkspace();
   const [dialog, setDialog] = useState<
-    "create" | "settings" | "import" | "export" | "archive" | "restore" | null
+    "create" | "settings" | "import" | "export" | "archive" | "restore" | "reviews" | null
   >(null);
+  const [target, setTarget] = useState<SettingsTarget | undefined>(undefined);
+  useEffect(
+    () =>
+      onOpenWorkspaceSettings((next) => {
+        setTarget(next);
+        setDialog("settings");
+      }),
+    [],
+  );
   const name = info?.name ?? "Trameo";
   return (
     <>
@@ -411,6 +435,11 @@ function WorkspaceSwitcher() {
               onSelect={() => setDialog("settings")}
             >
               {info.personal ? t("About this workspace") : t("Members and settings")}
+            </MenuItem>
+          )}
+          {info && (
+            <MenuItem icon={CalendarClock} onSelect={() => setDialog("reviews")}>
+              {t("Pages to review")}
             </MenuItem>
           )}
           {info && canWrite && (
@@ -464,6 +493,9 @@ function WorkspaceSwitcher() {
           onOpenChange={(open) => setDialog(open ? "import" : null)}
         />
       )}
+      {info && dialog === "reviews" && (
+        <ReviewsDialog open onOpenChange={(open) => setDialog(open ? "reviews" : null)} />
+      )}
       <CreateWorkspaceDialog
         open={dialog === "create"}
         onOpenChange={(open) => setDialog(open ? "create" : null)}
@@ -473,7 +505,11 @@ function WorkspaceSwitcher() {
           key={info.id}
           workspace={info}
           open
-          onOpenChange={(open) => setDialog(open ? "settings" : null)}
+          target={target}
+          onOpenChange={(open) => {
+            setDialog(open ? "settings" : null);
+            if (!open) setTarget(undefined);
+          }}
         />
       )}
     </>
@@ -484,7 +520,11 @@ function WorkspaceSwitcher() {
 function AccountMenu() {
   const user = useUser();
   const { logout } = useSession();
-  const [dialog, setDialog] = useState<"account" | "admin" | "about" | null>(null);
+  // A link from the application (#352) may ask for a window of settings.
+  const [asked] = useState(takeSettingsLink);
+  const [dialog, setDialog] = useState<"account" | "admin" | "about" | null>(
+    asked?.dialog === "admin" && !user.is_admin ? null : (asked?.dialog ?? null),
+  );
   return (
     <>
       {user.is_admin && <BackupWarning onOpen={() => setDialog("admin")} />}
@@ -528,11 +568,22 @@ function AccountMenu() {
         </MenuContent>
       </Menu>
       {dialog === "account" && (
-        <AccountDialog open onOpenChange={(open) => setDialog(open ? "account" : null)} />
+        <AccountDialog
+          open
+          onOpenChange={(open) => setDialog(open ? "account" : null)}
+          initialTab={asked?.dialog === "account" ? asked.tab : undefined}
+        />
       )}
-      {dialog === "admin" && (
-        <AdminDialog open onOpenChange={(open) => setDialog(open ? "admin" : null)} />
-      )}
+      {dialog === "admin" &&
+        (native ? (
+          <AdminInBrowserDialog open onOpenChange={(open) => setDialog(open ? "admin" : null)} />
+        ) : (
+          <AdminDialog
+            open
+            onOpenChange={(open) => setDialog(open ? "admin" : null)}
+            initialTab={asked?.dialog === "admin" ? asked.tab : undefined}
+          />
+        ))}
       {dialog === "about" && (
         <AboutDialog open onOpenChange={(open) => setDialog(open ? "about" : null)} />
       )}

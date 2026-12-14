@@ -27,11 +27,19 @@ import {
   Square,
   TextCursorInput,
   Trash2,
+  Wrench,
   X,
 } from "lucide-react";
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { Markdown } from "./ai-markdown.tsx";
-import { type ChatEvent, parseEvents } from "./ai-stream.ts";
+import {
+  applyEvent,
+  type ChatEvent,
+  type ChatMessage,
+  parseEvents,
+  type ToolConfirm,
+  type ToolState,
+} from "./ai-stream.ts";
 import { api } from "./api.ts";
 import { reasonText, serverMessage } from "./errors.ts";
 import { t } from "./i18n.ts";
@@ -42,20 +50,10 @@ import { useConnectionStatus } from "./sync.ts";
 type ChatStatus = Schemas["ChatStatusOut"];
 type ChatKey = Schemas["ChatKeyOut"];
 
-export interface ChatMessage {
-  id: string;
-  role: "user" | "assistant";
-  content: string;
-  pages?: { id: string; title: string }[];
-  /** An answer: the pages whose passages were found and sent (ADR 0033). */
-  sources?: { id: string; title: string }[];
-  error?: string | null;
-  pending?: boolean;
-}
-
 /** Posts a request whose answer streams as server-sent events (chat, writing). */
 type StreamBodies = {
   "/api/v1/ai/chat": Schemas["ChatIn"];
+  "/api/v1/ai/chat/confirm": Schemas["ConfirmIn"];
   "/api/v1/ai/write": Schemas["WriteIn"];
   "/api/v1/ai/edit": Schemas["EditIn"];
   "/api/v1/ai/image": Schemas["ImageIn"];
@@ -321,13 +319,7 @@ export function AssistantPanel({
                     : m,
               ),
             );
-          } else if (event.kind === "delta") {
-            update((m) => ({ ...m, content: m.content + event.text }));
-          } else if (event.kind === "error") {
-            update((m) => ({ ...m, error: event.reason, pending: false }));
-          } else {
-            update((m) => ({ ...m, pending: false }));
-          }
+          } else applyEvent(update, event);
         },
       );
     } catch (error) {
@@ -338,6 +330,36 @@ export function AssistantPanel({
       setStreaming(null);
       void queryClient.invalidateQueries({ queryKey: ["ai", "conversations", workspaceId] });
       // What is left of the quotas changed.
+      void queryClient.invalidateQueries({ queryKey: ["ai", "chat", workspaceId] });
+    }
+  };
+
+  /** The person's answer to a tool waiting for confirmation: the answer goes on. */
+  const answerTool = async (answerId: string, confirm: ToolConfirm, approve: boolean) => {
+    if (!conversation || streaming) return;
+    const controller = new AbortController();
+    setStreaming(controller);
+    const update = (change: (message: ChatMessage) => ChatMessage) =>
+      setMessages((list) => list.map((m) => (m.id === answerId ? change(m) : m)));
+    update((m) => ({ ...m, confirm: null, pending: true }));
+    try {
+      await streamAi(
+        "/api/v1/ai/chat/confirm",
+        {
+          workspace_id: workspaceId,
+          conversation_id: conversation,
+          pending_id: confirm.pending_id,
+          approve,
+        },
+        controller.signal,
+        (event) => applyEvent(update, event),
+      );
+    } catch (error) {
+      const stopped = error instanceof DOMException && error.name === "AbortError";
+      update((m) => ({ ...m, error: stopped ? "stopped" : "unreachable", pending: false }));
+    } finally {
+      update((m) => ({ ...m, pending: false }));
+      setStreaming(null);
       void queryClient.invalidateQueries({ queryKey: ["ai", "chat", workspaceId] });
     }
   };
@@ -436,6 +458,11 @@ export function AssistantPanel({
               key={message.id}
               message={message}
               onInsert={status.data?.available ? onInsert : undefined}
+              onAnswer={
+                streaming
+                  ? undefined
+                  : (confirm, approve) => answerTool(message.id, confirm, approve)
+              }
             />
           ))
         )}
@@ -528,12 +555,83 @@ export function AssistantPanel({
   );
 }
 
+const TOOL_STATE: Record<ToolState, () => string> = {
+  running: () => t("running…"),
+  done: () => t("ran"),
+  failed: () => t("failed to run"),
+  refused: () => t("not run"),
+};
+
+function ToolLines({ message }: { message: ChatMessage }) {
+  return (
+    <>
+      {message.unavailable && message.unavailable.length > 0 && (
+        <p className="text-[12px] text-fg-faint">
+          {t("Unreachable, without their tools: {{servers}}", {
+            servers: message.unavailable.join(", "),
+          })}
+        </p>
+      )}
+      {message.tools && message.tools.length > 0 && (
+        <ul className="flex flex-col gap-0.5 text-[12px] text-fg-faint">
+          {message.tools.map((tool) => (
+            <li key={tool.id} className="flex items-center gap-1.5">
+              <Wrench className="size-3" />
+              {t("{{server}} › {{tool}}: {{state}}", {
+                server: tool.server,
+                tool: tool.tool,
+                state: TOOL_STATE[tool.state](),
+              })}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+function ToolConfirmCard({
+  confirm,
+  onAnswer,
+}: {
+  confirm: ToolConfirm;
+  onAnswer: (approve: boolean) => void;
+}) {
+  const args = Object.keys(confirm.arguments).length
+    ? JSON.stringify(confirm.arguments, null, 2)
+    : null;
+  return (
+    <div className="mt-1 flex flex-col gap-2 rounded-md border border-border p-2 text-[13px]">
+      <p>
+        {t("The assistant wants to use {{tool}} of {{server}}.", {
+          tool: confirm.tool,
+          server: confirm.server,
+        })}
+      </p>
+      {confirm.description && <p className="text-[12px] text-fg-faint">{confirm.description}</p>}
+      {args && (
+        <pre className="max-h-40 overflow-auto rounded bg-bg-subtle p-2 text-[12px]">{args}</pre>
+      )}
+      <div className="flex gap-2">
+        <Button size="sm" onClick={() => onAnswer(true)}>
+          {t("Run")}
+        </Button>
+        <Button size="sm" variant="ghost" onClick={() => onAnswer(false)}>
+          {t("Don't run")}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function Bubble({
   message,
   onInsert,
+  onAnswer,
 }: {
   message: ChatMessage;
   onInsert?: ((markdown: string) => Promise<string | null>) | undefined;
+  onAnswer?: ((confirm: ToolConfirm, approve: boolean) => void) | undefined;
 }) {
   const [inserting, setInserting] = useState(false);
   const [insertError, setInsertError] = useState<string | null>(null);
@@ -551,13 +649,18 @@ function Bubble({
       </div>
     );
   }
+  const confirm = message.confirm;
   return (
     <div className="flex flex-col gap-1">
+      <ToolLines message={message} />
       {message.content ? (
         <Markdown source={message.content} />
       ) : message.pending ? (
         <p className="animate-pulse text-fg-faint">{t("Thinking…")}</p>
       ) : null}
+      {confirm && onAnswer && (
+        <ToolConfirmCard confirm={confirm} onAnswer={(approve) => onAnswer(confirm, approve)} />
+      )}
       {message.error && (
         <p
           className={cn(

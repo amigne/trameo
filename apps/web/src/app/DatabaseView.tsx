@@ -73,6 +73,7 @@ import { MoveToDialog } from "./moves.tsx";
 import { navigateToPage } from "./navigation.ts";
 import { AddCoverButton, CoverBanner } from "./PageCover.tsx";
 import { IconHeader } from "./PageIcon.tsx";
+import { usePageTitles } from "./page-titles.ts";
 import { PageWidthChoice, widthClass } from "./page-width.tsx";
 import { useMembers } from "./people.ts";
 import { AddProperty, PropertyName, ValueEditor } from "./properties.tsx";
@@ -105,6 +106,7 @@ function OtherView({
   values: RowValues;
 }) {
   const members = useMembers();
+  const titles = usePageTitles();
   // Rows added here stay shown even when the filters of the view would hide them.
   const [added, setAdded] = useState<ReadonlySet<string>>(new Set());
   // Until the view or its filters change: then they apply to every row.
@@ -117,15 +119,15 @@ function OtherView({
     return (id: string) => {
       let found = cache.get(id);
       if (!found) {
-        found = columns.values(values.get(id) ?? {}, byId.get(id), { names: members.name });
+        found = columns.values(values.get(id) ?? {}, byId.get(id), { names: members.name, titles });
         cache.set(id, found);
       }
       return found;
     };
-  }, [columns, values, rows, members.name]);
+  }, [columns, values, rows, members.name, titles]);
   const shownRows = useMemo(
-    () => applyView(rows, read, columns, view, added, members.name),
-    [rows, read, columns, view, added, members],
+    () => applyView(rows, read, columns, view, added, (id) => titles(id) || members.name(id)),
+    [rows, read, columns, view, added, members, titles],
   );
   const hidden = new Set(view.hidden);
   const props: ViewProps = {
@@ -397,6 +399,7 @@ function DatabaseTable({
   editable: boolean;
 }) {
   const members = useMembers();
+  const titles = usePageTitles();
   const [focusRow, setFocusRow] = useState<string | null>(null);
   // Rows added here stay shown even when the filters of the view would hide them.
   const [added, setAdded] = useState<ReadonlySet<string>>(new Set());
@@ -436,13 +439,14 @@ function DatabaseTable({
     const byId = new Map(allRows.map((row) => [row.id, row]));
     return applyView(
       allRows,
-      (id) => allColumns.values(values.get(id) ?? {}, byId.get(id), { names: members.name }),
+      (id) =>
+        allColumns.values(values.get(id) ?? {}, byId.get(id), { names: members.name, titles }),
       allColumns,
       view,
       added,
-      members.name,
+      (id) => titles(id) || members.name(id),
     );
-  }, [allRows, allColumns, values, view, added, members]);
+  }, [allRows, allColumns, values, view, added, members, titles]);
   // Width being dragged (shown at once, saved on release).
   const [dragging, setDragging] = useState<{ column: string; width: number } | null>(null);
   const widthOf = (column: string) =>
@@ -606,6 +610,7 @@ function DatabaseTable({
                   doc={db}
                   property={property}
                   editable={editable}
+                  databaseId={databaseId}
                   column
                   onHideColumn={() => setViewHidden(db, view.id, [...view.hidden, property.id])}
                   onMoveColumn={{
@@ -647,6 +652,7 @@ function DatabaseTable({
           {rows.map((row) => {
             const rowValues = allColumns.values(values.get(row.id) ?? {}, row, {
               names: members.name,
+              titles,
             });
             return (
               <tr
@@ -712,6 +718,7 @@ function DatabaseTable({
                         ensureRow(db, row.id);
                         setPropertyValue(db, row.id, property.id, value);
                       }}
+                      pageId={row.id}
                     />
                   </td>
                 ))}

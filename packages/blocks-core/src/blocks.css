@@ -1752,6 +1752,56 @@ body.trameo-resizing {
   hyphens: auto;
 }
 
+/* --- Template content of database rows (#347) ----------------------------------------- */
+.trameo-prose .trameo-template-content {
+  position: relative;
+  margin: 0.75rem 0;
+  padding: 0.25rem 0 0.25rem 0.75rem;
+  border-left: 2px solid var(--tr-border-strong, #d3d3cf);
+}
+.trameo-prose .trameo-template-content[data-selected] {
+  outline: 2px solid var(--tr-accent);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+.trameo-template-content-label {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--tr-text-faint, #9b9a97);
+  font-size: 11px;
+  user-select: none;
+}
+/* The editor inside: no room kept below its content. */
+.trameo-template-content .trameo-prose {
+  min-height: 0;
+}
+/* Nor for the empty paragraph an editor keeps after a last heading or list. */
+.trameo-template-content
+  .trameo-prose
+  > p:last-child:not(:first-child):has(> br.ProseMirror-trailingBreak:only-child) {
+  display: none;
+}
+.trameo-template-content-note {
+  margin: 0.25rem 0;
+  color: var(--tr-text-faint, #9b9a97);
+  font-size: 12px;
+}
+.trameo-prose .trameo-template-content .trameo-template-content-error {
+  color: var(--tr-danger, #d44c47);
+  font-size: 12px;
+}
+/* Printed: the content only. */
+@media print {
+  .trameo-template-content-label {
+    display: none;
+  }
+  .trameo-prose .trameo-template-content {
+    border-left: 0;
+    padding-left: 0;
+  }
+}
+
 /* --- Database view (#17) ---------------------------------------------------------------- */
 .trameo-prose .trameo-database-view {
   margin: 0.75rem 0;
@@ -2015,4 +2065,109 @@ body.trameo-resizing {
   .trameo-prose .trameo-synced::before {
     display: none;
   }
+}
+
+/* --- Button that runs an automation (#250) ---------------------------------- */
+
+.trameo-button-block {
+  margin: 8px 0;
+  padding: 2px;
+  border-radius: 6px;
+}
+
+.trameo-button-block[data-selected] {
+  background: var(--tr-accent-subtle);
+}
+
+.trameo-button-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.trameo-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 6px;
+  border: 1px solid var(--tr-accent);
+  background: var(--tr-accent);
+  color: var(--tr-accent-text);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.trameo-button[data-style="secondary"] {
+  background: transparent;
+  color: var(--tr-accent);
+}
+
+.trameo-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.trameo-button-settings {
+  display: inline-flex;
+  padding: 4px;
+  border-radius: 4px;
+  color: var(--tr-text-muted);
+}
+
+.trameo-button-settings svg {
+  width: 16px;
+  height: 16px;
+}
+
+.trameo-button-settings:hover {
+  background: var(--tr-bg-hover);
+}
+
+.trameo-button-status {
+  font-size: 12px;
+  color: var(--tr-text-muted);
+}
+
+.trameo-button-log {
+  margin-inline-start: 6px;
+  text-decoration: underline;
+}
+
+.trameo-button-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+  padding: 10px;
+  border: 1px solid var(--tr-border);
+  border-radius: 6px;
+}
+
+.trameo-button-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+  color: var(--tr-text-muted);
+}
+
+.trameo-button-field {
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid var(--tr-border);
+  border-radius: 4px;
+  background: var(--tr-bg);
+  color: var(--tr-text);
+  font-size: 13px;
+}
+
+.trameo-button-hint {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 12px;
+  color: var(--tr-text-muted);
 }

@@ -2,6 +2,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Button, Field, FormError, Input } from "@trameo/ui";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import { loadExtensions } from "../extensions.ts";
 import { api } from "./api.ts";
 import { FirstWeave, ThreadMark } from "./flourish.tsx";
 import { t } from "./i18n.ts";
@@ -56,6 +57,8 @@ function useSubmit(action: () => Promise<{ error?: unknown } | undefined>) {
         return;
       }
       if (location.pathname.startsWith("/invitation/")) navigate("/", { replace: true });
+      // Modules limited to some workspaces are listed only to their members (#362).
+      await loadExtensions();
       await refresh();
     } catch {
       setError(t("Cannot reach the server."));

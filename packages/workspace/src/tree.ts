@@ -7,6 +7,8 @@ import { COVER, type PageCover, readCover } from "./covers.ts";
 import { isDay } from "./day.ts";
 import { LIST_VIEW, type ListView, readListView } from "./listview.ts";
 import { rawValues } from "./properties.ts";
+import { type Review, readReview } from "./review.ts";
+import { CONTENT_TEMPLATE } from "./row-template.ts";
 import {
   DEFAULT_TEMPLATE,
   defaultWidth,
@@ -41,12 +43,14 @@ interface RawPage {
   editedAt: number | null;
   editedBy: string | null;
   locked: boolean;
+  review: Review | null;
   aliases: string[];
   isTemplate: boolean;
   listView: ListView;
   journal: string | null;
   journalHome: boolean;
   defaultTemplate: string | null;
+  contentTemplate: string | null;
   templateParent: string | null;
 }
 
@@ -117,6 +121,7 @@ function readRaw(doc: Y.Doc): RawPage[] {
       editedAt: typeof editedAt === "number" && Number.isFinite(editedAt) ? editedAt : null,
       editedBy: typeof editedBy === "string" && PAGE_ID_PATTERN.test(editedBy) ? editedBy : null,
       locked: entry.get("locked") === true,
+      review: readReview(entry as Y.Map<unknown>),
       aliases: readAliases(entry.get("aliases")),
       isTemplate: entry.get(TEMPLATE) === true,
       listView: readListView(entry.get(LIST_VIEW)),
@@ -126,6 +131,11 @@ function readRaw(doc: Y.Doc): RawPage[] {
         typeof entry.get(DEFAULT_TEMPLATE) === "string" &&
         PAGE_ID_PATTERN.test(entry.get(DEFAULT_TEMPLATE) as string)
           ? (entry.get(DEFAULT_TEMPLATE) as string)
+          : null,
+      contentTemplate:
+        typeof entry.get(CONTENT_TEMPLATE) === "string" &&
+        PAGE_ID_PATTERN.test(entry.get(CONTENT_TEMPLATE) as string)
+          ? (entry.get(CONTENT_TEMPLATE) as string)
           : null,
       templateParent:
         typeof entry.get(TEMPLATE_PARENT) === "string" &&

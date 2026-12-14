@@ -7,6 +7,7 @@
   "An illustration drawn from a description": "Une illustration dessinée d'après une description",
   "Assistant": "Assistant",
   "Block": "Bloc",
+  "Block “{{name}}” from a newer version of its module": "Bloc « {{name}} » d'une version plus récente de son module",
   "Block “{{name}}” not supported here": "Bloc « {{name}} » non pris en charge ici",
   "Cancel": "Annuler",
   "Comment": "Commenter",
@@ -47,5 +48,6 @@
   "This block comes from a module missing on this device. It is kept as is.": "Ce bloc vient d'un module absent sur cet appareil. Il est conservé tel quel.",
   "This page contains content this version of Trameo cannot show. It stays read-only so nothing is lost.": "Cette page contient du contenu que cette version de Trameo ne sait pas afficher. Elle reste en lecture seule pour ne rien perdre.",
   "Toggle block title": "Titre du bloc repliable",
-  "Type “/” to insert a block": "Tapez « / » pour insérer un bloc"
+  "Type “/” to insert a block": "Tapez « / » pour insérer un bloc",
+  "Update the module on this device to edit it. It is kept as is.": "Mettez à jour le module sur cet appareil pour le modifier. Il est conservé tel quel."
 }

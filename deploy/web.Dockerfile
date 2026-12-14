@@ -16,6 +16,7 @@ COPY packages/editor/package.json packages/editor/
 COPY packages/workspace/package.json packages/workspace/
 COPY packages/blocks-core/package.json packages/blocks-core/
 COPY packages/i18n/package.json packages/i18n/
+COPY packages/module-api/package.json packages/module-api/
 # Block modules shipped with Trameo (one folder per module).
 COPY extensions/progress/package.json extensions/progress/
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store \

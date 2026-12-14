@@ -34,6 +34,7 @@ import {
   columnValueType,
   createProperty,
   type DateRange,
+  databaseOf,
   deleteOption,
   deleteProperty,
   type FileValue,
@@ -55,14 +56,17 @@ import {
   type PropertyRecord,
   type PropertySnapshot,
   type PropertyValue,
+  readProperties,
   removePropertyFromPage,
   renameProperty,
   setNumberFormat,
   setOptionColor,
   setPropertyDisplay,
   setPropertyValue,
+  setRelationTarget,
   setRequired,
   setSingle,
+  type TreeSnapshot,
 } from "@trameo/workspace";
 import {
   ArrowLeft,
@@ -76,11 +80,14 @@ import {
   ChevronDown,
   ChevronRight,
   CircleDot,
+  Database,
   ExternalLink,
   Eye,
   EyeOff,
+  FileText,
   Hash,
   Link,
+  Link2,
   List,
   Paperclip,
   Pencil,
@@ -94,18 +101,31 @@ import {
   UserRoundPlus,
   X,
 } from "lucide-react";
-import { type ComponentType, useEffect, useId, useMemo, useState } from "react";
+import {
+  type ComponentType,
+  type KeyboardEvent as ReactKeyboardEvent,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type * as Y from "yjs";
 import { api } from "./api.ts";
 import { useDateSettings } from "./dates.ts";
 import { FilesDisplay, FilesValue } from "./file-values.tsx";
 import { FormulaDialog, formulaErrorMessage } from "./formula.tsx";
 import { t } from "./i18n.ts";
+import { pageLabel } from "./labels.ts";
+import { navigateToPage } from "./navigation.ts";
 import { formatNumber, NUMBER_FORMAT_LABEL } from "./numbers.ts";
+import { usePageTitles } from "./page-titles.ts";
 import { useMembers } from "./people.ts";
 import { RetypeSub } from "./retype.tsx";
+import { renameInTemplate } from "./row-template.tsx";
 import { type User, useUser } from "./session.tsx";
 import { ColorPicker, tagStyle } from "./tags.tsx";
+import { useWorkspace } from "./workspace.tsx";
 
 export const PROPERTY_TYPE_LABEL: Record<KnownPropertyType, string> = {
   get text() {
@@ -134,6 +154,9 @@ export const PROPERTY_TYPE_LABEL: Record<KnownPropertyType, string> = {
   },
   get person() {
     return t("Person");
+  },
+  get relation() {
+    return t("Relation");
   },
   get files() {
     return t("Files");
@@ -165,6 +188,7 @@ const TYPE_ICON: Record<KnownPropertyType, ComponentType<{ className?: string }>
   url: Link,
   email: AtSign,
   person: UserRound,
+  relation: Link2,
   files: Paperclip,
   createdTime: CalendarPlus,
   editedTime: CalendarClock,
@@ -272,10 +296,12 @@ export function PropertiesPanel({
   /** Number of pages carrying each property: the most used are offered first. */
   usage?: ReadonlyMap<string, number>;
 }) {
+  const { tree } = useWorkspace();
   const members = useMembers();
+  const titles = usePageTitles();
   const values = useMemo(
-    () => properties.values(raw, page, { names: members.name }),
-    [properties, raw, page, members.name],
+    () => properties.values(raw, page, { names: members.name, titles }),
+    [properties, raw, page, members.name, titles],
   );
   const row = prepare !== undefined;
   // Row pages only: the columns hidden by their display, shown on demand.
@@ -335,6 +361,7 @@ export function PropertiesPanel({
             doc={doc}
             property={property}
             editable={editable}
+            databaseId={row ? databaseOf(tree, pageId) : null}
             onRemove={row ? undefined : () => removePropertyFromPage(doc, pageId, property.id)}
           />
           <div className="min-h-7 min-w-0">
@@ -345,6 +372,7 @@ export function PropertiesPanel({
               error={formulaErrorOf(values, property.id)}
               editable={editable}
               onChange={(value) => set(property, value)}
+              pageId={pageId}
             />
           </div>
         </div>
@@ -411,10 +439,13 @@ export function PropertyName({
   onHideColumn,
   onMoveColumn,
   onRemove,
+  databaseId = null,
 }: {
   doc: Y.Doc;
   property: PropertyRecord;
   editable: boolean;
+  /** A column of this database: its template's variables follow a rename (#347). */
+  databaseId?: string | null;
   /**
    * A database column header: the property can be made required, and its display in
    * row pages moves under its own sub-menu, the menu acting on the table itself.
@@ -427,6 +458,7 @@ export function PropertyName({
   /** An ordinary page: the property can be removed from it, and has no display setting. */
   onRemove?: (() => void) | undefined;
 }) {
+  const { doc: root } = useWorkspace();
   const [renaming, setRenaming] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [formulaOpen, setFormulaOpen] = useState(false);
@@ -456,7 +488,12 @@ export function PropertyName({
           maxLength={MAX_PROPERTY_NAME}
           className="h-7 rounded-md border border-accent bg-bg px-1.5 outline-none"
           onBlur={(event) => {
+            const before = property.name;
             const result = renameProperty(doc, property.id, event.target.value);
+            const after = readProperties(doc).get(property.id)?.name;
+            if (result === "renamed" && root && databaseId && after) {
+              renameInTemplate(root, databaseId, before, after);
+            }
             setError(result === "taken" ? t("This name is already taken") : null);
             setRenaming(false);
           }}
@@ -528,6 +565,19 @@ export function PropertyName({
             <span className="flex-1">{t("One person only")}</span>
             {property.single && <span aria-hidden>✓</span>}
           </MenuItem>
+        )}
+        {property.type === "relation" && (
+          <>
+            <MenuItem
+              icon={Link2}
+              onSelect={() => setSingle(doc, property.id, !property.single)}
+              aria-checked={property.single}
+            >
+              <span className="flex-1">{t("One page only")}</span>
+              {property.single && <span aria-hidden>✓</span>}
+            </MenuItem>
+            <RelationTargetSub doc={doc} property={property} />
+          </>
         )}
         {onRemove && (
           <MenuItem icon={X} onSelect={onRemove}>
@@ -629,6 +679,7 @@ export function ValueEditor({
   editable,
   onChange,
   error,
+  pageId,
 }: {
   doc: Y.Doc;
   property: PropertyRecord;
@@ -637,6 +688,8 @@ export function ValueEditor({
   onChange: (value: PropertyValue | undefined) => void;
   /** Error of a formula (#94), shown instead of its value. */
   error?: FormulaError | undefined;
+  /** The page holding the value, when known. */
+  pageId?: string | undefined;
 }) {
   const type = property.type;
   if (error) {
@@ -746,7 +799,262 @@ export function ValueEditor({
           onChange={onChange}
         />
       );
+    case "relation":
+      return (
+        <RelationValue
+          property={property}
+          selected={Array.isArray(value) ? (value as string[]) : []}
+          editable={editable}
+          onChange={onChange}
+          pageId={pageId}
+        />
+      );
   }
+}
+
+/** The pages a relation may link to: the rows of its database, or any page. */
+function relationCandidates(tree: TreeSnapshot, property: PropertyRecord) {
+  const all = property.relationTo
+    ? tree.children(property.relationTo).filter((p) => p.kind === "page")
+    : [...tree.pages.values()].filter(
+        (p) => (p.kind === "page" || p.kind === "database") && !p.isTemplate,
+      );
+  return all.filter((p) => !tree.isInTrash(p.id));
+}
+
+/** A page linked by a relation: its title, opening the page (#318). */
+export function RelationChip({
+  id,
+  title,
+  onRemove,
+  knot = false,
+}: {
+  id: string;
+  title: string;
+  onRemove?: (() => void) | undefined;
+  /** The page links to itself. */
+  knot?: boolean;
+}) {
+  return (
+    <span
+      className="inline-flex h-6 max-w-56 items-center gap-1 rounded-md bg-bg-subtle px-1.5 text-[12px]"
+      title={
+        knot ? t("Linked to itself: finally a relationship that won't disappoint.") : undefined
+      }
+    >
+      {knot ? <Knot /> : <FileText className="size-3 shrink-0 text-fg-faint" aria-hidden />}
+      <a
+        href={`#/p/${id}`}
+        className="truncate hover:underline"
+        onClick={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          navigateToPage(id);
+        }}
+      >
+        {title}
+      </a>
+      {onRemove && (
+        <button
+          type="button"
+          aria-label={t("Remove {{name}}", { name: title })}
+          className="-mr-0.5 rounded-sm opacity-60 hover:opacity-100"
+          onClick={(event) => {
+            event.stopPropagation();
+            onRemove();
+          }}
+        >
+          <X className="size-3" />
+        </button>
+      )}
+    </span>
+  );
+}
+
+/** A thread drawn into a loop, then tied. */
+function Knot() {
+  const still =
+    typeof window !== "undefined" &&
+    window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      className="size-3 shrink-0 text-accent"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      aria-hidden
+    >
+      <path
+        d="M1 11 C5 11 6 3 9.5 3 C13 3 13 9 9.5 9 C6 9 7 13 15 13"
+        pathLength="1"
+        strokeDasharray="1"
+        strokeDashoffset={still ? 0 : 1}
+      >
+        {!still && (
+          <animate
+            attributeName="stroke-dashoffset"
+            from="1"
+            to="0"
+            dur="1.4s"
+            fill="freeze"
+            calcMode="spline"
+            keySplines="0.4 0 0.2 1"
+          />
+        )}
+      </path>
+    </svg>
+  );
+}
+
+function RelationValue({
+  property,
+  selected,
+  editable,
+  onChange,
+  pageId,
+}: {
+  property: PropertyRecord;
+  selected: readonly string[];
+  editable: boolean;
+  onChange: (value: PropertyValue | undefined) => void;
+  pageId?: string | undefined;
+}) {
+  const { tree } = useWorkspace();
+  const titles = usePageTitles();
+  const [query, setQuery] = useState("");
+  const field = useFieldPopover((open) => !open && setQuery(""));
+  // A page deleted since is not shown.
+  const shown = selected.filter((id) => titles(id) !== "");
+  const chips = (remove: boolean) =>
+    shown.map((id) => (
+      <RelationChip
+        key={id}
+        id={id}
+        title={titles(id)}
+        knot={id === pageId}
+        onRemove={
+          remove
+            ? () => {
+                const rest = selected.filter((s) => s !== id);
+                onChange(rest.length ? rest : undefined);
+              }
+            : undefined
+        }
+      />
+    ));
+  if (!editable)
+    return <div className="flex min-h-7 flex-wrap items-center gap-1 px-1.5">{chips(false)}</div>;
+  const wanted = fold(query.trim());
+  const found = relationCandidates(tree, property)
+    .filter((p) => fold(p.title).includes(wanted))
+    .sort((a, b) => pageLabel(a.title).localeCompare(pageLabel(b.title)))
+    .slice(0, 50);
+  const toggle = (id: string) => {
+    if (selected.includes(id)) {
+      const rest = selected.filter((s) => s !== id);
+      onChange(rest.length ? rest : undefined);
+    } else {
+      onChange(property.single ? [id] : [...selected, id]);
+    }
+  };
+  return (
+    <Popover {...field.root}>
+      <PopoverTrigger asChild>
+        <button
+          ref={field.triggerRef}
+          type="button"
+          aria-label={`${property.name} : ${shown.map(titles).join(", ") || t("empty")}`}
+          className="flex min-h-7 w-full flex-wrap items-center gap-1 rounded-md px-1.5 py-0.5 text-left hover:bg-bg-hover"
+        >
+          {shown.length ? chips(false) : <span className="text-fg-faint">{t("Empty")}</span>}
+        </button>
+      </PopoverTrigger>
+      <PopoverContent className="w-80" {...field.content}>
+        <div className="flex flex-col gap-1">
+          {shown.length > 0 && <div className="flex flex-wrap gap-1 pb-1">{chips(true)}</div>}
+          <input
+            aria-label={t("Search a page")}
+            placeholder={t("Search a page…")}
+            value={query}
+            className="h-7 rounded-md border border-border bg-bg px-2 outline-none focus:border-accent"
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter" || !found[0]) return;
+              event.preventDefault();
+              toggle(found[0].id);
+            }}
+          />
+          <ul aria-label={t("Pages")} className="flex max-h-64 flex-col overflow-y-auto">
+            {found.map((page) => (
+              <li key={page.id}>
+                <button
+                  type="button"
+                  role="menuitemcheckbox"
+                  aria-checked={selected.includes(page.id)}
+                  className="flex h-8 w-full items-center gap-2 rounded-md px-1.5 text-left hover:bg-bg-hover"
+                  onClick={() => toggle(page.id)}
+                >
+                  <FileText className="size-3.5 shrink-0 text-fg-faint" aria-hidden />
+                  <span className="truncate">{pageLabel(page.title)}</span>
+                  {selected.includes(page.id) && (
+                    <span aria-hidden className="ml-auto text-accent">
+                      ✓
+                    </span>
+                  )}
+                </button>
+              </li>
+            ))}
+            {found.length === 0 && (
+              <li className="px-1.5 py-1 text-fg-faint">{t("No page found")}</li>
+            )}
+          </ul>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** The pages a relation links to: any page, or the rows of a database (#318). */
+function RelationTargetSub({ doc, property }: { doc: Y.Doc; property: PropertyRecord }) {
+  const { tree } = useWorkspace();
+  const databases = [...tree.pages.values()]
+    .filter((p) => p.kind === "database" && !tree.isInTrash(p.id) && !p.isTemplate)
+    .sort((a, b) => pageLabel(a.title).localeCompare(pageLabel(b.title)));
+  const current = property.relationTo ? tree.get(property.relationTo) : undefined;
+  return (
+    <MenuSub>
+      <MenuSubTrigger icon={Database}>
+        <span className="flex-1">{t("Links to")}</span>
+        <span className="truncate text-fg-faint">
+          {current ? pageLabel(current.title) : t("Any page")}
+        </span>
+      </MenuSubTrigger>
+      <MenuSubContent className="max-h-80 overflow-y-auto">
+        <MenuItem
+          onSelect={() => setRelationTarget(doc, property.id, null)}
+          aria-checked={!property.relationTo}
+        >
+          <span className="flex-1">{t("Any page")}</span>
+          {!property.relationTo && <span aria-hidden>✓</span>}
+        </MenuItem>
+        {databases.length > 0 && <MenuSeparator />}
+        {databases.map((database) => (
+          <MenuItem
+            key={database.id}
+            onSelect={() => setRelationTarget(doc, property.id, database.id)}
+            aria-checked={property.relationTo === database.id}
+          >
+            <span className="flex-1 truncate">
+              {t("Rows of {{name}}", { name: pageLabel(database.title) })}
+            </span>
+            {property.relationTo === database.id && <span aria-hidden>✓</span>}
+          </MenuItem>
+        ))}
+      </MenuSubContent>
+    </MenuSub>
+  );
 }
 
 function initial(name: string): string {
@@ -800,6 +1108,7 @@ function PersonValue({
 }) {
   const members = useMembers();
   const [query, setQuery] = useState("");
+  const field = useFieldPopover((open) => !open && setQuery(""));
   const chips = (remove: boolean) =>
     selected.map((id) => (
       <PersonChip
@@ -828,9 +1137,10 @@ function PersonValue({
     }
   };
   return (
-    <Popover onOpenChange={(open) => !open && setQuery("")}>
+    <Popover {...field.root}>
       <PopoverTrigger asChild>
         <button
+          ref={field.triggerRef}
           type="button"
           aria-label={`${property.name} : ${selected.map((id) => members.name(id)).join(", ") || t("empty")}`}
           className="flex min-h-7 w-full flex-wrap items-center gap-1 rounded-md px-1.5 py-0.5 text-left hover:bg-bg-hover"
@@ -838,7 +1148,7 @@ function PersonValue({
           {selected.length ? chips(false) : <span className="text-fg-faint">{t("Empty")}</span>}
         </button>
       </PopoverTrigger>
-      <PopoverContent className="w-72">
+      <PopoverContent className="w-72" {...field.content}>
         <div className="flex flex-col gap-1">
           {selected.length > 0 && <div className="flex flex-wrap gap-1 pb-1">{chips(true)}</div>}
           <input
@@ -1065,6 +1375,7 @@ function DateValue({
 }) {
   const settings = useDateSettings();
   const id = useId();
+  const field = useFieldPopover();
   const text = value ? formatDateRange(value.start, value.end, settings) : null;
   if (!editable) return <span className="flex h-7 items-center px-1.5">{text}</span>;
   const withTime = value?.start.includes("T") ?? false;
@@ -1073,9 +1384,10 @@ function DateValue({
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   })();
   return (
-    <Popover>
+    <Popover {...field.root}>
       <PopoverTrigger asChild>
         <button
+          ref={field.triggerRef}
           type="button"
           aria-label={`${name} : ${text ?? t("empty")}`}
           className={cn(fieldClass, "text-left", !text && "text-fg-faint")}
@@ -1083,7 +1395,7 @@ function DateValue({
           {text ?? t("Empty")}
         </button>
       </PopoverTrigger>
-      <PopoverContent className="flex w-72 flex-col gap-2 p-2">
+      <PopoverContent className="flex w-72 flex-col gap-2 p-2" {...field.content}>
         <label className="flex items-center gap-2" htmlFor={`${id}-start`}>
           <span className="w-12 text-fg-muted">{value?.end ? t("Start") : t("Date")}</span>
           <DateInput
@@ -1163,6 +1475,73 @@ function DateValue({
   );
 }
 
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/** The field before or after `from` in the page, for Tab out of a picker (#317). */
+function neighbour(from: HTMLElement, back: boolean): HTMLElement | null {
+  const all = Array.from(document.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
+    (el) => el.offsetParent !== null && !el.closest("[data-radix-popper-content-wrapper]"),
+  );
+  const at = all.indexOf(from);
+  if (at < 0) return null;
+  return all[back ? at - 1 : at + 1] ?? null;
+}
+
+/**
+ * Keyboard of a value picker (select, person, date): the picker opens below its field, out
+ * of the page's order, so Tab and Shift+Tab close it and go to the next or previous field,
+ * and the arrows move between its choices (#317).
+ */
+function useFieldPopover(onOpenChange?: (open: boolean) => void) {
+  const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const leaving = useRef<"next" | "back" | null>(null);
+  const change = (next: boolean) => {
+    setOpen(next);
+    onOpenChange?.(next);
+  };
+  return {
+    root: { open, onOpenChange: change },
+    triggerRef,
+    content: {
+      onKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>) => {
+        if (event.key === "Tab") {
+          event.preventDefault();
+          leaving.current = event.shiftKey ? "back" : "next";
+          change(false);
+          return;
+        }
+        if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+        const target = event.target as HTMLElement;
+        if (target.tagName !== "BUTTON" && target.tagName !== "INPUT") return;
+        if (target.tagName === "INPUT" && (target as HTMLInputElement).type !== "text") return;
+        const items = Array.from(
+          event.currentTarget.querySelectorAll<HTMLElement>(
+            'input[type="text"], input:not([type]), button:not([disabled])',
+          ),
+        );
+        const at = items.indexOf(target);
+        const next = items[at + (event.key === "ArrowDown" ? 1 : -1)];
+        if (next) {
+          event.preventDefault();
+          next.focus();
+        }
+      },
+      onCloseAutoFocus: (event: Event) => {
+        const direction = leaving.current;
+        leaving.current = null;
+        const trigger = triggerRef.current;
+        if (!direction || !trigger) return;
+        const target = neighbour(trigger, direction === "back");
+        if (!target) return;
+        event.preventDefault();
+        target.focus();
+      },
+    },
+  };
+}
+
 function OptionChip({
   option,
   onRemove,
@@ -1223,12 +1602,14 @@ function SelectValue({
         }
       />
     ));
+  const field = useFieldPopover();
   if (!editable)
     return <div className="flex min-h-7 flex-wrap items-center gap-1 px-1.5">{chips(false)}</div>;
   return (
-    <Popover>
+    <Popover {...field.root}>
       <PopoverTrigger asChild>
         <button
+          ref={field.triggerRef}
           type="button"
           aria-label={`${property.name} : ${chosen.map((o) => o.name).join(", ") || t("empty")}`}
           className="flex min-h-7 w-full flex-wrap items-center gap-1 rounded-md px-1.5 py-0.5 text-left hover:bg-bg-hover"
@@ -1236,7 +1617,7 @@ function SelectValue({
           {chosen.length ? chips(false) : <span className="text-fg-faint">{t("Empty")}</span>}
         </button>
       </PopoverTrigger>
-      <PopoverContent className="w-72">
+      <PopoverContent className="w-72" {...field.content}>
         <OptionPicker doc={doc} property={property} selected={selected} onChange={onChange} />
       </PopoverContent>
     </Popover>
@@ -1534,6 +1915,7 @@ export function ValueDisplay({
 }) {
   const settings = useDateSettings();
   const members = useMembers();
+  const titles = usePageTitles();
   if (value === undefined || value === "") return null;
   switch (columnValueType(property)) {
     case "checkbox":
@@ -1579,6 +1961,16 @@ export function ValueDisplay({
           ))}
         </span>
       ) : null;
+    case "relation": {
+      const ids = Array.isArray(value) ? (value as string[]).filter((id) => titles(id)) : [];
+      return ids.length > 0 ? (
+        <span className="inline-flex flex-wrap gap-1">
+          {ids.map((id) => (
+            <RelationChip key={id} id={id} title={titles(id)} />
+          ))}
+        </span>
+      ) : null;
+    }
     default:
       return typeof value === "string" ? (
         <span className="line-clamp-2 break-words">{value}</span>

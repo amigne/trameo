@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { pageLinkTarget, parseBlocks } from "./ai-markdown.tsx";
-import { type ChatEvent, parseEvents } from "./ai-stream.ts";
+import { applyEvent, type ChatEvent, type ChatMessage, parseEvents } from "./ai-stream.ts";
 
 describe("assistant answers", () => {
   it("splits server-sent events, keeping an unfinished one", () => {
@@ -89,5 +89,32 @@ describe("assistant answers", () => {
     expect(pageLinkTarget(`page:${id.toUpperCase()}`)).toBe(id);
     expect(pageLinkTarget("page:not-an-id")).toBeNull();
     expect(pageLinkTarget(`https://x/page:${id}`)).toBeNull();
+  });
+});
+
+describe("tools of MCP servers", () => {
+  it("follows a tool from running to done, and keeps a confirmation", () => {
+    let message: ChatMessage = { id: "a", role: "assistant", content: "", pending: true };
+    const update = (change: (m: ChatMessage) => ChatMessage) => {
+      message = change(message);
+    };
+    const tool = { id: "c1", server: "Calendar", tool: "Next events" };
+    applyEvent(update, { kind: "tool", ...tool, state: "running" });
+    applyEvent(update, { kind: "tool", ...tool, state: "done" });
+    applyEvent(update, { kind: "delta", text: "Monday." });
+    expect(message.tools).toEqual([{ ...tool, state: "done" }]);
+    expect(message.content).toBe("Monday.");
+    const confirm = {
+      pending_id: "p",
+      id: "c2",
+      server: "Calendar",
+      tool: "Create event",
+      description: "",
+      arguments: { title: "Review" },
+    };
+    applyEvent(update, { kind: "confirm", ...confirm });
+    applyEvent(update, { kind: "done", input_tokens: 1, output_tokens: 1, waiting: true });
+    expect(message.confirm).toEqual(confirm);
+    expect(message.pending).toBe(false);
   });
 });

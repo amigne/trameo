@@ -592,7 +592,12 @@ export interface paths {
         /** List Pages */
         get: operations["listPages"];
         put?: never;
-        post?: never;
+        /**
+         * Create
+         * @description Creates a page, from a template if one is given, with Markdown content and property
+         *     values. `[[Title]]` links point to the pages of the workspace with that title.
+         */
+        post: operations["createPage"];
         delete?: never;
         options?: never;
         head?: never;
@@ -790,6 +795,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pages/{page_id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Write
+         * @description Adds Markdown at the end of a page, or replaces its content with it.
+         */
+        post: operations["writePageContent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pages/{page_id}/properties": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Set Properties
+         * @description Sets property values of a page or a database row, by property name or id.
+         */
+        patch: operations["setPageProperties"];
+        trace?: never;
+    };
     "/api/v1/pages/{page_id}/history": {
         parameters: {
             query?: never;
@@ -950,7 +995,8 @@ export interface paths {
         };
         /**
          * List Notifications
-         * @description The latest notifications, the most recent first, and how many are unread.
+         * @description The latest notifications of the bell, the most recent first, how many are unread,
+         *     and the channels that keep failing.
          */
         get: operations["listNotifications"];
         put?: never;
@@ -975,6 +1021,151 @@ export interface paths {
          * @description Marks notifications read: those given, or all of them.
          */
         post: operations["markNotificationsRead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Settings
+         * @description Event types, channels, the grid of accepted severities and the quiet hours.
+         */
+        get: operations["getNotificationSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Preferences
+         * @description Sets cells of the grid: the severities accepted for an event type on a channel.
+         */
+        put: operations["setNotificationPreferences"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/quiet-hours": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Quiet Hours
+         * @description Quiet hours, in the account's time zone: channels other than the bell wait.
+         */
+        put: operations["setQuietHours"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/channels/{channel_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Channel
+         * @description Removes an added channel; the bell and e-mail cannot be removed.
+         */
+        delete: operations["deleteNotificationChannel"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Channel
+         * @description Turns a channel on or off, or changes its delivery mode (digests).
+         */
+        patch: operations["updateNotificationChannel"];
+        trace?: never;
+    };
+    "/api/v1/notifications/push-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Push Key
+         * @description The key browsers subscribe with, to receive notifications by Web Push.
+         */
+        get: operations["getPushKey"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Channel
+         * @description Adds a channel (ntfy and other services through Apprise). It accepts high and
+         *     urgent notifications until the preferences say otherwise.
+         */
+        post: operations["addNotificationChannel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/channels/{channel_id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test Channel
+         * @description Sends a test to one channel, whatever the preferences and the quiet hours.
+         */
+        post: operations["testNotificationChannel"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1303,6 +1494,188 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/modules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Modules */
+        get: operations["listExtensionModules"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/modules/inspect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Inspect Upload
+         * @description Checks an uploaded package (raw body, a zip) without installing it.
+         */
+        post: operations["inspectModulePackage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/modules/inspect-url": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Inspect Url
+         * @description Downloads a package (HTTPS only, through the address guard) and checks it.
+         */
+        post: operations["inspectModuleUrl"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/modules/install": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Install
+         * @description Installs or updates the package checked before, once its id is typed. The server and
+         *     the worker start again with it a few seconds later.
+         */
+        post: operations["installModule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/modules/{module_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove
+         * @description Removes a module. Its blocks stay in the pages, shown as unsupported; the automations
+         *     that use it are suspended.
+         */
+        delete: operations["removeModule"];
+        options?: never;
+        head?: never;
+        /**
+         * Configure
+         * @description Enables or disables a module, or limits it to some workspaces.
+         */
+        patch: operations["configureModule"];
+        trace?: never;
+    };
+    "/api/v1/admin/modules/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Events
+         * @description The audit log of the modules, most recent first.
+         */
+        get: operations["listModuleEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/modules/workspaces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Workspaces
+         * @description The instance's workspaces, to limit a module to some of them.
+         */
+        get: operations["listModuleWorkspaces"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/modules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Client Modules
+         * @description The extension modules the devices load (no sign-in needed: the sign-in screen loads
+         *     them too). A module limited to some workspaces is listed only to their members, with
+         *     those of its workspaces they belong to (#362).
+         */
+        get: operations["listClientModules"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/modules/files/{module_id}/{tag}/{path}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Module File */
+        get: operations["getModuleFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/search": {
         parameters: {
             query?: never;
@@ -1546,6 +1919,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ai/chat/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Chat Confirm
+         * @description The person's answer to a tool waiting for confirmation: the tool runs (or not),
+         *     then the answer goes on, as the events of `aiChat` (without `meta`).
+         */
+        post: operations["aiChatConfirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ai/answer-blocks": {
         parameters: {
             query?: never;
@@ -1683,6 +2077,461 @@ export interface paths {
         post?: never;
         /** Delete Conversation */
         delete: operations["deleteAiConversation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai/mcp-servers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Servers */
+        get: operations["listAiMcpServers"];
+        put?: never;
+        /**
+         * Add Server
+         * @description Declares an MCP server, after connecting to it and listing its tools.
+         */
+        post: operations["addAiMcpServer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai/mcp-servers/{server_id}/tools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Server Tools */
+        get: operations["listAiMcpServerTools"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai/mcp-servers/{server_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Server */
+        delete: operations["deleteAiMcpServer"];
+        options?: never;
+        head?: never;
+        /** Update Server */
+        patch: operations["updateAiMcpServer"];
+        trace?: never;
+    };
+    "/api/v1/ai/workspaces/{workspace_id}/mcp-servers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Workspace Servers
+         * @description The MCP servers of the instance, and whether the assistant may use them here.
+         */
+        get: operations["getAiWorkspaceMcp"];
+        /**
+         * Save Workspace Servers
+         * @description Chooses the MCP servers the assistant may use in a workspace (owners).
+         */
+        put: operations["saveAiWorkspaceMcp"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/automations/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Catalog
+         * @description The triggers, conditions and actions automations can use.
+         */
+        get: operations["getAutomationCatalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/automations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Automations */
+        get: operations["listAutomations"];
+        put?: never;
+        /** Create Automation */
+        post: operations["createAutomation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/automations/{automation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Automation */
+        get: operations["getAutomation"];
+        /** Update Automation */
+        put: operations["updateAutomation"];
+        post?: never;
+        /** Delete Automation */
+        delete: operations["deleteAutomation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/automations/{automation_id}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pause Automation */
+        post: operations["pauseAutomation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/automations/{automation_id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resume Automation
+         * @description Active again after a pause or a suspension, its failures forgotten.
+         */
+        post: operations["resumeAutomation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/automations/{automation_id}/reassign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reassign Automation
+         * @description The user becomes the author: runs without a person behind them act with their
+         *     rights. The automation is active again.
+         */
+        post: operations["reassignAutomation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/automations/{automation_id}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Automation
+         * @description “Run now”: a run with the user behind it. A run that cannot start is returned
+         *     `refused` (paused, held, over its rate) or `stopped`, with the reason.
+         */
+        post: operations["runAutomation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/automations/{automation_id}/hook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * New Hook
+         * @description A new secret URL for an automation started by an incoming webhook (#215); the
+         *     previous URL stops working.
+         */
+        post: operations["newAutomationHook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/automations/{automation_id}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Runs */
+        get: operations["listAutomationRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/automations/{automation_id}/runs/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Run */
+        get: operations["getAutomationRun"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/automations/holds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Holds */
+        get: operations["getAutomationHolds"];
+        /**
+         * Set Hold
+         * @description Holds or releases every automation of a workspace, or of the instance.
+         */
+        put: operations["setAutomationHold"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hooks/{secret}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Call Hook
+         * @description Starts the automation whose URL this is, with `{{trigger.body}}` (the JSON body, a
+         *     form, or the text) and `{{trigger.query}}` (the query string).
+         */
+        post: operations["callAutomationHook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pages/{page_id}/buttons/{block_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Button
+         * @description What a button shows to this person: its automation, whether they can click.
+         */
+        get: operations["getButton"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pages/{page_id}/buttons/{block_id}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Button
+         * @description A click: the automation runs with the rights of the person who clicks, with the
+         *     page as its trigger data.
+         */
+        post: operations["runButton"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pages/{page_id}/buttons/{block_id}/device-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Device Run
+         * @description A click made without a network (#246): the run as the device made it, recorded in
+         *     the log, and continued here when the device stopped at a step that needs the server.
+         *     The person must still be allowed to click.
+         */
+        post: operations["sendButtonDeviceRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pages/{page_id}/buttons/{block_id}/runs/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Button Run
+         * @description The outcome of a run this person started with the button.
+         */
+        get: operations["getButtonRun"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pages/{page_id}/watch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Page Watch */
+        get: operations["getPageWatch"];
+        /** Watch Page */
+        put: operations["watchPage"];
+        post?: never;
+        /** Unwatch Page */
+        delete: operations["unwatchPage"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/watch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Workspace Watch */
+        get: operations["getWorkspaceWatch"];
+        /** Watch Workspace */
+        put: operations["watchWorkspace"];
+        post?: never;
+        /** Unwatch Workspace */
+        delete: operations["unwatchWorkspace"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/watches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Watches
+         * @description What the account watches, in the workspaces it is still a member of; pages it can
+         *     no longer find (erased) are left out.
+         */
+        get: operations["listWatches"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1849,6 +2698,110 @@ export interface components {
             /** Name */
             name: string | null;
         };
+        /** AutomationCatalogOut */
+        AutomationCatalogOut: {
+            /** Triggers */
+            triggers: components["schemas"]["CatalogEntryOut"][];
+            /** Conditions */
+            conditions: components["schemas"]["CatalogEntryOut"][];
+            /** Actions */
+            actions: components["schemas"]["CatalogEntryOut"][];
+        };
+        /** AutomationIn */
+        AutomationIn: {
+            /** Name */
+            name: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Trigger
+             * @description {type, config}: an entry of the catalog.
+             */
+            trigger: {
+                [key: string]: unknown;
+            };
+            /**
+             * Steps
+             * @description Actions {id, type: 'action', action, config, catch?} and branches {id, type: 'if', condition, then, else}. Secret settings: {'secret': true} keeps the stored value.
+             */
+            steps?: unknown[];
+            /**
+             * Offline Mode
+             * @default online
+             * @enum {string}
+             */
+            offline_mode: "online" | "partial";
+        };
+        /** AutomationOut */
+        AutomationOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Workspace Id
+             * Format: uuid
+             */
+            workspace_id: string;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /** Trigger */
+            trigger: {
+                [key: string]: unknown;
+            };
+            /** Steps */
+            steps: unknown[];
+            /** Offline Mode */
+            offline_mode: string;
+            /**
+             * Author Id
+             * Format: uuid
+             */
+            author_id: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "active" | "paused" | "suspended";
+            /** Suspended Reason */
+            suspended_reason: string | null;
+            /** Consecutive Failures */
+            consecutive_failures: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** @description In the list only. */
+            last_run?: components["schemas"]["RunOut"] | null;
+            /**
+             * Has Hook
+             * @description Whether it has an incoming webhook URL.
+             * @default false
+             */
+            has_hook: boolean;
+        };
+        /** AutomationRefOut */
+        AutomationRefOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string | null;
+        };
         /** BackupCheckOut */
         BackupCheckOut: {
             /** Name */
@@ -1928,6 +2881,109 @@ export interface components {
             /** Date */
             date: string;
         };
+        /**
+         * ButtonDefinition
+         * @description What a device needs to run the automation without a network (#246): its steps,
+         *     secrets left out, and the actions it can run itself.
+         */
+        ButtonDefinition: {
+            /** Steps */
+            steps: unknown[];
+            /** Offline Mode */
+            offline_mode: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Local Actions */
+            local_actions: string[];
+        };
+        /** ButtonOut */
+        ButtonOut: {
+            /** Automation Id */
+            automation_id: string | null;
+            /** Name */
+            name: string;
+            /** State */
+            state: string;
+            /** Offline */
+            offline: boolean;
+            /** Can Click */
+            can_click: boolean;
+            /** Reason */
+            reason: string | null;
+            /** Can See Log */
+            can_see_log: boolean;
+            definition?: components["schemas"]["ButtonDefinition"] | null;
+        };
+        /** ButtonRunOut */
+        ButtonRunOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** State */
+            state: string;
+            /** Reason */
+            reason: string | null;
+            /** Error */
+            error: string | null;
+        };
+        /** CatalogEntryOut */
+        CatalogEntryOut: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Description */
+            description: string;
+            /** Settings */
+            settings: components["schemas"]["SettingOut"][];
+            /** Outputs */
+            outputs: string[];
+            /**
+             * Where
+             * @enum {string}
+             */
+            where: "local" | "server" | "both";
+            /** Module */
+            module: string;
+        };
+        /** ChannelKindOut */
+        ChannelKindOut: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Available */
+            available: boolean;
+            /** Supports Digest */
+            supports_digest: boolean;
+            /**
+             * Addable
+             * @description A member can add channels of this kind.
+             * @default false
+             */
+            addable: boolean;
+        };
+        /** ChannelTestIn */
+        ChannelTestIn: {
+            /**
+             * Severity
+             * @default normal
+             * @enum {string}
+             */
+            severity: "low" | "normal" | "high" | "urgent";
+        };
+        /** ChannelTestOut */
+        ChannelTestOut: {
+            /** Ok */
+            ok: boolean;
+            /** Error */
+            error: string | null;
+        };
         /** ChatIn */
         ChatIn: {
             /**
@@ -2002,6 +3058,28 @@ export interface components {
             semantic: boolean;
             /** @description The template of new pages at this location, sent too. */
             template?: components["schemas"]["ContextPageOut"] | null;
+        };
+        /** ClientModuleOut */
+        ClientModuleOut: {
+            /** Id */
+            id: string;
+            /** Version */
+            version: string;
+            /** Sha256 */
+            sha256: string;
+            /** Url */
+            url: string;
+            /** Styles */
+            styles: string[];
+            /** Workspace Ids */
+            workspace_ids: string[];
+        };
+        /** ClientModulesOut */
+        ClientModulesOut: {
+            /** Safe Mode */
+            safe_mode: boolean;
+            /** Modules */
+            modules: components["schemas"]["ClientModuleOut"][];
         };
         /** ColumnOut */
         ColumnOut: {
@@ -2096,6 +3174,45 @@ export interface components {
             /** Threads */
             threads: components["schemas"]["ThreadOut"][];
         };
+        /** ConfigureIn */
+        ConfigureIn: {
+            /** Enabled */
+            enabled?: boolean | null;
+            /** Workspace Ids */
+            workspace_ids?: string[] | null;
+        };
+        /** ConfirmIn */
+        ConfirmIn: {
+            /**
+             * Workspace Id
+             * Format: uuid
+             */
+            workspace_id: string;
+            /**
+             * Conversation Id
+             * Format: uuid
+             */
+            conversation_id: string;
+            /**
+             * Pending Id
+             * Format: uuid
+             */
+            pending_id: string;
+            /** Approve */
+            approve: boolean;
+        };
+        /** ContentIn */
+        ContentIn: {
+            /** Markdown */
+            markdown: string;
+            /**
+             * Mode
+             * @description Added at the end, or in place of the content.
+             * @default append
+             * @enum {string}
+             */
+            mode: "append" | "replace";
+        };
         /** ContextPageOut */
         ContextPageOut: {
             /**
@@ -2105,6 +3222,34 @@ export interface components {
             id: string;
             /** Title */
             title: string;
+        };
+        /** Contributions */
+        Contributions: {
+            /**
+             * Blocks
+             * @default []
+             */
+            blocks: string[];
+            /**
+             * Marks
+             * @default []
+             */
+            marks: string[];
+            /**
+             * Triggers
+             * @default []
+             */
+            triggers: string[];
+            /**
+             * Conditions
+             * @default []
+             */
+            conditions: string[];
+            /**
+             * Actions
+             * @default []
+             */
+            actions: string[];
         };
         /** ConversationDetailOut */
         ConversationDetailOut: {
@@ -2218,6 +3363,55 @@ export interface components {
             token: string;
             user: components["schemas"]["UserOut"];
         };
+        /**
+         * DeviceRunIn
+         * @description A run made on a device without a network (#246), sent at the reconnection.
+         */
+        DeviceRunIn: {
+            /**
+             * Id
+             * Format: uuid
+             * @description Chosen by the device: sent again, it is not recorded twice.
+             */
+            id: string;
+            /** Device */
+            device: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * Definition At
+             * Format: date-time
+             * @description `updated_at` of the definition it ran.
+             */
+            definition_at: string;
+            /**
+             * Finished
+             * @description Done on the device; otherwise the server continues.
+             */
+            finished: boolean;
+            /**
+             * Failed
+             * @default false
+             */
+            failed: boolean;
+            /** Error */
+            error?: string | null;
+            /** Log */
+            log?: {
+                [key: string]: unknown;
+            }[];
+            /** Cursor */
+            cursor?: {
+                [key: string]: unknown;
+            }[];
+            /** Variables */
+            variables?: {
+                [key: string]: unknown;
+            };
+        };
         /** EditIn */
         EditIn: {
             /**
@@ -2285,6 +3479,28 @@ export interface components {
              */
             last_at: string;
         };
+        /** EventOut */
+        EventOut: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Module Id */
+            module_id: string;
+            /** Action */
+            action: string;
+            /** Actor */
+            actor: string | null;
+            /** Version */
+            version: string | null;
+            /** Sha256 */
+            sha256: string | null;
+            /** Details */
+            details: {
+                [key: string]: unknown;
+            };
+        };
         /** ExportOut */
         ExportOut: {
             /**
@@ -2331,6 +3547,20 @@ export interface components {
             /** Expires At */
             expires_at: string | null;
         };
+        /** FailingChannelOut */
+        FailingChannelOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Name */
+            name: string;
+            /** Last Error */
+            last_error: string | null;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -2350,6 +3580,40 @@ export interface components {
             versions: components["schemas"]["VersionOut"][];
             /** Truncated */
             truncated: boolean;
+        };
+        /** HoldIn */
+        HoldIn: {
+            /**
+             * Workspace Id
+             * @description None: the whole instance.
+             */
+            workspace_id?: string | null;
+            /** Held */
+            held: boolean;
+        };
+        /** HoldsOut */
+        HoldsOut: {
+            /** Instance */
+            instance: boolean;
+            /** Workspaces */
+            workspaces: string[];
+        };
+        /** HookAccepted */
+        HookAccepted: {
+            /** Accepted */
+            accepted: boolean;
+            /** Run Id */
+            run_id?: string | null;
+            /** Reason */
+            reason?: string | null;
+        };
+        /** HookOut */
+        HookOut: {
+            /**
+             * Url
+             * @description The secret URL; shown once, a new one replaces it.
+             */
+            url: string;
         };
         /** ImageIn */
         ImageIn: {
@@ -2440,6 +3704,31 @@ export interface components {
             pending: number;
             /** Chunks */
             chunks: number;
+        };
+        /** InspectionOut */
+        InspectionOut: {
+            manifest: components["schemas"]["ManifestOut"];
+            /** Sha256 */
+            sha256: string;
+            /** Size */
+            size: number;
+            /** Signature */
+            signature: string;
+            /** Signer */
+            signer: string | null;
+            /** Warnings */
+            warnings: string[];
+            /** Installed Version */
+            installed_version: string | null;
+            /** Added Permissions */
+            added_permissions: string[];
+        };
+        /** InstallIn */
+        InstallIn: {
+            /** Sha256 */
+            sha256: string;
+            /** Confirm */
+            confirm: string;
         };
         /** InstanceInfo */
         InstanceInfo: {
@@ -2681,6 +3970,32 @@ export interface components {
             /** Password */
             password: string;
         };
+        /** ManifestOut */
+        ManifestOut: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Version */
+            version: string;
+            /** Author */
+            author: string;
+            /** Source */
+            source: string;
+            /** License */
+            license: string;
+            /** Description */
+            description: string;
+            /** Api */
+            api: string;
+            /** Client */
+            client: boolean;
+            /** Server */
+            server: boolean;
+            contributes: components["schemas"]["Contributions"];
+            /** Permissions */
+            permissions: string[];
+        };
         /** MarkOut */
         MarkOut: {
             /** Index */
@@ -2690,6 +4005,71 @@ export interface components {
              * @enum {string}
              */
             mark: "added" | "edited";
+        };
+        /** McpServerChange */
+        McpServerChange: {
+            /** Name */
+            name?: string | null;
+            /** Url */
+            url?: string | null;
+            /** Header */
+            header?: string | null;
+            /** Secret */
+            secret?: string | null;
+            /**
+             * Clear Secret
+             * @default false
+             */
+            clear_secret: boolean;
+        };
+        /** McpServerIn */
+        McpServerIn: {
+            /** Name */
+            name: string;
+            /** Url */
+            url: string;
+            /**
+             * Header
+             * @default Authorization
+             */
+            header: string;
+            /** Secret */
+            secret?: string | null;
+        };
+        /** McpServerOut */
+        McpServerOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Url */
+            url: string;
+            /** Header */
+            header: string;
+            /** Hint */
+            hint: string;
+            /** Has Secret */
+            has_secret: boolean;
+        };
+        /** McpServerTestedOut */
+        McpServerTestedOut: {
+            server: components["schemas"]["McpServerOut"];
+            /** Tools */
+            tools: components["schemas"]["McpToolOut"][];
+        };
+        /** McpToolOut */
+        McpToolOut: {
+            /** Name */
+            name: string;
+            /** Title */
+            title: string;
+            /** Description */
+            description: string;
+            /** Read Only */
+            read_only: boolean;
         };
         /** MemberIn */
         MemberIn: {
@@ -2783,6 +4163,57 @@ export interface components {
              */
             embedding: boolean;
         };
+        /** ModuleOut */
+        ModuleOut: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Version */
+            version: string;
+            /** Author */
+            author: string;
+            /** Source */
+            source: string;
+            /** License */
+            license: string;
+            /** Description */
+            description: string;
+            /** Sha256 */
+            sha256: string;
+            /** Size */
+            size: number;
+            /** Signature */
+            signature: string;
+            /** Signer */
+            signer: string | null;
+            /** Permissions */
+            permissions: string[];
+            contributes: components["schemas"]["Contributions"];
+            /** Enabled */
+            enabled: boolean;
+            /** Workspace Ids */
+            workspace_ids: string[];
+            /**
+             * Installed At
+             * Format: date-time
+             */
+            installed_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Status */
+            status: string;
+        };
+        /** ModulesOut */
+        ModulesOut: {
+            /** Safe Mode */
+            safe_mode: boolean;
+            /** Modules */
+            modules: components["schemas"]["ModuleOut"][];
+        };
         /** NewTokenOut */
         NewTokenOut: {
             /**
@@ -2817,15 +4248,126 @@ export interface components {
             /** Token */
             token: string;
         };
+        /** NotificationChannelCreate */
+        NotificationChannelCreate: {
+            /**
+             * Kind
+             * @description `apprise`, `webhook` or `webpush`.
+             */
+            kind: string;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /**
+             * Settings
+             * @description Apprise: `url`, `title_only`. Webhook: `url`, `headers`, `secret`, `title_only`. Web Push: `endpoint`, `p256dh`, `auth` of the browser's subscription. Secrets are sealed and never shown again.
+             */
+            settings: {
+                [key: string]: unknown;
+            };
+            /**
+             * Delivery Mode
+             * @default immediate
+             */
+            delivery_mode: string;
+        };
+        /** NotificationChannelIn */
+        NotificationChannelIn: {
+            /** Enabled */
+            enabled?: boolean | null;
+            /** Delivery Mode */
+            delivery_mode?: string | null;
+            /** Digest Time */
+            digest_time?: string | null;
+            /** Name */
+            name?: string | null;
+            /**
+             * Settings
+             * @description New settings of an added channel; an Apprise `url` left out is kept.
+             */
+            settings?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** NotificationChannelOut */
+        NotificationChannelOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Name */
+            name: string;
+            /** Builtin */
+            builtin: boolean;
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Available
+             * @description False when the server cannot use it (no SMTP…).
+             */
+            available: boolean;
+            /**
+             * Delivery Mode
+             * @description `immediate`, `hourly` or `daily`.
+             */
+            delivery_mode: string;
+            /** Digest Time */
+            digest_time: string;
+            /** Failing Since */
+            failing_since: string | null;
+            /** Last Error */
+            last_error: string | null;
+            /**
+             * Settings
+             * @description What can be shown of its settings (Apprise: `summary`, `title_only`).
+             */
+            settings?: {
+                [key: string]: unknown;
+            };
+        };
+        /** NotificationEventTypeOut */
+        NotificationEventTypeOut: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Description */
+            description: string;
+            /**
+             * Default Severity
+             * @enum {string}
+             */
+            default_severity: "low" | "normal" | "high" | "urgent";
+            /**
+             * Locked
+             * @description Kinds of channels on which it cannot be refused.
+             */
+            locked: string[];
+        };
         /** NotificationOut */
         NotificationOut: {
             /** Id */
             id: number;
             /**
-             * Kind
+             * Event Type
+             * @description `comments.mention`, `comments.reply`, `ai.key_order`…
+             */
+            event_type: string;
+            /**
+             * Severity
              * @enum {string}
              */
-            kind: "mention" | "reply" | "ai_key_order";
+            severity: "low" | "normal" | "high" | "urgent";
+            /**
+             * Title
+             * @description The notification in words, in the account's language.
+             */
+            title: string;
             /** Workspace Id */
             workspace_id: string | null;
             /** Page Id */
@@ -2840,18 +4382,75 @@ export interface components {
             actor_id: string | null;
             /**
              * Actor Name
-             * @description Name of the comment's author, if known.
+             * @description Name of the account that caused it, if known.
              */
             actor_name: string | null;
             /** Excerpt */
             excerpt: string;
             /**
+             * Count
+             * @description How many events were grouped into it.
+             */
+            count: number;
+            /**
              * Created At
              * Format: date-time
+             * @description Date of its latest event.
              */
             created_at: string;
             /** Read */
             read: boolean;
+        };
+        /** NotificationPreferenceIn */
+        NotificationPreferenceIn: {
+            /** Event Type */
+            event_type: string;
+            /**
+             * Channel Id
+             * Format: uuid
+             */
+            channel_id: string;
+            /**
+             * Severities
+             * @description None: back to the default.
+             */
+            severities: ("low" | "normal" | "high" | "urgent")[] | null;
+        };
+        /** NotificationPreferenceOut */
+        NotificationPreferenceOut: {
+            /** Event Type */
+            event_type: string;
+            /**
+             * Channel Id
+             * Format: uuid
+             */
+            channel_id: string;
+            /** Severities */
+            severities: ("low" | "normal" | "high" | "urgent")[];
+            /** Default */
+            default: boolean;
+        };
+        /** NotificationPreferencesIn */
+        NotificationPreferencesIn: {
+            /** Cells */
+            cells: components["schemas"]["NotificationPreferenceIn"][];
+        };
+        /** NotificationSettingsOut */
+        NotificationSettingsOut: {
+            /** Event Types */
+            event_types: components["schemas"]["NotificationEventTypeOut"][];
+            /** Kinds */
+            kinds: components["schemas"]["ChannelKindOut"][];
+            /** Channels */
+            channels: components["schemas"]["NotificationChannelOut"][];
+            /** Preferences */
+            preferences: components["schemas"]["NotificationPreferenceOut"][];
+            quiet_hours: components["schemas"]["QuietHoursIO"];
+            /**
+             * Mail Links
+             * @description Whether e-mails carry links (public URL set).
+             */
+            mail_links: boolean;
         };
         /** NotificationsOut */
         NotificationsOut: {
@@ -2859,6 +4458,11 @@ export interface components {
             items: components["schemas"]["NotificationOut"][];
             /** Unread */
             unread: number;
+            /**
+             * Failing
+             * @description Channels that keep failing.
+             */
+            failing: components["schemas"]["FailingChannelOut"][];
         };
         /** NotionImportIn */
         NotionImportIn: {
@@ -2948,6 +4552,46 @@ export interface components {
             /** Owner Email */
             owner_email: string;
         };
+        /** PageCreateIn */
+        PageCreateIn: {
+            /**
+             * Title
+             * @default
+             */
+            title: string;
+            /**
+             * Parent Id
+             * @description A folder or page; none: the root.
+             */
+            parent_id?: string | null;
+            /**
+             * Template Id
+             * @description A template of the workspace: its content and properties.
+             */
+            template_id?: string | null;
+            /**
+             * Markdown
+             * @description Content, in Markdown; after the template's content, if any.
+             */
+            markdown?: string | null;
+            /**
+             * Properties
+             * @description Property values, by property name or id.
+             */
+            properties?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** PageCreatedOut */
+        PageCreatedOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+        };
         /** PageInfoOut */
         PageInfoOut: {
             /**
@@ -2991,6 +4635,34 @@ export interface components {
             trashed_at: string | null;
             /** Tag Ids */
             tag_ids: string[];
+        };
+        /**
+         * PageWatchOut
+         * @description Whether the page is watched, and how: itself (with or without its subpages),
+         *     through a page above it watched with its subpages, or through its workspace.
+         */
+        PageWatchOut: {
+            /** Watching */
+            watching: boolean;
+            /** Subpages */
+            subpages: boolean;
+            /** Via Page Id */
+            via_page_id?: string | null;
+            /** Via Page Title */
+            via_page_title?: string | null;
+            /**
+             * Via Workspace
+             * @default false
+             */
+            via_workspace: boolean;
+        };
+        /** PageWrittenOut */
+        PageWrittenOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
         };
         /** PasswordIn */
         PasswordIn: {
@@ -3047,6 +4719,8 @@ export interface components {
             ai_confirm?: boolean | null;
             /** Show Properties */
             show_properties?: boolean | null;
+            /** Sidebar Width */
+            sidebar_width?: number | null;
         };
         /**
          * PreferencesOut
@@ -3077,6 +4751,11 @@ export interface components {
              * @default false
              */
             show_properties: boolean;
+            /**
+             * Sidebar Width
+             * @default 256
+             */
+            sidebar_width: number;
         };
         /** PrintContentOut */
         PrintContentOut: {
@@ -3099,6 +4778,16 @@ export interface components {
             name?: string | null;
             preferences?: components["schemas"]["PreferencesIn"] | null;
         };
+        /** PropertiesIn */
+        PropertiesIn: {
+            /**
+             * Values
+             * @description Values by property name or id; null empties a value.
+             */
+            values: {
+                [key: string]: unknown;
+            };
+        };
         /** ProviderOut */
         ProviderOut: {
             /**
@@ -3119,6 +4808,34 @@ export interface components {
              * @default false
              */
             embedding_only: boolean;
+        };
+        /** PushKeyOut */
+        PushKeyOut: {
+            /**
+             * Public Key
+             * @description VAPID public key (base64url) for `PushManager.subscribe`; null when the server has no secrets key.
+             */
+            public_key: string | null;
+        };
+        /** QuietHoursIO */
+        QuietHoursIO: {
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Start
+             * @example 08:00
+             */
+            start: string;
+            /**
+             * End
+             * @example 08:00
+             */
+            end: string;
+            /**
+             * Urgent
+             * @description Urgent notifications go through the quiet hours.
+             */
+            urgent: boolean;
         };
         /** QuotaIn */
         QuotaIn: {
@@ -3180,6 +4897,11 @@ export interface components {
             version: string;
             /** Day */
             day: string;
+        };
+        /** RemoveIn */
+        RemoveIn: {
+            /** Confirm */
+            confirm: string;
         };
         /** RoleIn */
         RoleIn: {
@@ -3252,6 +4974,68 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** RunIn */
+        RunIn: {
+            /**
+             * Data
+             * @description What the run gets as {{trigger.…}}.
+             */
+            data?: {
+                [key: string]: unknown;
+            };
+        };
+        /** RunOut */
+        RunOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Automation Id
+             * Format: uuid
+             */
+            automation_id: string;
+            /** Trigger Type */
+            trigger_type: string;
+            /** Triggered By */
+            triggered_by: string | null;
+            /**
+             * Acting Id
+             * Format: uuid
+             */
+            acting_id: string;
+            /** Device */
+            device: string | null;
+            /** Depth */
+            depth: number;
+            /** Parent Run Id */
+            parent_run_id: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "queued" | "running" | "waiting" | "succeeded" | "failed" | "stopped" | "refused";
+            /** Reason */
+            reason: string | null;
+            /** Log */
+            log: {
+                [key: string]: unknown;
+            }[];
+            /** Error */
+            error: string | null;
+            /** Spent Ms */
+            spent_ms: number;
+            /** Due At */
+            due_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Finished At */
+            finished_at: string | null;
+        };
         /** SearchHitOut */
         SearchHitOut: {
             /**
@@ -3323,6 +5107,21 @@ export interface components {
             available: boolean;
             /** Hits */
             hits: components["schemas"]["SemanticHitOut"][];
+        };
+        /** SettingOut */
+        SettingOut: {
+            /** Name */
+            name: string;
+            /** Kind */
+            kind: string;
+            /** Label */
+            label: string;
+            /** Required */
+            required: boolean;
+            /** Secret */
+            secret: boolean;
+            /** Choices */
+            choices: string[];
         };
         /** SettingsIn */
         SettingsIn: {
@@ -3536,6 +5335,11 @@ export interface components {
             /** Remark */
             remark: string;
         };
+        /** UrlIn */
+        UrlIn: {
+            /** Url */
+            url: string;
+        };
         /** UsageOut */
         UsageOut: {
             /** User Id */
@@ -3595,6 +5399,7 @@ export interface components {
             /** Id */
             id: number;
             author: components["schemas"]["AuthorOut"] | null;
+            automation?: components["schemas"]["AutomationRefOut"] | null;
             /**
              * Started At
              * Format: date-time
@@ -3647,10 +5452,56 @@ export interface components {
              */
             date?: string | null;
         };
+        /** WatchIn */
+        WatchIn: {
+            /**
+             * Subpages
+             * @default false
+             */
+            subpages: boolean;
+        };
+        /** WatchOut */
+        WatchOut: {
+            /**
+             * Workspace Id
+             * Format: uuid
+             */
+            workspace_id: string;
+            /** Workspace Name */
+            workspace_name: string;
+            /** Page Id */
+            page_id: string | null;
+            /** Title */
+            title: string | null;
+            /** Subpages */
+            subpages: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
         /** WorkspaceIn */
         WorkspaceIn: {
             /** Name */
             name: string;
+        };
+        /** WorkspaceMcpIn */
+        WorkspaceMcpIn: {
+            /** Servers */
+            servers: string[];
+        };
+        /** WorkspaceMcpOut */
+        WorkspaceMcpOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Enabled */
+            enabled: boolean;
         };
         /** WorkspaceName */
         WorkspaceName: {
@@ -3681,6 +5532,16 @@ export interface components {
              */
             role: "owner" | "editor" | "commenter" | "viewer";
         };
+        /** WorkspaceRef */
+        WorkspaceRef: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
         /** WorkspaceSettingsIn */
         WorkspaceSettingsIn: {
             /** Disabled */
@@ -3690,6 +5551,11 @@ export interface components {
         WorkspaceSettingsOut: {
             /** Disabled */
             disabled: boolean;
+        };
+        /** WorkspaceWatchOut */
+        WorkspaceWatchOut: {
+            /** Watching */
+            watching: boolean;
         };
         /** WriteIn */
         WriteIn: {
@@ -4959,6 +6825,53 @@ export interface operations {
             };
         };
     };
+    createPage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PageCreateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageCreatedOut"];
+                };
+            };
+            /** @description the role or the token does not allow writing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description unknown workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description unknown parent or template, or a property value that does not fit */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     listTags: {
         parameters: {
             query?: never;
@@ -5321,6 +7234,102 @@ export interface operations {
             };
             /** @description too many PDFs being made */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    writePageContent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContentIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageWrittenOut"];
+                };
+            };
+            /** @description the role or the token does not allow writing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description unknown page, or an item without content (folder) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    setPageProperties: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PropertiesIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageWrittenOut"];
+                };
+            };
+            /** @description the role or the token does not allow writing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description unknown page */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description unknown property, or a value that does not fit */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5749,6 +7758,244 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getNotificationSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationSettingsOut"];
+                };
+            };
+        };
+    };
+    setNotificationPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotificationPreferencesIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationSettingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    setQuietHours: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuietHoursIO"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationSettingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    deleteNotificationChannel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    updateNotificationChannel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotificationChannelIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationChannelOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getPushKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushKeyOut"];
+                };
+            };
+        };
+    };
+    addNotificationChannel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotificationChannelCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationChannelOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    testNotificationChannel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChannelTestIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelTestOut"];
+                };
             };
             /** @description Validation Error */
             422: {
@@ -6569,6 +8816,271 @@ export interface operations {
             };
         };
     };
+    listExtensionModules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModulesOut"];
+                };
+            };
+        };
+    };
+    inspectModulePackage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InspectionOut"];
+                };
+            };
+        };
+    };
+    inspectModuleUrl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UrlIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InspectionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    installModule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InstallIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModuleOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    removeModule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                module_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoveIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    configureModule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                module_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfigureIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModuleOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listModuleEvents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventOut"][];
+                };
+            };
+        };
+    };
+    listModuleWorkspaces: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceRef"][];
+                };
+            };
+        };
+    };
+    listClientModules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientModulesOut"];
+                };
+            };
+        };
+    };
+    getModuleFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                module_id: string;
+                tag: string;
+                path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     searchPages: {
         parameters: {
             query: {
@@ -7064,6 +9576,40 @@ export interface operations {
             };
         };
     };
+    aiChatConfirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                    "text/event-stream": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     aiAnswerBlocks: {
         parameters: {
             query?: never;
@@ -7380,6 +9926,1069 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listAiMcpServers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpServerOut"][];
+                };
+            };
+        };
+    };
+    addAiMcpServer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpServerIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpServerTestedOut"];
+                };
+            };
+            /** @description invalid URL, or the server could not be used */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listAiMcpServerTools: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                server_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpToolOut"][];
+                };
+            };
+            /** @description unknown server */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description unreachable */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    deleteAiMcpServer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                server_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    updateAiMcpServer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                server_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpServerChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpServerOut"];
+                };
+            };
+            /** @description unknown server */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getAiWorkspaceMcp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceMcpOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    saveAiWorkspaceMcp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceMcpIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceMcpOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getAutomationCatalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationCatalogOut"];
+                };
+            };
+        };
+    };
+    listAutomations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    createAutomation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AutomationIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getAutomation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                automation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    updateAutomation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                automation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AutomationIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    deleteAutomation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                automation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pauseAutomation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                automation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resumeAutomation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                automation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reassignAutomation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                automation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    runAutomation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                automation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RunIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    newAutomationHook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                automation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HookOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listAutomationRuns: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                automation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getAutomationRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                automation_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getAutomationHolds: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HoldsOut"];
+                };
+            };
+        };
+    };
+    setAutomationHold: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HoldIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HoldsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    callAutomationHook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                secret: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HookAccepted"];
+                };
+            };
+            /** @description Refused: unknown URL, wrong signature or token. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getButton: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page_id: string;
+                block_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ButtonOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    runButton: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page_id: string;
+                block_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ButtonRunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sendButtonDeviceRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page_id: string;
+                block_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceRunIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ButtonRunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getButtonRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page_id: string;
+                block_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ButtonRunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getPageWatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageWatchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    watchPage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WatchIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageWatchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unwatchPage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageWatchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getWorkspaceWatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceWatchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    watchWorkspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceWatchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unwatchWorkspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceWatchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listWatches: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchOut"][];
                 };
             };
         };
