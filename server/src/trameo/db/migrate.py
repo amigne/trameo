@@ -32,17 +32,23 @@ MIGRATION_LOCK_ID = 7_301_000_001
 # On 2026-12-11, before release 0.1.2, 0006_personal_tokens to 0009_synced_orphans were
 # squashed into `0006_tokens_and_settings`: a database at 0009_synced_orphans has exactly
 # its schema. 0005_history_and_activity shipped with 0.1.1 and is never squashed again.
+#
+# On 2026-12-14, before release 0.2.0, 0007_notifications to 0014_extension_modules were
+# squashed into `0007_notifications_automations`: a database at 0014_extension_modules has
+# exactly its schema. 0006_tokens_and_settings shipped with 0.1.2 and is never squashed again.
 INITIAL = "0001_initial"
 SEARCH_AND_ADMIN = "0003_search_and_admin"
 COMMENTS_AND_AI = "0004_comments_and_ai"
 HISTORY_AND_ACTIVITY = "0005_history_and_activity"
 TOKENS_AND_SETTINGS = "0006_tokens_and_settings"
+NOTIFICATIONS_AUTOMATIONS = "0007_notifications_automations"
 SQUASHED_HEADS = {
     "0002": INITIAL,
     "0008_deleted_workspaces": SEARCH_AND_ADMIN,
     "0007_semantic": COMMENTS_AND_AI,
     "0008_activity": HISTORY_AND_ACTIVITY,
     "0009_synced_orphans": TOKENS_AND_SETTINGS,
+    "0014_extension_modules": NOTIFICATIONS_AUTOMATIONS,
 }
 BEFORE_OWNERSHIP = {"0008", "0001"}
 
