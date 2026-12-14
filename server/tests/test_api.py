@@ -12,9 +12,9 @@ from tests.conftest import Account
 pytestmark = pytest.mark.db
 
 # The last revision; the tests below rewind a database past what it adds.
-HEAD = "0014_extension_modules"
-# What 0008_automations to 0014_extension_modules add, undone: as 0007_notifications left it.
-AFTER_0007 = (
+HEAD = "0007_notifications_automations"
+# What 0007_notifications_automations adds, undone: as 0006_tokens_and_settings left it.
+AFTER_0006 = (
     "DROP TABLE extension_events",
     "DROP TABLE extension_modules",
     "ALTER TABLE ai_workspace_settings DROP COLUMN mcp_servers",
@@ -28,10 +28,6 @@ AFTER_0007 = (
     "DROP TABLE automation_holds",
     "DROP TABLE automation_runs",
     "DROP TABLE automations",
-)
-# What 0007_notifications (and later) add, undone: as 0006_tokens_and_settings left it.
-AFTER_0006 = (
-    *AFTER_0007,
     "DROP TABLE notification_settings",
     "DROP TABLE notification_deliveries",
     "DROP TABLE notification_preferences",
@@ -283,6 +279,23 @@ async def test_database_at_squashed_tokens_and_settings_head_is_taken_over(
         await conn.execute(text("UPDATE alembic_version SET version_num = '0009_synced_orphans'"))
         for statement in AFTER_0006:
             await conn.execute(text(statement))
+    await _upgrade(migrated)
+    async with engine.connect() as conn:
+        version = (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one()
+    await engine.dispose()
+    assert version == HEAD
+
+
+async def test_database_at_squashed_notifications_automations_head_is_taken_over(
+    migrated: str,
+) -> None:
+    # A database at 0014_extension_modules, the last of the revisions squashed into
+    # 0007_notifications_automations, already has its whole schema: it only changes revision.
+    engine = create_async_engine(migrated)
+    async with engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE alembic_version SET version_num = '0014_extension_modules'")
+        )
     await _upgrade(migrated)
     async with engine.connect() as conn:
         version = (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one()
