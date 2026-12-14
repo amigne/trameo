@@ -2,24 +2,24 @@
 
 Trameo est une application de notes et de connaissances **local-first** et auto-hébergée, sous licence BSD 3-Clause ([ADR 0004](adr/0004-licence-bsd-3-clause.md)). Elle est construite comme un **monolithe modulaire** : un serveur Python, une application web TypeScript utilisée hors ligne et une base PostgreSQL. Ces choix permettent de livrer la phase 1 simplement, sans fermer la porte aux phases 2 et 3 (collaboration, clients natifs, IA, extensions).
 
-| Couche           | Choix                                                                                                  |
-| ---------------- | ------------------------------------------------------------------------------------------------------ |
-| Frontend         | TypeScript 7, React 19, Vite, TipTap/ProseMirror                                                       |
-| Synchro          | CRDT Yjs côté client, `pycrdt` côté serveur (format binaire compatible)                                |
-| Backend          | Python 3.15, FastAPI, SQLAlchemy 2 (async) + asyncpg, Alembic                                          |
-| Outillage Python | `uv` pour installer Python 3.15, l'environnement virtuel et les paquets (`uv.lock`)                    |
-| Base             | PostgreSQL 19 + pgvector (données, recherche plein texte et sémantique, file de tâches, notifications) |
-| Fichiers         | Rangés par empreinte SHA-256 derrière une interface : disque local en V1, S3 compatible plus tard      |
-| Déploiement      | `docker-compose.yml` à la racine, avec toutes les dépendances : `caddy`, `api`, `worker`, `postgres`   |
+| Couche           | Choix                                                                                               |
+| ---------------- | --------------------------------------------------------------------------------------------------- |
+| Frontend         | TypeScript 7, React 19, Vite, TipTap/ProseMirror                                                    |
+| Synchro          | CRDT Yjs côté client, `pycrdt` côté serveur (format binaire compatible)                             |
+| Backend          | Python 3.15, FastAPI, SQLAlchemy 2 (async) + asyncpg, Alembic                                       |
+| Outillage Python | `uv` pour installer Python 3.15, l'environnement virtuel et les paquets (`uv.lock`)                 |
+| Base             | PostgreSQL 19 + pgvector (données, recherche plein texte et sémantique, file de tâches)             |
+| Fichiers         | Rangés par empreinte SHA-256 derrière une interface : disque local en V1, S3 compatible plus tard   |
+| Déploiement      | `docker-compose.yml` à la racine : `caddy`, `api`, `worker`, `postgres`, `gotenberg` (profil `pdf`) |
 
-Les décisions structurantes sont détaillées dans des ADR : [0001 Yjs comme format de référence](adr/0001-yjs-format-de-reference.md), [0002 Monolithe modulaire](adr/0002-monolithe-modulaire.md), [0003 PostgreSQL sans Redis](adr/0003-postgresql-sans-redis.md), [0004 Licence BSD 3-Clause](adr/0004-licence-bsd-3-clause.md), [0005 Modules de blocs](adr/0005-modules-de-blocs.md), [0006 Comptes et droits](adr/0006-comptes-et-droits.md), [0007 Dossiers, tags et bases de données](adr/0007-dossiers-tags-et-bases.md), [0008 Fichiers joints](adr/0008-fichiers-joints.md), [0009 Blocs de texte enrichis](adr/0009-blocs-de-texte.md), [0010 Import](adr/0010-import.md).
+Les décisions structurantes sont détaillées dans des ADR (liste complète dans [docs/adr/](adr/)), notamment : [0001 Yjs comme format de référence](adr/0001-yjs-format-de-reference.md), [0002 Monolithe modulaire](adr/0002-monolithe-modulaire.md), [0003 PostgreSQL sans Redis](adr/0003-postgresql-sans-redis.md), [0004 Licence BSD 3-Clause](adr/0004-licence-bsd-3-clause.md), [0005 Modules de blocs](adr/0005-modules-de-blocs.md), [0006 Comptes et droits](adr/0006-comptes-et-droits.md), [0007 Dossiers, tags et bases de données](adr/0007-dossiers-tags-et-bases.md), [0008 Fichiers joints](adr/0008-fichiers-joints.md), [0009 Blocs de texte enrichis](adr/0009-blocs-de-texte.md), [0010 Import](adr/0010-import.md).
 
 ## 1. Principes directeurs
 
 1. **Local-first.** Le client fonctionne sans réseau. Le serveur sert de point de synchro, d'autorité sur les droits et de stockage de référence ; ce n'est pas lui qui affiche les pages.
 2. **Un seul format de vérité pour le contenu : le CRDT.** Le texte, les blocs et l'arborescence sont des documents Yjs. Tout le reste (texte indexé, liens, Markdown miroir) en est une _projection_, calculée côté serveur, et peut se reconstruire.
 3. **Le monolithe modulaire avant les microservices.** Le serveur est un seul paquet Python découpé en modules aux frontières strictes, vérifiées par `import-linter`. Un module pourra devenir un service séparé s'il le faut, mais pas avant.
-4. **PostgreSQL d'abord.** Recherche, file de tâches, diffusion d'événements : tout passe par Postgres tant que ça suffit. Aucun Redis ni Elasticsearch au démarrage, donc moins de pièces à sauvegarder et à faire tourner.
+4. **PostgreSQL d'abord.** Données, recherche plein texte et sémantique, file de tâches : tout passe par Postgres tant que ça suffit. Aucun Redis ni Elasticsearch au démarrage, donc moins de pièces à sauvegarder et à faire tourner.
 5. **Les blocs de base sont des extensions.** Paragraphe, titre, liste, code, image : chaque type de bloc est déclaré dans un registre, via l'API que les extensions tierces utiliseront plus tard. Cela garantit que l'API d'extension est réellement utilisable.
 6. **Le modèle de droits est complet dès la V1.** Utilisateurs, groupes, espaces et droits par ressource sont dans le schéma dès le départ, même si l'interface V1 n'en expose qu'une partie.
 
@@ -27,7 +27,7 @@ Les décisions structurantes sont détaillées dans des ADR : [0001 Yjs comme fo
 
 ```mermaid
 flowchart LR
-  subgraph Client["Client (navigateur, puis Tauri pour Windows, Android, iOS)"]
+  subgraph Client["Client (navigateur, ou Tauri pour Windows et Android)"]
     UI["Interface React"]
     ED["Éditeur TipTap + registre de blocs"]
     YC["Docs Yjs"]
@@ -39,28 +39,32 @@ flowchart LR
   subgraph Serveur["Serveur Python 3.15"]
     API["API REST<br/>FastAPI"]
     SYNC["Passerelle de synchro<br/>WebSocket"]
+    PROJ["Projections<br/>dans le processus api"]
     W["Worker<br/>tâches de fond"]
   end
 
-  PG[("PostgreSQL 19")]
-  FS[("Stockage fichiers<br/>disque ou S3")]
-  MIR[("Miroir Markdown/CSV<br/>volume ouvert")]
+  PG[("PostgreSQL 19<br/>+ pgvector")]
+  FS[("Stockage fichiers<br/>disque local")]
 
   UI -- "HTTPS / JSON" --> API
   YC -- "WebSocket<br/>protocole Yjs" --> SYNC
   API --> PG
   SYNC --> PG
+  SYNC --> PROJ
+  PROJ --> PG
   API --> FS
-  PG -- "LISTEN/NOTIFY<br/>+ file de tâches" --> W
+  PG -- "file de tâches<br/>procrastinate" --> W
   W --> PG
-  W --> MIR
+  W --> FS
 ```
 
 Trois processus tournent à partir de la même image Docker :
 
-- `api` : l'API REST (comptes, espaces, arborescence, fichiers, recherche, administration) et la passerelle WebSocket de synchro, servies par Uvicorn.
-- `worker` : les projections (indexation, liens, miroir), les imports et exports, les sauvegardes et le compactage des historiques.
+- `api` : l'API REST (comptes, espaces, arborescence, fichiers, recherche, IA, administration) et la passerelle WebSocket de synchro, servies par Uvicorn. Il calcule aussi les projections (section 3.5), écrit les instantanés Yjs et exécute les imports.
+- `worker` : les tâches procrastinate (section 4.2) : indexation sémantique, exports d'espace, sauvegardes, ménage des fichiers, des espaces supprimés, des sessions et des archives d'export, rétention des conversations IA.
 - `caddy` : il sert les fichiers statiques du frontend, s'occupe du TLS et transmet `/api` et `/sync` au processus `api`.
+
+Le service facultatif `gotenberg` (profil Compose `pdf`) produit les PDF côté serveur (ADR 0038).
 
 ## 3. Modèle de contenu et synchronisation
 
@@ -73,7 +77,6 @@ Trois processus tournent à partir de la même image Docker :
 | Document de base de données | Colonnes (`properties`) et valeurs des lignes (`pages`), au format des propriétés (ADR 0016)                                                                                                                    | 1 par base           |
 | Contenu synchronisé         | Blocs d'un bloc synchronisé, affiché à plusieurs endroits (ADR 0028)                                                                                                                                            | 1 par contenu        |
 | Commentaires d'une page     | Fils et commentaires d'une page, ancrés au texte par des positions relatives Yjs (ADR 0031) ; id `comments-<page>`                                                                                              | 1 par page commentée |
-| Document de base (phase 2)  | Schéma, lignes et vues d'une base de données                                                                                                                                                                    | 1 par base           |
 
 Une page ne se charge que si on l'ouvre. On ne télécharge donc jamais l'espace entier, et le document racine reste petit.
 
@@ -124,20 +127,20 @@ meta: Y.Map { schema: 2 }
 - Le client ouvre **une seule connexion WebSocket** (`/sync`), sur laquelle il multiplexe plusieurs documents. Les messages sont ceux de `y-protocols` (étapes de synchro 1 et 2, mises à jour, _awareness_ pour la présence), préfixés par l'identifiant du document : trame binaire = `varString(docId)` + message y-protocols, avec l'encodage de lib0. L'implémentation est dans `server/src/trameo/sync/protocol.py` et `packages/sync/src/frames.ts`, et des tests vérifient que les deux côtés produisent les mêmes octets.
 - S'abonner à un document, c'est envoyer l'étape 1 (son vecteur d'état). Le serveur répond par l'étape 2 (ce qui manque au client), puis par sa propre étape 1, à laquelle le client répond par ce qui manque au serveur. Les modifications faites hors ligne passent donc d'elles-mêmes à la reconnexion.
 - La connexion porte la **génération de restauration** de l'instance (`/sync?generation=…`, [ADR 0019](adr/0019-restore-generation.md)). Une autre génération, ou aucune, est refusée avant toute trame (code 4410, génération actuelle en raison de fermeture) : un appareil dont la copie locale date d'avant une restauration ne la renvoie pas ; il compare ses documents à l'état restauré sans rien envoyer, propose d'exporter ce qui manque, efface sa copie et recharge.
-- Toute trame invalide ferme la connexion avec le code 1002, un refus de droits avec 4403, et un client trop lent pour suivre avec 4008. Le client se reconnecte alors et se resynchronise.
+- Toute trame invalide ferme la connexion avec le code 1002, une connexion non authentifiée avec 4401, un changement de droits ou de session avec 4409, et un client trop lent pour suivre avec 4008 (`server/src/trameo/api/sync.py`). Le client se reconnecte alors et se resynchronise. Un refus de droits sur un document ne ferme pas la connexion : le client reçoit un message `AUTH` pour ce document.
 - Côté serveur, `pycrdt` applique et fusionne les mises à jour. Ce paquet est la liaison Python du moteur Rust `yrs`, qui reprend le format binaire de Yjs.
 - Avant d'accepter une mise à jour, le serveur contrôle les **droits** : lecture pour s'abonner à un document, écriture pour le modifier.
-- **Plusieurs instances** de `api` se coordonnent par `LISTEN/NOTIFY` sur le canal du document. Ce n'est pas nécessaire en V1, mais rien ne l'empêche.
+- **Une seule instance** de `api` : les salles de synchro vivent en mémoire de ce processus. Une coordination entre plusieurs instances (par exemple `LISTEN/NOTIFY` sur le canal du document) n'est pas implémentée.
 
 ### 3.3 Persistance
 
 ```
-doc_updates(id, doc_id, data bytea, created_at)                  -- ajout seul (trigger)
+doc_updates(id, doc_id, data bytea, created_at, author_id, touched) -- ajout seul (trigger)
 doc_snapshots(id, doc_id, upto_update_id, state bytea, created_at) -- état compacté
 ```
 
-- Toute mise à jour reçue est **ajoutée** à `doc_updates`, sans écraser l'existant. Un trigger PostgreSQL interdit toute modification d'une ligne. L'auteur de la mise à jour (`actor_id`) sera ajouté avec les comptes.
-- Un **instantané** est écrit toutes les 200 mises à jour d'un document. Le chargement part du dernier instantané, puis applique les mises à jour suivantes (`trameo.sync.store`). Plus tard, ce compactage passera dans le worker.
+- Toute mise à jour reçue est **ajoutée** à `doc_updates`, sans écraser l'existant. Un trigger PostgreSQL interdit toute modification d'une ligne. Chaque mise à jour garde son auteur (`author_id`) et les entrées qu'elle modifie (`touched`), pour l'historique (ADR 0035).
+- Un **instantané** est écrit toutes les 200 mises à jour d'un document, par le hub de synchro du processus `api` (`SNAPSHOT_EVERY`, `trameo.sync.hub`). Le chargement part du dernier instantané, puis applique les mises à jour suivantes (`trameo.sync.store`).
 - Les instantanés gardés selon une politique (horaire, puis quotidienne, puis hebdomadaire) servent directement à **l'historique des versions** (phase 2) et au **voyage dans le temps** (une idée pour se distinguer). Pour reconstruire l'état d'une page à une date T, il suffit de prendre le dernier instantané avant T et d'y appliquer les mises à jour suivantes jusqu'à T. L'historique des pages est en place ([ADR 0035](adr/0035-page-history.md)) : pour l'instant, toutes les mises à jour sont gardées, avec leur auteur.
 
 ### 3.4 Hors ligne
@@ -149,21 +152,21 @@ doc_snapshots(id, doc_id, upto_update_id, state bytea, created_at) -- état comp
 
 ### 3.5 Projections
 
-Quand une page change, le serveur publie l'événement `doc.changed`. Le worker, qui l'écoute, recalcule les tables suivantes :
+Quand un document change, le hub de synchro du processus `api` prévient des projecteurs en mémoire, qui recalculent les tables suivantes après un court délai (il n'y a pas de bus d'événements ni de table _outbox_) :
 
-| Projection         | Table ou sortie                                                                          | Sert à                                                                    |
-| ------------------ | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| Arborescence       | `pages` (module `documents`) : type, parent effectif, titre, corbeille                   | Droits (remonter jusqu'à l'espace), recherche, tâches serveur             |
-| Tags               | `tags`, `page_tags` (module `documents`)                                                 | Liste des tags, filtres, recherche, export                                |
-| Fichiers cités     | `attachment_refs` (module `files`) : `fileId` relevés dans chaque page                   | Droit de lecture d'un fichier copié, ménage, export zip                   |
-| Texte brut + titre | `page_search` (`tsvector`, configuration `trameo_fr` = `french` + `unaccent`, `pg_trgm`) | Recherche plein texte ([ADR 0021](adr/0021-search.md))                    |
-| Liens entre pages  | `page_links(source, target, block_id)`                                                   | Liens bidirectionnels, liens entrants (phase 2), ménage assisté           |
-| Markdown / CSV     | Volume `mirror/`                                                                         | Miroir en fichiers ouverts                                                |
-| Vecteurs           | `page_embeddings`, `page_embedding_sources` (pgvector), remplies par le `worker`         | Recherche sémantique, assistant ([ADR 0033](adr/0033-semantic-search.md)) |
+| Projection         | Table ou sortie                                                                           | Sert à                                                                    |
+| ------------------ | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Arborescence       | `pages` (module `documents`) : type, parent effectif, titre, corbeille                    | Droits (remonter jusqu'à l'espace), recherche, tâches serveur             |
+| Tags               | `tags`, `page_tags` (module `documents`)                                                  | Liste des tags, filtres, recherche, export                                |
+| Fichiers cités     | `attachment_refs` (module `files`) : `fileId` relevés dans chaque page                    | Droit de lecture d'un fichier copié, ménage, export zip                   |
+| Texte brut + titre | `page_search` (`tsvector`, configuration `trameo_fr` = `french` + `unaccent`, `pg_trgm`)  | Recherche plein texte ([ADR 0021](adr/0021-search.md))                    |
+| Liens entre pages  | `page_links(source, target, block_id)` — **pas encore implémentée** (module `links` vide) | Liens bidirectionnels, liens entrants, ménage assisté                     |
+| Markdown / CSV     | Volume `mirror/` — **pas encore implémenté** (module `mirror` vide)                       | Miroir en fichiers ouverts                                                |
+| Vecteurs           | `page_embeddings`, `page_embedding_sources` (pgvector), remplies par le `worker`          | Recherche sémantique, assistant ([ADR 0033](adr/0033-semantic-search.md)) |
 
-Les projections de l'arborescence, des tags et des fichiers cités sont déjà en place. Les fichiers cités sont relevés 2 secondes après la dernière modification d'une page (`ReferenceProjector`). Pour l'instant, elle est recalculée par le processus `api` lui-même, 300 ms après la dernière modification du document racine (`TreeProjector`), puis à chaque démarrage. Elle passera au worker avec la table _outbox_.
+Sont en place : l'arborescence et les tags (`TreeProjector`, 300 ms après la dernière modification du document racine, puis à chaque démarrage), les fichiers cités (`ReferenceProjector`, 2 secondes après la dernière modification d'une page), le texte de recherche (indexeur de `trameo.search`, qui rattrape au démarrage les pages jamais indexées) et l'index des commentaires (`CommentProjector`, ADR 0031). Ces quatre projections tournent dans le processus `api`. Les vecteurs sont calculés par le `worker` (tâche `trameo.semantic_index`, chaque minute) à partir du texte de `page_search`.
 
-Aucune de ces tables ne fait autorité. Une commande `trameo reindex` les reconstruit toutes à partir des documents Yjs.
+Aucune de ces tables ne fait autorité : elles se recalculent à partir des documents Yjs. Il n'existe pas encore de commande pour les reconstruire toutes à la demande.
 
 ## 4. Backend
 
@@ -173,34 +176,37 @@ Aucune de ces tables ne fait autorité. Une commande `trameo reindex` les recons
 server/src/trameo/
   core/          config, journalisation, erreurs, bus d'événements, injection de dépendances
   db/            moteur SQLAlchemy, sessions, migrations Alembic
-  identity/      utilisateurs, sessions, mots de passe (Argon2id), invitations ; groupes et OIDC plus tard
+  identity/      utilisateurs, sessions, mots de passe (Argon2id), invitations, jetons personnels ; groupes et OIDC plus tard
   workspaces/    espaces personnels et partagés
   access/        rôles, ACL par ressource, adhésions ; `allows(rôle, action)` est le seul test de droits
   documents/     métadonnées des pages, arborescence, corbeille
   blocks/        contenu des pages : lecture Yjs, Markdown, texte brut, modules de blocs
   sync/          passerelle WebSocket, persistance Yjs, compactage, instantanés
   search/        indexation et requêtes (plein texte, sens)
-  links/         extraction et requêtes des liens
+  links/         extraction et requêtes des liens (prévu : paquet vide)
   comments/      commentaires (ADR 0031) : contrôle des mises à jour, projection, notifications
   files/         fichiers joints : envoi, stockage par empreinte, références, ménage (vignettes plus tard)
   transfer/      import d'archives (Obsidian, Notion, Joplin, AFFiNE, Markdown), de sauvegardes AFFiNE (affine_backup.py) et connexion à Notion (notion.py) vers un plan de pages ; écrit par api/importer.py
-  mirror/        écriture du miroir sur disque
+  mirror/        écriture du miroir sur disque (prévu : paquet vide)
   backup/        sauvegarde, restauration testée automatiquement, alertes
-  plugins/       registre des extensions côté serveur (exporteurs, projections)
+  ai/            fournisseurs d'IA, clés chiffrées, réglages, conversations, consommation (ADR 0032)
+  instance/      réglages de l'instance (export PDF, ADR 0038)
+  pdf/           client du service de rendu PDF (Gotenberg)
+  plugins/       registre des extensions côté serveur (prévu : paquet vide)
   jobs/          file de tâches dans Postgres (procrastinate), planification
-  api/           routeurs FastAPI, schémas Pydantic, sans logique métier
+  api/           routeurs FastAPI, schémas Pydantic, sécurité ; bootstrap.py assemble les modules
 ```
 
 Les règles de dépendance sont vérifiées en CI :
 
 - `api` n'accède qu'aux **services** publics des modules.
-- Un module ne lit jamais les tables d'un autre module. Il passe par le service de ce module ou par un événement.
+- Les modules métier sont indépendants les uns des autres et n'importent pas `api` (contrats `import-linter` de `server/pyproject.toml`). Les opérations qui en touchent plusieurs sont assemblées dans `trameo/api/bootstrap.py` ou dans `jobs/`.
 - `core`, `db` et `blocks` ne dépendent d'aucun module métier. `blocks` n'a ni état ni table : tous les modules peuvent l'utiliser.
 
 ### 4.2 Événements et tâches
 
-- **Le bus interne passe par une table _outbox_.** Un événement est écrit dans la même transaction que la donnée qui change, puis un `NOTIFY` réveille le worker. On ne perd ainsi aucun événement si le processus s'arrête.
-- **La file de tâches est `procrastinate`.** Elle repose sur `SELECT … FOR UPDATE SKIP LOCKED` et gère les tâches périodiques. Elle n'ajoute aucun service, car elle utilise la base Postgres.
+- **Pas de bus d'événements pour l'instant.** Les projections sont déclenchées en mémoire par le hub de synchro du processus `api` (section 3.5). Une table _outbox_ avec `NOTIFY` (ADR 0002, 0003) reste prévue pour les faire passer au worker sans perte d'événement ; elle n'existe pas encore.
+- **La file de tâches est `procrastinate`** (`trameo/jobs/app.py`). Elle repose sur la base Postgres, gère les tâches périodiques et n'ajoute aucun service. L'API y dépose les tâches à la demande (sauvegarde manuelle, export d'un espace) ; le worker exécute aussi les tâches planifiées (ménages, indexation sémantique, sauvegarde quotidienne et son contrôle, rétention de l'IA).
 
 ### 4.3 Droits
 
@@ -235,7 +241,7 @@ erDiagram
 - Les schémas Pydantic génèrent la spécification OpenAPI. `openapi-typescript` en tire les types et le client TypeScript (`packages/api-client`), régénérés à chaque build. Le contrat n'existe ainsi qu'à un seul endroit.
 - L'API est versionnée sous `/api/v1`.
 - Une erreur donne une phrase anglaise (`detail`), un code stable (`code`) et ses valeurs (`params`) ; le client traduit le code ([ADR 0027](adr/0027-internationalization.md)). Le texte que le serveur écrit pour une personne (en-têtes CSV, « Untitled », dossier d'import, alertes) passe par `tr()` dans la langue de la requête ou du compte.
-- L'authentification web passe par un cookie de session `HttpOnly` et `SameSite=Lax`. Les requêtes de modification et les connexions WebSocket d'une autre origine sont refusées (`SameOriginMiddleware`), ce qui protège du CSRF. Les clients natifs et l'API publique (phase 3) utiliseront des jetons personnels.
+- L'authentification web passe par un cookie de session `HttpOnly` et `SameSite=Lax`. Les requêtes de modification et les connexions WebSocket d'une autre origine sont refusées (`SameOriginMiddleware`), ce qui protège du CSRF. Les clients natifs et les scripts utilisent des jetons d'accès personnels (`Authorization: Bearer trm_…`, [ADR 0037](adr/0037-personal-access-tokens.md), [ADR 0041](adr/0041-native-clients.md)), exemptés du contrôle d'origine.
 
 ### 4.5 Environnement Python avec uv
 
@@ -258,20 +264,20 @@ Test du 28/11/2026 sur le serveur de dev, avec **uv 0.13.10 et Python 3.15.2** :
 
 ### 5.1 Pile
 
-| Besoin                   | Choix                                                            | Pourquoi                                                             |
-| ------------------------ | ---------------------------------------------------------------- | -------------------------------------------------------------------- |
-| Langage                  | TypeScript 7 (`tsc` natif, 7.0.2) pour la vérification des types | Vérification très rapide sur un monorepo                             |
-| Build                    | Vite (transpilation par esbuild ou Rolldown)                     | Indépendant du vérificateur de types                                 |
-| UI                       | React 19                                                         | Écosystème TipTap, Radix, Tauri                                      |
-| Éditeur                  | TipTap 3 (ProseMirror) + `y-prosemirror`                         | Éditeur par blocs éprouvé, nœuds personnalisés, collaboration native |
-| Composants               | Radix UI (primitives accessibles) + composants maison            | Accessibilité sans imposer de style                                  |
-| Style                    | Tailwind CSS 4 + jetons de design en variables CSS               | Thèmes clair et sombre, cohérence                                    |
-| Icônes                   | Lucide                                                           | Trait fin et neutre, comme Notion et AFFiNE                          |
-| Routage                  | TanStack Router                                                  | Typage des routes et des paramètres                                  |
-| Données serveur          | TanStack Query sur le client généré                              | Cache, invalidation, rejeu hors ligne                                |
-| État local de l'UI       | Zustand                                                          | Simple et peu intrusif                                               |
-| Tests                    | Vitest, Testing Library, Playwright                              | Tests unitaires et de bout en bout                                   |
-| Clients natifs (phase 2) | Tauri 2, qui réutilise `apps/web`                                | Windows, Android puis iOS à partir d'une seule base de code          |
+| Besoin             | Choix                                                               | Pourquoi                                                             |
+| ------------------ | ------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| Langage            | TypeScript 7 (`tsc` natif, 7.0.2) pour la vérification des types    | Vérification très rapide sur un monorepo                             |
+| Build              | Vite 8 (Rolldown)                                                   | Indépendant du vérificateur de types                                 |
+| UI                 | React 19                                                            | Écosystème TipTap, Radix, Tauri                                      |
+| Éditeur            | TipTap 3 (ProseMirror) + `y-prosemirror`                            | Éditeur par blocs éprouvé, nœuds personnalisés, collaboration native |
+| Composants         | Radix UI (primitives accessibles) + composants maison               | Accessibilité sans imposer de style                                  |
+| Style              | Tailwind CSS 4 + jetons de design en variables CSS                  | Thèmes clair et sombre, cohérence                                    |
+| Icônes             | Lucide                                                              | Trait fin et neutre, comme Notion et AFFiNE                          |
+| Routage            | Routeur maison sur l'API History (`apps/web/src/app/navigation.ts`) | Peu de routes, aucune dépendance                                     |
+| Données serveur    | TanStack Query sur le client généré                                 | Cache, invalidation, rejeu hors ligne                                |
+| État local de l'UI | Petits magasins sur `useSyncExternalStore` et `localStorage`        | Simple, sans dépendance                                              |
+| Tests              | Vitest (happy-dom) ; scripts Playwright (`scripts/e2e/`) en CI      | Tests unitaires et d'intégration, scénarios de bout en bout          |
+| Clients natifs     | Tauri 2, qui réutilise `apps/web`                                   | Windows et Android faits (ADR 0041), iOS plus tard                   |
 
 ### 5.2 Registre de blocs (modules)
 
@@ -341,7 +347,6 @@ La structure reprend les conventions de Notion, AFFiNE et Obsidian, avec une pr�
 - **Palette de commandes** (`Ctrl+K`) pour la navigation et les actions. Tout se fait aussi au clavier.
 - **Charte** : gris neutres, une seule couleur d'accent, police Inter pour l'interface et une police mono pour le code, espacement sur une grille de 4 px, thèmes clair et sombre par jetons CSS, animations courtes (150 ms au plus) et désactivées si l'utilisateur le demande (`prefers-reduced-motion`).
 - **Accessibilité** : contraste WCAG AA, focus visible, navigation au clavier dans l'arborescence (rôle ARIA `tree`).
-- Un **Storybook** (`packages/ui`) documente les composants et sert de référence visuelle.
 
 ## 6. Organisation du dépôt
 
@@ -351,12 +356,13 @@ trameo/
     web/                  application React (Vite)
     desktop/              application Tauri (Windows, Android, ADR 0041)
   packages/
-    ui/                   jetons de design, composants, Storybook
+    ui/                   jetons de design et composants
     editor/               intégration TipTap, registre de blocs
     blocks-core/          module des blocs de base (texte, listes, code, encadré, médias…)
     sync/                 fournisseur Yjs multiplexé, IndexedDB, état de connexion
     workspace/            arborescence (pages, dossiers) et tags sur le document racine
     api-client/           client et types générés depuis OpenAPI
+    i18n/                 instance i18next, langues, formats de dates et de nombres
   extensions/
     progress/             module d'exemple : bloc « barre de progression » (web + python/)
   server/
@@ -368,21 +374,23 @@ trameo/
     Dockerfile            image unique api/worker, construite avec uv
   fixtures/               cas partagés client/serveur (blocs, Markdown)
   docker-compose.yml      déploiement complet : caddy, api, worker, postgres, volumes
-  docker-compose.dev.yml  surcharges de dev : ports exposés, rechargement à chaud
+  docker-compose.dev.yml  surcharges de dev : ports de postgres et api sur 127.0.0.1, TRAMEO_ENV=dev
   .env.example            variables TRAMEO_* à copier en .env
   deploy/
     Caddyfile
     web.Dockerfile        compile le frontend et le place dans l'image Caddy
+  scripts/                contrôles de la doc et des catalogues, scénarios e2e, captures, APK Android
   docs/
     architecture.md
     adr/                  décisions d'architecture numérotées
+    users/                guide utilisateur (anglais, français), publié sur le wiki
   pnpm-workspace.yaml
   .github/workflows/      CI : lint, types, tests, import-linter, build des images
 ```
 
 Outils :
 
-- **TypeScript** : pnpm pour les espaces de travail, Biome pour le lint et le formatage, `tsgo --build` pour vérifier les types.
+- **TypeScript** : pnpm pour les espaces de travail, Biome pour le lint et le formatage, `tsc --build` (TypeScript 7) pour vérifier les types.
 - **Python** : uv pour la version de Python, l'environnement et les paquets (section 4.5), Ruff pour le lint et le formatage, mypy en mode strict, pytest avec testcontainers pour lancer un vrai PostgreSQL 19 pendant les tests.
 
 ## 7. Exploitation
@@ -391,12 +399,13 @@ Outils :
 
 Le fichier `docker-compose.yml` à la racine décrit tout ce qu'il faut pour faire tourner Trameo, dépendances comprises. Il n'y a rien à installer à côté, à part Docker.
 
-| Service    | Image                                                                           | Rôle                                                              | Volumes                      |
-| ---------- | ------------------------------------------------------------------------------- | ----------------------------------------------------------------- | ---------------------------- |
-| `postgres` | `pgvector/pgvector:0.8.7-pg19-trixie` (PostgreSQL 19 + pgvector)                | Base de données, recherche, file de tâches                        | `pgdata`                     |
-| `api`      | `trameo-server` (construite depuis `server/Dockerfile`)                         | API REST et synchro WebSocket ; lance les migrations au démarrage | `files`                      |
-| `worker`   | `trameo-server` (même image, autre commande)                                    | Projections, imports et exports, sauvegardes                      | `files`, `mirror`, `backups` |
-| `caddy`    | `trameo-web` (construite depuis `deploy/web.Dockerfile`, sur la base `caddy:2`) | Frontend statique, TLS, proxy vers `api`                          | `caddy_data`                 |
+| Service     | Image                                                                           | Rôle                                                                  | Volumes                                           |
+| ----------- | ------------------------------------------------------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------- |
+| `postgres`  | `pgvector/pgvector:0.8.7-pg19-trixie` (PostgreSQL 19 + pgvector)                | Base de données, recherche, file de tâches                            | `pgdata`                                          |
+| `api`       | `trameo-server` (construite depuis `server/Dockerfile`)                         | API REST et synchro WebSocket ; lance les migrations au démarrage     | `files`                                           |
+| `worker`    | `trameo-server` (même image, autre commande)                                    | Tâches de fond : indexation sémantique, exports, sauvegardes, ménages | `files`, `mirror` (réservé, inutilisé), `backups` |
+| `caddy`     | `trameo-web` (construite depuis `deploy/web.Dockerfile`, sur la base `caddy:2`) | Frontend statique, TLS, proxy vers `api`                              | `caddy_data`, `caddy_config`                      |
+| `gotenberg` | `gotenberg/gotenberg` (profil `pdf`, facultatif)                                | Rendu PDF côté serveur (ADR 0038)                                     | —                                                 |
 
 - **Ordre de démarrage** : `api` et `worker` attendent que `postgres` soit prêt (`depends_on` avec `condition: service_healthy`, et `pg_isready` comme test de santé). `caddy` attend que `api` réponde sur `/readyz`.
 - **Réseau** : seul `caddy` publie des ports (80 et 443). `postgres` reste sur le réseau interne.
@@ -408,18 +417,18 @@ Le fichier `docker-compose.yml` à la racine décrit tout ce qu'il faut pour fai
 - **En-têtes de sécurité** : Caddy les pose lui-même, quel que soit le proxy devant lui. L'application reçoit une CSP stricte (scripts du site seulement, pas de `eval`, aucun objet, pas d'intégration dans un autre site) ; toutes les réponses reçoivent `Strict-Transport-Security` (ignoré en HTTP simple), `nosniff`, `X-Frame-Options`, `Referrer-Policy`, `Cross-Origin-Opener-Policy` et `Permissions-Policy`. Les fichiers joints gardent leur propre CSP (`sandbox`). Les images ne viennent que de Trameo (`img-src 'self' data: blob:`) : une couverture donnée par adresse est relayée par le serveur (`GET /api/v1/covers/external`, #129), à travers la garde d'adresses (`trameo.core.network`, jamais le réseau du serveur), redirections suivies une à une, images matricielles de 10 Mio au plus. Le navigateur des lecteurs ne contacte donc jamais l'hôte de l'image, qui ne voit que le serveur.
 - **Images publiées** (#153) : une étiquette `vX.Y.Z` posée sur un commit de `dev` lance `.github/workflows/release.yml`. Le workflow vérifie que l'étiquette correspond à la version du serveur (`pyproject.toml` et `trameo.__version__`), que le commit est sur `dev` et que sa CI a réussi. Il construit ensuite `trameo-server` (API et worker) et `trameo-web` (application servie par Caddy) pour `linux/amd64`, les publie sur `ghcr.io/<propriétaire>/`, étiquetées `X.Y.Z`, `X.Y` et `latest` (une préversion ne reçoit que la sienne), et crée la release GitHub. `docker-compose.yml` désigne ces images (`TRAMEO_IMAGES`, `TRAMEO_VERSION`) tout en gardant leur `build`, ce qui permet de les construire depuis les sources avec `--build`. Les actions de ce workflow sont épinglées par SHA, puisqu'il peut écrire des paquets.
 - **Identification du build** (#151, #236) : la fenêtre « À propos » montre la version du serveur, le commit ou, pour une version publiée, la date de construction, et le journal des versions (`RELEASES`, `server/src/trameo/build_info.py`). `/api/v1/instance` ne les donne qu'aux comptes connectés : rien dans le bundle public ni dans une réponse anonyme n'indique la version exacte, et le schéma OpenAPI n'est pas servi en production (il est dans `packages/api-client/openapi.json`). L'image `trameo-server` est construite sans `.git` : elle reçoit `TRAMEO_BUILD_COMMIT` et `TRAMEO_BUILD_RELEASE` en arguments de build (`docker-compose.yml`) et les écrit avec la date dans le fichier `TRAMEO_BUILD_FILE`. Hors Docker, le serveur les demande à git ; est une version publiée un commit portant une étiquette `v*`.
-- **Volumes nommés** : les données survivent aux mises à jour. Le volume `mirror` peut être remplacé par un dossier de l'hôte pour lire les fichiers Markdown sans passer par l'application.
+- **Volumes nommés** : les données survivent aux mises à jour. Le volume `mirror` est réservé au futur miroir Markdown : rien n'y est écrit pour l'instant.
 - **Redis et autres services** : la V1 n'en a pas besoin, car PostgreSQL fait office de file de tâches et de canal d'événements (section 4.2). Si un service s'ajoute plus tard (Redis pour du cache ou pour diffuser la synchro entre plusieurs instances, un moteur d'OCR, un serveur Ollama), il sera déclaré dans ce même fichier. Les services facultatifs seront rangés dans des _profils_ Compose, par exemple `docker compose --profile ai up`.
-- **Développement** : `docker compose -f docker-compose.yml -f docker-compose.dev.yml up` monte le code source et active le rechargement à chaud. On peut aussi ne lancer que `postgres` en conteneur, puis le serveur avec `uv run` et le frontend avec `pnpm dev`.
+- **Développement** : `docker-compose.dev.yml` publie `postgres` et `api` sur 127.0.0.1 et passe l'API en `TRAMEO_ENV=dev` ; il ne monte pas le code source. Pour le rechargement à chaud, on lance `postgres` seul en conteneur, puis le serveur avec `uv run trameo serve --reload --migrate` et le frontend avec `pnpm dev`. `docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build` construit la pile complète depuis les sources.
 
 ### 7.2 Configuration et maintenance
 
-- **Installation et mise à jour** : `cp .env.example .env`, puis `docker compose pull && docker compose up -d`. `TRAMEO_VERSION` fixe la version déployée ; pour mettre à jour, on la change et on relance ces deux commandes. La configuration passe par des variables d'environnement (`TRAMEO_*`), et les secrets par des fichiers Docker. Au premier démarrage, le code de configuration du compte administrateur s'affiche dans `docker compose logs api`.
+- **Installation et mise à jour** : `cp .env.example .env`, puis `docker compose pull && docker compose up -d`. `TRAMEO_VERSION` fixe la version déployée ; pour mettre à jour, on la change et on relance ces deux commandes. La configuration, secrets compris (`POSTGRES_PASSWORD`, `TRAMEO_SECRETS_KEY`, `TRAMEO_SMTP_PASSWORD`), passe par des variables d'environnement lues dans `.env`. Au premier démarrage, le code de configuration du compte administrateur s'affiche dans `docker compose logs api`.
 - **Migrations** : Alembic, lancé automatiquement au démarrage de `api`, avec un verrou consultatif Postgres pour qu'une seule instance migre à la fois. Avant la première mise en service, les révisions ont été réunies en une seule, `0001_initial` (2026-12-02 : d'abord 0001 à 0008, puis cette 0001 et 0002). Une base ou une sauvegarde restée à l'une de ces révisions finales (0008, 0001 ou 0002) est reprise au démarrage : ce qui lui manque de 0002 est ajouté, puis elle est marquée `0001_initial`. Désormais, chaque changement de schéma est une nouvelle migration.
 - **Fichiers joints** : volume `files` (`TRAMEO_FILES_DIR`). `TRAMEO_MAX_UPLOAD_MB` fixe la taille maximale d'un envoi (100 Mo), `TRAMEO_FILES_GRACE_DAYS` le délai avant de supprimer un fichier qu'aucune page ne contient plus (30 jours, ménage horaire du worker).
-- **Deleted workspaces** (#42): an owner's deletion hides the workspace and suspends its ACL entries at once; an administrator may restore it during `TRAMEO_WORKSPACES_GRACE_DAYS` (30 days). The worker's hourly cleanup then erases its Yjs documents, file citations, ACL entries and row (pages, tags, files and search entries follow by cascade). Its page ids stay reserved in `page_owners`.
+- **Espaces supprimés** (#42) : la suppression par un propriétaire masque l'espace et suspend aussitôt ses entrées d'ACL ; un administrateur peut le restaurer pendant `TRAMEO_WORKSPACES_GRACE_DAYS` (30 jours). Le ménage horaire du worker efface ensuite ses documents Yjs, ses citations de fichiers, ses entrées d'ACL et sa ligne (pages, tags, fichiers et entrées de recherche suivent par cascade). Ses identifiants de pages restent réservés dans `page_owners`.
 - **Sauvegarde qui se prouve** ([ADR 0012](adr/0012-sauvegarde.md), [guide](sauvegarde.md)) : `pg_dump` dans une image cohérente et copie des nouveaux fichiers joints (partagés entre sauvegardes), planifiés par le worker. Chaque sauvegarde est aussitôt restaurée dans une base jetable, puis contrôlée : schéma, comptages table par table, documents Yjs relus, fichiers présents et empreintes. En cas d'échec ou de retard, une alerte part par webhook ou courriel ; `trameo backup restore` remet l'instance en état. Les sauvegardes peuvent être chiffrées au repos, par une clé secrète ou une clé publique ([ADR 0047](adr/0047-backup-encryption.md)).
-- **Observabilité** : journaux JSON structurés, `/healthz` et `/readyz`, métriques Prometheus en option.
+- **Observabilité** : journaux JSON structurés sur la sortie standard, `/healthz` et `/readyz`. Aucune métrique n'est exportée.
 
 ## 8. Ce que la V1 contient et ce qu'elle prépare
 
@@ -435,23 +444,24 @@ Le fichier `docker-compose.yml` à la racine décrit tout ce qu'il faut pour fai
 | Présence et curseurs                      | `sync/hub.py` (état par page, compte imposé), `editor/src/presence.ts`, `web/src/app/presence.tsx` (ADR 0039) |
 | Colonnes formule                          | `workspace/src/formula.ts`, `documents/formula.py`, cas communs `formula-cases.json` (ADR 0040)               |
 | Clients Windows et Android                | `apps/desktop` (Tauri 2 : `apps/web` embarqué, relais `/api/` avec jeton), tickets de synchro (ADR 0041)      |
+| IA : assistant, rédaction, images         | `ai/`, `api/v1/ai.py`, `web/src/app/ai*.tsx` (ADR 0032, 0042)                                                 |
+| Recherche sémantique                      | `search/semantic.py`, `jobs/semantic.py`, pgvector (ADR 0033)                                                 |
 
-| Préparé dès la V1                  | Comment                                                                                           |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------- |
-| Historique et voyage dans le temps | Mises à jour en ajout seul + instantanés                                                          |
-| Liens entrants, graphe             | Projection `page_links`                                                                           |
-| Groupes, droits par page           | ACL générique avec héritage                                                                       |
-| Miroir en fichiers ouverts         | Projection Markdown du worker                                                                     |
-| Blocs enfichables, extensions      | Registre de blocs utilisé par les blocs de base eux-mêmes                                         |
-| IA (phase 3)                       | Projection texte, pgvector, propositions de l'IA appliquées comme des mises à jour Yjs annulables |
-| Clients natifs                     | Tauri autour de `apps/web` : Windows et Android faits (ADR 0041), iOS sur le même relais          |
+| Préparé dès la V1                  | Comment                                                                                  |
+| ---------------------------------- | ---------------------------------------------------------------------------------------- |
+| Historique et voyage dans le temps | Mises à jour en ajout seul + instantanés                                                 |
+| Liens entrants, graphe             | Projection `page_links` prévue (module `links`, pas encore écrit)                        |
+| Groupes, droits par page           | ACL générique avec héritage                                                              |
+| Miroir en fichiers ouverts         | Projection Markdown prévue (module `mirror` et volume `mirror`, pas encore écrits)       |
+| Blocs enfichables, extensions      | Registre de blocs utilisé par les blocs de base eux-mêmes                                |
+| Clients natifs                     | Tauri autour de `apps/web` : Windows et Android faits (ADR 0041), iOS sur le même relais |
 
 ## 9. Risques et points ouverts
 
 - **Droits relus avec retard sur une autre instance.** Le rôle est gardé 30 secondes en mémoire. Avec plusieurs processus API, un retrait de droits fait sur l'un ne s'applique aux connexions de l'autre qu'après ce délai. La V1 n'a qu'un processus API ; la diffusion entre instances (phase 2) devra aussi porter ces changements.
 - **Limite de tentatives en mémoire.** Elle vaut par processus et repart de zéro au redémarrage. C'est suffisant pour une instance, qui n'a qu'un processus API (la synchro l'exige déjà) ; à plusieurs instances, il faudra la stocker dans Postgres (#148). Une tentative est comptée avant la vérification du mot de passe et rendue si elle réussit : des requêtes parallèles ne dépassent pas la limite (#205).
 - **Calcul Argon2 plafonné.** Les vérifications de mot de passe tournent dans un pool de threads dédié (autant que de processeurs, 4 au plus) avec une file courte ; au-delà, l'API répond 503 avec `Retry-After` (#205).
-- **Pas de récupération de mot de passe par e-mail.** L'envoi d'e-mails n'existe pas encore : l'administrateur de la machine utilise `trameo reset-password`.
+- **Pas de récupération de mot de passe par e-mail.** Le serveur n'envoie de courriels que pour les alertes de sauvegarde : l'administrateur de la machine utilise `trameo reset-password`, ou donne un mot de passe temporaire depuis l'application.
 - **Présence limitée.** Un message de présence (awareness) de plus de 64 Kio ferme la connexion ; au-delà de 120 messages d'affilée puis 30 par seconde et par connexion, les suivants sont ignorés au lieu d'être relayés (#206).
 - **Abonnements en attente.** Une page jamais rattachée à un arbre (client défaillant) reste en attente jusqu'à la déconnexion, dans la limite de 256 par connexion.
 - **Attributs ajoutés par une version plus récente d'un bloc.** Un bloc connu dont un attribut est inconnu (module plus récent sur un autre appareil) perd cet attribut si on modifie ce bloc précisément. Les blocs inconnus, eux, sont entièrement conservés. Les migrations prévues par `version` traiteront ce cas.

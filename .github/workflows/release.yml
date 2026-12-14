@@ -1,4 +1,5 @@
-# A release (#153): a vX.Y.Z tag on a commit of dev publishes the Docker images on GHCR
+# A release (#153): a vX.Y.Z tag on a commit of master (#309), the branch that follows the
+# releases (a PR from dev, merged once its CI passed), publishes the Docker images on GHCR
 # (ghcr.io/<owner>/trameo-server and trameo-web), builds the Windows installer and the
 # Android APK (ADR 0041), then creates the GitHub release with them, and the notes of
 # docs/releases/<tag>.md when they exist.
@@ -56,10 +57,10 @@ jobs:
           else
             echo "prerelease=false" >> "$GITHUB_OUTPUT"
           fi
-      - name: The tagged commit is on dev
+      - name: The tagged commit is on master
         run: |
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/dev; then
-            echo "::error::$GITHUB_SHA is not on dev: tag a commit merged into dev"; exit 1
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/master; then
+            echo "::error::$GITHUB_SHA is not on master: tag a commit merged into master"; exit 1
           fi
       - name: The CI passed on this commit
         env:
