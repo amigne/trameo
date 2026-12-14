@@ -1460,6 +1460,7 @@
   "The key or the model cannot be used: nothing is indexed.": "The key or the model cannot be used: nothing is indexed.",
   "The link could not be copied.": "The link could not be copied.",
   "The linked block is no longer in this page.": "The linked block is no longer in this page.",
+  "The modules of this server have changed.": "The modules of this server have changed.",
   "The name must have 1 to {{max}} characters": "The name must have 1 to {{max}} characters",
   "The Notion connection can access no page: in Notion, open the pages to import, then “⋯ › Connections” and add the connection.": "The Notion connection can access no page: in Notion, open the pages to import, then “⋯ › Connections” and add the connection.",
   "The page": "The page",

@@ -28,9 +28,37 @@ interface ClientModule {
   workspace_ids: string[];
 }
 
-interface ClientModules {
+export interface ClientModules {
   safe_mode: boolean;
   modules: ClientModule[];
+}
+
+/**
+ * What identifies a list of modules (#355): their ids, versions, checksums and the
+ * workspaces they are limited to, in a stable order.
+ */
+export function modulesFingerprint(list: ClientModules | null): string {
+  const modules = [...(list?.modules ?? [])]
+    .map((m) => [m.id, m.version, m.sha256, [...(m.workspace_ids ?? [])].sort()] as const)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return JSON.stringify({ safe_mode: list?.safe_mode ?? false, modules });
+}
+
+/** The fingerprint of the list this page loaded its modules from. */
+let loadedFingerprint = modulesFingerprint(null);
+
+export function loadedModules(): string {
+  return loadedFingerprint;
+}
+
+/** The modules the server lists now, without the copy kept for offline starts; null offline. */
+export async function fetchModules(): Promise<ClientModules | null> {
+  try {
+    const response = await fetch("/api/v1/modules", { credentials: "same-origin" });
+    return response.ok ? ((await response.json()) as ClientModules) : null;
+  } catch {
+    return null;
+  }
 }
 
 declare global {
@@ -76,7 +104,12 @@ function isModule(value: unknown, id: string): value is TrameoModule {
 /** Loads the extension modules, then rebuilds the registry. Never throws. */
 export async function loadExtensions(): Promise<void> {
   const found = await list();
-  if (!found || found.modules.length === 0) return;
+  loadedFingerprint = modulesFingerprint(found);
+  if (!found || found.modules.length === 0) {
+    // After a sign-in, the modules of the previous account leave the registry.
+    setExtensions([]);
+    return;
+  }
   exposeShared();
   for (const entry of found.modules) {
     for (const href of entry.styles ?? []) {
