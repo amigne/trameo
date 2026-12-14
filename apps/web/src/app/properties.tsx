@@ -119,6 +119,7 @@ import { t } from "./i18n.ts";
 import { pageLabel } from "./labels.ts";
 import { navigateToPage } from "./navigation.ts";
 import { formatNumber, NUMBER_FORMAT_LABEL } from "./numbers.ts";
+import { creatableName, enterChoice, matchingOptions, pickOption } from "./option-picker.ts";
 import { usePageTitles } from "./page-titles.ts";
 import { useMembers } from "./people.ts";
 import { RetypeSub } from "./retype.tsx";
@@ -1638,30 +1639,30 @@ function OptionPicker({
   const multi = property.type === "multiSelect";
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
-  const wanted = fold(query.trim());
-  const found = property.options.filter((o) => fold(o.name).includes(wanted));
-  const name = cleanPropertyName(query);
-  const canCreate = name !== "" && !property.options.some((o) => fold(o.name) === fold(name));
+  const search = useRef<HTMLInputElement>(null);
+  const found = matchingOptions(property.options, query);
+  const name = creatableName(property.options, query);
 
-  const toggle = (id: string) => {
-    if (!multi) {
-      onChange(selected.includes(id) ? undefined : id);
-      return;
-    }
-    const next = selected.includes(id) ? selected.filter((s) => s !== id) : [...selected, id];
-    onChange(next.length ? next : undefined);
+  // Picking or creating an option clears the search and keeps the focus in it (#388).
+  const pick = (id: string) => {
+    const next = pickOption(selected, id, multi);
+    setQuery(next.query);
+    onChange(next.value);
+    search.current?.focus();
   };
-  const create = () => {
-    const id = addOption(doc, property.id, name);
+  const create = (optionName: string) => {
+    const id = addOption(doc, property.id, optionName);
     setQuery("");
     // `setPropertyValue` reads the definitions from the document: the option exists.
     if (multi) onChange([...selected.filter((s) => s !== id), id]);
     else onChange(id);
+    search.current?.focus();
   };
 
   return (
     <div className="flex flex-col gap-1">
       <input
+        ref={search}
         aria-label={t("Search or create an option")}
         placeholder={t("Search or create an option…")}
         value={query}
@@ -1671,8 +1672,9 @@ function OptionPicker({
         onKeyDown={(event) => {
           if (event.key !== "Enter") return;
           event.preventDefault();
-          if (found[0] && !canCreate) toggle(found[0].id);
-          else if (canCreate) create();
+          const choice = enterChoice(property.options, query);
+          if (choice?.kind === "pick") pick(choice.id);
+          else if (choice?.kind === "create") create(choice.name);
         }}
       />
       <ul aria-label={t("Options")} className="flex max-h-64 flex-col overflow-y-auto">
@@ -1684,7 +1686,7 @@ function OptionPicker({
                 role="menuitemcheckbox"
                 aria-checked={selected.includes(option.id)}
                 className="flex h-7 flex-1 items-center gap-2 rounded-md px-1.5 text-left hover:bg-bg-hover"
-                onClick={() => toggle(option.id)}
+                onClick={() => pick(option.id)}
               >
                 <span className="w-4 text-accent">{selected.includes(option.id) ? "✓" : ""}</span>
                 <OptionChip option={option} />
@@ -1717,12 +1719,12 @@ function OptionPicker({
             )}
           </li>
         ))}
-        {canCreate && (
+        {name !== null && (
           <li>
             <button
               type="button"
               className="flex h-7 w-full items-center gap-2 rounded-md px-1.5 text-left hover:bg-bg-hover"
-              onClick={create}
+              onClick={() => create(name)}
             >
               <Plus className="size-3.5" />
               {t("Create “{{name}}”", { name })}
