@@ -106,7 +106,7 @@ The **Audit log** lists every installation, update, change and removal, with who
 
 ### Reloading after a change
 
-When the modules of the server change (a module installed, updated, turned on or off, removed, or its workspaces changed), a bar at the top of the page says **The modules of this server have changed.** on every device, in the browser and in the Windows and Android applications. **Reload** reloads the application with the new modules; until then, it keeps the modules it loaded. The bar can be closed with **×**.
+When the modules of the server change (a module installed, updated, turned on or off, removed, or its workspaces changed), a bar at the top of the page says **The modules of this server have changed.** on every device, in the browser and in the Windows and Android applications. **Reload** reloads the application with the new modules; until then, it keeps the modules it loaded. The bar can also be closed without reloading.
 
 ![The bar shown when the modules of the server have changed](images/modules-changed.png)
 

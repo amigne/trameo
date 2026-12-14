@@ -106,7 +106,7 @@ Le **Journal d'audit** liste chaque installation, mise à jour, modification et 
 
 ### Recharger après un changement
 
-Quand les modules du serveur changent (un module installé, mis à jour, activé ou désactivé, supprimé, ou ses espaces modifiés), une barre en haut de la page indique **Les modules de ce serveur ont changé.** sur tous les appareils, dans le navigateur comme dans les applications Windows et Android. **Recharger** recharge l'application avec les nouveaux modules ; d'ici là, elle garde les modules qu'elle a chargés. La barre se ferme avec **×**.
+Quand les modules du serveur changent (un module installé, mis à jour, activé ou désactivé, supprimé, ou ses espaces modifiés), une barre en haut de la page indique **Les modules de ce serveur ont changé.** sur tous les appareils, dans le navigateur comme dans les applications Windows et Android. **Recharger** recharge l'application avec les nouveaux modules ; d'ici là, elle garde les modules qu'elle a chargés. La barre peut aussi être fermée sans recharger.
 
 ![La barre affichée quand les modules du serveur ont changé](images/modules-changed.png)
 
