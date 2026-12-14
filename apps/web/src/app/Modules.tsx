@@ -12,6 +12,7 @@ import { AlertTriangle, Package, RefreshCw, ShieldAlert, Trash2, Upload } from "
 import { type FormEvent, useRef, useState } from "react";
 import { api } from "./api.ts";
 import { t } from "./i18n.ts";
+import { clientModulesKey } from "./modules-changed.tsx";
 import { errorMessage } from "./session.tsx";
 import { uploadFile } from "./upload.ts";
 
@@ -372,7 +373,12 @@ function Scope({ module }: { module: Module }) {
       });
       if (error) throw new Error(errorMessage(error));
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: modulesKey }),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: modulesKey }),
+        // No restart for a change of workspaces: this page reads its own list again (#355).
+        queryClient.invalidateQueries({ queryKey: clientModulesKey }),
+      ]),
     onError: (e) => setError(e.message),
   });
   const chosen = new Set(module.workspace_ids);

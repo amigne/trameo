@@ -90,7 +90,7 @@ Vous confirmez en tapant l'identifiant du module.
 
 ![Examen d'un module avant son installation](images/admin-modules.png)
 
-Trameo redémarre en quelques secondes pour charger le module ; rechargez ensuite l'application. Ses blocs apparaissent alors dans le menu « / » sur tous les appareils, en ligne comme hors ligne. Une mise à jour fait passer les blocs déjà présents dans les pages à la nouvelle version du module.
+Trameo redémarre en quelques secondes pour charger le module. Ses blocs apparaissent alors dans le menu « / » sur tous les appareils, en ligne comme hors ligne. Une mise à jour fait passer les blocs déjà présents dans les pages à la nouvelle version du module.
 
 ### Gérer les modules installés
 
@@ -103,6 +103,12 @@ Chaque module installé affiche sa version, sa signature et son état : **En ser
 Désactiver ou supprimer un module suspend aussi les automatisations qui l'utilisent.
 
 Le **Journal d'audit** liste chaque installation, mise à jour, modification et suppression, avec son auteur, sa date et la somme de contrôle du paquet.
+
+### Recharger après un changement
+
+Quand les modules du serveur changent (un module installé, mis à jour, activé ou désactivé, supprimé, ou ses espaces modifiés), une barre en haut de la page indique **Les modules de ce serveur ont changé.** sur tous les appareils, dans le navigateur comme dans les applications Windows et Android. **Recharger** recharge l'application avec les nouveaux modules ; d'ici là, elle garde les modules qu'elle a chargés. La barre se ferme avec **×**.
+
+![La barre affichée quand les modules du serveur ont changé](images/modules-changed.png)
 
 ### Mode sans échec
 

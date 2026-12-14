@@ -578,6 +578,7 @@ async function shoot(page, lang, t, data) {
   await desktopConnectScene(lang, t, data, out);
   await desktopBrowserOnlyScene(lang, t, data, out);
   await versionWarningScene(lang, t, data, out);
+  await modulesChangedScene(lang, t, data, out);
   await phoneScene(lang, t, data, out);
 
   // Deleting one's own account: a member of the workspace, password typed (not confirmed).
@@ -2371,6 +2372,56 @@ async function versionWarningScene(lang, t, data, out) {
     await own.goto(BASE);
     await own.getByRole("alert").filter({ hasText: "0.3.0" }).waitFor();
     await saveShot(own, out, lang, "desktop-version-warning");
+  } finally {
+    await context.close();
+  }
+}
+
+// The modules of the server changed since the page loaded them (#355).
+async function modulesChangedScene(lang, t, data, out) {
+  const context = await data.browser.newContext({
+    baseURL: BASE,
+    viewport: VIEWPORT,
+    deviceScaleFactor: 1,
+    colorScheme: "light",
+    reducedMotion: "reduce",
+    locale: LOCALES[lang],
+  });
+  try {
+    // The page starts with no module; the server lists one when asked again.
+    let reads = 0;
+    await context.route("**/api/v1/modules", async (route) => {
+      reads += 1;
+      if (reads === 1) {
+        await route.fulfill({ json: { safe_mode: false, modules: [] } });
+        return;
+      }
+      const response = await route.fetch();
+      const json = await response.json();
+      const modules = json.modules?.length
+        ? json.modules
+        : [
+            {
+              id: "progress",
+              version: "1.0.0",
+              sha256: "0".repeat(64),
+              url: "/api/v1/modules/files/progress/0/index.js",
+              styles: [],
+              workspace_ids: [],
+            },
+          ];
+      await route.fulfill({ response, json: { ...json, modules } });
+    });
+    await ok(
+      await context.request.post("/api/v1/auth/login", {
+        data: { email: "ana@example.com", password: "docs-screenshots-46" },
+      }),
+      "login",
+    );
+    const own = await context.newPage();
+    await own.goto(BASE);
+    await own.getByRole("button", { name: t("Reload") }).waitFor();
+    await saveShot(own, out, lang, "modules-changed");
   } finally {
     await context.close();
   }
