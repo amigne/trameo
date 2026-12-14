@@ -50,7 +50,7 @@ Les quatre derniers types sont **Renseignée automatiquement** : ils ne se modif
 
 ### Options d'une sélection
 
-Cliquez sur la valeur, puis tapez pour chercher parmi les options. **Créer « … »** ajoute une nouvelle option. À côté de chaque option, vous pouvez la renommer, changer sa couleur, ou la supprimer de toutes les pages.
+Cliquez sur la valeur, puis tapez pour chercher parmi les options. Cliquez sur une option, ou appuyez sur <kbd>Entrée</kbd> pour la première, pour l'ajouter ou la retirer. **Créer « … »** ajoute une nouvelle option. Le champ de recherche se vide ensuite : vous pouvez taper l'option suivante aussitôt. À côté de chaque option, vous pouvez la renommer, changer sa couleur, ou la supprimer de toutes les pages.
 
 ### Pages d'une relation
 

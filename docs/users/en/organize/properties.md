@@ -50,7 +50,7 @@ The last four types are **Filled in automatically**: they cannot be edited.
 
 ### Options of a select
 
-Click the value, then type to search the options. **Create “…”** adds a new option. Next to each option, you can rename it, change its color, or delete it on every page.
+Click the value, then type to search the options. Click an option, or press <kbd>Enter</kbd> for the first one, to add or remove it. **Create “…”** adds a new option. The search field then empties, so you can type the next option straight away. Next to each option, you can rename it, change its color, or delete it on every page.
 
 ### Pages of a relation
 
