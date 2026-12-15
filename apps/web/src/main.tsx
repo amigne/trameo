@@ -7,11 +7,13 @@ import { applyStoredFormats } from "./app/formats.ts";
 import { loadNative } from "./app/native.ts";
 import { PrintShell, printedPage } from "./app/PrintShell.tsx";
 import { startPushWorker } from "./app/push.ts";
+import { followSystemBars } from "./app/system-bars.ts";
 import { applyTheme, readTheme } from "./app/theme.ts";
 import { loadExtensions } from "./extensions.ts";
 import "./styles.css";
 
 applyTheme(readTheme());
+followSystemBars();
 applyStoredFormats();
 startPushWorker();
 startDeviceRuns();
