@@ -27,6 +27,13 @@ rm -rf src-tauri/gen/android
 pnpm tauri android init --ci "${config[@]}"
 pnpm tauri icon ../web/public/favicon.svg -o "$work/icons" > /dev/null
 cp -r "$work/icons/android/." src-tauri/gen/android/app/src/main/res/
+# Trameo's activity, which keeps the page out of the system bars (#393), replaces the
+# generated one; it must still be in the package of the application.
+activity=$(find src-tauri/gen/android/app/src/main -name MainActivity.kt)
+test -n "$activity"
+test "$(printf '%s\n' "$activity" | wc -l)" -eq 1
+grep -qx 'package io.github.amigne.trameo' "$activity"
+cp android/MainActivity.kt "$activity"
 
 pnpm tauri android build --apk --target aarch64 --ci "${config[@]}"
 unsigned=$(find src-tauri/gen/android/app/build/outputs/apk -name '*-unsigned.apk' | head -1)
