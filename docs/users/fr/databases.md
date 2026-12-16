@@ -103,7 +103,7 @@ Cliquez sur l'onglet de la vue actuelle pour **Renommer la vue**, **Dupliquer la
 ### Filtres, tris et colonnes d'une vue
 
 - **Filtrer** : **Ajouter un filtre** pour n'afficher que les lignes qui remplissent toutes les conditions ([Propriétés](organize/properties.md#filtres)). Une ligne que vous ajoutez reste visible jusqu'à ce que les filtres changent.
-- **Trier** : **Ajouter un tri** sur une colonne, **Croissant** ou **Décroissant**. Avec plusieurs tris, le premier décide d'abord. Sans tri, les lignes gardent l'ordre de la base.
+- **Trier** : **Ajouter un tri** sur une colonne, **Croissant** ou **Décroissant**. Une colonne sélection se trie par le nom de ses options, dans l'ordre alphabétique. Avec plusieurs tris, le premier décide d'abord. Sans tri, les lignes gardent l'ordre de la base.
 - **Colonnes** : cochez les **Colonnes affichées**, et montez ou descendez une colonne avec les flèches à côté de son nom. L'ordre des colonnes sert aussi à la liste, au kanban, à la galerie et à la fiche de cette vue.
 
 ![La liste Colonnes d'une vue, avec les flèches qui déplacent une colonne](images/database-columns.png)

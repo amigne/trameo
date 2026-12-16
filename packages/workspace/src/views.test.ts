@@ -59,7 +59,7 @@ describe("database views", () => {
     expect(readViews(db)[0]?.widths).toEqual({ title: 80 });
   });
 
-  it("sorts by number, select order and title, empty values last", () => {
+  it("sorts by number, option name (#392) and title, empty values last", () => {
     const { db, pages, status, shown } = setup();
     setViewSorts(db, DEFAULT_VIEW, [{ property: pages, direction: "desc" }]);
     expect(shown()).toEqual(["Dune", "Hypérion", "Fondation", "Solaris"]);
@@ -69,7 +69,7 @@ describe("database views", () => {
       { property: status, direction: "asc" },
       { property: "title", direction: "desc" },
     ]);
-    expect(shown()).toEqual(["Fondation", "Dune", "Hypérion", "Solaris"]);
+    expect(shown()).toEqual(["Hypérion", "Fondation", "Dune", "Solaris"]);
   });
 
   it("filters with every condition", () => {

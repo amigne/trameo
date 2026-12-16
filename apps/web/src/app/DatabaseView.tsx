@@ -65,6 +65,7 @@ import {
   type ViewProps,
 } from "./DatabaseViews.tsx";
 import { DescriptionInput } from "./DescriptionInput.tsx";
+import { useDocumentTitle } from "./document-title.ts";
 import { duplicateAndOpen } from "./duplicate.ts";
 import { useFileHost } from "./files.ts";
 import { Header } from "./Header.tsx";
@@ -935,9 +936,7 @@ export function DatabaseView({
   );
   const label = record ? pageLabel(record.title) : "";
 
-  useEffect(() => {
-    document.title = `${label} · Trameo`;
-  }, [label]);
+  useDocumentTitle(label);
 
   if (!record || !root) return null;
   const text = titleText(root, databaseId);

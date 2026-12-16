@@ -15,6 +15,7 @@ import { GenerationDialog } from "./generation.tsx";
 import { CenteredMessage, Header } from "./Header.tsx";
 import { t, useAppT } from "./i18n.ts";
 import { JournalOpener, useJournalPending } from "./journal.tsx";
+import { ModulesChanged } from "./modules-changed.tsx";
 import { MoveDialog } from "./moves.tsx";
 import { useNarrow } from "./narrow.ts";
 import { native } from "./native.ts";
@@ -165,6 +166,7 @@ function Layout() {
       </div>
       <div className="flex min-w-0 flex-1 flex-col print:block">
         <VersionWarning />
+        <ModulesChanged />
         <TabBar />
         {route.kind === "page" && <PageView key={route.id} pageId={route.id} onExpand={expand} />}
         {route.kind === "trash" && <TrashView onExpand={expand} />}

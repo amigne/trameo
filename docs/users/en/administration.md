@@ -90,7 +90,7 @@ You confirm by typing the module's id.
 
 ![Checking a module before installing it](images/admin-modules.png)
 
-Trameo restarts in a few seconds to load the module; reload the application afterwards. Its blocks then appear in the “/” menu on every device, online and offline. An update brings the blocks already in the pages to the module's new version.
+Trameo restarts in a few seconds to load the module. Its blocks then appear in the “/” menu on every device, online and offline. An update brings the blocks already in the pages to the module's new version.
 
 ### Manage the installed modules
 
@@ -103,6 +103,12 @@ Each installed module shows its version, its signature and its status: **In serv
 Turning a module off or removing it also suspends the automations that use it.
 
 The **Audit log** lists every installation, update, change and removal, with who made it, when, and the package's checksum.
+
+### Reloading after a change
+
+When the modules of the server change (a module installed, updated, turned on or off, removed, or its workspaces changed), a bar at the top of the page says **The modules of this server have changed.** on every device, in the browser and in the Windows and Android applications. **Reload** reloads the application with the new modules; until then, it keeps the modules it loaded. The bar can also be closed without reloading.
+
+![The bar shown when the modules of the server have changed](images/modules-changed.png)
 
 ### Safe mode
 

@@ -11,12 +11,14 @@ import {
   mergeProperty,
   moveProperty,
   normalizeValue,
+  optionUsage,
   pagesOf,
   propertyUsage,
   rawValues,
   readProperties,
   readTree,
   removePropertyFromPage,
+  renameOption,
   renameProperty,
   setFormula,
   setPropertyDisplay,
@@ -190,7 +192,7 @@ describe("workspace properties", () => {
     expect(mergeProperty(doc, etat, status)).toEqual({ moved: 2, conflicts: 1 });
     const after = readProperties(doc);
     expect(after.get(etat)).toBeUndefined();
-    expect(after.get(status)?.options.map((o) => o.name)).toEqual(["Ouvert", "Fermé"]);
+    expect(after.get(status)?.options.map((o) => o.name)).toEqual(["Fermé", "Ouvert"]);
     expect(values(doc, a)[status]).toBe(open);
     expect(values(doc, b)[status]).toBe(open);
     const tree = readTree(doc);
@@ -272,5 +274,59 @@ describe("files properties (#24)", () => {
       { url: "https://example.org/a.pdf", name: "A" },
     ]);
     expect(normalizeValue(files, [])).toBeUndefined();
+  });
+});
+
+describe("options of a select (#392)", () => {
+  it("are listed by name, case, accents and numbers as people read them", () => {
+    const doc = new Y.Doc();
+    const tags = createProperty(doc, "Tags", "multiSelect");
+    for (const name of ["zèbre", "Étape 10", "alpha", "Étape 2", "Bravo"])
+      addOption(doc, tags, name);
+    expect(
+      readProperties(doc)
+        .get(tags)
+        ?.options.map((o) => o.name),
+    ).toEqual(["alpha", "Bravo", "Étape 2", "Étape 10", "zèbre"]);
+  });
+
+  it("are renamed everywhere, a name in use or empty being refused", () => {
+    const doc = new Y.Doc();
+    const page = createPage(doc, { title: "Page" });
+    const status = createProperty(doc, "Status", "select");
+    const open = addOption(doc, status, "Opne");
+    addOption(doc, status, "Closed");
+    setPropertyValue(doc, page, status, open);
+
+    expect(renameOption(doc, status, open, "  Open ")).toBe("renamed");
+    const options = () =>
+      readProperties(doc)
+        .get(status)
+        ?.options.map((o) => o.name);
+    expect(options()).toEqual(["Closed", "Open"]);
+    expect(values(doc, page)[status]).toBe(open);
+
+    expect(renameOption(doc, status, open, "closed")).toBe("taken");
+    expect(renameOption(doc, status, open, "   ")).toBe("empty");
+    expect(renameOption(doc, status, open, "Open")).toBe("unchanged");
+    expect(renameOption(doc, status, open, "OPEN")).toBe("renamed");
+    expect(options()).toEqual(["Closed", "OPEN"]);
+  });
+
+  it("count the pages that have them", () => {
+    const doc = new Y.Doc();
+    const tags = createProperty(doc, "Tags", "multiSelect");
+    const a = addOption(doc, tags, "A");
+    const b = addOption(doc, tags, "B");
+    const c = addOption(doc, tags, "C");
+    const one = createPage(doc, { title: "One" });
+    const two = createPage(doc, { title: "Two" });
+    createPage(doc, { title: "Three" });
+    setPropertyValue(doc, one, tags, [a, b]);
+    setPropertyValue(doc, two, tags, [a]);
+    const usage = optionUsage(doc, tags);
+    expect([usage.get(a), usage.get(b), usage.get(c)]).toEqual([2, 1, undefined]);
+    setPropertyValue(doc, two, tags, [b]);
+    expect(optionUsage(doc, tags).get(a)).toBe(1);
   });
 });
