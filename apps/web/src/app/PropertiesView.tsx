@@ -9,19 +9,36 @@ import {
   isKnownPropertyType,
   MAX_PROPERTY_NAME,
   mergeProperty,
+  moveProperty,
   type PropertyRecord,
   propertyUsage,
   renameProperty,
   type TreeSnapshot,
 } from "@trameo/workspace";
-import { ChevronRight, Combine, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ChevronRight,
+  Combine,
+  GripVertical,
+  MoreHorizontal,
+  Pencil,
+  Trash2,
+} from "lucide-react";
+import {
+  type PointerEvent as ReactPointerEvent,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type * as Y from "yjs";
 import { Header } from "./Header.tsx";
 import { ItemIcon } from "./ItemList.tsx";
 import { t } from "./i18n.ts";
 import { navigateToPage } from "./navigation.ts";
 import { PROPERTY_TYPE_LABEL, TypeIcon } from "./properties.tsx";
+import { dropIndex, stepIndex } from "./property-order.ts";
 import { RetypeSub } from "./retype.tsx";
 import { notify } from "./toasts.tsx";
 import { pageLabel, useWorkspace } from "./workspace.tsx";
@@ -37,18 +54,59 @@ function uses(count: number): string {
 export function PropertiesView({ onExpand }: { onExpand?: (() => void) | undefined }) {
   const { doc, tree, properties, settled, canWrite } = useWorkspace();
   const usage = useMemo(() => propertyUsage(tree.pages.values()), [tree]);
-  const [sort, setSort] = useState<"name" | "uses">("name");
+  const [sort, setSort] = useState<"name" | "uses" | "order">("name");
   const [open, setOpen] = useState<string | null>(null);
+  const editable = canWrite && doc !== null;
+  // The order pages show (#395): an editor moves a property by its handle or its menu.
+  const order = properties.properties.map((p) => p.id);
+  const reorder = sort === "order" && editable;
+  const move = (id: string, index: number | null) => {
+    if (doc && index !== null) moveProperty(doc, id, index);
+  };
+  const listRef = useRef<HTMLUListElement>(null);
+  const [dragged, setDragged] = useState<string | null>(null);
+  const [dropAt, setDropAt] = useState<{ target: string; after: boolean } | null>(null);
+  const drag = (id: string) => ({
+    onPointerDown: (event: ReactPointerEvent<HTMLElement>) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      event.currentTarget.setPointerCapture(event.pointerId);
+      setDragged(id);
+      setDropAt(null);
+    },
+    onPointerMove: (event: ReactPointerEvent<HTMLElement>) => {
+      if (dragged !== id || !listRef.current) return;
+      for (const row of listRef.current.querySelectorAll<HTMLElement>(":scope > li")) {
+        const box = row.getBoundingClientRect();
+        if (event.clientY < box.top || event.clientY > box.bottom) continue;
+        const target = row.dataset.propertyId;
+        if (target) setDropAt({ target, after: event.clientY > box.top + box.height / 2 });
+        return;
+      }
+    },
+    onPointerUp: () => {
+      if (dragged === id && dropAt) move(id, dropIndex(order, id, dropAt.target, dropAt.after));
+      setDragged(null);
+      setDropAt(null);
+    },
+    onPointerCancel: () => {
+      setDragged(null);
+      setDropAt(null);
+    },
+  });
 
   useEffect(() => {
     document.title = t("Properties · Trameo");
   }, []);
 
-  const list = [...properties.properties].sort((a, b) =>
-    sort === "uses"
-      ? (usage.get(b.id) ?? 0) - (usage.get(a.id) ?? 0) || collator().compare(a.name, b.name)
-      : collator().compare(a.name, b.name),
-  );
+  const list =
+    sort === "order"
+      ? [...properties.properties]
+      : [...properties.properties].sort((a, b) =>
+          sort === "uses"
+            ? (usage.get(b.id) ?? 0) - (usage.get(a.id) ?? 0) || collator().compare(a.name, b.name)
+            : collator().compare(a.name, b.name),
+        );
   const unused = list.filter((p) => (usage.get(p.id) ?? 0) === 0).length;
 
   return (
@@ -78,7 +136,7 @@ export function PropertiesView({ onExpand }: { onExpand?: (() => void) | undefin
           {list.length > 0 && (
             <div className="mb-2 flex items-center gap-1 text-[12px] text-fg-muted">
               {t("Sort by")}
-              {(["name", "uses"] as const).map((key) => (
+              {(["name", "uses", "order"] as const).map((key) => (
                 <button
                   key={key}
                   type="button"
@@ -89,12 +147,18 @@ export function PropertiesView({ onExpand }: { onExpand?: (() => void) | undefin
                     sort === key && "bg-bg-hover text-fg",
                   )}
                 >
-                  {key === "name" ? t("name") : t("use")}
+                  {key === "name" ? t("name") : key === "uses" ? t("use") : t("page order")}
                 </button>
               ))}
             </div>
           )}
+          {sort === "order" && list.length > 0 && (
+            <p className="mb-2 text-[12px] text-fg-muted">
+              {t("Pages show their properties in this order.")}
+            </p>
+          )}
           <ul
+            ref={listRef}
             // biome-ignore lint/a11y/noRedundantRoles: Safari drops the list role of unstyled lists
             role="list"
             aria-label={t("Properties")}
@@ -108,9 +172,26 @@ export function PropertiesView({ onExpand }: { onExpand?: (() => void) | undefin
                 property={property}
                 count={usage.get(property.id) ?? 0}
                 others={list.filter((p) => p.id !== property.id && p.type === property.type)}
-                editable={canWrite && doc !== null}
+                editable={editable}
                 open={open === property.id}
                 onToggle={() => setOpen(open === property.id ? null : property.id)}
+                reorder={
+                  reorder
+                    ? {
+                        handle: drag(property.id),
+                        dragged: dragged === property.id,
+                        drop:
+                          dropAt?.target === property.id && dragged !== property.id
+                            ? dropAt.after
+                              ? "after"
+                              : "before"
+                            : null,
+                        up: stepIndex(order, property.id, -1),
+                        down: stepIndex(order, property.id, 1),
+                        onMove: (index) => move(property.id, index),
+                      }
+                    : undefined
+                }
               />
             ))}
           </ul>
@@ -129,6 +210,7 @@ function PropertyRow({
   editable,
   open: expanded,
   onToggle,
+  reorder,
 }: {
   doc: Y.Doc | null;
   tree: TreeSnapshot;
@@ -138,6 +220,22 @@ function PropertyRow({
   editable: boolean;
   open: boolean;
   onToggle: () => void;
+  /** In the order of the pages, for an editor (#395). */
+  reorder?:
+    | {
+        handle: {
+          onPointerDown: (event: ReactPointerEvent<HTMLElement>) => void;
+          onPointerMove: (event: ReactPointerEvent<HTMLElement>) => void;
+          onPointerUp: () => void;
+          onPointerCancel: () => void;
+        };
+        dragged: boolean;
+        drop: "before" | "after" | null;
+        up: number | null;
+        down: number | null;
+        onMove: (index: number) => void;
+      }
+    | undefined;
 }) {
   const [renaming, setRenaming] = useState(false);
   const [confirm, setConfirm] = useState<"delete" | PropertyRecord | null>(null);
@@ -145,8 +243,28 @@ function PropertyRow({
     ? [...tree.pages.values()].filter((p) => Object.hasOwn(p.props, property.id))
     : [];
   return (
-    <li data-property={property.name} className="border-b border-border py-1.5">
+    <li
+      data-property={property.name}
+      data-property-id={property.id}
+      className={cn(
+        "border-b border-border py-1.5",
+        reorder?.dragged && "opacity-50",
+        reorder?.drop === "before" && "shadow-[inset_0_2px_0_var(--tr-accent)]",
+        reorder?.drop === "after" && "shadow-[inset_0_-2px_0_var(--tr-accent)]",
+      )}
+    >
       <div className="flex min-h-8 items-center gap-2">
+        {reorder && (
+          <button
+            type="button"
+            aria-label={t("Drag to move {{name}}", { name: property.name })}
+            title={t("Drag to move {{name}}", { name: property.name })}
+            className="-ml-6 grid size-5 shrink-0 cursor-grab touch-none place-items-center rounded text-fg-faint hover:bg-bg-hover hover:text-fg active:cursor-grabbing"
+            {...reorder.handle}
+          >
+            <GripVertical className="size-3.5" />
+          </button>
+        )}
         <TypeIcon type={property.type} className="text-fg-faint" />
         {renaming && doc ? (
           <input
@@ -201,6 +319,25 @@ function PropertyRow({
                 {t("Rename")}
               </MenuItem>
               {doc && <RetypeSub doc={doc} property={property} />}
+              {reorder && (
+                <>
+                  <MenuSeparator />
+                  <MenuItem
+                    icon={ArrowUp}
+                    disabled={reorder.up === null}
+                    onSelect={() => reorder.up !== null && reorder.onMove(reorder.up)}
+                  >
+                    {t("Move up")}
+                  </MenuItem>
+                  <MenuItem
+                    icon={ArrowDown}
+                    disabled={reorder.down === null}
+                    onSelect={() => reorder.down !== null && reorder.onMove(reorder.down)}
+                  >
+                    {t("Move down")}
+                  </MenuItem>
+                </>
+              )}
               {others.length > 0 && <MenuSeparator />}
               {others.map((other) => (
                 <MenuItem key={other.id} icon={Combine} onSelect={() => setConfirm(other)}>
