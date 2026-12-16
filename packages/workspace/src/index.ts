@@ -165,6 +165,7 @@ export {
   normalizeFileValue,
   normalizeValue,
   type OptionRecord,
+  optionUsage,
   type PageStamps,
   PROP_PREFIX,
   PROPERTIES,

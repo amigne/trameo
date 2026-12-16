@@ -572,6 +572,7 @@ async function shoot(page, lang, t, data) {
   await activityScene(lang, t, data, out, page);
   await automationsScene(lang, t, data, out, page);
   await formulaScene(lang, t, data, out, page);
+  await selectOptionsScene(lang, t, data, out, page);
   await relationScene(lang, t, data, out, page);
   await modulesScene(lang, t, data, out, page);
   await rowTemplateScene(lang, t, data, out, page);
@@ -2425,6 +2426,26 @@ async function modulesChangedScene(lang, t, data, out) {
   } finally {
     await context.close();
   }
+}
+
+// The options of a select (#392): by name, with the pages that use them, one being edited.
+async function selectOptionsScene(lang, t, data, out, page) {
+  const { columns, rows } = data.content;
+  await page.goto(`${BASE}/p/${data.databaseId}`);
+  // The table view, left open by the formula scene.
+  await page.getByRole("tab", { name: t("Table"), selected: true }).waitFor();
+  const status = rows[1].status;
+  await page
+    .getByRole("button", { name: `${columns.status} : ${status}` })
+    .first()
+    .click();
+  await page.getByRole("menuitemcheckbox", { name: status }).first().waitFor();
+  await page.getByRole("button", { name: t("Edit {{name}}", { name: rows[3].status }) }).click();
+  await page.getByLabel(t("Name of the option")).waitFor();
+  await settle(page);
+  await page.screenshot({ path: join(out, "select-options.png") });
+  console.log(`  ${lang}/images/select-options.png`);
+  await page.keyboard.press("Escape");
 }
 
 // A relation property (#318): the city page linked to the trip, its picker open.

@@ -101,7 +101,7 @@ Click the tab of the current view to **Rename the view**, **Duplicate the view**
 ### Filters, sorts and columns of a view
 
 - **Filter**: **Add a filter** to show only the rows that meet all the conditions ([Properties](organize/properties.md#filters)). A row you add stays visible until the filters change.
-- **Sort**: **Add a sort** on a column, **Ascending** or **Descending**. With several sorts, the first one decides first. Without a sort, rows keep the order of the database.
+- **Sort**: **Add a sort** on a column, **Ascending** or **Descending**. A select column sorts by the name of its options, in alphabetical order. With several sorts, the first one decides first. Without a sort, rows keep the order of the database.
 - **Columns**: check the **Shown columns**, and move a column up or down with the arrows next to its name. The order of the columns is also used by the list, the kanban, the gallery and the record of this view.
 
 ![The Columns list of a view, with the arrows that move a column](images/database-columns.png)

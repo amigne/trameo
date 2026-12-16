@@ -44,6 +44,8 @@
  * One key per property and page, like tags: two devices filling two properties offline
  * both keep their value.
  */
+
+import { collator } from "@trameo/i18n";
 import { generateKeyBetween } from "fractional-indexing";
 import { uuidv4 } from "lib0/random";
 import * as Y from "yjs";
@@ -327,7 +329,9 @@ function readOptions(raw: unknown): OptionRecord[] {
       order: typeof order === "string" ? order : "",
     });
   });
-  return out.sort(byOrder);
+  // By name, as in the lists of the application (#392); the order key only breaks ties.
+  const byName = collator({ sensitivity: "base", numeric: true });
+  return out.sort((a, b) => byName.compare(a.name, b.name) || byOrder(a, b));
 }
 
 /**
@@ -801,10 +805,42 @@ function optionEntry(doc: Y.Doc, propertyId: string, optionId: string): Y.Map<un
   return option instanceof Y.Map ? option : null;
 }
 
-export function renameOption(doc: Y.Doc, propertyId: string, optionId: string, name: string) {
+/**
+ * Renames a choice (#392). Pages keep its id, so the new name shows everywhere at once. A
+ * name another choice of the property already has (case ignored) is refused.
+ */
+export function renameOption(
+  doc: Y.Doc,
+  propertyId: string,
+  optionId: string,
+  name: string,
+): PropertyRenameResult {
   const cleaned = cleanPropertyName(name);
-  if (cleaned === "") return;
+  if (cleaned === "") return "empty";
+  const property = readProperties(doc).get(propertyId);
+  const option = property?.options.find((o) => o.id === optionId);
+  if (!property || !option || option.name === cleaned) return "unchanged";
+  const key = cleaned.toLowerCase();
+  if (property.options.some((o) => o.id !== optionId && o.name.toLowerCase() === key)) {
+    return "taken";
+  }
   doc.transact(() => optionEntry(doc, propertyId, optionId)?.set("name", cleaned));
+  return "renamed";
+}
+
+/** Number of pages of the document that have each choice of a select property (#392). */
+export function optionUsage(doc: Y.Doc, propertyId: string): Map<string, number> {
+  const out = new Map<string, number>();
+  const key = PROP_PREFIX + propertyId;
+  pagesOf(doc).forEach((entry) => {
+    if (!(entry instanceof Y.Map)) return;
+    const value = entry.get(key);
+    const ids = typeof value === "string" ? [value] : Array.isArray(value) ? value : [];
+    for (const id of new Set(ids)) {
+      if (typeof id === "string") out.set(id, (out.get(id) ?? 0) + 1);
+    }
+  });
+  return out;
 }
 
 export function setOptionColor(
