@@ -18,6 +18,8 @@ The phone appears in your account, under **My account** → **API tokens**, with
 
 ## On a phone screen
 
+Trameo stays between the status bar and the navigation bar of the phone, and above the keyboard, upright or sideways. The areas behind these bars take the background of the light or dark theme.
+
 The sidebar is hidden: tap **Expand the sidebar** at the top left of the page to open it over the page. It closes when you open a page, or when you tap beside it.
 
 ![Trameo on a phone, the sidebar open](images/phone.png)

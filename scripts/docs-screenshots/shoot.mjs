@@ -572,12 +572,15 @@ async function shoot(page, lang, t, data) {
   await activityScene(lang, t, data, out, page);
   await automationsScene(lang, t, data, out, page);
   await formulaScene(lang, t, data, out, page);
+  await selectOptionsScene(lang, t, data, out, page);
   await relationScene(lang, t, data, out, page);
+  await propertyOrderScene(lang, t, data, out, page);
   await modulesScene(lang, t, data, out, page);
   await rowTemplateScene(lang, t, data, out, page);
   await desktopConnectScene(lang, t, data, out);
   await desktopBrowserOnlyScene(lang, t, data, out);
   await versionWarningScene(lang, t, data, out);
+  await modulesChangedScene(lang, t, data, out);
   await phoneScene(lang, t, data, out);
 
   // Deleting one's own account: a member of the workspace, password typed (not confirmed).
@@ -974,6 +977,12 @@ async function commentsScene(lang, t, data, out, page) {
     await bruno.keyboard.press("Control+Enter");
     await panel.getByText(content.comment.text.trim()).waitFor();
     await bruno.locator(".trameo-comment").first().waitFor();
+    // Bruno's browser stays open until the server has his comment: closed earlier, it
+    // would reach the server only the next time he opens Trameo (#400).
+    await until("mention on the server", async () => {
+      const list = await ok(await data.api.get("/api/v1/notifications"), "notifications");
+      return list.items.some((n) => n.event_type === "comments.mention" && !n.read);
+    });
   } finally {
     await context.close();
   }
@@ -984,8 +993,14 @@ async function commentsScene(lang, t, data, out, page) {
   const bell = page.getByRole("button", { name: t("Notifications") });
   await until("notification", async () => {
     await page.reload();
-    await bell.waitFor();
-    return (await bell.getByText("1", { exact: true }).count()) > 0;
+    // The count shows once the bell has loaded the notifications, after the page (#400).
+    return bell
+      .getByText("1", { exact: true })
+      .waitFor({ timeout: 10_000 })
+      .then(
+        () => true,
+        () => false,
+      );
   });
   await bell.click();
   // The bell shows the server's words, in the account's language.
@@ -2374,6 +2389,97 @@ async function versionWarningScene(lang, t, data, out) {
   } finally {
     await context.close();
   }
+}
+
+// The modules of the server changed since the page loaded them (#355).
+async function modulesChangedScene(lang, t, data, out) {
+  const context = await data.browser.newContext({
+    baseURL: BASE,
+    viewport: VIEWPORT,
+    deviceScaleFactor: 1,
+    colorScheme: "light",
+    reducedMotion: "reduce",
+    locale: LOCALES[lang],
+  });
+  try {
+    // The page starts with no module; the server lists one when asked again.
+    let reads = 0;
+    await context.route("**/api/v1/modules", async (route) => {
+      reads += 1;
+      if (reads === 1) {
+        await route.fulfill({ json: { safe_mode: false, modules: [] } });
+        return;
+      }
+      const response = await route.fetch();
+      const json = await response.json();
+      const modules = json.modules?.length
+        ? json.modules
+        : [
+            {
+              id: "progress",
+              version: "1.0.0",
+              sha256: "0".repeat(64),
+              url: "/api/v1/modules/files/progress/0/index.js",
+              styles: [],
+              workspace_ids: [],
+            },
+          ];
+      await route.fulfill({ response, json: { ...json, modules } });
+    });
+    await ok(
+      await context.request.post("/api/v1/auth/login", {
+        data: { email: "ana@example.com", password: "docs-screenshots-46" },
+      }),
+      "login",
+    );
+    const own = await context.newPage();
+    await own.goto(BASE);
+    await own.getByRole("button", { name: t("Reload") }).waitFor();
+    await saveShot(own, out, lang, "modules-changed");
+  } finally {
+    await context.close();
+  }
+}
+
+// The options of a select (#392): by name, with the pages that use them, one being edited.
+async function selectOptionsScene(lang, t, data, out, page) {
+  const { columns, rows } = data.content;
+  await page.goto(`${BASE}/p/${data.databaseId}`);
+  // The table view, left open by the formula scene.
+  await page.getByRole("tab", { name: t("Table"), selected: true }).waitFor();
+  const status = rows[1].status;
+  await page
+    .getByRole("button", { name: `${columns.status} : ${status}` })
+    .first()
+    .click();
+  await page.getByRole("menuitemcheckbox", { name: status }).first().waitFor();
+  await page.getByRole("button", { name: t("Edit {{name}}", { name: rows[3].status }) }).click();
+  await page.getByLabel(t("Name of the option")).waitFor();
+  await settle(page);
+  await page.screenshot({ path: join(out, "select-options.png") });
+  console.log(`  ${lang}/images/select-options.png`);
+  await page.keyboard.press("Escape");
+}
+
+// The order in which pages show their properties (#395): one dragged by its handle. It is
+// put back where it was, so the next screenshots keep their order.
+async function propertyOrderScene(lang, t, data, out, page) {
+  await page.goto(`${BASE}/proprietes`);
+  await page.getByRole("button", { name: t("page order") }).click();
+  const rows = page.locator("[data-property-id]");
+  await until("properties", async () => (await rows.count()) >= 3);
+  const handle = await rows.nth(2).getByRole("button").first().boundingBox();
+  const first = await rows.first().boundingBox();
+  if (!handle || !first) throw new Error("properties not shown");
+  const from = { x: handle.x + handle.width / 2, y: handle.y + handle.height / 2 };
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x, first.y + 6, { steps: 8 });
+  await settle(page);
+  await page.screenshot({ path: join(out, "properties-order.png") });
+  console.log(`  ${lang}/images/properties-order.png`);
+  await page.mouse.move(from.x, from.y, { steps: 8 });
+  await page.mouse.up();
 }
 
 // A relation property (#318): the city page linked to the trip, its picker open.

@@ -81,12 +81,22 @@ Some blocks and formats can be typed directly, as in Markdown:
 
 In a list, <kbd>Tab</kbd> indents an item and <kbd>Shift</kbd> + <kbd>Tab</kbd> takes it back out.
 
+## Pasting Markdown
+
+Paste text written in Markdown, for example from a text editor or a `.md` file: it becomes the matching blocks and formats. Headings, bulleted, numbered and task lists, quotes, callouts (`> [!note]`), code blocks, dividers, tables, bold, italic, strikethrough, code and links are converted.
+
+- <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd> (<kbd>⌘</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd> on a Mac) pastes the text as is.
+- Undoing (<kbd>Ctrl</kbd> + <kbd>Z</kbd>) right after the paste gives back the text as it was pasted.
+- Content copied with its formatting, for example from a web page or a word processor, keeps its usual paste. In a code block, text is always pasted as is.
+
 ## Pasting and dropping files
 
 Paste or drop images and files in a page: each one becomes an image, video, audio, PDF or file block, depending on its kind. See [Blocks](blocks.md#media-and-files).
 
 ## Limitations
 
+- In pasted Markdown, formulas, highlights, footnotes and HTML stay as text, and an online image becomes a link to it.
+- On a phone or a tablet without a keyboard, pasted Markdown is always converted.
 - A block added by a module that is not installed on your Trameo server is shown as “not supported here”: it is kept as it is, and can be moved or deleted as a whole.
 - A block written by a newer version of its module than the one installed on your Trameo server is shown as such: it is kept as it is, cannot be edited, and can be moved or deleted as a whole. Blocks written by an older version of the module are updated when the page is opened.
 - A page holding content that your version of Trameo cannot show stays read-only.

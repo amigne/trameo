@@ -503,7 +503,7 @@ export function compareValues(
     );
   }
   if (type === "select" || type === "multiSelect") {
-    // Option order, as in Notion.
+    // Order of the options, which are listed by name (#392).
     const order = (v: PropertyValue) => {
       const id = typeof v === "string" ? v : Array.isArray(v) ? v[0] : undefined;
       const index = property?.options.findIndex((o) => o.id === id) ?? -1;

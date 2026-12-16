@@ -50,7 +50,13 @@ Les quatre derniers types sont **Renseignée automatiquement** : ils ne se modif
 
 ### Options d'une sélection
 
-Cliquez sur la valeur, puis tapez pour chercher parmi les options. **Créer « … »** ajoute une nouvelle option. À côté de chaque option, vous pouvez la renommer, changer sa couleur, ou la supprimer de toutes les pages.
+![Les options d'une sélection, avec les pages qui les utilisent, l'une ouverte pour la renommer](../images/select-options.png)
+
+Cliquez sur la valeur, puis tapez pour chercher parmi les options. Cliquez sur une option, ou appuyez sur <kbd>Entrée</kbd> pour la première, pour l'ajouter ou la retirer. **Créer « … »** ajoute une nouvelle option. Le champ de recherche se vide ensuite : vous pouvez taper l'option suivante aussitôt. Les options sont classées par ordre alphabétique, chacune avec le nombre de pages qui l'utilisent. La flèche à côté d'une option ouvre son éditeur :
+
+- **Nom de l'option** : tapez le nouveau nom, puis appuyez sur <kbd>Entrée</kbd> ou quittez le champ ; <kbd>Échap</kbd> annule. Le nouveau nom s'affiche sur toutes les pages et dans toutes les vues. Deux options d'une propriété ne peuvent pas avoir le même nom.
+- La couleur de l'option.
+- La corbeille supprime l'option de toutes les pages.
 
 ### Pages d'une relation
 
@@ -77,11 +83,15 @@ Cliquez sur le nom d'une propriété sur une page :
 
 ## Toutes les propriétés de l'espace
 
-Cliquez sur **Propriétés** en bas de la barre latérale pour voir toutes les **Propriétés de l'espace**, avec le nombre de pages qui utilisent chacune. **Trier par** les classe par nom ou par usage. Cliquez sur une propriété pour voir les pages qui la portent. Son menu « ⋯ » propose :
+Cliquez sur **Propriétés** en bas de la barre latérale pour voir toutes les **Propriétés de l'espace**, avec le nombre de pages qui utilisent chacune. Elles sont listées dans l'**ordre des pages**, celui dans lequel les pages affichent leurs propriétés ; **Trier par** peut aussi les classer par **nom** ou par **utilisation**. Cliquez sur une propriété pour voir les pages qui la portent. Son menu « ⋯ » propose :
 
 - **Renommer** ;
 - **Fusionner dans « … »** une autre propriété : ses valeurs passent dans l'autre ; une page qui a déjà une valeur la garde ;
 - **Supprimer**, avec toutes ses valeurs.
+
+Dans l'**ordre des pages**, un éditeur change l'ordre des propriétés sur toutes les pages : faites glisser une propriété par sa poignée, à gauche de son nom, à la souris ou au doigt (tenue près du haut ou du bas de la page, elle fait défiler la liste), ou choisissez **Monter** ou **Descendre** dans son menu « ⋯ ». Le nouvel ordre s'affiche aussitôt sur toutes les pages, pour tous les membres.
+
+![Les propriétés de l'espace dans l'ordre des pages, l'une en cours de déplacement](../images/properties-order.png)
 
 ## Filtres
 

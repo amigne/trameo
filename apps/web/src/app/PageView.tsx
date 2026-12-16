@@ -61,6 +61,7 @@ import { copyPageLink } from "./copy-link.ts";
 import { DatabaseView, useDatabaseHost, useRowValues } from "./DatabaseView.tsx";
 import { DescriptionInput } from "./DescriptionInput.tsx";
 import { useDateHost } from "./dates.ts";
+import { useDocumentTitle } from "./document-title.ts";
 import { duplicateAndOpen } from "./duplicate.ts";
 import { FolderView, UnsupportedView } from "./FolderView.tsx";
 import { useFileHost } from "./files.ts";
@@ -373,9 +374,7 @@ function PageContent({
   });
 
   const label = record ? pageLabel(record.title) : t("Page not found");
-  useEffect(() => {
-    document.title = `${record || workspace.settled ? label : t("Loading…")} · Trameo`;
-  }, [label, record, workspace.settled]);
+  useDocumentTitle(record || workspace.settled ? label : t("Loading…"));
   usePrintTitle(label);
 
   if (!record || !root) {

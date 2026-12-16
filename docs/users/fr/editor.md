@@ -81,12 +81,22 @@ Certains blocs et formats se tapent directement, comme en Markdown :
 
 Dans une liste, <kbd>Tab</kbd> décale un élément vers la droite et <kbd>Maj</kbd> + <kbd>Tab</kbd> le ramène.
 
+## Coller du Markdown
+
+Collez du texte écrit en Markdown, par exemple depuis un éditeur de texte ou un fichier `.md` : il devient les blocs et les mises en forme correspondants. Les titres, les listes à puces, numérotées et de tâches, les citations, les encadrés (`> [!note]`), les blocs de code, les séparateurs, les tableaux, le gras, l'italique, le barré, le code et les liens sont convertis.
+
+- <kbd>Ctrl</kbd> + <kbd>Maj</kbd> + <kbd>V</kbd> (<kbd>⌘</kbd> + <kbd>Maj</kbd> + <kbd>V</kbd> sur un Mac) colle le texte tel quel.
+- Annuler (<kbd>Ctrl</kbd> + <kbd>Z</kbd>) juste après le collage rend le texte tel qu'il a été collé.
+- Le contenu copié avec sa mise en forme, par exemple depuis une page web ou un traitement de texte, est collé comme d'habitude. Dans un bloc de code, le texte est toujours collé tel quel.
+
 ## Coller et déposer des fichiers
 
 Collez ou déposez des images et des fichiers dans une page : chacun devient un bloc image, vidéo, audio, PDF ou fichier, selon son genre. Voir [Blocs](blocks.md#médias-et-fichiers).
 
 ## Limitations
 
+- Dans le Markdown collé, les formules, les surlignages, les notes de bas de page et le HTML restent du texte, et une image en ligne devient un lien vers elle.
+- Sur un téléphone ou une tablette sans clavier, le Markdown collé est toujours converti.
 - Un bloc ajouté par un module qui n'est pas installé sur votre serveur Trameo s'affiche comme « non pris en charge ici » : il est conservé tel quel, et peut être déplacé ou supprimé en entier.
 - Un bloc écrit par une version de son module plus récente que celle installée sur votre serveur Trameo s'affiche comme tel : il est conservé tel quel, ne peut pas être modifié, et peut être déplacé ou supprimé en entier. Les blocs écrits par une version plus ancienne du module sont mis à jour à l'ouverture de la page.
 - Une page qui contient du contenu que votre version de Trameo ne sait pas afficher reste en lecture seule.

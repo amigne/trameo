@@ -18,6 +18,8 @@ Le téléphone apparaît dans votre compte, sous **Mon compte** → **Jetons d'A
 
 ## Sur un écran de téléphone
 
+Trameo reste entre la barre d'état et la barre de navigation du téléphone, et au-dessus du clavier, en position verticale comme horizontale. Les zones derrière ces barres prennent le fond du thème clair ou sombre.
+
 La barre latérale est masquée : touchez **Déplier la barre latérale** en haut à gauche de la page pour l'ouvrir par-dessus la page. Elle se ferme quand vous ouvrez une page, ou quand vous touchez à côté.
 
 ![Trameo sur un téléphone, barre latérale ouverte](images/phone.png)

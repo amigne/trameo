@@ -49,6 +49,7 @@ import {
   NUMBER_FORMATS,
   type NumberFormat,
   type OptionRecord,
+  optionUsage,
   type PageStamps,
   PROPERTY_DISPLAYS,
   PROPERTY_TYPES,
@@ -56,8 +57,10 @@ import {
   type PropertyRecord,
   type PropertySnapshot,
   type PropertyValue,
+  pagesOf,
   readProperties,
   removePropertyFromPage,
+  renameOption,
   renameProperty,
   setNumberFormat,
   setOptionColor,
@@ -119,6 +122,7 @@ import { t } from "./i18n.ts";
 import { pageLabel } from "./labels.ts";
 import { navigateToPage } from "./navigation.ts";
 import { formatNumber, NUMBER_FORMAT_LABEL } from "./numbers.ts";
+import { creatableName, enterChoice, matchingOptions, pickOption } from "./option-picker.ts";
 import { usePageTitles } from "./page-titles.ts";
 import { useMembers } from "./people.ts";
 import { RetypeSub } from "./retype.tsx";
@@ -1528,6 +1532,12 @@ function useFieldPopover(onOpenChange?: (open: boolean) => void) {
           next.focus();
         }
       },
+      // A field that cancels its own change on Escape keeps the picker open (#392).
+      onEscapeKeyDown: (event: KeyboardEvent) => {
+        if (event.target instanceof HTMLElement && event.target.closest("[data-escape-cancels]")) {
+          event.preventDefault();
+        }
+      },
       onCloseAutoFocus: (event: Event) => {
         const direction = leaving.current;
         leaving.current = null;
@@ -1638,30 +1648,31 @@ function OptionPicker({
   const multi = property.type === "multiSelect";
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
-  const wanted = fold(query.trim());
-  const found = property.options.filter((o) => fold(o.name).includes(wanted));
-  const name = cleanPropertyName(query);
-  const canCreate = name !== "" && !property.options.some((o) => fold(o.name) === fold(name));
+  const search = useRef<HTMLInputElement>(null);
+  const usage = useOptionUsage(doc, property.id);
+  const found = matchingOptions(property.options, query);
+  const name = creatableName(property.options, query);
 
-  const toggle = (id: string) => {
-    if (!multi) {
-      onChange(selected.includes(id) ? undefined : id);
-      return;
-    }
-    const next = selected.includes(id) ? selected.filter((s) => s !== id) : [...selected, id];
-    onChange(next.length ? next : undefined);
+  // Picking or creating an option clears the search and keeps the focus in it (#388).
+  const pick = (id: string) => {
+    const next = pickOption(selected, id, multi);
+    setQuery(next.query);
+    onChange(next.value);
+    search.current?.focus();
   };
-  const create = () => {
-    const id = addOption(doc, property.id, name);
+  const create = (optionName: string) => {
+    const id = addOption(doc, property.id, optionName);
     setQuery("");
     // `setPropertyValue` reads the definitions from the document: the option exists.
     if (multi) onChange([...selected.filter((s) => s !== id), id]);
     else onChange(id);
+    search.current?.focus();
   };
 
   return (
     <div className="flex flex-col gap-1">
       <input
+        ref={search}
         aria-label={t("Search or create an option")}
         placeholder={t("Search or create an option…")}
         value={query}
@@ -1671,8 +1682,9 @@ function OptionPicker({
         onKeyDown={(event) => {
           if (event.key !== "Enter") return;
           event.preventDefault();
-          if (found[0] && !canCreate) toggle(found[0].id);
-          else if (canCreate) create();
+          const choice = enterChoice(property.options, query);
+          if (choice?.kind === "pick") pick(choice.id);
+          else if (choice?.kind === "create") create(choice.name);
         }}
       />
       <ul aria-label={t("Options")} className="flex max-h-64 flex-col overflow-y-auto">
@@ -1684,10 +1696,16 @@ function OptionPicker({
                 role="menuitemcheckbox"
                 aria-checked={selected.includes(option.id)}
                 className="flex h-7 flex-1 items-center gap-2 rounded-md px-1.5 text-left hover:bg-bg-hover"
-                onClick={() => toggle(option.id)}
+                onClick={() => pick(option.id)}
               >
                 <span className="w-4 text-accent">{selected.includes(option.id) ? "✓" : ""}</span>
                 <OptionChip option={option} />
+                <span
+                  className="ml-auto pl-1 text-[11px] text-fg-faint tabular-nums"
+                  title={t("Used by {{count}} pages", { count: usage.get(option.id) ?? 0 })}
+                >
+                  {usage.get(option.id) ?? 0}
+                </span>
               </button>
               <button
                 type="button"
@@ -1698,6 +1716,14 @@ function OptionPicker({
                 <ChevronDown className="size-3.5" />
               </button>
             </div>
+            {editing === option.id && (
+              <OptionNameField
+                key={option.name}
+                doc={doc}
+                propertyId={property.id}
+                option={option}
+              />
+            )}
             {editing === option.id && (
               <div className="flex items-center justify-between gap-2 px-1.5 pb-1">
                 <ColorPicker
@@ -1717,12 +1743,12 @@ function OptionPicker({
             )}
           </li>
         ))}
-        {canCreate && (
+        {name !== null && (
           <li>
             <button
               type="button"
               className="flex h-7 w-full items-center gap-2 rounded-md px-1.5 text-left hover:bg-bg-hover"
-              onClick={create}
+              onClick={() => create(name)}
             >
               <Plus className="size-3.5" />
               {t("Create “{{name}}”", { name })}
@@ -1730,6 +1756,75 @@ function OptionPicker({
           </li>
         )}
       </ul>
+    </div>
+  );
+}
+
+/** Pages that have each choice, kept up to date as values change (#392). */
+function useOptionUsage(doc: Y.Doc, propertyId: string): ReadonlyMap<string, number> {
+  const [usage, setUsage] = useState(() => optionUsage(doc, propertyId));
+  useEffect(() => {
+    const pages = pagesOf(doc);
+    const refresh = () => setUsage(optionUsage(doc, propertyId));
+    refresh();
+    pages.observeDeep(refresh);
+    return () => pages.unobserveDeep(refresh);
+  }, [doc, propertyId]);
+  return usage;
+}
+
+/** The name of a choice, renamed on Enter or when leaving the field; Escape cancels (#392). */
+function OptionNameField({
+  doc,
+  propertyId,
+  option,
+}: {
+  doc: Y.Doc;
+  propertyId: string;
+  option: OptionRecord;
+}) {
+  const [name, setName] = useState(option.name);
+  const [error, setError] = useState<string | null>(null);
+  const save = () => {
+    const result = renameOption(doc, propertyId, option.id, name);
+    if (result === "empty") {
+      setError(t("An option needs a name"));
+    } else if (result === "taken") {
+      setError(t("An option named “{{name}}” already exists", { name: name.trim() }));
+    } else {
+      setError(null);
+    }
+  };
+  return (
+    <div className="flex flex-col gap-1 px-1.5 pb-1">
+      <input
+        aria-label={t("Name of the option")}
+        data-escape-cancels
+        value={name}
+        maxLength={MAX_PROPERTY_NAME}
+        aria-invalid={error !== null}
+        className="h-7 rounded-md border border-border bg-bg px-2 outline-none focus:border-accent aria-invalid:border-danger"
+        onChange={(event) => {
+          setName(event.target.value);
+          setError(null);
+        }}
+        onBlur={save}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            save();
+          } else if (event.key === "Escape") {
+            // Cancels the renaming only: the picker stays open (see useFieldPopover).
+            setName(option.name);
+            setError(null);
+          }
+        }}
+      />
+      {error && (
+        <p role="alert" className="text-[12px] text-danger">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
