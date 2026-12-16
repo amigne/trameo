@@ -50,7 +50,13 @@ The last four types are **Filled in automatically**: they cannot be edited.
 
 ### Options of a select
 
-Click the value, then type to search the options. Click an option, or press <kbd>Enter</kbd> for the first one, to add or remove it. **Create “…”** adds a new option. The search field then empties, so you can type the next option straight away. Next to each option, you can rename it, change its color, or delete it on every page.
+![The options of a select, with the pages that use them, one open to rename it](../images/select-options.png)
+
+Click the value, then type to search the options. Click an option, or press <kbd>Enter</kbd> for the first one, to add or remove it. **Create “…”** adds a new option. The search field then empties, so you can type the next option straight away. Options are listed in alphabetical order, each with the number of pages that use it. The arrow next to an option opens its editor:
+
+- **Name of the option**: type the new name, then press <kbd>Enter</kbd> or leave the field; <kbd>Esc</kbd> cancels. The new name shows on every page and in every view. Two options of a property cannot have the same name.
+- The color of the option.
+- The bin deletes the option on every page.
 
 ### Pages of a relation
 
