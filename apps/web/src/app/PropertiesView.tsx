@@ -39,7 +39,7 @@ import { ItemIcon } from "./ItemList.tsx";
 import { t } from "./i18n.ts";
 import { navigateToPage } from "./navigation.ts";
 import { PROPERTY_TYPE_LABEL, TypeIcon } from "./properties.tsx";
-import { autoScrollStep, dropIndex, rowAt, stepIndex } from "./property-order.ts";
+import { autoScrollStep, dropIndex, restingStreak, rowAt, stepIndex } from "./property-order.ts";
 import { RetypeSub } from "./retype.tsx";
 import { notify } from "./toasts.tsx";
 import { pageLabel, useWorkspace } from "./workspace.tsx";
@@ -70,6 +70,7 @@ export function PropertiesView({ onExpand }: { onExpand?: (() => void) | undefin
   const [dropAt, setDropAt] = useState<{ target: string; after: boolean } | null>(null);
   // Held near the top or bottom of the page, a dragged property scrolls the list (#405).
   const pointerY = useRef<number | null>(null);
+  const resting = useRef<{ id: string; count: number } | null>(null);
   useEffect(() => {
     const list = listRef.current;
     const scroller = list?.closest<HTMLElement>("[data-tab-scroll]");
@@ -110,7 +111,15 @@ export function PropertiesView({ onExpand }: { onExpand?: (() => void) | undefin
       if (at) setDropAt(at);
     },
     onPointerUp: () => {
-      if (dragged === id && dropAt) move(id, dropIndex(order, id, dropAt.target, dropAt.after));
+      if (dragged === id && dropAt) {
+        const index = dropIndex(order, id, dropAt.target, dropAt.after);
+        move(id, index);
+        resting.current = restingStreak(resting.current, id, index !== null);
+        if (resting.current?.count === 3) {
+          resting.current = null;
+          notify(t("It was doing just fine where it was."));
+        }
+      }
       setDragged(null);
       setDropAt(null);
     },

@@ -1,7 +1,7 @@
 import { createProperty, moveProperty, readProperties } from "@trameo/workspace";
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
-import { autoScrollStep, dropIndex, stepIndex } from "./property-order.ts";
+import { autoScrollStep, dropIndex, restingStreak, stepIndex } from "./property-order.ts";
 
 function workspace() {
   const doc = new Y.Doc();
@@ -86,5 +86,16 @@ describe("scrolling while a property is dragged (#405)", () => {
     expect(autoScrollStep(150, 100, 220)).toBe(0);
     expect(autoScrollStep(105, 100, 220)).toBeLessThan(0);
     expect(autoScrollStep(100, 100, 100)).toBe(0);
+  });
+});
+
+describe("restingStreak", () => {
+  it("counts drops of one property back in its place, and starts again otherwise", () => {
+    let streak = restingStreak(null, "a", false);
+    expect(streak).toEqual({ id: "a", count: 1 });
+    streak = restingStreak(streak, "a", false);
+    expect(streak).toEqual({ id: "a", count: 2 });
+    expect(restingStreak(streak, "b", false)).toEqual({ id: "b", count: 1 });
+    expect(restingStreak(streak, "a", true)).toBeNull();
   });
 });

@@ -57,3 +57,16 @@ export function rowAt(list: HTMLElement, y: number): { target: string; after: bo
   }
   return null;
 }
+
+/**
+ * How many times in a row `id` was dropped right back where it was, given the previous
+ * count: a drop that moves a property, or another property, starts again.
+ */
+export function restingStreak(
+  previous: { id: string; count: number } | null,
+  id: string,
+  moved: boolean,
+): { id: string; count: number } | null {
+  if (moved) return null;
+  return { id, count: previous?.id === id ? previous.count + 1 : 1 };
+}
