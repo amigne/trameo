@@ -83,7 +83,7 @@ Cliquez sur le nom d'une propriété sur une page :
 
 ## Toutes les propriétés de l'espace
 
-Cliquez sur **Propriétés** en bas de la barre latérale pour voir toutes les **Propriétés de l'espace**, avec le nombre de pages qui utilisent chacune. **Trier par** les classe par **nom**, par **utilisation**, ou dans l'**ordre des pages**, celui dans lequel les pages affichent leurs propriétés. Cliquez sur une propriété pour voir les pages qui la portent. Son menu « ⋯ » propose :
+Cliquez sur **Propriétés** en bas de la barre latérale pour voir toutes les **Propriétés de l'espace**, avec le nombre de pages qui utilisent chacune. Elles sont listées dans l'**ordre des pages**, celui dans lequel les pages affichent leurs propriétés ; **Trier par** peut aussi les classer par **nom** ou par **utilisation**. Cliquez sur une propriété pour voir les pages qui la portent. Son menu « ⋯ » propose :
 
 - **Renommer** ;
 - **Fusionner dans « … »** une autre propriété : ses valeurs passent dans l'autre ; une page qui a déjà une valeur la garde ;
