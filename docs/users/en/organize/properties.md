@@ -83,7 +83,7 @@ Click the name of a property on a page:
 
 ## All the properties of the workspace
 
-Click **Properties** at the bottom of the sidebar to see every **Workspace properties**, with how many pages use each one. **Sort by** orders them by **name**, by **use**, or in **page order**, the order in which pages show their properties. Click a property to see the pages that carry it. Its “⋯” menu offers:
+Click **Properties** at the bottom of the sidebar to see every **Workspace properties**, with how many pages use each one. They are listed in **page order**, the order in which pages show their properties; **Sort by** can also order them by **name** or by **use**. Click a property to see the pages that carry it. Its “⋯” menu offers:
 
 - **Rename**;
 - **Merge into “…”** another property: its values move to the other one; a page that already has a value keeps it;

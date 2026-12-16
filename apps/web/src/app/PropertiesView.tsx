@@ -55,10 +55,11 @@ function uses(count: number): string {
 export function PropertiesView({ onExpand }: { onExpand?: (() => void) | undefined }) {
   const { doc, tree, properties, settled, canWrite } = useWorkspace();
   const usage = useMemo(() => propertyUsage(tree.pages.values()), [tree]);
-  const [sort, setSort] = useState<"name" | "uses" | "order">("name");
+  const [sort, setSort] = useState<"name" | "uses" | "order">("order");
   const [open, setOpen] = useState<string | null>(null);
   const editable = canWrite && doc !== null;
-  // The order pages show (#395): an editor moves a property by its handle or its menu.
+  // The order pages show (#395), the one the page opens in (#403): an editor moves a
+  // property by its handle or its menu.
   const order = properties.properties.map((p) => p.id);
   const reorder = sort === "order" && editable;
   const move = (id: string, index: number | null) => {
@@ -135,7 +136,7 @@ export function PropertiesView({ onExpand }: { onExpand?: (() => void) | undefin
           {list.length > 0 && (
             <div className="mb-2 flex items-center gap-1 text-[12px] text-fg-muted">
               {t("Sort by")}
-              {(["name", "uses", "order"] as const).map((key) => (
+              {(["order", "name", "uses"] as const).map((key) => (
                 <button
                   key={key}
                   type="button"
