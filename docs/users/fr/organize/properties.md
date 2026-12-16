@@ -89,7 +89,7 @@ Cliquez sur **Propriétés** en bas de la barre latérale pour voir toutes les *
 - **Fusionner dans « … »** une autre propriété : ses valeurs passent dans l'autre ; une page qui a déjà une valeur la garde ;
 - **Supprimer**, avec toutes ses valeurs.
 
-Dans l'**ordre des pages**, un éditeur change l'ordre des propriétés sur toutes les pages : faites glisser une propriété par sa poignée, à gauche de son nom, à la souris ou au doigt, ou choisissez **Monter** ou **Descendre** dans son menu « ⋯ ». Le nouvel ordre s'affiche aussitôt sur toutes les pages, pour tous les membres.
+Dans l'**ordre des pages**, un éditeur change l'ordre des propriétés sur toutes les pages : faites glisser une propriété par sa poignée, à gauche de son nom, à la souris ou au doigt (tenue près du haut ou du bas de la page, elle fait défiler la liste), ou choisissez **Monter** ou **Descendre** dans son menu « ⋯ ». Le nouvel ordre s'affiche aussitôt sur toutes les pages, pour tous les membres.
 
 ![Les propriétés de l'espace dans l'ordre des pages, l'une en cours de déplacement](../images/properties-order.png)
 

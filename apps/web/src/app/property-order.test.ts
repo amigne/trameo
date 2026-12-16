@@ -1,7 +1,7 @@
 import { createProperty, moveProperty, readProperties } from "@trameo/workspace";
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
-import { dropIndex, stepIndex } from "./property-order.ts";
+import { autoScrollStep, dropIndex, stepIndex } from "./property-order.ts";
 
 function workspace() {
   const doc = new Y.Doc();
@@ -58,5 +58,33 @@ describe("stepIndex", () => {
     moveProperty(doc, c, stepIndex(order(), c, -1) ?? -1);
     const carried = readProperties(doc).carried({ [a]: "x", [b]: "y", [c]: "z" });
     expect(carried.map((p) => p.name)).toEqual(["A", "C", "B"]);
+  });
+});
+
+describe("scrolling while a property is dragged (#405)", () => {
+  // A scrolling area from y = 100 to y = 700.
+  it("does not scroll away from the edges", () => {
+    expect(autoScrollStep(400, 100, 700)).toBe(0);
+    expect(autoScrollStep(156, 100, 700)).toBe(0);
+    expect(autoScrollStep(644, 100, 700)).toBe(0);
+  });
+
+  it("scrolls up near the top and down near the bottom, faster closer to the edge", () => {
+    expect(autoScrollStep(140, 100, 700)).toBeLessThan(0);
+    expect(autoScrollStep(110, 100, 700)).toBeLessThan(autoScrollStep(140, 100, 700));
+    expect(autoScrollStep(660, 100, 700)).toBeGreaterThan(0);
+    expect(autoScrollStep(690, 100, 700)).toBeGreaterThan(autoScrollStep(660, 100, 700));
+  });
+
+  it("keeps its fastest speed beyond the edges", () => {
+    expect(autoScrollStep(100, 100, 700)).toBe(-20);
+    expect(autoScrollStep(20, 100, 700)).toBe(-20);
+    expect(autoScrollStep(900, 100, 700)).toBe(20);
+  });
+
+  it("narrows the edges of a short area so its middle never scrolls", () => {
+    expect(autoScrollStep(150, 100, 220)).toBe(0);
+    expect(autoScrollStep(105, 100, 220)).toBeLessThan(0);
+    expect(autoScrollStep(100, 100, 100)).toBe(0);
   });
 });

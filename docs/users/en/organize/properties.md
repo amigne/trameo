@@ -89,7 +89,7 @@ Click **Properties** at the bottom of the sidebar to see every **Workspace prope
 - **Merge into “…”** another property: its values move to the other one; a page that already has a value keeps it;
 - **Delete**, with all its values.
 
-In **page order**, an editor changes the order of the properties on every page: drag a property by its handle, left of its name, with the mouse or a finger, or choose **Move up** or **Move down** in its “⋯” menu. The new order shows at once on every page, for every member.
+In **page order**, an editor changes the order of the properties on every page: drag a property by its handle, left of its name, with the mouse or a finger (held near the top or bottom of the page, it scrolls the list), or choose **Move up** or **Move down** in its “⋯” menu. The new order shows at once on every page, for every member.
 
 ![The workspace properties in page order, one being moved](../images/properties-order.png)
 

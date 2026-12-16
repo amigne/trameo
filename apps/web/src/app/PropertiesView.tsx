@@ -39,7 +39,7 @@ import { ItemIcon } from "./ItemList.tsx";
 import { t } from "./i18n.ts";
 import { navigateToPage } from "./navigation.ts";
 import { PROPERTY_TYPE_LABEL, TypeIcon } from "./properties.tsx";
-import { dropIndex, stepIndex } from "./property-order.ts";
+import { autoScrollStep, dropIndex, rowAt, stepIndex } from "./property-order.ts";
 import { RetypeSub } from "./retype.tsx";
 import { notify } from "./toasts.tsx";
 import { pageLabel, useWorkspace } from "./workspace.tsx";
@@ -68,6 +68,33 @@ export function PropertiesView({ onExpand }: { onExpand?: (() => void) | undefin
   const listRef = useRef<HTMLUListElement>(null);
   const [dragged, setDragged] = useState<string | null>(null);
   const [dropAt, setDropAt] = useState<{ target: string; after: boolean } | null>(null);
+  // Held near the top or bottom of the page, a dragged property scrolls the list (#405).
+  const pointerY = useRef<number | null>(null);
+  useEffect(() => {
+    const list = listRef.current;
+    const scroller = list?.closest<HTMLElement>("[data-tab-scroll]");
+    if (!dragged || !list || !scroller) return;
+    let frame = 0;
+    const tick = () => {
+      const y = pointerY.current;
+      if (y !== null) {
+        const box = scroller.getBoundingClientRect();
+        const step = autoScrollStep(y, box.top, box.bottom);
+        const before = scroller.scrollTop;
+        if (step !== 0) scroller.scrollTop += step;
+        if (scroller.scrollTop !== before) {
+          const at = rowAt(list, y);
+          if (at) setDropAt(at);
+        }
+      }
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(frame);
+      pointerY.current = null;
+    };
+  }, [dragged]);
   const drag = (id: string) => ({
     onPointerDown: (event: ReactPointerEvent<HTMLElement>) => {
       if (event.button !== 0) return;
@@ -78,13 +105,9 @@ export function PropertiesView({ onExpand }: { onExpand?: (() => void) | undefin
     },
     onPointerMove: (event: ReactPointerEvent<HTMLElement>) => {
       if (dragged !== id || !listRef.current) return;
-      for (const row of listRef.current.querySelectorAll<HTMLElement>(":scope > li")) {
-        const box = row.getBoundingClientRect();
-        if (event.clientY < box.top || event.clientY > box.bottom) continue;
-        const target = row.dataset.propertyId;
-        if (target) setDropAt({ target, after: event.clientY > box.top + box.height / 2 });
-        return;
-      }
+      pointerY.current = event.clientY;
+      const at = rowAt(listRef.current, event.clientY);
+      if (at) setDropAt(at);
     },
     onPointerUp: () => {
       if (dragged === id && dropAt) move(id, dropIndex(order, id, dropAt.target, dropAt.after));

@@ -27,3 +27,33 @@ export function stepIndex(order: readonly string[], id: string, step: -1 | 1): n
   const index = at + step;
   return at < 0 || index < 0 || index >= order.length ? null : index;
 }
+
+/**
+ * Pixels to scroll the list by in one frame while a property is dragged (#405): toward
+ * the edge of the scrolling area the pointer is near, faster closer to it, 0 elsewhere.
+ */
+export function autoScrollStep(
+  y: number,
+  top: number,
+  bottom: number,
+  edge = 56,
+  fastest = 20,
+): number {
+  const zone = Math.min(edge, (bottom - top) / 3);
+  if (zone <= 0) return 0;
+  const speed = (depth: number) => Math.ceil(fastest * Math.min(1, depth / zone));
+  if (y < top + zone) return -speed(top + zone - y);
+  if (y > bottom - zone) return speed(y - (bottom - zone));
+  return 0;
+}
+
+/** The row under `y` in a list of properties, and whether `y` is in its lower half. */
+export function rowAt(list: HTMLElement, y: number): { target: string; after: boolean } | null {
+  for (const row of list.querySelectorAll<HTMLElement>(":scope > li")) {
+    const box = row.getBoundingClientRect();
+    if (y < box.top || y > box.bottom) continue;
+    const target = row.dataset.propertyId;
+    return target ? { target, after: y > box.top + box.height / 2 } : null;
+  }
+  return null;
+}
