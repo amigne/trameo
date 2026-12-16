@@ -64,12 +64,14 @@ const CALLOUT_TONES: Record<string, string> = {
 const TASK = /^\[([ xX])\][ \t]+/;
 const SAFE_HREF = /^(https?:|mailto:|tel:|#)/i;
 
+// Every repeated part is bounded, so a long line that never matches costs a bounded
+// amount of work per character instead of a scan to the end of the line (#407).
 const INLINE_SYNTAX = [
-  /(\*\*|__)\S(?:[^\n]*?\S)?\1/, // bold
-  /(^|[^\w*])\*\S(?:[^*\n]*?\S)?\*(?!\*)/, // italic
-  /~~\S(?:[^\n]*?\S)?~~/, // strikethrough
-  /`[^`\n]+`/, // code
-  /\[[^\]\n]+\]\([^)\s]+\)/, // link
+  /(\*\*|__)\S(?:[^\n]{0,100}?\S)?\1/, // bold
+  /(^|[^\w*])\*\S(?:[^*\n]{0,100}?\S)?\*(?!\*)/, // italic
+  /~~\S(?:[^\n]{0,100}?\S)?~~/, // strikethrough
+  /`[^`\n]{1,200}`/, // code
+  /\[[^[\]\n]{1,200}\]\([^()\s]{1,500}\)/, // link
 ];
 
 /**

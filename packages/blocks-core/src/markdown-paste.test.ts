@@ -213,3 +213,32 @@ describe("pasting Markdown in the editor", () => {
     expect(types(editor)[0]).toBe("heading");
   });
 });
+
+describe("looksLikeMarkdown on long lines (#407)", () => {
+  it("stays fast on a long line that never closes its syntax", () => {
+    const n = 200_000;
+    const lines = [
+      "[".repeat(n),
+      "**a ".repeat(n / 4),
+      "__a ".repeat(n / 4),
+      "[a](".repeat(n / 4),
+      "~~a ".repeat(n / 4),
+      "*a ".repeat(n / 3),
+      "`".repeat(n),
+    ];
+    for (const line of lines) {
+      const start = performance.now();
+      looksLikeMarkdown(line);
+      // About 70 ms at most on a developer machine; the margin absorbs slow CI runners,
+      // while the quadratic version took from 8 to 37 seconds.
+      expect(performance.now() - start).toBeLessThan(1000);
+    }
+  });
+
+  it("still finds inline syntax", () => {
+    expect(looksLikeMarkdown("see [the docs](https://example.com/docs) here")).toBe(true);
+    expect(looksLikeMarkdown("a **bold** word")).toBe(true);
+    expect(looksLikeMarkdown("a ~~struck~~ word")).toBe(true);
+    expect(looksLikeMarkdown("just [brackets] and (parentheses)")).toBe(false);
+  });
+});
