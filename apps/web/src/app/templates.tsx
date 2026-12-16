@@ -45,6 +45,7 @@ import {
 import { ChevronDown, FilePlus, LayoutTemplate, Plus, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type * as Y from "yjs";
+import { useDocumentTitle } from "./document-title.ts";
 import { Header } from "./Header.tsx";
 import { ItemIcon } from "./ItemList.tsx";
 import { t } from "./i18n.ts";
@@ -569,9 +570,7 @@ export function TemplateStarter({
 
 export function TemplatesView({ onExpand }: { onExpand?: (() => void) | undefined }) {
   const { doc, tree, settled, canWrite } = useWorkspace();
-  useEffect(() => {
-    document.title = t("Templates · Trameo");
-  }, []);
+  useDocumentTitle(t("Templates"));
   return (
     <>
       <Header

@@ -33,6 +33,7 @@ import {
   useState,
 } from "react";
 import type * as Y from "yjs";
+import { useDocumentTitle } from "./document-title.ts";
 import { Header } from "./Header.tsx";
 import { ItemIcon } from "./ItemList.tsx";
 import { t } from "./i18n.ts";
@@ -95,9 +96,7 @@ export function PropertiesView({ onExpand }: { onExpand?: (() => void) | undefin
     },
   });
 
-  useEffect(() => {
-    document.title = t("Properties · Trameo");
-  }, []);
+  useDocumentTitle(t("Properties"));
 
   const list =
     sort === "order"

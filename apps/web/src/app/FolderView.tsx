@@ -37,6 +37,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { copyPageLink } from "./copy-link.ts";
+import { useDocumentTitle } from "./document-title.ts";
 import { FolderListBar } from "./FolderListBar.tsx";
 import { Header } from "./Header.tsx";
 import { ItemList } from "./ItemList.tsx";
@@ -85,9 +86,7 @@ export function FolderView({
   const [focusTitle] = useState(() => consumeTitleFocus(folderId));
   const label = record ? pageLabel(record.title) : "";
 
-  useEffect(() => {
-    document.title = `${label} · Trameo`;
-  }, [label]);
+  useDocumentTitle(label);
 
   if (!record || !root) return null;
   const inTrash = tree.isInTrash(folderId);

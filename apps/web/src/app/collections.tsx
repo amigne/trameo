@@ -34,6 +34,7 @@ import { Layers, Plus, Trash2, X } from "lucide-react";
 import { type FormEvent, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type * as Y from "yjs";
 import { type ColumnChoice, columnChoices, FilterRow } from "./DatabaseViewBar.tsx";
+import { useDocumentTitle } from "./document-title.ts";
 import { CenteredMessage, Header } from "./Header.tsx";
 import { ItemList } from "./ItemList.tsx";
 import { t } from "./i18n.ts";
@@ -156,9 +157,7 @@ export function CollectionView({
   useEffect(() => {
     if (collection) setName(collection.name);
   }, [collection]);
-  useEffect(() => {
-    document.title = `${collection?.name ?? t("Collection")} · Trameo`;
-  }, [collection]);
+  useDocumentTitle(collection?.name ?? t("Collection"));
 
   if (!collection || !doc) {
     return (

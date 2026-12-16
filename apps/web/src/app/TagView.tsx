@@ -3,6 +3,7 @@ import { Button } from "@trameo/ui";
 import { deleteTag, renameTag, setTagColor } from "@trameo/workspace";
 import { Tag, Trash2 } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
+import { useDocumentTitle } from "./document-title.ts";
 import { CenteredMessage, Header } from "./Header.tsx";
 import { ItemList } from "./ItemList.tsx";
 import { t } from "./i18n.ts";
@@ -30,9 +31,7 @@ export function TagView({
   useEffect(() => {
     if (tag) setName(tag.name);
   }, [tag]);
-  useEffect(() => {
-    document.title = `${tag ? t("Tag {{name}}", { name: tag.name }) : t("Tag")} · Trameo`;
-  }, [tag]);
+  useDocumentTitle(tag ? t("Tag {{name}}", { name: tag.name }) : t("Tag"));
 
   if (!tag || !doc) {
     return (
