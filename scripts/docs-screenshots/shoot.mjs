@@ -977,6 +977,12 @@ async function commentsScene(lang, t, data, out, page) {
     await bruno.keyboard.press("Control+Enter");
     await panel.getByText(content.comment.text.trim()).waitFor();
     await bruno.locator(".trameo-comment").first().waitFor();
+    // Bruno's browser stays open until the server has his comment: closed earlier, it
+    // would reach the server only the next time he opens Trameo (#400).
+    await until("mention on the server", async () => {
+      const list = await ok(await data.api.get("/api/v1/notifications"), "notifications");
+      return list.items.some((n) => n.event_type === "comments.mention" && !n.read);
+    });
   } finally {
     await context.close();
   }
@@ -987,8 +993,14 @@ async function commentsScene(lang, t, data, out, page) {
   const bell = page.getByRole("button", { name: t("Notifications") });
   await until("notification", async () => {
     await page.reload();
-    await bell.waitFor();
-    return (await bell.getByText("1", { exact: true }).count()) > 0;
+    // The count shows once the bell has loaded the notifications, after the page (#400).
+    return bell
+      .getByText("1", { exact: true })
+      .waitFor({ timeout: 10_000 })
+      .then(
+        () => true,
+        () => false,
+      );
   });
   await bell.click();
   // The bell shows the server's words, in the account's language.
