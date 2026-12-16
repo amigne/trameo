@@ -574,6 +574,7 @@ async function shoot(page, lang, t, data) {
   await formulaScene(lang, t, data, out, page);
   await selectOptionsScene(lang, t, data, out, page);
   await relationScene(lang, t, data, out, page);
+  await propertyOrderScene(lang, t, data, out, page);
   await modulesScene(lang, t, data, out, page);
   await rowTemplateScene(lang, t, data, out, page);
   await desktopConnectScene(lang, t, data, out);
@@ -2446,6 +2447,27 @@ async function selectOptionsScene(lang, t, data, out, page) {
   await page.screenshot({ path: join(out, "select-options.png") });
   console.log(`  ${lang}/images/select-options.png`);
   await page.keyboard.press("Escape");
+}
+
+// The order in which pages show their properties (#395): one dragged by its handle. It is
+// put back where it was, so the next screenshots keep their order.
+async function propertyOrderScene(lang, t, data, out, page) {
+  await page.goto(`${BASE}/proprietes`);
+  await page.getByRole("button", { name: t("page order") }).click();
+  const rows = page.locator("[data-property-id]");
+  await until("properties", async () => (await rows.count()) >= 3);
+  const handle = await rows.nth(2).getByRole("button").first().boundingBox();
+  const first = await rows.first().boundingBox();
+  if (!handle || !first) throw new Error("properties not shown");
+  const from = { x: handle.x + handle.width / 2, y: handle.y + handle.height / 2 };
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x, first.y + 6, { steps: 8 });
+  await settle(page);
+  await page.screenshot({ path: join(out, "properties-order.png") });
+  console.log(`  ${lang}/images/properties-order.png`);
+  await page.mouse.move(from.x, from.y, { steps: 8 });
+  await page.mouse.up();
 }
 
 // A relation property (#318): the city page linked to the trip, its picker open.

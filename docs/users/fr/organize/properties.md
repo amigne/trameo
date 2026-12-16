@@ -83,11 +83,15 @@ Cliquez sur le nom d'une propriété sur une page :
 
 ## Toutes les propriétés de l'espace
 
-Cliquez sur **Propriétés** en bas de la barre latérale pour voir toutes les **Propriétés de l'espace**, avec le nombre de pages qui utilisent chacune. **Trier par** les classe par nom ou par usage. Cliquez sur une propriété pour voir les pages qui la portent. Son menu « ⋯ » propose :
+Cliquez sur **Propriétés** en bas de la barre latérale pour voir toutes les **Propriétés de l'espace**, avec le nombre de pages qui utilisent chacune. **Trier par** les classe par **nom**, par **utilisation**, ou dans l'**ordre des pages**, celui dans lequel les pages affichent leurs propriétés. Cliquez sur une propriété pour voir les pages qui la portent. Son menu « ⋯ » propose :
 
 - **Renommer** ;
 - **Fusionner dans « … »** une autre propriété : ses valeurs passent dans l'autre ; une page qui a déjà une valeur la garde ;
 - **Supprimer**, avec toutes ses valeurs.
+
+Dans l'**ordre des pages**, un éditeur change l'ordre des propriétés sur toutes les pages : faites glisser une propriété par sa poignée, à gauche de son nom, à la souris ou au doigt, ou choisissez **Monter** ou **Descendre** dans son menu « ⋯ ». Le nouvel ordre s'affiche aussitôt sur toutes les pages, pour tous les membres.
+
+![Les propriétés de l'espace dans l'ordre des pages, l'une en cours de déplacement](../images/properties-order.png)
 
 ## Filtres
 
