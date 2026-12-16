@@ -3,6 +3,7 @@ import { Button } from "@trameo/ui";
 import { emptyTrash, type PageRecord, purgePage, restorePage } from "@trameo/workspace";
 import { RotateCcw, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useDocumentTitle } from "./document-title.ts";
 import { Header } from "./Header.tsx";
 import { ItemIcon } from "./ItemList.tsx";
 import { t } from "./i18n.ts";
@@ -19,9 +20,7 @@ export function TrashView({ onExpand }: { onExpand?: (() => void) | undefined })
   const [confirmEmpty, setConfirmEmpty] = useState(false);
   const pages = tree.trash;
 
-  useEffect(() => {
-    document.title = t("Trash · Trameo");
-  }, []);
+  useDocumentTitle(t("Trash"));
 
   return (
     <>
