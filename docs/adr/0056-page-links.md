@@ -25,3 +25,11 @@ A page shows nothing of the pages that link to it, nor gathers the pages it link
 - Links inside the content of a synced block (ADR 0028) belong to the synced content, not to the pages showing it: they are not listed.
 - Titles come from the tree projection: the list shows the current title of each page, not the text of the link.
 - The projection is rebuilt by emptying `page_link_origins`: the next startup reads every document again.
+
+## Amendment (2026-12-17): graph of a workspace
+
+The graph view ([amigne/trameo#105](https://github.com/amigne/trameo/issues/105)) reads the same projection for a whole workspace: `GET /api/v1/workspaces/{id}/graph` (`workspaceGraph`, not in the public API) gives `nodes` and `edges` in two queries.
+
+- **Nodes**: every item of the tree (`pages` projection) outside the trash, linked or not, folders and databases included: `{id, title, icon, kind, parent_id, tags}`, `parent_id` being the effective parent and `tags` the ids of its tags (`page_tags`). A page under a trashed one is in the trash too. Contents of synced blocks are left out, and so are templates, known from the search index (`page_search.template`): a template made in the last seconds may show for a moment.
+- **Edges**: `{source, target, kind}`, once per pair and kind, both ends among the nodes, links of a page to itself left out. Both ends are checked through `pages`, as for the linked pages.
+- **Access**: whoever can read the workspace; 404 for anyone else, as the other workspace endpoints.

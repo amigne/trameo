@@ -5,6 +5,7 @@ The tree itself is read and changed through sync, in the workspace's root Yjs do
 """
 
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, status
@@ -70,6 +71,31 @@ class PageOut(BaseModel):
     icon: str | None
     trashed_at: datetime | None
     tag_ids: list[UUID]
+
+
+class GraphNodeOut(BaseModel):
+    """An item of the tree: a page, a database, a folder… (`kind`)."""
+
+    id: UUID
+    title: str
+    icon: str | None
+    kind: str
+    parent_id: UUID | None
+    tags: list[UUID]
+    """Ids of its tags (`listTags`)."""
+
+
+class GraphEdgeOut(BaseModel):
+    """A link from `source` to `target`: by its content, or by a relation property."""
+
+    source: UUID
+    target: UUID
+    kind: Literal["content", "relation"]
+
+
+class WorkspaceGraphOut(BaseModel):
+    nodes: list[GraphNodeOut]
+    edges: list[GraphEdgeOut]
 
 
 class TagOut(BaseModel):
@@ -276,3 +302,31 @@ async def list_tags(workspace_id: UUID, services: ServicesDep, user: CurrentUser
         TagOut(id=t.id, name=t.name, color=t.color, pages=t.pages)
         for t in await services.documents.list_tags(workspace_id)
     ]
+
+
+@router.get("/{workspace_id}/graph", operation_id="workspaceGraph")
+async def workspace_graph(
+    workspace_id: UUID, services: ServicesDep, user: CurrentUser
+) -> WorkspaceGraphOut:
+    """The graph of a workspace (#105): its pages and folders outside the trash, linked or
+    not (templates and synced contents left out), and the links between them, once per
+    pair and kind, links of a page to itself left out. Read from projections of the
+    documents: a change of the last seconds may be missing for a moment."""
+    await require(services, user, workspace_id, "read")
+    graph = await services.links.graph(workspace_id)
+    return WorkspaceGraphOut(
+        nodes=[
+            GraphNodeOut(
+                id=n.page_id,
+                title=n.title,
+                icon=n.icon,
+                kind=n.kind,
+                parent_id=n.parent_id,
+                tags=n.tag_ids,
+            )
+            for n in graph.nodes
+        ],
+        edges=[
+            GraphEdgeOut(source=e.source_id, target=e.target_id, kind=e.kind) for e in graph.edges
+        ],
+    )

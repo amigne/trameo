@@ -48,6 +48,29 @@ class PageLinks:
 
 
 @dataclass(frozen=True, slots=True)
+class GraphNode:
+    page_id: UUID
+    title: str
+    icon: str | None
+    kind: str
+    parent_id: UUID | None
+    tag_ids: list[UUID]
+
+
+@dataclass(frozen=True, slots=True)
+class GraphEdge:
+    source_id: UUID
+    target_id: UUID
+    kind: LinkKind
+
+
+@dataclass(frozen=True, slots=True)
+class WorkspaceGraph:
+    nodes: list[GraphNode]
+    edges: list[GraphEdge]
+
+
+@dataclass(frozen=True, slots=True)
 class Unprojected:
     """A document whose links were never read: a page, or a workspace's root document
     (`page_id` None)."""
@@ -97,6 +120,50 @@ _LINKED = """
 """
 _INCOMING = text(_LINKED.format(own="target_page_id", other="source_page_id"))
 _OUTGOING = text(_LINKED.format(own="source_page_id", other="target_page_id"))
+
+# The items of a workspace's tree for its graph (#105): pages and folders outside the trash
+# (a page under a trashed one is in the trash too), without the contents of synced blocks
+# nor templates (known from the search index: a template made in the last seconds may show
+# for a moment), with their tags.
+_GRAPH_NODES = text(
+    """
+    WITH RECURSIVE hidden AS (
+      SELECT p.id FROM pages p
+      LEFT JOIN page_search s ON s.page_id = p.id
+      WHERE p.workspace_id = :workspace_id
+        AND (p.trashed_at IS NOT NULL OR coalesce(s.template, false))
+      UNION
+      SELECT c.id FROM pages c
+      JOIN hidden h ON c.parent_id = h.id
+      WHERE c.workspace_id = :workspace_id
+    )
+    SELECT p.id, p.title, p.icon, p.kind, p.parent_id,
+           coalesce(array_agg(t.id ORDER BY t.id) FILTER (WHERE t.id IS NOT NULL), '{}')
+    FROM pages p
+    LEFT JOIN page_tags pt ON pt.page_id = p.id
+    LEFT JOIN tags t ON t.id = pt.tag_id AND t.workspace_id = :workspace_id
+    WHERE p.workspace_id = :workspace_id
+      AND p.kind <> 'synced'
+      AND p.id NOT IN (SELECT id FROM hidden)
+    GROUP BY p.id
+    ORDER BY lower(p.title), p.id
+    """
+)
+# The links between two items of the workspace, once per kind; the ends are checked
+# against the nodes afterwards (trash, templates).
+_GRAPH_EDGES = text(
+    """
+    SELECT DISTINCT l.source_page_id, l.target_page_id, l.kind
+    FROM page_links l
+    JOIN pages s ON s.id = l.source_page_id
+    JOIN pages t ON t.id = l.target_page_id
+    WHERE s.workspace_id = :workspace_id
+      AND t.workspace_id = :workspace_id
+      AND l.source_page_id <> l.target_page_id
+      AND l.kind IN ('content', 'relation')
+    ORDER BY l.source_page_id, l.target_page_id, l.kind
+    """
+)
 
 _UNPROJECTED_PAGES = """
     SELECT p.workspace_id, p.id FROM pages p
@@ -150,6 +217,21 @@ class LinkService:
         return PageLinks(
             [LinkedPage(*row) for row in incoming], [LinkedPage(*row) for row in outgoing]
         )
+
+    async def graph(self, workspace_id: UUID) -> WorkspaceGraph:
+        """The items of a workspace outside the trash (templates and synced contents left
+        out), linked or not, and the links between them: once per pair and kind."""
+        params = {"workspace_id": workspace_id}
+        async with self._engine.connect() as conn:
+            nodes = [GraphNode(*row) for row in await conn.execute(_GRAPH_NODES, params)]
+            rows = (await conn.execute(_GRAPH_EDGES, params)).all()
+        ids = {node.page_id for node in nodes}
+        edges = [
+            GraphEdge(source, target, kind)
+            for source, target, kind in rows
+            if source in ids and target in ids
+        ]
+        return WorkspaceGraph(nodes, edges)
 
     async def unprojected(self, workspace_id: UUID | None = None) -> list[Unprojected]:
         """Pages and root documents whose links were never read (of one workspace, or

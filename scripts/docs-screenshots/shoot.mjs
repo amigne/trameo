@@ -2644,6 +2644,16 @@ async function tutorialScene(lang, t, data, out, page) {
   await saveShotStill(page, out, lang, "linked-pages");
   await linksButton.click();
 
+  // Knowledge graph (#105): the whole workspace, once the layout has settled.
+  await page.getByRole("button", { name: t("Graph"), exact: true }).click();
+  await page
+    .getByRole("list", { name: t("Pages of the graph") })
+    .getByRole("button", { name: itineraryName, exact: true })
+    .waitFor({ state: "attached" });
+  await page.waitForTimeout(6000);
+  await page.mouse.move(1270, 790);
+  await saveShotStill(page, out, lang, "graph");
+
   // Lesson 8: writing offline; the status at the top of the page. Going offline does not
   // cut an open WebSocket: the sync socket goes through a route, closed once offline.
   let socket = null;

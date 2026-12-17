@@ -624,6 +624,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace_id}/graph": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Workspace Graph
+         * @description The graph of a workspace (#105): its pages and folders outside the trash, linked or
+         *     not (templates and synced contents left out), and the links between them, once per
+         *     pair and kind, links of a page to itself left out. Read from projections of the
+         *     documents: a change of the last seconds may be missing for a moment.
+         */
+        get: operations["workspaceGraph"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/deleted-workspaces": {
         parameters: {
             query?: never;
@@ -3616,6 +3639,48 @@ export interface components {
             /** Last Error */
             last_error: string | null;
         };
+        /**
+         * GraphEdgeOut
+         * @description A link from `source` to `target`: by its content, or by a relation property.
+         */
+        GraphEdgeOut: {
+            /**
+             * Source
+             * Format: uuid
+             */
+            source: string;
+            /**
+             * Target
+             * Format: uuid
+             */
+            target: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "content" | "relation";
+        };
+        /**
+         * GraphNodeOut
+         * @description An item of the tree: a page, a database, a folder… (`kind`).
+         */
+        GraphNodeOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /** Icon */
+            icon: string | null;
+            /** Kind */
+            kind: string;
+            /** Parent Id */
+            parent_id: string | null;
+            /** Tags */
+            tags: string[];
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -5609,6 +5674,13 @@ export interface components {
              */
             created_at: string;
         };
+        /** WorkspaceGraphOut */
+        WorkspaceGraphOut: {
+            /** Nodes */
+            nodes: components["schemas"]["GraphNodeOut"][];
+            /** Edges */
+            edges: components["schemas"]["GraphEdgeOut"][];
+        };
         /** WorkspaceIn */
         WorkspaceIn: {
             /** Name */
@@ -7018,6 +7090,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TagOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    workspaceGraph: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceGraphOut"];
                 };
             };
             /** @description Validation Error */

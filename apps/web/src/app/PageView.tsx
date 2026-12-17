@@ -39,6 +39,7 @@ import {
   Sparkles,
   Tags,
   Trash2,
+  Waypoints,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { hiddenModules, registry } from "../modules.ts";
@@ -80,7 +81,7 @@ import { JournalActivity, JournalBar } from "./journal.tsx";
 import { LinksPanel } from "./links-panel.tsx";
 import { MoveToDialog } from "./moves.tsx";
 import { native, saveFrom } from "./native.ts";
-import { navigate, navigateToPage } from "./navigation.ts";
+import { graphPath, navigate, navigateToPage } from "./navigation.ts";
 import { AddCoverButton, CoverBanner } from "./PageCover.tsx";
 import { IconHeader } from "./PageIcon.tsx";
 import { createAndOpen, createFolderAndOpen } from "./PageTree.tsx";
@@ -624,6 +625,13 @@ function PageContent({
                 <MenuItem icon={PanelTop} onSelect={() => openPageInNewTab(pageId)}>
                   {t("Open in a new tab")}
                 </MenuItem>
+                {(record.kind === "page" || record.kind === "database") &&
+                  !isTemplate &&
+                  !isNote && (
+                    <MenuItem icon={Waypoints} onSelect={() => navigate(graphPath(pageId))}>
+                      {t("Show in the graph")}
+                    </MenuItem>
+                  )}
                 <MenuSeparator />
                 <MenuItem
                   icon={FileDown}

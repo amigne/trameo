@@ -104,6 +104,18 @@ Un lien vers un bloc ou un titre de la page compte comme un lien vers la page. L
 
 ![Les pages liées d'une page](images/linked-pages.png)
 
+## Graphe des pages
+
+**Graphe**, dans la barre latérale, dessine les pages et les bases de données de l'espace comme des points, et les liens entre elles comme des traits. Plus une page a de liens, plus son point est gros. Pointez une page pour éclairer ses voisines ; cliquez dessus pour l'ouvrir. Faites glisser une page pour la déplacer, le fond pour vous déplacer, et zoomez avec la molette ou les boutons en bas à droite.
+
+- **Dossier** et **Tag** ne gardent que les pages d'un dossier, ou qui portent un tag.
+- **Inclure les colonnes relation** ajoute les liens faits par les colonnes relation.
+- **Afficher les pages sans lien** ajoute les pages qui ne lient à aucune page et vers lesquelles aucune page ne lie.
+
+Pour voir le voisinage d'une page, choisissez **Afficher dans le graphe** dans son menu : le graphe est centré sur elle, avec les pages qui lui sont liées jusqu'à la **Profondeur** choisie (1 à 3). **Afficher tout l'espace** revient à toutes les pages. Hors ligne, le graphe utilise les derniers liens reçus.
+
+![Le graphe des pages d'un espace](images/graph.png)
+
 ## Dupliquer une page
 
 Choisissez **Dupliquer** dans **Actions sur la page**, ou dans le menu de la page dans l'arbre. La copie, intitulée « <titre> (copie) », se place juste après l'original et s'ouvre. Elle a le même contenu, la même icône, la même couverture, la même description, les mêmes propriétés et les mêmes tags. **Dupliquer avec les sous-pages**, proposé quand la page en a, copie aussi ses sous-pages, à tous les niveaux, avec les bases de données qui s'y trouvent et leurs lignes.

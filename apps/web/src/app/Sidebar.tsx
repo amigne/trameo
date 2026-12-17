@@ -38,6 +38,7 @@ import {
   Trash2,
   UserRound,
   Users,
+  Waypoints,
 } from "lucide-react";
 import { type ComponentType, type ReactNode, useEffect, useState } from "react";
 import type * as Y from "yjs";
@@ -51,7 +52,7 @@ import { ImportDialog } from "./ImportDialog.tsx";
 import { t } from "./i18n.ts";
 import { useOpenJournal } from "./journal.tsx";
 import { native } from "./native.ts";
-import { navigate, tagPath } from "./navigation.ts";
+import { graphPath, navigate, tagPath } from "./navigation.ts";
 import { NotificationsButton } from "./notifications.tsx";
 import {
   createAndOpen,
@@ -81,6 +82,7 @@ interface SidebarProps {
   currentPageId: string | null;
   currentTagId: string | null;
   trashOpen: boolean;
+  graphOpen?: boolean;
   scratchpadOpen?: boolean;
   propertiesOpen: boolean;
   templatesOpen: boolean;
@@ -116,6 +118,7 @@ export function Sidebar({
   currentPageId,
   currentTagId,
   trashOpen,
+  graphOpen = false,
   scratchpadOpen = false,
   propertiesOpen,
   templatesOpen,
@@ -184,6 +187,9 @@ export function Sidebar({
             </Button>
           </div>
         )}
+        <NavItem icon={Waypoints} active={graphOpen} onClick={() => navigate(graphPath(null))}>
+          {t("Graph")}
+        </NavItem>
       </div>
 
       <section className="flex min-h-0 flex-1 flex-col px-2 pt-5">

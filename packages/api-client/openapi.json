@@ -1598,6 +1598,50 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspace_id}/graph": {
+      "get": {
+        "tags": [
+          "workspaces"
+        ],
+        "summary": "Workspace Graph",
+        "description": "The graph of a workspace (#105): its pages and folders outside the trash, linked or\nnot (templates and synced contents left out), and the links between them, once per\npair and kind, links of a page to itself left out. Read from projections of the\ndocuments: a change of the last seconds may be missing for a moment.",
+        "operationId": "workspaceGraph",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceGraphOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/deleted-workspaces": {
       "get": {
         "tags": [
@@ -9758,6 +9802,95 @@
         ],
         "title": "FailingChannelOut"
       },
+      "GraphEdgeOut": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Source"
+          },
+          "target": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Target"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "content",
+              "relation"
+            ],
+            "title": "Kind"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "target",
+          "kind"
+        ],
+        "title": "GraphEdgeOut",
+        "description": "A link from `source` to `target`: by its content, or by a relation property."
+      },
+      "GraphNodeOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          },
+          "tags": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Tags"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "icon",
+          "kind",
+          "parent_id",
+          "tags"
+        ],
+        "title": "GraphNodeOut",
+        "description": "An item of the tree: a page, a database, a folder… (`kind`)."
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -15100,6 +15233,30 @@
           "created_at"
         ],
         "title": "WatchOut"
+      },
+      "WorkspaceGraphOut": {
+        "properties": {
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/GraphNodeOut"
+            },
+            "type": "array",
+            "title": "Nodes"
+          },
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/GraphEdgeOut"
+            },
+            "type": "array",
+            "title": "Edges"
+          }
+        },
+        "type": "object",
+        "required": [
+          "nodes",
+          "edges"
+        ],
+        "title": "WorkspaceGraphOut"
       },
       "WorkspaceIn": {
         "properties": {

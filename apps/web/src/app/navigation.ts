@@ -8,6 +8,7 @@ export type Route =
   | { kind: "scratchpad" }
   | { kind: "properties" }
   | { kind: "templates" }
+  | { kind: "graph"; centre: string | null }
   | { kind: "tag"; id: string }
   | { kind: "collection"; id: string }
   | { kind: "invitation"; token: string };
@@ -15,6 +16,7 @@ export type Route =
 const PAGE_PATH = /^\/p\/([0-9a-f-]{36})\/?$/;
 const TAG_PATH = /^\/tag\/([0-9a-f-]{36})\/?$/;
 const COLLECTION_PATH = /^\/collections\/([0-9a-f-]{36})\/?$/;
+const GRAPH_PATH = /^\/graphe(?:\/([0-9a-f-]{36}))?\/?$/;
 const INVITATION_PATH = /^\/invitation\/([A-Za-z0-9_-]{20,128})\/?$/;
 
 function parse(pathname: string): Route {
@@ -26,6 +28,8 @@ function parse(pathname: string): Route {
   if (collection?.[1]) return { kind: "collection", id: collection[1] };
   const invitation = INVITATION_PATH.exec(pathname);
   if (invitation?.[1]) return { kind: "invitation", token: invitation[1] };
+  const graph = GRAPH_PATH.exec(pathname);
+  if (graph) return { kind: "graph", centre: graph[1] ?? null };
   if (pathname === "/corbeille") return { kind: "trash" };
   if (pathname === "/scratchpad") return { kind: "scratchpad" };
   if (pathname === "/proprietes") return { kind: "properties" };
@@ -64,6 +68,11 @@ export function navigate(path: string, { replace = false } = {}): void {
   if (replace) history.replaceState(null, "", path);
   else history.pushState(null, "", path);
   for (const listener of listeners) listener();
+}
+
+/** The knowledge graph (#105): the whole workspace, or centred on a page. */
+export function graphPath(centre: string | null): string {
+  return centre ? `/graphe/${centre}` : "/graphe";
 }
 
 export function tagPath(id: string): string {
