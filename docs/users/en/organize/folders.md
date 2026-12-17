@@ -20,6 +20,8 @@ The **Folder actions** menu (“⋯” at the top right) offers **New page in th
 
 In **Folder actions**, **Template of new pages** chooses a template: every page created in the folder then starts from it, journal pages included in the **Journal** folder ([Journal](journal.md#a-template-for-each-day)). Choose **None** to create empty pages again. See [Templates](../templates.md).
 
+![The template of new pages, in the folder actions](../images/folder-template.png)
+
 ## The list of a folder
 
 The list shows each item with its icon and its title. Above it:
@@ -28,6 +30,8 @@ The list shows each item with its icon and its title. Above it:
 - **Filter** keeps only the items that meet all the conditions you add with **Add a filter** ([Properties](properties.md#filters)).
 
 Click the header of a column to sort the list by it: ascending, then descending, then back to the order of the tree.
+
+![The list of a folder](../images/folder-list.png)
 
 ## Limitations
 

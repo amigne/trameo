@@ -12,9 +12,13 @@ Without a rule, a collection lists only the pages added by hand. Click **Add a r
 
 The list follows the rules at all times: a page that comes to meet them appears, a page that no longer meets them leaves.
 
+![A collection and its rule](../images/collection.png)
+
 ## Adding pages by hand
 
 In **Page actions** of a page, open **Add to a collection** and check the collections the page should be in. The pages added by hand are listed under **Added by hand**, where you can remove them from the collection.
+
+![Adding a page to a collection by hand](../images/add-to-collection.png)
 
 ## Sort
 

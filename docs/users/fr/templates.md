@@ -9,6 +9,8 @@ Un modèle est une page dont d'autres pages partent. Une page créée depuis un 
 
 Un modèle se modifie comme n'importe quelle page. Un bandeau en haut indique « Modèle : les pages créées depuis lui en reçoivent une copie. »
 
+![Un modèle et son bandeau](images/template-page.png)
+
 ## Créer une page depuis un modèle
 
 - Sur le modèle, cliquez sur **Nouvelle page depuis ce modèle** (dans le bandeau ou dans **Actions sur la page**).
@@ -22,6 +24,8 @@ Dans **Actions sur la page** d'une page, choisissez **Appliquer un modèle…**,
 - **Ajouter le contenu du modèle à la fin** ;
 - **Remplacer le contenu de la page** ;
 - **Garder le contenu de la page (propriétés seulement)**.
+
+![Appliquer un modèle à une page](images/apply-template.png)
 
 ## Insérer un modèle dans une page
 
