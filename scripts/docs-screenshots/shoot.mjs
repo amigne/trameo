@@ -510,9 +510,14 @@ async function shoot(page, lang, t, data) {
       .getByRole("button", { name: t("Scratchpad"), exact: true })
       .click();
     await page.getByRole("button", { name: t("New note"), exact: true }).click();
+    await page.waitForURL("**/p/**");
+    await page.locator(".ProseMirror").first().waitFor();
+    await settle(page);
     const noteTitle = page.getByLabel(t("Page title"));
     await noteTitle.fill(note);
     await noteTitle.press("Enter");
+    // The title is kept: the tab shows it.
+    await page.getByRole("tab", { name: note, selected: true }).waitFor();
     await settle(page);
   }
   await page
@@ -729,7 +734,29 @@ async function shoot(page, lang, t, data) {
     await guest.close();
   }
 
+  // The tutorial's steps, in a workspace as the tutorial leaves it: made again, since the
+  // other scenes changed this one.
+  const tutorial = await prepare(data.api, lang, t, page);
+  await tutorialScene(lang, t, tutorial, out, page);
   await passwordChangeScene(lang, t, data, out);
+
+  // The scratchpad notes leave the personal workspace, shared by every language: moved
+  // into this language's workspace, which no later screenshot shows.
+  const workspaces = await ok(await data.api.get("/api/v1/workspaces"), "workspaces");
+  const personal = workspaces.find((w) => w.personal);
+  const personalPages = await ok(
+    await data.api.get(`/api/v1/workspaces/${personal.id}/pages`),
+    "personal pages",
+  );
+  const noteIds = personalPages.filter((p) => notes.includes(p.title)).map((p) => p.id);
+  if (noteIds.length > 0) {
+    await ok(
+      await data.api.post(`/api/v1/workspaces/${personal.id}/transfers`, {
+        data: { page_ids: noteIds, destination_workspace_id: data.workspace.id, mode: "move" },
+      }),
+      "scratchpad notes",
+    );
+  }
 }
 
 /** Signing in with a temporary password: a new password first (#127). */
@@ -2155,6 +2182,152 @@ async function activityScene(lang, t, data, out, page) {
   await page.getByRole("button", { name: t("Back to the current page") }).waitFor();
   await page.getByRole("button", { name: t("Back to the current page") }).click();
   await page.getByRole("button", { name: t("Close the history") }).click();
+}
+
+/**
+ * A discreet frame around the element a screenshot is about (#415), drawn over the page
+ * until `unframe`.
+ */
+async function frame(page, locator) {
+  const box = await locator.boundingBox();
+  if (!box) throw new Error("frame: the element is not visible");
+  await page.evaluate((b) => {
+    const el = document.createElement("div");
+    el.dataset.docsFrame = "";
+    Object.assign(el.style, {
+      position: "fixed",
+      left: `${b.x - 4}px`,
+      top: `${b.y - 4}px`,
+      width: `${b.width + 8}px`,
+      height: `${b.height + 8}px`,
+      border: "2px solid rgba(234, 88, 12, 0.85)",
+      borderRadius: "8px",
+      pointerEvents: "none",
+      zIndex: "2147483647",
+    });
+    document.body.appendChild(el);
+  }, box);
+}
+
+async function unframe(page) {
+  await page.evaluate(() => {
+    for (const el of document.querySelectorAll("[data-docs-frame]")) el.remove();
+  });
+}
+
+/**
+ * The steps of the tutorial (#415) that no reference screenshot shows: a folder, a tag,
+ * a template, a collection, the members, the import and offline work. Last of the run in
+ * each language: what it creates changes no other screenshot.
+ */
+async function tutorialScene(lang, t, data, out, page) {
+  const { content } = data;
+  const fr = lang === "fr";
+  const shot = (name) => saveShot(page, out, lang, name);
+  const tripTitle = fr ? "Voyage à Lisbonne" : "Trip to Lisbon";
+  const trip =
+    (await data.byTitle(tripTitle)) ??
+    (await data.byTitle(fr ? "Voyage à Lisbonne et Porto" : "Trip to Lisbon and Porto"));
+  const openPage = async (id) => {
+    await page.goto(`${BASE}/p/${id}`);
+    await page.locator(".ProseMirror").first().waitFor();
+    await settle(page);
+  };
+
+  // Lesson 2: the folder and what it holds.
+  await openPage(trip);
+  await page
+    .getByRole("treeitem", { name: content.folder })
+    .getByText(content.folder, { exact: true })
+    .first()
+    .click();
+  await page.getByLabel(t("Folder title")).waitFor();
+  await shot("folder-list");
+
+  // Lesson 2: the pages of a tag, and its color.
+  const tagName = fr ? "à préparer" : "to prepare";
+  await openPage(await data.byTitle(fr ? "Itinéraire" : "Itinerary"));
+  await page.getByRole("button", { name: tagName, exact: true }).first().click();
+  await page.getByLabel(t("Tag name")).waitFor();
+  await frame(page, page.getByLabel(t("Tag color")).first());
+  await shot("tag-pages");
+  await unframe(page);
+
+  // Lesson 4: a page saved as a template, and the button that makes pages from it.
+  await openPage(await data.byTitle(fr ? "Lisbonne" : "Lisbon"));
+  await page.getByRole("button", { name: t("Page actions") }).click();
+  await page.getByRole("menuitem", { name: t("Save as template") }).click();
+  const fromTemplate = page.getByRole("button", { name: t("New page from this template") });
+  await fromTemplate.waitFor();
+  await frame(page, fromTemplate);
+  await shot("template-page");
+  await unframe(page);
+  await page.getByRole("button", { name: t("Close the message") }).click();
+
+  // Lesson 6: a collection of the pages to prepare, by a rule on their tag.
+  await page.getByRole("button", { name: t("New collection") }).click();
+  const collectionName = page.getByLabel(t("Collection name"));
+  await collectionName.waitFor();
+  await collectionName.fill(fr ? "À préparer" : "To prepare");
+  await collectionName.press("Enter");
+  const rules = page.getByRole("region", { name: t("Collection rules") });
+  await rules.getByRole("button", { name: t("Add a rule") }).click();
+  await rules.getByLabel(t("Value")).selectOption({ label: tagName });
+  await page.getByText("Budget", { exact: true }).last().waitFor();
+  await shot("collection");
+
+  // Lesson 7: the members of the workspace, and adding a companion.
+  await openPage(trip);
+  const switcher = page.getByRole("button", {
+    name: t("Workspace: {{name}}. Switch workspace", { name: data.workspace.name }),
+  });
+  await switcher.click();
+  await page.getByRole("menuitem", { name: t("Members and settings") }).click();
+  const settings = page.getByRole("dialog", { name: t("Workspace settings") });
+  await settings.getByRole("tab", { name: t("Members") }).click();
+  const addForm = settings
+    .locator("form")
+    .filter({ has: page.getByLabel(t("Add an existing account")) });
+  await settings.getByLabel(t("Add an existing account")).fill("tom@example.com");
+  await page.evaluate(() => document.activeElement?.blur());
+  await frame(page, addForm);
+  await shot("workspace-members");
+  await unframe(page);
+  await page.keyboard.press("Escape");
+  await settings.waitFor({ state: "hidden" });
+
+  // Lesson 8: importing notes, from the menu of the workspace.
+  await switcher.click();
+  await page.getByRole("menuitem", { name: t("Import notes…") }).click();
+  await page.getByRole("dialog", { name: t("Import notes") }).waitFor();
+  await shot("import-notes");
+  await page.keyboard.press("Escape");
+
+  // Lesson 8: writing offline; the status at the top of the page. Going offline does not
+  // cut an open WebSocket: the sync socket goes through a route, closed once offline.
+  let socket = null;
+  await page.routeWebSocket(/\/sync(\?|$)/, (ws) => {
+    socket = ws;
+    ws.connectToServer();
+  });
+  await openPage(trip);
+  await until("routed sync socket", async () => socket);
+  await page.getByText(t("Synced"), { exact: true }).first().waitFor({ timeout: 30_000 });
+  await page.context().setOffline(true);
+  try {
+    await socket.close();
+    const status = page
+      .getByRole("status")
+      .filter({ hasText: t("Offline") })
+      .first();
+    await status.waitFor({ timeout: 30_000 });
+    await frame(page, status);
+    await shot("offline");
+    await unframe(page);
+  } finally {
+    await page.context().setOffline(false);
+  }
+  await page.getByText(t("Synced"), { exact: true }).first().waitFor({ timeout: 60_000 });
 }
 
 async function saveShot(page, out, lang, name) {

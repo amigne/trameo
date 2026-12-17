@@ -21,6 +21,8 @@ In your personal workspace, open the folder “Travel”. To bring it into the s
 
 Editors create and change pages; readers only read them. Several people can write in the same page at the same time: everyone's changes are merged.
 
+![Adding a member to the workspace](../images/workspace-members.png)
+
 ## Going further
 
 - [Workspaces and sharing](../workspaces-and-sharing.md): roles, leaving a workspace.

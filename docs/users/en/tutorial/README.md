@@ -11,4 +11,6 @@ This tutorial takes you through Trameo step by step, by preparing a trip to Lisb
 7. [Working together](07-together.md): a shared workspace and its members.
 8. [In and out](08-in-and-out.md): importing, exporting and working offline.
 
+![The trip page at the end of the tutorial](../images/interface.png)
+
 You need an account on a Trameo server ([Getting started](../getting-started.md)).
