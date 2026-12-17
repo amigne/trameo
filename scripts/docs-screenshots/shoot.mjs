@@ -2610,6 +2610,40 @@ async function tutorialScene(lang, t, data, out, page) {
   await page.evaluate(() => document.activeElement?.blur());
   await shot("database-rollup");
 
+  // Linked pages (#98): two pages link to the trip, the panel lists them with their text.
+  const itineraryName = fr ? "Itinéraire" : "Itinerary";
+  for (const title of [itineraryName, "Budget"]) {
+    const id = await data.byTitle(title);
+    await ok(
+      await data.api.post(`/api/v1/pages/${id}/content`, {
+        data: {
+          markdown: fr
+            ? `Le programme complet est dans [[${tripTitle}]].`
+            : `The whole plan is in [[${tripTitle}]].`,
+        },
+      }),
+      "page link",
+    );
+  }
+  await openPage(trip);
+  const linksButton = page.getByRole("button", { name: t("Linked pages"), exact: true });
+  const linksPanel = page.getByRole("complementary", { name: t("Linked pages") });
+  // The server lists the links once it has read the pages: a few tries.
+  for (let i = 0; i < 20; i++) {
+    await linksButton.click();
+    try {
+      await linksPanel.getByText(itineraryName, { exact: true }).waitFor({ timeout: 1500 });
+      break;
+    } catch {
+      await linksButton.click();
+      await page.waitForTimeout(1000);
+    }
+  }
+  await linksPanel.getByText("Budget", { exact: true }).waitFor();
+  await page.mouse.move(640, 700);
+  await saveShotStill(page, out, lang, "linked-pages");
+  await linksButton.click();
+
   // Lesson 8: writing offline; the status at the top of the page. Going offline does not
   // cut an open WebSocket: the sync socket goes through a route, closed once offline.
   let socket = null;

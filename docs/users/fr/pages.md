@@ -93,6 +93,17 @@ Copier le lien d'un bloc est proposé sur les pages que vous pouvez modifier.
 
 ![Un bloc sélectionné avec sa poignée, sur Copier le lien du bloc](images/copy-block-link.png)
 
+## Pages liées
+
+Cliquez sur le bouton des liens, en haut à droite d'une page, pour ouvrir **Pages liées** à côté :
+
+- **Liée depuis** : les pages qui lient vers cette page, avec le texte autour de chaque lien ;
+- **Lie à** : les pages vers lesquelles cette page fait un lien.
+
+Un lien vers un bloc ou un titre de la page compte comme un lien vers la page. Les pages d'une colonne relation comptent aussi, marquées « relation » : décochez **Inclure les colonnes relation** pour les écarter. Cliquez sur une page pour l'ouvrir. Les pages dans la corbeille, et celles que vous ne pouvez pas lire, ne sont pas listées. Hors ligne, le panneau affiche les dernières listes reçues.
+
+![Les pages liées d'une page](images/linked-pages.png)
+
 ## Dupliquer une page
 
 Choisissez **Dupliquer** dans **Actions sur la page**, ou dans le menu de la page dans l'arbre. La copie, intitulée « <titre> (copie) », se place juste après l'original et s'ouvre. Elle a le même contenu, la même icône, la même couverture, la même description, les mêmes propriétés et les mêmes tags. **Dupliquer avec les sous-pages**, proposé quand la page en a, copie aussi ses sous-pages, à tous les niveaux, avec les bases de données qui s'y trouvent et leurs lignes.

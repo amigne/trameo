@@ -156,17 +156,17 @@ doc_snapshots(id, doc_id, upto_update_id, state bytea, created_at) -- état comp
 
 Quand un document change, le hub de synchro du processus `api` prévient des projecteurs en mémoire, qui recalculent les tables suivantes après un court délai (il n'y a pas de bus d'événements ni de table _outbox_) :
 
-| Projection         | Table ou sortie                                                                           | Sert à                                                                    |
-| ------------------ | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| Arborescence       | `pages` (module `documents`) : type, parent effectif, titre, corbeille                    | Droits (remonter jusqu'à l'espace), recherche, tâches serveur             |
-| Tags               | `tags`, `page_tags` (module `documents`)                                                  | Liste des tags, filtres, recherche, export                                |
-| Fichiers cités     | `attachment_refs` (module `files`) : `fileId` relevés dans chaque page                    | Droit de lecture d'un fichier copié, ménage, export zip                   |
-| Texte brut + titre | `page_search` (`tsvector`, configuration `trameo_fr` = `french` + `unaccent`, `pg_trgm`)  | Recherche plein texte ([ADR 0021](adr/0021-search.md))                    |
-| Liens entre pages  | `page_links(source, target, block_id)` — **pas encore implémentée** (module `links` vide) | Liens bidirectionnels, liens entrants, ménage assisté                     |
-| Markdown / CSV     | Volume `mirror/` — **pas encore implémenté** (module `mirror` vide)                       | Miroir en fichiers ouverts                                                |
-| Vecteurs           | `page_embeddings`, `page_embedding_sources` (pgvector), remplies par le `worker`          | Recherche sémantique, assistant ([ADR 0033](adr/0033-semantic-search.md)) |
+| Projection         | Table ou sortie                                                                          | Sert à                                                                    |
+| ------------------ | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Arborescence       | `pages` (module `documents`) : type, parent effectif, titre, corbeille                   | Droits (remonter jusqu'à l'espace), recherche, tâches serveur             |
+| Tags               | `tags`, `page_tags` (module `documents`)                                                 | Liste des tags, filtres, recherche, export                                |
+| Fichiers cités     | `attachment_refs` (module `files`) : `fileId` relevés dans chaque page                   | Droit de lecture d'un fichier copié, ménage, export zip                   |
+| Texte brut + titre | `page_search` (`tsvector`, configuration `trameo_fr` = `french` + `unaccent`, `pg_trgm`) | Recherche plein texte ([ADR 0021](adr/0021-search.md))                    |
+| Liens entre pages  | `page_links`, `page_link_origins` (module `links`) : liens du contenu et des relations   | Pages liées, liens entrants ([ADR 0056](adr/0056-page-links.md))          |
+| Markdown / CSV     | Volume `mirror/` — **pas encore implémenté** (module `mirror` vide)                      | Miroir en fichiers ouverts                                                |
+| Vecteurs           | `page_embeddings`, `page_embedding_sources` (pgvector), remplies par le `worker`         | Recherche sémantique, assistant ([ADR 0033](adr/0033-semantic-search.md)) |
 
-Sont en place : l'arborescence et les tags (`TreeProjector`, 300 ms après la dernière modification du document racine, puis à chaque démarrage), les fichiers cités (`ReferenceProjector`, 2 secondes après la dernière modification d'une page), le texte de recherche (indexeur de `trameo.search`, qui rattrape au démarrage les pages jamais indexées) et l'index des commentaires (`CommentProjector`, ADR 0031). Ces quatre projections tournent dans le processus `api`. Les vecteurs sont calculés par le `worker` (tâche `trameo.semantic_index`, chaque minute) à partir du texte de `page_search`.
+Sont en place : l'arborescence et les tags (`TreeProjector`, 300 ms après la dernière modification du document racine, puis à chaque démarrage), les fichiers cités (`ReferenceProjector`, 2 secondes après la dernière modification d'une page), le texte de recherche (indexeur de `trameo.search`, qui rattrape au démarrage les pages jamais indexées), les liens entre pages (`LinkProjector` de `trameo.links`, 2 secondes après la dernière modification d'une page ou du document racine, qui rattrape au démarrage les documents jamais lus, ADR 0056) et l'index des commentaires (`CommentProjector`, ADR 0031). Ces cinq projections tournent dans le processus `api`. Les vecteurs sont calculés par le `worker` (tâche `trameo.semantic_index`, chaque minute) à partir du texte de `page_search`.
 
 Aucune de ces tables ne fait autorité : elles se recalculent à partir des documents Yjs. Il n'existe pas encore de commande pour les reconstruire toutes à la demande.
 
@@ -185,7 +185,7 @@ server/src/trameo/
   blocks/        contenu des pages : lecture Yjs, Markdown, texte brut, modules de blocs
   sync/          passerelle WebSocket, persistance Yjs, compactage, instantanés
   search/        indexation et requêtes (plein texte, sens)
-  links/         extraction et requêtes des liens (prévu : paquet vide)
+  links/         projection `page_links` et requêtes des pages liées (ADR 0056) ; la lecture des documents est dans documents/page_links.py
   comments/      commentaires (ADR 0031) : contrôle des mises à jour, projection, notifications
   files/         fichiers joints : envoi, stockage par empreinte, références, ménage (vignettes plus tard)
   transfer/      import d'archives (Obsidian, Notion, Joplin, AFFiNE, Markdown), de sauvegardes AFFiNE (affine_backup.py) et connexion à Notion (notion.py) vers un plan de pages ; écrit par api/importer.py
@@ -452,7 +452,7 @@ Le fichier `docker-compose.yml` à la racine décrit tout ce qu'il faut pour fai
 | Préparé dès la V1                  | Comment                                                                                  |
 | ---------------------------------- | ---------------------------------------------------------------------------------------- |
 | Historique et voyage dans le temps | Mises à jour en ajout seul + instantanés                                                 |
-| Liens entrants, graphe             | Projection `page_links` prévue (module `links`, pas encore écrit)                        |
+| Liens entrants, graphe             | Projection `page_links` (module `links`, ADR 0056) ; graphe pas encore écrit             |
 | Groupes, droits par page           | ACL générique avec héritage                                                              |
 | Miroir en fichiers ouverts         | Projection Markdown prévue (module `mirror` et volume `mirror`, pas encore écrits)       |
 | Blocs enfichables, extensions      | Registre de blocs utilisé par les blocs de base eux-mêmes                                |

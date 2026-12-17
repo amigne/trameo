@@ -1757,6 +1757,53 @@
         }
       }
     },
+    "/api/v1/pages/{page_id}/links": {
+      "get": {
+        "tags": [
+          "pages"
+        ],
+        "summary": "Page Links",
+        "description": "The pages linking to a page (`incoming`) and the pages it links to (`outgoing`), by\ntitle: only pages of its workspace outside the trash. A page linked both by its content\nand by a relation is given once for each. Read from a projection of the documents: a\nlink written in the last seconds may be missing for a moment.",
+        "operationId": "pageLinks",
+        "parameters": [
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Page Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageLinksOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "unknown page"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/pages/{page_id}/markdown": {
       "get": {
         "tags": [
@@ -10879,6 +10926,59 @@
         "type": "object",
         "title": "KeyPatch"
       },
+      "LinkedPageOut": {
+        "properties": {
+          "page_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Page Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "content",
+              "relation"
+            ],
+            "title": "Kind"
+          },
+          "excerpt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Excerpt"
+          }
+        },
+        "type": "object",
+        "required": [
+          "page_id",
+          "title",
+          "icon",
+          "kind",
+          "excerpt"
+        ],
+        "title": "LinkedPageOut",
+        "description": "A page linking to the page, or linked from it (#98): by its content (`excerpt`: the\ntext around the link) or by a relation property (`excerpt` null)."
+      },
       "LoginIn": {
         "properties": {
           "email": {
@@ -12531,6 +12631,30 @@
           "role"
         ],
         "title": "PageInfoOut"
+      },
+      "PageLinksOut": {
+        "properties": {
+          "incoming": {
+            "items": {
+              "$ref": "#/components/schemas/LinkedPageOut"
+            },
+            "type": "array",
+            "title": "Incoming"
+          },
+          "outgoing": {
+            "items": {
+              "$ref": "#/components/schemas/LinkedPageOut"
+            },
+            "type": "array",
+            "title": "Outgoing"
+          }
+        },
+        "type": "object",
+        "required": [
+          "incoming",
+          "outgoing"
+        ],
+        "title": "PageLinksOut"
       },
       "PageOut": {
         "properties": {
