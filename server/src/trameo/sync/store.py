@@ -7,7 +7,7 @@ from typing import Any
 from uuid import UUID
 
 from pycrdt import Doc
-from sqlalchemy import cast, delete, func, insert, or_, select, text
+from sqlalchemy import LargeBinary, bindparam, cast, delete, func, insert, or_, select, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -309,6 +309,31 @@ class DocStore:
         async with self._engine.connect() as conn:
             rows = await conn.execute(select(DocUpdate.doc_id).union(select(DocSnapshot.doc_id)))
             return [row[0] for row in rows]
+
+    async def mentioning(self, doc_ids: list[str], needles: list[str]) -> set[str]:
+        """Documents among `doc_ids` whose stored updates hold one of `needles` (ids, as
+        text): a quick filter before reading them, which may keep a document that no longer
+        mentions it. Yjs writes strings as UTF-8, so an id written in a document is found
+        as is in one of its updates."""
+        if not doc_ids or not needles:
+            return set()
+        found: set[str] = set()
+        conditions = [
+            text(f"position(:needle{i} IN doc_updates.data) > 0").bindparams(
+                bindparam(f"needle{i}", needle.encode(), type_=LargeBinary)
+            )
+            for i, needle in enumerate(needles)
+        ]
+        async with self._engine.connect() as conn:
+            for start in range(0, len(doc_ids), _BATCH):
+                batch = doc_ids[start : start + _BATCH]
+                rows = await conn.execute(
+                    select(DocUpdate.doc_id)
+                    .where(DocUpdate.doc_id.in_(batch), or_(*conditions))
+                    .distinct()
+                )
+                found.update(row[0] for row in rows)
+        return found
 
     async def erase(self, doc_ids: list[str]) -> None:
         """Erases documents for good (their workspace is erased, #42)."""

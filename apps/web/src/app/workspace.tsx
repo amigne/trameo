@@ -112,7 +112,7 @@ function useWorkspaces(userId: string): { workspaces: WorkspaceInfo[] | null; fa
 const EMPTY_TREE = new TreeSnapshot([]);
 
 /** Snapshot of the tree, computed again on every change of the root document. */
-function useTree(doc: Y.Doc | null): TreeSnapshot {
+export function useTree(doc: Y.Doc | null): TreeSnapshot {
   const store = useMemo(() => {
     let snapshot = doc ? readTree(doc) : EMPTY_TREE;
     return {

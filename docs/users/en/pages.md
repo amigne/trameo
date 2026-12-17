@@ -139,6 +139,26 @@ If your role only allows reading, the menu only offers **Copy link**.
 
 A page moves with its subpages.
 
+### Moving or copying to another workspace
+
+In **Move to…**, choose another workspace you can write to in the list at the top, then the destination page or folder, or **Root of the workspace**. A confirmation says what follows, then:
+
+- **Move** takes the page and its subpages to the other workspace and deletes them from this one. Links from pages left here point to the new pages.
+- **Copy** puts a copy there and keeps the original here.
+
+![Moving a page to another workspace](images/move-to-workspace.png)
+
+What follows: content, title, icon, cover, properties, tags, attachments and the rows of a database; on a move, also comments, the lock and the review date. Properties and tags are matched by name in the other workspace, and created there if missing. In the other workspace, the pages get the day of the move as their creation date.
+
+What does not follow: page history, watchers and automations bound to the pages. Synced blocks are copied: they are no longer synced with the pages left in this workspace.
+
+Limitations:
+
+- you need to be online;
+- moving needs the right to delete the pages here, and both moving and copying need the right to write in the other workspace;
+- a database of the other workspace cannot be the destination;
+- at most 2000 pages at once.
+
 ### Selecting several pages
 
 Hold <kbd>Ctrl</kbd> (<kbd>⌘</kbd> on a Mac) and click pages to add them to the selection, or hold <kbd>Shift</kbd> to select a range. A bar shows how many pages are selected:

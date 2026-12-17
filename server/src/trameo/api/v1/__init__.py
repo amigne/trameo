@@ -30,6 +30,7 @@ from trameo.api.v1 import (
     search,
     sessions,
     tokens,
+    transfers,
     users,
     watches,
     workspaces,
@@ -48,6 +49,7 @@ router.include_router(workspaces.router)
 router.include_router(deleted_workspaces.router)
 router.include_router(pages.router)
 router.include_router(page_writes.router)
+router.include_router(transfers.router)
 router.include_router(history.router)
 router.include_router(activity.router)
 router.include_router(comments.router)

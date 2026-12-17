@@ -232,6 +232,81 @@ def remap(value: Any, ids: Mapping[str, str]) -> Any:
     return value
 
 
+def encode_value(value: Any) -> dict[str, Any]:
+    """One value of a document (a shared type or a plain value), as `encode_doc` writes it."""
+    return _encode(value)
+
+
+def set_encoded(target: Map[Any], key: str, value: dict[str, Any]) -> None:
+    """Writes a value encoded by `encode_value` under `key` of a map of a document."""
+    target[key] = _prelim(value)
+    _fill_attached(target[key], value)
+
+
+def _text_length(chunk: object) -> int:
+    # pycrdt counts text positions in UTF-8 bytes; an embedded element counts for one.
+    return len(chunk.encode()) if isinstance(chunk, str) else 1
+
+
+def remap_in_place(value: Any, ids: Mapping[str, str]) -> bool:
+    """Replaces, in a shared type of a document, every id of `ids` (lowercase keys): in
+    plain values and keys of maps, items of arrays, attributes of elements, formatting and
+    embedded elements of texts. Unlike `remap`, it keeps the document's items, so relative
+    positions into it (comment anchors) stay valid. Returns True if anything changed."""
+    changed = False
+    if isinstance(value, Map):
+        for key, item in list(value.items()):
+            new_key = remap(key, ids)
+            if new_key != key:
+                encoded = remap(_encode(item), ids)
+                del value[key]
+                set_encoded(value, new_key, encoded)
+                changed = True
+            elif isinstance(item, Map | Array | Text | XmlElement | XmlText | XmlFragment):
+                changed = remap_in_place(item, ids) or changed
+            else:
+                new_item = remap(item, ids)
+                if new_item != item:
+                    value[key] = new_item
+                    changed = True
+    elif isinstance(value, Array):
+        for index in range(len(value)):
+            item = value[index]
+            if isinstance(item, Map | Array | Text | XmlElement | XmlText | XmlFragment):
+                changed = remap_in_place(item, ids) or changed
+                continue
+            new_item = remap(item, ids)
+            if new_item != item:
+                del value[index]
+                value.insert(index, new_item)
+                changed = True
+    elif isinstance(value, XmlElement):
+        pairs: Iterator[tuple[str, Any]] = iter(value.attributes.__iter__())
+        for name, attr in list(pairs):
+            new_attr = remap(attr, ids)
+            if new_attr != attr:
+                value.attributes[name] = new_attr
+                changed = True
+        for child in value.children:
+            changed = remap_in_place(child, ids) or changed
+    elif isinstance(value, XmlFragment):
+        for child in value.children:
+            changed = remap_in_place(child, ids) or changed
+    elif isinstance(value, Text | XmlText):
+        offset = 0
+        for chunk, attrs in list(value.diff()):
+            length = _text_length(chunk)
+            if isinstance(chunk, XmlElement):
+                changed = remap_in_place(chunk, ids) or changed
+            if attrs:
+                new_attrs = remap(attrs, ids)
+                if new_attrs != attrs:
+                    value.format(offset, offset + length, new_attrs)
+                    changed = True
+            offset += length
+    return changed
+
+
 def mentioned_ids(value: Any) -> set[UUID]:
     """Every id written in a value: the export finds the files it cites this way."""
     found: set[UUID] = set()

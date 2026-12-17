@@ -835,6 +835,28 @@ export interface paths {
         patch: operations["setPageProperties"];
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace_id}/transfers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Transfer Pages
+         * @description Moves pages (with their subpages) to another workspace, or copies them there. A
+         *     move needs the right to delete the pages in their workspace; both need the right to
+         *     write in the destination.
+         */
+        post: operations["transferPages"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pages/{page_id}/history": {
         parameters: {
             query?: never;
@@ -5322,6 +5344,42 @@ export interface components {
             /** Last Used Ip */
             last_used_ip: string | null;
         };
+        /** TransferIn */
+        TransferIn: {
+            /** Page Ids */
+            page_ids: string[];
+            /**
+             * Destination Workspace Id
+             * Format: uuid
+             */
+            destination_workspace_id: string;
+            /**
+             * Parent Id
+             * @description A page or folder of the destination; none: its root.
+             */
+            parent_id?: string | null;
+            /**
+             * Mode
+             * @default move
+             * @enum {string}
+             */
+            mode: "move" | "copy";
+        };
+        /** TransferOut */
+        TransferOut: {
+            /**
+             * Workspace Id
+             * Format: uuid
+             */
+            workspace_id: string;
+            /**
+             * Ids
+             * @description Each chosen page → its copy.
+             */
+            ids: {
+                [key: string]: string;
+            };
+        };
         /**
          * TurnIn
          * @description A proposal already made, and the person's remark on it.
@@ -7329,6 +7387,53 @@ export interface operations {
                 content?: never;
             };
             /** @description unknown property, or a value that does not fit */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    transferPages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransferIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransferOut"];
+                };
+            };
+            /** @description the role does not allow it, in one of the workspaces */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description unknown workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description unknown page or destination, page in the trash, too many pages */
             422: {
                 headers: {
                     [name: string]: unknown;
