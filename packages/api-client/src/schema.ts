@@ -700,6 +700,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pages/{page_id}/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Page Links
+         * @description The pages linking to a page (`incoming`) and the pages it links to (`outgoing`), by
+         *     title: only pages of its workspace outside the trash. A page linked both by its content
+         *     and by a relation is given once for each. Read from a projection of the documents: a
+         *     link written in the last seconds may be missing for a moment.
+         */
+        get: operations["pageLinks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pages/{page_id}/markdown": {
         parameters: {
             query?: never;
@@ -3995,6 +4018,29 @@ export interface components {
             /** @description Tokens per person and period; null: no limit. */
             quota?: components["schemas"]["QuotaIn"] | null;
         };
+        /**
+         * LinkedPageOut
+         * @description A page linking to the page, or linked from it (#98): by its content (`excerpt`: the
+         *     text around the link) or by a relation property (`excerpt` null).
+         */
+        LinkedPageOut: {
+            /**
+             * Page Id
+             * Format: uuid
+             */
+            page_id: string;
+            /** Title */
+            title: string;
+            /** Icon */
+            icon: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "content" | "relation";
+            /** Excerpt */
+            excerpt: string | null;
+        };
         /** LoginIn */
         LoginIn: {
             /** Email */
@@ -4645,6 +4691,13 @@ export interface components {
              * @enum {string}
              */
             role: "owner" | "editor" | "commenter" | "viewer";
+        };
+        /** PageLinksOut */
+        PageLinksOut: {
+            /** Incoming */
+            incoming: components["schemas"]["LinkedPageOut"][];
+            /** Outgoing */
+            outgoing: components["schemas"]["LinkedPageOut"][];
         };
         /** PageOut */
         PageOut: {
@@ -7086,6 +7139,44 @@ export interface operations {
                 };
             };
             /** @description unknown synced block */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pageLinks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageLinksOut"];
+                };
+            };
+            /** @description unknown page */
             404: {
                 headers: {
                     [name: string]: unknown;

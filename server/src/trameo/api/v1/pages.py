@@ -12,7 +12,7 @@ import os
 import tempfile
 import zipfile
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import quote
 from uuid import UUID
 
@@ -54,6 +54,7 @@ from trameo.documents.properties import (
 )
 from trameo.documents.row_template import TEMPLATE_CONTENT
 from trameo.documents.rows import database_rows
+from trameo.links import LinkedPage
 from trameo.pdf import RendererBusy, RenderFailed
 from trameo.workspaces import root_doc_id
 
@@ -117,6 +118,50 @@ async def synced_locations(
         if page is not None and page.workspace_id == content.workspace_id:
             found.append(SyncedLocationOut(page_id=page.id, trashed=showing.trashed))
     return found
+
+
+class LinkedPageOut(BaseModel):
+    """A page linking to the page, or linked from it (#98): by its content (`excerpt`: the
+    text around the link) or by a relation property (`excerpt` null)."""
+
+    page_id: UUID
+    title: str
+    icon: str | None
+    kind: Literal["content", "relation"]
+    excerpt: str | None
+
+
+class PageLinksOut(BaseModel):
+    incoming: list[LinkedPageOut]
+    outgoing: list[LinkedPageOut]
+
+
+@router.get(
+    "/{page_id}/links",
+    operation_id="pageLinks",
+    responses={404: {"description": "unknown page"}},
+)
+async def page_links(page_id: UUID, services: ServicesDep, user: CurrentUser) -> PageLinksOut:
+    """The pages linking to a page (`incoming`) and the pages it links to (`outgoing`), by
+    title: only pages of its workspace outside the trash. A page linked both by its content
+    and by a relation is given once for each. Read from a projection of the documents: a
+    link written in the last seconds may be missing for a moment."""
+    page, _ = await readable_page(services, user, page_id)
+    found = await services.links.linked(page.id, page.workspace_id)
+
+    def out(items: list[LinkedPage]) -> list[LinkedPageOut]:
+        return [
+            LinkedPageOut(
+                page_id=i.page_id,
+                title=i.title,
+                icon=i.icon,
+                kind=i.kind,
+                excerpt=i.excerpt if i.kind == "content" else None,
+            )
+            for i in items
+        ]
+
+    return PageLinksOut(incoming=out(found.incoming), outgoing=out(found.outgoing))
 
 
 async def _page_markdown(

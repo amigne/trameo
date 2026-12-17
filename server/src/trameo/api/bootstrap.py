@@ -51,6 +51,7 @@ from trameo.documents import (
     read_tags,
 )
 from trameo.documents.covers import cover_file_ids, cover_ref_key
+from trameo.documents.page_links import page_doc_links, root_doc_links
 from trameo.documents.properties import property_file_ids
 from trameo.documents.row_template import has_template_content, template_rows
 from trameo.documents.search_text import body_text, page_content, root_props, row_props
@@ -66,6 +67,7 @@ from trameo.jobs.reading import (
     readable_file,
     synced_loader,
 )
+from trameo.links import LinkProjector, LinkReaders, LinkService
 from trameo.notifications import NotificationService
 from trameo.pdf import PdfRenderer
 from trameo.plugins.service import ExtensionService
@@ -245,6 +247,9 @@ class Services:
     # Full-text search (ADR 0021).
     search: SearchService
     indexer: SearchIndexer
+    # Links between pages (#98, ADR 0056).
+    links: LinkService
+    link_projector: LinkProjector
     # Index by meaning (ADR 0033), filled by the worker.
     semantic: SemanticIndex
     # Comments (ADR 0031).
@@ -365,6 +370,10 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
         template_rows=template_rows,
     )
     indexer = SearchIndexer(search, texts, people, workspace_of, load_doc)
+    links = LinkService(engine)
+    link_projector = LinkProjector(
+        links, LinkReaders(page_doc_links, root_doc_links, root_doc_id), workspace_of, load_doc
+    )
     notifications = build_notifications(engine, settings, identity, access, documents)
     comments = CommentService(engine, notifications)
 
@@ -387,6 +396,7 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
         if workspace_id is not None:
             projector.notify(workspace_id, doc)
             indexer.notify_root(workspace_id, doc)
+            link_projector.notify_root(workspace_id, doc)
             key = cover_ref_key(workspace_id)
             cover_keys[key] = workspace_id
             covers.notify(key, doc, writer)
@@ -397,6 +407,7 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
             return
         references.notify(page_id, doc, writer)
         indexer.notify_page(page_id, doc)
+        link_projector.notify_page(page_id, doc)
 
     def author_of(principal: object | None) -> UUID | None:
         writer = writer_of(principal)
@@ -411,6 +422,8 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
         await hub.retry_pending()
         # New pages (created offline, imported, restored) get their content indexed.
         indexer.start_catch_up(workspace_id)
+        # And their links read (#98).
+        link_projector.start_catch_up(workspace_id)
 
     projector.on_projected = on_projected
     automations = AutomationService(
@@ -452,6 +465,8 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
         imports=ImportJobs(engine),
         search=search,
         indexer=indexer,
+        links=links,
+        link_projector=link_projector,
         semantic=SemanticIndex(engine),
         comments=comments,
         comment_projector=comment_projector,

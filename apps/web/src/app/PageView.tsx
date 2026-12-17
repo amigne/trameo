@@ -29,6 +29,7 @@ import {
   History,
   LayoutTemplate,
   Link,
+  Link2,
   Lock,
   LockOpen,
   MessageSquare,
@@ -76,6 +77,7 @@ import {
 } from "./history.tsx";
 import { t } from "./i18n.ts";
 import { JournalActivity, JournalBar } from "./journal.tsx";
+import { LinksPanel } from "./links-panel.tsx";
 import { MoveToDialog } from "./moves.tsx";
 import { native, saveFrom } from "./native.ts";
 import { navigate, navigateToPage } from "./navigation.ts";
@@ -237,6 +239,8 @@ function PageContent({
     consumeChangesRequest(pageId),
   );
   const [historyOpen, setHistoryOpen] = useState(() => historyTarget !== null);
+  // Linked pages (#98): their panel takes the side of the page like the others.
+  const [linksOpen, setLinksOpen] = useState(false);
   const queryClient = useQueryClient();
   const showAssistant = useCallback((open: boolean) => {
     setAssistantOpen(open);
@@ -246,6 +250,7 @@ function PageContent({
       savePanelPreference(false);
       setHistoryOpen(false);
       setHistoryTarget(null);
+      setLinksOpen(false);
     }
   }, []);
   const showPanel = useCallback((open: boolean) => {
@@ -257,6 +262,7 @@ function PageContent({
       savePanelPreference(false, ASSISTANT_KEY);
       setHistoryOpen(false);
       setHistoryTarget(null);
+      setLinksOpen(false);
     }
   }, []);
   const showHistory = useCallback(
@@ -268,6 +274,19 @@ function PageContent({
       }
       showPanel(false);
       setAssistantOpen(false);
+      setLinksOpen(false);
+    },
+    [showPanel],
+  );
+  const showLinks = useCallback(
+    (open: boolean) => {
+      setLinksOpen(open);
+      if (!open) return;
+      showPanel(false);
+      setAssistantOpen(false);
+      savePanelPreference(false, ASSISTANT_KEY);
+      setHistoryOpen(false);
+      setHistoryTarget(null);
     },
     [showPanel],
   );
@@ -495,6 +514,19 @@ function PageContent({
                 className={cn(historyOpen && "bg-bg-active")}
               >
                 <History className="size-4" />
+              </Button>
+            )}
+            {record.kind === "page" && (
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={t("Linked pages")}
+                aria-pressed={linksOpen}
+                title={t("Linked pages")}
+                onClick={() => showLinks(!linksOpen)}
+                className={cn(linksOpen && "bg-bg-active")}
+              >
+                <Link2 className="size-4" />
               </Button>
             )}
             {!isNote && (
@@ -946,6 +978,7 @@ function PageContent({
             </>
           )}
         </main>
+        {linksOpen && <LinksPanel pageId={pageId} onClose={() => showLinks(false)} />}
         {historyOpen && (
           <HistoryPanel
             pageId={pageId}

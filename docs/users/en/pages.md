@@ -93,6 +93,17 @@ Copying the link of a block is offered on pages you can edit.
 
 ![A block selected with its handle, on Copy link to block](images/copy-block-link.png)
 
+## Linked pages
+
+Click the link button at the top right of a page to open **Linked pages** beside it:
+
+- **Linked from**: the pages that link to this page, with the text around each link;
+- **Links to**: the pages this page links to.
+
+A link to a block or a heading of the page counts as a link to the page. The pages of a relation column count too, marked “relation”: untick **Include relation columns** to leave them out. Click a page to open it. Pages in the trash, and pages you cannot read, are not listed. Offline, the panel shows the lists it last received.
+
+![The linked pages of a page](images/linked-pages.png)
+
 ## Duplicating a page
 
 Choose **Duplicate** in **Page actions**, or in the menu of the page in the tree. The copy, titled “<title> (copy)”, goes right after the original and opens. It has the same content, icon, cover, description, properties and tags. **Duplicate with subpages**, offered when the page has some, copies its subpages too, at every level, with the databases among them and their rows.
