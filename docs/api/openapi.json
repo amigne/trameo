@@ -1497,6 +1497,11 @@
             "type": "integer",
             "title": "Sidebar Width",
             "default": 256
+          },
+          "scratchpad_days": {
+            "type": "integer",
+            "title": "Scratchpad Days",
+            "default": 7
           }
         },
         "type": "object",

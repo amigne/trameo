@@ -70,7 +70,7 @@ MAX_ITEMS = 2000
 # Root entry keys never carried over: set anew, or proper to the source workspace.
 NOT_CARRIED = frozenset(
     {"parent", "order", "trashedAt", "createdAt", "createdBy", "editedAt", "editedBy"}
-    | {"journal", "journalHome"}
+    | {"journal", "journalHome", "scratchpad"}
 )
 # A copy leaves the original's lock and review date to it, as a duplicate does (#44).
 NOT_COPIED = NOT_CARRIED | {"locked", "reviewAt", "reviewEvery", "reviewOwner"}

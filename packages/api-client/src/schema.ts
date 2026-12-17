@@ -4743,6 +4743,8 @@ export interface components {
             show_properties?: boolean | null;
             /** Sidebar Width */
             sidebar_width?: number | null;
+            /** Scratchpad Days */
+            scratchpad_days?: number | null;
         };
         /**
          * PreferencesOut
@@ -4778,6 +4780,11 @@ export interface components {
              * @default 256
              */
             sidebar_width: number;
+            /**
+             * Scratchpad Days
+             * @default 7
+             */
+            scratchpad_days: number;
         };
         /** PrintContentOut */
         PrintContentOut: {

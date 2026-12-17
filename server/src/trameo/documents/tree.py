@@ -72,6 +72,8 @@ SYNCED_KIND = "synced"
 # Date (ms) a synced content was removed by the clean-up (#35); its document is erased.
 SYNCED_REMOVED_AT = "removedAt"
 TAG_PREFIX = "tag:"
+# Root entry key of a scratchpad note (#413): its reminder day, YYYY-MM-DD.
+SCRATCHPAD = "scratchpad"
 TAG_COLORS = ("gray", "red", "orange", "yellow", "green", "blue", "purple", "pink")
 # Field of the page document read by the editor (TipTap, Collaboration extension).
 CONTENT = "content"
@@ -100,6 +102,8 @@ class PageNode:
     # Review due on that day (#113), and the account reminded.
     review_at: date | None = None
     review_owner: UUID | None = None
+    # Reminder day of a scratchpad note (#413), at the root of a personal workspace.
+    scratchpad_at: date | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -204,6 +208,7 @@ def read_tree(doc: Doc[Any]) -> list[PageNode]:
                 template=entry.get("template") is True,
                 review_at=_day(entry.get("reviewAt")),
                 review_owner=_uuid(entry.get("reviewOwner")),
+                scratchpad_at=_day(entry.get(SCRATCHPAD)),
             )
         )
     return nodes

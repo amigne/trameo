@@ -28,6 +28,7 @@ import {
   SettingsDialog,
   type SettingsGroup,
 } from "@trameo/ui";
+import { MAX_SCRATCHPAD_DAYS, scratchpadDays } from "@trameo/workspace";
 import {
   ArchiveRestore,
   Bell,
@@ -409,6 +410,24 @@ function DisplaySection() {
             {NUMBER_STYLES.map((style) => (
               <option key={style} value={style}>
                 {formatNumber(1234.5, { ...formats, numberStyle: style })}
+              </option>
+            ))}
+          </Select>
+        )}
+      </Field>
+      <Field
+        label={t("Lifetime of a scratchpad note")}
+        hint={t("Reminders start once a note outlives it.")}
+      >
+        {(props) => (
+          <Select
+            {...props}
+            value={scratchpadDays(prefs.scratchpad_days)}
+            onChange={(event) => void save({ scratchpad_days: Number(event.target.value) })}
+          >
+            {Array.from({ length: MAX_SCRATCHPAD_DAYS }, (_, i) => i + 1).map((n) => (
+              <option key={n} value={n}>
+                {t("{{count}} days", { count: n })}
               </option>
             ))}
           </Select>

@@ -25,6 +25,7 @@ import {
   LogOut,
   Monitor,
   Moon,
+  NotebookPen,
   Package,
   PackageOpen,
   PanelLeftClose,
@@ -59,6 +60,7 @@ import {
   PageTree,
 } from "./PageTree.tsx";
 import { ReviewsDialog } from "./reviews.tsx";
+import { useOpenScratchpad } from "./scratchpad.tsx";
 import { useSession, useUser } from "./session.tsx";
 import { SidebarResizer, useSidebarWidth } from "./sidebar-width.tsx";
 import { TagDot } from "./tags.tsx";
@@ -79,6 +81,7 @@ interface SidebarProps {
   currentPageId: string | null;
   currentTagId: string | null;
   trashOpen: boolean;
+  scratchpadOpen?: boolean;
   propertiesOpen: boolean;
   templatesOpen: boolean;
   currentCollectionId?: string | null;
@@ -113,6 +116,7 @@ export function Sidebar({
   currentPageId,
   currentTagId,
   trashOpen,
+  scratchpadOpen = false,
   propertiesOpen,
   templatesOpen,
   currentCollectionId,
@@ -121,6 +125,7 @@ export function Sidebar({
 }: SidebarProps) {
   const { doc, tree, tags, loaded, canWrite } = useWorkspace();
   const openJournal = useOpenJournal();
+  const openScratchpad = useOpenScratchpad();
   const ThemeIcon = themeIcon[theme];
   const trashCount = tree.trash.length;
   const [width, resize, commitWidth, stepWidth] = useSidebarWidth();
@@ -161,6 +166,23 @@ export function Sidebar({
           <NavItem icon={CalendarDays} onClick={() => openJournal()}>
             {t("Today's journal")}
           </NavItem>
+        )}
+        {openScratchpad && (
+          <div className="group relative">
+            <NavItem icon={NotebookPen} active={scratchpadOpen} onClick={() => openScratchpad()}>
+              {t("Scratchpad")}
+            </NavItem>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={t("New scratchpad note")}
+              title={t("New scratchpad note")}
+              className="absolute top-1 right-1 size-5 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+              onClick={() => openScratchpad(true)}
+            >
+              <Plus className="size-3.5" />
+            </Button>
+          </div>
         )}
       </div>
 

@@ -34,6 +34,8 @@ class Page(Base):
     # Review due on that day (#113), and the account reminded.
     review_at: Mapped[date | None] = mapped_column(Date)
     review_owner: Mapped[UUID | None] = mapped_column(Uuid)
+    # Reminder day of a scratchpad note (#413); null for any other page.
+    scratchpad_at: Mapped[date | None] = mapped_column(Date)
     projected_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -41,6 +43,11 @@ class Page(Base):
     __table_args__ = (
         Index("ix_pages_workspace_id_parent_id", "workspace_id", "parent_id"),
         Index("ix_pages_review_at", "review_at", postgresql_where=text("review_at IS NOT NULL")),
+        Index(
+            "ix_pages_scratchpad_at",
+            "scratchpad_at",
+            postgresql_where=text("scratchpad_at IS NOT NULL"),
+        ),
     )
 
 

@@ -120,6 +120,8 @@ class DocumentService:
                 ),
                 "review_at": node.review_at,
                 "review_owner": node.review_owner,
+                # Only a note at the root (of a personal workspace) is a scratchpad note.
+                "scratchpad_at": node.scratchpad_at if parents[node.id] is None else None,
                 "projected_at": datetime.now(UTC),
             }
             for node in nodes
@@ -146,6 +148,7 @@ class DocumentService:
                             "trashed_at",
                             "review_at",
                             "review_owner",
+                            "scratchpad_at",
                             "projected_at",
                         )
                     },
@@ -205,6 +208,14 @@ class DocumentService:
                     Page.review_owner.is_not(None),
                     Page.trashed_at.is_(None),
                 )
+            )
+            return [Page(**row._mapping) for row in rows]
+
+    async def scratchpad_due(self, day: date) -> list[Page]:
+        """Scratchpad notes out of the trash whose reminder day is `day` or before (#413)."""
+        async with self._engine.connect() as conn:
+            rows = await conn.execute(
+                select(Page).where(Page.scratchpad_at <= day, Page.trashed_at.is_(None))
             )
             return [Page(**row._mapping) for row in rows]
 

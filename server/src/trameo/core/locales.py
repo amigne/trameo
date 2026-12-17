@@ -140,6 +140,7 @@ FR: dict[str, str] = {
     "{actor} replied in “{page}”": "{actor} a répondu dans « {page} »",
     "{actor} changed “{page}”": "{actor} a modifié « {page} »",
     "“{page}” is due for review": "« {page} » est à relire",
+    "Scratchpad note “{page}” is waiting to be filed": "La note « {page} » du scratchpad attend d'être classée",
     "An administrator changed the order in which AI keys are used": "Un administrateur a changé l'ordre d'utilisation des clés d'IA",
     "e-mail": "courriel",
     "bell": "cloche",

@@ -11,6 +11,7 @@ import {
   DATABASE_KIND,
   databaseOf,
   decisionsFor,
+  fileNote,
   isSilent,
   type MoveDecisions,
   type MovePlan,
@@ -380,12 +381,15 @@ export function MoveToDialog({
   open,
   onOpenChange,
   onMoved,
+  filing = false,
 }: {
   root: Y.Doc;
   pageIds: readonly string[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onMoved?: (count: number) => void;
+  /** Scratchpad notes (#413): filed as ordinary pages, never copied, not into a database. */
+  filing?: boolean;
 }) {
   const { info, workspaces, canWrite: writable } = useWorkspace();
   const [query, setQuery] = useState("");
@@ -429,6 +433,7 @@ export function MoveToDialog({
           }}
           sourceId={info?.id ?? ""}
           pageIds={pageIds}
+          filing={filing}
         />
       </Dialog>
     );
@@ -446,7 +451,7 @@ export function MoveToDialog({
       ({ item }) =>
         !pages.every((p) => p.parent === item.id) &&
         !pages.some((p) => tree.isWithin(item.id, p.id)) &&
-        (item.kind !== DATABASE_KIND || onlyPages),
+        (item.kind !== DATABASE_KIND || (onlyPages && !filing)),
     );
   }
   found = found
@@ -460,9 +465,15 @@ export function MoveToDialog({
     close(false);
     const moving = new Set(pageIds);
     const index = tree.children(parent).filter((p) => !moving.has(p.id)).length;
+    if (filing) {
+      const filed = pageIds.filter((id, i) => fileNote(root, id, { parent, index: index + i }));
+      if (filed.length > 0) notify(t("Filed: it is now an ordinary page."));
+      onMoved?.(filed.length);
+      return;
+    }
     void movePagesWithValues(root, pageIds, { parent, index }).then((n) => onMoved?.(n));
   };
-  const showRoot = elsewhere ? true : pages.some((p) => p.parent !== null);
+  const showRoot = elsewhere || filing ? true : pages.some((p) => p.parent !== null);
   return (
     <Dialog
       open
@@ -579,6 +590,7 @@ function TransferConfirm({
   onDone,
   sourceId,
   pageIds,
+  filing,
 }: {
   pending: PendingTransfer;
   workspace: WorkspaceInfo;
@@ -589,6 +601,7 @@ function TransferConfirm({
   onDone: (count: number) => void;
   sourceId: string;
   pageIds: readonly string[];
+  filing: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const run = async (mode: "move" | "copy") => {
@@ -620,17 +633,19 @@ function TransferConfirm({
           ? t("“{{name}}” and its subpages go {{where}}.", { name, where })
           : t("{{count}} items and their subpages go {{where}}.", { count, where })}
       </p>
-      <ul className="list-disc pl-5 text-fg-muted">
-        <li>{t("Content, properties, tags, attachments and database rows follow.")}</li>
-        <li>{t("On a move, comments and the review date follow too.")}</li>
-        <li>
-          {t(
-            "Page history, watchers and automations do not follow. Synced blocks are no longer synced with the pages left behind.",
-          )}
-        </li>
-        <li>{t("The pages get today as their creation date.")}</li>
-        <li>{t("A move deletes the pages from this workspace; links to them follow.")}</li>
-      </ul>
+      {!filing && (
+        <ul className="list-disc pl-5 text-fg-muted">
+          <li>{t("Content, properties, tags, attachments and database rows follow.")}</li>
+          <li>{t("On a move, comments and the review date follow too.")}</li>
+          <li>
+            {t(
+              "Page history, watchers and automations do not follow. Synced blocks are no longer synced with the pages left behind.",
+            )}
+          </li>
+          <li>{t("The pages get today as their creation date.")}</li>
+          <li>{t("A move deletes the pages from this workspace; links to them follow.")}</li>
+        </ul>
+      )}
       {!online && (
         <p role="alert" className="text-danger">
           {t("Moving to another workspace needs a connection to the server.")}
@@ -640,9 +655,11 @@ function TransferConfirm({
         <Button onClick={onBack} disabled={busy}>
           {t("Back")}
         </Button>
-        <Button onClick={() => void run("copy")} disabled={busy || !online}>
-          {t("Copy")}
-        </Button>
+        {!filing && (
+          <Button onClick={() => void run("copy")} disabled={busy || !online}>
+            {t("Copy")}
+          </Button>
+        )}
         <Button variant="primary" onClick={() => void run("move")} disabled={busy || !online}>
           {t("Move")}
         </Button>
