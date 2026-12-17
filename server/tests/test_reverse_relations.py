@@ -247,7 +247,7 @@ def test_formula_and_readable_values_use_titles() -> None:
     )
     found = world.columns()
     titles = {str(world.walk): "Balade", str(world.museum): "Musée"}
-    values = {p.name: v for p, v in page_values(world.b, world.rome, titles=titles, reverse=found)}
+    values = {p.name: v for p, v in page_values(world.b, world.rome, titles=titles, linked=found)}
     assert values["Résumé"] == "Balade, Musée"
     prop = PropertyDef("r", "Activités", "reverseRelation", "filled", "a")
     assert readable_value(prop, [str(world.walk), str(uuid4())], titles=titles) == ["Balade"]
@@ -256,26 +256,26 @@ def test_formula_and_readable_values_use_titles() -> None:
 def test_exports_give_titles() -> None:
     world = World()
     found = world.columns()
-    assert database_csv(world.root, world.b, world.b_id, reverse=found).splitlines() == [
+    assert database_csv(world.root, world.b, world.b_id, linked=found).splitlines() == [
         "Name,Pays,Activités",
         'Rome,Italie,"Balade, Musée"',
         'Oslo,,"Balade, Bateau"',
     ]
     # Without the reverse columns, the column is not exported.
     assert database_csv(world.root, world.b, world.b_id).splitlines()[0] == "Name,Pays"
-    table = database_table(world.root, world.b, world.b_id, lambda _: None, reverse=found)
+    table = database_table(world.root, world.b, world.b_id, lambda _: None, linked=found)
     assert table.splitlines() == [
         "| Name | Pays | Activités |",
         "| --- | --- | --- |",
         "| Rome | Italie | Balade, Musée |",
         "| Oslo |  | Balade, Bateau |",
     ]
-    head = front_matter(world.root, world.rome, values=world.b, reverse=found)
+    head = front_matter(world.root, world.rome, values=world.b, linked=found)
     assert head == "---\nPays: Italie\nActivités:\n- Balade\n- Musée\n---\n\n"
     # An invalid column is not exported.
     world.trash(world.a_id)
     gone = world.columns()
-    assert "Activités" not in front_matter(world.root, world.rome, values=world.b, reverse=gone)
+    assert "Activités" not in front_matter(world.root, world.rome, values=world.b, linked=gone)
 
 
 async def test_api_lists_and_refuses_the_column(

@@ -222,6 +222,23 @@ export {
   today,
 } from "./review.ts";
 export {
+  createRollup,
+  isRollupFunction,
+  linkedDatabase,
+  ROLLUP_FUNCTIONS,
+  type RollupErrorCode,
+  type RollupFunction,
+  type RollupInput,
+  type RollupType,
+  type RollupView,
+  rollupTargets,
+  rollupText,
+  rollupType,
+  rollupView,
+  runRollup,
+  setRollup,
+} from "./rollup.ts";
+export {
   CONTENT_TEMPLATE,
   columnKey,
   dayText,

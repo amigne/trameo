@@ -92,6 +92,7 @@ FR: dict[str, str] = {
     "person": "personne",
     "relation": "relation",
     "reverse relation": "relation inverse",
+    "rollup": "agrégation",
     "Properties": "Propriétés",
     "Property “{name}”: people missing from the workspace, not kept: {listed}": "Propriété « {name} » : personnes absentes de l'espace, non reprises : {listed}",
     "Rule on tags “{method}” not kept": "Règle sur les tags « {method} » non reprise",

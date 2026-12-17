@@ -641,6 +641,7 @@ function DatabaseTable({
                   onAdd={() => {}}
                   label={t("Add a column")}
                   create={createColumn}
+                  rollups
                   workspace={{
                     properties: offered,
                     onPick: (id) => copyDefinition(root, db, id, "always"),

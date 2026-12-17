@@ -2595,6 +2595,21 @@ async function tutorialScene(lang, t, data, out, page) {
   await page.evaluate(() => document.activeElement?.blur());
   await shot("database-reverse-relation");
 
+  // Databases: a rollup over the reverse relation, the total cost (#417).
+  await page.getByRole("button", { name: t("Add a column") }).click();
+  await page.getByLabel(t("Property name")).fill(fr ? "Coût total" : "Total cost");
+  await page.getByRole("radio", { name: t("Rollup"), exact: true }).click();
+  await page.getByRole("button", { name: t("Create"), exact: true }).click();
+  const rollupDialog = page.getByRole("dialog");
+  await rollupDialog.getByLabel(t("Function")).waitFor();
+  await rollupDialog.getByLabel(t("Column")).selectOption({ label: content.columns.cost });
+  await rollupDialog.getByLabel(t("Function")).selectOption({ label: t("Sum") });
+  await rollupDialog.getByRole("button", { name: t("Save") }).click();
+  await rollupDialog.waitFor({ state: "detached" });
+  await page.getByText("43", { exact: true }).first().waitFor();
+  await page.evaluate(() => document.activeElement?.blur());
+  await shot("database-rollup");
+
   // Lesson 8: writing offline; the status at the top of the page. Going offline does not
   // cut an open WebSocket: the sync socket goes through a route, closed once offline.
   let socket = null;
