@@ -370,7 +370,13 @@ function cell(
 ): PropertyValue | undefined {
   if (property === TITLE_COLUMN) return row.title.trim() || undefined;
   const type = columns.get(property)?.type;
-  if (type !== undefined && type !== "formula" && isComputedType(type)) {
+  // Formulas and reverse relations are among the values; the other computed types are not.
+  if (
+    type !== undefined &&
+    type !== "formula" &&
+    type !== "reverseRelation" &&
+    isComputedType(type)
+  ) {
     return computedValue(type, row);
   }
   return values.get(property);

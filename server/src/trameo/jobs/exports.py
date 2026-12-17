@@ -39,7 +39,8 @@ from trameo.documents.markdown_export import (
     is_row,
     rewrite_links,
 )
-from trameo.documents.properties import page_properties, root_entry
+from trameo.documents.properties import ReverseColumns, page_properties, root_entry
+from trameo.documents.reverse import load_reverse
 from trameo.documents.search_text import page_content
 from trameo.files import FileService
 from trameo.identity import IdentityService
@@ -121,6 +122,24 @@ class WorkspaceExporter:
         # (directory, file id) → names under which the pages of that directory cite it.
         cited: dict[tuple[str, UUID], set[str]] = defaultdict(set)
         databases: dict[UUID, Doc[Any]] = {}
+        reverses: dict[UUID, ReverseColumns] = {}
+
+        async def database_doc(database_id: UUID) -> Doc[Any]:
+            if database_id not in databases:
+                databases[database_id] = await load_doc(str(database_id))
+            return databases[database_id]
+
+        async def reverse_of(database_id: UUID) -> ReverseColumns:
+            """Reverse relation columns of a database (#416), computed once."""
+            if database_id not in reverses:
+                reverses[database_id] = await load_reverse(
+                    root,
+                    database_id,
+                    await database_doc(database_id),
+                    lambda doc_id: database_doc(UUID(doc_id)),
+                )
+            return reverses[database_id]
+
         written = [i for i in layout.items if i.path is not None]
         total = len(written)
         done = 0
@@ -132,25 +151,25 @@ class WorkspaceExporter:
             path = item.path
             directory = path.rpartition("/")[0]
             values: Doc[Any] | None = None
+            reverse: ReverseColumns | None = None
             if is_row(item, layout) and item.parent_id is not None:
-                values = databases.get(item.parent_id)
-                if values is None:
-                    values = await load_doc(str(item.parent_id))
-                    databases[item.parent_id] = values
-            head = front_matter(root, item.node.id, people, identity=True, values=values)
+                values = await database_doc(item.parent_id)
+                reverse = await reverse_of(item.parent_id)
+            head = front_matter(
+                root, item.node.id, people, identity=True, values=values, reverse=reverse
+            )
             body = ""
             content: Node | None = None
             # Links between pages, relative to this file.
             href = partial(layout.href, path)
             if item.node.kind == "database":
-                db = databases.get(item.node.id) or await load_doc(str(item.node.id))
-                databases[item.node.id] = db
                 body = database_table(
                     root,
-                    db,
+                    await database_doc(item.node.id),
                     item.node.id,
                     href,
                     people,
+                    await reverse_of(item.node.id),
                 )
             else:
                 content = page_content(await load_doc(str(item.node.id)))

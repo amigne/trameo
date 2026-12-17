@@ -2516,6 +2516,85 @@ async function tutorialScene(lang, t, data, out, page) {
   await unframe(page);
   await page.keyboard.press("Escape");
 
+  // Databases: a relation to another database, shown on its other side (#416).
+  const hoodTitle = fr ? "Quartiers" : "Neighbourhoods";
+  const hoodColumn = fr ? "Quartier" : "Neighbourhood";
+  await page.getByRole("treeitem", { name: content.folder }).first().hover();
+  await page
+    .getByRole("button", { name: t("Actions on {{name}}", { name: content.folder }) })
+    .click();
+  await page.getByRole("menuitem", { name: t("Add a database") }).click();
+  const hoodField = page.getByLabel(t("Database title"));
+  await hoodField.waitFor();
+  await hoodField.fill(hoodTitle);
+  await hoodField.press("Enter");
+  await page.waitForURL("**/p/**");
+  const hoodId = page.url().split("/p/")[1];
+  const hoods = {};
+  for (const name of ["Alfama", "Baixa", "Belém"]) {
+    // The server knows the database once the tree is synced: a few tries.
+    let response = await data.api.post(`/api/v1/databases/${hoodId}/rows`, {
+      data: { title: name },
+    });
+    for (let i = 0; i < 30 && response.status() === 404; i++) {
+      await page.waitForTimeout(500);
+      response = await data.api.post(`/api/v1/databases/${hoodId}/rows`, {
+        data: { title: name },
+      });
+    }
+    const row = await ok(response, "neighbourhood");
+    hoods[name] = row.id;
+  }
+  await page.goto(`${BASE}/p/${data.databaseId}`);
+  await page.getByRole("button", { name: t("Add a column") }).click();
+  await page.getByLabel(t("Property name")).fill(hoodColumn);
+  await page.getByRole("radio", { name: t("Relation"), exact: true }).click();
+  await page.getByRole("button", { name: t("Create"), exact: true }).click();
+  await settle(page);
+  const hoodHeader = page.getByRole("button", { name: hoodColumn, exact: true });
+  await hoodHeader.click();
+  await page.getByRole("menuitem", { name: new RegExp(`^${t("Links to")}`) }).click();
+  // By the keyboard: a wide menu leaves the sub-menu little room to the right.
+  const hoodTarget = page.getByRole("menuitem", {
+    name: t("Rows of {{name}}", { name: hoodTitle }),
+  });
+  await hoodTarget.focus();
+  await page.keyboard.press("Enter");
+  await settle(page);
+  const links = [
+    [content.rows[0].title, [hoods.Alfama, hoods.Baixa]],
+    [content.rows[2].title, [hoods.Alfama]],
+  ];
+  for (const [title, ids] of links) {
+    const rowId = await data.byTitle(title);
+    await ok(
+      await data.api.patch(`/api/v1/databases/${data.databaseId}/rows/${rowId}`, {
+        data: { values: { [hoodColumn]: ids } },
+      }),
+      "relation",
+    );
+  }
+  await page.keyboard.press("Escape");
+  await hoodHeader.click();
+  const showIt = page.getByRole("menuitem", { name: t("Show in the linked database") });
+  await showIt.waitFor();
+  await page.waitForFunction(
+    (label) =>
+      [...document.querySelectorAll("[role=menuitem]")].some(
+        (item) => item.textContent?.includes(label) && !item.hasAttribute("data-disabled"),
+      ),
+    t("Show in the linked database"),
+  );
+  await frame(page, showIt);
+  await saveShotStill(page, out, lang, "relation-reverse-menu");
+  await unframe(page);
+  await showIt.click();
+  await settle(page);
+  await page.goto(`${BASE}/p/${hoodId}`);
+  await page.getByText(content.rows[0].title, { exact: true }).first().waitFor();
+  await page.evaluate(() => document.activeElement?.blur());
+  await shot("database-reverse-relation");
+
   // Lesson 8: writing offline; the status at the top of the page. Going offline does not
   // cut an open WebSocket: the sync socket goes through a route, closed once offline.
   let socket = null;

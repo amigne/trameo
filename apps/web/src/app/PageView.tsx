@@ -88,6 +88,7 @@ import { usePeopleHost } from "./people.ts";
 import { PresenceAvatars, usePresence } from "./presence.tsx";
 import { downloadPdf, PrintNotes, usePrintTitle } from "./print.tsx";
 import { PropertiesPanel } from "./properties.tsx";
+import { useReverseColumns } from "./reverse-columns.ts";
 import { dayLabel, ReviewBanner, ReviewDialog } from "./reviews.tsx";
 import { contentTemplateOf, useRowTemplateHost } from "./row-template.tsx";
 import { SCRATCHPAD_PATH, ScratchpadBanner } from "./scratchpad.tsx";
@@ -182,8 +183,12 @@ function PageContent({
   // A row of a database reads its properties from the database document.
   const rowOf = record ? databaseOf(tree, pageId) : null;
   const row = useDocument(rowOf);
-  const columns = useProperties(row.document?.doc ?? null);
-  const rowValues = useRowValues(row.document?.doc ?? null);
+  // Reverse relations (ADR 0054) show on the row page too.
+  const { columns, values: rowValues } = useReverseColumns(
+    rowOf ?? "",
+    useProperties(row.document?.doc ?? null),
+    useRowValues(row.document?.doc ?? null),
+  );
   const [focusTitle] = useState(() => consumeTitleFocus(pageId));
   const instance = useInstance();
   const files = useFileHost(

@@ -8,6 +8,8 @@ page. Mirror of `packages/workspace/src/properties.ts`; both sides must agree.
       order      str    fractional order key
       createdAt  float  ms
       options    Map<option_id, Map{name, color, order}>   select / multiSelect choices
+      source     str    reverseRelation only: the database whose relation it shows
+      sourceProperty str  reverseRelation only: that relation column (ADR 0054)
     pages[id]["prop:<property_id>"] = value
 
 The server only reads values (export, future projection) and writes them on import.
@@ -19,7 +21,7 @@ import time
 import unicodedata
 import uuid
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
@@ -79,10 +81,17 @@ PROPERTY_TYPES = (
     "createdBy",
     "editedBy",
     "formula",
+    "reverseRelation",
 )
-# Values never written: read from the page entry (ADR 0022, `computedValue` in TS), or
-# computed from the other values of the page (`formula`, #94, ADR 0040).
-COMPUTED_TYPES = ("createdTime", "editedTime", "createdBy", "editedBy", "formula")
+# A column of a database listing the rows of another database whose relation links to
+# each row (#416, ADR 0054): computed from that database's document (`documents.reverse`).
+REVERSE_RELATION = "reverseRelation"
+# Values never written: read from the page entry (ADR 0022, `computedValue` in TS),
+# computed from the other values of the page (`formula`, #94, ADR 0040), or from another
+# database (`reverseRelation`).
+COMPUTED_TYPES = ("createdTime", "editedTime", "createdBy", "editedBy", "formula", REVERSE_RELATION)
+# Types whose values are page ids, shown by the pages' titles.
+PAGE_TYPES = ("relation", REVERSE_RELATION)
 SELECT_TYPES = ("select", "multiSelect")
 
 
@@ -105,6 +114,7 @@ def type_label(kind: str) -> str:
         "createdBy": tr("created by"),
         "editedBy": tr("edited by"),
         "formula": tr("formula"),
+        "reverseRelation": tr("reverse relation"),
     }
     return labels.get(kind, kind)
 
@@ -183,6 +193,10 @@ class PropertyDef:
     number_format: str = "plain"
     # Expression of a formula (#94); "" for the other types.
     formula: str = ""
+    # A reverse relation (#416): the database and the relation column it shows; None for
+    # the other types.
+    source: str | None = None
+    source_property: str | None = None
 
     def option_name(self, option_id: object) -> str | None:
         return next((o.name for o in self.options if o.id == option_id), None)
@@ -223,6 +237,43 @@ def _options(raw: object) -> tuple[OptionDef, ...]:
     return tuple(sorted(out, key=lambda o: (o.order, o.id)))
 
 
+def _reverse_id(kind: str, raw: object) -> str | None:
+    return raw if kind == REVERSE_RELATION and isinstance(raw, str) and _valid_id(raw) else None
+
+
+@dataclass(frozen=True, slots=True)
+class ReverseColumns:
+    """The valid reverse relation columns of a database and their values (#416, ADR 0054),
+    computed by `documents.reverse`."""
+
+    # Column id → name shown (after the source database).
+    names: Mapping[str, str] = field(default_factory=dict)
+    # Row id → column id → ids of the source rows linking to the row.
+    values: Mapping[str, Mapping[str, list[str]]] = field(default_factory=dict)
+
+
+def shown_properties(
+    props: list[PropertyDef], reverse: ReverseColumns | None = None
+) -> list[PropertyDef]:
+    """`props` without the reverse relation columns that are not valid (all of them when
+    `reverse` is not given), the valid ones named after their source database."""
+    out = []
+    for prop in props:
+        if prop.type != REVERSE_RELATION:
+            out.append(prop)
+            continue
+        name = reverse.names.get(prop.id) if reverse is not None else None
+        if name is not None:
+            out.append(replace(prop, name=name))
+    return out
+
+
+def database_columns(doc: Doc[Any], reverse: ReverseColumns | None = None) -> list[PropertyDef]:
+    """Columns of a database (or properties of a workspace) as shown: see
+    `shown_properties`."""
+    return shown_properties(read_properties(doc), reverse)
+
+
 def read_properties(doc: Doc[Any]) -> list[PropertyDef]:
     """Workspace properties in order, malformed entries ignored."""
     out = []
@@ -261,6 +312,8 @@ def read_properties(doc: Doc[Any]) -> list[PropertyDef]:
                     if kind == "formula" and isinstance(entry.get("formula"), str)
                     else ""
                 ),
+                source=_reverse_id(kind, entry.get("source")),
+                source_property=_reverse_id(kind, entry.get("sourceProperty")),
             )
         )
     return sorted(out, key=lambda p: (p.order, p.id))
@@ -369,9 +422,11 @@ def root_entry(root: Doc[Any], page_id: UUID) -> Map[Any] | None:
     return entry if isinstance(entry, Map) else None
 
 
-def _value(prop: PropertyDef, entry: Map[Any], stamps: Map[Any] | None) -> Any:
+def _value(prop: PropertyDef, entry: Map[Any] | None, stamps: Map[Any] | None) -> Any:
     if prop.type in COMPUTED_TYPES:
         return computed_value(prop.type, stamps)
+    if entry is None:
+        return None
     return normalize_value(prop, _plain(entry.get(PROP_PREFIX + prop.id)))
 
 
@@ -396,7 +451,7 @@ def _formula_input(
         return ", ".join(name for name in (prop.option_name(v) for v in value) if name)
     if prop.type in ("person", "createdBy", "editedBy"):
         return ", ".join(people.get(v, v) for v in value)
-    if prop.type == "relation":
+    if prop.type in PAGE_TYPES:
         return ", ".join(t for t in ((titles or {}).get(v, "") for v in value) if t)
     if prop.type == "files":
         return ", ".join(item["name"] for item in value)
@@ -465,12 +520,16 @@ def formula_results(
 
 def _all_values(
     props: list[PropertyDef],
-    entry: Map[Any],
+    entry: Map[Any] | None,
     stamps: Map[Any] | None,
     people: Mapping[str, str] | None,
     titles: Mapping[str, str] | None = None,
+    reverse: Mapping[str, list[str]] | None = None,
 ) -> dict[str, Any]:
     values = {p.id: _value(p, entry, stamps) for p in props if p.type != "formula"}
+    for prop in props:
+        if prop.type == REVERSE_RELATION:
+            values[prop.id] = list((reverse or {}).get(prop.id) or []) or None
     if any(p.type == "formula" for p in props):
         title = stamps.get("title") if stamps is not None else None
         text = str(title) if isinstance(title, Text | str) else ""
@@ -485,18 +544,30 @@ def page_properties(
     page_id: UUID,
     stamps: Map[Any] | None = None,
     people: Mapping[str, str] | None = None,
+    reverse: ReverseColumns | None = None,
 ) -> list[tuple[PropertyDef, Any]]:
     """Properties a page carries (ADR 0017), in property order: the value, or None when
     the property is empty (`null`) or its value does not fit the type. Computed values
     come from `stamps`, the root entry of the page (by default, its entry in `doc`);
-    formulas read people's names in `people`."""
-    entry = doc.get("pages", type=Map).get(str(page_id))
-    if not isinstance(entry, Map):
+    formulas read people's names in `people`. A reverse relation (`reverse`, the reverse
+    columns of the database `doc`) is carried when it has a value."""
+    found = doc.get("pages", type=Map).get(str(page_id))
+    linked = reverse.values.get(str(page_id)) if reverse is not None else None
+    # A row without values of its own can still be linked to.
+    entry = found if isinstance(found, Map) else None
+    if entry is None and not linked:
         return []
-    keys = set(entry.keys())
-    props = read_properties(doc)
-    values = _all_values(props, entry, stamps if stamps is not None else entry, people)
-    return [(prop, values[prop.id]) for prop in props if PROP_PREFIX + prop.id in keys]
+    keys = set(entry.keys()) if entry is not None else set()
+    props = database_columns(doc, reverse)
+    values = _all_values(
+        props, entry, stamps if stamps is not None else entry, people, reverse=linked
+    )
+    return [
+        (prop, values[prop.id])
+        for prop in props
+        if PROP_PREFIX + prop.id in keys
+        or (prop.type == REVERSE_RELATION and values[prop.id] is not None)
+    ]
 
 
 def page_values(
@@ -505,14 +576,19 @@ def page_values(
     stamps: Map[Any] | None = None,
     people: Mapping[str, str] | None = None,
     titles: Mapping[str, str] | None = None,
+    reverse: ReverseColumns | None = None,
 ) -> list[tuple[PropertyDef, Any]]:
-    """Filled properties of a page, in property order (computed values: see
+    """Filled properties of a page, in property order (computed values and `reverse`: see
     `page_properties`; `titles`: pages' titles for relations, see `page_titles`)."""
-    entry = doc.get("pages", type=Map).get(str(page_id))
-    if not isinstance(entry, Map):
+    found = doc.get("pages", type=Map).get(str(page_id))
+    linked = reverse.values.get(str(page_id)) if reverse is not None else None
+    entry = found if isinstance(found, Map) else None
+    if entry is None and not linked:
         return []
-    props = read_properties(doc)
-    values = _all_values(props, entry, stamps if stamps is not None else entry, people, titles)
+    props = database_columns(doc, reverse)
+    values = _all_values(
+        props, entry, stamps if stamps is not None else entry, people, titles, linked
+    )
     return [(prop, values[prop.id]) for prop in props if values[prop.id] is not None]
 
 
@@ -535,7 +611,7 @@ def readable_value(
     left out."""
     if prop.type in ("person", "createdBy", "editedBy"):
         return [(people or {}).get(v) or former_member() for v in value]
-    if prop.type == "relation":
+    if prop.type in PAGE_TYPES:
         if titles is None:
             return list(value)
         return [titles[v] for v in value if v in titles]
@@ -586,7 +662,8 @@ class PropertyWriter:
 
     def property(self, name: str, kind: str) -> str | None:
         cleaned = clean_property_name(name)
-        if not cleaned or kind not in PROPERTY_TYPES:
+        # A reverse relation is added by the application, with its source (ADR 0054).
+        if not cleaned or kind not in PROPERTY_TYPES or kind == REVERSE_RELATION:
             return None
         found = self._defs.get((cleaned.lower(), kind))
         if found is not None:

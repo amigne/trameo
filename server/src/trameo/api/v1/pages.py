@@ -43,13 +43,15 @@ from trameo.documents.covers import page_cover
 from trameo.documents.markdown_export import file_name, front_matter
 from trameo.documents.models import Page
 from trameo.documents.properties import (
+    ReverseColumns,
+    database_columns,
     page_properties,
     page_titles,
     page_values,
-    read_properties,
     readable_value,
     root_entry,
 )
+from trameo.documents.reverse import load_reverse
 from trameo.documents.row_template import TEMPLATE_CONTENT
 from trameo.documents.rows import database_rows
 from trameo.pdf import RendererBusy, RenderFailed
@@ -198,12 +200,17 @@ def csv_cell(text: str) -> str:
 
 
 def database_csv(
-    root: Doc[Any], db: Doc[Any], database_id: UUID, people: dict[str, str] | None = None
+    root: Doc[Any],
+    db: Doc[Any],
+    database_id: UUID,
+    people: dict[str, str] | None = None,
+    reverse: ReverseColumns | None = None,
 ) -> str:
     """A database as CSV (#17): "Name", then its columns in order; one line per row in
-    the order of the database, trash excluded. Option names, dates as ISO `start/end`."""
+    the order of the database, trash excluded. Option names, dates as ISO `start/end`.
+    `reverse`: its reverse relation columns (#416), left out when not given."""
     rows = database_rows(root, database_id)
-    columns = read_properties(db)
+    columns = database_columns(db, reverse)
     out = io.StringIO()
     writer = csv.writer(out)
     writer.writerow([csv_cell(tr("Name")), *(csv_cell(c.name) for c in columns)])
@@ -211,7 +218,9 @@ def database_csv(
     for row in rows:
         values = {
             prop.id: readable_value(prop, value, people, titles)
-            for prop, value in page_values(db, row.id, root_entry(root, row.id), titles=titles)
+            for prop, value in page_values(
+                db, row.id, root_entry(root, row.id), titles=titles, reverse=reverse
+            )
         }
         cells: list[str] = [csv_cell(row.title.strip())]
         for column in columns:
@@ -250,7 +259,12 @@ async def export_csv(page_id: UUID, services: ServicesDep, user: CurrentUser) ->
     db = await services.store.load(str(page_id))
     # BOM: spreadsheets then read the accents correctly.
     people = await member_names(services, page.workspace_id)
-    text = "\ufeff" + database_csv(root.doc, db.doc, page_id, people)
+
+    async def load(doc_id: str) -> Doc[Any]:
+        return (await services.store.load(doc_id)).doc
+
+    reverse = await load_reverse(root.doc, page_id, db.doc, load)
+    text = "\ufeff" + database_csv(root.doc, db.doc, page_id, people, reverse)
     return PlainTextResponse(
         text,
         media_type="text/csv; charset=utf-8",

@@ -40,6 +40,7 @@ import {
   type FileValue,
   type FormulaError,
   formulaErrorOf,
+  hideReverse,
   isComputedType,
   isKnownPropertyType,
   isNumberFormat,
@@ -69,10 +70,12 @@ import {
   setRelationTarget,
   setRequired,
   setSingle,
+  showReverse,
   type TreeSnapshot,
 } from "@trameo/workspace";
 import {
   ArrowLeft,
+  ArrowLeftRight,
   ArrowRight,
   Asterisk,
   AtSign,
@@ -128,8 +131,9 @@ import { useMembers } from "./people.ts";
 import { RetypeSub } from "./retype.tsx";
 import { renameInTemplate } from "./row-template.tsx";
 import { type User, useUser } from "./session.tsx";
+import { holdDocument, useDocument } from "./sync.ts";
 import { ColorPicker, tagStyle } from "./tags.tsx";
-import { useWorkspace } from "./workspace.tsx";
+import { useProperties, useWorkspace } from "./workspace.tsx";
 
 export const PROPERTY_TYPE_LABEL: Record<KnownPropertyType, string> = {
   get text() {
@@ -180,6 +184,9 @@ export const PROPERTY_TYPE_LABEL: Record<KnownPropertyType, string> = {
   get formula() {
     return t("Formula");
   },
+  get reverseRelation() {
+    return t("Reverse relation");
+  },
 };
 
 const TYPE_ICON: Record<KnownPropertyType, ComponentType<{ className?: string }>> = {
@@ -199,6 +206,7 @@ const TYPE_ICON: Record<KnownPropertyType, ComponentType<{ className?: string }>
   createdBy: UserRoundPlus,
   editedBy: UserRoundPen,
   formula: Sigma,
+  reverseRelation: ArrowLeftRight,
 };
 
 const DISPLAY_LABEL: Record<PropertyDisplay, string> = {
@@ -515,7 +523,12 @@ export function PropertyName({
         <button
           type="button"
           className="rounded-md bg-danger/10 px-1.5 py-0.5 text-danger hover:bg-danger/20"
-          onClick={() => deleteProperty(doc, property.id)}
+          onClick={() => {
+            if (property.type === "relation" && property.relationTo && databaseId) {
+              void hideReverseIn(property.relationTo, databaseId, property.id);
+            }
+            deleteProperty(doc, property.id);
+          }}
         >
           {t("Delete from all pages")}
         </button>
@@ -541,9 +554,12 @@ export function PropertyName({
         </button>
       </MenuTrigger>
       <MenuContent>
-        <MenuItem icon={Pencil} onSelect={() => setRenaming(true)}>
-          {t("Rename")}
-        </MenuItem>
+        {/* A reverse relation is named after its source (ADR 0054). */}
+        {property.type !== "reverseRelation" && (
+          <MenuItem icon={Pencil} onSelect={() => setRenaming(true)}>
+            {t("Rename")}
+          </MenuItem>
+        )}
         {property.type === "formula" && (
           <MenuItem icon={Sigma} onSelect={() => setFormulaOpen(true)}>
             {t("Edit the formula…")}
@@ -580,7 +596,10 @@ export function PropertyName({
               <span className="flex-1">{t("One page only")}</span>
               {property.single && <span aria-hidden>✓</span>}
             </MenuItem>
-            <RelationTargetSub doc={doc} property={property} />
+            <RelationTargetSub doc={doc} property={property} databaseId={databaseId} />
+            {property.relationTo && databaseId && (
+              <ReverseToggle property={property} target={property.relationTo} source={databaseId} />
+            )}
           </>
         )}
         {onRemove && (
@@ -1021,8 +1040,74 @@ function RelationValue({
 }
 
 /** The pages a relation links to: any page, or the rows of a database (#318). */
-function RelationTargetSub({ doc, property }: { doc: Y.Doc; property: PropertyRecord }) {
+/**
+ * Deletes the reverse column of a relation from the database it targeted (ADR 0054). Best
+ * effort: a column left behind is not shown, its relation being gone.
+ */
+async function hideReverseIn(target: string, source: string, property: string): Promise<void> {
+  try {
+    const document = await holdDocument(target);
+    try {
+      hideReverse(document.doc, source, property);
+    } finally {
+      document.release();
+    }
+  } catch {
+    // Not reachable now: hidden at read time.
+  }
+}
+
+/** Shows a relation limited to a database in that database, or hides it (ADR 0054). */
+function ReverseToggle({
+  property,
+  target,
+  source,
+}: {
+  property: PropertyRecord;
+  target: string;
+  source: string;
+}) {
   const { tree } = useWorkspace();
+  const opened = useDocument(target);
+  const targetDoc = opened.loaded && opened.denied === null ? (opened.document?.doc ?? null) : null;
+  const columns = useProperties(targetDoc);
+  const shown = columns.properties.some(
+    (c) => c.reverseOf?.database === source && c.reverseOf.property === property.id,
+  );
+  return (
+    <MenuItem
+      icon={ArrowLeftRight}
+      disabled={targetDoc === null}
+      aria-checked={shown}
+      onSelect={() => {
+        if (!targetDoc) return;
+        if (shown) hideReverse(targetDoc, source, property.id);
+        else showReverse(targetDoc, source, property.id, pageLabel(tree.get(source)?.title ?? ""));
+      }}
+    >
+      <span className="flex-1">{t("Show in the linked database")}</span>
+      {shown && <span aria-hidden>✓</span>}
+    </MenuItem>
+  );
+}
+
+function RelationTargetSub({
+  doc,
+  property,
+  databaseId,
+}: {
+  doc: Y.Doc;
+  property: PropertyRecord;
+  databaseId: string | null;
+}) {
+  const { tree } = useWorkspace();
+  // A new target: the reverse column shown in the former one goes (ADR 0054).
+  const retarget = (next: string | null) => {
+    if (property.relationTo && databaseId && property.relationTo !== next) {
+      void hideReverseIn(property.relationTo, databaseId, property.id);
+    }
+    setRelationTarget(doc, property.id, next);
+  };
   const databases = [...tree.pages.values()]
     .filter((p) => p.kind === "database" && !tree.isInTrash(p.id) && !p.isTemplate)
     .sort((a, b) => pageLabel(a.title).localeCompare(pageLabel(b.title)));
@@ -1036,10 +1121,7 @@ function RelationTargetSub({ doc, property }: { doc: Y.Doc; property: PropertyRe
         </span>
       </MenuSubTrigger>
       <MenuSubContent className="max-h-80 overflow-y-auto">
-        <MenuItem
-          onSelect={() => setRelationTarget(doc, property.id, null)}
-          aria-checked={!property.relationTo}
-        >
+        <MenuItem onSelect={() => retarget(null)} aria-checked={!property.relationTo}>
           <span className="flex-1">{t("Any page")}</span>
           {!property.relationTo && <span aria-hidden>✓</span>}
         </MenuItem>
@@ -1047,7 +1129,7 @@ function RelationTargetSub({ doc, property }: { doc: Y.Doc; property: PropertyRe
         {databases.map((database) => (
           <MenuItem
             key={database.id}
-            onSelect={() => setRelationTarget(doc, property.id, database.id)}
+            onSelect={() => retarget(database.id)}
             aria-checked={property.relationTo === database.id}
           >
             <span className="flex-1 truncate">
@@ -1966,7 +2048,8 @@ export function AddProperty({
                 {t("New property “{{name}}”", { name })}
               </div>
               <div className="grid grid-cols-2 gap-0.5" role="radiogroup" aria-label={t("Type")}>
-                {PROPERTY_TYPES.map((t) => (
+                {/* A reverse relation is shown from its relation (ADR 0054), not created. */}
+                {PROPERTY_TYPES.filter((t) => t !== "reverseRelation").map((t) => (
                   // biome-ignore lint/a11y/useSemanticElements: compact type picker.
                   <button
                     key={t}

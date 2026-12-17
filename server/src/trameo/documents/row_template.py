@@ -155,7 +155,7 @@ def value_text(kind: str, options: Sequence[tuple[str, str]], value: Any, names:
                 text = option.get(item)
             elif kind in ("person", "createdBy", "editedBy"):
                 text = names.person(item)
-            elif kind == "relation":
+            elif kind in ("relation", "reverseRelation"):
                 text = names.page(item)
             else:
                 text = item

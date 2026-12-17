@@ -197,6 +197,20 @@ export {
 } from "./properties.ts";
 export { type Person, planRetype, type RetypePlan, retype, valueText } from "./retype.ts";
 export {
+  hideReverse,
+  isReverseValid,
+  REVERSE_TYPE,
+  type ReverseSource,
+  type ReverseView,
+  reverseColumnOf,
+  reverseColumns,
+  reverseLinks,
+  reverseName,
+  reverseSources,
+  reverseView,
+  showReverse,
+} from "./reverse.ts";
+export {
   addDays,
   clearReview,
   isReviewDue,

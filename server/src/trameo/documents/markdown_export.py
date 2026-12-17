@@ -25,10 +25,11 @@ from trameo.core.i18n import tr
 from trameo.core.planned import DEFAULT_COVER_POSITION
 from trameo.documents.covers import ICON_EXPORT_NAME, icon_file_id, page_cover
 from trameo.documents.properties import (
+    ReverseColumns,
+    database_columns,
     page_properties,
     page_titles,
     page_values,
-    read_properties,
     readable_value,
     root_entry,
 )
@@ -197,13 +198,15 @@ def front_matter(
     *,
     identity: bool = False,
     values: Doc[Any] | None = None,
+    reverse: ReverseColumns | None = None,
 ) -> str:
     """YAML front matter with the page tags and properties (ADR 0014), or "" if none.
     Read back by the Markdown import.
 
     `identity` adds the title, the icon and the dates (workspace export, #12), which a
     single-page export gives in its file name and first heading. `values` is the
-    document of the database a row belongs to, which holds the values of its columns.
+    document of the database a row belongs to, which holds the values of its columns;
+    `reverse`, the reverse relation columns of that database (#416).
     """
     data: dict[str, Any] = {}
     node = next((n for n in read_tree(doc) if n.id == page_id), None)
@@ -252,7 +255,7 @@ def front_matter(
         if cover.position != DEFAULT_COVER_POSITION:
             data["cover_position"] = cover.position
     carried = (
-        page_properties(values, page_id, entry)
+        page_properties(values, page_id, entry, reverse=reverse)
         if values is not None
         else page_properties(doc, page_id)
     )
@@ -303,11 +306,13 @@ def database_table(
     database_id: UUID,
     link: Callable[[str], str | None],
     people: Mapping[str, str] | None = None,
+    reverse: ReverseColumns | None = None,
 ) -> str:
     """The rows of a database as a Markdown table: the name (a link to the row's file)
-    then the columns, in the order of the database. "" when it has no columns nor rows."""
+    then the columns, in the order of the database. "" when it has no columns nor rows.
+    `reverse`: its reverse relation columns (#416), left out when not given."""
     rows = database_rows(root, database_id)
-    columns = read_properties(db)
+    columns = database_columns(db, reverse)
     if not rows and not columns:
         return ""
     lines = [
@@ -318,7 +323,9 @@ def database_table(
     for row in rows:
         values = {
             prop.id: readable_value(prop, value, people, titles)
-            for prop, value in page_values(db, row.id, root_entry(root, row.id), titles=titles)
+            for prop, value in page_values(
+                db, row.id, root_entry(root, row.id), titles=titles, reverse=reverse
+            )
         }
         name = _cell(row.title.strip() or tr("Untitled"))
         href = link(str(row.id))

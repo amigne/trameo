@@ -40,7 +40,7 @@ Click the name of a column to open its menu:
 - **Rename**;
 - **Required**: a row without a value in this column is flagged (“Required value missing”);
 - **One person only**, for a person column;
-- **One page only** and **Links to**, for a relation column ([Pages of a relation](organize/properties.md#pages-of-a-relation));
+- **One page only**, **Links to** and **Show in the linked database**, for a relation column ([Pages of a relation](organize/properties.md#pages-of-a-relation), [Reverse relation columns](#reverse-relation-columns));
 - **Format: Number** (or the current format), for a number column;
 - **Hide in this view**;
 - **Move left** and **Move right**, in the current view;
@@ -93,6 +93,18 @@ An empty value stays empty in a calculation (`prop("Cost") * 2` is empty when th
 The values of a formula column cannot be typed: they change with the row. They can be sorted and filtered like a number, a text, a date or a checkbox, depending on what the formula gives. When a formula cannot give a value for a row (a text where a number is expected, a division by zero…), the cell shows **Error**: hover over it to read why.
 
 Renaming a column updates the formulas that use it.
+
+### Reverse relation columns
+
+A relation column that links to the rows of another database can show its other side in that database: in the menu of the relation column, click **Show in the linked database**. A **Reverse relation** column appears in the other database: each row lists the rows that link to it. Click a row to open it. Click **Show in the linked database** again to remove the column.
+
+![The menu of a relation column](images/relation-reverse-menu.png)
+
+![A reverse relation column, in the linked database](images/database-reverse-relation.png)
+
+The column is named after the database of the relation; when that database shows several of its relations, the name of the relation follows in brackets. It follows renames, and goes away when the relation is deleted or links to another database. Rows in the trash are not listed.
+
+A reverse relation column can be filtered and sorted like a relation, and is exported with the titles of the rows. It cannot be edited: links are changed in the relation column.
 
 ## Views
 
@@ -220,3 +232,5 @@ A text that starts with `=`, `+`, `-` or `@` gets an apostrophe in front of it, 
 - The CSV export holds the values of the rows, not their content.
 - A formula reads the columns of its own database only. In exports, `today()` and `now()` are the day and time of the server, in UTC.
 - Formula results are not found by search.
+- A reverse relation column is read only, and is not shown until the database of its relation is available on the device.
+- A relation that links to any page has no reverse column.
