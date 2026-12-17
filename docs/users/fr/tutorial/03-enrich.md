@@ -7,6 +7,8 @@ Dans cette leçon, vous reliez des pages entre elles, mentionnez des personnes e
 1. Sur « Voyage à Lisbonne », tapez `[[` puis « Itin », et choisissez « Itinéraire » : un lien vers la page apparaît. Il affiche toujours le titre actuel de la page.
 2. Cliquez sur le lien pour ouvrir « Itinéraire ».
 
+![Le menu « [[ » : un lien vers une page](../images/page-link-menu.png)
+
 ## Mentionner une personne et une date
 
 1. Sur « Itinéraire », tapez `@` et choisissez un membre de l'espace : la mention affiche son nom.
@@ -21,6 +23,8 @@ Collez une image (une carte, une photo) dans la page, ou déposez un fichier de 
 1. Sur « Voyage à Lisbonne », tapez `/synced` pour ajouter un bloc synchronisé, et écrivez-y une liste de bagages.
 2. Cliquez sur **Copier et synchroniser** dans sa barre d'outils, ouvrez « Itinéraire » et collez : la même liste y apparaît.
 3. Modifiez la liste dans une page : l'autre change aussi.
+
+![Un bloc synchronisé et sa barre d'outils](../images/synced-block.png)
 
 ## Organiser la page
 

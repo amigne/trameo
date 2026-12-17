@@ -16,11 +16,15 @@ The arrow next to “Trip to Lisbon” in the tree folds and unfolds its subpage
 
 Opening the folder shows the list of what it holds.
 
+![The folder “Travel” and what it holds](../images/folder-list.png)
+
 ## Tag pages
 
 1. Open “Itinerary”. Under the title, click **Add a tag**, type “to prepare”, then choose **Create “to prepare”**.
 2. Add the same tag to “Budget”.
 3. Click the tag: the list of the pages that carry it opens. Change its **Tag color** if you want.
+
+![The pages of the tag “to prepare”, and its color](../images/tag-pages.png)
 
 ## Going further
 

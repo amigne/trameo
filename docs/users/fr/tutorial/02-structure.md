@@ -16,11 +16,15 @@ La flèche à côté de « Voyage à Lisbonne » dans l'arbre replie et déplie 
 
 Ouvrir le dossier affiche la liste de ce qu'il contient.
 
+![Le dossier « Voyages » et son contenu](../images/folder-list.png)
+
 ## Ajouter des tags
 
 1. Ouvrez « Itinéraire ». Sous le titre, cliquez sur **Ajouter un tag**, tapez « à préparer », puis choisissez **Créer « à préparer »**.
 2. Ajoutez le même tag à « Budget ».
 3. Cliquez sur le tag : la liste des pages qui le portent s'ouvre. Changez sa **Couleur du tag** si vous le souhaitez.
+
+![Les pages du tag « à préparer », et sa couleur](../images/tag-pages.png)
 
 ## Pour aller plus loin
 

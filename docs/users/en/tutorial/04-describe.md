@@ -10,10 +10,14 @@ The trip has several cities. In this lesson, you give pages properties, then mak
 
 These properties now exist in the workspace: any page can carry them. **Properties**, at the bottom of the sidebar, lists them all.
 
+![The page “Lisbon” and its properties](../images/properties.png)
+
 ## Make a template
 
 1. On “Lisbon”, open **Page actions** and choose **Save as template**. The template opens.
 2. Change its title to “Stay of {{date}}”, empty its values, and add a heading “To see” in its content.
+
+![A template, and the button that makes pages from it](../images/template-page.png)
 
 ## Use the template
 
