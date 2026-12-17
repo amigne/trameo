@@ -52,6 +52,17 @@ interface RawPage {
   defaultTemplate: string | null;
   contentTemplate: string | null;
   templateParent: string | null;
+  /** Reminder day of a scratchpad note (#413), null for any other page. */
+  scratchpad: string | null;
+}
+
+/** Root entry key of a scratchpad note (#413): its reminder day, `YYYY-MM-DD`. */
+export const SCRATCHPAD = "scratchpad";
+
+/** The reminder day of an entry, or null if it is not a scratchpad note. */
+export function readScratchpad(entry: Y.Map<unknown>): string | null {
+  const day = entry.get(SCRATCHPAD);
+  return isDay(day) ? day : null;
 }
 
 export const MAX_ALIASES = 20;
@@ -142,6 +153,7 @@ function readRaw(doc: Y.Doc): RawPage[] {
         PAGE_ID_PATTERN.test(entry.get(TEMPLATE_PARENT) as string)
           ? (entry.get(TEMPLATE_PARENT) as string)
           : null,
+      scratchpad: readScratchpad(entry as Y.Map<unknown>),
     });
   });
   return raw;
@@ -198,6 +210,8 @@ export class TreeSnapshot {
    * database are left out (`rowTemplates`). */
   readonly templates: readonly PageRecord[];
   readonly #rowTemplates = new Map<string, PageRecord[]>();
+  /** Scratchpad notes outside the trash (#413), the most recent first: never in the tree. */
+  readonly scratchpad: readonly PageRecord[];
 
   constructor(records: PageRecord[]) {
     this.pages = new Map(records.map((r) => [r.id, r]));
@@ -206,6 +220,7 @@ export class TreeSnapshot {
     }
     const trash: PageRecord[] = [];
     const templates: PageRecord[] = [];
+    const notes: PageRecord[] = [];
     for (const record of records) {
       if (record.isTemplate && !this.#inTrash.has(record.id)) {
         const parent = record.parent === null ? undefined : this.pages.get(record.parent);
@@ -221,12 +236,17 @@ export class TreeSnapshot {
         if (record.trashedAt !== null && !this.#parentInTrash(record)) trash.push(record);
         continue;
       }
+      if (record.scratchpad !== null && record.parent === null) {
+        notes.push(record);
+        continue;
+      }
       const siblings = this.#children.get(record.parent) ?? [];
       siblings.push(record);
       this.#children.set(record.parent, siblings);
     }
     for (const siblings of this.#children.values()) siblings.sort(compareSiblings);
     this.trash = trash.sort((a, b) => (b.trashedAt ?? 0) - (a.trashedAt ?? 0));
+    this.scratchpad = notes.sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? -1 : 1));
     this.templates = templates.sort(
       (a, b) => byName().compare(a.title, b.title) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
     );

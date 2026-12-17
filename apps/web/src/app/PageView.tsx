@@ -90,6 +90,7 @@ import { downloadPdf, PrintNotes, usePrintTitle } from "./print.tsx";
 import { PropertiesPanel } from "./properties.tsx";
 import { dayLabel, ReviewBanner, ReviewDialog } from "./reviews.tsx";
 import { contentTemplateOf, useRowTemplateHost } from "./row-template.tsx";
+import { SCRATCHPAD_PATH, ScratchpadBanner } from "./scratchpad.tsx";
 import { errorMessage } from "./session.tsx";
 import { useDocument } from "./sync.ts";
 import { useSyncedHost } from "./synced.tsx";
@@ -400,6 +401,8 @@ function PageContent({
   const inTrash = tree.isInTrash(pageId);
   const text = titleText(root, pageId);
   const isTemplate = record.isTemplate;
+  // A scratchpad note (#413): no comments, history, watchers, review date or subpages.
+  const isNote = record.scratchpad !== null && record.parent === null;
   // A row template of a database (#19): its new rows, not new pages, come from it.
   const rowDatabase = isTemplate ? rowOf : null;
   const startFromTemplate = () => {
@@ -430,6 +433,7 @@ function PageContent({
   const lockLabel = record.locked ? t("Page locked — unlock it") : t("Page unlocked — lock it");
   const crumbs = [
     ...(isTemplate ? [{ id: "templates", label: t("Templates"), href: "/modeles" }] : []),
+    ...(isNote ? [{ id: "scratchpad", label: t("Scratchpad"), href: SCRATCHPAD_PATH }] : []),
     ...[...tree.ancestors(pageId), record].map((p) => ({ id: p.id, label: pageLabel(p.title) })),
   ];
 
@@ -475,7 +479,7 @@ function PageContent({
                 <Sparkles className="size-4" />
               </Button>
             )}
-            {record.kind === "page" && (
+            {record.kind === "page" && !isNote && (
               <Button
                 variant="ghost"
                 size="icon"
@@ -488,22 +492,24 @@ function PageContent({
                 <History className="size-4" />
               </Button>
             )}
-            <Button
-              variant="ghost"
-              size="sm"
-              aria-label={t("Comments")}
-              aria-pressed={panelOpen}
-              title={t("Comments")}
-              onClick={() => showPanel(!panelOpen)}
-              className={cn("gap-1.5 px-2", panelOpen && "bg-bg-active")}
-            >
-              <MessageSquare className="size-4" />
-              {openThreadCount(comments.threads) > 0 && (
-                <span className="text-[12px] tabular-nums">
-                  {openThreadCount(comments.threads)}
-                </span>
-              )}
-            </Button>
+            {!isNote && (
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-label={t("Comments")}
+                aria-pressed={panelOpen}
+                title={t("Comments")}
+                onClick={() => showPanel(!panelOpen)}
+                className={cn("gap-1.5 px-2", panelOpen && "bg-bg-active")}
+              >
+                <MessageSquare className="size-4" />
+                {openThreadCount(comments.threads) > 0 && (
+                  <span className="text-[12px] tabular-nums">
+                    {openThreadCount(comments.threads)}
+                  </span>
+                )}
+              </Button>
+            )}
             <Menu>
               <MenuTrigger asChild>
                 <Button variant="ghost" size="icon" aria-label={t("Page actions")}>
@@ -519,12 +525,12 @@ function PageContent({
                   setAddingAlias(true);
                 }}
               >
-                {canWrite && !isTemplate && (
+                {canWrite && !isTemplate && !isNote && (
                   <MenuItem icon={FilePlus} onSelect={() => createAndOpen(root, pageId)}>
                     {t("Add a subpage")}
                   </MenuItem>
                 )}
-                {canWrite && !isTemplate && (
+                {canWrite && !isTemplate && !isNote && (
                   <MenuItem icon={FolderPlus} onSelect={() => createFolderAndOpen(root, pageId)}>
                     {t("Add a subfolder")}
                   </MenuItem>
@@ -544,7 +550,7 @@ function PageContent({
                     >
                       {record.locked ? t("Unlock the page") : t("Lock the page")}
                     </MenuItem>
-                    {!isTemplate && (
+                    {!isTemplate && !isNote && (
                       <MenuItem icon={CalendarClock} onSelect={() => setReviewing(true)}>
                         {record.review
                           ? t("Review date: {{date}}…", { date: dayLabel(record.review.at) })
@@ -569,7 +575,7 @@ function PageContent({
                     <MenuSeparator />
                   </>
                 )}
-                {!inTrash && (
+                {!inTrash && !isNote && (
                   <PageWatchItems
                     pageId={pageId}
                     hasSubpages={record.kind === "folder" || tree.children(pageId).length > 0}
@@ -633,7 +639,7 @@ function PageContent({
                         <MenuItem icon={FolderInput} onSelect={() => setMoving(true)}>
                           {t("Move to…")}
                         </MenuItem>
-                        {record?.kind === "page" && <CollectionSub pageId={pageId} />}
+                        {record?.kind === "page" && !isNote && <CollectionSub pageId={pageId} />}
                       </>
                     )}
                     <MenuItem icon={Copy} onSelect={() => void duplicateAndOpen(root, pageId)}>
@@ -657,7 +663,13 @@ function PageContent({
           </>
         }
       />
-      <MoveToDialog root={root} pageIds={[pageId]} open={moving} onOpenChange={setMoving} />
+      <MoveToDialog
+        root={root}
+        pageIds={[pageId]}
+        open={moving}
+        onOpenChange={setMoving}
+        filing={isNote}
+      />
       <ApplyTemplateDialog root={root} pageId={pageId} open={applying} onOpenChange={setApplying} />
       {isTemplate && !inTrash && (
         <div
@@ -756,7 +768,10 @@ function PageContent({
                     onSubmit={enterContent}
                   />
                 )}
-                {!inTrash && !isTemplate && (
+                {!inTrash && isNote && (
+                  <ScratchpadBanner root={root} note={record} canWrite={canWrite} />
+                )}
+                {!inTrash && !isTemplate && !isNote && (
                   <div className="print:hidden">
                     <ReviewBanner root={root} pageId={pageId} record={record} canWrite={canWrite} />
                   </div>

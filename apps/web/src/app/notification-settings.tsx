@@ -72,6 +72,13 @@ function eventLabel(type: EventType): { label: string; description: string } {
   switch (type.id) {
     case "pages.review_due":
       return { label: t("Reviews due"), description: t("A page you review is due for review.") };
+    case "pages.scratchpad_overdue":
+      return {
+        label: t("Scratchpad notes overdue"),
+        description: t(
+          "A scratchpad note has outlived its lifetime: delete it, move it or postpone it.",
+        ),
+      };
     case "pages.changed":
       return { label: t("Watched pages"), description: t("Someone changed a page you watch.") };
     case "comments.mention":

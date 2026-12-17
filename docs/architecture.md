@@ -98,6 +98,7 @@ pages: Y.Map<itemId, Y.Map>
   listView   object          colonnes, tri et filtres d'un dossier (ADR 0025)
   journal    string          AAAA-MM-JJ : la page est le journal de ce jour (ADR 0025)
   journalHome true           le dossier qui reçoit les nouvelles pages du journal
+  scratchpad string          AAAA-MM-JJ : note du scratchpad, rappelée à partir de ce jour (ADR 0053)
   template   true            un modèle (ADR 0017) ; sous une base, un modèle de ligne (ADR 0026)
   templateParent string      le modèle dont il hérite (ADR 0026)
   trashedAt  number | null   date de mise à la corbeille (ms)

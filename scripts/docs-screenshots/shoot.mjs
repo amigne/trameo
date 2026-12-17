@@ -499,6 +499,38 @@ async function shoot(page, lang, t, data) {
   await moving.getByRole("button", { name: t("Back") }).click();
   await page.keyboard.press("Escape");
 
+  // The scratchpad (#413), in the personal workspace: two notes, the list, then one open.
+  const notes =
+    lang === "fr"
+      ? ["Idée : un carnet de fado", "Appeler l'agence pour le tram 28"]
+      : ["Idea: a fado notebook", "Call the agency about tram 28"];
+  for (const note of notes) {
+    await page
+      .getByRole("navigation", { name: t("Main navigation") })
+      .getByRole("button", { name: t("Scratchpad"), exact: true })
+      .click();
+    await page.getByRole("button", { name: t("New note"), exact: true }).click();
+    const noteTitle = page.getByLabel(t("Page title"));
+    await noteTitle.fill(note);
+    await noteTitle.press("Enter");
+    await settle(page);
+  }
+  await page
+    .getByRole("navigation", { name: t("Main navigation") })
+    .getByRole("button", { name: t("Scratchpad"), exact: true })
+    .click();
+  await page.getByRole("list", { name: t("Scratchpad notes") }).waitFor();
+  await save("scratchpad");
+  await page.getByRole("button", { name: notes[1], exact: true }).click();
+  await page
+    .getByRole("note")
+    .filter({ hasText: t("Scratchpad note") })
+    .waitFor();
+  await save("scratchpad-note");
+  await page.goto(`${BASE}/p/${trip}`);
+  await page.locator(".ProseMirror").first().waitFor();
+  await page.getByRole("tab", { name: tripTitle, selected: true }).waitFor();
+
   // Deleting a shared workspace: the confirmation, name typed (then cancelled).
   const workspaceName = data.workspace.name;
   await page

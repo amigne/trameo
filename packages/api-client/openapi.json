@@ -12860,6 +12860,19 @@
               }
             ],
             "title": "Sidebar Width"
+          },
+          "scratchpad_days": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 31.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scratchpad Days"
           }
         },
         "type": "object",
@@ -12959,6 +12972,11 @@
             "type": "integer",
             "title": "Sidebar Width",
             "default": 256
+          },
+          "scratchpad_days": {
+            "type": "integer",
+            "title": "Scratchpad Days",
+            "default": 7
           }
         },
         "type": "object",

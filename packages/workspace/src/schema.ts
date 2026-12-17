@@ -171,6 +171,8 @@ export interface PageRecord {
   readonly contentTemplate: string | null;
   /** The parent of a template (#32). */
   readonly templateParent: string | null;
+  /** Reminder day of a scratchpad note (#413), null for any other page. */
+  readonly scratchpad: string | null;
 }
 
 export interface TagRecord {

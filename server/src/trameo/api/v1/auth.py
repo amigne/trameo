@@ -37,7 +37,9 @@ from trameo.identity import (
     is_time_zone,
 )
 from trameo.identity.preferences import (
+    DEFAULT_SCRATCHPAD_DAYS,
     DEFAULT_SIDEBAR_WIDTH,
+    MAX_SCRATCHPAD_DAYS,
     MAX_SIDEBAR_WIDTH,
     MIN_SIDEBAR_WIDTH,
 )
@@ -69,6 +71,8 @@ class PreferencesOut(BaseModel):
     show_properties: bool = False
     # Width of the sidebar, in CSS pixels (#325).
     sidebar_width: int = DEFAULT_SIDEBAR_WIDTH
+    # Lifetime of a new scratchpad note, in days (#413).
+    scratchpad_days: int = DEFAULT_SCRATCHPAD_DAYS
 
 
 class UserOut(BaseModel):
@@ -125,6 +129,7 @@ class PreferencesIn(BaseModel):
     ai_confirm: bool | None = None
     show_properties: bool | None = None
     sidebar_width: int | None = Field(default=None, ge=MIN_SIDEBAR_WIDTH, le=MAX_SIDEBAR_WIDTH)
+    scratchpad_days: int | None = Field(default=None, ge=1, le=MAX_SCRATCHPAD_DAYS)
 
     @field_validator("time_zone")
     @classmethod

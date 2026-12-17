@@ -248,6 +248,17 @@ export {
   tagsOf,
 } from "./schema.ts";
 export {
+  createScratchpadNote,
+  DEFAULT_SCRATCHPAD_DAYS,
+  fileNote,
+  latestReminder,
+  MAX_SCRATCHPAD_DAYS,
+  postponeNote,
+  readScratchpad,
+  SCRATCHPAD,
+  scratchpadDays,
+} from "./scratchpad.ts";
+export {
   changedEntries,
   STAMP_INTERVAL_MS,
   STAMP_ORIGIN,
