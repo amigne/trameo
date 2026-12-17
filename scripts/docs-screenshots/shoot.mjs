@@ -2473,6 +2473,49 @@ async function tutorialScene(lang, t, data, out, page) {
   await shot("export-workspace");
   await page.keyboard.press("Escape");
 
+  // Databases: adding a column, then the list, gallery and calendar views.
+  await page.goto(`${BASE}/p/${data.databaseId}`);
+  await page
+    .getByRole("button", { name: t("New row") })
+    .first()
+    .waitFor();
+  await page.getByRole("button", { name: t("Add a column") }).click();
+  await page.getByLabel(t("Property name")).fill(fr ? "Quartier" : "Neighbourhood");
+  await page.getByRole("radio", { name: t("Text"), exact: true }).click();
+  await shot("database-add-column");
+  await page.keyboard.press("Escape");
+  const firstRow = content.rows[0].title;
+  for (const [view, name] of [
+    ["List", "database-list"],
+    ["Gallery", "database-gallery"],
+    ["Calendar", "database-calendar"],
+  ]) {
+    await page.getByRole("button", { name: t("Add a view") }).click();
+    await page.getByRole("menuitem", { name: t(view) }).click();
+    if (view === "Calendar") {
+      // The rows are in May 2027: months forward until they show.
+      const next = page.getByRole("button", { name: t("Next month") });
+      await next.waitFor();
+      for (let i = 0; i < 36; i++) {
+        if (await page.getByText(firstRow, { exact: true }).first().isVisible()) break;
+        await next.click();
+      }
+    }
+    await page.getByText(firstRow, { exact: true }).first().waitFor();
+    await page.evaluate(() => document.activeElement?.blur());
+    await shot(name);
+  }
+
+  // Databases: the row templates, next to New row (in the table).
+  await page.getByText(t("Table"), { exact: true }).first().click();
+  await page.getByRole("button", { name: t("Row templates") }).click();
+  const rowTemplates = page.getByRole("menu").filter({ hasText: t("New row template") });
+  await rowTemplates.waitFor();
+  await frame(page, rowTemplates);
+  await shot("row-templates");
+  await unframe(page);
+  await page.keyboard.press("Escape");
+
   // Lesson 8: writing offline; the status at the top of the page. Going offline does not
   // cut an open WebSocket: the sync socket goes through a route, closed once offline.
   let socket = null;
@@ -2515,6 +2558,27 @@ async function tutorialScene(lang, t, data, out, page) {
     .click();
   await page.getByRole("button", { name: t("Empty the trash") }).waitFor();
   await shot("trash");
+
+  // Databases: a view of the database at the end of the trip page.
+  await openPage(trip);
+  const tripEditor = page.locator(".ProseMirror").first();
+  await tripEditor.click();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("/linked-database");
+  await settle(page);
+  await page.keyboard.press("Enter");
+  await page.getByLabel(t("Search a database")).fill(content.database);
+  await page
+    .getByRole("list", { name: t("Databases of the workspace") })
+    .getByText(content.database, { exact: true })
+    .click();
+  const embedded = tripEditor.getByRole("button", { name: t("Add a view") });
+  await embedded.waitFor();
+  await embedded.scrollIntoViewIfNeeded();
+  await page.mouse.wheel(0, 200);
+  await page.evaluate(() => document.activeElement?.blur());
+  await shot("linked-database");
 }
 
 async function saveShot(page, out, lang, name) {
