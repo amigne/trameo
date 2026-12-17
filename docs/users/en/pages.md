@@ -104,6 +104,18 @@ A link to a block or a heading of the page counts as a link to the page. The pag
 
 ![The linked pages of a page](images/linked-pages.png)
 
+## Graph of the pages
+
+**Graph** in the sidebar draws the pages and databases of the workspace as dots, and the links between them as lines. The more links a page has, the bigger its dot. Point at a page to light up its neighbours; click it to open it. Drag a page to move it, drag the background to move around, and zoom with the wheel or the buttons at the bottom right.
+
+- **Folder** and **Tag** keep only the pages of a folder, or carrying a tag.
+- **Include relation columns** adds the links made by relation columns.
+- **Show pages without links** adds the pages that link to no page and that no page links to.
+
+To see the neighbourhood of a page, choose **Show in the graph** in its menu: the graph is centred on it, with the pages it is linked to up to the chosen **Depth** (1 to 3). **Show the whole workspace** goes back to all the pages. Offline, the graph uses the links it last received.
+
+![The graph of the pages of a workspace](images/graph.png)
+
 ## Duplicating a page
 
 Choose **Duplicate** in **Page actions**, or in the menu of the page in the tree. The copy, titled “<title> (copy)”, goes right after the original and opens. It has the same content, icon, cover, description, properties and tags. **Duplicate with subpages**, offered when the page has some, copies its subpages too, at every level, with the databases among them and their rows.
