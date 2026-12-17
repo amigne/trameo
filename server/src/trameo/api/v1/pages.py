@@ -40,10 +40,11 @@ from trameo.core.attributes import clean_aliases
 from trameo.core.i18n import tr
 from trameo.documents import CONTENT, SYNCED_KIND
 from trameo.documents.covers import page_cover
+from trameo.documents.linked import load_linked
 from trameo.documents.markdown_export import file_name, front_matter
 from trameo.documents.models import Page
 from trameo.documents.properties import (
-    ReverseColumns,
+    LinkedColumns,
     database_columns,
     page_properties,
     page_titles,
@@ -51,7 +52,6 @@ from trameo.documents.properties import (
     readable_value,
     root_entry,
 )
-from trameo.documents.reverse import load_reverse
 from trameo.documents.row_template import TEMPLATE_CONTENT
 from trameo.documents.rows import database_rows
 from trameo.pdf import RendererBusy, RenderFailed
@@ -204,13 +204,13 @@ def database_csv(
     db: Doc[Any],
     database_id: UUID,
     people: dict[str, str] | None = None,
-    reverse: ReverseColumns | None = None,
+    linked: LinkedColumns | None = None,
 ) -> str:
     """A database as CSV (#17): "Name", then its columns in order; one line per row in
     the order of the database, trash excluded. Option names, dates as ISO `start/end`.
-    `reverse`: its reverse relation columns (#416), left out when not given."""
+    `linked`: its reverse relations (#416) and rollups (#417), left out when not given."""
     rows = database_rows(root, database_id)
-    columns = database_columns(db, reverse)
+    columns = database_columns(db, linked)
     out = io.StringIO()
     writer = csv.writer(out)
     writer.writerow([csv_cell(tr("Name")), *(csv_cell(c.name) for c in columns)])
@@ -219,7 +219,7 @@ def database_csv(
         values = {
             prop.id: readable_value(prop, value, people, titles)
             for prop, value in page_values(
-                db, row.id, root_entry(root, row.id), titles=titles, reverse=reverse
+                db, row.id, root_entry(root, row.id), titles=titles, linked=linked
             )
         }
         cells: list[str] = [csv_cell(row.title.strip())]
@@ -263,8 +263,8 @@ async def export_csv(page_id: UUID, services: ServicesDep, user: CurrentUser) ->
     async def load(doc_id: str) -> Doc[Any]:
         return (await services.store.load(doc_id)).doc
 
-    reverse = await load_reverse(root.doc, page_id, db.doc, load)
-    text = "\ufeff" + database_csv(root.doc, db.doc, page_id, people, reverse)
+    linked = await load_linked(root.doc, page_id, db.doc, load, people)
+    text = "\ufeff" + database_csv(root.doc, db.doc, page_id, people, linked)
     return PlainTextResponse(
         text,
         media_type="text/csv; charset=utf-8",

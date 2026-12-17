@@ -1,0 +1,86 @@
+{
+  "comment": "Rollups (#417, ADR 0055): `runRollup` / `run_rollup` over the values of the linked rows (null: empty), for a column compared as `type`. `text` for list: numbers as JavaScript writes them, the start of a date, the items of a list. Both implementations run these cases.",
+  "cases": [
+    { "fn": "count", "type": "number", "values": [1, null, 3], "value": 3 },
+    { "fn": "count", "type": "text", "values": [], "value": 0 },
+    { "fn": "countFilled", "type": "text", "values": ["a", null, "", "b"], "value": 2 },
+    { "fn": "countEmpty", "type": "text", "values": ["a", null, "", "b"], "value": 2 },
+    { "fn": "countEmpty", "type": "checkbox", "values": [true, false, null], "value": 2 },
+    {
+      "fn": "countUnique",
+      "type": "multiSelect",
+      "values": [["x", "y"], ["y"], null, ["z"]],
+      "value": 3
+    },
+    { "fn": "countUnique", "type": "number", "values": [1, 1, 2.5, null], "value": 2 },
+    {
+      "fn": "countUnique",
+      "type": "date",
+      "values": [
+        { "start": "2027-05-11" },
+        { "start": "2027-05-11" },
+        { "start": "2027-05-11", "end": "2027-05-12" }
+      ],
+      "value": 2
+    },
+    {
+      "fn": "percentChecked",
+      "type": "checkbox",
+      "values": [true, false, null, true],
+      "value": 0.5
+    },
+    {
+      "fn": "percentUnchecked",
+      "type": "checkbox",
+      "values": [true, false, null, true],
+      "value": 0.5
+    },
+    { "fn": "percentChecked", "type": "checkbox", "values": [] },
+    { "fn": "percentChecked", "type": "number", "error": "type" },
+    { "fn": "sum", "type": "number", "values": [3, 25, null, 40.5], "value": 68.5 },
+    { "fn": "sum", "type": "number", "values": [null] },
+    { "fn": "sum", "type": "text", "error": "type" },
+    { "fn": "average", "type": "number", "values": [3, null, 6], "value": 4.5 },
+    { "fn": "average", "type": "date", "error": "type" },
+    { "fn": "min", "type": "number", "values": [3, -2, null], "value": -2 },
+    { "fn": "max", "type": "number", "values": [3, -2, null], "value": 3 },
+    {
+      "fn": "min",
+      "type": "date",
+      "values": [{ "start": "2027-05-13" }, { "start": "2027-05-11T09:30Z" }, null],
+      "value": { "start": "2027-05-11T09:30Z" }
+    },
+    {
+      "fn": "max",
+      "type": "date",
+      "values": [{ "start": "2027-05-13" }, { "start": "2027-05-11" }],
+      "value": { "start": "2027-05-13" }
+    },
+    { "fn": "max", "type": "select", "error": "type" },
+    {
+      "fn": "range",
+      "type": "date",
+      "values": [{ "start": "2027-05-13" }, { "start": "2027-05-11", "end": "2027-05-14" }, null],
+      "value": { "start": "2027-05-11", "end": "2027-05-14" }
+    },
+    {
+      "fn": "range",
+      "type": "date",
+      "values": [{ "start": "2027-05-13" }],
+      "value": { "start": "2027-05-13" }
+    },
+    { "fn": "range", "type": "number", "error": "type" },
+    { "fn": "list", "type": "number", "values": [2, 1.5, null, 2], "value": "2, 1.5, 2" },
+    { "fn": "list", "type": "text", "values": ["Tram", "", null, "Fado"], "value": "Tram, Fado" },
+    { "fn": "list", "type": "multiSelect", "values": [["x", "y"], ["z"]], "value": "x, y, z" },
+    {
+      "fn": "list",
+      "type": "date",
+      "values": [{ "start": "2027-05-11", "end": "2027-05-12" }],
+      "value": "2027-05-11"
+    },
+    { "fn": "list", "type": "text", "values": [null] },
+    { "fn": "list", "type": "checkbox", "error": "type" },
+    { "fn": "median", "type": "number", "error": "function" }
+  ]
+}

@@ -79,6 +79,7 @@ import {
   ArrowRight,
   Asterisk,
   AtSign,
+  Calculator,
   Calendar,
   CalendarClock,
   CalendarPlus,
@@ -129,6 +130,7 @@ import { creatableName, enterChoice, matchingOptions, pickOption } from "./optio
 import { usePageTitles } from "./page-titles.ts";
 import { useMembers } from "./people.ts";
 import { RetypeSub } from "./retype.tsx";
+import { RollupDialog, rollupErrorMessage } from "./rollup.tsx";
 import { renameInTemplate } from "./row-template.tsx";
 import { type User, useUser } from "./session.tsx";
 import { holdDocument, useDocument } from "./sync.ts";
@@ -187,6 +189,9 @@ export const PROPERTY_TYPE_LABEL: Record<KnownPropertyType, string> = {
   get reverseRelation() {
     return t("Reverse relation");
   },
+  get rollup() {
+    return t("Rollup");
+  },
 };
 
 const TYPE_ICON: Record<KnownPropertyType, ComponentType<{ className?: string }>> = {
@@ -207,6 +212,7 @@ const TYPE_ICON: Record<KnownPropertyType, ComponentType<{ className?: string }>
   editedBy: UserRoundPen,
   formula: Sigma,
   reverseRelation: ArrowLeftRight,
+  rollup: Calculator,
 };
 
 const DISPLAY_LABEL: Record<PropertyDisplay, string> = {
@@ -474,6 +480,7 @@ export function PropertyName({
   const [renaming, setRenaming] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [formulaOpen, setFormulaOpen] = useState(false);
+  const [rollupOpen, setRollupOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const label = (
     <>
@@ -563,6 +570,11 @@ export function PropertyName({
         {property.type === "formula" && (
           <MenuItem icon={Sigma} onSelect={() => setFormulaOpen(true)}>
             {t("Edit the formula…")}
+          </MenuItem>
+        )}
+        {property.type === "rollup" && (
+          <MenuItem icon={Calculator} onSelect={() => setRollupOpen(true)}>
+            {t("Edit the rollup…")}
           </MenuItem>
         )}
         <MenuSeparator />
@@ -688,6 +700,14 @@ export function PropertyName({
       {formulaOpen && (
         <FormulaDialog doc={doc} property={property} onClose={() => setFormulaOpen(false)} />
       )}
+      {rollupOpen && (
+        <RollupDialog
+          doc={doc}
+          property={property}
+          columns={readProperties(doc)}
+          onClose={() => setRollupOpen(false)}
+        />
+      )}
     </Menu>
   );
 }
@@ -715,6 +735,16 @@ export function ValueEditor({
   pageId?: string | undefined;
 }) {
   const type = property.type;
+  if (type === "rollup" && property.rollupError) {
+    const message = rollupErrorMessage(property.rollupError);
+    return (
+      <span className="flex min-h-7 items-center gap-1 px-1.5 text-danger" title={message}>
+        <TriangleAlert className="size-3.5" aria-hidden />
+        <span className="text-[12px]">{t("Error")}</span>
+        <span className="sr-only">{message}</span>
+      </span>
+    );
+  }
   if (error) {
     const message = formulaErrorMessage(error);
     return (
@@ -730,7 +760,13 @@ export function ValueEditor({
     return (
       <span
         className="flex min-h-7 items-center px-1.5"
-        title={type === "formula" ? t("Computed by a formula") : t("Filled in automatically")}
+        title={
+          type === "formula"
+            ? t("Computed by a formula")
+            : type === "rollup"
+              ? t("Computed over the linked rows")
+              : t("Filled in automatically")
+        }
       >
         {value === undefined ? (
           <span className="text-fg-faint">—</span>
@@ -1920,6 +1956,7 @@ export function AddProperty({
   create: createIn = createProperty,
   workspace,
   usage,
+  rollups = false,
 }: {
   doc: Y.Doc;
   properties: PropertySnapshot;
@@ -1932,11 +1969,15 @@ export function AddProperty({
   workspace?: { properties: readonly PropertyRecord[]; onPick: (id: string) => void };
   /** Uses of each property: the most used come first. */
   usage?: ReadonlyMap<string, number> | undefined;
+  /** A database: rollups can be added (ADR 0055). */
+  rollups?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [type, setType] = useState<KnownPropertyType>("text");
   const [error, setError] = useState<string | null>(null);
+  const [rollupFor, setRollupFor] = useState<string | null>(null);
+  const rollupProperty = rollupFor ? readProperties(doc).get(rollupFor) : undefined;
   const wanted = fold(query.trim());
   const existing = properties.properties
     .filter((p) => !shown.has(p.id) && fold(p.name).includes(wanted))
@@ -1957,7 +1998,10 @@ export function AddProperty({
         );
         return;
       }
-      onAdd(createIn(doc, name, type));
+      const id = createIn(doc, name, type);
+      onAdd(id);
+      // A rollup is set up right away (ADR 0055).
+      if (type === "rollup") setRollupFor(id);
       setQuery("");
       setError(null);
       setOpen(false);
@@ -2049,7 +2093,9 @@ export function AddProperty({
               </div>
               <div className="grid grid-cols-2 gap-0.5" role="radiogroup" aria-label={t("Type")}>
                 {/* A reverse relation is shown from its relation (ADR 0054), not created. */}
-                {PROPERTY_TYPES.filter((t) => t !== "reverseRelation").map((t) => (
+                {PROPERTY_TYPES.filter(
+                  (t) => t !== "reverseRelation" && (t !== "rollup" || rollups),
+                ).map((t) => (
                   // biome-ignore lint/a11y/useSemanticElements: compact type picker.
                   <button
                     key={t}
@@ -2079,6 +2125,14 @@ export function AddProperty({
           )}
         </div>
       </PopoverContent>
+      {rollupProperty && (
+        <RollupDialog
+          doc={doc}
+          property={rollupProperty}
+          columns={properties}
+          onClose={() => setRollupFor(null)}
+        />
+      )}
     </Popover>
   );
 }

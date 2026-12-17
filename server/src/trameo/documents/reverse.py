@@ -8,7 +8,8 @@ out of the trash, whose `sourceProperty` is still a relation limited to B; an in
 column is shown nowhere.
 
 `reverse_columns` is pure: the caller loads the source documents (`reverse_sources` says
-which), or lets `load_reverse` do it with its own loader.
+which), or lets `load_reverse` do it with its own loader; `documents.linked.load_linked`
+gives them with the rollups (#417), which can read a reverse relation.
 """
 
 from collections.abc import Awaitable, Callable, Mapping
@@ -21,8 +22,8 @@ from trameo.documents.properties import (
     MAX_MULTI,
     PROP_PREFIX,
     REVERSE_RELATION,
+    LinkedColumns,
     PropertyDef,
-    ReverseColumns,
     clean_property_name,
     normalize_value,
     read_properties,
@@ -33,7 +34,7 @@ from trameo.documents.tree import PAGES, PageNode, effective_parents, read_tree
 LoadDoc = Callable[[str], Awaitable[Doc[Any]]]
 
 
-def _live_databases(root: Doc[Any]) -> dict[UUID, PageNode]:
+def live_databases(root: Doc[Any]) -> dict[UUID, PageNode]:
     """Databases of the tree outside the trash (neither them nor an ancestor trashed)."""
     nodes = read_tree(root)
     parents = effective_parents(nodes)
@@ -71,7 +72,7 @@ def _reverse_props(db: Doc[Any]) -> list[PropertyDef]:
 def reverse_sources(root: Doc[Any], db: Doc[Any]) -> list[UUID]:
     """Source databases whose documents the reverse columns of `db` need: only databases
     of the tree of `root` outside the trash, each once, in column order."""
-    live = _live_databases(root)
+    live = live_databases(root)
     out: list[UUID] = []
     for prop in _reverse_props(db):
         source = UUID(str(prop.source))
@@ -85,11 +86,11 @@ def reverse_columns(
     database_id: UUID,
     db: Doc[Any],
     sources: Mapping[UUID, Doc[Any]],
-) -> ReverseColumns:
+) -> LinkedColumns:
     """The valid reverse columns of the database `database_id` (document `db`), their
     names and values. `sources`: documents of the source databases (`reverse_sources`); a
     column whose source is missing there is not valid."""
-    live = _live_databases(root)
+    live = live_databases(root)
     valid: list[tuple[PropertyDef, UUID, PropertyDef]] = []
     columns: dict[UUID, dict[str, PropertyDef]] = {}
     for prop in _reverse_props(db):
@@ -135,12 +136,12 @@ def reverse_columns(
                 found = values.setdefault(target, {}).setdefault(prop.id, [])
                 if len(found) < MAX_MULTI and str(row.id) not in found:
                     found.append(str(row.id))
-    return ReverseColumns(names, values)
+    return LinkedColumns(names, values)
 
 
 async def load_reverse(
     root: Doc[Any], database_id: UUID, db: Doc[Any], load: LoadDoc
-) -> ReverseColumns:
+) -> LinkedColumns:
     """`reverse_columns`, the source documents read with `load` (document id → document).
     A database showing one of its own relations reuses `db`."""
     sources: dict[UUID, Doc[Any]] = {}

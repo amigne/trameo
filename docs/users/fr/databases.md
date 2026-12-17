@@ -45,7 +45,7 @@ Cliquez sur le nom d'une colonne pour ouvrir son menu :
 - **Masquer dans cette vue** ;
 - **Déplacer à gauche** et **Déplacer à droite**, dans la vue actuelle ;
 - **Dans les pages des lignes : toujours** (ou le réglage actuel) : si la colonne s'affiche dans les propriétés des pages des lignes, **Toujours afficher**, **Afficher si remplie** ou **Masquer**. La page d'une ligne peut toujours afficher ses colonnes masquées à la demande ;
-- **Modifier la formule…**, pour une colonne formule ;
+- **Modifier la formule…**, pour une colonne formule, et **Modifier l'agrégation…**, pour une colonne agrégation ;
 - **Supprimer la propriété…**.
 
 ![Ajouter une colonne](images/database-add-column.png)
@@ -107,6 +107,18 @@ Une colonne relation qui lie aux lignes d'une autre base peut montrer son autre 
 La colonne porte le nom de la base de la relation ; quand cette base y montre plusieurs de ses relations, le nom de la relation suit entre parenthèses. Elle suit les renommages, et disparaît quand la relation est supprimée ou lie à une autre base. Les lignes dans la corbeille ne sont pas listées.
 
 Une colonne relation inverse se filtre et se trie comme une relation, et s'exporte avec les titres des lignes. Elle ne se modifie pas : les liens se changent dans la colonne relation.
+
+### Colonnes agrégation
+
+Une colonne agrégation calcule une valeur sur les lignes liées par une colonne relation : le coût total des activités d'un voyage, ou la date de la première. Ajoutez une colonne de type **Agrégation**, puis choisissez :
+
+- la **Relation** : une colonne relation qui lie aux lignes d'une autre base, ou une colonne relation inverse ;
+- la **Colonne** de la base liée à lire ;
+- la **Fonction** : **Tout compter**, **Compter les remplies**, **Compter les vides**, **Compter les valeurs uniques**, **Pourcentage coché** et **Pourcentage non coché** (une colonne case à cocher), **Somme** et **Moyenne** (une colonne nombre), **Minimum** et **Maximum** (une colonne nombre ou date), **De la plus ancienne à la plus récente** (une colonne date), ou **Liste des valeurs**.
+
+**Modifier l'agrégation…**, dans le menu de la colonne, change ces choix. Le résultat se met à jour quand les lignes liées changent. Il se trie et se filtre comme un nombre, une date ou un texte, selon la fonction, et les formules peuvent le lire. Quand une agrégation ne peut pas être calculée (sa relation ou sa colonne a été supprimée, la fonction ne s'applique pas à la colonne, ou elle lit une autre agrégation), ses cellules affichent **Erreur** : survolez-la pour en voir la raison.
+
+![Une colonne agrégation](images/database-rollup.png)
 
 ## Vues
 
@@ -236,3 +248,4 @@ Un texte qui commence par `=`, `+`, `-` ou `@` reçoit une apostrophe devant lui
 - Les résultats des formules ne sont pas trouvés par la recherche.
 - Une colonne relation inverse est en lecture seule, et ne s'affiche pas tant que la base de sa relation n'est pas disponible sur l'appareil.
 - Une relation qui lie à n'importe quelle page n'a pas de colonne inverse.
+- Une agrégation ne peut lire ni une autre agrégation, ni une formule qui en lit une. Elle ne s'affiche pas tant que la base liée n'est pas disponible sur l'appareil.

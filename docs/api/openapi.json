@@ -1073,6 +1073,30 @@
             },
             "type": "array",
             "title": "Options"
+          },
+          "rollup_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rollup Type",
+            "description": "Rollup (#417): type of its values, `number`, `date` or `text`."
+          },
+          "rollup_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rollup Error",
+            "description": "Rollup in error, without values: `relation`, `column`, `type`, `cycle` or `function`."
           }
         },
         "type": "object",
@@ -1624,7 +1648,7 @@
             "additionalProperties": true,
             "type": "object",
             "title": "Values",
-            "description": "Column id → value: text, number, boolean, {start, end?} (`AAAA-MM-JJ` or `AAAA-MM-JJTHH:MMZ`), option id (select), option ids (multiSelect), account ids (person and authors), [{fileId|url, name}] (files). Empty cells are absent."
+            "description": "Column id → value: text, number, boolean, {start, end?} (`AAAA-MM-JJ` or `AAAA-MM-JJTHH:MMZ`), option id (select), option ids (multiSelect), account ids (person and authors), [{fileId|url, name}] (files), a number, a date {start, end?} or a text as `rollup_type` says (rollup). Empty cells are absent."
           }
         },
         "type": "object",

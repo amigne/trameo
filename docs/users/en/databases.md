@@ -45,7 +45,7 @@ Click the name of a column to open its menu:
 - **Hide in this view**;
 - **Move left** and **Move right**, in the current view;
 - **In row pages: always** (or the current setting): whether the column is shown in the properties of row pages, **Always show**, **Show when filled** or **Hide**. A row page can still show its hidden columns on demand;
-- **Edit the formula…**, for a formula column;
+- **Edit the formula…**, for a formula column, and **Edit the rollup…**, for a rollup column;
 - **Delete the property…**.
 
 ![Adding a column](images/database-add-column.png)
@@ -105,6 +105,18 @@ A relation column that links to the rows of another database can show its other 
 The column is named after the database of the relation; when that database shows several of its relations, the name of the relation follows in brackets. It follows renames, and goes away when the relation is deleted or links to another database. Rows in the trash are not listed.
 
 A reverse relation column can be filtered and sorted like a relation, and is exported with the titles of the rows. It cannot be edited: links are changed in the relation column.
+
+### Rollup columns
+
+A rollup column computes a value over the rows linked by a relation column: the total cost of the activities of a trip, or the date of the first one. Add a column of type **Rollup**, then choose:
+
+- the **Relation**: a relation column that links to the rows of another database, or a reverse relation column;
+- the **Column** of the linked database to read;
+- the **Function**: **Count all**, **Count filled**, **Count empty**, **Count unique values**, **Percent checked** and **Percent unchecked** (a checkbox column), **Sum** and **Average** (a number column), **Minimum** and **Maximum** (a number or date column), **Earliest to latest** (a date column), or **List of values**.
+
+**Edit the rollup…**, in the menu of the column, changes these choices. The result updates when the linked rows change. It sorts and filters as a number, a date or a text, depending on the function, and formulas can read it. When a rollup cannot be computed (its relation or column was deleted, the function does not apply to the column, or it reads another rollup), its cells show **Error**: hover it to see why.
+
+![A rollup column](images/database-rollup.png)
 
 ## Views
 
@@ -234,3 +246,4 @@ A text that starts with `=`, `+`, `-` or `@` gets an apostrophe in front of it, 
 - Formula results are not found by search.
 - A reverse relation column is read only, and is not shown until the database of its relation is available on the device.
 - A relation that links to any page has no reverse column.
+- A rollup cannot read another rollup, nor a formula that reads one. It is not shown until the linked database is available on the device.

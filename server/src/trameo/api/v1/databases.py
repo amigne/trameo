@@ -13,16 +13,16 @@ from pydantic import BaseModel, Field
 from trameo.api.bootstrap import Services
 from trameo.api.errors import ApiError
 from trameo.api.security import CurrentUser, ServicesDep
-from trameo.api.v1.pages import readable_page
+from trameo.api.v1.pages import member_names, readable_page
 from trameo.api.v1.workspaces import require
+from trameo.documents.linked import load_linked
 from trameo.documents.models import Page
 from trameo.documents.properties import (
     COMPUTED_TYPES,
+    LinkedColumns,
     PropertyDef,
-    ReverseColumns,
     database_columns,
 )
-from trameo.documents.reverse import load_reverse
 from trameo.documents.rows import (
     Row,
     RowError,
@@ -55,6 +55,16 @@ class ColumnOut(BaseModel):
     single: bool
     number_format: str
     options: list[OptionOut]
+    rollup_type: str | None = Field(
+        default=None,
+        description="Rollup (#417): type of its values, `number`, `date` or `text`.",
+    )
+    rollup_error: str | None = Field(
+        default=None,
+        description=(
+            "Rollup in error, without values: `relation`, `column`, `type`, `cycle` or `function`."
+        ),
+    )
 
     @classmethod
     def of(cls, prop: PropertyDef) -> ColumnOut:
@@ -67,6 +77,8 @@ class ColumnOut(BaseModel):
             single=prop.single,
             number_format=prop.number_format,
             options=[OptionOut(id=o.id, name=o.name, color=o.color) for o in prop.options],
+            rollup_type=prop.rollup_type,
+            rollup_error=prop.rollup_error,
         )
 
 
@@ -86,7 +98,8 @@ class RowOut(BaseModel):
         description=(
             "Column id → value: text, number, boolean, {start, end?} (`AAAA-MM-JJ` or "
             "`AAAA-MM-JJTHH:MMZ`), option id (select), option ids (multiSelect), account ids "
-            "(person and authors), [{fileId|url, name}] (files). Empty cells are absent."
+            "(person and authors), [{fileId|url, name}] (files), a number, a date {start, end?} or "
+            "a text as `rollup_type` says (rollup). Empty cells are absent."
         )
     )
 
@@ -155,15 +168,15 @@ async def _apply(services: Services, page: Page, updates: RowUpdates, user: Curr
         await services.hub.apply_server_update(root_doc_id(page.workspace_id), updates.root, user)
 
 
-async def _reverse(
-    services: Services, root: Doc[Any], database_id: UUID, db: Doc[Any]
-) -> ReverseColumns:
-    """The reverse relation columns of a database (#416), their sources read as stored."""
+async def _linked(services: Services, page: Page, root: Doc[Any], db: Doc[Any]) -> LinkedColumns:
+    """The reverse relations (#416) and rollups (#417) of a database, the databases they
+    read loaded as stored."""
 
     async def load(doc_id: str) -> Doc[Any]:
         return (await services.store.load(doc_id)).doc
 
-    return await load_reverse(root, database_id, db, load)
+    people = await member_names(services, page.workspace_id)
+    return await load_linked(root, page.id, db, load, people)
 
 
 async def _row(services: Services, page: Page, row_id: UUID) -> RowOut:
@@ -172,8 +185,8 @@ async def _row(services: Services, page: Page, row_id: UUID) -> RowOut:
     node = next((n for n in database_rows(root.doc, page.id) if n.id == row_id), None)
     if node is None:
         raise ApiError(status.HTTP_404_NOT_FOUND, "row_not_found", "Row not found in this database")
-    reverse = await _reverse(services, root.doc, page.id, db.doc)
-    return RowOut.of(read_row(root.doc, db.doc, node, reverse))
+    linked = await _linked(services, page, root.doc, db.doc)
+    return RowOut.of(read_row(root.doc, db.doc, node, linked))
 
 
 @router.get(
@@ -186,14 +199,14 @@ async def get_database(database_id: UUID, services: ServicesDep, user: CurrentUs
     page = await _database(services, user, database_id, "read")
     root = await services.store.load(root_doc_id(page.workspace_id))
     db = await services.store.load(str(database_id))
-    reverse = await _reverse(services, root.doc, database_id, db.doc)
+    linked = await _linked(services, page, root.doc, db.doc)
     return DatabaseOut(
         id=page.id,
         workspace_id=page.workspace_id,
         title=page.title,
-        columns=[ColumnOut.of(p) for p in database_columns(db.doc, reverse)],
+        columns=[ColumnOut.of(p) for p in database_columns(db.doc, linked)],
         rows=[
-            RowOut.of(read_row(root.doc, db.doc, node, reverse))
+            RowOut.of(read_row(root.doc, db.doc, node, linked))
             for node in database_rows(root.doc, database_id)
         ],
     )

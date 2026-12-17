@@ -14,6 +14,9 @@
  *                           absent: any page of the workspace
  *     source     string     reverseRelation only: the database whose relation it shows
  *     sourceProperty string reverseRelation only: that relation column (ADR 0054)
+ *     rollupRelation string rollup only: the relation (or reverse relation) it reads
+ *     rollupColumn   string rollup only: the column of the linked database it reads
+ *     rollupFunction string rollup only: `ROLLUP_FUNCTIONS` (ADR 0055)
  *     options    Y.Map<optionId, Y.Map>   choices of `select` / `multiSelect`
  *       name     string
  *       color    string     `TAG_COLORS`
@@ -39,6 +42,10 @@
  * `reverseRelation` (#416, ADR 0054) stores no value: a column of a database listing the
  * rows of another database whose relation links to each row (`reverse.ts`). The values are
  * computed by the caller and given as raw values, read like a relation's.
+ *
+ * `rollup` (#417, ADR 0055) stores no value either: a value computed over the rows linked by
+ * a relation (`rollup.ts`), given as a raw value by the caller, with its result type and
+ * error set on the record (`rollupType`, `rollupError`).
  *
  * `formula` (#94, ADR 0040) stores its expression in the definition (`formula` string)
  * and no value: it is computed from the other values of the page (`formula.ts`).
@@ -67,6 +74,7 @@ import {
   renameInFormula,
   runFormula,
 } from "./formula.ts";
+import type { RollupType } from "./rollup.ts";
 import {
   META,
   PAGE_ID_PATTERN,
@@ -98,6 +106,7 @@ export const PROPERTY_TYPES = [
   "editedBy",
   "formula",
   "reverseRelation",
+  "rollup",
 ] as const;
 export type KnownPropertyType = (typeof PROPERTY_TYPES)[number];
 /** A known type, or one written by a newer version (kept, shown read-only). */
@@ -111,6 +120,7 @@ export const COMPUTED_TYPES = [
   "editedBy",
   "formula",
   "reverseRelation",
+  "rollup",
 ] as const;
 export type ComputedType = (typeof COMPUTED_TYPES)[number];
 
@@ -119,7 +129,12 @@ export function isComputedType(type: string): type is ComputedType {
 }
 
 /** Type a column is compared and filtered as; a formula's, from the type of its result. */
-export function columnValueType(property: Pick<PropertyRecord, "type" | "formulaType">): string {
+export function columnValueType(
+  property: Pick<PropertyRecord, "type" | "formulaType"> & {
+    readonly rollupType?: RollupType | null;
+  },
+): string {
+  if (property.type === "rollup") return property.rollupType ?? "text";
   if (property.type !== "formula") return valueType(property.type);
   switch (property.formulaType) {
     case "number":
@@ -249,6 +264,16 @@ export interface PropertyRecord {
   readonly relationTo: string | null;
   /** A reverse relation (#416): the relation of another database it shows; null otherwise. */
   readonly reverseOf: { readonly database: string; readonly property: string } | null;
+  /** A rollup (#417): what it reads and computes; null for the other types. */
+  readonly rollup: {
+    readonly relation: string;
+    readonly column: string;
+    readonly fn: string;
+  } | null;
+  /** Type of a rollup's result, set by the caller once known (ADR 0055); null otherwise. */
+  readonly rollupType?: RollupType | null;
+  /** Error of a rollup column, set by the caller (ADR 0055); null otherwise. */
+  readonly rollupError?: string | null;
   /** Expression of a formula (#94); "" for the other types. */
   readonly formula: string;
   /** Type of a formula's result, for sorting and filtering; null for the other types. */
@@ -350,10 +375,25 @@ function readOptions(raw: unknown): OptionRecord[] {
  * (an invalid value is ignored on read, never "repaired" on write).
  */
 export function normalizeValue(
-  property: Pick<PropertyRecord, "type" | "options">,
+  property: Pick<PropertyRecord, "type" | "options"> & {
+    readonly rollupType?: RollupType | null;
+  },
   raw: unknown,
 ): PropertyValue | undefined {
   switch (property.type) {
+    case "rollup":
+      // A number, a date range or a text, as its result type says (ADR 0055).
+      if (property.rollupType === "number") {
+        return typeof raw === "number" && Number.isFinite(raw) ? raw : undefined;
+      }
+      if (property.rollupType === "date") {
+        return typeof raw === "object" &&
+          raw !== null &&
+          typeof (raw as DateRange).start === "string"
+          ? (raw as DateRange)
+          : undefined;
+      }
+      return typeof raw === "string" && raw !== "" ? raw : undefined;
     case "text":
     case "url":
     case "email":
@@ -442,7 +482,12 @@ function formulaInput(
     case "editedBy":
       return (value as readonly string[]).map(names).join(", ");
     case "relation":
+    case "reverseRelation":
       return (value as readonly string[]).map(titles).filter(Boolean).join(", ");
+    case "rollup":
+      return property.rollupType === "date"
+        ? { date: (value as DateRange).start }
+        : (value as string | number);
     case "files":
       return (value as readonly FileValue[]).map((f) => f.name).join(", ");
     default:
@@ -511,6 +556,13 @@ export class PropertySnapshot {
           const target = byName.get(cleanPropertyName(name).toLowerCase());
           if (!target) return "any";
           if (target.type === "formula") return typeOf(target);
+          if (target.type === "rollup") {
+            return target.rollupType === "number"
+              ? "number"
+              : target.rollupType === "date"
+                ? "date"
+                : "text";
+          }
           const kind = valueType(target.type);
           if (kind === "number") return "number";
           if (kind === "checkbox") return "boolean";
@@ -557,9 +609,11 @@ export class PropertySnapshot {
     const out = new Map<string, PropertyValue>();
     for (const property of this.properties) {
       if (property.type === "formula") continue;
-      // A reverse relation is computed by the caller and given as a raw value (ADR 0054).
+      // Reverse relations and rollups are computed by the caller, given as raw values.
       const value =
-        isComputedType(property.type) && property.type !== "reverseRelation"
+        isComputedType(property.type) &&
+        property.type !== "reverseRelation" &&
+        property.type !== "rollup"
           ? page && computedValue(property.type, page)
           : normalizeValue(property, raw[property.id]);
       if (value !== undefined) out.set(property.id, value);
@@ -627,6 +681,15 @@ export class PropertySnapshot {
   }
 }
 
+function rollupOf(entry: Y.Map<unknown>): PropertyRecord["rollup"] {
+  const relation = entry.get("rollupRelation");
+  const column = entry.get("rollupColumn");
+  const fn = entry.get("rollupFunction");
+  return typeof relation === "string" && typeof column === "string" && typeof fn === "string"
+    ? { relation, column, fn: fn.slice(0, 32) }
+    : null;
+}
+
 function reverseOf(entry: Y.Map<unknown>): PropertyRecord["reverseOf"] {
   const database = entry.get("source");
   const property = entry.get("sourceProperty");
@@ -670,6 +733,7 @@ export function readProperties(doc: Y.Doc): PropertySnapshot {
           ? (entry.get("relationTo") as string)
           : null,
       reverseOf: type === "reverseRelation" ? reverseOf(entry) : null,
+      rollup: type === "rollup" ? rollupOf(entry) : null,
       formula:
         type === "formula" && typeof entry.get("formula") === "string"
           ? (entry.get("formula") as string)

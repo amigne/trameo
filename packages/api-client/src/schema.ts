@@ -3121,6 +3121,16 @@ export interface components {
             number_format: string;
             /** Options */
             options: components["schemas"]["OptionOut"][];
+            /**
+             * Rollup Type
+             * @description Rollup (#417): type of its values, `number`, `date` or `text`.
+             */
+            rollup_type?: string | null;
+            /**
+             * Rollup Error
+             * @description Rollup in error, without values: `relation`, `column`, `type`, `cycle` or `function`.
+             */
+            rollup_error?: string | null;
         };
         /** ColumnSpec */
         ColumnSpec: {
@@ -4976,7 +4986,7 @@ export interface components {
             edited_by: string | null;
             /**
              * Values
-             * @description Column id → value: text, number, boolean, {start, end?} (`AAAA-MM-JJ` or `AAAA-MM-JJTHH:MMZ`), option id (select), option ids (multiSelect), account ids (person and authors), [{fileId|url, name}] (files). Empty cells are absent.
+             * @description Column id → value: text, number, boolean, {start, end?} (`AAAA-MM-JJ` or `AAAA-MM-JJTHH:MMZ`), option id (select), option ids (multiSelect), account ids (person and authors), [{fileId|url, name}] (files), a number, a date {start, end?} or a text as `rollup_type` says (rollup). Empty cells are absent.
              */
             values: {
                 [key: string]: unknown;

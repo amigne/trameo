@@ -22,9 +22,9 @@ from trameo.documents.properties import (
     MAX_TEXT_VALUE,
     PROP_PREFIX,
     REVERSE_RELATION,
+    LinkedColumns,
     PropertyDef,
     PropertyWriter,
-    ReverseColumns,
     file_item,
     normalize_value,
     page_values,
@@ -97,10 +97,10 @@ def _page_id(value: str) -> bool:
 
 
 def read_row(
-    root: Doc[Any], db: Doc[Any], node: PageNode, reverse: ReverseColumns | None = None
+    root: Doc[Any], db: Doc[Any], node: PageNode, linked: LinkedColumns | None = None
 ) -> Row:
-    """A row and its values; `reverse`: the reverse relation columns of the database
-    (`documents.reverse`), left out when not given."""
+    """A row and its values; `linked`: the reverse relations and rollups of the database
+    (`documents.linked`), left out when not given."""
     entry = root_entry(root, node.id)
     get = entry.get if entry is not None else (lambda _key: None)
     return Row(
@@ -111,7 +111,7 @@ def read_row(
         created_by=_account(get("createdBy")),
         edited_at_ms=_number(get("editedAt")),
         edited_by=_account(get("editedBy")),
-        values={prop.id: value for prop, value in page_values(db, node.id, entry, reverse=reverse)},
+        values={prop.id: value for prop, value in page_values(db, node.id, entry, linked=linked)},
     )
 
 
