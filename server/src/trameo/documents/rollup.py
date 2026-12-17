@@ -13,11 +13,18 @@ documents of the databases they read (`rollup_targets`); `documents.linked` load
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any
 from uuid import UUID
 
 from pycrdt import Doc, Map
 
+from trameo.core.rollup_types import (  # noqa: F401  (re-exported)
+    ROLLUP_FUNCTIONS,
+    RollupError,
+    RollupErrorCode,
+    RollupType,
+    rollup_type,
+)
 from trameo.documents import formula
 from trameo.documents.properties import (
     PROP_PREFIX,
@@ -37,49 +44,6 @@ from trameo.documents.properties import (
 )
 from trameo.documents.rows import database_rows
 from trameo.documents.tree import PAGES
-
-ROLLUP_FUNCTIONS = (
-    "count",
-    "countFilled",
-    "countEmpty",
-    "countUnique",
-    "percentChecked",
-    "percentUnchecked",
-    "sum",
-    "average",
-    "min",
-    "max",
-    "range",
-    "list",
-)
-type RollupType = Literal["number", "date", "text"]
-# Errors of a rollup column: relation, column, type, cycle or an unknown function.
-type RollupErrorCode = Literal["relation", "column", "type", "cycle", "function"]
-
-
-@dataclass(frozen=True, slots=True)
-class RollupError:
-    code: RollupErrorCode
-
-
-def rollup_type(fn: str, value_type: str) -> RollupType | RollupError:
-    """Type of the result of `fn` over a column compared as `value_type`
-    (`column_value_type`), or the error when the function does not apply to it."""
-    if fn in ("count", "countFilled", "countEmpty", "countUnique"):
-        return "number"
-    if fn in ("percentChecked", "percentUnchecked"):
-        return "number" if value_type == "checkbox" else RollupError("type")
-    if fn in ("sum", "average"):
-        return "number" if value_type == "number" else RollupError("type")
-    if fn in ("min", "max"):
-        if value_type == "number":
-            return "number"
-        return "date" if value_type == "date" else RollupError("type")
-    if fn == "range":
-        return "date" if value_type == "date" else RollupError("type")
-    if fn == "list":
-        return RollupError("type") if value_type == "checkbox" else "text"
-    return RollupError("function")
 
 
 def _is_empty(value: Any, value_type: str) -> bool:

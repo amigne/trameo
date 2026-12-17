@@ -39,6 +39,7 @@ from trameo.core.planned import (  # noqa: F401  (re-exported)
     PlannedView,
     date_value,
 )
+from trameo.core.rollup_types import ROLLUP_FUNCTIONS, value_type
 from trameo.documents import formula
 
 PROPERTIES = "properties"
@@ -330,18 +331,6 @@ def database_columns(doc: Doc[Any], linked: LinkedColumns | None = None) -> list
     """Columns of a database (or properties of a workspace) as shown: see
     `shown_properties`."""
     return shown_properties(read_properties(doc), linked)
-
-
-def value_type(kind: str) -> str:
-    """Type a value is compared as: a date for the times, a person for the authors, a
-    relation for a reverse relation (`valueType` in TS)."""
-    if kind in ("createdTime", "editedTime"):
-        return "date"
-    if kind in ("createdBy", "editedBy"):
-        return "person"
-    if kind == REVERSE_RELATION:
-        return "relation"
-    return kind
 
 
 def formula_types(props: list[PropertyDef]) -> dict[str, formula.FormulaType]:
@@ -814,11 +803,47 @@ class PropertyWriter:
 
         return order_after(key or None)
 
-    def property(self, name: str, kind: str) -> str | None:
+    def property(self, name: str, kind: str, property_id: str | None = None) -> str | None:
+        """The property with this name and type, else a new one (with `property_id` when
+        given and free). Reverse relations and rollups are added by the application, with
+        what they read (ADR 0054, ADR 0055): only `linked_column` creates them."""
+        if kind in LINKED_TYPES:
+            return None
+        return self._property(name, kind, property_id)
+
+    def linked_column(self, column: PlannedColumn) -> str | None:
+        """A reverse relation or rollup column of an imported database (#418), whose
+        definition names columns by the ids the source chose (`PlannedColumn.property_id`).
+        Only for a database document the import has just created: the other callers use
+        `property`, which refuses these types."""
+        if column.type == REVERSE_RELATION:
+            source = str(column.source) if column.source is not None else ""
+            definition = {"source": source, "sourceProperty": column.source_property or ""}
+        elif column.type == ROLLUP:
+            if column.rollup_function not in ROLLUP_FUNCTIONS:
+                return None
+            definition = {
+                "rollupRelation": column.rollup_relation or "",
+                "rollupColumn": column.rollup_column or "",
+                "rollupFunction": column.rollup_function,
+            }
+        else:
+            return None
+        if not all(_valid_id(str(v)) for k, v in definition.items() if k != "rollupFunction"):
+            return None
+        if (clean_property_name(column.name).lower(), column.type) in self._defs:
+            return None  # one per name and type, like the other columns
+        property_id = self._property(column.name, column.type, column.property_id)
+        if property_id is None:
+            return None
+        entry = self._map[property_id]
+        for key, value in definition.items():
+            entry[key] = value
+        return property_id
+
+    def _property(self, name: str, kind: str, property_id: str | None) -> str | None:
         cleaned = clean_property_name(name)
-        # Reverse relations and rollups are added by the application, with what they read
-        # (ADR 0054, ADR 0055): an import never creates them.
-        if not cleaned or kind not in PROPERTY_TYPES or kind in LINKED_TYPES:
+        if not cleaned or kind not in PROPERTY_TYPES:
             return None
         found = self._defs.get((cleaned.lower(), kind))
         if found is not None:
@@ -832,7 +857,8 @@ class PropertyWriter:
         if self._count >= MAX_PROPERTIES:
             self.skipped.add(name)
             return None
-        property_id = str(uuid.uuid4())
+        if property_id is None or not _valid_id(property_id) or property_id in self._map:
+            property_id = str(uuid.uuid4())
         self._last = self._order_after(self._last)
         entry: dict[str, Any] = {
             "name": cleaned,
@@ -925,15 +951,22 @@ def write_database(
 ) -> None:
     """Fills a new database document (ADR 0016): its columns, in order, the values of
     each row, then its views. Every column is shown on the row pages (`display: always`).
-    """
+    Relation columns link to the planned database `relation_to`; reverse relation and
+    rollup columns (#418) name the columns they read by their planned ids, and store no
+    value."""
     with doc.transaction(origin="import"):
         writer = PropertyWriter(doc)
         ids: dict[str, str] = {"title": "title"}
         for column in columns:
-            property_id = writer.property(column.name, column.type)
+            if column.type in LINKED_TYPES:
+                property_id = writer.linked_column(column)
+            else:
+                property_id = writer.property(column.name, column.type, column.property_id)
             if property_id is None:
                 continue
             ids.setdefault(column.name, property_id)
+            if column.type == "relation" and column.relation_to is not None:
+                doc.get(PROPERTIES, type=Map)[property_id]["relationTo"] = str(column.relation_to)
             if column.type == "number" and column.number_format in NUMBER_FORMATS[1:]:
                 doc.get(PROPERTIES, type=Map)[property_id]["numberFormat"] = column.number_format
             if column.type not in SELECT_TYPES:

@@ -51,6 +51,20 @@ class PlannedColumn:
     options: tuple[tuple[str, str | None], ...] = ()
     # Display of a number column ("plain", "thousands", "percent" or a currency code).
     number_format: str = "plain"
+    # Id of the property, chosen by the source so that columns of other databases of the
+    # import can name it (#418); None: a new id when written.
+    property_id: str | None = None
+    # relation: the planned database it links to (ADR 0014, #318).
+    relation_to: UUID | None = None
+    # reverseRelation (ADR 0054): the planned database holding the relation it shows, and
+    # the `property_id` of that relation column.
+    source: UUID | None = None
+    source_property: str | None = None
+    # rollup (ADR 0055): the `property_id` of the relation (or reverse relation) column it
+    # reads, the `property_id` of the column of the linked database, and the function.
+    rollup_relation: str | None = None
+    rollup_column: str | None = None
+    rollup_function: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

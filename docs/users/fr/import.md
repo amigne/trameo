@@ -29,6 +29,8 @@ Deux méthodes :
 - **Connexion à Notion** (recommandée) : dans le portail développeur de Notion, créez une connexion avec la méthode « API token », donnez-lui accès aux pages à importer, et copiez son jeton dans Trameo. La fenêtre indique chaque étape. Les couleurs, les colonnes, les blocs synchronisés, les bases de données avec leurs colonnes et leurs valeurs, et les fichiers joints sont repris. Le jeton ne sert qu'à cet import : vous pouvez supprimer la connexion dans Notion ensuite.
 - **Archive d'export** : dans Notion, Paramètres › Espace de travail › « Exporter tout le contenu », format « Markdown & CSV », puis importez le `.zip` tel quel.
 
+Avec la connexion à Notion, une relation entre deux bases importées reste une relation, et une relation dans les deux sens reçoit aussi sa [colonne relation inverse](databases.md#colonnes-relation-inverse) dans l'autre base. Une agrégation devient une [colonne agrégation](databases.md#colonnes-agrégation) quand Trameo propose sa fonction.
+
 ![Les étapes de la connexion Notion](images/import-notion.png)
 
 ## Joplin
@@ -56,4 +58,5 @@ Importez un `.zip` de fichiers `.md` venant de n'importe quel autre outil. Les d
 - Les images hébergées ailleurs que dans l'export ne sont pas téléchargées.
 - Les commentaires, et les formules des bases Notion, ne sont pas importés (les formules gardent leur résultat).
 - Les mentions de personnes venant de Notion gardent leur nom mais ne sont reliées à aucun compte Trameo.
+- Une relation Notion vers une base qui n'est pas importée garde les titres de ses pages, en texte ; une agrégation Notion que Trameo ne sait pas calculer (une fonction non proposée, ou qui lit le titre, une formule ou une autre agrégation) garde son résultat. Avec une archive d'export, relations et agrégations gardent leur texte.
 - Confluence ne peut pas encore être importé.
