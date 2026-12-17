@@ -2224,6 +2224,12 @@ async function tutorialScene(lang, t, data, out, page) {
   const { content } = data;
   const fr = lang === "fr";
   const shot = (name) => saveShot(page, out, lang, name);
+  // An open sub-menu closes when the pointer leaves it: shot where the pointer is.
+  const shotStill = async (name) => {
+    await settle(page);
+    await page.screenshot({ path: join(out, `${name}.png`) });
+    console.log(`  ${lang}/images/${name}.png`);
+  };
   const tripTitle = fr ? "Voyage à Lisbonne" : "Trip to Lisbon";
   const trip =
     (await data.byTitle(tripTitle)) ??
@@ -2302,6 +2308,60 @@ async function tutorialScene(lang, t, data, out, page) {
   await page.getByRole("dialog", { name: t("Import notes") }).waitFor();
   await shot("import-notes");
   await page.keyboard.press("Escape");
+
+  // Folders: the template of new pages, a sub-menu of the folder actions.
+  await openPage(trip);
+  await page
+    .getByRole("treeitem", { name: content.folder })
+    .getByText(content.folder, { exact: true })
+    .first()
+    .click();
+  await page.getByLabel(t("Folder title")).waitFor();
+  await page.getByRole("button", { name: t("Folder actions") }).click();
+  await page
+    .getByRole("menuitem")
+    .filter({ hasText: t("Template of new pages: {{template}}", { template: "" }).trim() })
+    .hover();
+  const templates = page.getByRole("menu", { name: t("Template of new pages") });
+  await templates.waitFor();
+  await frame(page, templates);
+  await shotStill("folder-template");
+  await unframe(page);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+
+  // Collections: adding a page by hand, a sub-menu of the page actions.
+  await openPage(await data.byTitle("Budget"));
+  await page.getByRole("button", { name: t("Page actions") }).click();
+  await page.getByRole("menuitem", { name: t("Add to a collection") }).hover();
+  const collections = page.getByRole("menu").filter({ hasText: t("New collection…") });
+  await collections.waitFor();
+  await frame(page, collections);
+  await shotStill("add-to-collection");
+  await unframe(page);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+
+  // Templates: applying a template to a page that has content.
+  await openPage(await data.byTitle(fr ? "Itinéraire" : "Itinerary"));
+  await page.getByRole("button", { name: t("Page actions") }).click();
+  await page.getByRole("menuitem", { name: t("Apply a template…") }).click();
+  await page.getByRole("dialog", { name: t("Apply a template") }).waitFor();
+  await shot("apply-template");
+  await page.keyboard.press("Escape");
+
+  // Workspaces: the menu of the workspace, then a new shared workspace (cancelled).
+  await switcher.click();
+  const newWorkspace = page.getByRole("menuitem", { name: t("New shared workspace") });
+  await newWorkspace.waitFor();
+  await shot("workspace-menu");
+  await newWorkspace.click();
+  const creating = page.getByRole("dialog", { name: t("New shared workspace") });
+  await creating.getByLabel(t("Workspace name")).fill("Porto 2028");
+  await page.evaluate(() => document.activeElement?.blur());
+  await shot("new-workspace");
+  await page.keyboard.press("Escape");
+  await creating.waitFor({ state: "hidden" });
 
   // Lesson 8: writing offline; the status at the top of the page. Going offline does not
   // cut an open WebSocket: the sync socket goes through a route, closed once offline.

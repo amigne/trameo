@@ -20,6 +20,8 @@ Le menu **Actions sur le dossier** (« ⋯ » en haut à droite) propose **Nouve
 
 Dans **Actions sur le dossier**, **Modèle des nouvelles pages** choisit un modèle : chaque page créée dans le dossier part alors de lui, y compris les pages du journal dans le dossier **Journal** ([Journal](journal.md#un-modèle-pour-chaque-jour)). Choisissez **Aucun** pour créer de nouveau des pages vides. Voir [Modèles](../templates.md).
 
+![Le modèle des nouvelles pages, dans les actions du dossier](../images/folder-template.png)
+
 ## La liste d'un dossier
 
 La liste montre chaque élément avec son icône et son titre. Au-dessus :
@@ -28,6 +30,8 @@ La liste montre chaque élément avec son icône et son titre. Au-dessus :
 - **Filtrer** ne garde que les éléments qui remplissent toutes les conditions ajoutées avec **Ajouter un filtre** ([Propriétés](properties.md#filtres)).
 
 Cliquez sur l'en-tête d'une colonne pour trier la liste selon elle : croissant, puis décroissant, puis retour à l'ordre de l'arbre.
+
+![La liste d'un dossier](../images/folder-list.png)
 
 ## Limitations
 

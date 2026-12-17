@@ -9,6 +9,8 @@ A template is a page from which other pages start. A page made from a template r
 
 A template is edited like any page. A banner at its top says “Template: pages made from it receive a copy.”
 
+![A template and its banner](images/template-page.png)
+
 ## Making a page from a template
 
 - On the template, click **New page from this template** (in the banner or in **Page actions**).
@@ -22,6 +24,8 @@ In **Page actions** of a page, choose **Apply a template…**, then the template
 - **Add the template content at the end**;
 - **Replace the page content**;
 - **Keep the page content (properties only)**.
+
+![Applying a template to a page](images/apply-template.png)
 
 ## Inserting a template in a page
 
