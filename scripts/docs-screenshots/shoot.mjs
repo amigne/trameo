@@ -2579,6 +2579,186 @@ async function tutorialScene(lang, t, data, out, page) {
   await page.mouse.wheel(0, 200);
   await page.evaluate(() => document.activeElement?.blur());
   await shot("linked-database");
+
+  // Blocks: a page of examples written through the API, then blocks inserted in it with
+  // the "/" menu, each shot with the cursor inside it (its toolbar shows).
+  const examples = fr
+    ? {
+        title: "Exemples de blocs",
+        callout: "Vérifier qu'ils sont valides au moins jusqu'en juin.",
+        code: 'print("Olá, Lisboa")',
+        slots: ["Adresses utiles :", "Deux colonnes :", "Des onglets :", "Qui vient :", "Quand :"],
+        toggle: "L'hôtel",
+        column: "Matin",
+        column2: "Après-midi",
+        pane: "Le premier jour",
+        tabNames: ["Jour 1", "Jour 2"],
+      }
+    : {
+        title: "Block examples",
+        callout: "Check that they are valid until at least June.",
+        code: 'print("Olá, Lisboa")',
+        slots: ["Useful addresses:", "Two columns:", "Tabs:", "Who comes:", "When:"],
+        toggle: "The hotel",
+        column: "Morning",
+        column2: "Afternoon",
+        pane: "The first day",
+        tabNames: ["Day 1", "Day 2"],
+      };
+  const markdown = [
+    `## ${fr ? "Avant de partir" : "Before leaving"}`,
+    "",
+    `> [!tip] ${fr ? "Passeports" : "Passports"}`,
+    `> ${examples.callout}`,
+    "",
+    "```python",
+    examples.code,
+    "```",
+    "",
+    "$$",
+    "\\text{budget} = \\sum_{i=1}^{n} \\text{cost}_i",
+    "$$",
+    "",
+    `## ${fr ? "Sur place" : "There"}`,
+    "",
+    ...examples.slots.flatMap((slot) => [slot, ""]),
+  ].join("\n");
+  const blocksPage = await ok(
+    await data.api.post(`/api/v1/workspaces/${data.workspace.id}/pages`, {
+      data: { title: examples.title, markdown },
+    }),
+    "blocks page",
+  );
+  await openPage(blocksPage.id);
+  const blocks = page.locator(".ProseMirror").first();
+  // A band of the page around a block and the toolbars beside it, the pointer left where
+  // it is (some toolbars show on hover).
+  const bandShot = async (name, ...targets) => {
+    await settle(page);
+    const column = await blocks.boundingBox();
+    const boxes = (await Promise.all(targets.map((l) => l.boundingBox()))).filter(Boolean);
+    if (boxes.length === 0) throw new Error(`${name}: nothing to show`);
+    const near = {
+      top: Math.min(...boxes.map((b) => b.y)),
+      bottom: Math.max(...boxes.map((b) => b.y + b.height)),
+    };
+    for (const bar of await page.locator("[role='toolbar']:visible").all()) {
+      const b = await bar.boundingBox();
+      if (b && b.y + b.height > near.top - 80 && b.y < near.bottom + 80) boxes.push(b);
+    }
+    const top = Math.max(0, Math.min(...boxes.map((b) => b.y)) - 12);
+    const bottom = Math.min(VIEWPORT.height, Math.max(...boxes.map((b) => b.y + b.height)) + 12);
+    const left = Math.max(0, Math.min(column.x, ...boxes.map((b) => b.x)) - 48);
+    const right = Math.min(
+      VIEWPORT.width,
+      Math.max(column.x + column.width, ...boxes.map((b) => b.x + b.width)) + 48,
+    );
+    await page.screenshot({
+      path: join(out, `${name}.png`),
+      clip: { x: left, y: top, width: right - left, height: bottom - top },
+    });
+    console.log(`  ${lang}/images/${name}.png`);
+  };
+  const callout = blocks.getByText(examples.callout);
+  await callout.scrollIntoViewIfNeeded();
+  await callout.click();
+  await blocks.locator(".trameo-callout-icon").first().click();
+  const calloutMenu = page.getByRole("dialog", { name: t("Callout settings") });
+  await calloutMenu.waitFor();
+  await bandShot("block-callout", blocks.locator(".trameo-callout").first(), calloutMenu);
+  await page.keyboard.press("Escape");
+  const code = blocks.getByText(examples.code);
+  await code.click();
+  await bandShot("block-code", code);
+  const formula = blocks.locator(".katex").first();
+  await blocks.locator("h2").nth(1).click();
+  await bandShot("block-formula", formula);
+
+  // A table of contents above the first heading.
+  await blocks.locator("h2").first().click();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.type("/toc");
+  await settle(page);
+  await page.keyboard.press("Enter");
+  await settle(page);
+  // The cursor off the empty line below, whose hint would show.
+  await blocks.locator("h2").first().click();
+  await page.mouse.wheel(0, -2000);
+  await bandShot("block-toc", blocks.locator(".trameo-toc").first(), blocks.locator("h2").first());
+
+  // After a sentence: a new block from the "/" menu.
+  const after = async (slot, command) => {
+    await blocks.getByText(slot, { exact: true }).click();
+    await page.keyboard.press("End");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type(command);
+    await settle(page);
+    await page.keyboard.press("Enter");
+    await settle(page);
+  };
+  const slot = (i) => blocks.getByText(examples.slots[i]).first();
+  await after(examples.slots[0], "/toggle");
+  await page.keyboard.type(examples.toggle);
+  await bandShot("block-toggle", slot(0), blocks.getByText(examples.toggle));
+  await after(examples.slots[1], "/columns2");
+  await page.keyboard.type(examples.column);
+  await blocks.locator(".trameo-column").nth(1).click();
+  await page.keyboard.type(examples.column2);
+  await bandShot("block-columns", slot(1), blocks.locator(".trameo-columns").first());
+  await after(examples.slots[2], "/tabs");
+  await page.keyboard.type(examples.pane);
+  // Tabs renamed, as the reader would.
+  for (const [i, name] of examples.tabNames.entries()) {
+    const tab = blocks.getByRole("tab").nth(i);
+    await tab.click();
+    await settle(page);
+    await blocks.getByRole("tab").nth(i).press("F2");
+    const field = blocks.getByLabel(t("Tab title"));
+    await field.waitFor();
+    await field.fill(name);
+    await field.press("Enter");
+  }
+  await blocks.getByRole("tab").first().click();
+  await blocks.getByText(examples.pane).click();
+  await bandShot("block-tabs", slot(2), blocks.getByText(examples.pane));
+
+  // A mention: the members offered after "@".
+  await slot(3).click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" @");
+  const members = page.getByRole("listbox").last();
+  await members.waitFor();
+  await bandShot("block-mention", slot(3), members);
+  await page.keyboard.press("Escape");
+
+  // A date, then its editor.
+  await slot(4).click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(` @${t("Tomorrow")}`);
+  await settle(page);
+  await page.keyboard.press("Enter");
+  await settle(page);
+  const chip = blocks.locator(".trameo-date-chip").first();
+  await chip.click();
+  const dateEditor = page.getByRole("dialog").last();
+  await dateEditor.waitFor();
+  await bandShot("block-date", slot(4), dateEditor);
+  await page.keyboard.press("Escape");
+
+  // A table, with the cursor in a cell.
+  await openPage(await data.byTitle("Budget"));
+  await page.locator(".ProseMirror td").first().click();
+  await settle(page);
+  await saveShotStill(page, out, lang, "block-table");
+}
+
+/** A screenshot with the pointer left where it is (a toolbar that shows on hover stays). */
+async function saveShotStill(page, out, lang, name) {
+  await settle(page);
+  await page.screenshot({ path: join(out, `${name}.png`) });
+  console.log(`  ${lang}/images/${name}.png`);
 }
 
 async function saveShot(page, out, lang, name) {
