@@ -2188,9 +2188,17 @@ async function activityScene(lang, t, data, out, page) {
  * A discreet frame around the element a screenshot is about (#415), drawn over the page
  * until `unframe`.
  */
-async function frame(page, locator) {
-  const box = await locator.boundingBox();
-  if (!box) throw new Error("frame: the element is not visible");
+async function frame(page, ...locators) {
+  const boxes = await Promise.all(locators.map((l) => l.boundingBox()));
+  if (boxes.some((b) => !b)) throw new Error("frame: an element is not visible");
+  const left = Math.min(...boxes.map((b) => b.x));
+  const top = Math.min(...boxes.map((b) => b.y));
+  const box = {
+    x: left,
+    y: top,
+    width: Math.max(...boxes.map((b) => b.x + b.width)) - left,
+    height: Math.max(...boxes.map((b) => b.y + b.height)) - top,
+  };
   await page.evaluate((b) => {
     const el = document.createElement("div");
     el.dataset.docsFrame = "";
@@ -2363,6 +2371,80 @@ async function tutorialScene(lang, t, data, out, page) {
   await page.keyboard.press("Escape");
   await creating.waitFor({ state: "hidden" });
 
+  // Pages: the icon picker.
+  await openPage(trip);
+  await page
+    .getByRole("button", { name: t("Change the icon of {{name}}", { name: tripTitle }) })
+    .click();
+  await page.getByLabel(t("Emojis")).first().waitFor();
+  await shot("icon-picker");
+  await page.keyboard.press("Escape");
+
+  // Pages: the width, in the page actions.
+  await page.getByRole("button", { name: t("Page actions") }).click();
+  const narrow = page.getByRole("menuitemradio", { name: t("Narrow") });
+  await narrow.waitFor();
+  await frame(page, narrow, page.getByRole("menuitemradio", { name: t("Full width") }));
+  await shot("page-width");
+  await unframe(page);
+  await page.keyboard.press("Escape");
+
+  // Pages: the menu of a page in the tree.
+  const tripItem = page.getByRole("treeitem", { name: tripTitle }).first();
+  await tripItem.hover();
+  await page.getByRole("button", { name: t("Actions on {{name}}", { name: tripTitle }) }).click();
+  await page.getByRole("menuitem", { name: t("Rename") }).waitFor();
+  await shot("tree-menu");
+  await page.keyboard.press("Escape");
+
+  // Pages: two pages selected in the tree, and the bar of the selection.
+  const itineraryTitle = fr ? "Itinéraire" : "Itinerary";
+  for (const title of ["Budget", itineraryTitle]) {
+    await page
+      .getByRole("treeitem", { name: title })
+      .getByText(title, { exact: true })
+      .first()
+      .click({ modifiers: ["ControlOrMeta"] });
+  }
+  const cancelSelection = page.getByRole("button", { name: t("Cancel the selection") });
+  await cancelSelection.waitFor();
+  await frame(page, cancelSelection.locator(".."));
+  await shot("select-pages");
+  await unframe(page);
+  await cancelSelection.click();
+
+  // Editor: the two buttons on the left of a hovered block.
+  await openPage(trip);
+  await page.locator(".ProseMirror p").first().hover();
+  const handle = page.getByRole("button", {
+    name: t("Drag to move the block, click to select it"),
+  });
+  await handle.waitFor();
+  await frame(page, page.getByRole("button", { name: t("Insert a block below") }), handle);
+  await shotStill("block-handle");
+  await unframe(page);
+
+  // Editor: a right click on a link.
+  // On "Itinerary": "Lisbon" now has a template of the same title.
+  const itinerary = await data.byTitle(itineraryTitle);
+  await ok(
+    await data.api.post(`/api/v1/pages/${itinerary}/content`, {
+      data: { markdown: "[visitlisboa.com](https://www.visitlisboa.com)" },
+    }),
+    "link",
+  );
+  await openPage(itinerary);
+  await page
+    .locator(".ProseMirror")
+    .getByText("visitlisboa.com", { exact: true })
+    .click({ button: "right" });
+  const linkBar = page.getByRole("toolbar", { name: t("Link") });
+  await linkBar.waitFor();
+  await frame(page, linkBar);
+  await shotStill("link-menu");
+  await unframe(page);
+  await page.keyboard.press("Escape");
+
   // Lesson 8: writing offline; the status at the top of the page. Going offline does not
   // cut an open WebSocket: the sync socket goes through a route, closed once offline.
   let socket = null;
@@ -2388,6 +2470,23 @@ async function tutorialScene(lang, t, data, out, page) {
     await page.context().setOffline(false);
   }
   await page.getByText(t("Synced"), { exact: true }).first().waitFor({ timeout: 60_000 });
+
+  // Pages: the trash, with a page moved there (last: the trash shows in the sidebar).
+  const old = await ok(
+    await data.api.post(`/api/v1/workspaces/${data.workspace.id}/pages`, {
+      data: { title: fr ? "Anciennes notes" : "Old notes" },
+    }),
+    "old page",
+  );
+  await openPage(old.id);
+  await page.getByRole("button", { name: t("Page actions") }).click();
+  await page.getByRole("menuitem", { name: t("Move to the trash") }).click();
+  await page
+    .getByRole("button", { name: new RegExp(`^${t("Trash")}`) })
+    .last()
+    .click();
+  await page.getByRole("button", { name: t("Empty the trash") }).waitFor();
+  await shot("trash");
 }
 
 async function saveShot(page, out, lang, name) {

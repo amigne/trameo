@@ -22,6 +22,8 @@ Survolez le titre et cliquez sur **Ajouter une icône**, ou cliquez sur l'icône
 
 **Retirer** enlève l'icône.
 
+![Le sélecteur d'icône](images/icon-picker.png)
+
 ### Couverture
 
 Survolez le titre et cliquez sur **Ajouter une couverture**. Ensuite :
@@ -46,6 +48,8 @@ Les alias sont d'autres noms de la page : la recherche la trouve par eux, et ils
 ## Largeur de la page
 
 Dans **Actions sur la page**, **Largeur de la page** règle la largeur du contenu : **Étroite** (par défaut), **Large** ou **Pleine largeur**.
+
+![La largeur de la page, dans les actions sur la page](images/page-width.png)
 
 ## Verrouiller une page
 
@@ -132,6 +136,8 @@ Survolez une page et cliquez sur son bouton « ⋯ » :
 
 Si votre rôle ne permet que la lecture, le menu ne propose que **Copier le lien**.
 
+![Le menu d'une page dans l'arbre](images/tree-menu.png)
+
 ### Déplacer des pages
 
 - Faites glisser une page dans l'arbre. Déposée sur le bord haut ou bas d'une autre page, elle se place avant ou après celle-ci ; déposée au milieu, elle devient sa sous-page.
@@ -169,6 +175,8 @@ Maintenez <kbd>Ctrl</kbd> (<kbd>⌘</kbd> sur Mac) et cliquez sur des pages pour
 
 Vous pouvez aussi faire glisser une sélection dans l'arbre.
 
+![Deux pages sélectionnées, et la barre de la sélection](images/select-pages.png)
+
 ## La corbeille
 
 **Mettre à la corbeille** (dans **Actions sur la page** ou dans le menu de l'arbre) supprime une page avec ses sous-pages. Une page à la corbeille peut encore être ouverte : un bandeau le signale et propose **Restaurer** et **Supprimer définitivement**.
@@ -178,6 +186,8 @@ Ouvrez **Corbeille** en bas de la barre latérale pour voir tous les éléments 
 - **Restaurer** remet l'élément à sa place ;
 - **Supprimer définitivement** l'efface, après confirmation ;
 - **Vider la corbeille** efface tous les éléments, après confirmation.
+
+![La corbeille](images/trash.png)
 
 ## Exporter et imprimer une page
 

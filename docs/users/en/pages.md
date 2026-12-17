@@ -22,6 +22,8 @@ Hover the title and click **Add an icon**, or click the current icon to change i
 
 **Remove** takes the icon away.
 
+![The icon picker](images/icon-picker.png)
+
 ### Cover
 
 Hover the title and click **Add a cover**. Then:
@@ -46,6 +48,8 @@ Aliases are other names of the page: search finds the page by them, and they are
 ## Page width
 
 In **Page actions**, **Page width** sets how wide the content is shown: **Narrow** (by default), **Wide** or **Full width**.
+
+![The width of the page, in the page actions](images/page-width.png)
 
 ## Locking a page
 
@@ -132,6 +136,8 @@ Hover a page and click its “⋯” button:
 
 If your role only allows reading, the menu only offers **Copy link**.
 
+![The menu of a page in the tree](images/tree-menu.png)
+
 ### Moving pages
 
 - Drag and drop a page in the tree. Dropped on the upper or lower edge of another page, it goes before or after it; dropped in the middle, it becomes its subpage.
@@ -169,6 +175,8 @@ Hold <kbd>Ctrl</kbd> (<kbd>⌘</kbd> on a Mac) and click pages to add them to th
 
 You can also drag a selection in the tree.
 
+![Two pages selected, and the bar of the selection](images/select-pages.png)
+
 ## The trash
 
 **Move to the trash** (in **Page actions** or in the menu of the tree) deletes a page with its subpages. A page in the trash can still be opened: a banner says so and offers **Restore** and **Delete for good**.
@@ -178,6 +186,8 @@ Open **Trash** at the bottom of the sidebar to see every deleted item:
 - **Restore** puts the item back where it was;
 - **Delete for good** erases it, after a confirmation;
 - **Empty the trash** erases every item, after a confirmation.
+
+![The trash](images/trash.png)
 
 ## Exporting and printing a page
 
