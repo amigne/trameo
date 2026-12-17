@@ -18,6 +18,7 @@ from trameo.blocks import fragment_to_json
 from trameo.core.network import BlockedAddress
 from trameo.core.planned import Cover
 from trameo.documents import read_tags, read_tree
+from trameo.documents.linked import load_linked
 from trameo.documents.properties import page_values, read_properties
 from trameo.transfer.notion import (
     MAX_FILE_REDIRECTS,
@@ -730,6 +731,343 @@ async def test_notion_import_through_the_api(
         json={"token": TOKEN},
     )
     assert denied.status_code == 403
+
+
+# --- Relations and rollups between imported databases (#418) ------------------------------
+
+
+def _rollup(relation: tuple[str, str], read: tuple[str, str], function: str) -> dict[str, Any]:
+    return {
+        "type": "rollup",
+        "rollup": {
+            "relation_property_id": relation[0],
+            "relation_property_name": relation[1],
+            "rollup_property_id": read[0],
+            "rollup_property_name": read[1],
+            "function": function,
+        },
+    }
+
+
+def _rolled(kind: str, value: Any) -> dict[str, Any]:
+    return {"type": "rollup", "rollup": {"type": kind, kind: value, "function": "x"}}
+
+
+class LinkedNotion:
+    """Two databases linked by a two-way relation (Projets ↔ Tâches), rollups over it, and
+    a relation to a database the connection cannot read."""
+
+    def __init__(self) -> None:
+        self.home = nid()
+        self.projects, self.projects_source = nid(), nid()
+        self.tasks, self.tasks_source = nid(), nid()
+        self.elsewhere = nid()  # a database not imported
+        self.ghost = nid()  # a page not imported
+        self.p1, self.t1, self.t2 = nid(), nid(), nid()
+        to_tasks = {"data_source_id": self.tasks_source, "database_id": self.tasks}
+        to_projects = {"data_source_id": self.projects_source, "database_id": self.projects}
+        self.schemas: dict[str, dict[str, Any]] = {
+            self.projects_source: {
+                "Nom": {"id": "title", "type": "title", "title": {}},
+                "Tâches": {
+                    "id": "tk",
+                    "type": "relation",
+                    "relation": {
+                        **to_tasks,
+                        "type": "dual_property",
+                        "dual_property": {
+                            "synced_property_id": "pj",
+                            "synced_property_name": "Projet",
+                        },
+                    },
+                },
+                "Nombre": {"id": "nb", **_rollup(("tk", "Tâches"), ("du", "Durée"), "count")},
+                "Total": {"id": "to", **_rollup(("tk", "Tâches"), ("du", "Durée"), "sum")},
+                "Période": {
+                    "id": "pe",
+                    **_rollup(("tk", "Tâches"), ("ec", "Échéance"), "date_range"),
+                },
+                "Début": {
+                    "id": "de",
+                    **_rollup(("tk", "Tâches"), ("ec", "Échéance"), "earliest_date"),
+                },
+                # No Trameo equivalent: kept as values.
+                "Médiane": {"id": "me", **_rollup(("tk", "Tâches"), ("du", "Durée"), "median")},
+                # `list` does not apply to checkboxes: kept as values.
+                "Faits": {
+                    "id": "fa",
+                    **_rollup(("tk", "Tâches"), ("ft", "Fait"), "show_original"),
+                },
+                "Docs": {
+                    "id": "dc",
+                    "type": "relation",
+                    "relation": {
+                        "database_id": self.elsewhere,
+                        "data_source_id": nid(),
+                        "type": "single_property",
+                        "single_property": {},
+                    },
+                },
+            },
+            self.tasks_source: {
+                "Nom": {"id": "title", "type": "title", "title": {}},
+                "Projet": {
+                    "id": "pj",
+                    "type": "relation",
+                    "relation": {
+                        **to_projects,
+                        "type": "dual_property",
+                        "dual_property": {
+                            "synced_property_id": "tk",
+                            "synced_property_name": "Tâches",
+                        },
+                    },
+                },
+                "Durée": {"id": "du", "type": "number", "number": {"format": "number"}},
+                "Échéance": {"id": "ec", "type": "date", "date": {}},
+                "Fait": {"id": "ft", "type": "checkbox", "checkbox": {}},
+            },
+        }
+        self.databases = {
+            self.projects: ("Projets", self.projects_source),
+            self.tasks: ("Tâches", self.tasks_source),
+        }
+        projects_row = {
+            "type": "data_source_id",
+            "data_source_id": self.projects_source,
+            "database_id": self.projects,
+        }
+        tasks_row = {
+            "type": "data_source_id",
+            "data_source_id": self.tasks_source,
+            "database_id": self.tasks,
+        }
+        relation = "relation"
+        self.rows: dict[str, list[dict[str, Any]]] = {
+            self.projects_source: [
+                page(
+                    self.p1,
+                    "Site",
+                    projects_row,
+                    title_name="Nom",
+                    properties={
+                        "Tâches": {
+                            "type": relation,
+                            relation: [{"id": self.t1}, {"id": self.ghost}, {"id": self.t2}],
+                            "has_more": False,
+                        },
+                        "Nombre": _rolled("number", 2),
+                        "Total": _rolled("number", 8),
+                        "Période": _rolled("date", {"start": "2026-01-05", "end": "2026-02-10"}),
+                        "Début": _rolled("date", {"start": "2026-01-05", "end": None}),
+                        "Médiane": _rolled("number", 4),
+                        "Faits": {
+                            "type": "rollup",
+                            "rollup": {
+                                "type": "array",
+                                "array": [
+                                    {"type": "checkbox", "checkbox": True},
+                                    {"type": "checkbox", "checkbox": False},
+                                ],
+                                "function": "show_original",
+                            },
+                        },
+                        "Docs": {"type": relation, relation: [{"id": self.home}]},
+                    },
+                )
+            ],
+            self.tasks_source: [
+                page(
+                    task_id,
+                    title,
+                    tasks_row,
+                    title_name="Nom",
+                    properties={
+                        "Projet": {"type": relation, relation: [{"id": self.p1}]},
+                        "Durée": {"type": "number", "number": duration},
+                        "Échéance": {"type": "date", "date": due},
+                        "Fait": {"type": "checkbox", "checkbox": done},
+                    },
+                )
+                for task_id, title, duration, due, done in (
+                    (self.t1, "Maquette", 3, {"start": "2026-01-05", "end": None}, True),
+                    (self.t2, "Code", 5, {"start": "2026-02-01", "end": "2026-02-10"}, False),
+                )
+            ],
+        }
+        self.pages = [page(self.home, "Accueil", {"type": "workspace", "workspace": True})]
+
+    def source(self, source_id: str) -> dict[str, Any]:
+        database = next(d for d, (_, s) in self.databases.items() if s == source_id)
+        return {
+            "object": "data_source",
+            "id": source_id,
+            "title": [rt(self.databases[database][0])],
+            "parent": {"type": "database_id", "database_id": database},
+            "properties": self.schemas[source_id],
+        }
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        path = request.url.path.removeprefix("/v1/")
+        if path == "users/me":
+            return httpx.Response(200, json={"bot": {"workspace_name": "Liens"}})
+        if path == "search":
+            sources = [self.source(s) for _, s in self.databases.values()]
+            return _paged([*self.pages, *sources], None, 100)
+        if path.startswith("databases/") and path.split("/")[1] in self.databases:
+            database = path.split("/")[1]
+            title, source = self.databases[database]
+            return httpx.Response(
+                200,
+                json={
+                    "object": "database",
+                    "id": database,
+                    "title": [rt(title)],
+                    "parent": {"type": "page_id", "page_id": self.home},
+                    "data_sources": [{"id": source, "name": title}],
+                },
+            )
+        if path.startswith("data_sources/"):
+            source = path.split("/")[1]
+            if source in self.rows:
+                if path.endswith("/query"):
+                    return _paged(self.rows[source], None, 100)
+                return httpx.Response(200, json=self.source(source))
+        if path.startswith("blocks/") and path.endswith("/children"):
+            return _paged([], None, 100)
+        return httpx.Response(404, json={"code": "object_not_found"})
+
+
+async def test_notion_relations_and_rollups_between_databases(tmp_path: Path) -> None:
+    fake = LinkedNotion()
+    plan, _ = await _read(tmp_path, fake)
+    items = {i.title: i for i in plan.items}
+    projects, tasks = items["Projets"], items["Tâches"]
+    p_columns = {c.name: c for c in projects.columns}
+    t_columns = {c.name: c for c in tasks.columns}
+
+    # The relation between imported databases is kept, its first side as a relation...
+    stored = p_columns["Tâches"]
+    assert stored.type == "relation"
+    assert stored.relation_to == tasks.id
+    assert stored.property_id is not None
+    # ... the other side of the two-way relation as a reverse relation column.
+    reverse = t_columns["Projet"]
+    assert reverse.type == "reverseRelation"
+    assert (reverse.source, reverse.source_property) == (projects.id, stored.property_id)
+    assert all(c.type != "relation" for c in tasks.columns)
+    # A relation to a database not imported stays text.
+    assert p_columns["Docs"].type == "text"
+
+    # Supported rollups become rollup columns reading the columns of Tâches.
+    duration, due = t_columns["Durée"].property_id, t_columns["Échéance"].property_id
+    assert duration is not None
+    assert due is not None
+    rollups = {
+        c.name: (c.rollup_relation, c.rollup_column, c.rollup_function)
+        for c in projects.columns
+        if c.type == "rollup"
+    }
+    assert rollups == {
+        "Nombre": (stored.property_id, duration, "count"),
+        "Total": (stored.property_id, duration, "sum"),
+        "Période": (stored.property_id, due, "range"),
+        "Début": (stored.property_id, due, "min"),
+    }
+    # An unknown function (median) or one that does not apply (list of checkboxes) keeps
+    # today's behaviour: no column, values of the type of the result.
+    assert "Médiane" not in p_columns
+    assert "Faits" not in p_columns
+
+    # Values: the imported rows only (the page not imported is dropped); no value for the
+    # rollups or the reverse relation.
+    site = {p.name: (p.type, p.value) for p in items["Site"].properties}
+    assert site == {
+        "Tâches": ("relation", [str(items["Maquette"].id), str(items["Code"].id)]),
+        "Médiane": ("number", 4),
+        "Faits": ("text", "True, False"),
+        "Docs": ("text", "Accueil"),
+    }
+    assert {p.name for p in items["Maquette"].properties} == {"Durée", "Échéance", "Fait"}
+
+
+async def test_notion_relation_one_way_and_order(tmp_path: Path) -> None:
+    """A one-way relation is kept without a reverse column; when the database holding the
+    synced side comes first, that side is the stored relation."""
+    fake = LinkedNotion()
+    # Tâches first: its "Projet" is the stored relation, "Tâches" of Projets the reverse.
+    fake.databases = dict(reversed(list(fake.databases.items())))
+    plan, _ = await _read(tmp_path, fake)
+    items = {i.title: i for i in plan.items}
+    projects, tasks = items["Projets"], items["Tâches"]
+    p_columns = {c.name: c for c in projects.columns}
+    t_columns = {c.name: c for c in tasks.columns}
+    assert t_columns["Projet"].type == "relation"
+    assert t_columns["Projet"].relation_to == projects.id
+    assert p_columns["Tâches"].type == "reverseRelation"
+    assert p_columns["Tâches"].source_property == t_columns["Projet"].property_id
+    # The rollups read the reverse relation.
+    assert p_columns["Total"].rollup_relation == p_columns["Tâches"].property_id
+    values = {p.name: p.value for p in items["Maquette"].properties}
+    assert values["Projet"] == [str(items["Site"].id)]
+    assert "Tâches" not in {p.name for p in items["Site"].properties}
+
+    one_way = LinkedNotion()
+    relation = one_way.schemas[one_way.projects_source]["Tâches"]["relation"]
+    relation["type"] = "single_property"
+    relation.pop("dual_property")
+    plan, _ = await _read(tmp_path, one_way)
+    items = {i.title: i for i in plan.items}
+    t_columns = {c.name: c for c in items["Tâches"].columns}
+    # Without a reverse column, "Projet" of Tâches (its own relation) is kept as well.
+    assert t_columns["Projet"].type == "relation"
+    assert {c.name: c.type for c in items["Projets"].columns}["Tâches"] == "relation"
+
+
+@pytest.mark.db
+async def test_notion_relations_and_rollups_through_the_api(
+    client: httpx.AsyncClient, alice: Account
+) -> None:
+    app = client._transport.app  # type: ignore[attr-defined]
+    services = app.state.services
+    fake = LinkedNotion()
+    services.importer.notion_transport = httpx.MockTransport(fake.handler)
+    url = f"/api/v1/workspaces/{alice.workspace_id}/imports/notion"
+    response = await client.post(url, headers=alice.headers, json={"token": TOKEN})
+    assert response.status_code == 202, response.text
+    job = await _wait(client, alice, response.json()["id"])
+    assert job["status"] == "done", job
+
+    root = (await services.store.load(alice.root_doc_id)).doc
+    tree = {n.title: n for n in read_tree(root)}
+    projects_id, tasks_id = tree["Projets"].id, tree["Tâches"].id
+    projects = (await services.store.load(str(projects_id))).doc
+    tasks = (await services.store.load(str(tasks_id))).doc
+    p_columns = {p.name: p for p in read_properties(projects)}
+    t_columns = {p.name: p for p in read_properties(tasks)}
+    assert p_columns["Tâches"].type == "relation"
+    assert p_columns["Tâches"].relation_to == str(tasks_id)
+    assert t_columns["Projet"].type == "reverseRelation"
+    assert t_columns["Projet"].source == str(projects_id)
+    assert t_columns["Projet"].source_property == p_columns["Tâches"].id
+    assert p_columns["Total"].type == "rollup"
+    assert p_columns["Total"].rollup_column == t_columns["Durée"].id
+    assert {p.display for p in p_columns.values()} == {"always"}
+    values = {p.name: v for p, v in page_values(projects, tree["Site"].id)}
+    assert values["Tâches"] == [str(tree["Maquette"].id), str(tree["Code"].id)]
+
+    async def load(doc_id: str) -> Any:
+        return (await services.store.load(doc_id)).doc
+
+    # The rollups and the reverse relation compute from the imported documents.
+    linked = await load_linked(root, projects_id, projects, load)
+    site = linked.values[str(tree["Site"].id)]
+    assert site[p_columns["Nombre"].id] == 2
+    assert site[p_columns["Total"].id] == 8
+    assert site[p_columns["Période"].id] == {"start": "2026-01-05", "end": "2026-02-10"}
+    assert site[p_columns["Début"].id] == {"start": "2026-01-05"}
+    reverse = await load_linked(root, tasks_id, tasks, load)
+    assert reverse.values[str(tree["Code"].id)][t_columns["Projet"].id] == [str(tree["Site"].id)]
 
 
 async def test_notion_covers(tmp_path: Path) -> None:

@@ -33,9 +33,36 @@ pages:      Y.Map<rowId, Y.Map>         row values: "prop:<propertyId>" → valu
 
 ### Import (slice 2)
 
-- A Notion database (API connection) becomes a Trameo database: its columns come from the schema of its data sources, in Notion's order, even when no row fills them (status and select → select with their options and colors, multi-select → multi-select, people, files, relations and phone → text, formulas and rollups → the type of their results, created by/at → built-in). Tag-like multi-selects (`Tags`, `Étiquettes`…) stay workspace tags.
+- A Notion database (API connection) becomes a Trameo database: its columns come from the schema of its data sources, in Notion's order, even when no row fills them (status and select → select with their options and colors, multi-select → multi-select, people, files, relations to databases not imported and phone → text, formulas and rollups not kept → the type of their results (see below for relations and rollups between imported databases), created by/at → built-in). Tag-like multi-selects (`Tags`, `Étiquettes`…) stay workspace tags.
 - The importer writes one database document per database (`write_database`): columns, then the values of its rows, which are left out of the root entries (#4). Columns are created per database, so two databases with a "Statut" column have two columns.
 - Notion's zip export (CSV) still gives a page with a table, the rows as sub-pages.
+
+#### Relations and rollups between imported databases (2026-12-17, [#418](https://github.com/amigne/trameo/issues/418))
+
+Since relation columns ([ADR 0014](0014-page-properties.md), #318), reverse relation columns ([ADR 0054](0054-reverse-relations.md)) and rollup columns ([ADR 0055](0055-rollups.md)) exist, the import keeps the links between the databases it imports:
+
+- **Second pass.** Once every database and row of the import is known (after discovery, before the conversion of the pages), the reader decides which relations and rollups it keeps. The columns they name get their property ids in the plan (`PlannedColumn.property_id`), so that a column of one database document can name a column of another before either is written.
+- **Relations.** A Notion relation whose target database (by `database_id`, else `data_source_id`) is imported becomes a relation column with `relationTo` = the imported database. Its values are the imported rows of that database; a page that is not imported is left out of the value.
+- **Two-way relations** (`relation.type: "dual_property"`): the first side met is the stored relation; its synced property (`dual_property.synced_property_id`, else `synced_property_name`) on the other database becomes a reverse relation column (`source`, `sourceProperty` = that relation), with no value. A link is never stored twice.
+- **Rollups.** A Notion rollup becomes a rollup column (`rollupRelation`, `rollupColumn`, `rollupFunction`, no value) when its relation is kept (as a relation or a reverse relation column), its function has an equivalent, and that function applies to the column it reads (`rollup_type` over its value type). The title, a formula or another rollup cannot be read.
+
+  | Notion                 | Trameo             |
+  | ---------------------- | ------------------ |
+  | `count`                | `count`            |
+  | `not_empty`            | `countFilled`      |
+  | `empty`                | `countEmpty`       |
+  | `unique`               | `countUnique`      |
+  | `percent_checked`      | `percentChecked`   |
+  | `percent_not_checked`  | `percentUnchecked` |
+  | `sum`                  | `sum`              |
+  | `average`              | `average`          |
+  | `min`, `earliest_date` | `min`              |
+  | `max`, `latest_date`   | `max`              |
+  | `date_range`           | `range`            |
+  | `show_original`        | `list`             |
+
+- **Fallbacks, unchanged.** A relation to a database that is not imported stays text (the titles of the linked pages that are imported). A rollup with another function (`median`, `range` of numbers, `percent_empty`, `count_values`, `show_unique`, `checked`, per-group counts…), over a relation that is not kept, or whose function does not apply, keeps the type of its results, with the values Notion computed.
+- Only the import writes these definitions (`PropertyWriter.linked_column`, for a database document it has just created); any other write path still refuses to create reverse relation and rollup columns.
 
 ### Number formats and descriptions (slice 2bis)
 

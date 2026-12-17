@@ -29,6 +29,8 @@ Two methods:
 - **Notion connection** (recommended): in Notion's developer portal, create a connection with the “API token” method, give it access to the pages to import, and copy its token into Trameo. The window shows each step. Colors, columns, synced blocks, databases with their columns and values, and attached files come across. The token is only used for this import: you can delete the connection in Notion afterwards.
 - **Export archive**: in Notion, Settings › Workspace › “Export all workspace content”, format “Markdown & CSV”, then import the `.zip` as it is.
 
+With the Notion connection, a relation between two imported databases stays a relation, and a two-way relation also gets its [reverse relation column](databases.md#reverse-relation-columns) in the other database. A rollup becomes a [rollup column](databases.md#rollup-columns) when Trameo offers its function.
+
 ![The steps of the Notion connection](images/import-notion.png)
 
 ## Joplin
@@ -56,4 +58,5 @@ Import a `.zip` of `.md` files from any other tool. Folders become folders, link
 - Images hosted elsewhere than in the export are not downloaded.
 - Comments, and the formulas of Notion databases, are not imported (formulas keep their result).
 - Mentions of people from Notion keep their name but are linked to no Trameo account.
+- A Notion relation to a database that is not imported keeps the titles of its pages, as text; a Notion rollup that Trameo cannot compute (an unsupported function, or one that reads the title, a formula or another rollup) keeps its result. With an export archive, relations and rollups keep their text.
 - Confluence cannot be imported yet.
