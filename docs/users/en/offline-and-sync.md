@@ -6,6 +6,8 @@ The pages you open are kept on your device. When the server cannot be reached, t
 
 Files added offline wait on your device (“Waiting for the network · kept on this device”) and are sent when the connection is back.
 
+![The status “Offline” at the top of the page](images/offline.png)
+
 ## Several devices and several people
 
 The same page can be open on several devices, or by several members of a workspace at the same time: changes made on each side are merged, nothing is lost.

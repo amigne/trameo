@@ -12,6 +12,8 @@ Les pages arrivent dans un nouveau dossier de l'espace, nommé d'après la sourc
 
 À la fin, un rapport donne le nombre de pages, dossiers, bases de données, fichiers joints et tags créés, et liste les avertissements (un lien dont la page n'était pas dans l'archive, un fichier trop gros…). **Ouvrir le dossier** ouvre les pages importées ; **Importer autre chose** lance un autre import.
 
+![La fenêtre d'import de notes](images/import-notes.png)
+
 ## Obsidian
 
 Compressez le dossier du coffre en `.zip` (clic droit sur le dossier, « Compresser »), puis importez-le.
@@ -26,6 +28,8 @@ Deux méthodes :
 
 - **Connexion à Notion** (recommandée) : dans le portail développeur de Notion, créez une connexion avec la méthode « API token », donnez-lui accès aux pages à importer, et copiez son jeton dans Trameo. La fenêtre indique chaque étape. Les couleurs, les colonnes, les blocs synchronisés, les bases de données avec leurs colonnes et leurs valeurs, et les fichiers joints sont repris. Le jeton ne sert qu'à cet import : vous pouvez supprimer la connexion dans Notion ensuite.
 - **Archive d'export** : dans Notion, Paramètres › Espace de travail › « Exporter tout le contenu », format « Markdown & CSV », puis importez le `.zip` tel quel.
+
+![Les étapes de la connexion Notion](images/import-notion.png)
 
 ## Joplin
 

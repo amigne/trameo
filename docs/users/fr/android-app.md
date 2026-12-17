@@ -16,6 +16,8 @@ Au premier lancement, la fenêtre **Se connecter à un serveur** demande l'**Adr
 
 Le téléphone apparaît dans votre compte, sous **Mon compte** → **Jetons d'API**, avec le modèle du téléphone, par exemple « Trameo for Android (Pixel 9) ». Touchez **Révoquer**, dans un navigateur, pour déconnecter un téléphone perdu.
 
+![Connecter l'application à un serveur](images/phone-connect.png)
+
 ## Sur un écran de téléphone
 
 Trameo reste entre la barre d'état et la barre de navigation du téléphone, et au-dessus du clavier, en position verticale comme horizontale. Les zones derrière ces barres prennent le fond du thème clair ou sombre.
