@@ -627,6 +627,7 @@ async function shoot(page, lang, t, data) {
   await modulesScene(lang, t, data, out, page);
   await rowTemplateScene(lang, t, data, out, page);
   await desktopConnectScene(lang, t, data, out);
+  await phoneConnectScene(lang, t, data, out);
   await desktopBrowserOnlyScene(lang, t, data, out);
   await versionWarningScene(lang, t, data, out);
   await modulesChangedScene(lang, t, data, out);
@@ -2445,6 +2446,33 @@ async function tutorialScene(lang, t, data, out, page) {
   await unframe(page);
   await page.keyboard.press("Escape");
 
+  // Import: the steps of the Notion connection in the import window.
+  await switcher.click();
+  await page.getByRole("menuitem", { name: t("Import notes…") }).click();
+  const importing = page.getByRole("dialog", { name: t("Import notes") });
+  await importing.getByText("Notion", { exact: true }).click();
+  await page.evaluate(() => document.activeElement?.blur());
+  await shot("import-notion");
+  await page.keyboard.press("Escape");
+  await importing.waitFor({ state: "hidden" });
+
+  // Export: the export items of the page actions, then the export of the workspace.
+  await openPage(trip);
+  await page.getByRole("button", { name: t("Page actions") }).click();
+  await frame(
+    page,
+    page.getByRole("menuitem", { name: t("Export as Markdown") }),
+    page.getByRole("menuitem", { name: /PDF/ }),
+  );
+  await shot("export-page");
+  await unframe(page);
+  await page.keyboard.press("Escape");
+  await switcher.click();
+  await page.getByRole("menuitem", { name: t("Export as Markdown…") }).click();
+  await page.getByRole("button", { name: t("Prepare the export") }).waitFor();
+  await shot("export-workspace");
+  await page.keyboard.press("Escape");
+
   // Lesson 8: writing offline; the status at the top of the page. Going offline does not
   // cut an open WebSocket: the sync socket goes through a route, closed once offline.
   let socket = null;
@@ -2690,6 +2718,39 @@ async function desktopConnectScene(lang, t, data, out) {
     await own.getByLabel(t("Server address")).fill("notes.example.org");
     await own.getByLabel(t("Email address")).fill("ana@example.com");
     await saveShot(own, out, lang, "desktop-connect");
+  } finally {
+    await context.close();
+  }
+}
+
+// The Android application at its first launch: connecting to a server (#415).
+async function phoneConnectScene(lang, t, data, out) {
+  const context = await data.browser.newContext({
+    baseURL: BASE,
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 2,
+    isMobile: true,
+    hasTouch: true,
+    colorScheme: "light",
+    reducedMotion: "reduce",
+    locale: LOCALES[lang],
+    userAgent: PHONE_AGENT,
+  });
+  try {
+    await context.addInitScript(() => {
+      window.__TRAMEO_NATIVE__ = { platform: "android" };
+    });
+    await context.route("**/native/state", (route) => route.fulfill({ json: { server: null } }));
+    const phone = await context.newPage();
+    await phone.goto(BASE);
+    await phone.getByLabel(t("Server address")).fill("notes.example.org");
+    await phone.getByLabel(t("Email address")).fill("ana@example.com");
+    await phone.evaluate(() => document.activeElement?.blur());
+    // The opening animation of a first launch is over.
+    await phone.waitForTimeout(1500);
+    await settle(phone);
+    await phone.screenshot({ path: join(out, "phone-connect.png") });
+    console.log(`  ${lang}/images/phone-connect.png`);
   } finally {
     await context.close();
   }

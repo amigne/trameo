@@ -12,6 +12,8 @@ The pages arrive in a new folder of the workspace, named after the source and th
 
 At the end, a report gives the number of pages, folders, databases, attached files and tags created, and lists the warnings (a link whose page was not in the archive, a file too large…). **Open the folder** opens the imported pages; **Import something else** starts another import.
 
+![The window to import notes](images/import-notes.png)
+
 ## Obsidian
 
 Compress the folder of the vault into a `.zip` (right-click on the folder, “Compress”), then import it.
@@ -26,6 +28,8 @@ Two methods:
 
 - **Notion connection** (recommended): in Notion's developer portal, create a connection with the “API token” method, give it access to the pages to import, and copy its token into Trameo. The window shows each step. Colors, columns, synced blocks, databases with their columns and values, and attached files come across. The token is only used for this import: you can delete the connection in Notion afterwards.
 - **Export archive**: in Notion, Settings › Workspace › “Export all workspace content”, format “Markdown & CSV”, then import the `.zip` as it is.
+
+![The steps of the Notion connection](images/import-notion.png)
 
 ## Joplin
 
