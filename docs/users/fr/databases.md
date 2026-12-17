@@ -40,7 +40,7 @@ Cliquez sur le nom d'une colonne pour ouvrir son menu :
 - **Renommer** ;
 - **Obligatoire** : une ligne sans valeur dans cette colonne est signalée (« Valeur obligatoire manquante ») ;
 - **Une seule personne**, pour une colonne personne ;
-- **Une seule page** et **Lie à**, pour une colonne relation ([Pages d'une relation](organize/properties.md#pages-dune-relation)) ;
+- **Une seule page**, **Lie à** et **Afficher dans la base liée**, pour une colonne relation ([Pages d'une relation](organize/properties.md#pages-dune-relation), [Colonnes relation inverse](#colonnes-relation-inverse)) ;
 - **Format : Nombre** (ou le format actuel), pour une colonne nombre ;
 - **Masquer dans cette vue** ;
 - **Déplacer à gauche** et **Déplacer à droite**, dans la vue actuelle ;
@@ -95,6 +95,18 @@ Une valeur vide reste vide dans un calcul (`prop("Coût") * 2` est vide sans co�
 Les valeurs d'une colonne formule ne se saisissent pas : elles suivent la ligne. Elles se trient et se filtrent comme un nombre, un texte, une date ou une case à cocher, selon ce que donne la formule. Quand une formule ne peut pas donner de valeur pour une ligne (un texte là où un nombre est attendu, une division par zéro…), la cellule affiche **Erreur** : survolez-la pour en lire la raison.
 
 Renommer une colonne met à jour les formules qui l'utilisent.
+
+### Colonnes relation inverse
+
+Une colonne relation qui lie aux lignes d'une autre base peut montrer son autre côté dans cette base : dans le menu de la colonne relation, cliquez sur **Afficher dans la base liée**. Une colonne **Relation inverse** apparaît dans l'autre base : chaque ligne y liste les lignes qui la lient. Cliquez sur une ligne pour l'ouvrir. Cliquez de nouveau sur **Afficher dans la base liée** pour retirer la colonne.
+
+![Le menu d'une colonne relation](images/relation-reverse-menu.png)
+
+![Une colonne relation inverse, dans la base liée](images/database-reverse-relation.png)
+
+La colonne porte le nom de la base de la relation ; quand cette base y montre plusieurs de ses relations, le nom de la relation suit entre parenthèses. Elle suit les renommages, et disparaît quand la relation est supprimée ou lie à une autre base. Les lignes dans la corbeille ne sont pas listées.
+
+Une colonne relation inverse se filtre et se trie comme une relation, et s'exporte avec les titres des lignes. Elle ne se modifie pas : les liens se changent dans la colonne relation.
 
 ## Vues
 
@@ -222,3 +234,5 @@ Un texte qui commence par `=`, `+`, `-` ou `@` reçoit une apostrophe devant lui
 - L'export CSV contient les valeurs des lignes, pas leur contenu.
 - Une formule ne lit que les colonnes de sa propre base. Dans les exports, `today()` et `now()` sont le jour et l'heure du serveur, en UTC.
 - Les résultats des formules ne sont pas trouvés par la recherche.
+- Une colonne relation inverse est en lecture seule, et ne s'affiche pas tant que la base de sa relation n'est pas disponible sur l'appareil.
+- Une relation qui lie à n'importe quelle page n'a pas de colonne inverse.

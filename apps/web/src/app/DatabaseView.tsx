@@ -78,6 +78,7 @@ import { usePageTitles } from "./page-titles.ts";
 import { PageWidthChoice, widthClass } from "./page-width.tsx";
 import { useMembers } from "./people.ts";
 import { AddProperty, PropertyName, ValueEditor } from "./properties.tsx";
+import { useReverseColumns } from "./reverse-columns.ts";
 import { useDocument } from "./sync.ts";
 import { TitleInput } from "./TitleInput.tsx";
 import { TrashBanner } from "./TrashBanner.tsx";
@@ -777,8 +778,8 @@ function DatabaseBody({
 }) {
   const { doc: root, tree } = useWorkspace();
   const db = database.document?.doc ?? null;
-  const columns = useProperties(db);
-  const values = useRowValues(db);
+  // Reverse relations (ADR 0054) join the stored columns and values.
+  const { columns, values } = useReverseColumns(databaseId, useProperties(db), useRowValues(db));
   const views = useViews(db);
   const view = views.find((v) => v.id === viewId) ?? views[0] ?? null;
   if (!root || !db || !database.loaded || !view) {

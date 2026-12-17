@@ -7,6 +7,7 @@ from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Response, status
+from pycrdt import Doc
 from pydantic import BaseModel, Field
 
 from trameo.api.bootstrap import Services
@@ -15,7 +16,13 @@ from trameo.api.security import CurrentUser, ServicesDep
 from trameo.api.v1.pages import readable_page
 from trameo.api.v1.workspaces import require
 from trameo.documents.models import Page
-from trameo.documents.properties import COMPUTED_TYPES, PropertyDef, read_properties
+from trameo.documents.properties import (
+    COMPUTED_TYPES,
+    PropertyDef,
+    ReverseColumns,
+    database_columns,
+)
+from trameo.documents.reverse import load_reverse
 from trameo.documents.rows import (
     Row,
     RowError,
@@ -148,13 +155,25 @@ async def _apply(services: Services, page: Page, updates: RowUpdates, user: Curr
         await services.hub.apply_server_update(root_doc_id(page.workspace_id), updates.root, user)
 
 
+async def _reverse(
+    services: Services, root: Doc[Any], database_id: UUID, db: Doc[Any]
+) -> ReverseColumns:
+    """The reverse relation columns of a database (#416), their sources read as stored."""
+
+    async def load(doc_id: str) -> Doc[Any]:
+        return (await services.store.load(doc_id)).doc
+
+    return await load_reverse(root, database_id, db, load)
+
+
 async def _row(services: Services, page: Page, row_id: UUID) -> RowOut:
     root = await services.store.load(root_doc_id(page.workspace_id))
     db = await services.store.load(str(page.id))
     node = next((n for n in database_rows(root.doc, page.id) if n.id == row_id), None)
     if node is None:
         raise ApiError(status.HTTP_404_NOT_FOUND, "row_not_found", "Row not found in this database")
-    return RowOut.of(read_row(root.doc, db.doc, node))
+    reverse = await _reverse(services, root.doc, page.id, db.doc)
+    return RowOut.of(read_row(root.doc, db.doc, node, reverse))
 
 
 @router.get(
@@ -167,13 +186,14 @@ async def get_database(database_id: UUID, services: ServicesDep, user: CurrentUs
     page = await _database(services, user, database_id, "read")
     root = await services.store.load(root_doc_id(page.workspace_id))
     db = await services.store.load(str(database_id))
+    reverse = await _reverse(services, root.doc, database_id, db.doc)
     return DatabaseOut(
         id=page.id,
         workspace_id=page.workspace_id,
         title=page.title,
-        columns=[ColumnOut.of(p) for p in read_properties(db.doc)],
+        columns=[ColumnOut.of(p) for p in database_columns(db.doc, reverse)],
         rows=[
-            RowOut.of(read_row(root.doc, db.doc, node))
+            RowOut.of(read_row(root.doc, db.doc, node, reverse))
             for node in database_rows(root.doc, database_id)
         ],
     )

@@ -10,12 +10,13 @@ from trameo.access import AccessService, allows
 from trameo.blocks import LoadSynced, Node, expand_synced
 from trameo.documents import SYNCED_KIND, DocumentService
 from trameo.documents.properties import (
+    database_columns,
     former_member,
     page_titles,
     page_values,
-    read_properties,
     root_entry,
 )
+from trameo.documents.reverse import load_reverse
 from trameo.documents.row_template import (
     CONTENT_TEMPLATE,
     Column,
@@ -90,15 +91,17 @@ async def render_row_template_of(
         return None
     template_content = page_content(await load_doc(str(template.id)))
     database_doc = await load_doc(str(database.id))
+    reverse = await load_reverse(root, database.id, database_doc, load_doc)
     names = dict(await people())
     titles = page_titles(root)
     entry = root_entry(root, page_id)
     values = {
-        prop.id: value for prop, value in page_values(database_doc, page_id, entry, names, titles)
+        prop.id: value
+        for prop, value in page_values(database_doc, page_id, entry, names, titles, reverse)
     }
     columns = [
         Column(p.id, p.name, p.type, tuple((o.id, o.name) for o in p.options))
-        for p in read_properties(database_doc)
+        for p in database_columns(database_doc, reverse)
     ]
     created_by = entry.get("createdBy") if entry is not None else None
     variables = row_variables(

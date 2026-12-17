@@ -179,6 +179,60 @@ export function useDocument(docId: string | null): DocumentState {
   return visible;
 }
 
+/** Loaded documents among those asked for, and a counter bumped on each of their changes. */
+export interface DocumentsState {
+  readonly docs: ReadonlyMap<string, OpenDocument["doc"]>;
+  readonly version: number;
+}
+
+const NO_DOCUMENTS: DocumentsState = { docs: new Map(), version: 0 };
+
+/**
+ * Opens several documents while the component is mounted (the sources of a database's
+ * reverse columns, ADR 0054). A document shows once its local copy is loaded; one the
+ * server refuses to show is left out.
+ */
+export function useDocuments(ids: readonly string[]): DocumentsState {
+  const key = [...new Set(ids)].sort().join(",");
+  const [state, setState] = useState<DocumentsState>(NO_DOCUMENTS);
+  useEffect(() => {
+    if (key === "" || client === null) {
+      setState(NO_DOCUMENTS);
+      return;
+    }
+    const opened = key.split(",").map((id) => client?.open(id) as OpenDocument);
+    const loaded = new Set<string>();
+    let active = true;
+    let version = 0;
+    const publish = () => {
+      if (!active) return;
+      version += 1;
+      const docs = new Map<string, OpenDocument["doc"]>();
+      for (const document of opened) {
+        if (loaded.has(document.id) && document.denied !== "read")
+          docs.set(document.id, document.doc);
+      }
+      setState({ docs, version });
+    };
+    const offs: (() => void)[] = [];
+    for (const document of opened) {
+      void document.whenLoaded.then(() => {
+        loaded.add(document.id);
+        publish();
+      });
+      document.doc.on("update", publish);
+      offs.push(() => document.doc.off("update", publish));
+      offs.push(document.onDenied(publish));
+    }
+    return () => {
+      active = false;
+      for (const off of offs) off();
+      for (const document of opened) document.release();
+    };
+  }, [key]);
+  return key === "" ? NO_DOCUMENTS : state;
+}
+
 /**
  * Opens a document long enough to read it (headings of another page, for example). Waits
  * for the local copy, and for the server's answer for at most `wait` ms when online.

@@ -12,6 +12,8 @@
  *     single     boolean    person or relation: at most one (true or absent; #23, #318)
  *     relationTo string     relation only: the database whose rows it links to (#318);
  *                           absent: any page of the workspace
+ *     source     string     reverseRelation only: the database whose relation it shows
+ *     sourceProperty string reverseRelation only: that relation column (ADR 0054)
  *     options    Y.Map<optionId, Y.Map>   choices of `select` / `multiSelect`
  *       name     string
  *       color    string     `TAG_COLORS`
@@ -33,6 +35,10 @@
  *                     page deleted since keeps its id and is not shown
  *   files             [{ fileId, name, type? }] workspace files (ADR 0008), or
  *                     [{ url, name }] external links, in order (#24)
+ *
+ * `reverseRelation` (#416, ADR 0054) stores no value: a column of a database listing the
+ * rows of another database whose relation links to each row (`reverse.ts`). The values are
+ * computed by the caller and given as raw values, read like a relation's.
  *
  * `formula` (#94, ADR 0040) stores its expression in the definition (`formula` string)
  * and no value: it is computed from the other values of the page (`formula.ts`).
@@ -91,6 +97,7 @@ export const PROPERTY_TYPES = [
   "createdBy",
   "editedBy",
   "formula",
+  "reverseRelation",
 ] as const;
 export type KnownPropertyType = (typeof PROPERTY_TYPES)[number];
 /** A known type, or one written by a newer version (kept, shown read-only). */
@@ -103,6 +110,7 @@ export const COMPUTED_TYPES = [
   "createdBy",
   "editedBy",
   "formula",
+  "reverseRelation",
 ] as const;
 export type ComputedType = (typeof COMPUTED_TYPES)[number];
 
@@ -129,6 +137,7 @@ export function columnValueType(property: Pick<PropertyRecord, "type" | "formula
 export function valueType(type: string): string {
   if (type === "createdTime" || type === "editedTime") return "date";
   if (type === "createdBy" || type === "editedBy") return "person";
+  if (type === "reverseRelation") return "relation";
   return type;
 }
 
@@ -238,6 +247,8 @@ export interface PropertyRecord {
   readonly single: boolean;
   /** A relation limited to the rows of a database (#318); null: any page. */
   readonly relationTo: string | null;
+  /** A reverse relation (#416): the relation of another database it shows; null otherwise. */
+  readonly reverseOf: { readonly database: string; readonly property: string } | null;
   /** Expression of a formula (#94); "" for the other types. */
   readonly formula: string;
   /** Type of a formula's result, for sorting and filtering; null for the other types. */
@@ -385,7 +396,8 @@ export function normalizeValue(
       return items.length > 0 ? items.slice(0, MAX_MULTI) : undefined;
     }
     case "person":
-    case "relation": {
+    case "relation":
+    case "reverseRelation": {
       if (!Array.isArray(raw)) return undefined;
       const ids = [
         ...new Set(
@@ -545,9 +557,11 @@ export class PropertySnapshot {
     const out = new Map<string, PropertyValue>();
     for (const property of this.properties) {
       if (property.type === "formula") continue;
-      const value = isComputedType(property.type)
-        ? page && computedValue(property.type, page)
-        : normalizeValue(property, raw[property.id]);
+      // A reverse relation is computed by the caller and given as a raw value (ADR 0054).
+      const value =
+        isComputedType(property.type) && property.type !== "reverseRelation"
+          ? page && computedValue(property.type, page)
+          : normalizeValue(property, raw[property.id]);
       if (value !== undefined) out.set(property.id, value);
     }
     if (this.#trees.size > 0) {
@@ -613,6 +627,17 @@ export class PropertySnapshot {
   }
 }
 
+function reverseOf(entry: Y.Map<unknown>): PropertyRecord["reverseOf"] {
+  const database = entry.get("source");
+  const property = entry.get("sourceProperty");
+  return typeof database === "string" &&
+    PAGE_ID_PATTERN.test(database) &&
+    typeof property === "string" &&
+    PAGE_ID_PATTERN.test(property)
+    ? { database, property }
+    : null;
+}
+
 export function readProperties(doc: Y.Doc): PropertySnapshot {
   const out: PropertyRecord[] = [];
   propertiesOf(doc).forEach((entry, id) => {
@@ -644,6 +669,7 @@ export function readProperties(doc: Y.Doc): PropertySnapshot {
         PAGE_ID_PATTERN.test(entry.get("relationTo") as string)
           ? (entry.get("relationTo") as string)
           : null,
+      reverseOf: type === "reverseRelation" ? reverseOf(entry) : null,
       formula:
         type === "formula" && typeof entry.get("formula") === "string"
           ? (entry.get("formula") as string)

@@ -91,6 +91,7 @@ FR: dict[str, str] = {
     "People: the only account of the source ({account}) goes to the account that imports": "Personnes : le seul compte de la source ({account}) est attribué au compte qui importe",
     "person": "personne",
     "relation": "relation",
+    "reverse relation": "relation inverse",
     "Properties": "Propriétés",
     "Property “{name}”: people missing from the workspace, not kept: {listed}": "Propriété « {name} » : personnes absentes de l'espace, non reprises : {listed}",
     "Rule on tags “{method}” not kept": "Règle sur les tags « {method} » non reprise",
