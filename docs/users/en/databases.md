@@ -48,6 +48,8 @@ Click the name of a column to open its menu:
 - **Edit the formula…**, for a formula column;
 - **Delete the property…**.
 
+![Adding a column](images/database-add-column.png)
+
 ### Formula columns
 
 A **Formula** column computes its value from the other columns of each row. Choose the **Formula** type when you add the column, then **Edit the formula…** in its menu. The window lists the columns and the functions: click one to insert it. The formula is checked as you type, and **Save** is available once it can be read.
@@ -116,6 +118,8 @@ Rows and columns, with values edited in their cells.
 
 One line per row, with its shown columns.
 
+![A database shown as a list](images/database-list.png)
+
 ### Kanban
 
 Cards in lanes, one per option of a **Select** or **Person** column (chosen in **Group by**), plus a lane for rows without a value. Drag a card to another lane to change its value. **New card** adds a row in a lane.
@@ -126,9 +130,13 @@ Cards in lanes, one per option of a **Select** or **Person** column (chosen in *
 
 A card per row, with the cover of its page, or else the first image of a **Files** column.
 
+![A database shown as a gallery](images/database-gallery.png)
+
 ### Calendar
 
 Rows placed on the days of a month, by a **Date** column (chosen in **Date**). **Previous month**, **Next month** and **Today** move in time. Drag a row to another day to change its date; the “+” of a day adds a row on that day. The rows without a date are counted under the calendar.
+
+![A database shown on a calendar](images/database-calendar.png)
 
 ### Record
 
@@ -150,6 +158,8 @@ Next to **New row**, the **Row templates** menu lists the templates of the datab
 - **Template of new rows** chooses the template every new row starts from, or **None**.
 
 A row template is edited like a page; it gives new rows its content and its values. See also [Templates](templates.md).
+
+![The row templates of a database](images/row-templates.png)
 
 ## Template content of rows
 
@@ -180,6 +190,8 @@ The block is read-only and always up to date: a change of a value, of the name o
 - **View of a database** (`/linked-database`) shows an existing database of the workspace: search it, then choose it.
 
 The database is shown with its views, and can be edited there as on its own page. In a page you can only read, you can still switch views, without saving the choice.
+
+![A view of a database inside a page](images/linked-database.png)
 
 ## Width of a database
 

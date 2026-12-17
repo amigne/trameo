@@ -48,6 +48,8 @@ Cliquez sur le nom d'une colonne pour ouvrir son menu :
 - **Modifier la formule…**, pour une colonne formule ;
 - **Supprimer la propriété…**.
 
+![Ajouter une colonne](images/database-add-column.png)
+
 ### Colonnes formule
 
 Une colonne **Formule** calcule sa valeur à partir des autres colonnes de chaque ligne. Choisissez le type **Formule** en ajoutant la colonne, puis **Modifier la formule…** dans son menu. La fenêtre liste les colonnes et les fonctions : cliquez sur l'une d'elles pour l'insérer. La formule est vérifiée pendant la frappe, et **Enregistrer** est possible dès qu'elle peut être lue.
@@ -118,6 +120,8 @@ Des lignes et des colonnes, avec les valeurs modifiées dans leurs cellules.
 
 Une ligne de texte par ligne de la base, avec ses colonnes affichées.
 
+![Une base affichée en liste](images/database-list.png)
+
 ### Kanban
 
 Des cartes en couloirs, un par option d'une colonne **Sélection** ou **Personne** (choisie dans **Regrouper par**), plus un couloir pour les lignes sans valeur. Faites glisser une carte dans un autre couloir pour changer sa valeur. **Nouvelle carte** ajoute une ligne dans un couloir.
@@ -128,9 +132,13 @@ Des cartes en couloirs, un par option d'une colonne **Sélection** ou **Personne
 
 Une carte par ligne, avec la couverture de sa page, ou à défaut la première image d'une colonne **Fichiers**.
 
+![Une base affichée en galerie](images/database-gallery.png)
+
 ### Calendrier
 
 Les lignes placées sur les jours d'un mois, selon une colonne **Date** (choisie dans **Date**). **Mois précédent**, **Mois suivant** et **Aujourd'hui** déplacent dans le temps. Faites glisser une ligne sur un autre jour pour changer sa date ; le « + » d'un jour ajoute une ligne à ce jour. Les lignes sans date sont comptées sous le calendrier.
+
+![Une base affichée sur un calendrier](images/database-calendar.png)
 
 ### Fiche
 
@@ -152,6 +160,8 @@ Une ligne à la fois, sous forme de formulaire : son nom, puis ses colonnes affi
 - **Modèle des nouvelles lignes** choisit le modèle dont part chaque nouvelle ligne, ou **Aucun**.
 
 Un modèle de ligne se modifie comme une page ; il donne aux nouvelles lignes son contenu et ses valeurs. Voir aussi [Modèles](templates.md).
+
+![Les modèles de lignes d'une base](images/row-templates.png)
 
 ## Contenu du modèle dans les lignes
 
@@ -182,6 +192,8 @@ Le bloc est en lecture seule et toujours à jour : un changement de valeur, du n
 - **Vue d'une base de données** (`/linked-database`) affiche une base existante de l'espace : cherchez-la, puis choisissez-la.
 
 La base s'affiche avec ses vues, et se modifie là comme sur sa propre page. Dans une page que vous pouvez seulement lire, vous pouvez quand même changer de vue, sans que ce choix soit enregistré.
+
+![Une vue d'une base dans une page](images/linked-database.png)
 
 ## Largeur d'une base
 
