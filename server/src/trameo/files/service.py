@@ -187,6 +187,38 @@ class FileService:
                 self.storage.commit(staged)
         return _info(row), inserted is not None
 
+    async def copy(
+        self, attachment_id: UUID, workspace_id: UUID, new_id: UUID, user_id: UUID | None
+    ) -> AttachmentInfo | None:
+        """A copy of an attached file in another workspace, under a new id (#414): the
+        content is stored once, so only the record is copied. None if the file is gone."""
+        async with self._engine.begin() as conn:
+            row = (
+                await conn.execute(select(Attachment).where(Attachment.id == attachment_id))
+            ).first()
+            if row is None:
+                return None
+            await _lock(conn, row.sha256)
+            await conn.execute(
+                update(Blob).where(Blob.sha256 == row.sha256).values(used_at=func.now())
+            )
+            copied = (
+                await conn.execute(
+                    insert(Attachment)
+                    .values(
+                        id=new_id,
+                        workspace_id=workspace_id,
+                        sha256=row.sha256,
+                        name=row.name,
+                        media_type=row.media_type,
+                        size=row.size,
+                        uploaded_by=user_id,
+                    )
+                    .returning(Attachment)
+                )
+            ).one()
+        return _info(copied)
+
     async def get(self, attachment_id: UUID) -> AttachmentInfo | None:
         async with self._engine.connect() as conn:
             row = (

@@ -487,6 +487,18 @@ async function shoot(page, lang, t, data) {
   await page.goto(`${BASE}/p/${trip}`);
   await page.locator(".ProseMirror").first().waitFor();
 
+  // "Move to…" another workspace (#414): the confirmation, then back (nothing moves).
+  await page.getByRole("button", { name: t("Page actions") }).click();
+  await page.getByRole("menuitem", { name: t("Move to…") }).click();
+  const moving = page.getByRole("dialog");
+  await moving.getByRole("combobox", { name: t("Workspace") }).selectOption({ index: 1 });
+  await moving.getByRole("button", { name: t("Root of the workspace") }).click();
+  await moving.getByRole("button", { name: t("Copy"), exact: true }).waitFor();
+  await settle(page);
+  await save("move-to-workspace");
+  await moving.getByRole("button", { name: t("Back") }).click();
+  await page.keyboard.press("Escape");
+
   // Deleting a shared workspace: the confirmation, name typed (then cancelled).
   const workspaceName = data.workspace.name;
   await page

@@ -139,6 +139,26 @@ Si votre rôle ne permet que la lecture, le menu ne propose que **Copier le lien
 
 Une page se déplace avec ses sous-pages.
 
+### Déplacer ou copier vers un autre espace
+
+Dans **Déplacer vers…**, choisissez dans la liste du haut un autre espace où vous pouvez écrire, puis la page ou le dossier de destination, ou **Racine de l'espace**. Une confirmation indique ce qui suit, puis :
+
+- **Déplacer** emmène la page et ses sous-pages dans l'autre espace et les supprime de celui-ci. Les liens des pages restées ici pointent vers les nouvelles pages.
+- **Copier** y place une copie et garde l'original ici.
+
+![Déplacer une page vers un autre espace](images/move-to-workspace.png)
+
+Ce qui suit : le contenu, le titre, l'icône, la couverture, les propriétés, les tags, les fichiers joints et les lignes d'une base ; lors d'un déplacement, aussi les commentaires, le verrou et la date de révision. Les propriétés et les tags sont associés par leur nom dans l'autre espace, et y sont créés s'ils manquent. Dans l'autre espace, les pages prennent le jour du déplacement comme date de création.
+
+Ce qui ne suit pas : l'historique, les abonnés et les automations liées aux pages. Les blocs synchronisés sont copiés : ils ne sont plus synchronisés avec les pages restées dans cet espace.
+
+Limites :
+
+- il faut être en ligne ;
+- déplacer demande le droit de supprimer les pages ici, et déplacer comme copier demandent le droit d'écrire dans l'autre espace ;
+- une base de l'autre espace ne peut pas être la destination ;
+- 2000 pages au plus à la fois.
+
 ### Sélectionner plusieurs pages
 
 Maintenez <kbd>Ctrl</kbd> (<kbd>⌘</kbd> sur Mac) et cliquez sur des pages pour les ajouter à la sélection, ou maintenez <kbd>Maj</kbd> pour sélectionner une plage. Une barre indique combien de pages sont sélectionnées :

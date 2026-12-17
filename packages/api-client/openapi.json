@@ -2106,6 +2106,59 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspace_id}/transfers": {
+      "post": {
+        "tags": [
+          "pages"
+        ],
+        "summary": "Transfer Pages",
+        "description": "Moves pages (with their subpages) to another workspace, or copies them there. A\nmove needs the right to delete the pages in their workspace; both need the right to\nwrite in the destination.",
+        "operationId": "transferPages",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransferIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the role does not allow it, in one of the workspaces"
+          },
+          "404": {
+            "description": "unknown workspace"
+          },
+          "422": {
+            "description": "unknown page or destination, page in the trash, too many pages"
+          }
+        }
+      }
+    },
     "/api/v1/pages/{page_id}/history": {
       "get": {
         "tags": [
@@ -14419,6 +14472,80 @@
           "last_used_ip"
         ],
         "title": "TokenOut"
+      },
+      "TransferIn": {
+        "properties": {
+          "page_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Page Ids"
+          },
+          "destination_workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Destination Workspace Id"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id",
+            "description": "A page or folder of the destination; none: its root."
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "move",
+              "copy"
+            ],
+            "title": "Mode",
+            "default": "move"
+          }
+        },
+        "type": "object",
+        "required": [
+          "page_ids",
+          "destination_workspace_id"
+        ],
+        "title": "TransferIn"
+      },
+      "TransferOut": {
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Workspace Id"
+          },
+          "ids": {
+            "additionalProperties": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "propertyNames": {
+              "format": "uuid"
+            },
+            "type": "object",
+            "title": "Ids",
+            "description": "Each chosen page → its copy."
+          }
+        },
+        "type": "object",
+        "required": [
+          "workspace_id",
+          "ids"
+        ],
+        "title": "TransferOut"
       },
       "TurnIn": {
         "properties": {
