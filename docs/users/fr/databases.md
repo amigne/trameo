@@ -33,7 +33,7 @@ Seules les pages peuvent devenir des lignes : les dossiers et les bases restent 
 
 ## Colonnes
 
-Cliquez sur **Ajouter une colonne** (le « + » au bout de l'en-tête) pour ajouter une colonne : une propriété de l'espace, ou une nouvelle avec son type ([Propriétés](organize/properties.md#types-de-propriétés)). Faites glisser le bord d'un en-tête pour changer la largeur de sa colonne. Faites glisser l'en-tête lui-même pour déplacer sa colonne : l'ordre est enregistré pour la vue actuelle, et la colonne **Nom** reste la première.
+Cliquez sur **Ajouter une colonne** (le « + » au bout de l'en-tête) pour ajouter une colonne : une propriété de l'espace, ou une nouvelle avec son type ([Propriétés](organize/properties.md#types-de-propriétés)). Faites glisser le bord d'un en-tête pour changer la largeur de sa colonne. Dans une colonne plus étroite que son nom, le nom est coupé : pointez-le pour le lire en entier. Faites glisser l'en-tête lui-même pour déplacer sa colonne : l'ordre est enregistré pour la vue actuelle, et la colonne **Nom** reste la première.
 
 Cliquez sur le nom d'une colonne pour ouvrir son menu :
 

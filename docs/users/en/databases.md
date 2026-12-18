@@ -33,7 +33,7 @@ Only pages can become rows: folders and databases stay outside.
 
 ## Columns
 
-Click **Add a column** (the “+” at the end of the header) to add a column: a property of the workspace, or a new one with its type ([Properties](organize/properties.md#types-of-properties)). Drag the edge of a header to change the width of its column. Drag a header itself to move its column: the order is saved for the current view, and the **Name** column stays first.
+Click **Add a column** (the “+” at the end of the header) to add a column: a property of the workspace, or a new one with its type ([Properties](organize/properties.md#types-of-properties)). Drag the edge of a header to change the width of its column. In a column narrower than its name, the name is cut: point at it to read it in full. Drag a header itself to move its column: the order is saved for the current view, and the **Name** column stays first.
 
 Click the name of a column to open its menu:
 
