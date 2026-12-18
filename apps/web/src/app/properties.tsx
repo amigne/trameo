@@ -484,17 +484,24 @@ export function PropertyName({
   const [error, setError] = useState<string | null>(null);
   const label = (
     <>
-      <TypeIcon type={property.type} className="text-fg-faint" />
-      <span className="truncate">{property.name}</span>
+      <TypeIcon type={property.type} className="shrink-0 text-fg-faint" />
+      <span className="min-w-0 truncate">{property.name}</span>
       {column && property.required && (
-        <span className="text-danger" title={t("Required")}>
+        <span className="shrink-0 text-danger" title={t("Required")}>
           *
         </span>
       )}
     </>
   );
   if (!editable) {
-    return <div className="flex h-7 items-center gap-1.5 text-fg-muted">{label}</div>;
+    return (
+      <div
+        title={property.name}
+        className="flex h-7 min-w-0 max-w-full items-center gap-1.5 overflow-hidden text-fg-muted"
+      >
+        {label}
+      </div>
+    );
   }
   if (renaming) {
     return (
@@ -554,8 +561,12 @@ export function PropertyName({
       <MenuTrigger asChild>
         <button
           type="button"
-          title={error ?? undefined}
-          className="flex h-7 min-w-0 items-center gap-1.5 rounded-md px-1 text-left text-fg-muted hover:bg-bg-hover"
+          // The name may be cut in a narrow column (#436): the whole name on hover.
+          title={error ?? property.name}
+          className={cn(
+            "flex h-7 min-w-0 max-w-full items-center gap-1.5 overflow-hidden rounded-md px-1 text-left text-fg-muted hover:bg-bg-hover",
+            column && "w-full",
+          )}
         >
           {label}
         </button>
