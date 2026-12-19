@@ -561,12 +561,11 @@ export function PropertyName({
       <MenuTrigger asChild>
         <button
           type="button"
-          // The name may be cut in a narrow column (#436): the whole name on hover.
+          // The name may be cut in a narrow column (#436): the whole name on hover. The
+          // label never grows wider than its name, so that the rest of a column header is
+          // left to drag the column by.
           title={error ?? property.name}
-          className={cn(
-            "flex h-7 min-w-0 max-w-full items-center gap-1.5 overflow-hidden rounded-md px-1 text-left text-fg-muted hover:bg-bg-hover",
-            column && "w-full",
-          )}
+          className="flex h-7 min-w-0 max-w-full items-center gap-1.5 overflow-hidden rounded-md px-1 text-left text-fg-muted hover:bg-bg-hover"
         >
           {label}
         </button>
