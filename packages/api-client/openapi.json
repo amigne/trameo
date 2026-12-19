@@ -13146,7 +13146,7 @@
             "anyOf": [
               {
                 "type": "integer",
-                "maximum": 31.0,
+                "maximum": 30.0,
                 "minimum": 1.0
               },
               {
