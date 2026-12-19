@@ -3473,4 +3473,17 @@ async function rowTemplateScene(lang, t, data, out, page) {
   await page.mouse.move(VIEWPORT.width - 10, VIEWPORT.height - 10);
   await page.screenshot({ path: join(out, "templates-row-templates.png") });
   console.log(`  ${lang}/images/templates-row-templates.png`);
+
+  // A row template inheriting from a workspace template (#432), then back to none.
+  await section.getByText(title, { exact: true }).click();
+  const parent = page.getByLabel(t("Parent template"));
+  await parent.waitFor();
+  await parent.selectOption({ label: data.content.daily.title });
+  await page.getByText("{{PARENT}}", { exact: false }).first().waitFor();
+  await page.mouse.move(VIEWPORT.width - 10, VIEWPORT.height - 10);
+  await settle(page);
+  await page.screenshot({ path: join(out, "row-template-parent.png") });
+  console.log(`  ${lang}/images/row-template-parent.png`);
+  await parent.selectOption("");
+  await settle(page);
 }

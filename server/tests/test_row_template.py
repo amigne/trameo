@@ -284,3 +284,42 @@ async def test_outside_a_database_with_a_template_the_block_is_empty(
     assert markdown.status_code == 200, markdown.text
     assert "hostname" not in markdown.text
     assert "Before" in markdown.text
+
+
+async def test_an_inherited_template_is_expanded_in_the_rows(
+    app: FastAPI, client: httpx.AsyncClient, admin: Account
+) -> None:
+    """A row template inheriting from a workspace template (#432): `{{PARENT}}` takes the
+    parent's content, its variables filled with the row's values too."""
+    services = app.state.services
+    _base, template, row = await _routers(app, admin)
+    shared = uuid4()
+    root: Doc[Any] = Doc()
+    root.apply_update((await services.store.load(admin.root_doc_id)).doc.get_update())
+    before = root.get_state()
+    add_items(root, [NewItem(shared, "page", "Procedures")], None)
+    pages = root.get("pages", type=Map)
+    pages[str(shared)]["template"] = True
+    pages[str(template)]["templateParent"] = str(shared)
+    await services.hub.apply_server_update(admin.root_doc_id, root.get_update(before))
+    shared_doc: Doc[Any] = Doc()
+    write_fragment(
+        shared_doc.get(CONTENT, type=XmlFragment),
+        {"type": "doc", "content": [_p("Procedures of {{Name}} at {{prop:Site}}")]},
+    )
+    await services.hub.apply_server_update(str(shared), shared_doc.get_update())
+    template_doc: Doc[Any] = Doc()
+    template_doc.apply_update((await services.store.load(str(template))).doc.get_update())
+    state = template_doc.get_state()
+    fragment = template_doc.get(CONTENT, type=XmlFragment)
+    with template_doc.transaction():
+        write_fragment(fragment, {"type": "doc", "content": [_p("Own part"), _p("{{PARENT}}")]})
+    await services.hub.apply_server_update(str(template), template_doc.get_update(state))
+    await services.projector.flush()
+
+    markdown = await client.get(f"/api/v1/pages/{row}/markdown", headers=admin.headers)
+    assert markdown.status_code == 200, markdown.text
+    text = markdown.text
+    assert "Procedures of LAB01 at Zanzibarique" in text
+    assert "{{PARENT}}" not in text
+    assert text.index("Own part") < text.index("Procedures of LAB01")

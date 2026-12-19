@@ -49,12 +49,14 @@ export function copyTemplateAttributes(
   fromId: string,
   toId: string,
   merge = false,
+  props = true,
 ): void {
   const from = entryOf(doc, fromId);
   const to = entryOf(doc, toId);
   doc.transact(() => {
     for (const [key, value] of from.entries()) {
       if (key.startsWith(PROP_PREFIX)) {
+        if (!props) continue;
         if (merge && to.has(key)) continue;
         to.set(key, copy(value ?? null));
       } else if (key.startsWith(TAG_PREFIX)) {

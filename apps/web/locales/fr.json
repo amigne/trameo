@@ -1009,6 +1009,7 @@
   "New row in {{name}}": "Nouvelle ligne dans {{name}}",
   "New row on {{date}}": "Nouvelle ligne le {{date}}",
   "New row template": "Nouveau modèle de ligne",
+  "New rows take its properties named like a column; “{{macro}}” alone on a line takes its content.": "Les nouvelles lignes prennent ses propriétés nommées comme une colonne ; « {{macro}} » seul sur une ligne reprend son contenu.",
   "New scratchpad note": "Nouvelle note du scratchpad",
   "New shared workspace": "Nouvel espace partagé",
   "New subfolder": "Nouveau sous-dossier",
