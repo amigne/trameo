@@ -86,6 +86,31 @@ try {
     .evaluate((span) => span.scrollWidth > span.clientWidth);
   check(cut, "the name is cut");
   check((await label.getAttribute("title")) === NAME, "the whole name is given on hover");
+
+  // A short name leaves the rest of its header free: the column can be dragged by it.
+  const order = () =>
+    tab.locator("thead th[data-column]").evaluateAll((ths) => ths.map((th) => th.dataset.column));
+  const shortHeader = tab.getByRole("columnheader", { name: NEXT });
+  const shortCell = await shortHeader.boundingBox();
+  const shortLabel = await shortHeader.getByRole("button", { name: NEXT }).boundingBox();
+  check(
+    shortCell && shortLabel && shortLabel.width < shortCell.width - 40,
+    "a short label leaves room in its header",
+  );
+  const before = await order();
+  await shortHeader.dragTo(tab.getByRole("columnheader", { name: NAME }), {
+    sourcePosition: { x: shortCell.width - 30, y: shortCell.height / 2 },
+    targetPosition: { x: 8, y: 10 },
+  });
+  const deadline = Date.now() + 10_000;
+  while ((await order()).indexOf(NEXT) > (await order()).indexOf(NAME)) {
+    if (Date.now() > deadline) throw new Error("failed: the column is moved by its header");
+    await tab.waitForTimeout(200);
+  }
+  check(
+    true,
+    `a column is dragged by its header (${before.join(", ")} → ${(await order()).join(", ")})`,
+  );
 } finally {
   await browser.close();
 }
