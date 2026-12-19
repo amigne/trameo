@@ -220,9 +220,21 @@ Le bloc est en lecture seule et toujours à jour : un changement de valeur, du n
 - **Base de données** (`/database`) crée une nouvelle base et l'affiche dans la page.
 - **Vue d'une base de données** (`/linked-database`) affiche une base existante de l'espace : cherchez-la, puis choisissez-la.
 
-La base s'affiche avec ses vues, et se modifie là comme sur sa propre page. Dans une page que vous pouvez seulement lire, vous pouvez quand même changer de vue, sans que ce choix soit enregistré.
+La base s'affiche avec ses vues, ou celles du bloc (voir plus bas), et se modifie là comme sur sa propre page. Dans une page que vous pouvez seulement lire, vous pouvez quand même changer de vue, sans que ce choix soit enregistré.
 
 ![Une vue d'une base dans une page](images/linked-database.png)
+
+### Vues du bloc
+
+Une **Vue d'une base de données** a ses propres vues : ses onglets, dispositions, filtres, tris, regroupement, et colonnes masquées ou ordonnées appartiennent au bloc. Elle commence avec une copie de la première vue de la base. Les modifier ne change ni les vues de la base ni celles des autres blocs, et inversement. Les lignes, les valeurs et les colonnes restent celles de la base. Les vues du bloc sont gardées avec la page : elles la suivent quand elle est dupliquée. Quiconque peut modifier la page peut les changer, même s'il peut seulement lire la base.
+
+Le bouton **Vues du bloc**, à côté du titre de la base, propose :
+
+- **Vues de ce bloc** ou **Vues de la base**, les vues affichées. Un bloc créé avec **Base de données** affiche d'abord les vues de la base. Les vues du bloc sont gardées quand il affiche celles de la base ;
+- **Copier une vue de la base**, qui ajoute au bloc une copie de l'une de ses vues ;
+- **Enregistrer la vue dans la base**, qui ajoute aux vues de la base une copie de la vue affichée.
+
+![Les vues d'un bloc base de données](images/block-views.png)
 
 ## Largeur d'une base
 

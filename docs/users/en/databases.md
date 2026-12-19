@@ -218,9 +218,21 @@ The block is read-only and always up to date: a change of a value, of the name o
 - **Database** (`/database`) creates a new database and shows it in the page.
 - **View of a database** (`/linked-database`) shows an existing database of the workspace: search it, then choose it.
 
-The database is shown with its views, and can be edited there as on its own page. In a page you can only read, you can still switch views, without saving the choice.
+The database is shown with its views, or those of the block (see below), and can be edited there as on its own page. In a page you can only read, you can still switch views, without saving the choice.
 
 ![A view of a database inside a page](images/linked-database.png)
+
+### Views of the block
+
+A **View of a database** has views of its own: its tabs, layouts, filters, sorts, grouping, and hidden or ordered columns belong to the block. It starts with a copy of the first view of the database. Changing them leaves the views of the database and of the other blocks unchanged, and the reverse. Rows, values and columns stay those of the database. The views of the block are kept with the page: they follow it when it is duplicated. Anyone who can edit the page can change them, even when they can only read the database.
+
+The **Views of the block** button, next to the title of the database, offers:
+
+- **Views of this block** or **Views of the database**, the views shown. A block made with **Database** shows the views of the database at first. The views of the block are kept when it shows those of the database;
+- **Copy a view of the database**, which adds a copy of one of its views to the block;
+- **Save the view to the database**, which adds a copy of the view shown to the views of the database.
+
+![The views of a database block](images/block-views.png)
 
 ## Width of a database
 

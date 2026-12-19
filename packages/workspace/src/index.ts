@@ -366,12 +366,16 @@ export {
 } from "./tree.ts";
 export {
   applyView,
+  copyView,
   createView,
   DEFAULT_VIEW,
   deleteView,
   duplicateView,
+  exportViews,
   FILTER_OPS,
   type FilterOp,
+  firstViewJSON,
+  importViews,
   MAX_WIDTH,
   MIN_WIDTH,
   matchesFilter,
@@ -389,6 +393,8 @@ export {
   type ViewFilter,
   type ViewRecord,
   type ViewSort,
+  type ViewsJSON,
   type ViewType,
+  viewJSON,
   viewsOf,
 } from "./views.ts";
