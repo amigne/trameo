@@ -1,17 +1,17 @@
 /**
  * Scratchpad (#413): temporary notes of the personal workspace, reached from the sidebar
- * whichever workspace is open. Each note has a reminder day; past it, its owner is told
- * every day until the note is deleted, moved (filed) or postponed.
+ * whichever workspace is open. Each note has a due date (reminder day), chosen in the note
+ * (#474); past it, its owner is told every day until the note is deleted, moved (filed) or
+ * given a later due date.
  */
-import { Button, Dialog } from "@trameo/ui";
+import { Button, Popover, PopoverContent, PopoverTrigger } from "@trameo/ui";
 import {
   addDays,
   createScratchpadNote,
   latestReminder,
-  MAX_SCRATCHPAD_DAYS,
   type PageRecord,
-  postponeNote,
   scratchpadDays,
+  setNoteDue,
   today,
 } from "@trameo/workspace";
 import { CalendarClock, FolderInput, NotebookPen, Plus, Trash2 } from "lucide-react";
@@ -79,7 +79,6 @@ export function ScratchpadView({ onExpand }: { onExpand?: (() => void) | undefin
   const { info, workspaces, doc, tree, settled, canWrite, select } = useWorkspace();
   const personal = personalWorkspace(workspaces);
   const defaultDays = useScratchpadDays();
-  const [days, setDays] = useState(defaultDays);
   const pending = useSyncExternalStore(
     (listener) => {
       pendingListeners.add(listener);
@@ -89,7 +88,6 @@ export function ScratchpadView({ onExpand }: { onExpand?: (() => void) | undefin
   );
   const creating = useRef(false);
   const here = personal !== undefined && info?.id === personal.id;
-  const daysId = useId();
 
   useDocumentTitle(t("Scratchpad"));
   // The scratchpad belongs to the personal workspace.
@@ -120,32 +118,19 @@ export function ScratchpadView({ onExpand }: { onExpand?: (() => void) | undefin
               {t("Scratchpad")}
             </h1>
             {here && doc && canWrite && (
-              <div className="ml-auto flex items-center gap-2">
-                <label htmlFor={daysId} className="text-[13px] text-fg-muted">
-                  {t("Lifetime")}
-                </label>
-                <select
-                  id={daysId}
-                  value={days}
-                  onChange={(event) => setDays(Number(event.target.value))}
-                  className="h-8 rounded-md border border-border bg-bg px-2 text-[13px]"
-                >
-                  {Array.from({ length: MAX_SCRATCHPAD_DAYS }, (_, i) => i + 1).map((n) => (
-                    <option key={n} value={n}>
-                      {t("{{count}} days", { count: n })}
-                    </option>
-                  ))}
-                </select>
-                <Button size="sm" onClick={() => createNoteAndOpen(doc, days)}>
-                  <Plus className="size-3.5" />
-                  {t("New note")}
-                </Button>
-              </div>
+              <Button
+                size="sm"
+                className="ml-auto"
+                onClick={() => createNoteAndOpen(doc, defaultDays)}
+              >
+                <Plus className="size-3.5" />
+                {t("New note")}
+              </Button>
             )}
           </div>
           <p className="mb-6 text-[13px] text-fg-muted">
             {t(
-              "Notes to sort out later. Once a note outlives its lifetime, you are reminded every day until you delete it, move it or postpone it.",
+              "Notes to sort out later. Once a note reaches its due date, you are reminded every day until you delete it, move it or give it a later due date.",
             )}
           </p>
           {notes.length === 0 ? (
@@ -196,7 +181,44 @@ function ReminderLabel({ note, day }: { note: PageRecord; day: string }) {
   );
 }
 
-/** Postpone, Move…, Delete: on a note of the scratchpad, and above an open note. */
+/**
+ * The due date of a note, between tomorrow and 30 days from today: earlier or later, at
+ * any time. A date out of that range is not kept.
+ */
+function DueDateField({ root, note }: { root: Y.Doc; note: PageRecord }) {
+  const day = today();
+  const id = useId();
+  const due = note.scratchpad ?? "";
+  const [value, setValue] = useState(due);
+  useEffect(() => setValue(due), [due]);
+  return (
+    <span className="flex items-center gap-1.5">
+      <label htmlFor={id} className="text-[12px] text-fg-muted">
+        {t("Due date")}
+      </label>
+      <input
+        id={id}
+        type="date"
+        min={addDays(day, 1)}
+        max={latestReminder(day)}
+        value={value}
+        onChange={(event) => {
+          setValue(event.target.value);
+          setNoteDue(root, note.id, event.target.value, day);
+        }}
+        onBlur={() => setValue(due)}
+        title={t("Between tomorrow and 30 days from today")}
+        className={
+          due !== "" && due <= day
+            ? "h-7 rounded-md border border-danger bg-bg px-2 text-[13px] text-danger"
+            : "h-7 rounded-md border border-border bg-bg px-2 text-[13px]"
+        }
+      />
+    </span>
+  );
+}
+
+/** Due date, Move…, Delete: on a note of the scratchpad, and above an open note. */
 export function NoteActions({
   root,
   note,
@@ -206,16 +228,34 @@ export function NoteActions({
   note: PageRecord;
   compact?: boolean;
 }) {
-  const [postponing, setPostponing] = useState(false);
   const [moving, setMoving] = useState(false);
   const label = pageLabel(note.title);
   const buttons: { icon: typeof Trash2; text: string; onClick: () => void; danger?: boolean }[] = [
-    { icon: CalendarClock, text: t("Postpone…"), onClick: () => setPostponing(true) },
     { icon: FolderInput, text: t("Move to…"), onClick: () => setMoving(true) },
     { icon: Trash2, text: t("Delete"), onClick: () => deleteItems(root, [note.id]), danger: true },
   ];
   return (
     <span className="flex items-center gap-1">
+      {compact ? (
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-7"
+              aria-label={`${t("Due date")} ${label}`}
+              title={t("Due date")}
+            >
+              <CalendarClock className="size-3.5" />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent align="end" className="w-auto p-2">
+            <DueDateField root={root} note={note} />
+          </PopoverContent>
+        </Popover>
+      ) : (
+        <DueDateField root={root} note={note} />
+      )}
       {buttons.map(({ icon: Icon, text, onClick, danger }) =>
         compact ? (
           <Button
@@ -236,72 +276,12 @@ export function NoteActions({
           </Button>
         ),
       )}
-      {postponing && (
-        <PostponeDialog root={root} note={note} onClose={() => setPostponing(false)} />
-      )}
       <MoveToDialog root={root} pageIds={[note.id]} open={moving} onOpenChange={setMoving} filing />
     </span>
   );
 }
 
-function PostponeDialog({
-  root,
-  note,
-  onClose,
-}: {
-  root: Y.Doc;
-  note: PageRecord;
-  onClose: () => void;
-}) {
-  const day = today();
-  const latest = latestReminder(day);
-  const [until, setUntil] = useState(() => {
-    const next = addDays(day, 7);
-    return note.scratchpad && note.scratchpad > day ? note.scratchpad : next;
-  });
-  const id = useId();
-  const valid = until > day && until <= latest;
-  return (
-    <Dialog
-      open
-      onOpenChange={(open) => !open && onClose()}
-      title={t("Postpone “{{name}}”", { name: pageLabel(note.title) })}
-      description={t("A new reminder day, at most 31 days from today.")}
-    >
-      <form
-        className="flex flex-col gap-3"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (valid && postponeNote(root, note.id, until, day)) onClose();
-        }}
-      >
-        <label htmlFor={id} className="flex flex-col gap-1">
-          <span className="text-[12px] text-fg-muted">{t("Remind me on")}</span>
-          <input
-            id={id}
-            type="date"
-            required
-            min={addDays(day, 1)}
-            max={latest}
-            value={until}
-            onChange={(event) => setUntil(event.target.value)}
-            className="h-8 rounded-md border border-border bg-bg px-2"
-          />
-        </label>
-        <div className="flex justify-end gap-2 pt-1">
-          <Button type="button" variant="ghost" onClick={onClose}>
-            {t("Cancel")}
-          </Button>
-          <Button type="submit" disabled={!valid}>
-            {t("Postpone")}
-          </Button>
-        </div>
-      </form>
-    </Dialog>
-  );
-}
-
-/** Above an open note: where it is, its reminder, and its actions. */
+/** Above an open note: where it is, its due date, and its actions. */
 export function ScratchpadBanner({
   root,
   note,
@@ -311,6 +291,7 @@ export function ScratchpadBanner({
   note: PageRecord;
   canWrite: boolean;
 }) {
+  const day = today();
   return (
     <div
       role="note"
@@ -318,7 +299,13 @@ export function ScratchpadBanner({
     >
       <NotebookPen className="size-4 shrink-0 text-fg-muted" />
       <span className="flex-1">
-        {t("Scratchpad note")} · <ReminderLabel note={note} day={today()} />
+        {t("Scratchpad note")}
+        {(!canWrite || (note.scratchpad !== null && note.scratchpad <= day)) && (
+          <>
+            {" · "}
+            <ReminderLabel note={note} day={day} />
+          </>
+        )}
       </span>
       {canWrite && <NoteActions root={root} note={note} />}
     </div>

@@ -47,18 +47,19 @@ def test_read_tree_keeps_reminder_days() -> None:
 
 def test_lifetime_preference_is_bounded() -> None:
     assert Preferences.of({}).scratchpad_days == 7
-    assert Preferences.of({"scratchpad_days": 31}).scratchpad_days == 31
-    assert Preferences.of({"scratchpad_days": 32}).scratchpad_days == 7
+    assert Preferences.of({"scratchpad_days": 30}).scratchpad_days == 30
+    assert Preferences.of({"scratchpad_days": 31}).scratchpad_days == 30
+    assert Preferences.of({"scratchpad_days": 40}).scratchpad_days == 30
     assert Preferences.of({"scratchpad_days": 0}).scratchpad_days == 7
     assert Preferences.of({"scratchpad_days": True}).scratchpad_days == 7
 
 
 @pytest.mark.db
-async def test_lifetime_setting_refuses_more_than_31_days(
+async def test_lifetime_setting_refuses_more_than_30_days(
     client: httpx.AsyncClient, alice: Account
 ) -> None:
     refused = await client.patch(
-        "/api/v1/me", headers=alice.headers, json={"preferences": {"scratchpad_days": 40}}
+        "/api/v1/me", headers=alice.headers, json={"preferences": {"scratchpad_days": 31}}
     )
     assert refused.status_code == 422
     saved = await client.patch(
@@ -97,7 +98,7 @@ async def test_overdue_notes_are_reminded_every_day(
     assert (
         await ReviewReminders(services, today=lambda: date(2026, 12, 22)).remind_scratchpad() == 1
     )
-    # Postponed: quiet until the new day.
+    # A later due date (#474): quiet until that day.
     await _change(
         services,
         root_doc_id(UUID(alice.workspace_id)),

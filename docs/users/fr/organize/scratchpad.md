@@ -12,17 +12,18 @@ Le scratchpad liste ses notes, la plus récente d'abord, avec le jour où chacun
 
 Les notes du scratchpad n'apparaissent pas dans l'arbre des pages. Elles apparaissent dans la recherche.
 
-## Durée de vie et rappels
+## Échéance et rappels
 
-Chaque note a une durée de vie : 7 jours, sauf si vous la changez. À côté de **Nouvelle note**, **Durée de vie** choisit celle de la prochaine note, de 1 à 31 jours. Pour changer la valeur par défaut, ouvrez **Mon compte** et choisissez **Durée de vie d'une note du scratchpad**.
+Chaque nouvelle note arrive à échéance au bout de sa durée de vie : 7 jours, sauf si vous la changez dans **Mon compte**, avec **Durée de vie d'une note du scratchpad**, de 1 à 30 jours.
 
-Une fois sa durée de vie passée, la note vous est notifiée chaque jour, sur la ligne **Notes du scratchpad en retard** de vos notifications, jusqu'à ce que vous la supprimiez, la déplaciez ou la reportiez. Une note n'est jamais supprimée d'elle-même.
+Une fois son échéance atteinte, la note vous est notifiée chaque jour, sur la ligne **Notes du scratchpad en retard** de vos notifications, jusqu'à ce que vous la supprimiez, la déplaciez ou repoussiez son échéance. Une note n'est jamais supprimée d'elle-même.
 
 ## Trier une note
 
-Une note ouverte affiche un bandeau avec son jour de rappel et trois actions, aussi proposées sur chaque note du scratchpad :
+Une note ouverte affiche un bandeau avec son **Échéance** : changez-la à tout moment, plus tôt ou plus tard, entre demain et dans 30 jours. Sur chaque note du scratchpad, le bouton calendrier affiche le même champ.
 
-- **Reporter…** choisit un nouveau jour de rappel, au plus 31 jours après aujourd'hui. Vous pouvez reporter une note plusieurs fois.
+Le bandeau propose aussi deux actions, également disponibles sur chaque note du scratchpad :
+
 - **Déplacer vers…** range la note sous une page ou un dossier, ou à la racine, de votre espace personnel ou d'un autre espace où vous pouvez écrire ([Déplacer des pages](../pages.md#déplacer-des-pages)). Elle devient une page ordinaire : plus de durée de vie ni de rappels, et sa date de création devient le jour du déplacement.
 - **Supprimer** met la note à la corbeille de votre espace personnel. Restaurée, elle revient dans le scratchpad.
 
