@@ -21,6 +21,19 @@ const sizes: Record<Size, string> = {
   icon: "h-7 w-7 justify-center",
 };
 
+/** A size of its own (`size-5`, `h-6`, `w-6`…) set through `className`. */
+const OWN_SIZE = /(^|\s)(size|h|w)-/;
+
+/**
+ * The size classes of a button. An icon button keeps the size given in
+ * `className` instead of its own: `cn` does not merge conflicting classes, and
+ * the stylesheet order, not the class order, would decide otherwise.
+ */
+export function sizeClasses(size: Size, className?: string): string {
+  if (size === "icon" && className && OWN_SIZE.test(className)) return "justify-center";
+  return sizes[size];
+}
+
 export function Button({
   variant = "secondary",
   size = "md",
@@ -34,7 +47,7 @@ export function Button({
       className={cn(
         "inline-flex select-none items-center gap-1.5 rounded-md font-medium transition-colors duration-150 disabled:pointer-events-none disabled:opacity-50",
         variants[variant],
-        sizes[size],
+        sizeClasses(size, className),
         className,
       )}
       {...props}
