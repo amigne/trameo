@@ -1,7 +1,7 @@
 /**
  * Due date of a scratchpad note (#474): no lifetime menu on the list, a new note takes the
  * default lifetime, and its due date is changed in the note and from the list, only between
- * tomorrow and 30 days from today.
+ * tomorrow and 31 days from today.
  *
  * Runs against a disposable Trameo whose administrator account exists:
  *   TRAMEO_URL=http://localhost:8080 TRAMEO_ADMIN_EMAIL=… TRAMEO_ADMIN_PASSWORD=… \
@@ -64,28 +64,28 @@ try {
   await title.press("Enter");
   await tab.getByRole("tab", { name: "Due date note", selected: true }).waitFor();
 
-  // The open note shows its due date, between tomorrow and 30 days from today.
+  // The open note shows its due date, between tomorrow and 31 days from today.
   const banner = tab.getByRole("note").filter({ hasText: "Scratchpad note" });
   const field = banner.getByLabel("Due date", { exact: true });
   await field.waitFor();
   check((await field.inputValue()) === dayIn(7), "the default lifetime gives the due date");
   check((await field.getAttribute("min")) === dayIn(1), "tomorrow at the earliest");
-  check((await field.getAttribute("max")) === dayIn(30), "30 days from today at the latest");
+  check((await field.getAttribute("max")) === dayIn(31), "31 days from today at the latest");
   check(
     (await banner.getByRole("button", { name: /Postpone/ }).count()) === 0,
     "no Postpone action",
   );
 
   // Later, then earlier: kept. Out of range: not kept.
-  await field.fill(dayIn(30));
+  await field.fill(dayIn(31));
   await field.blur();
-  check((await field.inputValue()) === dayIn(30), "a later due date is kept");
+  check((await field.inputValue()) === dayIn(31), "a later due date is kept");
   await field.fill(dayIn(1));
   await field.blur();
   check((await field.inputValue()) === dayIn(1), "an earlier due date is kept");
-  await field.fill(dayIn(31));
+  await field.fill(dayIn(32));
   await field.blur();
-  check((await field.inputValue()) === dayIn(1), "31 days from today is not kept");
+  check((await field.inputValue()) === dayIn(1), "32 days from today is not kept");
 
   // From the list: its reminder date, and the due date in the note's actions.
   await openScratchpad();

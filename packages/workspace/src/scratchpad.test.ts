@@ -28,27 +28,28 @@ describe("scratchpad notes", () => {
     expect(tree.get(second)?.scratchpad).toBe("2026-12-20");
   });
 
-  it("have a lifetime of 1 to 30 days", () => {
-    expect(MAX_SCRATCHPAD_DAYS).toBe(30);
-    expect(scratchpadDays(31)).toBe(30);
+  it("have a lifetime of 1 to 31 days", () => {
+    expect(MAX_SCRATCHPAD_DAYS).toBe(31);
+    expect(scratchpadDays(31)).toBe(31);
+    expect(scratchpadDays(32)).toBe(31);
     expect(scratchpadDays(40)).toBe(MAX_SCRATCHPAD_DAYS);
     expect(scratchpadDays(0)).toBe(7);
     expect(scratchpadDays("3")).toBe(7);
     const doc = new Y.Doc();
     const id = createScratchpadNote(doc, 99, DAY);
-    expect(readTree(doc).get(id)?.scratchpad).toBe("2027-01-16");
+    expect(readTree(doc).get(id)?.scratchpad).toBe("2027-01-17");
   });
 
-  it("have a due date between tomorrow and 30 days from today", () => {
+  it("have a due date between tomorrow and 31 days from today", () => {
     const doc = new Y.Doc();
     const id = createScratchpadNote(doc, 7, DAY);
     const due = () => readTree(doc).get(id)?.scratchpad;
-    expect(latestReminder(DAY)).toBe("2027-01-16");
-    expect(setNoteDue(doc, id, "2027-01-16", DAY)).toBe(true);
-    expect(due()).toBe("2027-01-16");
+    expect(latestReminder(DAY)).toBe("2027-01-17");
+    expect(setNoteDue(doc, id, "2027-01-17", DAY)).toBe(true);
+    expect(due()).toBe("2027-01-17");
     expect(setNoteDue(doc, id, "2026-12-18", DAY)).toBe(true);
     expect(due()).toBe("2026-12-18");
-    expect(setNoteDue(doc, id, "2027-01-17", DAY)).toBe(false);
+    expect(setNoteDue(doc, id, "2027-01-18", DAY)).toBe(false);
     expect(setNoteDue(doc, id, DAY, DAY)).toBe(false);
     expect(setNoteDue(doc, id, "2026-12-01", DAY)).toBe(false);
     expect(setNoteDue(doc, id, "not a day", DAY)).toBe(false);

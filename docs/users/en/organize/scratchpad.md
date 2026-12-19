@@ -14,13 +14,13 @@ Scratchpad notes do not appear in the tree of pages. They appear in search.
 
 ## Due date and reminders
 
-Each new note is due after its lifetime: 7 days unless you change it in **My account**, with **Lifetime of a scratchpad note**, from 1 to 30 days.
+Each new note is due after its lifetime: 7 days unless you change it in **My account**, with **Lifetime of a scratchpad note**, from 1 to 31 days.
 
 Once its due date has come, you are notified about the note every day, on the **Scratchpad notes overdue** row of your notifications, until you delete it, move it or give it a later due date. A note is never deleted by itself.
 
 ## Sorting a note out
 
-An open note shows a banner with its **Due date**: change it at any time, earlier or later, between tomorrow and 30 days from today. On each note of the scratchpad, the calendar button shows the same field.
+An open note shows a banner with its **Due date**: change it at any time, earlier or later, between tomorrow and 31 days from today. On each note of the scratchpad, the calendar button shows the same field.
 
 The banner also has two actions, available on each note of the scratchpad too:
 

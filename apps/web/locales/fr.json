@@ -370,7 +370,7 @@
   "Being woven": "En cours de tissage",
   "Bell": "Cloche",
   "Besides the secret URL: a signature made with the secret below, or an API token of a member who can edit.": "En plus de l'URL secrète : une signature faite avec le secret ci-dessous, ou un jeton d'API d'un membre qui peut modifier.",
-  "Between tomorrow and 30 days from today": "Entre demain et dans 30 jours",
+  "Between tomorrow and 31 days from today": "Entre demain et dans 31 jours",
   "Block added to {{count}} rows._one": "Bloc ajouté à {{count}} ligne.",
   "Block added to {{count}} rows._many": "Bloc ajouté à {{count}} lignes.",
   "Block added to {{count}} rows._other": "Bloc ajouté à {{count}} lignes.",

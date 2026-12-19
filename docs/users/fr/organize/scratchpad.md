@@ -14,13 +14,13 @@ Les notes du scratchpad n'apparaissent pas dans l'arbre des pages. Elles apparai
 
 ## Échéance et rappels
 
-Chaque nouvelle note arrive à échéance au bout de sa durée de vie : 7 jours, sauf si vous la changez dans **Mon compte**, avec **Durée de vie d'une note du scratchpad**, de 1 à 30 jours.
+Chaque nouvelle note arrive à échéance au bout de sa durée de vie : 7 jours, sauf si vous la changez dans **Mon compte**, avec **Durée de vie d'une note du scratchpad**, de 1 à 31 jours.
 
 Une fois son échéance atteinte, la note vous est notifiée chaque jour, sur la ligne **Notes du scratchpad en retard** de vos notifications, jusqu'à ce que vous la supprimiez, la déplaciez ou repoussiez son échéance. Une note n'est jamais supprimée d'elle-même.
 
 ## Trier une note
 
-Une note ouverte affiche un bandeau avec son **Échéance** : changez-la à tout moment, plus tôt ou plus tard, entre demain et dans 30 jours. Sur chaque note du scratchpad, le bouton calendrier affiche le même champ.
+Une note ouverte affiche un bandeau avec son **Échéance** : changez-la à tout moment, plus tôt ou plus tard, entre demain et dans 31 jours. Sur chaque note du scratchpad, le bouton calendrier affiche le même champ.
 
 Le bandeau propose aussi deux actions, également disponibles sur chaque note du scratchpad :
 
