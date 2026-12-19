@@ -37,16 +37,9 @@ import { registry } from "../modules.ts";
 import { t } from "./i18n.ts";
 import { usePageTitles } from "./page-titles.ts";
 import { useMembers } from "./people.ts";
+import { contentTemplateOf } from "./row-template-model.ts";
 import { holdDocument, useDocument } from "./sync.ts";
 import { useProperties, useWorkspace } from "./workspace.tsx";
-
-/** The template a database shows in its rows, if it is still a template outside the trash. */
-export function contentTemplateOf(tree: TreeSnapshot, databaseId: string): string | null {
-  const id = tree.get(databaseId)?.contentTemplate ?? null;
-  if (id === null) return null;
-  const template = tree.get(id);
-  return template?.isTemplate && !tree.isInTrash(id) ? id : null;
-}
 
 const NO_CONTENT: TemplateNode = { type: "doc", content: [] };
 

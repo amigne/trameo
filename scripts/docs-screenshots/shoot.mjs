@@ -3449,4 +3449,28 @@ async function rowTemplateScene(lang, t, data, out, page) {
   await settle(page);
   await page.screenshot({ path: join(out, "database-template-content.png") });
   console.log(`  ${lang}/images/database-template-content.png`);
+
+  // Managing the row templates (#433): the menu of one template, then the Templates page.
+  await page.goto(`${BASE}/p/${data.databaseId}`);
+  await menu.click();
+  await page.getByRole("menuitem", { name: t("Manage the templates") }).click();
+  await page
+    .getByRole("menu", { name: t("Manage the templates") })
+    .getByRole("menuitem", { name: title })
+    .click();
+  await page.getByRole("menuitem", { name: t("Rename…") }).waitFor();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: join(out, "row-templates-manage.png") });
+  console.log(`  ${lang}/images/row-templates-manage.png`);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+
+  await page.goto(`${BASE}/modeles`);
+  const section = page.getByRole("region", { name: t("Row templates") });
+  await section.getByText(title, { exact: true }).waitFor();
+  await section.scrollIntoViewIfNeeded();
+  await page.mouse.move(VIEWPORT.width - 10, VIEWPORT.height - 10);
+  await page.screenshot({ path: join(out, "templates-row-templates.png") });
+  console.log(`  ${lang}/images/templates-row-templates.png`);
 }
