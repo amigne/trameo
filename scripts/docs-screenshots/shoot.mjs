@@ -2715,6 +2715,8 @@ async function tutorialScene(lang, t, data, out, page) {
   await shot("deleted-for-good");
   await unframe(page);
   await erased.getByRole("button", { name: t("Close the message") }).click();
+  // Until it is erased: a reload before would leave it in the trash of later scenes.
+  await page.waitForTimeout(16_000);
 
   // Databases: a view of the database at the end of the trip page.
   await openPage(trip);
@@ -2736,6 +2738,15 @@ async function tutorialScene(lang, t, data, out, page) {
   await page.mouse.wheel(0, 200);
   await page.evaluate(() => document.activeElement?.blur());
   await shot("linked-database");
+
+  // Databases: the views of the block (#439), its menu open.
+  await tripEditor.getByRole("button", { name: t("Views of the block") }).click();
+  const blockMenu = page.getByRole("menu");
+  await blockMenu.getByRole("menuitemradio", { name: t("Views of this block") }).waitFor();
+  await frame(page, blockMenu);
+  await shot("block-views");
+  await unframe(page);
+  await page.keyboard.press("Escape");
 
   // Blocks: a page of examples written through the API, then blocks inserted in it with
   // the "/" menu, each shot with the cursor inside it (its toolbar shows).

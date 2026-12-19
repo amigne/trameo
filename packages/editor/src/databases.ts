@@ -1,7 +1,8 @@
 /**
  * Databases inside a page (#17, slice 5): the editor receives a `DatabaseHost` from the
  * application, which knows the databases of the workspace and draws one of their views.
- * The block only stores which database (and which view) it shows.
+ * The block stores which database (and which view) it shows, and may hold views of its
+ * own (#439).
  */
 import { type Editor, Extension } from "@tiptap/core";
 import type { ComponentType } from "react";
@@ -19,6 +20,17 @@ export interface DatabaseEmbedProps {
   readonly editable: boolean;
   /** Another view was chosen in the block. */
   onViewChange(viewId: string): void;
+  /** The block shows views of its own (#439), not those of the database. */
+  readonly ownViews: boolean;
+  /** The block's own views (JSON, `exportViews`); null until it gets some. */
+  readonly views: Readonly<Record<string, unknown>> | null;
+  /** Changes the mode or the own views of the block (when it is editable). */
+  onBlockChange(change: BlockViewsChange): void;
+}
+
+export interface BlockViewsChange {
+  readonly ownViews?: boolean;
+  readonly views?: Readonly<Record<string, unknown>> | null;
 }
 
 export interface DatabaseHost {

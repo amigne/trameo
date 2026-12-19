@@ -570,3 +570,84 @@ export function applyView(
   });
   return shown.map((s) => s.row);
 }
+
+// --- Views of a block (#439) -------------------------------------------------------------
+// A database block of a page may hold views of its own, kept as JSON in the block. The
+// application loads them into a document of its own, so that every function above works
+// on them as on the views of the database.
+
+export type ViewsJSON = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+/** The views of a document as JSON. */
+export function exportViews(doc: Y.Doc): Record<string, Record<string, unknown>> {
+  const out: Record<string, Record<string, unknown>> = {};
+  viewsOf(doc).forEach((entry, id) => {
+    if (entry instanceof Y.Map) out[id] = entry.toJSON();
+  });
+  return out;
+}
+
+function entryFrom(json: Readonly<Record<string, unknown>>): Y.Map<unknown> {
+  const entry = new Y.Map<unknown>();
+  for (const [key, value] of Object.entries(json)) {
+    if (key === "widths" && isRecord(value)) {
+      const widths = new Y.Map<number>();
+      for (const [column, width] of Object.entries(value)) {
+        if (typeof width === "number") widths.set(column, width);
+      }
+      entry.set(key, widths);
+    } else if (value !== undefined) {
+      entry.set(key, value !== null && typeof value === "object" ? structuredClone(value) : value);
+    }
+  }
+  return entry;
+}
+
+/** Replaces the views of a document by those of `json` (anything else is ignored). */
+export function importViews(doc: Y.Doc, json: unknown, origin?: unknown): void {
+  doc.transact(() => {
+    const views = viewsOf(doc);
+    for (const id of [...views.keys()]) views.delete(id);
+    if (!isRecord(json)) return;
+    for (const [id, entry] of Object.entries(json)) {
+      if (isRecord(entry)) views.set(id, entryFrom(entry));
+    }
+  }, origin);
+}
+
+/** A view as JSON: the default view of a database without views is a plain table. */
+export function viewJSON(doc: Y.Doc, id: string): Record<string, unknown> | null {
+  const entry = viewsOf(doc).get(id);
+  if (entry instanceof Y.Map) return entry.toJSON();
+  return id === DEFAULT_VIEW && viewsOf(doc).size === 0 ? { type: "table" } : null;
+}
+
+/** The first view of a document as the only view of a block: its JSON. */
+export function firstViewJSON(doc: Y.Doc): Record<string, Record<string, unknown>> {
+  const first = readViews(doc)[0] ?? IMPLICIT;
+  const entry = viewJSON(doc, first.id) ?? { type: "table" };
+  return { [first.id]: { ...entry, order: generateKeyBetween(null, null) } };
+}
+
+/**
+ * A copy of view `id` of `from`, last among the views of `to`, under a new id (null: no
+ * such view, or `to` is full). The implicit default view of `to` stays a view.
+ */
+export function copyView(from: Y.Doc, id: string, to: Y.Doc): string | null {
+  const source = viewJSON(from, id);
+  if (!source || readViews(to).length >= MAX_VIEWS) return null;
+  const copy = uuidv4();
+  to.transact(() => {
+    if (viewsOf(to).size === 0) viewEntry(to, DEFAULT_VIEW);
+    const last = readViews(to).at(-1)?.order || null;
+    const entry = entryFrom(source);
+    entry.set("order", generateKeyBetween(last, null));
+    if (!entry.has("name")) entry.set("name", readViews(from).find((v) => v.id === id)?.name ?? "");
+    viewsOf(to).set(copy, entry);
+  });
+  return copy;
+}
