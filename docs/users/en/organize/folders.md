@@ -14,7 +14,7 @@ Give the folder a title, and an icon if you want one, as for a page ([Pages](../
 
 In a folder, **New page** and **New folder** create an item inside it. You can also drag items into the folder in the tree, or use **Move to…** ([Pages](../pages.md#moving-pages)).
 
-The **Folder actions** menu (“⋯” at the top right) offers **New page in this folder**, **New subfolder** and **Move to the trash**.
+The **Folder actions** menu (“⋯” at the top right) offers **New page in this folder**, **New subfolder** and **Move to the trash**. A folder that holds nothing is deleted for good, with **Undo** for a few seconds ([Empty items](../pages.md#empty-items)).
 
 ## Template of new pages
 

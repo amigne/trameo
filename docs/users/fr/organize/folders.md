@@ -14,7 +14,7 @@ Donnez au dossier un titre, et une icône si vous le souhaitez, comme pour une p
 
 Dans un dossier, **Nouvelle page** et **Nouveau dossier** créent un élément à l'intérieur. Vous pouvez aussi faire glisser des éléments dans le dossier depuis l'arbre, ou utiliser **Déplacer vers…** ([Pages](../pages.md#déplacer-des-pages)).
 
-Le menu **Actions sur le dossier** (« ⋯ » en haut à droite) propose **Nouvelle page dans ce dossier**, **Nouveau sous-dossier** et **Mettre à la corbeille**.
+Le menu **Actions sur le dossier** (« ⋯ » en haut à droite) propose **Nouvelle page dans ce dossier**, **Nouveau sous-dossier** et **Mettre à la corbeille**. Un dossier qui ne contient rien est supprimé définitivement, avec **Annuler** pendant quelques secondes ([Éléments vides](../pages.md#éléments-vides)).
 
 ## Modèle des nouvelles pages
 

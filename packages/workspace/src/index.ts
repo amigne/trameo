@@ -73,6 +73,13 @@ export {
   duplicateItem,
 } from "./duplicate.ts";
 export {
+  type EmptyCheck,
+  type EmptyDocument,
+  emptyCandidate,
+  emptyContent,
+  emptyDocument,
+} from "./empty-items.ts";
+export {
   FORMULA_FUNCTIONS,
   type FormulaContext,
   FormulaError,

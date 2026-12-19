@@ -2697,6 +2697,25 @@ async function tutorialScene(lang, t, data, out, page) {
   await page.getByRole("button", { name: t("Empty the trash") }).waitFor();
   await shot("trash");
 
+  // Pages: an empty page deleted for good, with Undo (#435); its message is closed after.
+  const blank = await ok(
+    await data.api.post(`/api/v1/workspaces/${data.workspace.id}/pages`, { data: { title: "" } }),
+    "empty page",
+  );
+  await openPage(blank.id);
+  await page.waitForTimeout(1500);
+  await page.getByRole("button", { name: t("Page actions") }).click();
+  await page.getByRole("menuitem", { name: t("Move to the trash") }).click();
+  const erased = page
+    .getByRole("status")
+    .filter({ has: page.getByRole("button", { name: t("Undo") }) })
+    .first();
+  await erased.waitFor({ timeout: 30_000 });
+  await frame(page, erased);
+  await shot("deleted-for-good");
+  await unframe(page);
+  await erased.getByRole("button", { name: t("Close the message") }).click();
+
   // Databases: a view of the database at the end of the trip page.
   await openPage(trip);
   const tripEditor = page.locator(".ProseMirror").first();
