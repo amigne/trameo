@@ -961,6 +961,7 @@
   "New row in {{name}}": "New row in {{name}}",
   "New row on {{date}}": "New row on {{date}}",
   "New row template": "New row template",
+  "New rows take its properties named like a column; “{{macro}}” alone on a line takes its content.": "New rows take its properties named like a column; “{{macro}}” alone on a line takes its content.",
   "New scratchpad note": "New scratchpad note",
   "New shared workspace": "New shared workspace",
   "New subfolder": "New subfolder",

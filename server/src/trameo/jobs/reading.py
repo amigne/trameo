@@ -9,6 +9,7 @@ from pycrdt import Doc
 from trameo.access import AccessService, allows
 from trameo.blocks import LoadSynced, Node, expand_synced
 from trameo.documents import SYNCED_KIND, DocumentService
+from trameo.documents.automation_ops import TEMPLATE_PARENT, expand_template, template_chain
 from trameo.documents.linked import load_linked
 from trameo.documents.properties import (
     database_columns,
@@ -89,7 +90,24 @@ async def render_row_template_of(
     template = nodes.get(template_id) if template_id is not None else None
     if template is None or not template.template or template.trashed_at_ms is not None:
         return None
-    template_content = page_content(await load_doc(str(template.id)))
+    # The template may inherit from another one (#432): its `{{PARENT}}` expanded first,
+    # then filled with the row's values like the rest.
+    chain = template_chain(root, template.id)
+    contents = {page: dict(page_content(await load_doc(str(page)))) for page in chain}
+
+    def parent_of(page: UUID) -> UUID | None:
+        entry = root_entry(root, page)
+        raw = entry.get(TEMPLATE_PARENT) if entry is not None else None
+        try:
+            found = UUID(raw) if isinstance(raw, str) else None
+        except ValueError:
+            return None
+        return found if found in contents else None
+
+    template_content: Node = {
+        "type": "doc",
+        "content": expand_template(template.id, contents.get, parent_of),
+    }
     database_doc = await load_doc(str(database.id))
     names = dict(await people())
     linked = await load_linked(root, database.id, database_doc, load_doc, names)

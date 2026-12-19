@@ -48,6 +48,10 @@ A template titled “Meeting of {{date}}” makes pages titled with the day. Var
 
 On a template, **Inherits from the template** chooses a parent template. The template then takes the properties of its parent. To take its content too, write `{{PARENT}}` alone on a line: it is replaced by the content of the parent when a page is made.
 
+A row template of a database can inherit too, from a workspace template or from another row template of the same database. A new row then takes the content of the parent in place of `{{PARENT}}`, its icon, cover and tags, and the values of its properties named like a column of the same type. The row template's own values win. A change to the parent shows in the next new row, and in the [Template content of rows](databases.md#template-content-of-rows), whose `{{prop:Column}}` variables are filled in the parent's content too.
+
+![A row template inheriting from a workspace template](images/row-template-parent.png)
+
 ## Templates of database rows
 
 A database can have its own templates for new rows; see [Databases](databases.md#templates-of-rows). Under **Templates**, the **Row templates** section lists them by database, with buttons to edit, rename, duplicate or delete each one.

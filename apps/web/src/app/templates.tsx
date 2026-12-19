@@ -535,7 +535,14 @@ export function TemplateParentBar({
   const record = tree.get(templateId);
   if (!record) return null;
   const chainOf = (id: string) => templateChain(tree, id);
-  const choices = tree.templates.filter(
+  // A row template (#432) inherits from a workspace template or another row template of
+  // its database; a workspace template, from another workspace template.
+  const database =
+    record.parent !== null && tree.get(record.parent)?.kind === "database" ? record.parent : null;
+  const candidates = database
+    ? [...tree.templates, ...tree.rowTemplates(database)]
+    : tree.templates;
+  const choices = candidates.filter(
     (t) => t.id !== templateId && !chainOf(t.id).includes(templateId),
   );
   const parent = record.templateParent ? tree.get(record.templateParent) : undefined;
@@ -562,9 +569,14 @@ export function TemplateParentBar({
       </label>
       <span className="text-fg-faint">
         {parent
-          ? t("Its properties are taken; “{{macro}}” alone on a line takes its content.", {
-              macro: "{{PARENT}}",
-            })
+          ? database
+            ? t(
+                "New rows take its properties named like a column; “{{macro}}” alone on a line takes its content.",
+                { macro: "{{PARENT}}" },
+              )
+            : t("Its properties are taken; “{{macro}}” alone on a line takes its content.", {
+                macro: "{{PARENT}}",
+              })
           : t("Variables: {{list}}.", { list: "{{date}}, {{time}}, {{title}}, {{author}}" })}
       </span>
     </div>

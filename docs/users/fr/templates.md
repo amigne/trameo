@@ -48,6 +48,10 @@ Un modèle intitulé « Réunion du {{date}} » crée des pages intitulées avec
 
 Sur un modèle, **Hérite du modèle** choisit un modèle parent. Le modèle reprend alors les propriétés de son parent. Pour reprendre aussi son contenu, écrivez `{{PARENT}}` seul sur une ligne : il est remplacé par le contenu du parent quand une page est créée.
 
+Un modèle de ligne d'une base peut aussi hériter, d'un modèle de l'espace ou d'un autre modèle de ligne de la même base. Une nouvelle ligne reprend alors le contenu du parent à la place de `{{PARENT}}`, son icône, sa couverture et ses tags, et les valeurs de ses propriétés nommées comme une colonne du même type. Les valeurs propres au modèle de ligne l'emportent. Une modification du parent se voit dans la nouvelle ligne suivante, et dans le [Contenu du modèle dans les lignes](databases.md#contenu-du-modèle-dans-les-lignes), dont les variables `{{prop:Colonne}}` sont aussi remplies dans le contenu du parent.
+
+![Un modèle de ligne qui hérite d'un modèle de l'espace](images/row-template-parent.png)
+
 ## Modèles de lignes de base de données
 
 Une base de données peut avoir ses propres modèles pour les nouvelles lignes ; voir [Bases de données](databases.md#modèles-de-lignes). Sous **Modèles**, la section **Modèles de ligne** les liste par base, avec des boutons pour modifier, renommer, dupliquer ou supprimer chacun.

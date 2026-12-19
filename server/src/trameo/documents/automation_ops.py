@@ -114,14 +114,13 @@ def _fill(node: Node, variables: Mapping[str, str]) -> Node:
     return node
 
 
-def render_template(
+def expand_template(
     template_id: UUID,
     content_of: Callable[[UUID], Node | None],
     parent_of: Callable[[UUID], UUID | None],
-    variables: Mapping[str, str],
 ) -> list[Node]:
-    """The blocks of a template: `{{PARENT}}` replaced by the parent's blocks, recursively
-    (a cycle or a missing parent drops it), variables filled."""
+    """Copies of the blocks of a template, `{{PARENT}}` replaced by the parent's blocks,
+    recursively (a cycle or a missing parent drops it); variables left as they are."""
 
     def walk(page: UUID, seen: frozenset[UUID]) -> list[Node]:
         doc = content_of(page)
@@ -137,7 +136,20 @@ def render_template(
             out.append(copy.deepcopy(block))
         return out
 
-    return [_fill(block, variables) for block in walk(template_id, frozenset({template_id}))]
+    return walk(template_id, frozenset({template_id}))
+
+
+def render_template(
+    template_id: UUID,
+    content_of: Callable[[UUID], Node | None],
+    parent_of: Callable[[UUID], UUID | None],
+    variables: Mapping[str, str],
+) -> list[Node]:
+    """The blocks of a template: `{{PARENT}}` replaced by the parent's blocks, recursively
+    (a cycle or a missing parent drops it), variables filled."""
+    return [
+        _fill(block, variables) for block in expand_template(template_id, content_of, parent_of)
+    ]
 
 
 def content_json(doc: Doc[Any]) -> Node:

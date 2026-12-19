@@ -837,7 +837,7 @@ function PageContent({
                     editable={editable}
                   />
                 )}
-                {isTemplate && !rowDatabase && (
+                {isTemplate && (
                   <TemplateParentBar root={root} templateId={pageId} editable={editable} />
                 )}
                 <AliasesBar

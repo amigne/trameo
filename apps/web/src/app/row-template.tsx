@@ -22,6 +22,7 @@ import {
 import {
   CONTENT_TEMPLATE,
   databaseOf,
+  expandTemplate,
   pagesOf,
   rawValues,
   renameColumnText,
@@ -30,6 +31,7 @@ import {
   TEMPLATE_CONTENT,
   type TemplateNode,
   type TreeSnapshot,
+  templateChain,
 } from "@trameo/workspace";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import * as Y from "yjs";
@@ -38,35 +40,34 @@ import { t } from "./i18n.ts";
 import { usePageTitles } from "./page-titles.ts";
 import { useMembers } from "./people.ts";
 import { contentTemplateOf } from "./row-template-model.ts";
-import { holdDocument, useDocument } from "./sync.ts";
+import { holdDocument, useDocument, useDocuments } from "./sync.ts";
 import { useProperties, useWorkspace } from "./workspace.tsx";
 
 const NO_CONTENT: TemplateNode = { type: "doc", content: [] };
 
-/** The content of a document as ProseMirror JSON, kept up to date. */
-function useContentJSON(doc: Y.Doc | null): TemplateNode {
-  const store = useMemo(() => {
-    const read = (): TemplateNode =>
-      doc
-        ? (yXmlFragmentToProsemirrorJSON(doc.getXmlFragment(CONTENT_FIELD)) as TemplateNode)
-        : NO_CONTENT;
-    let snapshot = read();
-    return {
-      subscribe(onChange: () => void) {
-        if (!doc) return () => {};
-        const fragment = doc.getXmlFragment(CONTENT_FIELD);
-        const refresh = () => {
-          snapshot = read();
-          onChange();
-        };
-        fragment.observeDeep(refresh);
-        refresh();
-        return () => fragment.unobserveDeep(refresh);
-      },
-      get: () => snapshot,
-    };
-  }, [doc]);
-  return useSyncExternalStore(store.subscribe, store.get);
+/**
+ * The content of a template as ProseMirror JSON, `{{PARENT}}` replaced by the content of
+ * the templates it inherits from (#432), kept up to date. Null while a document of the
+ * chain is not loaded.
+ */
+function useChainContentJSON(tree: TreeSnapshot, templateId: string): TemplateNode | null {
+  const chain = useMemo(() => templateChain(tree, templateId), [tree, templateId]);
+  const { docs, version } = useDocuments(chain);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `version` follows the documents' changes.
+  return useMemo(() => {
+    if (chain.length === 0 || chain.some((id) => !docs.has(id))) return null;
+    const blocks = expandTemplate(
+      templateId,
+      (id) => docs.get(id)?.getXmlFragment(CONTENT_FIELD) ?? null,
+      (id) => (chain.includes(id) ? (tree.get(id)?.templateParent ?? null) : null),
+    );
+    const out = new Y.Doc();
+    const fragment = out.getXmlFragment(CONTENT_FIELD);
+    out.transact(() => fragment.insert(0, blocks));
+    const json = yXmlFragmentToProsemirrorJSON(fragment) as TemplateNode;
+    out.destroy();
+    return json;
+  }, [chain, docs, version, templateId, tree]);
 }
 
 const NO_VALUES: Readonly<Record<string, unknown>> = {};
@@ -117,7 +118,7 @@ function Rendered({
   const template = useDocument(templateId);
   const columns = useProperties(database.document?.doc ?? null);
   const raw = useRowRaw(database.document?.doc ?? null, pageId);
-  const content = useContentJSON(template.document?.doc ?? null);
+  const content = useChainContentJSON(tree, templateId) ?? NO_CONTENT;
   const members = useMembers();
   const titles = usePageTitles();
   const record = tree.get(pageId);
