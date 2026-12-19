@@ -182,7 +182,7 @@ function ReminderLabel({ note, day }: { note: PageRecord; day: string }) {
 }
 
 /**
- * The due date of a note, between tomorrow and 30 days from today: earlier or later, at
+ * The due date of a note, between tomorrow and 31 days from today: earlier or later, at
  * any time. A date out of that range is not kept.
  */
 function DueDateField({ root, note }: { root: Y.Doc; note: PageRecord }) {
@@ -207,7 +207,7 @@ function DueDateField({ root, note }: { root: Y.Doc; note: PageRecord }) {
           setNoteDue(root, note.id, event.target.value, day);
         }}
         onBlur={() => setValue(due)}
-        title={t("Between tomorrow and 30 days from today")}
+        title={t("Between tomorrow and 31 days from today")}
         className={
           due !== "" && due <= day
             ? "h-7 rounded-md border border-danger bg-bg px-2 text-[13px] text-danger"

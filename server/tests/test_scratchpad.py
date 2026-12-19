@@ -47,19 +47,18 @@ def test_read_tree_keeps_reminder_days() -> None:
 
 def test_lifetime_preference_is_bounded() -> None:
     assert Preferences.of({}).scratchpad_days == 7
-    assert Preferences.of({"scratchpad_days": 30}).scratchpad_days == 30
-    assert Preferences.of({"scratchpad_days": 31}).scratchpad_days == 30
-    assert Preferences.of({"scratchpad_days": 40}).scratchpad_days == 30
+    assert Preferences.of({"scratchpad_days": 31}).scratchpad_days == 31
+    assert Preferences.of({"scratchpad_days": 40}).scratchpad_days == 31
     assert Preferences.of({"scratchpad_days": 0}).scratchpad_days == 7
     assert Preferences.of({"scratchpad_days": True}).scratchpad_days == 7
 
 
 @pytest.mark.db
-async def test_lifetime_setting_refuses_more_than_30_days(
+async def test_lifetime_setting_refuses_more_than_31_days(
     client: httpx.AsyncClient, alice: Account
 ) -> None:
     refused = await client.patch(
-        "/api/v1/me", headers=alice.headers, json={"preferences": {"scratchpad_days": 31}}
+        "/api/v1/me", headers=alice.headers, json={"preferences": {"scratchpad_days": 32}}
     )
     assert refused.status_code == 422
     saved = await client.patch(

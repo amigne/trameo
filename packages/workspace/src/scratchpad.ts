@@ -19,21 +19,21 @@ import { readScratchpad, SCRATCHPAD } from "./tree.ts";
 
 export { readScratchpad, SCRATCHPAD } from "./tree.ts";
 export const DEFAULT_SCRATCHPAD_DAYS = 7;
-export const MAX_SCRATCHPAD_DAYS = 30;
+export const MAX_SCRATCHPAD_DAYS = 31;
 
-/** A lifetime within the limits: 1 to 30 days (more is read as 30), else the default. */
+/** A lifetime within the limits: 1 to 31 days (more is read as 31), else the default. */
 export function scratchpadDays(value: unknown): number {
   return typeof value === "number" && Number.isInteger(value) && value >= 1
     ? Math.min(value, MAX_SCRATCHPAD_DAYS)
     : DEFAULT_SCRATCHPAD_DAYS;
 }
 
-/** The latest due date that may be chosen from `day`: 30 days later. */
+/** The latest due date that may be chosen from `day`: 31 days later. */
 export function latestReminder(day: string = today()): string {
   return addDays(day, MAX_SCRATCHPAD_DAYS);
 }
 
-/** A new note at the root, reminded after `days` (1 to 30). Returns its id. */
+/** A new note at the root, reminded after `days` (1 to 31). Returns its id. */
 export function createScratchpadNote(
   doc: Y.Doc,
   days: number = DEFAULT_SCRATCHPAD_DAYS,
@@ -48,7 +48,7 @@ export function createScratchpadNote(
 }
 
 /**
- * A new due date (reminder day), earlier or later, between tomorrow and 30 days from
+ * A new due date (reminder day), earlier or later, between tomorrow and 31 days from
  * `day`. False if refused.
  */
 export function setNoteDue(doc: Y.Doc, id: string, until: string, day: string = today()): boolean {
