@@ -179,9 +179,14 @@ Next to **New row**, the **Row templates** menu lists the templates of the datab
 
 - choose one to add a row made from it;
 - **New row template** creates one;
-- **Template of new rows** chooses the template every new row starts from, or **None**.
+- **Template of new rows** chooses the template every new row starts from, or **None**;
+- **Manage the templates** lists each template, to **Edit** it (it opens as a page), **Rename…** it, **Duplicate** it within the database, or **Delete** it.
 
-A row template is edited like a page; it gives new rows its content and its values. See also [Templates](templates.md).
+A row template is edited like a page; it gives new rows its content and its values. See also [Templates](templates.md), where the row templates of every database are listed too.
+
+A deleted template goes to the trash; rows already made from it keep their content and values. When it is the **Template of new rows** or the **Template content of rows**, Trameo asks first: the **Template of new rows** goes back to **None**, and the rows stop showing the **Template content** until the template is restored from the trash.
+
+![Managing a row template](images/row-templates-manage.png)
 
 ![The row templates of a database](images/row-templates.png)
 

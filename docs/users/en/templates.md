@@ -50,7 +50,9 @@ On a template, **Inherits from the template** chooses a parent template. The tem
 
 ## Templates of database rows
 
-A database can have its own templates for new rows; see [Databases](databases.md#templates-of-rows). One of them can be shown in every row, filled with its values: see [Template content of rows](databases.md#template-content-of-rows).
+A database can have its own templates for new rows; see [Databases](databases.md#templates-of-rows). Under **Templates**, the **Row templates** section lists them by database, with buttons to edit, rename, duplicate or delete each one.
+
+![The row templates on the Templates page](images/templates-row-templates.png) One of them can be shown in every row, filled with its values: see [Template content of rows](databases.md#template-content-of-rows).
 
 ## Limitations
 

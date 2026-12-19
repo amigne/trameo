@@ -181,9 +181,14 @@ Une ligne à la fois, sous forme de formulaire : son nom, puis ses colonnes affi
 
 - choisissez-en un pour ajouter une ligne créée depuis lui ;
 - **Nouveau modèle de ligne** en crée un ;
-- **Modèle des nouvelles lignes** choisit le modèle dont part chaque nouvelle ligne, ou **Aucun**.
+- **Modèle des nouvelles lignes** choisit le modèle dont part chaque nouvelle ligne, ou **Aucun** ;
+- **Gérer les modèles** liste chaque modèle, pour le **Modifier** (il s'ouvre comme une page), le **Renommer…**, le **Dupliquer** dans la base, ou le **Supprimer**.
 
-Un modèle de ligne se modifie comme une page ; il donne aux nouvelles lignes son contenu et ses valeurs. Voir aussi [Modèles](templates.md).
+Un modèle de ligne se modifie comme une page ; il donne aux nouvelles lignes son contenu et ses valeurs. Voir aussi [Modèles](templates.md), où les modèles de ligne de chaque base sont aussi listés.
+
+Un modèle supprimé va dans la corbeille ; les lignes déjà créées à partir de lui gardent leur contenu et leurs valeurs. Quand c'est le **Modèle des nouvelles lignes** ou le **Contenu du modèle dans les lignes**, Trameo demande d'abord : le **Modèle des nouvelles lignes** revient à **Aucun**, et les lignes cessent d'afficher le **Contenu du modèle** jusqu'à ce que le modèle soit restauré depuis la corbeille.
+
+![Gérer un modèle de ligne](images/row-templates-manage.png)
 
 ![Les modèles de lignes d'une base](images/row-templates.png)
 
