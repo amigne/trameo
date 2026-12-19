@@ -12,17 +12,18 @@ The scratchpad lists its notes, the most recent first, with the day you will be 
 
 Scratchpad notes do not appear in the tree of pages. They appear in search.
 
-## Lifetime and reminders
+## Due date and reminders
 
-Each note has a lifetime: 7 days unless you change it. Next to **New note**, **Lifetime** chooses the lifetime of the next note, from 1 to 31 days. To change the default, open **My account** and choose **Lifetime of a scratchpad note**.
+Each new note is due after its lifetime: 7 days unless you change it in **My account**, with **Lifetime of a scratchpad note**, from 1 to 30 days.
 
-Once its lifetime has passed, you are notified about the note every day, on the **Scratchpad notes overdue** row of your notifications, until you delete it, move it or postpone it. A note is never deleted by itself.
+Once its due date has come, you are notified about the note every day, on the **Scratchpad notes overdue** row of your notifications, until you delete it, move it or give it a later due date. A note is never deleted by itself.
 
 ## Sorting a note out
 
-An open note shows a banner with its reminder day and three actions, also available on each note of the scratchpad:
+An open note shows a banner with its **Due date**: change it at any time, earlier or later, between tomorrow and 30 days from today. On each note of the scratchpad, the calendar button shows the same field.
 
-- **Postpone…** chooses a new reminder day, at most 31 days from today. You can postpone a note several times.
+The banner also has two actions, available on each note of the scratchpad too:
+
 - **Move to…** files the note under a page or folder, or at the root, of your personal workspace or of another workspace you can write to ([Moving pages](../pages.md#moving-pages)). It becomes an ordinary page: no more lifetime nor reminders, and its creation date becomes the day of the move.
 - **Delete** sends the note to the trash of your personal workspace. Restored, it comes back to the scratchpad.
 

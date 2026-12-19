@@ -2,7 +2,8 @@
 told, once per review day (a review moves the day, which reminds again when it comes).
 
 Scratchpad notes (#413) past their reminder day: the owner of the personal workspace is
-told every day, until the note is deleted, moved out of the scratchpad or postponed."""
+told every day, until the note is deleted, moved out of the scratchpad or given a later
+due date."""
 
 from __future__ import annotations
 

@@ -3,8 +3,8 @@
  * and reached from the sidebar. A note is a page at the root whose entry holds the day
  * its owner is reminded of it:
  *
- *   scratchpad   string   `YYYY-MM-DD`: reminder day (the end of its lifetime, or later
- *                         once postponed)
+ *   scratchpad   string   `YYYY-MM-DD`: reminder day (the end of its lifetime, or the
+ *                         due date chosen since)
  *
  * A note is never deleted by itself. Filing it (a move to a page or folder) makes it an
  * ordinary page: the key goes, and its creation date becomes the date of the move.
@@ -19,21 +19,21 @@ import { readScratchpad, SCRATCHPAD } from "./tree.ts";
 
 export { readScratchpad, SCRATCHPAD } from "./tree.ts";
 export const DEFAULT_SCRATCHPAD_DAYS = 7;
-export const MAX_SCRATCHPAD_DAYS = 31;
+export const MAX_SCRATCHPAD_DAYS = 30;
 
-/** A lifetime within the limits: 1 to 31 days, else the default. */
+/** A lifetime within the limits: 1 to 30 days (more is read as 30), else the default. */
 export function scratchpadDays(value: unknown): number {
   return typeof value === "number" && Number.isInteger(value) && value >= 1
     ? Math.min(value, MAX_SCRATCHPAD_DAYS)
     : DEFAULT_SCRATCHPAD_DAYS;
 }
 
-/** The latest reminder day that may be chosen from `day`: 31 days later. */
+/** The latest due date that may be chosen from `day`: 30 days later. */
 export function latestReminder(day: string = today()): string {
   return addDays(day, MAX_SCRATCHPAD_DAYS);
 }
 
-/** A new note at the root, reminded after `days` (1 to 31). Returns its id. */
+/** A new note at the root, reminded after `days` (1 to 30). Returns its id. */
 export function createScratchpadNote(
   doc: Y.Doc,
   days: number = DEFAULT_SCRATCHPAD_DAYS,
@@ -47,13 +47,11 @@ export function createScratchpadNote(
   return id;
 }
 
-/** A new reminder day, between tomorrow and 31 days from `day`. False if refused. */
-export function postponeNote(
-  doc: Y.Doc,
-  id: string,
-  until: string,
-  day: string = today(),
-): boolean {
+/**
+ * A new due date (reminder day), earlier or later, between tomorrow and 30 days from
+ * `day`. False if refused.
+ */
+export function setNoteDue(doc: Y.Doc, id: string, until: string, day: string = today()): boolean {
   if (!isDay(until) || until <= day || until > latestReminder(day)) return false;
   const entry = entryOf(doc, id);
   if (readScratchpad(entry) === null) return false;

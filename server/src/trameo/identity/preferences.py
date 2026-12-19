@@ -42,7 +42,7 @@ MAX_SIDEBAR_WIDTH = 480
 DEFAULT_SIDEBAR_WIDTH = 256
 # Lifetime of a new scratchpad note, in days (#413).
 DEFAULT_SCRATCHPAD_DAYS = 7
-MAX_SCRATCHPAD_DAYS = 31
+MAX_SCRATCHPAD_DAYS = 30
 
 
 @dataclass(frozen=True, slots=True)
@@ -110,12 +110,9 @@ class Preferences:
         ):
             prefs = replace(prefs, sidebar_width=width)
         days = raw.get("scratchpad_days")
-        if (
-            isinstance(days, int)
-            and not isinstance(days, bool)
-            and 1 <= days <= MAX_SCRATCHPAD_DAYS
-        ):
-            prefs = replace(prefs, scratchpad_days=days)
+        if isinstance(days, int) and not isinstance(days, bool) and days >= 1:
+            # Saved when the limit was 31 days (#474): read as the limit.
+            prefs = replace(prefs, scratchpad_days=min(days, MAX_SCRATCHPAD_DAYS))
         return prefs
 
     def as_json(self) -> dict[str, Any]:

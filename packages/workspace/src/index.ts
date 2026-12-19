@@ -291,10 +291,10 @@ export {
   fileNote,
   latestReminder,
   MAX_SCRATCHPAD_DAYS,
-  postponeNote,
   readScratchpad,
   SCRATCHPAD,
   scratchpadDays,
+  setNoteDue,
 } from "./scratchpad.ts";
 export {
   changedEntries,
