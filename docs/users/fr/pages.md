@@ -212,6 +212,20 @@ Ouvrez **Corbeille** en bas de la barre latérale pour voir tous les éléments 
 
 ![La corbeille](images/trash.png)
 
+### Éléments vides
+
+Un élément vide est supprimé définitivement au lieu d'aller à la corbeille :
+
+- une page sans titre et sans rien dedans : ni contenu, ni icône, ni couverture, ni tags, ni valeurs de propriétés, ni commentaires, ni sous-pages ;
+- un dossier qui ne contient rien, quel que soit son titre, sans icône ni **Modèle des nouvelles pages** ;
+- une base sans titre, sans ligne, et sans colonne ni vue ajoutée.
+
+Un message confirme la suppression, avec **Annuler** pendant 15 secondes ; l'élément est effacé quand le message disparaît. Quand plusieurs éléments sont supprimés ensemble, chaque élément vide est effacé et les autres vont à la corbeille.
+
+![Le message d’un élément supprimé définitivement, avec Annuler](images/deleted-for-good.png)
+
+Un élément dont le contenu n'est pas chargé et synchronisé va à la corbeille, hors ligne par exemple. Un élément vide y va aussi quand Trameo est fermé ou rechargé avant la disparition du message.
+
 ## Exporter et imprimer une page
 
 **Actions sur la page** propose aussi **Exporter en Markdown**, **Exporter avec les fichiers (.zip)** et **Exporter en PDF** (ou **Exporter en PDF (impression)**). Ces commandes sont décrites dans [Exporter](export.md#exporter-une-page).

@@ -212,6 +212,20 @@ Open **Trash** at the bottom of the sidebar to see every deleted item:
 
 ![The trash](images/trash.png)
 
+### Empty items
+
+An empty item is deleted for good instead of going to the trash:
+
+- a page with no title and nothing in it: no content, icon, cover, tags, property values, comments or subpages;
+- a folder that holds nothing, whatever its title, with no icon and no **Template of new pages**;
+- a database with no title, no row, and no column or view added.
+
+A message confirms the deletion, with **Undo** for 15 seconds; the item is erased once the message is gone. When several items are deleted together, each empty one is erased and the others go to the trash.
+
+![The message of an item deleted for good, with Undo](images/deleted-for-good.png)
+
+An item whose content is not loaded and synced goes to the trash, offline for example. So does an empty item when Trameo is closed or reloaded before the message is gone.
+
 ## Exporting and printing a page
 
 **Page actions** also offers **Export as Markdown**, **Export with the files (.zip)** and **Export as PDF** (or **Export as PDF (print)**). They are described in [Exporting](export.md#exporting-a-page).

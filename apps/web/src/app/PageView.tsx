@@ -15,7 +15,6 @@ import {
   setIcon,
   setLocked,
   titleText,
-  trashPage,
 } from "@trameo/workspace";
 import {
   CalendarClock,
@@ -63,6 +62,7 @@ import { copyPageLink } from "./copy-link.ts";
 import { DatabaseView, useDatabaseHost, useRowValues } from "./DatabaseView.tsx";
 import { DescriptionInput } from "./DescriptionInput.tsx";
 import { useDateHost } from "./dates.ts";
+import { deleteItems } from "./delete-items.ts";
 import { useDocumentTitle } from "./document-title.ts";
 import { duplicateAndOpen } from "./duplicate.ts";
 import { FolderView, UnsupportedView } from "./FolderView.tsx";
@@ -699,7 +699,7 @@ function PageContent({
                         {t("Duplicate with subpages")}
                       </MenuItem>
                     )}
-                    <MenuItem icon={Trash2} danger onSelect={() => trashPage(root, pageId)}>
+                    <MenuItem icon={Trash2} danger onSelect={() => deleteItems(root, [pageId])}>
                       {t("Move to the trash")}
                     </MenuItem>
                   </>
@@ -754,6 +754,7 @@ function PageContent({
       )}
       {inTrash && canWrite && (
         <TrashBanner
+          id={pageId}
           onRestore={() => restorePage(root, pageId)}
           onPurge={() => {
             purgePage(root, pageId);

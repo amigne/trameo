@@ -34,7 +34,6 @@ import {
   setViewHidden,
   TITLE_COLUMN,
   titleText,
-  trashPage,
   type ViewRecord,
   type ViewType,
 } from "@trameo/workspace";
@@ -65,6 +64,7 @@ import {
   type ViewProps,
 } from "./DatabaseViews.tsx";
 import { DescriptionInput } from "./DescriptionInput.tsx";
+import { deleteItems } from "./delete-items.ts";
 import { useDocumentTitle } from "./document-title.ts";
 import { duplicateAndOpen } from "./duplicate.ts";
 import { useFileHost } from "./files.ts";
@@ -506,9 +506,7 @@ function DatabaseTable({
             type="button"
             className="rounded px-1.5 py-0.5 text-danger hover:bg-bg-hover"
             onClick={() => {
-              root.transact(() => {
-                for (const id of selection) trashPage(root, id);
-              });
+              deleteItems(root, selection);
               setPicked(new Set());
             }}
           >
@@ -696,7 +694,7 @@ function DatabaseTable({
                   <RowActions
                     name={pageLabel(row.title)}
                     onOpen={() => navigateToPage(row.id)}
-                    onTrash={editable ? () => trashPage(root, row.id) : null}
+                    onTrash={editable ? () => deleteItems(root, [row.id]) : null}
                   />
                 </td>
                 {visible.map((property) => (
@@ -995,7 +993,7 @@ export function DatabaseView({
                       {t("Duplicate with rows")}
                     </MenuItem>
                   )}
-                  <MenuItem icon={Trash2} danger onSelect={() => trashPage(root, databaseId)}>
+                  <MenuItem icon={Trash2} danger onSelect={() => deleteItems(root, [databaseId])}>
                     {t("Move to the trash")}
                   </MenuItem>
                 </>
@@ -1011,6 +1009,7 @@ export function DatabaseView({
       )}
       {inTrash && canWrite && (
         <TrashBanner
+          id={databaseId}
           what={t("This database")}
           onRestore={() => restorePage(root, databaseId)}
           onPurge={() => {

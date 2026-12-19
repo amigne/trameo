@@ -13,11 +13,11 @@ import {
   postponeNote,
   scratchpadDays,
   today,
-  trashPage,
 } from "@trameo/workspace";
 import { CalendarClock, FolderInput, NotebookPen, Plus, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import type * as Y from "yjs";
+import { deleteItems } from "./delete-items.ts";
 import { useDocumentTitle } from "./document-title.ts";
 import { Header } from "./Header.tsx";
 import { t } from "./i18n.ts";
@@ -212,7 +212,7 @@ export function NoteActions({
   const buttons: { icon: typeof Trash2; text: string; onClick: () => void; danger?: boolean }[] = [
     { icon: CalendarClock, text: t("Postpone…"), onClick: () => setPostponing(true) },
     { icon: FolderInput, text: t("Move to…"), onClick: () => setMoving(true) },
-    { icon: Trash2, text: t("Delete"), onClick: () => trashPage(root, note.id), danger: true },
+    { icon: Trash2, text: t("Delete"), onClick: () => deleteItems(root, [note.id]), danger: true },
   ];
   return (
     <span className="flex items-center gap-1">
