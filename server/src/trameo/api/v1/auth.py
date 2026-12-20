@@ -1,6 +1,7 @@
 """Sign-in, sign-out, creation of the first account, current account."""
 
 import asyncio
+import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Annotated
@@ -57,12 +58,39 @@ login_limiter = RateLimiter(limit=10, window=15 * 60)
 # addresses of one network stops there, without touching the owner elsewhere (#469).
 account_network_limiter = RateLimiter(limit=20, window=15 * 60)
 # Per targeted account, every network: beyond it the account's sign-ins are slowed, one at
-# a time `ACCOUNT_DELAY` apart, never refused, so failures from other networks cannot lock
-# the owner out (#469). Beyond `MAX_SLOWED` waiting, they are refused for a while.
+# a time `ACCOUNT_DELAY` apart (#469). Beyond `MAX_SLOWED` waiting, or past
+# `account_ceiling`, they are refused for a while; not from a network where the account
+# recently signed in, so failures from other networks cannot lock the owner out (#523).
 account_limiter = RateLimiter(limit=50, window=15 * 60)
 ACCOUNT_DELAY = 2.0
 MAX_SLOWED = 20
 _slowed: dict[str, tuple[asyncio.Lock, list[int]]] = {}
+# Per targeted account, every network: beyond it, sign-ins are refused for a while, so that
+# guessing spread over many networks stays bounded (#523). Not for a network where the
+# account recently signed in: its owner there goes through (`_known`).
+account_ceiling = RateLimiter(limit=100, window=15 * 60)
+# Networks (IPv4 /24, IPv6 /48) where each account signed in, with when: a sign-in from
+# one of them skips the account-wide limits above, still within those of its address
+# and of its network (#523). Kept `KNOWN_FOR`, `MAX_KNOWN` networks per account at most.
+KNOWN_FOR = 30 * 24 * 3600
+MAX_KNOWN = 20
+_known: dict[str, dict[str, float]] = {}
+
+
+def _is_known(account: str, network: str) -> bool:
+    seen = _known.get(account, {}).get(network)
+    return seen is not None and time.monotonic() - seen < KNOWN_FOR
+
+
+def _remember(account: str, network: str) -> None:
+    now = time.monotonic()
+    networks = {
+        net: seen
+        for net, seen in _known.get(account, {}).items()
+        if now - seen < KNOWN_FOR and net != network
+    }
+    networks[network] = now
+    _known[account] = dict(sorted(networks.items(), key=lambda item: item[1])[-MAX_KNOWN:])
 
 
 @asynccontextmanager
@@ -228,13 +256,19 @@ async def checked_account(body: LoginIn, request: Request, services: ServicesDep
     """The account behind an address and a password, within the sign-in limits."""
     ip = f"ip:{client_ip(request)}"
     account = f"email:{body.email.strip().lower()}"
-    near = f"{account}|net:{client_network(request)}"
+    network = client_network(request)
+    near = f"{account}|net:{network}"
     # Counted before the password check, given back when the password is right (#205).
     tried = attempt((login_limiter, ip), (account_network_limiter, near))
     if tried is None:
         raise _too_many()
-    slowed = account_limiter.blocked(account)
+    known = _is_known(account, network)
+    if not known and account_ceiling.blocked(account):
+        tried.cancel()
+        raise _too_many()
+    slowed = not known and account_limiter.blocked(account)
     tried.also(account_limiter, account)
+    tried.also(account_ceiling, account)
     try:
         if slowed:
             async with _slowed_down(account) as waited:
@@ -247,6 +281,7 @@ async def checked_account(body: LoginIn, request: Request, services: ServicesDep
         # Said only to whoever knows the password.
         tried.cancel()
         account_limiter.reset(account)
+        account_ceiling.reset(account)
         account_network_limiter.reset(near)
         raise ApiError.of(status.HTTP_403_FORBIDDEN, exc) from exc
     except BaseException:
@@ -258,6 +293,7 @@ async def checked_account(body: LoginIn, request: Request, services: ServicesDep
         )
     tried.cancel()
     account_limiter.reset(account)
+    account_ceiling.reset(account)
     account_network_limiter.reset(near)
     if user.disabled:
         # Said only to whoever knows the password.
@@ -266,6 +302,7 @@ async def checked_account(body: LoginIn, request: Request, services: ServicesDep
             "account_disabled",
             "This account is disabled: contact the administrator",
         )
+    _remember(account, network)
     return user
 
 
