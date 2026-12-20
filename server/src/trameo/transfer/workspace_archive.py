@@ -40,9 +40,10 @@ MAX_DOCUMENT = 200 * 1024**2
 
 # The shared types at the top of Trameo's documents, by name (the schema of
 # `packages/workspace/src`): the root document (pages, tags, properties, collections,
-# synced, meta), a page (content, threads, comments) and a database (pages, properties,
-# views, meta). A Yjs document does not say the type of what it holds: a name missing
-# here could not be read back, and is reported by `unknown_roots`.
+# synced, meta), a page (content, threads, comments, and blockViews: the own views of its
+# database blocks, #451) and a database (pages, properties, views, meta). A Yjs document
+# does not say the type of what it holds: a name missing here could not be read back, and
+# is reported by `unknown_roots`.
 ROOT_TYPES: dict[str, type[Map[Any] | XmlFragment]] = {
     "pages": Map,
     "tags": Map,
@@ -53,6 +54,7 @@ ROOT_TYPES: dict[str, type[Map[Any] | XmlFragment]] = {
     "views": Map,
     "threads": Map,
     "comments": Map,
+    "blockViews": Map,
     "content": XmlFragment,
 }
 

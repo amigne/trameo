@@ -78,6 +78,22 @@ def test_documents_are_written_out_without_loss() -> None:
     assert blocks[1]["attrs"] == {"data": {"k": [1, 2]}}
 
 
+def test_own_views_of_database_blocks_are_kept() -> None:
+    """#451: the own views of a page's database blocks are a root of the page document."""
+    doc: Doc[Any] = Doc()
+    block: Map[Any] = Map()
+    doc.get("blockViews", type=Map)["blk1"] = block
+    view: Map[Any] = Map()
+    block["v1"] = view
+    view["type"] = "board"
+    view["name"] = "Kanban"
+    assert unknown_roots(doc) == []
+    again = decode_doc(json.loads(json.dumps(encode_doc(doc))))
+    assert again.get("blockViews", type=Map).to_py() == {
+        "blk1": {"v1": {"type": "board", "name": "Kanban"}}
+    }
+
+
 def test_empty_and_unknown_roots() -> None:
     doc: Doc[Any] = Doc()
     doc.get("content", type=XmlFragment)

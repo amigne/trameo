@@ -66,6 +66,7 @@ export {
   type DatabaseRef,
   DatabaseSupport,
   databaseHostOf,
+  pageDocOf,
 } from "./databases.ts";
 export {
   DATE_FORMATS,

@@ -1,6 +1,6 @@
 # ADR 0057 — Views of a database block
 
-- **Status**: accepted
+- **Status**: accepted, revised by #451 (storage of the views, see [Revision](#revision-451-views-kept-in-the-page))
 - **Date**: 2026-12-19
 - Implements [amigne/trameo#439](https://github.com/amigne/trameo/issues/439). Builds on #17 (database views and the `databaseView` block).
 
@@ -18,6 +18,17 @@ A `databaseView` block shows a database inside a page with the database's own vi
 
 ## Consequences
 
-- The attribute is written as a whole: two people changing the block's views at the same moment keep the last change, unlike the database's views, which merge key by key.
+- ~~The attribute is written as a whole: two people changing the block's views at the same moment keep the last change, unlike the database's views, which merge key by key.~~ Fixed by the revision below.
 - A block copied or duplicated within a page carries a copy of its views, independent from the original.
 - The server needs no change: it does not read the views of a block.
+
+## Revision (#451): views kept in the page
+
+Decision 2 lost changes: two people changing the block's views at the same moment kept only the last write of the whole attribute.
+
+- **Reference in the page document**: a top-level map `blockViews` of the page (`blockViewsOf`) holds, under the block's `blockId`, the same structure as the `views` map of a database document: view id → a map with one key per setting, column widths in a map of their own. Concurrent changes to different views, or to different settings of one view, are all kept; only changes to the same setting override each other.
+- **Written setting by setting**: `useBlockViews` still gives a Yjs document of its own to the view functions. A change there is written to the page with `writeBlockViews`, which only writes the views, settings and widths that differ, and a change in the page (another device) is loaded again.
+- **The attribute stays, as a copy**: each change is also copied into the `views` attribute, so that the views follow the block when it is copied or pasted elsewhere, or used in a row template. A block whose views are not in its page yet (made before #451, pasted from another page, created from a template) starts from that copy, written into the page by the first editor who opens it.
+- **The block gets an id**: a block with views of its own is given a `blockId` (ADR 0030) when an editor shows it, the key of its views in the page.
+- **Server**: `blockViews` is listed among the roots of a page document (`ROOT_TYPES`), so that Trameo archives and copies to another workspace keep it, with its ids rewritten like the database's views.
+- Views of a block deleted from the page stay in `blockViews`; they are small, and come back with the block if it is restored.

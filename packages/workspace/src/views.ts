@@ -626,6 +626,84 @@ export function viewJSON(doc: Y.Doc, id: string): Record<string, unknown> | null
   return id === DEFAULT_VIEW && viewsOf(doc).size === 0 ? { type: "table" } : null;
 }
 
+/**
+ * Own views of the database blocks of a page (#451), in the page document: block id → the
+ * same structure as `viewsOf` (view id → its settings). Each setting is a key of its own,
+ * so that concurrent changes to different views, or to different settings of one view,
+ * are all kept; the block's `views` attribute was one value, and the last write won.
+ */
+export const BLOCK_VIEWS = "blockViews";
+
+export function blockViewsOf(page: Y.Doc): Y.Map<Y.Map<Y.Map<unknown>>> {
+  return page.getMap<Y.Map<Y.Map<unknown>>>(BLOCK_VIEWS);
+}
+
+/** The views of a block in its page, as JSON (null: none stored there yet). */
+export function readBlockViews(
+  page: Y.Doc,
+  blockId: string,
+): Record<string, Record<string, unknown>> | null {
+  const entry = blockViewsOf(page).get(blockId);
+  if (!(entry instanceof Y.Map)) return null;
+  const out: Record<string, Record<string, unknown>> = {};
+  entry.forEach((view, id) => {
+    if (view instanceof Y.Map) out[id] = view.toJSON();
+  });
+  return out;
+}
+
+function sameValue(current: unknown, next: unknown): boolean {
+  const json = current instanceof Y.AbstractType ? current.toJSON() : current;
+  return JSON.stringify(json) === JSON.stringify(next);
+}
+
+/**
+ * Writes the views of a block into its page, changing only the settings that differ: a
+ * view, a setting or a column width left alone is not written, so it cannot override
+ * another person's concurrent change.
+ */
+export function writeBlockViews(page: Y.Doc, blockId: string, json: unknown, origin?: unknown) {
+  const views = isRecord(json) ? json : {};
+  page.transact(() => {
+    const all = blockViewsOf(page);
+    let target = all.get(blockId);
+    if (!(target instanceof Y.Map)) {
+      target = new Y.Map<Y.Map<unknown>>();
+      all.set(blockId, target);
+    }
+    for (const id of [...target.keys()]) if (!(id in views)) target.delete(id);
+    for (const [id, view] of Object.entries(views)) {
+      if (!isRecord(view)) continue;
+      const entry = target.get(id);
+      if (!(entry instanceof Y.Map)) {
+        target.set(id, entryFrom(view));
+        continue;
+      }
+      for (const key of [...entry.keys()]) if (!(key in view)) entry.delete(key);
+      for (const [key, value] of Object.entries(view)) {
+        const current = entry.get(key);
+        if (key === "widths" && isRecord(value) && current instanceof Y.Map) {
+          for (const column of [...current.keys()]) if (!(column in value)) current.delete(column);
+          for (const [column, width] of Object.entries(value)) {
+            if (typeof width === "number" && current.get(column) !== width) {
+              current.set(column, width);
+            }
+          }
+        } else if (key === "widths" && isRecord(value)) {
+          entry.set(key, entryFrom({ widths: value }).get("widths"));
+        } else if (value === undefined) {
+          entry.delete(key);
+        } else if (!sameValue(current, value)) {
+          entry.set(
+            key,
+            value !== null && typeof value === "object" ? structuredClone(value) : value,
+          );
+        }
+      }
+    }
+  }, origin);
+}
+
 /** The first view of a document as the only view of a block: its JSON. */
 export function firstViewJSON(doc: Y.Doc): Record<string, Record<string, unknown>> {
   const first = readViews(doc)[0] ?? IMPLICIT;
