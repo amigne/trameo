@@ -1,5 +1,8 @@
 """Sign-in, sign-out, creation of the first account, current account."""
 
+import asyncio
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Annotated
 
 from fastapi import APIRouter, Body, Request, Response, status
@@ -18,6 +21,7 @@ from trameo.api.security import (
     bearer_token,
     clear_session_cookie,
     client_ip,
+    client_network,
     set_session_cookie,
 )
 from trameo.identity import (
@@ -49,9 +53,35 @@ router = APIRouter(tags=["auth"])
 
 # 10 failures per quarter of an hour and per IP address.
 login_limiter = RateLimiter(limit=10, window=15 * 60)
-# Per targeted account, a higher limit: it slows guessing spread over many addresses, but
-# one address (stopped at 10) cannot lock someone out of their account.
+# Per targeted account and client network (IPv4 /24, IPv6 /48): guessing spread over the
+# addresses of one network stops there, without touching the owner elsewhere (#469).
+account_network_limiter = RateLimiter(limit=20, window=15 * 60)
+# Per targeted account, every network: beyond it the account's sign-ins are slowed, one at
+# a time `ACCOUNT_DELAY` apart, never refused, so failures from other networks cannot lock
+# the owner out (#469). Beyond `MAX_SLOWED` waiting, they are refused for a while.
 account_limiter = RateLimiter(limit=50, window=15 * 60)
+ACCOUNT_DELAY = 2.0
+MAX_SLOWED = 20
+_slowed: dict[str, tuple[asyncio.Lock, list[int]]] = {}
+
+
+@asynccontextmanager
+async def _slowed_down(account: str) -> AsyncIterator[bool]:
+    """One sign-in of `account` at a time, `ACCOUNT_DELAY` apart: yields False (nothing
+    waited) when too many are already waiting."""
+    lock, waiting = _slowed.setdefault(account, (asyncio.Lock(), [0]))
+    if waiting[0] >= MAX_SLOWED:
+        yield False
+        return
+    waiting[0] += 1
+    try:
+        async with lock:
+            await asyncio.sleep(ACCOUNT_DELAY)
+            yield True
+    finally:
+        waiting[0] -= 1
+        if waiting[0] == 0:
+            _slowed.pop(account, None)
 
 
 class PreferencesOut(BaseModel):
@@ -186,24 +216,38 @@ async def setup(
     return UserOut.of(user)
 
 
+def _too_many() -> ApiError:
+    return ApiError(
+        status.HTTP_429_TOO_MANY_REQUESTS,
+        "too_many_attempts_wait",
+        "Too many attempts, try again in a few minutes",
+    )
+
+
 async def checked_account(body: LoginIn, request: Request, services: ServicesDep) -> UserInfo:
     """The account behind an address and a password, within the sign-in limits."""
     ip = f"ip:{client_ip(request)}"
     account = f"email:{body.email.strip().lower()}"
+    near = f"{account}|net:{client_network(request)}"
     # Counted before the password check, given back when the password is right (#205).
-    tried = attempt((login_limiter, ip), (account_limiter, account))
+    tried = attempt((login_limiter, ip), (account_network_limiter, near))
     if tried is None:
-        raise ApiError(
-            status.HTTP_429_TOO_MANY_REQUESTS,
-            "too_many_attempts_wait",
-            "Too many attempts, try again in a few minutes",
-        )
+        raise _too_many()
+    slowed = account_limiter.blocked(account)
+    tried.also(account_limiter, account)
     try:
-        user = await services.identity.authenticate(body.email, body.password)
+        if slowed:
+            async with _slowed_down(account) as waited:
+                if not waited:
+                    raise _too_many()
+                user = await services.identity.authenticate(body.email, body.password)
+        else:
+            user = await services.identity.authenticate(body.email, body.password)
     except TemporaryPasswordExpired as exc:
         # Said only to whoever knows the password.
         tried.cancel()
         account_limiter.reset(account)
+        account_network_limiter.reset(near)
         raise ApiError.of(status.HTTP_403_FORBIDDEN, exc) from exc
     except BaseException:
         tried.cancel()
@@ -214,6 +258,7 @@ async def checked_account(body: LoginIn, request: Request, services: ServicesDep
         )
     tried.cancel()
     account_limiter.reset(account)
+    account_network_limiter.reset(near)
     if user.disabled:
         # Said only to whoever knows the password.
         raise ApiError(
