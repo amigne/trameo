@@ -49,3 +49,4 @@ Utilisez l'application de la même version que votre serveur. Quand elles diffè
 - L'application ne se met pas à jour toute seule.
 - Un seul serveur et un seul compte à la fois.
 - Les liens vers d'autres sites s'ouvrent dans le navigateur du téléphone.
+- Les sauvegardes Android et les transferts vers un nouveau téléphone n'incluent pas les données de l'application : connectez de nouveau le nouveau téléphone à votre serveur.
