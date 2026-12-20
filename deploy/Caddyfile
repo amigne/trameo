@@ -16,6 +16,13 @@
 
 	# REST API and WebSocket sync
 	handle /api/* {
+		# Bodies the API reads whole: 8 MiB at most, as in the API itself (#539). The routes
+		# that stream a file to disk (attached files, archive imports, module packages) keep
+		# their own limits, set by the API.
+		@read_whole not path_regexp ^/api/v1/(workspaces/[^/]+/(files/[^/]+|imports)|workspace-imports|admin/modules/inspect)$
+		request_body @read_whole {
+			max_size 8MiB
+		}
 		reverse_proxy api:8000
 	}
 	handle /sync* {
