@@ -117,8 +117,11 @@ async def create_token(
 
 @router.delete("/me/tokens/{token_id}", operation_id="revokeOwnToken", status_code=204)
 async def revoke_token(token_id: UUID, services: ServicesDep, user: SessionOnlyUser) -> None:
-    if not await services.tokens.revoke(token_id, user_id=user.user.id):
+    digest = await services.tokens.revoke(token_id, user_id=user.user.id)
+    if digest is None:
         raise ApiError(status.HTTP_404_NOT_FOUND, "token_not_found", "Token not found")
+    # Its sync connections too, at once (#468).
+    services.revoke_session(digest)
 
 
 @router.get("/admin/tokens", operation_id="listAllTokens", tags=["admin"])
@@ -130,5 +133,7 @@ async def list_all_tokens(services: ServicesDep, admin: CurrentAdmin) -> list[Ow
     "/admin/tokens/{token_id}", operation_id="revokeAnyToken", status_code=204, tags=["admin"]
 )
 async def revoke_any_token(token_id: UUID, services: ServicesDep, admin: CurrentAdmin) -> None:
-    if not await services.tokens.revoke(token_id):
+    digest = await services.tokens.revoke(token_id)
+    if digest is None:
         raise ApiError(status.HTTP_404_NOT_FOUND, "token_not_found", "Token not found")
+    services.revoke_session(digest)
