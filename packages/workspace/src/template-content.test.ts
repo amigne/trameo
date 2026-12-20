@@ -5,6 +5,8 @@ import {
   createPage,
   createProperty,
   createTemplate,
+  expandTemplate,
+  MAX_TEMPLATE_BLOCKS,
   readTree,
   renderTemplate,
   setPropertyValue,
@@ -102,5 +104,51 @@ describe("template content (#19, #32)", () => {
     expect(props[status]).toBe("À relire");
     expect(props[lieu]).toBe("Genève");
     expect(other).toBeTruthy();
+  });
+});
+
+describe("template expansion bound (#456)", () => {
+  const chain = Array.from({ length: 10 }, (_, i) => `t${i}`);
+  const parentOf = (id: string) => {
+    const at = chain.indexOf(id);
+    return at > 0 ? (chain[at - 1] ?? null) : null;
+  };
+
+  it("stops after a bounded number of blocks", () => {
+    // Ten templates, each repeating {{PARENT}} ten times: 10^10 blocks unbounded.
+    const docs = new Map(
+      chain.map((id) => [
+        id,
+        contentDoc(
+          ...Array.from({ length: 10 }, () => [paragraph("{{PARENT}}"), paragraph("own")]).flat(),
+        ),
+      ]),
+    );
+    const start = performance.now();
+    const blocks = expandTemplate(
+      "t9",
+      (id) => docs.get(id)?.getXmlFragment("content") ?? null,
+      parentOf,
+    );
+    expect(performance.now() - start).toBeLessThan(500);
+    expect(blocks.length).toBeGreaterThan(0);
+    expect(blocks.length).toBeLessThanOrEqual(MAX_TEMPLATE_BLOCKS);
+  });
+
+  it("does not walk forever through {{PARENT}} lines alone", () => {
+    const docs = new Map(
+      chain.map((id) => [
+        id,
+        contentDoc(...Array.from({ length: 10 }, () => paragraph("{{PARENT}}"))),
+      ]),
+    );
+    const start = performance.now();
+    const blocks = expandTemplate(
+      "t9",
+      (id) => docs.get(id)?.getXmlFragment("content") ?? null,
+      parentOf,
+    );
+    expect(performance.now() - start).toBeLessThan(500);
+    expect(blocks).toEqual([]);
   });
 });
