@@ -1,5 +1,6 @@
 """Personal access tokens (#212, ADR 0037)."""
 
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import uuid4
@@ -346,3 +347,24 @@ async def test_sync_decisions_use_the_connections_own_token(
         assert await authorizer(session, f"space-{other}", "write") == "allow"
     finally:
         set_token_scope(None)
+
+
+async def test_revoking_a_token_closes_its_sync_connections(
+    client: httpx.AsyncClient, admin: Account, alice: Account, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#468: by its owner and by an administrator."""
+    services = client._transport.app.state.services  # type: ignore[attr-defined]
+    closed: list[Callable[[object], bool]] = []
+    monkeypatch.setattr(services.hub, "revoke", lambda predicate: closed.append(predicate) or 0)
+    for who, url in ((alice, "/api/v1/me/tokens"), (admin, "/api/v1/admin/tokens")):
+        created = await _create(client, alice)
+        opened = await services.tokens.resolve(created["token"])
+        assert opened is not None
+        other = await services.tokens.resolve((await _create(client, alice))["token"])
+        assert other is not None
+        closed.clear()
+        revoked = await client.delete(f"{url}/{created['id']}", headers=who.headers)
+        assert revoked.status_code == 204
+        [predicate] = closed
+        assert predicate(opened)
+        assert not predicate(other)
