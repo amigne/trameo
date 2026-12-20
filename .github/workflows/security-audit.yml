@@ -1,0 +1,128 @@
+# Nightly dependency audit (#512): the latest release and every development branch, with
+# pip-audit (server/uv.lock), pnpm audit (pnpm-lock.yaml, production dependencies) and
+# cargo audit (the native clients' Cargo.lock). A known vulnerability opens one `security`
+# issue per advisory, updated by later runs; accepted advisories are listed in
+# .github/security-audit-ignore.json. How it works: docs/security-audit.md.
+#
+# GitHub runs scheduled workflows from the default branch only: this one is active once it
+# reaches master. On a pull request that changes it, it runs in dry-run mode: the report
+# job prints the issues instead of writing them.
+name: Security audit
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/security-audit.yml
+      - .github/security-audit-ignore.json
+      - scripts/security-audit/**
+
+concurrency:
+  group: security-audit-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  targets:
+    name: Refs to audit
+    runs-on: ubuntu-latest
+    outputs:
+      refs: ${{ steps.refs.outputs.refs }}
+    steps:
+      - id: refs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          release=$(gh release view --json tagName --jq .tagName)
+          branches=$(gh api "repos/$GH_REPO/branches" --paginate --jq '.[].name | select(test("^dev(-|$)"))')
+          refs=$(printf '%s\n' "$release" $branches | python3 -c 'import json, sys; print(json.dumps([r for r in sys.stdin.read().split() if r]))')
+          echo "Auditing: $refs"
+          echo "refs=$refs" >> "$GITHUB_OUTPUT"
+
+  audit:
+    name: Audit ${{ matrix.ref }}
+    needs: targets
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: ${{ fromJSON(needs.targets.outputs.refs) }}
+    env:
+      # Outside the checkout of the audited ref; upload-artifact refuses a path with "..".
+      REPORTS: ${{ github.workspace }}-reports
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ matrix.ref }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.15"
+      - name: Where the reports go
+        run: |
+          mkdir -p "$REPORTS"
+          echo "${{ matrix.ref }}" > "$REPORTS/ref.txt"
+      # Each tool exits non-zero when it finds something: the report written is what
+      # counts, and a missing or invalid report fails the job.
+      - name: Python (pip-audit)
+        working-directory: server
+        run: |
+          uv export --frozen --all-groups --all-extras --no-emit-project -q \
+            | grep -v '^-e ' > "$RUNNER_TEMP/requirements.txt"
+          uvx --from pip-audit==2.10.1 pip-audit -r "$RUNNER_TEMP/requirements.txt" \
+            --require-hashes --disable-pip --progress-spinner off \
+            --format json -o "$REPORTS/pip.json" || true
+          python3 -c 'import json, sys; json.load(open(sys.argv[1]))' "$REPORTS/pip.json"
+      - name: JavaScript (pnpm audit, production dependencies)
+        run: |
+          pnpm audit --prod --json > "$REPORTS/pnpm.json" || true
+          python3 -c 'import json, sys; d = json.load(open(sys.argv[1])); assert "advisories" in d, d' "$REPORTS/pnpm.json"
+      - name: Rust (cargo audit)
+        run: |
+          cargo install cargo-audit --version 0.23.0 --locked --quiet
+          cargo audit --json --file apps/desktop/src-tauri/Cargo.lock > "$REPORTS/cargo.json" || true
+          python3 -c 'import json, sys; d = json.load(open(sys.argv[1])); assert "vulnerabilities" in d, d' "$REPORTS/cargo.json"
+      - name: Name of the reports
+        id: name
+        run: echo "name=audit-$(echo '${{ matrix.ref }}' | tr -c 'A-Za-z0-9.-' '_')" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.name.outputs.name }}
+          path: ${{ env.REPORTS }}
+          retention-days: 7
+
+  report:
+    name: Report
+    needs: audit
+    # The reports of the refs that could be audited are still reported.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: audit-*
+          path: ${{ runner.temp }}/reports
+      - name: Open or update the issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          DRY_RUN: ${{ github.event_name == 'pull_request' && '--dry-run' || '' }}
+        run: node scripts/security-audit/report.mjs "$RUNNER_TEMP/reports" $DRY_RUN

@@ -73,6 +73,8 @@ jobs:
         run: pnpm docs:check
       - name: Tests
         run: pnpm test
+      - name: Reports of the nightly dependency audit (#512)
+        run: node --test scripts/security-audit/findings.test.mjs
       - name: Build
         run: pnpm build
 
