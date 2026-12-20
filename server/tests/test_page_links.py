@@ -432,3 +432,38 @@ async def test_relations_written_in_another_workspace_are_not_listed(
     graph = await client.get(f"/api/v1/workspaces/{bob.workspace_id}/graph", headers=bob.headers)
     assert graph.status_code == 200, graph.text
     assert graph.json()["edges"] == []
+
+
+async def test_pages_under_a_trashed_parent_are_not_listed(
+    app: FastAPI, client: httpx.AsyncClient, make_account: MakeAccount
+) -> None:
+    """#458: a page whose parent (or an ancestor) is in the trash is in the trash too."""
+    app.state.services.link_projector.delay = 0.05
+    bob = await make_account()
+    hub, folder, inner, deeper, kept = uuid4(), uuid4(), uuid4(), uuid4(), uuid4()
+    root: Doc[Any] = Doc()
+    add_items(
+        root,
+        [
+            NewItem(hub, "page", "Accueil"),
+            NewItem(folder, "page", "Archives"),
+            NewItem(inner, "page", "Dedans", parent_id=folder),
+            NewItem(deeper, "page", "Plus bas", parent_id=inner),
+            NewItem(kept, "page", "Gardée"),
+        ],
+        None,
+    )
+    root.get("pages", type=Map)[str(folder)]["trashedAt"] = 1.0
+    await _write(app, bob.root_doc_id, root)
+    for page in (inner, deeper, kept):
+        await _write(app, str(page), _page_doc(_paragraph(_page_link(hub, "Accueil"))))
+    await _write(
+        app,
+        str(hub),
+        _page_doc(_paragraph(_page_link(inner, "Dedans"), _page_link(deeper, "Plus bas"))),
+    )
+    await _settle(app)
+
+    links = await _links(client, bob, hub)
+    assert _ids(links["incoming"]) == [("Gardée", "content")]
+    assert links["outgoing"] == []
