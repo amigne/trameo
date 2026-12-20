@@ -1,6 +1,9 @@
 """Bounds on the disk space members can fill (#290)."""
 
+import asyncio
 import uuid
+from collections.abc import AsyncIterator
+from uuid import UUID
 
 import httpx
 import pytest
@@ -85,3 +88,34 @@ async def test_storage_quota_per_account(
     assert accounts[alice.user_id]["storage_bytes"] == MB // 2 + 10
     assert accounts[alice.user_id]["storage_quota_bytes"] == MB
     assert accounts[admin.user_id]["storage_bytes"] == 0
+
+
+async def test_the_quota_holds_without_a_length_and_in_parallel(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    alice: Account,
+    admin: Account,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """#470: a chunked body (no Content-Length) and parallel uploads stay within the quota."""
+    monkeypatch.setattr(app.state.services.settings, "storage_quota_mb", 1)
+    services = app.state.services
+
+    async def chunks(size: int) -> AsyncIterator[bytes]:
+        for _ in range(size // (64 * 1024)):
+            yield b"c" * (64 * 1024)
+
+    streamed = await client.put(_put(alice), headers=alice.headers, content=chunks(5 * MB))
+    assert streamed.status_code == 413, streamed.text
+    assert streamed.json()["code"] == "storage_quota_exceeded"
+    assert (await services.files.used_by([UUID(alice.user_id)]))[UUID(alice.user_id)] == 0
+
+    async def put(i: int) -> int:
+        body = bytes([i]) * (MB * 4 // 10)
+        response = await client.put(_put(alice), headers=alice.headers, content=body)
+        return response.status_code
+
+    codes = await asyncio.gather(*(put(i) for i in range(6)))
+    assert sorted(codes) == [201, 201, 413, 413, 413, 413]
+    used = (await services.files.used_by([UUID(alice.user_id)]))[UUID(alice.user_id)]
+    assert used <= MB
