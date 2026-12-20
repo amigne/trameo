@@ -45,6 +45,7 @@ FR: dict[str, str] = {
     "ends with": "finit par",
     "File not found in the column “{name}”": "Fichier introuvable dans la colonne « {name} »",
     "File too large, ignored: {name}": "Fichier trop volumineux, ignoré : {name}",
+    "Storage quota used up, file ignored: {name}": "Quota de stockage atteint, fichier ignoré : {name}",
     "files": "fichiers",
     "Files hosted outside Notion kept as links (not downloaded)": "Fichiers hébergés hors de Notion gardés en lien (non téléchargés)",
     "Filter on a column not kept, ignored": "Filtre sur une colonne non reprise, ignoré",

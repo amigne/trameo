@@ -1883,6 +1883,7 @@
   "Your role does not allow importing here.": "Your role does not allow importing here.",
   "Your role: {{role}}.": "Your role: {{role}}.",
   "Your storage quota ({{quota_mb}} MB) is used up: remove files or ask the administrator": "Your storage quota ({{quota_mb}} MB) is used up: remove files or ask the administrator",
+  "Your storage quota is used up: remove files or ask the administrator.": "Your storage quota is used up: remove files or ask the administrator.",
   "Your time zone by default.": "Your time zone by default.",
   "Yuan": "Yuan",
   "Zoom in": "Zoom in",

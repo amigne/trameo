@@ -149,7 +149,7 @@ The image appears where the caret was, as a proposal. Only you see it.
 
 Only keys whose provider offers a model that generates images can be used: OpenAI, Google Gemini, or a self-hosted image model. The image models of a key are offered in the menu next to **Generate**; the choice is remembered on this device.
 
-Generating an image needs the right to change pages in the workspace, and such a key.
+Generating an image needs the right to change pages in the workspace, and such a key. The image is a file of yours: it counts in your storage quota, when your server sets one.
 
 ## Tools of other services
 

@@ -187,6 +187,8 @@ export function reasonText(reason: string): string {
       return t("The provider's answer is too large.");
     case "image_too_large":
       return t("The image is larger than the files this server accepts.");
+    case "storage_quota_exceeded":
+      return t("Your storage quota is used up: remove files or ask the administrator.");
     case "not_supported":
       return t("This provider does not generate images.");
     case "stopped":

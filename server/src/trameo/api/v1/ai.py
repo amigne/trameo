@@ -89,7 +89,7 @@ from trameo.core.notify import Event
 from trameo.documents import CONTENT
 from trameo.documents.models import Page
 from trameo.documents.properties import root_entry
-from trameo.files import TooLarge
+from trameo.files import QuotaExceeded, TooLarge
 from trameo.identity import SessionUser
 from trameo.notifications import AI_KEY_ORDER
 from trameo.search.semantic import model_tag
@@ -1968,6 +1968,8 @@ async def _image(
                 media_type=generated.media_type,
                 chunks=chunks(),
                 user_id=user.user.id,
+                # A generated image counts like an upload (#524).
+                quota=services.settings.storage_quota_bytes,
             )
             block = {
                 "type": "image",
@@ -1987,6 +1989,8 @@ async def _image(
             error = "key_unreadable"
         except TooLarge:
             error = "image_too_large"
+        except QuotaExceeded:
+            error = "storage_quota_exceeded"
         except BaseException:
             error = "stopped"
             raise
