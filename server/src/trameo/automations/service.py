@@ -592,6 +592,13 @@ class AutomationService:
 
     # Runs
 
+    def personal(self, automation: AutomationInfo) -> bool:
+        """Whether a person is behind its runs (manual, button, page change), who then acts
+        with their own rights; otherwise (schedule, date, webhook, unknown trigger) a run
+        acts with its author's rights."""
+        trigger = self.registry.triggers.get(automation.trigger.get("type", ""))
+        return trigger.personal if trigger is not None else False
+
     async def start(
         self,
         automation_id: UUID,
@@ -609,13 +616,15 @@ class AutomationService:
         and returns None.
         """
         automation = await self.get(automation_id)
-        trigger = self.registry.triggers.get(automation.trigger.get("type", ""))
         depth = source.depth + 1 if source is not None else 0
         if source is not None and source.automation_id == automation_id:
             # An automation never triggers itself: nothing is recorded.
             raise Refused("automation_self", "An automation does not trigger itself.")
-        personal = trigger.personal if trigger is not None else False
-        acting = triggered_by if personal and triggered_by is not None else automation.author_id
+        acting = (
+            triggered_by
+            if self.personal(automation) and triggered_by is not None
+            else automation.author_id
+        )
         now = self.now()
         reason: str | None = None
         state = "queued"

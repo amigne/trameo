@@ -120,6 +120,10 @@ class AutomationOut(BaseModel):
     updated_at: datetime
     last_run: RunOut | None = Field(default=None, description="In the list only.")
     has_hook: bool = Field(default=False, description="Whether it has an incoming webhook URL.")
+    button: bool = Field(
+        default=False,
+        description="Whether a button may start it: its runs act with the clicker's rights.",
+    )
 
 
 class RunOut(BaseModel):
@@ -204,6 +208,7 @@ def _out(
         updated_at=automation.updated_at,
         last_run=RunOut.of(last_run) if last_run is not None else None,
         has_hook=automation.has_hook,
+        button=services.automations.personal(automation),
     )
 
 

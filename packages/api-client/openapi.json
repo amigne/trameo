@@ -7815,6 +7815,12 @@
             "title": "Has Hook",
             "description": "Whether it has an incoming webhook URL.",
             "default": false
+          },
+          "button": {
+            "type": "boolean",
+            "title": "Button",
+            "description": "Whether a button may start it: its runs act with the clicker's rights.",
+            "default": false
           }
         },
         "type": "object",
