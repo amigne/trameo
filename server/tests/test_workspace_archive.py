@@ -288,3 +288,29 @@ async def test_import_refuses_what_is_not_a_trameo_archive(
     # Nothing was created.
     after = await client.get("/api/v1/workspaces", headers=alice.headers)
     assert after.json() == before.json()
+
+
+@pytest.mark.db
+async def test_an_import_does_not_tell_which_addresses_have_an_account(
+    client: httpx.AsyncClient, alice: Account, make_account: Any
+) -> None:
+    """#465: only the importer and the accounts sharing a workspace with them are found."""
+    created = await client.post("/api/v1/workspaces", headers=alice.headers, json={"name": "S"})
+    colleague = await make_account(created.json()["id"], "editor")
+    stranger = await make_account()
+    emails = [alice.email, colleague.email, stranger.email]
+    emails += [f"made-up-{i}@exemple.fr" for i in range(5)]
+    manifest = {
+        "format": FORMAT,
+        "version": 1,
+        "workspace": {"id": str(uuid4()), "name": "Probe"},
+        "documents": [{"id": "root", "kind": "root"}],
+        "people": [{"id": str(uuid4()), "name": "", "email": e} for e in emails],
+    }
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as forged:
+        forged.writestr("manifest.json", json.dumps(manifest))
+        forged.writestr("documents/root.json", json.dumps(encode_doc(Doc())))
+    job = await _import(client, alice, out.getvalue())
+    assert sorted(job["report"]["people_found"]) == sorted([alice.email, colleague.email])
+    assert stranger.email in job["report"]["people_missing"]

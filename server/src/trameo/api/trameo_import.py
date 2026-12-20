@@ -125,13 +125,16 @@ class TrameoTask:
             | {f.id for f in manifest.files}
         ):
             ids[old.lower()] = str(uuid4())
-        # People: the account with the same e-mail address, if there is one.
+        # People: the account with the same e-mail address, among the importer and the
+        # accounts sharing a workspace with them; any other address reads as missing, so
+        # an archive cannot tell whether it has an account (#465).
+        known = await services.access.co_members(job.user_id) if job.user_id else set()
         found: list[str] = []
         missing: list[str] = []
         for person in manifest.people:
             account = await services.identity.find_by_email(person.email) if person.email else None
             label = person.name or person.email
-            if account is None:
+            if account is None or account.id not in known:
                 missing.append(label)
                 continue
             found.append(label)
