@@ -46,7 +46,7 @@ Trameo can show notifications from your browser or the installed app, like other
 2. Click **Receive notifications on this device**, then allow notifications when the browser asks.
 3. Click **Send a test** on the new channel: a notification shows on the device.
 
-Each device that receives notifications appears in the channels with its browser and system, for example "Firefox · Linux"; the one you are using is marked **this device**. Clicking a notification opens its page in Trameo. **Remove** stops notifications on that device. A device that can no longer receive them (the browser was reset, or notifications were turned off in it) is removed by itself.
+Each device that receives notifications appears in the channels with its browser and system, for example "Firefox · Linux"; the one you are using is marked **this device**. Clicking a notification opens its page in Trameo. **Remove** stops notifications on that device, and so does **Sign out** in the browser. A device that can no longer receive them (the browser was reset, or notifications were turned off in it) is removed by itself.
 
 A new device receives normal, high and urgent notifications.
 

@@ -22,6 +22,7 @@ import { useApplyFormats } from "./formats.ts";
 import { forgetGenerationCheck, hasGeneration, startWithGeneration } from "./generation.tsx";
 import { t } from "./i18n.ts";
 import { disconnectNative, native, nativeServer } from "./native.ts";
+import { forgetPush } from "./push.ts";
 import { startSync, stopSync } from "./sync.ts";
 
 export type User = Schemas["UserOut"];
@@ -60,6 +61,17 @@ async function forgetPreviousAccount(previous: string, current: string): Promise
     // storage unavailable (private browsing): do without
   }
   await clearLocalDocuments(previous);
+}
+
+/** Removes the account's Web Push channels sending to the endpoint with this hash. */
+async function removePushChannels(hash: string): Promise<void> {
+  const { data } = await api.GET("/api/v1/notifications/settings");
+  for (const channel of data?.channels ?? []) {
+    if (channel.kind !== "webpush" || channel.settings?.endpoint_hash !== hash) continue;
+    await api.DELETE("/api/v1/notifications/channels/{channel_id}", {
+      params: { path: { channel_id: channel.id } },
+    });
+  }
 }
 
 /** Erases everything Trameo keeps on the device: documents, account, workspace preferences. */
@@ -177,7 +189,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(async () => {
     try {
       if (native) await disconnectNative();
-      else await api.POST("/api/v1/auth/logout").catch(() => undefined);
+      else {
+        // While the session is still open: its channel to this browser goes too (#466).
+        await forgetPush(removePushChannels);
+        await api.POST("/api/v1/auth/logout").catch(() => undefined);
+      }
       await forgetDevice();
     } finally {
       location.assign("/");
