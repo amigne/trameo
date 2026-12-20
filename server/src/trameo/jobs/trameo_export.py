@@ -19,7 +19,7 @@ from uuid import UUID
 from trameo import __version__
 from trameo.documents import read_tree
 from trameo.documents.tree import read_synced
-from trameo.jobs.reading import readable_file
+from trameo.jobs.reading import owned_ids, readable_file
 from trameo.transfer.workspace_archive import (
     MANIFEST,
     ROOT,
@@ -64,10 +64,16 @@ async def write_trameo_archive(
 ) -> tuple[int, dict[str, Any]]:
     """Writes the archive to `target`; returns its size and the report of the export."""
     root = (await exporter.store.load(root_doc_id(workspace_id))).doc
-    tree = read_tree(root)
+    # Only the workspace's own items: never another workspace's through a forged entry.
+    owned = await owned_ids(exporter.documents, workspace_id, root)
+    tree = [node for node in read_tree(root) if node.id in owned]
     kinds = {str(node.id): node.kind for node in tree}
     kinds.update(
-        {str(node.id): "synced" for node in read_synced(root) if str(node.id) not in kinds}
+        {
+            str(node.id): "synced"
+            for node in read_synced(root)
+            if node.id in owned and str(node.id) not in kinds
+        }
     )
     target.parent.mkdir(parents=True, exist_ok=True)
     fd, name = tempfile.mkstemp(prefix=".export-", suffix=".zip", dir=target.parent)

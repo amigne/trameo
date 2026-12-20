@@ -28,7 +28,7 @@ from trameo.documents.row_template import (
     row_variables,
 )
 from trameo.documents.search_text import page_content
-from trameo.documents.tree import read_tree
+from trameo.documents.tree import read_synced, read_tree
 from trameo.files import AttachmentInfo, FileService
 from trameo.identity import IdentityService
 from trameo.workspaces import root_doc_id
@@ -38,6 +38,31 @@ LoadDoc = Callable[[str], Awaitable[Doc[Any]]]
 People = Callable[[], Awaitable[Mapping[str, str]]]
 # Content of a page with what it shows from elsewhere (ADR 0028, #347).
 ExpandPage = Callable[[Node, UUID], Awaitable[Node]]
+
+
+async def owned_ids(documents: DocumentService, workspace_id: UUID, root: Doc[Any]) -> set[UUID]:
+    """The items of a workspace's tree (pages, folders, databases, synced contents) that the
+    workspace owns. Its root document is written by its members: an entry may be keyed by
+    another workspace's id, whose documents must never be read through it (#453, #454).
+    Ids nobody owns yet are reserved for the workspace, as the tree projection does."""
+    ids = [node.id for node in [*read_tree(root), *read_synced(root)]]
+    owners = await documents.claim_pages(list(dict.fromkeys(ids)), workspace_id)
+    return {i for i in ids if owners.get(i) == workspace_id}
+
+
+def owned_loader(load_doc: LoadDoc, owned: set[UUID]) -> LoadDoc:
+    """`load_doc` limited to the documents of a workspace: a page, database or synced
+    content of another one reads as an empty document. Other documents (the root, comments)
+    are left to the caller."""
+
+    async def load(doc_id: str) -> Doc[Any]:
+        try:
+            item = UUID(doc_id)
+        except ValueError:
+            return await load_doc(doc_id)
+        return await load_doc(doc_id) if item in owned else Doc()
+
+    return load
 
 
 def synced_loader(
