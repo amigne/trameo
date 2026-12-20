@@ -10,6 +10,7 @@ writes anyway."""
 from __future__ import annotations
 
 import json
+import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
@@ -132,15 +133,22 @@ async def _read_database(api: Api, args: dict[str, Any]) -> str:
     )
 
 
+def _body(args: dict[str, Any], *names: str) -> dict[str, Any]:
+    """The request body: the named arguments given, and nothing else."""
+    return {name: args[name] for name in names if name in args}
+
+
 async def _create_page(api: Api, args: dict[str, Any]) -> str:
-    workspace = args.pop("workspace_id")
-    created = await _json(await api("POST", f"/api/v1/workspaces/{workspace}/pages", args))
+    workspace = args["workspace_id"]
+    body = _body(args, "title", "parent_id", "template_id", "markdown", "properties")
+    created = await _json(await api("POST", f"/api/v1/workspaces/{workspace}/pages", body))
     return _dump(created)
 
 
 async def _edit_page(api: Api, args: dict[str, Any]) -> str:
-    page = args.pop("page_id")
-    return _dump(await _json(await api("POST", f"/api/v1/pages/{page}/content", args)))
+    page = args["page_id"]
+    body = _body(args, "markdown", "mode")
+    return _dump(await _json(await api("POST", f"/api/v1/pages/{page}/content", body)))
 
 
 async def _set_properties(api: Api, args: dict[str, Any]) -> str:
@@ -244,6 +252,53 @@ TOOLS = (
 _BY_NAME = {tool.name: tool for tool in TOOLS}
 
 
+class BadArguments(Exception):
+    """Arguments outside the tool's schema: refused before any call of the API."""
+
+
+def _value(name: str, prop: dict[str, Any], value: Any) -> Any:
+    """The value checked against its property's schema; an id in its canonical form, so
+    that it can only name a resource, never another path of the API."""
+    if "enum" in prop and value not in prop["enum"]:
+        raise BadArguments(f"{name}: one of {', '.join(map(str, prop['enum']))}")
+    match prop.get("type"):
+        case "string":
+            if not isinstance(value, str):
+                raise BadArguments(f"{name}: a string")
+            if len(value) < prop.get("minLength", 0):
+                raise BadArguments(f"{name}: may not be empty")
+            if prop.get("format") == "uuid":
+                try:
+                    return str(uuid.UUID(value))
+                except ValueError:
+                    raise BadArguments(f"{name}: an id (UUID)") from None
+        case "boolean":
+            if not isinstance(value, bool):
+                raise BadArguments(f"{name}: true or false")
+        case "integer":
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise BadArguments(f"{name}: an integer")
+            if not prop.get("minimum", value) <= value <= prop.get("maximum", value):
+                raise BadArguments(f"{name}: from {prop['minimum']} to {prop['maximum']}")
+        case "object":
+            if not isinstance(value, dict):
+                raise BadArguments(f"{name}: an object")
+        case other:
+            raise AssertionError(other)
+    return value
+
+
+def checked_arguments(tool: Tool, arguments: dict[str, Any]) -> dict[str, Any]:
+    """The arguments of a call, each one named and allowed by the tool's schema (#538)."""
+    unknown = sorted(name for name in arguments if name not in tool.properties)
+    if unknown:
+        raise BadArguments(f"Unknown arguments: {', '.join(unknown)}")
+    missing = [name for name in tool.required if name not in arguments]
+    if missing:
+        raise BadArguments(f"Missing arguments: {', '.join(missing)}")
+    return {name: _value(name, tool.properties[name], value) for name, value in arguments.items()}
+
+
 def _result(message_id: Any, result: Any) -> dict[str, Any]:
     return {"jsonrpc": "2.0", "id": message_id, "result": result}
 
@@ -297,11 +352,12 @@ async def _handle(
             arguments = params.get("arguments") or {}
             if not isinstance(arguments, dict):
                 return _error(message_id, -32602, "Arguments must be an object")
-            missing = [name for name in tool.required if name not in arguments]
-            if missing:
-                return _error(message_id, -32602, f"Missing arguments: {', '.join(missing)}")
             try:
-                text = await tool.call(api, dict(arguments))
+                checked = checked_arguments(tool, arguments)
+            except BadArguments as exc:
+                return _error(message_id, -32602, str(exc))
+            try:
+                text = await tool.call(api, checked)
             except ToolFailed as exc:
                 return _result(
                     message_id, {"content": [{"type": "text", "text": str(exc)}], "isError": True}

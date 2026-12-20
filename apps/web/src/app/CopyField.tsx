@@ -9,10 +9,12 @@ export function CopyField({
   value,
   label,
   failedMessage,
+  onCopied,
 }: {
   value: string;
   label: string;
   failedMessage: string;
+  onCopied?: () => void;
 }) {
   const [copied, setCopied] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -33,6 +35,7 @@ export function CopyField({
             if (await copyText(value)) {
               setFailed(false);
               setCopied(true);
+              onCopied?.();
               setTimeout(() => setCopied(false), 2000);
             } else {
               // Both methods refused: the value is selected for the usual shortcut.

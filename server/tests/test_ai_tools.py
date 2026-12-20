@@ -59,7 +59,9 @@ class Fakes:
                         "description": "The next events of the calendar.",
                         "inputSchema": {
                             "type": "object",
-                            "properties": {"days": {"type": "integer"}},
+                            "properties": {
+                                "days": {"type": "integer", "minimum": 1, "maximum": 31}
+                            },
                         },
                         "annotations": {"readOnlyHint": True},
                     },
@@ -447,11 +449,20 @@ async def test_gemini_tools() -> None:
     assert calls.calls[0].signature == "s2"
 
 
+DAYS = {"type": "integer", "minimum": 1, "maximum": 31}
+
+
 @pytest.mark.parametrize(
     ("schema", "free"),
     [
         ({"type": "object", "properties": {}}, False),
-        ({"type": "object", "properties": {"days": {"type": "integer"}}}, False),
+        ({"type": "object", "properties": {"days": DAYS}}, False),
+        ({"properties": {"ratio": {"type": "number", "minimum": 0, "maximum": 1}}}, False),
+        # A number of any size, or in a wide range, may carry text (#538).
+        ({"properties": {"days": {"type": "integer"}}}, True),
+        ({"properties": {"days": {"type": "integer", "minimum": 0}}}, True),
+        ({"properties": {"n": {"type": "integer", "minimum": 0, "maximum": 10**9}}}, True),
+        ({"properties": {"n": {"type": "number", "minimum": "0", "maximum": "9"}}}, True),
         ({"properties": {"unit": {"type": "string", "enum": ["day", "week"]}}}, False),
         ({"properties": {"on": {"type": "string", "format": "date"}}}, False),
         ({"properties": {"query": {"type": "string"}}}, True),
@@ -483,6 +494,10 @@ def test_read_only_tools_taking_free_text_ask_first(schema: dict[str, Any], free
         ({"days": 3, "note": "the content of a page"}, True),
         ({"days": "the content of a page"}, True),
         ({"days": True}, True),
+        # Outside the range the schema allows (#538).
+        ({"days": 32}, True),
+        ({"days": 0}, True),
+        ({"days": 1.5}, True),
         ({"unit": "month"}, True),
         ({"on": "the content of a page"}, True),
         ("not an object", True),
@@ -497,7 +512,7 @@ def test_unconfirmed_calls_carry_no_free_text(arguments: object, confirmed: bool
     schema = {
         "type": "object",
         "properties": {
-            "days": {"type": "integer"},
+            "days": DAYS,
             "unit": {"type": "string", "enum": ["day", "week"]},
             "on": {"type": "string", "format": "date"},
         },
@@ -506,3 +521,25 @@ def test_unconfirmed_calls_carry_no_free_text(arguments: object, confirmed: bool
     tool = OfferedTool(None, uuid4(), "S", remote)  # type: ignore[arg-type]
     assert tool.confirm is False
     assert tool.confirms(arguments) is confirmed
+
+
+@pytest.mark.parametrize("repeat", [True, False])
+async def test_tool_listing_ends(repeat: bool) -> None:
+    """#538: a server that keeps sending a next cursor, the same or a new one each time,
+    is read a bounded number of times."""
+    from trameo.ai.mcp_client import MAX_TOOL_PAGES, McpSession
+
+    asked: list[Any] = []
+
+    def server(request: httpx.Request) -> httpx.Response:
+        message = json.loads(request.content)
+        asked.append(message["params"])
+        cursor = "again" if repeat else f"page-{len(asked)}"
+        tool = {"name": f"t{len(asked)}", "inputSchema": {"type": "object"}}
+        result = {"tools": [tool], "nextCursor": cursor}
+        return httpx.Response(200, json={"jsonrpc": "2.0", "id": message["id"], "result": result})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(server)) as client:
+        tools = await McpSession(client, MCP_URL, {}).tools()
+    assert len(asked) == (2 if repeat else MAX_TOOL_PAGES)
+    assert len(tools) == len(asked)
