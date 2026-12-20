@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import threading
+import time
 import uuid
 
 import httpx
@@ -251,6 +252,60 @@ async def test_slowed_sign_ins_are_bounded(
         for host in hosts:
             login_limiter.reset(f"ip:{host}")
             account_network_limiter.reset(f"{account}|net:{host.rsplit('.', 1)[0]}.0/24")
+
+
+async def test_sign_ins_of_an_account_have_a_ceiling(
+    app: FastAPI, alice: Account, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#523: past the ceiling of failures for an account, every network included, a
+    network where the account never signed in is refused, right password or not; one
+    where it recently signed in goes through at once, without waiting."""
+    from trameo.api.v1 import auth
+
+    monkeypatch.setattr(auth, "ACCOUNT_DELAY", 5.0)
+    account = f"email:{alice.email}"
+    right = {"email": alice.email, "password": PASSWORD}
+    home = httpx.ASGITransport(app=app, client=("203.0.113.20", 4000))
+    other = httpx.ASGITransport(app=app, client=("198.51.100.30", 4000))
+    try:
+        # The owner signed in from home before the guessing started.
+        async with httpx.AsyncClient(transport=home, base_url="http://test") as c:
+            assert (await c.post("/api/v1/auth/login", json=right)).status_code == 200
+        for _ in range(auth.account_ceiling.limit):
+            auth.account_ceiling.hit(account)
+            auth.account_limiter.hit(account)
+        async with httpx.AsyncClient(transport=other, base_url="http://test") as c:
+            refused = await c.post("/api/v1/auth/login", json=right)
+            assert refused.status_code == 429
+        # From home: no ceiling and no wait (`ACCOUNT_DELAY` would take 5 s).
+        start = time.monotonic()
+        async with httpx.AsyncClient(transport=home, base_url="http://test") as c:
+            assert (await c.post("/api/v1/auth/login", json=right)).status_code == 200
+        assert time.monotonic() - start < 2
+        # The right password gave the counters back: the other network goes through again.
+        async with httpx.AsyncClient(transport=other, base_url="http://test") as c:
+            assert (await c.post("/api/v1/auth/login", json=right)).status_code == 200
+    finally:
+        account_limiter.reset(account)
+        auth.account_ceiling.reset(account)
+        auth._known.pop(account, None)
+        for host in ("203.0.113.20", "198.51.100.30"):
+            login_limiter.reset(f"ip:{host}")
+            account_network_limiter.reset(f"{account}|net:{host.rsplit('.', 1)[0]}.0/24")
+
+
+async def test_known_networks_are_bounded() -> None:
+    from trameo.api.v1 import auth
+
+    account = "email:bounded@example.org"
+    try:
+        for n in range(auth.MAX_KNOWN + 5):
+            auth._remember(account, f"10.0.{n}.0/24")
+        assert len(auth._known[account]) == auth.MAX_KNOWN
+        assert auth._is_known(account, f"10.0.{auth.MAX_KNOWN + 4}.0/24")
+        assert not auth._is_known(account, "10.0.0.0/24")
+    finally:
+        auth._known.pop(account, None)
 
 
 async def test_one_address_cannot_lock_an_account(app: FastAPI, alice: Account) -> None:
