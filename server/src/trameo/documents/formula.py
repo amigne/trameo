@@ -18,6 +18,9 @@ from typing import Literal
 MAX_FORMULA = 2000
 MAX_DEPTH = 64
 MAX_TREE_DEPTH = 200
+# Longest text a formula may build, in characters (#535): each step is checked, so that a
+# short formula cannot double a text again and again.
+MAX_TEXT = 100_000
 
 ErrorCode = Literal[
     "syntax",
@@ -30,6 +33,7 @@ ErrorCode = Literal[
     "date",
     "unit",
     "cycle",
+    "length",
 ]
 
 
@@ -456,6 +460,12 @@ def _num(value: Value) -> float | None:
     return float(value)  # type: ignore[arg-type]
 
 
+def _bounded(text: str) -> str:
+    if len(text) > MAX_TEXT:
+        raise FormulaError("length")
+    return text
+
+
 def _text(value: Value) -> str:
     if value is None:
         return ""
@@ -604,7 +614,7 @@ def _arithmetic(op: str, a: Value, b: Value) -> Value:
     if op == "+" and (isinstance(a, str) or isinstance(b, str)):
         if isinstance(a, FormulaDate) or isinstance(b, FormulaDate):
             raise FormulaError("type", "date in +")
-        return formula_text(a) + formula_text(b)
+        return _bounded(formula_text(a) + formula_text(b))
     x, y = _num(a), _num(b)
     if x is None or y is None:
         return None
@@ -728,9 +738,15 @@ def _call(node: Call, ctx: Context) -> Value:
         return _text(b) in _text(a)
     if name == "replace":
         search = _text(b)
-        return _text(a) if search == "" else _text(c).join(_text(a).split(search))
+        if search == "":
+            return _text(a)
+        source, replacement = _text(a), _text(c)
+        found = source.count(search)
+        if len(source) + found * (len(replacement) - len(search)) > MAX_TEXT:
+            raise FormulaError("length")
+        return replacement.join(source.split(search))
     if name == "concat":
-        return "".join(formula_text(arg) for arg in args)
+        return _bounded("".join(formula_text(arg) for arg in args))
     if name == "slice":
         chars = _text(a)
         start = _num(b)

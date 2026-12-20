@@ -1600,6 +1600,7 @@
   "The export was interrupted: start it again.": "L'export a été interrompu : relancez-le.",
   "The file did not reach the server. Try again, or import it from a web browser.": "Le fichier n'est pas arrivé jusqu'au serveur. Réessayez, ou importez-le depuis un navigateur web.",
   "The first level that has a usable key is used, unless the person picks another. A change is told to everyone who added a key.": "Le premier niveau qui a une clé utilisable est employé, sauf si la personne en choisit une autre. Un changement est signalé à tous ceux qui ont ajouté une clé.",
+  "The formula builds a text that is too long.": "La formule construit un texte trop long.",
   "The formula depends on itself, through “{{name}}”.": "La formule dépend d'elle-même, par « {{name}} ».",
   "The formula is incomplete or misspelled.": "La formule est incomplète ou mal écrite.",
   "The image appears in the page where the caret is. Nothing changes until you accept it.": "L'image s'affiche dans la page à l'endroit du curseur. Rien ne change tant que vous ne l'acceptez pas.",

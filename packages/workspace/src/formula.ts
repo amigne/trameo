@@ -15,6 +15,9 @@ export const MAX_FORMULA = 2000;
 const MAX_DEPTH = 64;
 // Depth of the tree: a long chain of `+` is deep too (the server walks it recursively).
 const MAX_TREE_DEPTH = 200;
+// Longest text a formula may build, in characters (#535): each step is checked, so that a
+// short formula cannot double a text again and again.
+const MAX_TEXT = 100_000;
 
 export interface FormulaDate {
   readonly date: string;
@@ -35,7 +38,8 @@ export type FormulaErrorCode =
   | "number"
   | "date"
   | "unit"
-  | "cycle";
+  | "cycle"
+  | "length";
 
 export class FormulaError extends Error {
   constructor(
@@ -510,6 +514,19 @@ function num(value: FormulaValue): number | null {
   return value;
 }
 
+/** Characters of a text, as the server counts them (code points, not UTF-16 units). */
+function chars(value: string): number {
+  let count = 0;
+  for (const _ of value) count += 1;
+  return count;
+}
+
+function bounded(value: string): string {
+  // A text of at most MAX_TEXT UTF-16 units has at most as many characters.
+  if (value.length > MAX_TEXT && chars(value) > MAX_TEXT) throw new FormulaError("length");
+  return value;
+}
+
 function text(value: FormulaValue): string {
   if (value === null) return "";
   if (typeof value !== "string") throw new FormulaError("type", `text, not ${describe(value)}`);
@@ -641,7 +658,7 @@ function compare(op: string, a: FormulaValue, b: FormulaValue): boolean {
 function arithmetic(op: string, a: FormulaValue, b: FormulaValue): FormulaValue {
   if (op === "+" && (typeof a === "string" || typeof b === "string")) {
     if (isDate(a) || isDate(b)) throw new FormulaError("type", "date in +");
-    return formulaText(a) + formulaText(b);
+    return bounded(formulaText(a) + formulaText(b));
   }
   const x = num(a);
   const y = num(b);
@@ -750,10 +767,14 @@ function call(node: Extract<Node, { k: "call" }>, ctx: FormulaContext): FormulaV
       return text(a).includes(text(b));
     case "replace": {
       const search = text(b);
-      return search === "" ? text(a) : text(a).split(search).join(text(c));
+      if (search === "") return text(a);
+      const parts = text(a).split(search);
+      const size = chars(text(a)) + (parts.length - 1) * (chars(text(c)) - chars(search));
+      if (size > MAX_TEXT) throw new FormulaError("length");
+      return parts.join(text(c));
     }
     case "concat":
-      return args.map(formulaText).join("");
+      return bounded(args.map(formulaText).join(""));
     case "slice": {
       const chars = [...text(a)];
       const start = num(b);
