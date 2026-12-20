@@ -115,6 +115,15 @@ _LINKED = """
         AND self.workspace_id = :workspace_id
         AND p.trashed_at IS NULL
         AND p.kind <> 'synced'
+        -- Under a trashed page, a page is in the trash too (#458).
+        AND NOT EXISTS (
+          WITH RECURSIVE up AS (
+            SELECT a.id, a.parent_id, a.trashed_at FROM pages a WHERE a.id = p.parent_id
+            UNION
+            SELECT a.id, a.parent_id, a.trashed_at FROM pages a JOIN up ON a.id = up.parent_id
+          )
+          SELECT 1 FROM up WHERE up.trashed_at IS NOT NULL
+        )
       ORDER BY p.id, l.kind, l.position
     ) linked
     ORDER BY lower(title), page_id, kind
