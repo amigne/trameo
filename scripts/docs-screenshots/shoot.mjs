@@ -969,7 +969,12 @@ async function journalScene(lang, t, data, out) {
 async function selectText(page, text) {
   await page.evaluate((wanted) => {
     const root = document.querySelector(".ProseMirror");
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    // The names on the cursors of other people are not part of the text (#452).
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, (node) =>
+      node.parentElement?.closest(".trameo-remote-cursor")
+        ? NodeFilter.FILTER_REJECT
+        : NodeFilter.FILTER_ACCEPT,
+    );
     while (walker.nextNode()) {
       const node = walker.currentNode;
       const index = node.data.indexOf(wanted);
@@ -3028,6 +3033,9 @@ async function presenceScene(lang, t, data, out, page) {
     timezoneId: "Europe/Lisbon",
   });
   try {
+    // Ana leaves the trip, which the history scene left open: her cursor may sit in the
+    // passage Bruno selects (#452). It stays shown a while after she left.
+    await page.goto(`${BASE}/`);
     await ok(
       await context.request.post("/api/v1/auth/login", {
         data: { email: "bruno@example.com", password: "docs-screenshots-46" },
@@ -3051,18 +3059,60 @@ async function presenceScene(lang, t, data, out, page) {
       await intro.waitFor({ timeout: 60_000 });
     });
     await intro.click();
-    const words = ((await intro.textContent()) ?? "").split(" ").slice(0, 4).join(" ");
-    await selectText(bruno, words);
+    // Its text without the cursors of other people on the page, Ana's among them (#452).
+    const text = await intro.evaluate((node) => {
+      const copy = node.cloneNode(true);
+      for (const cursor of copy.querySelectorAll(".trameo-remote-cursor")) cursor.remove();
+      return copy.textContent ?? "";
+    });
+    const words = text.split(" ").slice(0, 4).join(" ");
+    // Bruno's selection, once his editor holds it (#452): the editor reads the selection
+    // of the document when it changes, and shares it from there.
+    const select = async () => {
+      await selectText(bruno, words);
+      await bruno.waitForFunction(
+        (wanted) => {
+          const selection = window.getSelection();
+          if (!selection?.rangeCount) return false;
+          const copy = selection.getRangeAt(0).cloneContents();
+          for (const cursor of copy.querySelectorAll(".trameo-remote-cursor")) cursor.remove();
+          return copy.textContent === wanted;
+        },
+        words,
+        { timeout: 10_000 },
+      );
+    };
+    await select();
 
     await page.goto(`${BASE}/p/${trip}`);
     await page.locator(".ProseMirror").first().waitFor();
     await page
       .getByRole("img", { name: t("Also on this page: {{names}}", { names: "Bruno Costa" }) })
-      .waitFor();
-    const cursor = page.locator(".trameo-remote-cursor-label").first();
-    await cursor.waitFor();
+      .waitFor({ timeout: 30_000 });
+    // What the shot shows: Bruno's name on his cursor and his selection. His presence may
+    // reach Ana before his selection: if it does not come, he selects the passage again.
+    const cursor = page
+      .locator(".trameo-remote-cursor-label")
+      .filter({ hasText: "Bruno Costa" })
+      .first();
+    const shown = async (timeout) => {
+      await cursor.waitFor({ timeout });
+      await page.locator(".trameo-remote-selection").first().waitFor({ timeout });
+    };
+    await shown(15_000).catch(async () => {
+      await bruno.locator(".ProseMirror").first().click();
+      await select();
+      await shown(45_000);
+    });
     await cursor.evaluate((label) => label.scrollIntoView({ block: "center" }));
     await saveShot(page, out, lang, "presence");
+  } catch (error) {
+    // Ana's page is saved by `main`; Bruno's side too, to tell which one was late.
+    const bruno = context.pages()[0];
+    await bruno
+      ?.screenshot({ path: join(ROOT, "scripts/docs-screenshots/failure-bruno.png") })
+      .catch(() => {});
+    throw error;
   } finally {
     await context.close();
   }
