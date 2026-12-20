@@ -35,9 +35,26 @@ function textOf(value: unknown): string | null {
   return typeof value === "string" && value.trim() !== "" ? value : null;
 }
 
-/** Shown title of a panel: its own, or "Tab n". */
+/** Default name of the panel at `index`, in the interface language (#510). */
+export function defaultTabName(index: number): string {
+  return t("Tab {{number}}", { number: index + 1 });
+}
+
+/** Shown title of a panel: its own, or "Tab n" in the interface language. */
 export function tabTitle(attrs: Readonly<Record<string, unknown>> | undefined, index: number) {
-  return textOf(attrs?.title)?.trim() ?? `Onglet ${index + 1}`;
+  return textOf(attrs?.title)?.trim() ?? defaultTabName(index);
+}
+
+/**
+ * Title of a panel in Markdown and in the text indexed for search: its own, or "Tab n" in
+ * the source language, as the server writes it (`tab_title`), whatever the reader's
+ * language (#510).
+ */
+export function exportedTabTitle(
+  attrs: Readonly<Record<string, unknown>> | undefined,
+  index: number,
+) {
+  return textOf(attrs?.title)?.trim() ?? `Tab ${index + 1}`;
 }
 
 declare module "@tiptap/core" {
@@ -229,7 +246,7 @@ function TabsView({ node, editor, getPos }: NodeViewProps) {
                   className="trameo-tabs-rename"
                   aria-label={t("Tab title")}
                   defaultValue={textOf(attrs.title) ?? ""}
-                  placeholder={`Onglet ${index + 1}`}
+                  placeholder={defaultTabName(index)}
                   // biome-ignore lint/a11y/noAutofocus: the field opens to rename.
                   autoFocus
                   onBlur={(event) => rename(index, event.target.value)}
@@ -337,8 +354,8 @@ export const Tabs = Node.create({
           const type = state.schema.nodes.tabs;
           if (!type) return false;
           const node = type.create(null, [
-            emptyTab(editor as Editor, "Onglet 1"),
-            emptyTab(editor as Editor, "Onglet 2"),
+            emptyTab(editor as Editor, defaultTabName(0)),
+            emptyTab(editor as Editor, defaultTabName(1)),
           ]);
           const { $from } = state.selection;
           const depth = $from.depth;
@@ -373,7 +390,7 @@ export const Tabs = Node.create({
           }
           if (tabs.childCount >= MAX_TABS) return false;
           if (!dispatch) return true;
-          tr.insert(at, emptyTab(editor as Editor, `Onglet ${tabs.childCount + 1}`));
+          tr.insert(at, emptyTab(editor as Editor, defaultTabName(tabs.childCount)));
           tr.setSelection(TextSelection.near(tr.doc.resolve(at + 2)));
           return true;
         },
@@ -463,7 +480,7 @@ const tabTools: readonly ToolbarItem[] = [
 
 function tabMarkdown(tab: BlockNode, index: number, ctx: MarkdownContext): string {
   const body = ctx.blocks(tab.content);
-  const head = `<details${index === 0 ? " open" : ""}>\n<summary>${ctx.escape(tabTitle(tab.attrs, index))}</summary>`;
+  const head = `<details${index === 0 ? " open" : ""}>\n<summary>${ctx.escape(exportedTabTitle(tab.attrs, index))}</summary>`;
   return body === "" ? `${head}\n\n</details>` : `${head}\n\n${body}\n\n</details>`;
 }
 
@@ -476,7 +493,9 @@ export const tabs: BlockDefinition = {
   plainText: (node, ctx) =>
     (node.content ?? [])
       .map((tab, index) =>
-        [tabTitle(tab.attrs, index), ...(tab.content ?? []).map((c) => ctx.text(c))].join("\n"),
+        [exportedTabTitle(tab.attrs, index), ...(tab.content ?? []).map((c) => ctx.text(c))].join(
+          "\n",
+        ),
       )
       .join("\n"),
   contextToolbar: { label: msg("Tabs"), items: tabTools },

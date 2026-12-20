@@ -436,9 +436,10 @@ def neutral_range(node: Node) -> str:
 
 
 def tab_title(node: Node, index: int) -> str:
-    """Shown title of a tab panel: its own, or "Tab n" (issue #7)."""
+    """Title of a tab panel in Markdown and in search text: its own, or "Tab n" (issue #7),
+    in the source language whatever the reader's (#510)."""
     title = _attr(node, "title", None)
-    return title.strip() if isinstance(title, str) and title.strip() else f"Onglet {index + 1}"
+    return title.strip() if isinstance(title, str) and title.strip() else f"Tab {index + 1}"
 
 
 def _tabs(node: Node, ctx: MarkdownContext) -> str:
