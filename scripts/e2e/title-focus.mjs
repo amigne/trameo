@@ -52,12 +52,29 @@ try {
   await tab.goto(`/p/${parent.id}`);
   await tab.getByRole("treeitem", { name: parentTitle }).first().waitFor();
 
+  /**
+   * Whether the element gets the focus within a few seconds: the focus moves once a
+   * dialog, menu or page finishes opening or closing, a frame or more after the action
+   * (#507). Read once, right after the action, it is sometimes not there yet.
+   */
+  async function focused(locator) {
+    const handle = await locator.elementHandle();
+    return tab
+      .waitForFunction((element) => element === document.activeElement, handle, {
+        timeout: 5000,
+      })
+      .then(
+        () => true,
+        () => false,
+      );
+  }
+
   /** Types a name right after the creation: it must land in the new item's title. */
   async function typedIntoTitle(kind, what) {
     const name = `${kind} ${what} ${stamp}`;
     const field = tab.getByLabel(TITLE_FIELD[kind], { exact: true });
     await field.waitFor();
-    await tab.waitForTimeout(300);
+    check(await focused(field), `${what}: the new ${kind} has the cursor in its title`);
     await tab.keyboard.type(name);
     const value = await field.evaluate((element) =>
       "value" in element ? element.value : element.textContent,
@@ -104,7 +121,7 @@ try {
   await tab.getByRole("menu").waitFor();
   await tab.keyboard.press("Escape");
   check(
-    await trigger.evaluate((element) => element === document.activeElement),
+    await focused(trigger),
     "a menu closed without creating gives the focus back to its trigger",
   );
 } finally {
