@@ -4219,6 +4219,8 @@ export interface components {
             description: string;
             /** Read Only */
             read_only: boolean;
+            /** Confirm */
+            confirm: boolean;
         };
         /** MemberIn */
         MemberIn: {

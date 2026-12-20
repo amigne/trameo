@@ -326,6 +326,8 @@ def formula_properties(node: Node) -> list[str]:
 # Static type of a formula's result (`FormulaType` in TS).
 type FormulaType = Literal["number", "text", "boolean", "date", "any"]
 
+_THREAD = "Tout tient à un fil. Surtout ce tableau."
+
 _RETURNS: dict[str, FormulaType] = {
     "empty": "boolean",
     "contains": "boolean",
@@ -350,6 +352,7 @@ _RETURNS: dict[str, FormulaType] = {
     "slice": "text",
     "toText": "text",
     "title": "text",
+    "trame": "text",
     "today": "date",
     "now": "date",
     "date": "date",
@@ -413,6 +416,7 @@ _ARITY: dict[str, tuple[int, int]] = {
     "slice": (2, 3),
     "toText": (1, 1),
     "today": (0, 0),
+    "trame": (0, 0),
     "now": (0, 0),
     "date": (1, 1),
     "dateAdd": (3, 3),
@@ -738,6 +742,8 @@ def _call(node: Call, ctx: Context) -> Value:
         return formula_text(a)
     if name == "title":
         return ctx.title
+    if name == "trame":
+        return _THREAD
     if name == "today":
         return FormulaDate(ctx.today)
     if name == "now":

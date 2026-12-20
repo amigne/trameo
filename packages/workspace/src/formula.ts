@@ -396,7 +396,10 @@ const ARITY: Record<string, readonly [number, number]> = {
   month: [1, 1],
   day: [1, 1],
   title: [0, 0],
+  trame: [0, 0],
 };
+
+const THREAD = "Tout tient à un fil. Surtout ce tableau.";
 
 const RETURNS: Record<string, FormulaType> = {
   empty: "boolean",
@@ -422,6 +425,7 @@ const RETURNS: Record<string, FormulaType> = {
   slice: "text",
   toText: "text",
   title: "text",
+  trame: "text",
   today: "date",
   now: "date",
   date: "date",
@@ -761,6 +765,8 @@ function call(node: Extract<Node, { k: "call" }>, ctx: FormulaContext): FormulaV
       return formulaText(a);
     case "title":
       return ctx.title;
+    case "trame":
+      return THREAD;
     case "today":
       return { date: ctx.today };
     case "now":

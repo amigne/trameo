@@ -43,7 +43,38 @@ class OfferedTool:
 
     @property
     def confirm(self) -> bool:
-        return not self.remote.read_only
+        """Whether the person confirms each call: a tool that may change something, or one
+        that only reads but takes free text, where the model could put the content of a page
+        (asked to by a page someone else wrote, or imported) and send it away (#473)."""
+        return not self.remote.read_only or takes_free_text(self.remote.schema)
+
+
+# Arguments that cannot carry text of the conversation: numbers, booleans, a choice among
+# set values, a date or an id.
+_CLOSED_TYPES = frozenset({"integer", "number", "boolean", "null"})
+_CLOSED_FORMATS = frozenset({"date", "date-time", "time", "uuid"})
+
+
+def _closed(prop: object) -> bool:
+    if not isinstance(prop, dict):
+        return False
+    if "enum" in prop or "const" in prop:
+        return True
+    kind = prop.get("type")
+    kinds = set(kind) if isinstance(kind, list) else {kind}
+    if kinds <= _CLOSED_TYPES:
+        return True
+    return kinds <= {"string", *_CLOSED_TYPES} and prop.get("format") in _CLOSED_FORMATS
+
+
+def takes_free_text(schema: dict[str, Any]) -> bool:
+    """Whether a tool's input schema has an argument that may carry any text."""
+    props = schema.get("properties")
+    if schema.get("additionalProperties") not in (None, False):
+        return True
+    if not isinstance(props, dict):
+        return False
+    return not all(_closed(prop) for prop in props.values())
 
 
 def _schema(raw: dict[str, Any]) -> dict[str, Any]:

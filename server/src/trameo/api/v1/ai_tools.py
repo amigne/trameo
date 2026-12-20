@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 
 from trameo.ai import AiUnavailable, InvalidUrl, McpServerInfo, Unreadable, check_url
 from trameo.ai.mcp_client import McpError, McpSession, RemoteTool
+from trameo.api.ai_tools import takes_free_text
 from trameo.api.errors import ApiError
 from trameo.api.security import CurrentAdmin, CurrentUser, ServicesDep
 from trameo.api.v1.workspaces import require
@@ -25,6 +26,9 @@ class McpToolOut(BaseModel):
     title: str
     description: str
     read_only: bool
+    # Whether each call waits for the person's confirmation: changes, or reads with free
+    # text in its arguments (#473).
+    confirm: bool
 
     @classmethod
     def of(cls, tool: RemoteTool) -> McpToolOut:
@@ -33,6 +37,7 @@ class McpToolOut(BaseModel):
             title=tool.title,
             description=tool.description[:500],
             read_only=tool.read_only,
+            confirm=not tool.read_only or takes_free_text(tool.schema),
         )
 
 

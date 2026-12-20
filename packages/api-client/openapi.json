@@ -11407,6 +11407,10 @@
           "read_only": {
             "type": "boolean",
             "title": "Read Only"
+          },
+          "confirm": {
+            "type": "boolean",
+            "title": "Confirm"
           }
         },
         "type": "object",
@@ -11414,7 +11418,8 @@
           "name",
           "title",
           "description",
-          "read_only"
+          "read_only",
+          "confirm"
         ],
         "title": "McpToolOut"
       },
