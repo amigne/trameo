@@ -84,6 +84,7 @@ const MESSAGES: Record<string, (params: Params) => string> = {
   row_not_found: () => t("Row not found in this database"),
   file_not_found: () => t("File not found"),
   file_too_large: () => t("File too large"),
+  request_too_large: () => t("Request too large"),
   file_id_taken: () => t("This identifier already refers to another file"),
   storage_quota_exceeded: (p) =>
     t("Your storage quota ({{quota_mb}} MB) is used up: remove files or ask the administrator", p),

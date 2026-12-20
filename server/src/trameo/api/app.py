@@ -12,6 +12,7 @@ from trameo.api.automation_runner import AutomationRunner
 from trameo.api.bootstrap import build_services, prepare_instance
 from trameo.api.errors import install_error_handler
 from trameo.api.importer import Importer, prepare_imports
+from trameo.api.limits import BodyLimitMiddleware
 from trameo.api.page_triggers import PageTriggers
 from trameo.api.page_watches import PageWatchers
 from trameo.api.review_reminders import ReviewReminders
@@ -102,6 +103,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.add_middleware(
             PlainHttpWarningMiddleware, secure_cookies=settings.always_secure_cookies
         )
+    # Outermost: a body too large is refused before anything else reads it (#539).
+    app.add_middleware(BodyLimitMiddleware)
     app.include_router(health.router)
     app.include_router(v1_router, prefix="/api/v1")
     app.include_router(sync.router)

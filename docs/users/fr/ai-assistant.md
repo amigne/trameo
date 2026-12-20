@@ -155,7 +155,7 @@ Générer une image demande le droit de modifier les pages de l'espace, et une t
 
 Quand l'administrateur a déclaré des serveurs MCP (un agenda, un suivi de tickets, la domotique…) et qu'un propriétaire de l'espace les a choisis, l'assistant peut utiliser leurs outils pour répondre : consulter les prochains événements, créer un ticket… Chaque outil utilisé s'affiche au-dessus de la réponse, avec son résultat : **exécuté**, **en échec** ou **non exécuté**.
 
-Un outil qui ne fait que lire, avec pour seules valeurs des nombres, des dates ou des choix fixés, s'exécute aussitôt. Tout autre montre d'abord ce qu'il s'apprête à faire, avec ses valeurs : cliquez sur **Exécuter** pour le laisser faire, ou sur **Ne pas exécuter** ; l'assistant poursuit alors sa réponse.
+Un outil qui ne fait que lire, avec pour seules valeurs des nombres pris dans un intervalle restreint, des dates ou des choix fixés, s'exécute aussitôt. Tout autre montre d'abord ce qu'il s'apprête à faire, avec ses valeurs : cliquez sur **Exécuter** pour le laisser faire, ou sur **Ne pas exécuter** ; l'assistant poursuit alors sa réponse.
 
 ![Un outil qui attend une confirmation](images/ai-mcp-confirm.png)
 

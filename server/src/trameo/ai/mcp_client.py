@@ -16,6 +16,8 @@ import httpx
 PROTOCOL = "2025-06-18"
 MAX_MESSAGE = 4 * 1024 * 1024
 MAX_TOOLS = 128
+# Pages of `tools/list` read at most: a server may keep sending a next cursor (#538).
+MAX_TOOL_PAGES = 16
 # What a tool's answer may weigh in the conversation.
 MAX_RESULT = 60_000
 
@@ -151,7 +153,8 @@ class McpSession:
     async def tools(self) -> list[RemoteTool]:
         found: list[RemoteTool] = []
         cursor: str | None = None
-        while len(found) < MAX_TOOLS:
+        seen: set[str] = set()
+        for _ in range(MAX_TOOL_PAGES):
             result = await self.request("tools/list", {"cursor": cursor} if cursor else {})
             if not isinstance(result, dict):
                 raise McpError("bad_answer")
@@ -172,8 +175,9 @@ class McpSession:
                 )
             following = result.get("nextCursor")
             cursor = following if isinstance(following, str) else None
-            if cursor is None:
+            if cursor is None or cursor in seen or len(found) >= MAX_TOOLS:
                 break
+            seen.add(cursor)
         return found[:MAX_TOOLS]
 
     async def call(self, name: str, arguments: dict[str, Any]) -> ToolResult:
