@@ -575,3 +575,6 @@ class ReferenceProjector:
     async def flush(self) -> None:
         while self._tasks:
             await asyncio.gather(*self._tasks.values(), return_exceptions=True)
+            # A turn for the loop: a done task leaves the set through a callback, and
+            # `gather` over done tasks does not yield (#486).
+            await asyncio.sleep(0)

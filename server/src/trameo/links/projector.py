@@ -119,3 +119,6 @@ class LinkProjector:
         """Waits for the pending reads (end of the process, tests)."""
         while self._tasks or self._background:
             await asyncio.gather(*self._tasks.values(), *self._background, return_exceptions=True)
+            # A turn for the loop: a done task leaves the set through a callback, and
+            # `gather` over done tasks does not yield (#486).
+            await asyncio.sleep(0)
