@@ -467,3 +467,46 @@ async def test_pages_under_a_trashed_parent_are_not_listed(
     links = await _links(client, bob, hub)
     assert _ids(links["incoming"]) == [("Gardée", "content")]
     assert links["outgoing"] == []
+
+
+async def test_links_of_a_page_deleted_for_good_go_with_it(
+    app: FastAPI, client: httpx.AsyncClient, make_account: MakeAccount
+) -> None:
+    """#459: the excerpts read from a page erased from the trash are not kept."""
+    services = app.state.services
+    services.link_projector.delay = 0.05
+    bob = await make_account()
+    hub, gone = uuid4(), uuid4()
+    root: Doc[Any] = Doc()
+    add_items(root, [NewItem(hub, "page", "Accueil"), NewItem(gone, "page", "Partie")], None)
+    await _write(app, bob.root_doc_id, root)
+    await _write(app, str(gone), _page_doc(_paragraph(_text("secret "), _page_link(hub, "x"))))
+    await _write(app, str(hub), _page_doc(_paragraph(_page_link(gone, "Partie"))))
+    await _settle(app)
+
+    async def rows() -> tuple[int, int, int]:
+        async with services.engine.connect() as conn:
+            source = (
+                await conn.execute(
+                    text("SELECT count(*) FROM page_links WHERE source_page_id = :p"), {"p": gone}
+                )
+            ).scalar_one()
+            target = (
+                await conn.execute(
+                    text("SELECT count(*) FROM page_links WHERE target_page_id = :p"), {"p": gone}
+                )
+            ).scalar_one()
+            origin = (
+                await conn.execute(
+                    text("SELECT count(*) FROM page_link_origins WHERE origin_id = :p"), {"p": gone}
+                )
+            ).scalar_one()
+        return source, target, origin
+
+    assert await rows() == (1, 1, 1)
+    before = root.get_state()
+    del root.get("pages", type=Map)[str(gone)]
+    await services.hub.apply_server_update(bob.root_doc_id, root.get_update(before))
+    await _settle(app)
+    # The link from the page that stays is kept (it shows nothing while the page is gone).
+    assert await rows() == (0, 1, 0)

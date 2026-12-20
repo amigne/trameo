@@ -114,6 +114,8 @@ Un lien vers un bloc ou un titre de la page compte comme un lien vers la page. L
 
 Pour voir le voisinage d'une page, choisissez **Afficher dans le graphe** dans son menu : le graphe est centré sur elle, avec les pages qui lui sont liées jusqu'à la **Profondeur** choisie (1 à 3). **Afficher tout l'espace** revient à toutes les pages. Hors ligne, le graphe utilise les derniers liens reçus.
 
+Le graphe affiche au plus 2 000 pages : au-delà, seulement les plus liées, comme l'indique le compteur en haut à droite. **Dossier**, **Tag** ou **Afficher dans le graphe** permettent de voir les autres.
+
 ![Le graphe des pages d'un espace](images/graph.png)
 
 ## Dupliquer une page

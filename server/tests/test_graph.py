@@ -149,3 +149,37 @@ async def test_graph_of_a_workspace(
     assert response.status_code == 404
     response = await client.get(f"/api/v1/workspaces/{uuid4()}/graph", headers=bob.headers)
     assert response.status_code == 404
+
+
+async def test_a_large_graph_keeps_its_most_linked_items(
+    app: FastAPI, client: httpx.AsyncClient, make_account: MakeAccount, monkeypatch: Any
+) -> None:
+    """#459: beyond the bound, the most linked items and the links between them."""
+    from trameo.links import service as links
+
+    monkeypatch.setattr(links, "MAX_GRAPH_NODES", 3)
+    app.state.services.link_projector.delay = 0.05
+    bob = await make_account()
+    hub, a, b, lone1, lone2 = (uuid4() for _ in range(5))
+    root: Doc[Any] = Doc()
+    add_items(
+        root,
+        [
+            NewItem(lone1, "page", "Seule 1"),
+            NewItem(hub, "page", "Accueil"),
+            NewItem(lone2, "page", "Seule 2"),
+            NewItem(a, "page", "A"),
+            NewItem(b, "page", "B"),
+        ],
+        None,
+    )
+    await _write(app, bob.root_doc_id, root)
+    await _write(app, str(a), _page_doc(_paragraph(_page_link(hub, "Accueil"))))
+    await _write(app, str(b), _page_doc(_paragraph(_page_link(hub, "x"), _page_link(a, "A"))))
+    await _settle(app)
+    graph = await _graph(client, bob, bob.workspace_id)
+    assert graph["truncated"] is True
+    assert {n["title"] for n in graph["nodes"]} == {"Accueil", "A", "B"}
+    assert len(graph["edges"]) == 3
+    monkeypatch.setattr(links, "MAX_GRAPH_NODES", 2000)
+    assert (await _graph(client, bob, bob.workspace_id))["truncated"] is False

@@ -1,13 +1,15 @@
 """Reading and writing Yjs documents in PostgreSQL."""
 
-from collections.abc import AsyncIterator
+import asyncio
+import re
+from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 from uuid import UUID
 
 from pycrdt import Doc
-from sqlalchemy import LargeBinary, bindparam, cast, delete, func, insert, or_, select, text
+from sqlalchemy import cast, delete, func, insert, or_, select, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -16,6 +18,12 @@ from trameo.sync.touched import Touched
 
 # Ids per statement (PostgreSQL limits bound parameters).
 _BATCH = 5000
+# Updates read at a time by `mentioning`.
+_SCAN_ROWS = 500
+# An id as text, found where it overlaps another one too (lookahead).
+_ID_SHAPED = re.compile(
+    rb"(?=([0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}))"
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -314,25 +322,22 @@ class DocStore:
         """Documents among `doc_ids` whose stored updates hold one of `needles` (ids, as
         text): a quick filter before reading them, which may keep a document that no longer
         mentions it. Yjs writes strings as UTF-8, so an id written in a document is found
-        as is in one of its updates."""
+        as is in one of its updates.
+
+        One pass over the updates whatever the number of needles (#459): the id-shaped
+        pieces of each update are looked up in a set, rather than one search per needle."""
         if not doc_ids or not needles:
             return set()
+        wanted = {needle.encode() for needle in needles}
         found: set[str] = set()
-        conditions = [
-            text(f"position(:needle{i} IN doc_updates.data) > 0").bindparams(
-                bindparam(f"needle{i}", needle.encode(), type_=LargeBinary)
-            )
-            for i, needle in enumerate(needles)
-        ]
         async with self._engine.connect() as conn:
             for start in range(0, len(doc_ids), _BATCH):
                 batch = doc_ids[start : start + _BATCH]
-                rows = await conn.execute(
-                    select(DocUpdate.doc_id)
-                    .where(DocUpdate.doc_id.in_(batch), or_(*conditions))
-                    .distinct()
+                result = await conn.stream(
+                    select(DocUpdate.doc_id, DocUpdate.data).where(DocUpdate.doc_id.in_(batch))
                 )
-                found.update(row[0] for row in rows)
+                async for rows in result.partitions(_SCAN_ROWS):
+                    found |= await asyncio.to_thread(_mentions, rows, wanted, frozenset(found))
         return found
 
     async def erase(self, doc_ids: list[str]) -> None:
@@ -349,3 +354,19 @@ class DocStore:
                 select(func.count()).select_from(DocUpdate).where(DocUpdate.doc_id == doc_id)
             )
             return int(result.scalar_one())
+
+
+def _mentions(rows: Sequence[Any], wanted: set[bytes], known: frozenset[str]) -> set[str]:
+    """The documents of `rows` (doc id, update) holding one of `wanted`."""
+    # Needles not shaped like an id (none in practice) are searched one by one.
+    others = [n for n in wanted if len(n) != 36 or _ID_SHAPED.match(n) is None]
+    found: set[str] = set()
+    for doc_id, data in rows:
+        if doc_id in known or doc_id in found:
+            continue
+        raw = bytes(data)
+        if any(m.group(1) in wanted for m in _ID_SHAPED.finditer(raw)) or any(
+            n in raw for n in others
+        ):
+            found.add(doc_id)
+    return found

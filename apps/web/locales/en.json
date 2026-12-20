@@ -1507,6 +1507,8 @@
   "Temporary password": "Temporary password",
   "Temporary password of {{name}}: give it to them so they can sign in within 7 days. They will choose their own password right after. It will not be shown again.": "Temporary password of {{name}}: give it to them so they can sign in within 7 days. They will choose their own password right after. It will not be shown again.",
   "Text": "Text",
+  "The {{count}} most linked pages_one": "The most linked page",
+  "The {{count}} most linked pages_other": "The {{count}} most linked pages",
   "The account of {{name}} will be deleted for good. No content is lost:": "The account of {{name}} will be deleted for good. No content is lost:",
   "The activity could not be loaded.": "The activity could not be loaded.",
   "The address is stored encrypted and is not shown again.": "The address is stored encrypted and is not shown again.",
