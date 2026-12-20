@@ -155,6 +155,15 @@ def test_hint_shows_the_end_of_long_keys_only() -> None:
         ("fd00::1", False),
         ("::ffff:127.0.0.1", False),
         ("224.0.0.1", False),
+        # #471: IPv4 addresses carried by IPv6 ones, and site-local addresses.
+        ("64:ff9b::a9fe:a9fe", False),
+        ("64:ff9b::7f00:1", False),
+        ("64:ff9b:1::a00:1", False),
+        ("::169.254.169.254", False),
+        ("::127.0.0.1", False),
+        ("fec0::1", False),
+        ("64:ff9b::808:808", True),
+        ("::", False),
     ],
 )
 def test_public_addresses(address: str, expected: bool) -> None:
