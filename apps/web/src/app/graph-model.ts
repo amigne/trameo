@@ -22,6 +22,9 @@ export function graphPages(tree: TreeSnapshot): PageRecord[] {
   );
 }
 
+/** Pages drawn at most (#459), the most linked; same bound on the server. */
+export const MAX_GRAPH_NODES = 2000;
+
 export interface GraphFilter {
   relations: boolean;
   isolated: boolean;
@@ -38,7 +41,8 @@ export function filterGraph(
   edges: readonly GraphEdge[],
   filter: GraphFilter,
   tagIds: (page: PageRecord) => readonly string[] = (page) => page.tags,
-): { nodes: PageRecord[]; edges: GraphEdge[] } {
+  max: number = MAX_GRAPH_NODES,
+): { nodes: PageRecord[]; edges: GraphEdge[]; truncated: boolean } {
   let kept = pages.filter(
     (page) =>
       (filter.folder === null || tree.isWithin(page.id, filter.folder)) &&
@@ -87,5 +91,25 @@ export function filterGraph(
     const linked = new Set(shown.flatMap((edge) => [edge.source, edge.target]));
     kept = kept.filter((page) => linked.has(page.id));
   }
-  return { nodes: kept, edges: shown };
+  if (kept.length <= max) return { nodes: kept, edges: shown, truncated: false };
+  // The most linked pages (the centre first), in their order otherwise.
+  const degree = new Map<string, number>();
+  for (const edge of shown) {
+    degree.set(edge.source, (degree.get(edge.source) ?? 0) + 1);
+    degree.set(edge.target, (degree.get(edge.target) ?? 0) + 1);
+  }
+  const rank = (page: PageRecord) =>
+    page.id === filter.centre ? Number.POSITIVE_INFINITY : (degree.get(page.id) ?? 0);
+  const order = new Map(kept.map((page, index) => [page.id, index]));
+  const top = new Set(
+    [...kept]
+      .sort((a, b) => rank(b) - rank(a) || (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0))
+      .slice(0, max)
+      .map((page) => page.id),
+  );
+  return {
+    nodes: kept.filter((page) => top.has(page.id)),
+    edges: shown.filter((edge) => top.has(edge.source) && top.has(edge.target)),
+    truncated: true,
+  };
 }

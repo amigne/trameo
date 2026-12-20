@@ -511,7 +511,9 @@ export function GraphView({
             </label>
           )}
           <span className="ml-auto tabular-nums">
-            {t("{{count}} pages", { count: shown.nodes.length })}
+            {shown.truncated
+              ? t("The {{count}} most linked pages", { count: shown.nodes.length })
+              : t("{{count}} pages", { count: shown.nodes.length })}
           </span>
         </div>
         {edges.isError && !edges.data ? (

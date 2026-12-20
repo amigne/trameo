@@ -114,6 +114,8 @@ A link to a block or a heading of the page counts as a link to the page. The pag
 
 To see the neighbourhood of a page, choose **Show in the graph** in its menu: the graph is centred on it, with the pages it is linked to up to the chosen **Depth** (1 to 3). **Show the whole workspace** goes back to all the pages. Offline, the graph uses the links it last received.
 
+The graph shows at most 2,000 pages: beyond that, only the most linked ones, as the count at the top right says. **Folder**, **Tag** or **Show in the graph** show the others.
+
 ![The graph of the pages of a workspace](images/graph.png)
 
 ## Duplicating a page

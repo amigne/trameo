@@ -8,6 +8,7 @@ Reads join the `pages` projection: only pages of the page's workspace outside th
 given, whatever the stored links say (a page moved or deleted since).
 """
 
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal, Protocol
@@ -68,6 +69,12 @@ class GraphEdge:
 class WorkspaceGraph:
     nodes: list[GraphNode]
     edges: list[GraphEdge]
+    # More items than `MAX_GRAPH_NODES`: only the most linked ones are given.
+    truncated: bool = False
+
+
+# Items of a graph at most (#459); same bound in the web client (`graph-model.ts`).
+MAX_GRAPH_NODES = 2000
 
 
 @dataclass(frozen=True, slots=True)
@@ -242,7 +249,19 @@ class LinkService:
             for source, target, kind in rows
             if source in ids and target in ids
         ]
-        return WorkspaceGraph(nodes, edges)
+        if len(nodes) <= MAX_GRAPH_NODES:
+            return WorkspaceGraph(nodes, edges)
+        # The most linked items, in their order otherwise; links between them only.
+        degree: Counter[UUID] = Counter()
+        for edge in edges:
+            degree[edge.source_id] += 1
+            degree[edge.target_id] += 1
+        ranked = sorted(range(len(nodes)), key=lambda i: -degree[nodes[i].page_id])
+        kept = sorted(ranked[:MAX_GRAPH_NODES])
+        nodes = [nodes[i] for i in kept]
+        ids = {node.page_id for node in nodes}
+        edges = [e for e in edges if e.source_id in ids and e.target_id in ids]
+        return WorkspaceGraph(nodes, edges, truncated=True)
 
     async def unprojected(self, workspace_id: UUID | None = None) -> list[Unprojected]:
         """Pages and root documents whose links were never read (of one workspace, or

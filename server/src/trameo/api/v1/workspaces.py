@@ -96,6 +96,9 @@ class GraphEdgeOut(BaseModel):
 class WorkspaceGraphOut(BaseModel):
     nodes: list[GraphNodeOut]
     edges: list[GraphEdgeOut]
+    truncated: bool = Field(
+        default=False, description="Too many items: only the 2000 most linked are given."
+    )
 
 
 class TagOut(BaseModel):
@@ -329,4 +332,5 @@ async def workspace_graph(
         edges=[
             GraphEdgeOut(source=e.source_id, target=e.target_id, kind=e.kind) for e in graph.edges
         ],
+        truncated=graph.truncated,
     )

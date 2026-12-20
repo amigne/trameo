@@ -15255,6 +15255,12 @@
             },
             "type": "array",
             "title": "Edges"
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated",
+            "description": "Too many items: only the 2000 most linked are given.",
+            "default": false
           }
         },
         "type": "object",

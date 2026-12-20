@@ -5686,6 +5686,12 @@ export interface components {
             nodes: components["schemas"]["GraphNodeOut"][];
             /** Edges */
             edges: components["schemas"]["GraphEdgeOut"][];
+            /**
+             * Truncated
+             * @description Too many items: only the 2000 most linked are given.
+             * @default false
+             */
+            truncated: boolean;
         };
         /** WorkspaceIn */
         WorkspaceIn: {

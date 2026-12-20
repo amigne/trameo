@@ -9,7 +9,7 @@ from typing import Any
 from uuid import UUID
 
 from pycrdt import Doc
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
@@ -43,6 +43,12 @@ class PageClaim:
     """The owner of a page id: a workspace, or None when nobody may use the id."""
 
     workspace_id: UUID | None
+
+
+_FORGET_LINKS = text(
+    "DELETE FROM page_links WHERE origin_id = ANY(:ids) OR source_page_id = ANY(:ids)"
+)
+_FORGET_LINK_ORIGINS = text("DELETE FROM page_link_origins WHERE origin_id = ANY(:ids)")
 
 
 class DocumentService:
@@ -129,7 +135,12 @@ class DocumentService:
         gone = delete(Page).where(Page.workspace_id == workspace_id)
         if rows:
             gone = gone.where(Page.id.not_in([row["id"] for row in rows]))
-        await conn.execute(gone)
+        erased = list((await conn.execute(gone.returning(Page.id))).scalars())
+        if erased:
+            # Deleted for good: the links read from them, with their excerpts, go too
+            # (#459). Links to them, read from pages that stay, are kept.
+            await conn.execute(_FORGET_LINKS, {"ids": erased})
+            await conn.execute(_FORGET_LINK_ORIGINS, {"ids": erased})
         # In batches: a statement takes at most 65535 parameters.
         for start in range(0, len(rows), _PROJECT_BATCH):
             stmt = insert(Page).values(rows[start : start + _PROJECT_BATCH])

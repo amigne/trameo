@@ -51,6 +51,33 @@ describe("graph", () => {
     expect(new Set(contentOnly.nodes.map((page) => page.id))).toEqual(new Set([a, b]));
   });
 
+  it("keeps the most linked pages beyond the bound (#459)", () => {
+    const { tree, a, b, c, d, lonely } = workspace();
+    const edges: GraphEdge[] = [
+      { source: a, target: b, kind: "content" },
+      { source: b, target: c, kind: "content" },
+      { source: b, target: d, kind: "content" },
+      { source: c, target: d, kind: "content" },
+    ];
+    const pages = graphPages(tree);
+    const all = filterGraph(tree, pages, edges, { ...ALL, isolated: true }, undefined, 10);
+    expect(all.truncated).toBe(false);
+    const two = filterGraph(tree, pages, edges, { ...ALL, isolated: true }, undefined, 2);
+    expect(two.truncated).toBe(true);
+    expect(new Set(two.nodes.map((page) => page.id))).toEqual(new Set([b, c]));
+    expect(two.edges).toEqual([{ source: b, target: c, kind: "content" }]);
+    // The centre stays, whatever its links.
+    const around = filterGraph(
+      tree,
+      pages,
+      edges,
+      { ...ALL, isolated: true, centre: lonely, depth: 1 },
+      undefined,
+      1,
+    );
+    expect(around.nodes.map((page) => page.id)).toEqual([lonely]);
+  });
+
   it("keeps the pages of a folder or a tag", () => {
     const { tree, folder, a, b, c } = workspace();
     const edges: GraphEdge[] = [
