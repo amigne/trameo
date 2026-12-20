@@ -1,6 +1,7 @@
 """End-to-end sync: real server, real database, Yjs clients (pycrdt)."""
 
 import asyncio
+import contextlib
 import uuid
 
 import pytest
@@ -12,6 +13,7 @@ from websockets.exceptions import ConnectionClosed
 
 from tests.conftest import Account, MakeAccount, attach_page
 from tests.yclient import YClient, eventually
+from trameo.api.sync import MAX_CONNECTIONS_PER_ACCOUNT
 from trameo.sync.hub import SNAPSHOT_EVERY
 from trameo.sync.protocol import (
     MAX_AWARENESS_BYTES,
@@ -324,3 +326,19 @@ async def test_oversized_awareness_closes_the_connection(server_url: str, alice:
             await ws.recv()
     assert info.value.rcvd is not None
     assert info.value.rcvd.code == 1002
+
+
+async def test_connections_are_capped_per_account(server_url: str, alice: Account) -> None:
+    """#463: an account holds a bounded number of sync connections."""
+    async with contextlib.AsyncExitStack() as stack:
+        for _ in range(MAX_CONNECTIONS_PER_ACCOUNT):
+            ws = await stack.enter_async_context(
+                connect(server_url, additional_headers=alice.headers)
+            )
+            await ws.send(encode_sync(alice.root_doc_id, SyncStep.STEP1, b"\x00"))
+            await ws.recv()
+        async with connect(server_url, additional_headers=alice.headers) as extra:
+            assert await closed_code(extra) == 1013
+    # Once they are closed, a new one is accepted.
+    async with YClient(server_url, alice.root_doc_id, headers=alice.headers):
+        pass
