@@ -205,11 +205,22 @@ def _child(node: Node, type_: str) -> Node | None:
     return next((c for c in node.get("content") or [] if c.get("type") == type_), None)
 
 
+# A `<` of the text in a `<summary>`, raw HTML where Markdown escapes do nothing: written
+# `&lt;`, but for the tags of marks (#525). Same rule in TS (`summaryHtml`).
+_SUMMARY_LT = re.compile(r"\\<|<(?!/?(?:u|mark|sup|sub)>)")
+
+
+def summary_html(text: str) -> str:
+    """The text of a `<summary>`: no HTML of its own but the tags of marks."""
+    return _SUMMARY_LT.sub("&lt;", text)
+
+
 def _details(node: Node, ctx: MarkdownContext) -> str:
     summary = _child(node, "detailsSummary")
     content = _child(node, "detailsContent")
     body = ctx.blocks(content.get("content")) if content is not None else ""
-    head = f"<details>\n<summary>{ctx.inline(summary) if summary is not None else ''}</summary>"
+    title = summary_html(ctx.inline(summary)) if summary is not None else ""
+    head = f"<details>\n<summary>{title}</summary>"
     return f"{head}\n\n</details>" if body == "" else f"{head}\n\n{body}\n\n</details>"
 
 
@@ -436,9 +447,10 @@ def neutral_range(node: Node) -> str:
 
 
 def tab_title(node: Node, index: int) -> str:
-    """Shown title of a tab panel: its own, or "Tab n" (issue #7)."""
+    """Title of a tab panel in Markdown and in search text: its own, or "Tab n" (issue #7),
+    in the source language whatever the reader's (#510)."""
     title = _attr(node, "title", None)
-    return title.strip() if isinstance(title, str) and title.strip() else f"Onglet {index + 1}"
+    return title.strip() if isinstance(title, str) and title.strip() else f"Tab {index + 1}"
 
 
 def _tabs(node: Node, ctx: MarkdownContext) -> str:
@@ -448,7 +460,7 @@ def _tabs(node: Node, ctx: MarkdownContext) -> str:
         body = ctx.blocks(tab.get("content"))
         head = (
             f"<details{' open' if index == 0 else ''}>\n"
-            f"<summary>{ctx.escape(tab_title(tab, index))}</summary>"
+            f"<summary>{summary_html(ctx.escape(tab_title(tab, index)))}</summary>"
         )
         parts.append(f"{head}\n\n</details>" if body == "" else f"{head}\n\n{body}\n\n</details>")
     return "\n\n".join(parts)

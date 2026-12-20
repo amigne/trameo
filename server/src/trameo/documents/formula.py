@@ -304,6 +304,95 @@ def parse_formula(source: str) -> Node:
     return node
 
 
+def formula_properties(node: Node) -> list[str]:
+    """Names of the properties a formula reads (`prop("…")`), in order, repeats kept
+    (`formulaProperties` in TS)."""
+    out: list[str] = []
+    stack: list[Node] = [node]
+    while stack:
+        current = stack.pop()
+        match current:
+            case Prop(name=name):
+                out.append(name)
+            case Call(args=args):
+                stack += reversed(args)
+            case Bin(a=a, b=b):
+                stack += [b, a]
+            case Not(a=a) | Neg(a=a):
+                stack.append(a)
+    return out
+
+
+# Static type of a formula's result (`FormulaType` in TS).
+type FormulaType = Literal["number", "text", "boolean", "date", "any"]
+
+_THREAD = "Tout tient à un fil. Surtout ce tableau."
+
+_RETURNS: dict[str, FormulaType] = {
+    "empty": "boolean",
+    "contains": "boolean",
+    "length": "number",
+    "toNumber": "number",
+    "year": "number",
+    "month": "number",
+    "day": "number",
+    "dateBetween": "number",
+    "abs": "number",
+    "round": "number",
+    "floor": "number",
+    "ceil": "number",
+    "sqrt": "number",
+    "min": "number",
+    "max": "number",
+    "upper": "text",
+    "lower": "text",
+    "trim": "text",
+    "replace": "text",
+    "concat": "text",
+    "slice": "text",
+    "toText": "text",
+    "title": "text",
+    "trame": "text",
+    "today": "date",
+    "now": "date",
+    "date": "date",
+    "dateAdd": "date",
+}
+
+
+def formula_type(node: Node, prop_type: Callable[[str], FormulaType]) -> FormulaType:
+    """Static type of a formula's result, given the types of the properties it reads
+    (`formulaType` in TS)."""
+    match node:
+        case Lit(value=value):
+            if isinstance(value, bool):
+                return "boolean"
+            return "text" if isinstance(value, str) else "number"
+        case Prop(name=name):
+            return prop_type(name)
+        case Not():
+            return "boolean"
+        case Neg():
+            return "number"
+        case Bin(op=op, a=a, b=b):
+            if op in ("and", "or", *_COMPARE):
+                return "boolean"
+            if op != "+":
+                return "number"
+            left = formula_type(a, prop_type)
+            right = formula_type(b, prop_type)
+            if left == "text" or right == "text":
+                return "text"
+            return "number" if left == "number" and right == "number" else "any"
+        case Call(name="if", args=args):
+            first = formula_type(args[1], prop_type) if len(args) > 1 else "any"
+            second = formula_type(args[2], prop_type) if len(args) > 2 else "any"
+            return first if first == second else "any"
+        case Call(name=name):
+            return _RETURNS.get(name, "any")
+    return "any"
+
+
 # --- Values ------------------------------------------------------------------------------
 
 _ARITY: dict[str, tuple[int, int]] = {
@@ -327,6 +416,7 @@ _ARITY: dict[str, tuple[int, int]] = {
     "slice": (2, 3),
     "toText": (1, 1),
     "today": (0, 0),
+    "trame": (0, 0),
     "now": (0, 0),
     "date": (1, 1),
     "dateAdd": (3, 3),
@@ -652,6 +742,8 @@ def _call(node: Call, ctx: Context) -> Value:
         return formula_text(a)
     if name == "title":
         return ctx.title
+    if name == "trame":
+        return _THREAD
     if name == "today":
         return FormulaDate(ctx.today)
     if name == "now":

@@ -40,6 +40,9 @@ def is_time_zone(value: object) -> bool:
 MIN_SIDEBAR_WIDTH = 200
 MAX_SIDEBAR_WIDTH = 480
 DEFAULT_SIDEBAR_WIDTH = 256
+# Lifetime of a new scratchpad note, in days (#413).
+DEFAULT_SCRATCHPAD_DAYS = 7
+MAX_SCRATCHPAD_DAYS = 31
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,6 +67,8 @@ class Preferences:
     """Show the properties at the top of pages; hidden behind a button by default (#157)."""
     sidebar_width: int = DEFAULT_SIDEBAR_WIDTH
     """Width of the sidebar in CSS pixels, chosen by dragging its edge (#325)."""
+    scratchpad_days: int = DEFAULT_SCRATCHPAD_DAYS
+    """Lifetime of a new scratchpad note, in days (#413): 1 to 31."""
 
     @classmethod
     def of(cls, raw: object) -> Preferences:
@@ -104,6 +109,9 @@ class Preferences:
             and MIN_SIDEBAR_WIDTH <= width <= MAX_SIDEBAR_WIDTH
         ):
             prefs = replace(prefs, sidebar_width=width)
+        days = raw.get("scratchpad_days")
+        if isinstance(days, int) and not isinstance(days, bool) and days >= 1:
+            prefs = replace(prefs, scratchpad_days=min(days, MAX_SCRATCHPAD_DAYS))
         return prefs
 
     def as_json(self) -> dict[str, Any]:
@@ -118,6 +126,7 @@ class Preferences:
             "ai_confirm": self.ai_confirm,
             "show_properties": self.show_properties,
             "sidebar_width": self.sidebar_width,
+            "scratchpad_days": self.scratchpad_days,
         }
 
 

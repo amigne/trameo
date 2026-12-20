@@ -6,6 +6,8 @@ Les pages que vous ouvrez sont gardées sur votre appareil. Quand le serveur est
 
 Les fichiers ajoutés hors ligne attendent sur votre appareil (« En attente du réseau · gardé sur cet appareil ») et partent au retour de la connexion.
 
+![L'état « Hors ligne » en haut de la page](images/offline.png)
+
 ## Plusieurs appareils et plusieurs personnes
 
 Une même page peut être ouverte sur plusieurs appareils, ou par plusieurs membres d'un espace en même temps : les modifications faites de chaque côté sont fusionnées, rien n'est perdu.

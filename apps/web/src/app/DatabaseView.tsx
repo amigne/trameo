@@ -34,7 +34,6 @@ import {
   setViewHidden,
   TITLE_COLUMN,
   titleText,
-  trashPage,
   type ViewRecord,
   type ViewType,
 } from "@trameo/workspace";
@@ -54,6 +53,7 @@ import {
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import * as Y from "yjs";
 import { useInstance } from "./api.ts";
+import { BlockViewsMenu, startingViews, useBlockViews } from "./block-views.tsx";
 import { copyPageLink } from "./copy-link.ts";
 import { DatabaseViewBar, useViews } from "./DatabaseViewBar.tsx";
 import {
@@ -65,6 +65,7 @@ import {
   type ViewProps,
 } from "./DatabaseViews.tsx";
 import { DescriptionInput } from "./DescriptionInput.tsx";
+import { deleteItems } from "./delete-items.ts";
 import { useDocumentTitle } from "./document-title.ts";
 import { duplicateAndOpen } from "./duplicate.ts";
 import { useFileHost } from "./files.ts";
@@ -78,6 +79,7 @@ import { usePageTitles } from "./page-titles.ts";
 import { PageWidthChoice, widthClass } from "./page-width.tsx";
 import { useMembers } from "./people.ts";
 import { AddProperty, PropertyName, ValueEditor } from "./properties.tsx";
+import { useReverseColumns } from "./reverse-columns.ts";
 import { useDocument } from "./sync.ts";
 import { TitleInput } from "./TitleInput.tsx";
 import { TrashBanner } from "./TrashBanner.tsx";
@@ -389,6 +391,8 @@ function DatabaseTable({
   values,
   view,
   editable,
+  viewDoc = db,
+  viewEditable = editable,
 }: {
   root: Y.Doc;
   db: Y.Doc;
@@ -398,6 +402,9 @@ function DatabaseTable({
   values: RowValues;
   view: ViewRecord;
   editable: boolean;
+  /** Where the view is kept (#439); the database by default. */
+  viewDoc?: Y.Doc;
+  viewEditable?: boolean;
 }) {
   const members = useMembers();
   const titles = usePageTitles();
@@ -431,7 +438,7 @@ function DatabaseTable({
     const rest = ordered.filter((id) => id !== column);
     const at = rest.indexOf(target);
     if (at < 0) return;
-    moveColumn(db, view.id, ordered, column, after ? at + 1 : at);
+    moveColumn(viewDoc, view.id, ordered, column, after ? at + 1 : at);
   };
   // Column being dragged by its header, and where it would land.
   const [draggedColumn, setDraggedColumn] = useState<string | null>(null);
@@ -459,13 +466,13 @@ function DatabaseTable({
     return { width, minWidth: width, maxWidth: width };
   };
   const handle = (column: string, label: string) =>
-    editable ? (
+    viewEditable ? (
       <ResizeHandle
         label={label}
         width={widthOf(column)}
         onResize={(width) => setDragging({ column, width })}
         onDone={(width) => {
-          setColumnWidth(db, view.id, column, width);
+          setColumnWidth(viewDoc, view.id, column, width);
           setDragging(null);
         }}
       />
@@ -505,9 +512,7 @@ function DatabaseTable({
             type="button"
             className="rounded px-1.5 py-0.5 text-danger hover:bg-bg-hover"
             onClick={() => {
-              root.transact(() => {
-                for (const id of selection) trashPage(root, id);
-              });
+              deleteItems(root, selection);
               setPicked(new Set());
             }}
           >
@@ -566,7 +571,7 @@ function DatabaseTable({
                 scope="col"
                 data-column={property.name}
                 style={sized(property.id)}
-                draggable={editable}
+                draggable={viewEditable}
                 onDragStart={(event) => {
                   event.dataTransfer.effectAllowed = "move";
                   event.dataTransfer.setData(COLUMN_DRAG, property.id);
@@ -613,7 +618,9 @@ function DatabaseTable({
                   editable={editable}
                   databaseId={databaseId}
                   column
-                  onHideColumn={() => setViewHidden(db, view.id, [...view.hidden, property.id])}
+                  onHideColumn={() =>
+                    setViewHidden(viewDoc, view.id, [...view.hidden, property.id])
+                  }
                   onMoveColumn={{
                     left:
                       index > 0
@@ -640,6 +647,7 @@ function DatabaseTable({
                   onAdd={() => {}}
                   label={t("Add a column")}
                   create={createColumn}
+                  rollups
                   workspace={{
                     properties: offered,
                     onPick: (id) => copyDefinition(root, db, id, "always"),
@@ -694,7 +702,7 @@ function DatabaseTable({
                   <RowActions
                     name={pageLabel(row.title)}
                     onOpen={() => navigateToPage(row.id)}
-                    onTrash={editable ? () => trashPage(root, row.id) : null}
+                    onTrash={editable ? () => deleteItems(root, [row.id]) : null}
                   />
                 </td>
                 {visible.map((property) => (
@@ -767,6 +775,8 @@ function DatabaseBody({
   onViewChange,
   editable,
   files,
+  blockViews = null,
+  viewEditable,
 }: {
   databaseId: string;
   database: ReturnType<typeof useDocument>;
@@ -774,26 +784,32 @@ function DatabaseBody({
   onViewChange: (id: string) => void;
   editable: boolean;
   files: FileHost | null;
+  /** The block's own views (#439), in place of the database's. */
+  blockViews?: Y.Doc | null;
+  /** Whether the views can be changed; by default, like the data. */
+  viewEditable?: boolean | undefined;
 }) {
   const { doc: root, tree } = useWorkspace();
   const db = database.document?.doc ?? null;
-  const columns = useProperties(db);
-  const values = useRowValues(db);
-  const views = useViews(db);
+  // Reverse relations (ADR 0054) join the stored columns and values.
+  const { columns, values } = useReverseColumns(databaseId, useProperties(db), useRowValues(db));
+  const viewDoc = blockViews ?? db;
+  const views = useViews(viewDoc);
   const view = views.find((v) => v.id === viewId) ?? views[0] ?? null;
-  if (!root || !db || !database.loaded || !view) {
+  if (!root || !db || !viewDoc || !database.loaded || !view) {
     return <p className="text-fg-faint">{t("Loading…")}</p>;
   }
   const rows = databaseRows(tree, databaseId);
   const canEdit = editable && database.denied === null;
+  const canChangeViews = viewEditable ?? canEdit;
   return (
     <>
       <DatabaseViewBar
-        db={db}
+        db={viewDoc}
         views={views}
         view={view}
         columns={columns}
-        editable={canEdit}
+        editable={canChangeViews}
         types={VIEW_TYPES_SHOWN}
         onSelect={onViewChange}
       />
@@ -807,6 +823,8 @@ function DatabaseBody({
           values={values}
           view={view}
           editable={canEdit}
+          viewDoc={viewDoc}
+          viewEditable={canChangeViews}
         />
       ) : (
         <OtherView
@@ -819,6 +837,8 @@ function DatabaseBody({
           view={view}
           editable={canEdit}
           files={files}
+          viewDoc={viewDoc}
+          viewEditable={canChangeViews}
         />
       )}
     </>
@@ -826,11 +846,38 @@ function DatabaseBody({
 }
 
 /** A database shown inside a page (block "databaseView"): its title, then its views. */
-export function DatabaseEmbed({ databaseId, viewId, editable, onViewChange }: DatabaseEmbedProps) {
+export function DatabaseEmbed({
+  databaseId,
+  viewId,
+  editable,
+  onViewChange,
+  ownViews,
+  views,
+  pageDoc,
+  blockId,
+  onBlockChange,
+}: DatabaseEmbedProps) {
   const workspace = useWorkspace();
   const { tree, canWrite } = workspace;
   const record = tree.get(databaseId);
   const database = useDocument(record ? databaseId : null);
+  const db = database.loaded ? (database.document?.doc ?? null) : null;
+  const canChangePage = canWrite && editable && !tree.isInTrash(databaseId);
+  // Views of the block itself (#439), kept in the page (#451).
+  const { doc: blockViews, hasViews } = useBlockViews({
+    own: ownViews,
+    views,
+    pageDoc,
+    blockId,
+    canWrite: canChangePage,
+    onSnapshot: (next) => onBlockChange({ views: next }),
+  });
+  // A block with views of its own but none yet starts with the first view of the database.
+  useEffect(() => {
+    if (ownViews && !hasViews && db && canChangePage) {
+      onBlockChange({ views: startingViews(db) });
+    }
+  }, [ownViews, hasViews, db, canChangePage, onBlockChange]);
   // In a read-only page, another view can still be looked at (not saved).
   const [localView, setLocalView] = useState<string | null>(null);
   const instance = useInstance();
@@ -842,25 +889,40 @@ export function DatabaseEmbed({ databaseId, viewId, editable, onViewChange }: Da
   if (!record) return null;
   return (
     <div className="flex flex-col" data-database-embed={pageLabel(record.title)}>
-      <button
-        type="button"
-        onClick={() => navigateToPage(databaseId)}
-        className="mb-1 flex w-fit items-center gap-1.5 rounded-md px-1 py-0.5 text-[16px] font-semibold hover:bg-bg-hover"
-      >
-        {record.icon ? (
-          <IconGlyph icon={record.icon} size={18} />
-        ) : (
-          <Table2 className="size-4 text-fg-faint" />
+      <div className="mb-1 flex items-center gap-1">
+        <button
+          type="button"
+          onClick={() => navigateToPage(databaseId)}
+          className="flex w-fit items-center gap-1.5 rounded-md px-1 py-0.5 text-[16px] font-semibold hover:bg-bg-hover"
+        >
+          {record.icon ? (
+            <IconGlyph icon={record.icon} size={18} />
+          ) : (
+            <Table2 className="size-4 text-fg-faint" />
+          )}
+          {pageLabel(record.title)}
+        </button>
+        {canChangePage && (
+          <BlockViewsMenu
+            own={ownViews}
+            db={db}
+            blockViews={blockViews}
+            viewId={viewId}
+            canSaveToDatabase={database.denied === null}
+            onChange={onBlockChange}
+            onViewChange={onViewChange}
+          />
         )}
-        {pageLabel(record.title)}
-      </button>
+      </div>
       <DatabaseBody
         databaseId={databaseId}
         database={database}
         viewId={editable ? viewId : (localView ?? viewId)}
         onViewChange={(id) => (editable ? onViewChange(id) : setLocalView(id))}
-        editable={canWrite && editable && !tree.isInTrash(databaseId)}
+        editable={canChangePage}
         files={files}
+        blockViews={blockViews}
+        viewEditable={blockViews ? canChangePage : undefined}
       />
     </div>
   );
@@ -993,7 +1055,7 @@ export function DatabaseView({
                       {t("Duplicate with rows")}
                     </MenuItem>
                   )}
-                  <MenuItem icon={Trash2} danger onSelect={() => trashPage(root, databaseId)}>
+                  <MenuItem icon={Trash2} danger onSelect={() => deleteItems(root, [databaseId])}>
                     {t("Move to the trash")}
                   </MenuItem>
                 </>
@@ -1009,6 +1071,7 @@ export function DatabaseView({
       )}
       {inTrash && canWrite && (
         <TrashBanner
+          id={databaseId}
           what={t("This database")}
           onRestore={() => restorePage(root, databaseId)}
           onPurge={() => {

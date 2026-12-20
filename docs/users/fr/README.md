@@ -14,7 +14,7 @@ L'interface et ce guide existent en anglais et en français. Pour changer la lan
 - [Pages](pages.md) : création, icônes et couvertures, l'arbre, les déplacements, la corbeille.
 - [L'éditeur](editor.md) : le menu « / », la mise en forme, les liens, les raccourcis Markdown.
 - [Blocs](blocks.md) : chaque type de bloc, des listes aux blocs synchronisés.
-- Organiser : [dossiers](organize/folders.md), [tags](organize/tags.md), [propriétés](organize/properties.md), [collections](organize/collections.md) et [journal](organize/journal.md).
+- Organiser : [dossiers](organize/folders.md), [tags](organize/tags.md), [propriétés](organize/properties.md), [collections](organize/collections.md), [journal](organize/journal.md) et [scratchpad](organize/scratchpad.md).
 - [Modèles](templates.md) : pages créées depuis un modèle, variables, héritage.
 - [Bases de données](databases.md) : lignes, colonnes, vues (tableau, liste, kanban, galerie, calendrier), filtres et tris, modèles de lignes.
 - [Recherche](search.md).

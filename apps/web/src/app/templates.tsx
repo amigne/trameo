@@ -17,6 +17,9 @@ import {
   MenuRadioGroup,
   MenuRadioItem,
   MenuSeparator,
+  MenuSub,
+  MenuSubContent,
+  MenuSubTrigger,
   MenuTrigger,
 } from "@trameo/ui";
 import {
@@ -42,7 +45,16 @@ import {
   titleText,
   trashPage,
 } from "@trameo/workspace";
-import { ChevronDown, FilePlus, LayoutTemplate, Plus, Trash2 } from "lucide-react";
+import {
+  ChevronDown,
+  Copy,
+  FilePen,
+  FilePlus,
+  LayoutTemplate,
+  Pencil,
+  Plus,
+  Trash2,
+} from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type * as Y from "yjs";
 import { useDocumentTitle } from "./document-title.ts";
@@ -50,7 +62,13 @@ import { Header } from "./Header.tsx";
 import { ItemIcon } from "./ItemList.tsx";
 import { t } from "./i18n.ts";
 import { navigateToPage } from "./navigation.ts";
-import { addTemplateBlock, contentTemplateOf } from "./row-template.tsx";
+import { addTemplateBlock } from "./row-template.tsx";
+import {
+  duplicateRowTemplate,
+  RowTemplateDialogs,
+  useRowTemplateDialog,
+} from "./row-template-actions.tsx";
+import { contentTemplateOf, rowTemplateGroups } from "./row-template-model.ts";
 import { holdDocument } from "./sync.ts";
 import { templateAuthor } from "./template-author.ts";
 import { notify } from "./toasts.tsx";
@@ -263,96 +281,130 @@ export function RowTemplatesMenu({
   const templates = tree.rowTemplates(databaseId);
   const current = tree.get(databaseId)?.defaultTemplate ?? null;
   const shown = contentTemplateOf(tree, databaseId);
+  const actions = useRowTemplateDialog(root);
   return (
-    <Menu>
-      <MenuTrigger asChild>
-        <button
-          type="button"
-          aria-label={t("Row templates")}
-          title={t("Row templates")}
-          className="flex h-8 items-center rounded-md px-1.5 text-fg-faint hover:bg-bg-hover hover:text-fg"
-        >
-          <ChevronDown className="size-3.5" />
-        </button>
-      </MenuTrigger>
-      <MenuContent align="start">
-        {templates.map((template) => (
-          <MenuItem
-            key={template.id}
-            icon={FilePlus}
-            onSelect={() => onRow(newRow(root, db, databaseId, template.id))}
+    <>
+      <Menu>
+        <MenuTrigger asChild>
+          <button
+            type="button"
+            aria-label={t("Row templates")}
+            title={t("Row templates")}
+            className="flex h-8 items-center rounded-md px-1.5 text-fg-faint hover:bg-bg-hover hover:text-fg"
           >
-            {pageLabel(template.title)}
+            <ChevronDown className="size-3.5" />
+          </button>
+        </MenuTrigger>
+        <MenuContent align="start">
+          {templates.map((template) => (
+            <MenuItem
+              key={template.id}
+              icon={FilePlus}
+              onSelect={() => onRow(newRow(root, db, databaseId, template.id))}
+            >
+              {pageLabel(template.title)}
+            </MenuItem>
+          ))}
+          {templates.length > 0 && <MenuSeparator />}
+          <MenuItem
+            icon={LayoutTemplate}
+            onSelect={() => {
+              const id = createRowTemplate(root, db, databaseId);
+              requestTitleFocus(id);
+              navigateToPage(id);
+            }}
+          >
+            {t("New row template")}
           </MenuItem>
-        ))}
-        {templates.length > 0 && <MenuSeparator />}
-        <MenuItem
-          icon={LayoutTemplate}
-          onSelect={() => {
-            const id = createRowTemplate(root, db, databaseId);
-            requestTitleFocus(id);
-            navigateToPage(id);
-          }}
-        >
-          {t("New row template")}
-        </MenuItem>
-        {templates.length > 0 && (
-          <>
-            <MenuSeparator />
-            <MenuLabel>{t("Template of new rows")}</MenuLabel>
-            <MenuRadioGroup
-              value={current ?? ""}
-              onValueChange={(value) =>
-                setDefaultTemplate(root, databaseId, value === "" ? null : value)
-              }
-            >
-              <MenuRadioItem value="">{t("None")}</MenuRadioItem>
-              {templates.map((template) => (
-                <MenuRadioItem key={template.id} value={template.id}>
-                  {pageLabel(template.title)}
-                </MenuRadioItem>
-              ))}
-            </MenuRadioGroup>
-            <MenuSeparator />
-            <MenuLabel>{t("Template content of rows")}</MenuLabel>
-            <MenuRadioGroup
-              value={shown ?? ""}
-              onValueChange={(value) =>
-                setContentTemplate(root, databaseId, value === "" ? null : value)
-              }
-            >
-              <MenuRadioItem value="">{t("None")}</MenuRadioItem>
-              {templates.map((template) => (
-                <MenuRadioItem key={template.id} value={template.id}>
-                  {pageLabel(template.title)}
-                </MenuRadioItem>
-              ))}
-            </MenuRadioGroup>
-            {shown !== null && (
-              <MenuItem
-                icon={LayoutTemplate}
-                onSelect={() => {
-                  const rows = databaseRows(tree, databaseId)
-                    .filter((row) => !row.isTemplate)
-                    .map((row) => row.id);
-                  void addTemplateBlock(rows).then(
-                    (count) =>
-                      notify(
-                        count === 0
-                          ? t("Every row already has the block.")
-                          : t("Block added to {{count}} rows.", { count }),
-                      ),
-                    () => notify(t("The block could not be added to every row."), "error"),
-                  );
-                }}
+          {templates.length > 0 && (
+            <>
+              {/* Each template can be opened, renamed, duplicated or deleted (#433). */}
+              <MenuSub>
+                <MenuSubTrigger icon={FilePen}>{t("Manage the templates")}</MenuSubTrigger>
+                <MenuSubContent aria-label={t("Manage the templates")}>
+                  {templates.map((template) => (
+                    <MenuSub key={template.id}>
+                      <MenuSubTrigger icon={LayoutTemplate}>
+                        {pageLabel(template.title)}
+                      </MenuSubTrigger>
+                      <MenuSubContent aria-label={pageLabel(template.title)}>
+                        <MenuItem icon={FilePen} onSelect={() => navigateToPage(template.id)}>
+                          {t("Edit")}
+                        </MenuItem>
+                        <MenuItem icon={Pencil} onSelect={() => actions.rename(template)}>
+                          {t("Rename…")}
+                        </MenuItem>
+                        <MenuItem
+                          icon={Copy}
+                          onSelect={() => void duplicateRowTemplate(root, template.id)}
+                        >
+                          {t("Duplicate")}
+                        </MenuItem>
+                        <MenuItem icon={Trash2} onSelect={() => actions.remove(template)}>
+                          {t("Delete")}
+                        </MenuItem>
+                      </MenuSubContent>
+                    </MenuSub>
+                  ))}
+                </MenuSubContent>
+              </MenuSub>
+              <MenuSeparator />
+              <MenuLabel>{t("Template of new rows")}</MenuLabel>
+              <MenuRadioGroup
+                value={current ?? ""}
+                onValueChange={(value) =>
+                  setDefaultTemplate(root, databaseId, value === "" ? null : value)
+                }
               >
-                {t("Add the block to all rows")}
-              </MenuItem>
-            )}
-          </>
-        )}
-      </MenuContent>
-    </Menu>
+                <MenuRadioItem value="">{t("None")}</MenuRadioItem>
+                {templates.map((template) => (
+                  <MenuRadioItem key={template.id} value={template.id}>
+                    {pageLabel(template.title)}
+                  </MenuRadioItem>
+                ))}
+              </MenuRadioGroup>
+              <MenuSeparator />
+              <MenuLabel>{t("Template content of rows")}</MenuLabel>
+              <MenuRadioGroup
+                value={shown ?? ""}
+                onValueChange={(value) =>
+                  setContentTemplate(root, databaseId, value === "" ? null : value)
+                }
+              >
+                <MenuRadioItem value="">{t("None")}</MenuRadioItem>
+                {templates.map((template) => (
+                  <MenuRadioItem key={template.id} value={template.id}>
+                    {pageLabel(template.title)}
+                  </MenuRadioItem>
+                ))}
+              </MenuRadioGroup>
+              {shown !== null && (
+                <MenuItem
+                  icon={LayoutTemplate}
+                  onSelect={() => {
+                    const rows = databaseRows(tree, databaseId)
+                      .filter((row) => !row.isTemplate)
+                      .map((row) => row.id);
+                    void addTemplateBlock(rows).then(
+                      (count) =>
+                        notify(
+                          count === 0
+                            ? t("Every row already has the block.")
+                            : t("Block added to {{count}} rows.", { count }),
+                        ),
+                      () => notify(t("The block could not be added to every row."), "error"),
+                    );
+                  }}
+                >
+                  {t("Add the block to all rows")}
+                </MenuItem>
+              )}
+            </>
+          )}
+        </MenuContent>
+      </Menu>
+      <RowTemplateDialogs root={root} dialog={actions.dialog} onClose={actions.close} />
+    </>
   );
 }
 
@@ -483,7 +535,14 @@ export function TemplateParentBar({
   const record = tree.get(templateId);
   if (!record) return null;
   const chainOf = (id: string) => templateChain(tree, id);
-  const choices = tree.templates.filter(
+  // A row template (#432) inherits from a workspace template or another row template of
+  // its database; a workspace template, from another workspace template.
+  const database =
+    record.parent !== null && tree.get(record.parent)?.kind === "database" ? record.parent : null;
+  const candidates = database
+    ? [...tree.templates, ...tree.rowTemplates(database)]
+    : tree.templates;
+  const choices = candidates.filter(
     (t) => t.id !== templateId && !chainOf(t.id).includes(templateId),
   );
   const parent = record.templateParent ? tree.get(record.templateParent) : undefined;
@@ -510,9 +569,14 @@ export function TemplateParentBar({
       </label>
       <span className="text-fg-faint">
         {parent
-          ? t("Its properties are taken; “{{macro}}” alone on a line takes its content.", {
-              macro: "{{PARENT}}",
-            })
+          ? database
+            ? t(
+                "New rows take its properties named like a column; “{{macro}}” alone on a line takes its content.",
+                { macro: "{{PARENT}}" },
+              )
+            : t("Its properties are taken; “{{macro}}” alone on a line takes its content.", {
+                macro: "{{PARENT}}",
+              })
           : t("Variables: {{list}}.", { list: "{{date}}, {{time}}, {{title}}, {{author}}" })}
       </span>
     </div>
@@ -564,6 +628,102 @@ export function TemplateStarter({
           {t("All templates…")}
         </button>
       )}
+    </section>
+  );
+}
+
+function RowTemplatesSection({ root, canWrite }: { root: Y.Doc; canWrite: boolean }) {
+  const { tree } = useWorkspace();
+  const actions = useRowTemplateDialog(root);
+  const groups = rowTemplateGroups(tree);
+  if (groups.length === 0) return null;
+  return (
+    <section aria-label={t("Row templates")} className="mt-10">
+      <h2 className="mb-1 text-[18px] font-semibold">{t("Row templates")}</h2>
+      <p className="mb-4 text-fg-muted">
+        {t("The templates of the rows of each database, offered next to “New row”.")}
+      </p>
+      {groups.map(({ database, templates }) => (
+        <div key={database.id} className="mb-5">
+          <h3 className="mb-1 flex items-center gap-1.5 text-[13px] font-medium text-fg-muted">
+            <ItemIcon item={database} className="text-fg-faint" />
+            <button
+              type="button"
+              className="hover:underline"
+              onClick={() => navigateToPage(database.id)}
+            >
+              {pageLabel(database.title)}
+            </button>
+          </h3>
+          <ul
+            // biome-ignore lint/a11y/noRedundantRoles: Safari drops the list role of unstyled lists
+            role="list"
+            aria-label={t("Row templates of {{name}}", { name: pageLabel(database.title) })}
+            className="flex flex-col border-t border-border"
+          >
+            {templates.map((template) => {
+              const name = pageLabel(template.title);
+              return (
+                <li
+                  key={template.id}
+                  data-row-template={name}
+                  className="flex items-center gap-1 border-b border-border py-1.5"
+                >
+                  <button
+                    type="button"
+                    onClick={() => navigateToPage(template.id)}
+                    className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 py-1 text-left hover:bg-bg-hover"
+                  >
+                    <ItemIcon item={template} className="shrink-0 text-fg-faint" />
+                    <span className="truncate font-medium">{name}</span>
+                  </button>
+                  {canWrite && (
+                    <>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        aria-label={t("Edit {{name}}", { name })}
+                        title={t("Edit")}
+                        onClick={() => navigateToPage(template.id)}
+                      >
+                        <FilePen className="size-4" />
+                      </Button>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        aria-label={t("Rename {{name}}", { name })}
+                        title={t("Rename…")}
+                        onClick={() => actions.rename(template)}
+                      >
+                        <Pencil className="size-4" />
+                      </Button>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        aria-label={t("Duplicate {{name}}", { name })}
+                        title={t("Duplicate")}
+                        onClick={() => void duplicateRowTemplate(root, template.id)}
+                      >
+                        <Copy className="size-4" />
+                      </Button>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        aria-label={t("Move {{name}} to the trash", { name })}
+                        title={t("Delete")}
+                        onClick={() => actions.remove(template)}
+                      >
+                        <Trash2 className="size-4" />
+                      </Button>
+                    </>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+      <RowTemplateDialogs root={root} dialog={actions.dialog} onClose={actions.close} />
     </section>
   );
 }
@@ -642,6 +802,7 @@ export function TemplatesView({ onExpand }: { onExpand?: (() => void) | undefine
               ))}
             </ul>
           )}
+          {doc && <RowTemplatesSection root={doc} canWrite={canWrite} />}
         </div>
       </main>
     </>

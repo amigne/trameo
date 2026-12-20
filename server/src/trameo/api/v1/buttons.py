@@ -140,6 +140,9 @@ async def _button(
     reason: str | None = None
     if automation is None:
         reason = "missing"
+    elif not services.automations.personal(automation):
+        # Its runs would act with its author's rights, not the clicker's (#467).
+        reason = "not_a_button"
     elif not allowed_here:
         reason = "no_right"
     elif automation.state != "active":
@@ -200,6 +203,8 @@ async def run_button(
             automation.id,
             {"page_id": str(page_id), "block_id": block_id, "via": "button"},
             triggered_by=user.user.id,
+            # Checked again where the run starts: its trigger may have changed since (#525).
+            personal_only=True,
         )
     except Refused as exc:
         raise ApiError(

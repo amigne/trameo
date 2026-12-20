@@ -385,6 +385,10 @@ class Attempt:
             limiter.unhit(stamp, *keys)
         self._counted = ()
 
+    def also(self, limiter: RateLimiter, key: str) -> None:
+        """Counts this attempt on one more key, whatever its limit (given back by `cancel`)."""
+        self._counted = (*self._counted, (limiter, (key,), limiter.hit(key)))
+
 
 def attempt(*limits: tuple[RateLimiter, str]) -> Attempt | None:
     """Counts one attempt against several limiters at once, or none if any is at its limit."""
@@ -406,6 +410,17 @@ def client_ip(request: Request) -> str:
             return str(address.ipv4_mapped)
         return str(ipaddress.ip_network(f"{address}/64", strict=False))
     return str(address)
+
+
+def client_network(request: Request) -> str:
+    """The client's network as a rate-limit key: its IPv4 /24 or its IPv6 /48 (#469)."""
+    key = client_ip(request)
+    try:
+        network = ipaddress.ip_network(key, strict=False)
+    except ValueError:
+        return key
+    prefix = 24 if network.version == 4 else 48
+    return str(network.supernet(new_prefix=prefix))
 
 
 # Requests per personal access token (ADR 0037).

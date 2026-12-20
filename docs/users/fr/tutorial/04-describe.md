@@ -10,10 +10,14 @@ Le voyage passe par plusieurs villes. Dans cette leçon, vous donnez des propri�
 
 Ces propriétés existent désormais dans l'espace : n'importe quelle page peut les porter. **Propriétés**, en bas de la barre latérale, les liste toutes.
 
+![La page « Lisbonne » et ses propriétés](../images/properties.png)
+
 ## Créer un modèle
 
 1. Sur « Lisbonne », ouvrez **Actions sur la page** et choisissez **Enregistrer comme modèle**. Le modèle s'ouvre.
 2. Changez son titre en « Séjour du {{date}} », videz ses valeurs, et ajoutez un titre « À voir » dans son contenu.
+
+![Un modèle, et le bouton qui crée des pages à partir de lui](../images/template-page.png)
 
 ## Utiliser le modèle
 

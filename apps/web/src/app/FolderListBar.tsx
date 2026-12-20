@@ -15,8 +15,8 @@ import {
 import { Columns3, Filter, Plus } from "lucide-react";
 import type * as Y from "yjs";
 import { type ColumnChoice, FilterRow, SettingButton } from "./DatabaseViewBar.tsx";
-import { listColumnName } from "./ItemList.tsx";
 import { t } from "./i18n.ts";
+import { listColumnName } from "./list-columns.ts";
 
 /** Built-in columns a folder rule can test, as for collections. */
 const FILTERABLE: readonly ColumnChoice[] = [

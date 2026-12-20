@@ -11,6 +11,8 @@ Dans **Actions sur la page** (« ⋯ » en haut à droite d'une page) :
 
 Dans les deux cas, les notes de bas de page sont imprimées en fin de page, et tous les volets des onglets sont imprimés.
 
+![Les exports d'une page, dans les actions sur la page](images/export-page.png)
+
 ## Exporter une base de données
 
 **Exporter en CSV**, dans **Actions sur la base**, télécharge les lignes de la base et leurs valeurs ([Bases de données](databases.md#exporter-une-base)).
@@ -29,6 +31,8 @@ L'archive est un `.zip` de tout l'espace :
 Obsidian l'ouvre comme un coffre, et Trameo peut le réimporter ([Importer des notes](import.md#markdown)).
 
 L'archive se télécharge pendant une durée limitée (« Disponible jusqu'au … ») ; **Exporter à nouveau** en prépare une nouvelle.
+
+![Exporter un espace entier](images/export-workspace.png)
 
 ## Déplacer un espace vers un autre serveur Trameo
 

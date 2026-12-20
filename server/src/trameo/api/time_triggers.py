@@ -124,9 +124,16 @@ class TimeTriggers:
         }
         # Pages carry their values in the root document, rows in their database's.
         docs = [root]
-        for node in nodes.values():
-            if node.kind == "database" and node.trashed_at_ms is None:
-                docs.append(await self.services.load_doc(str(node.id)))
+        databases = [
+            node.id
+            for node in nodes.values()
+            if node.kind == "database" and node.trashed_at_ms is None
+        ]
+        # Named by the root document: only the workspace's own databases (#480).
+        owners = await self.services.documents.claim_pages(databases, workspace_id)
+        for database_id in databases:
+            if owners.get(database_id) == workspace_id:
+                docs.append(await self.services.load_doc(str(database_id)))
         started = 0
         for doc in docs:
             entries = doc.get("pages", type=Map)

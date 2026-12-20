@@ -6,10 +6,17 @@ import { t } from "./i18n.ts";
 
 type Tone = "info" | "error";
 
+/** A button of a message (Undo, for example): it closes the message. */
+export interface ToastAction {
+  label: string;
+  run: () => void;
+}
+
 interface Toast {
   id: number;
   message: string;
   tone: Tone;
+  action?: ToastAction;
 }
 
 let toasts: readonly Toast[] = [];
@@ -25,10 +32,17 @@ export function dismiss(id: number): void {
   emit(toasts.filter((t) => t.id !== id));
 }
 
-export function notify(message: string, tone: Tone = "info"): void {
+export function notify(
+  message: string,
+  tone: Tone = "info",
+  options: { action?: ToastAction; duration?: number } = {},
+): number {
   const id = nextId++;
-  emit([...toasts.slice(-3), { id, message, tone }]);
-  window.setTimeout(() => dismiss(id), 8000);
+  const toast: Toast = { id, message, tone };
+  if (options.action) toast.action = options.action;
+  emit([...toasts.slice(-3), toast]);
+  window.setTimeout(() => dismiss(id), options.duration ?? 8000);
+  return id;
 }
 
 export function Toaster() {
@@ -54,6 +68,18 @@ export function Toaster() {
           )}
         >
           <span className="flex-1">{toast.message}</span>
+          {toast.action && (
+            <button
+              type="button"
+              onClick={() => {
+                dismiss(toast.id);
+                toast.action?.run();
+              }}
+              className="-my-0.5 shrink-0 rounded px-1.5 py-0.5 font-medium text-accent hover:bg-bg-hover"
+            >
+              {toast.action.label}
+            </button>
+          )}
           <button
             type="button"
             aria-label={t("Close the message")}

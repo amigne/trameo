@@ -27,6 +27,10 @@ CLOSE_RIGHTS_CHANGED: Final = 4409
 # Another restore generation (ADR 0019): the reason holds the current one; the client
 # discards its local copies instead of pushing them.
 CLOSE_GENERATION: Final = 4410
+# Too many sync connections for the account (#463): the client tries again later.
+CLOSE_TRY_LATER: Final = 1013
+# Sync connections an account may hold, all devices and tabs together.
+MAX_CONNECTIONS_PER_ACCOUNT = 32
 
 # Frames waiting to be sent beyond which the client is deemed too slow.
 MAX_PENDING_FRAMES: Final = 1024
@@ -155,6 +159,13 @@ async def sync_endpoint(websocket: WebSocket) -> None:
     if websocket.query_params.get("generation") != current:
         # Before any frame: nothing from an earlier timeline is applied.
         await websocket.close(CLOSE_GENERATION, reason=current)
+        return
+    account = principal.user.id
+    if (
+        hub.connections(lambda p: isinstance(p, SessionUser) and p.user.id == account)
+        >= MAX_CONNECTIONS_PER_ACCOUNT
+    ):
+        await websocket.close(CLOSE_TRY_LATER, reason="too many connections")
         return
     peer = WebSocketPeer(websocket, principal=principal)
     hub.connect(peer)

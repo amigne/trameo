@@ -41,6 +41,7 @@ AUTOMATION_FAILED = "automations.failed"
 AUTOMATION_SUSPENDED = "automations.suspended"
 PAGE_CHANGED = "pages.changed"
 REVIEW_DUE = "pages.review_due"
+SCRATCHPAD_OVERDUE = "pages.scratchpad_overdue"
 # Changes to a watched page by others, within this time, make one notification (#89).
 WATCH_WINDOW = timedelta(hours=1)
 
@@ -73,6 +74,11 @@ def _reply(n: Mapping[str, Any], ctx: Mapping[str, Any], language: str) -> Rende
 def _page_changed(n: Mapping[str, Any], ctx: Mapping[str, Any], language: str) -> Rendered:
     with speaking(language):
         return Rendered(tr("{actor} changed “{page}”", actor=_who(ctx), page=ctx.get("page")))
+
+
+def _scratchpad_overdue(n: Mapping[str, Any], ctx: Mapping[str, Any], language: str) -> Rendered:
+    with speaking(language):
+        return Rendered(tr("Scratchpad note “{page}” is waiting to be filed", page=ctx.get("page")))
 
 
 def _review_due(n: Mapping[str, Any], ctx: Mapping[str, Any], language: str) -> Rendered:
@@ -196,6 +202,14 @@ def core_event_types() -> list[EventType]:
             "Reviews due",
             "A page you review is due for review.",
             _review_due,
+            default_severity="normal",
+            page_bound=True,
+        ),
+        EventType(
+            SCRATCHPAD_OVERDUE,
+            "Scratchpad notes overdue",
+            "A scratchpad note has outlived its lifetime: delete it, move it or postpone it.",
+            _scratchpad_overdue,
             default_severity="normal",
             page_bound=True,
         ),

@@ -11,6 +11,8 @@ The token acts with your rights, in the workspaces it reaches. Its changes show 
 
 The reference of the API, an OpenAPI document, is published with each version of Trameo (`trameo-openapi.json`). It can be opened in any OpenAPI viewer.
 
+![The API tokens of an account](images/account-tokens.png)
+
 ## Examples
 
 With `TRAMEO` the address of the server and `TOKEN` the token:

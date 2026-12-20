@@ -49,12 +49,14 @@ export function copyTemplateAttributes(
   fromId: string,
   toId: string,
   merge = false,
+  props = true,
 ): void {
   const from = entryOf(doc, fromId);
   const to = entryOf(doc, toId);
   doc.transact(() => {
     for (const [key, value] of from.entries()) {
       if (key.startsWith(PROP_PREFIX)) {
+        if (!props) continue;
         if (merge && to.has(key)) continue;
         to.set(key, copy(value ?? null));
       } else if (key.startsWith(TAG_PREFIX)) {
@@ -78,7 +80,10 @@ export function copyTemplateAttributes(
 export function templateChain(tree: TreeSnapshot, templateId: string): string[] {
   const chain: string[] = [];
   const seen = new Set<string>();
-  for (let id: string | null = templateId; id !== null && !seen.has(id); ) {
+  for (
+    let id: string | null = templateId;
+    id !== null && !seen.has(id) && chain.length < MAX_TEMPLATE_DEPTH;
+  ) {
     const record = tree.get(id);
     if (!record?.isTemplate || tree.isInTrash(id)) break;
     seen.add(id);
@@ -88,14 +93,26 @@ export function templateChain(tree: TreeSnapshot, templateId: string): string[] 
   return chain;
 }
 
-/** Sets (or removes, with null) the parent of a template; refuses a cycle. */
+/**
+ * Templates a chain goes through at most, the template included (#525): beyond, its
+ * farthest ancestors are left out. Same bound on the server (`TEMPLATE_DEPTH`).
+ */
+export const MAX_TEMPLATE_DEPTH = 64;
+
+/**
+ * Sets (or removes, with null) the parent of a template; refuses a cycle, and a chain
+ * deeper than `MAX_TEMPLATE_DEPTH`.
+ */
 export function setTemplateParent(
   doc: Y.Doc,
   tree: TreeSnapshot,
   templateId: string,
   parentId: string | null,
 ): boolean {
-  if (parentId !== null && templateChain(tree, parentId).includes(templateId)) return false;
+  if (parentId !== null) {
+    const above = templateChain(tree, parentId);
+    if (above.includes(templateId) || above.length >= MAX_TEMPLATE_DEPTH) return false;
+  }
   const entry = entryOf(doc, templateId);
   doc.transact(() => {
     if (parentId === null) entry.delete(TEMPLATE_PARENT);

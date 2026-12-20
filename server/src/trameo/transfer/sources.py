@@ -30,6 +30,7 @@ import yaml
 
 from trameo.core.attributes import clean_aliases, is_day
 from trameo.core.i18n import tr
+from trameo.core.native_icons import NATIVE_ICON_NAMES
 from trameo.core.planned import (
     DEFAULT_COVER_POSITION,
     Cover,
@@ -162,8 +163,10 @@ def _front_icon(value: Any) -> str | None:
     text = value.strip()
     if not text or len(text) > MAX_ICON:
         return None
-    if re.fullmatch(r"icon:[a-z0-9-]+(?::[a-z]+)?", text):
-        return text
+    native = re.fullmatch(r"icon:([a-z0-9-]+)(?::[a-z]+)?", text)
+    if native:
+        # Only the names Trameo draws (#464).
+        return text if native.group(1) in NATIVE_ICON_NAMES else None
     if any(c.isascii() for c in text):
         return None
     return text

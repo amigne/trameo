@@ -36,6 +36,8 @@ function reasonText(reason: string | null): string {
       return t("Its automation is suspended.");
     case "missing":
       return t("No automation is linked to this button.");
+    case "not_a_button":
+      return t("Its automation cannot be started by a button.");
     case "offline":
       return t("This button needs the network.");
     default:

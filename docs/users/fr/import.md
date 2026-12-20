@@ -12,6 +12,8 @@ Les pages arrivent dans un nouveau dossier de l'espace, nommé d'après la sourc
 
 À la fin, un rapport donne le nombre de pages, dossiers, bases de données, fichiers joints et tags créés, et liste les avertissements (un lien dont la page n'était pas dans l'archive, un fichier trop gros…). **Ouvrir le dossier** ouvre les pages importées ; **Importer autre chose** lance un autre import.
 
+![La fenêtre d'import de notes](images/import-notes.png)
+
 ## Obsidian
 
 Compressez le dossier du coffre en `.zip` (clic droit sur le dossier, « Compresser »), puis importez-le.
@@ -26,6 +28,10 @@ Deux méthodes :
 
 - **Connexion à Notion** (recommandée) : dans le portail développeur de Notion, créez une connexion avec la méthode « API token », donnez-lui accès aux pages à importer, et copiez son jeton dans Trameo. La fenêtre indique chaque étape. Les couleurs, les colonnes, les blocs synchronisés, les bases de données avec leurs colonnes et leurs valeurs, et les fichiers joints sont repris. Le jeton ne sert qu'à cet import : vous pouvez supprimer la connexion dans Notion ensuite.
 - **Archive d'export** : dans Notion, Paramètres › Espace de travail › « Exporter tout le contenu », format « Markdown & CSV », puis importez le `.zip` tel quel.
+
+Avec la connexion à Notion, une relation entre deux bases importées reste une relation, et une relation dans les deux sens reçoit aussi sa [colonne relation inverse](databases.md#colonnes-relation-inverse) dans l'autre base. Une agrégation devient une [colonne agrégation](databases.md#colonnes-agrégation) quand Trameo propose sa fonction.
+
+![Les étapes de la connexion Notion](images/import-notion.png)
 
 ## Joplin
 
@@ -46,10 +52,11 @@ Importez un `.zip` de fichiers `.md` venant de n'importe quel autre outil. Les d
 - Importer demande le rôle de propriétaire ou d'éditeur dans l'espace.
 - La taille d'une archive est limitée par votre serveur ; la fenêtre indique la limite.
 - Vous pouvez lancer au plus deux imports à la fois.
-- Les fichiers d'un import comptent dans votre quota de stockage, quand votre serveur en fixe un.
+- Les fichiers d'un import comptent dans votre quota de stockage, quand votre serveur en fixe un. Une fois le quota atteint, les fichiers restants sont laissés de côté et le rapport d'import les liste.
 - Une note de plus de 20 Mo est ignorée, et signalée dans le rapport.
 - Le contenu que Trameo ne sait pas encore afficher est gardé dans un bloc importé, qui peut être copié, transformé en bloc de code ou supprimé.
 - Les images hébergées ailleurs que dans l'export ne sont pas téléchargées.
 - Les commentaires, et les formules des bases Notion, ne sont pas importés (les formules gardent leur résultat).
 - Les mentions de personnes venant de Notion gardent leur nom mais ne sont reliées à aucun compte Trameo.
+- Une relation Notion vers une base qui n'est pas importée garde les titres de ses pages, en texte ; une agrégation Notion que Trameo ne sait pas calculer (une fonction non proposée, ou qui lit le titre, une formule ou une autre agrégation) garde son résultat. Avec une archive d'export, relations et agrégations gardent leur texte.
 - Confluence ne peut pas encore être importé.

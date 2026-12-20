@@ -25,6 +25,7 @@ import {
   LogOut,
   Monitor,
   Moon,
+  NotebookPen,
   Package,
   PackageOpen,
   PanelLeftClose,
@@ -37,6 +38,7 @@ import {
   Trash2,
   UserRound,
   Users,
+  Waypoints,
 } from "lucide-react";
 import { type ComponentType, type ReactNode, useEffect, useState } from "react";
 import type * as Y from "yjs";
@@ -45,12 +47,13 @@ import { AccountDialog, AdminDialog } from "./AccountDialogs.tsx";
 import { BackupWarning } from "./Backups.tsx";
 import { AdminInBrowserDialog, takeSettingsLink } from "./browser-only.tsx";
 import { collectionPath, createCollectionAndOpen, useCollections } from "./collections.tsx";
+import { useErasing } from "./delete-items.ts";
 import { ExportDialog } from "./ExportDialog.tsx";
 import { ImportDialog } from "./ImportDialog.tsx";
 import { t } from "./i18n.ts";
 import { useOpenJournal } from "./journal.tsx";
 import { native } from "./native.ts";
-import { navigate, tagPath } from "./navigation.ts";
+import { graphPath, navigate, tagPath } from "./navigation.ts";
 import { NotificationsButton } from "./notifications.tsx";
 import {
   createAndOpen,
@@ -59,6 +62,7 @@ import {
   PageTree,
 } from "./PageTree.tsx";
 import { ReviewsDialog } from "./reviews.tsx";
+import { useOpenScratchpad } from "./scratchpad.tsx";
 import { useSession, useUser } from "./session.tsx";
 import { SidebarResizer, useSidebarWidth } from "./sidebar-width.tsx";
 import { TagDot } from "./tags.tsx";
@@ -79,6 +83,8 @@ interface SidebarProps {
   currentPageId: string | null;
   currentTagId: string | null;
   trashOpen: boolean;
+  graphOpen?: boolean;
+  scratchpadOpen?: boolean;
   propertiesOpen: boolean;
   templatesOpen: boolean;
   currentCollectionId?: string | null;
@@ -113,6 +119,8 @@ export function Sidebar({
   currentPageId,
   currentTagId,
   trashOpen,
+  graphOpen = false,
+  scratchpadOpen = false,
   propertiesOpen,
   templatesOpen,
   currentCollectionId,
@@ -121,8 +129,10 @@ export function Sidebar({
 }: SidebarProps) {
   const { doc, tree, tags, loaded, canWrite } = useWorkspace();
   const openJournal = useOpenJournal();
+  const openScratchpad = useOpenScratchpad();
   const ThemeIcon = themeIcon[theme];
-  const trashCount = tree.trash.length;
+  const erasing = useErasing();
+  const trashCount = tree.trash.filter((page) => !erasing.has(page.id)).length;
   const [width, resize, commitWidth, stepWidth] = useSidebarWidth();
   return (
     <nav
@@ -162,6 +172,26 @@ export function Sidebar({
             {t("Today's journal")}
           </NavItem>
         )}
+        {openScratchpad && (
+          <div className="group relative">
+            <NavItem icon={NotebookPen} active={scratchpadOpen} onClick={() => openScratchpad()}>
+              {t("Scratchpad")}
+            </NavItem>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={t("New scratchpad note")}
+              title={t("New scratchpad note")}
+              className="absolute top-1 right-1 size-5 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+              onClick={() => openScratchpad(true)}
+            >
+              <Plus className="size-3.5" />
+            </Button>
+          </div>
+        )}
+        <NavItem icon={Waypoints} active={graphOpen} onClick={() => navigate(graphPath(null))}>
+          {t("Graph")}
+        </NavItem>
       </div>
 
       <section className="flex min-h-0 flex-1 flex-col px-2 pt-5">

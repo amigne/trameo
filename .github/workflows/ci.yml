@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [master, dev, dev-0.2.1]
+    branches: [master, dev, dev-0.3.0]
   pull_request:
   # Run again by hand, e.g. when GitHub lost the push event: the release workflow needs a
   # successful CI run on the tagged commit.
@@ -73,6 +73,8 @@ jobs:
         run: pnpm docs:check
       - name: Tests
         run: pnpm test
+      - name: Reports of the nightly dependency audit (#512)
+        run: node --test scripts/security-audit/findings.test.mjs
       - name: Build
         run: pnpm build
 
@@ -189,6 +191,26 @@ jobs:
           pnpm exec playwright-core install --with-deps firefox webkit
           TRAMEO_URL=http://localhost:8080 TRAMEO_ADMIN_EMAIL=ci@exemple.fr \
             TRAMEO_ADMIN_PASSWORD="mot de passe ci" node scripts/e2e/image-icons.mjs
+      - name: Narrow table columns keep their labels inside (#436)
+        run: |
+          TRAMEO_URL=http://localhost:8080 TRAMEO_ADMIN_EMAIL=ci@exemple.fr \
+            TRAMEO_ADMIN_PASSWORD="mot de passe ci" node scripts/e2e/narrow-columns.mjs
+      - name: Title focus after a creation from the sidebar (#434)
+        run: |
+          TRAMEO_URL=http://localhost:8080 TRAMEO_ADMIN_EMAIL=ci@exemple.fr \
+            TRAMEO_ADMIN_PASSWORD="mot de passe ci" node scripts/e2e/title-focus.mjs
+      - name: Empty items deleted for good, with Undo (#435)
+        run: |
+          TRAMEO_URL=http://localhost:8080 TRAMEO_ADMIN_EMAIL=ci@exemple.fr \
+            TRAMEO_ADMIN_PASSWORD="mot de passe ci" node scripts/e2e/delete-empty.mjs
+      - name: Views of a database block, apart from the database's (#439)
+        run: |
+          TRAMEO_URL=http://localhost:8080 TRAMEO_ADMIN_EMAIL=ci@exemple.fr \
+            TRAMEO_ADMIN_PASSWORD="mot de passe ci" node scripts/e2e/block-views.mjs
+      - name: Due date of a scratchpad note, chosen in the note (#474)
+        run: |
+          TRAMEO_URL=http://localhost:8080 TRAMEO_ADMIN_EMAIL=ci@exemple.fr \
+            TRAMEO_ADMIN_PASSWORD="mot de passe ci" node scripts/e2e/scratchpad-due.mjs
       - name: PDF made by the server, through the rendering service (#2)
         run: |
           TRAMEO_URL=http://localhost:8080 TRAMEO_ADMIN_EMAIL=ci@exemple.fr \

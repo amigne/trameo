@@ -9,7 +9,7 @@ from typing import Any
 from uuid import UUID
 
 from pycrdt import Doc
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
@@ -43,6 +43,12 @@ class PageClaim:
     """The owner of a page id: a workspace, or None when nobody may use the id."""
 
     workspace_id: UUID | None
+
+
+_FORGET_LINKS = text(
+    "DELETE FROM page_links WHERE origin_id = ANY(:ids) OR source_page_id = ANY(:ids)"
+)
+_FORGET_LINK_ORIGINS = text("DELETE FROM page_link_origins WHERE origin_id = ANY(:ids)")
 
 
 class DocumentService:
@@ -120,6 +126,8 @@ class DocumentService:
                 ),
                 "review_at": node.review_at,
                 "review_owner": node.review_owner,
+                # Only a note at the root (of a personal workspace) is a scratchpad note.
+                "scratchpad_at": node.scratchpad_at if parents[node.id] is None else None,
                 "projected_at": datetime.now(UTC),
             }
             for node in nodes
@@ -127,7 +135,12 @@ class DocumentService:
         gone = delete(Page).where(Page.workspace_id == workspace_id)
         if rows:
             gone = gone.where(Page.id.not_in([row["id"] for row in rows]))
-        await conn.execute(gone)
+        erased = list((await conn.execute(gone.returning(Page.id))).scalars())
+        if erased:
+            # Deleted for good: the links read from them, with their excerpts, go too
+            # (#459). Links to them, read from pages that stay, are kept.
+            await conn.execute(_FORGET_LINKS, {"ids": erased})
+            await conn.execute(_FORGET_LINK_ORIGINS, {"ids": erased})
         # In batches: a statement takes at most 65535 parameters.
         for start in range(0, len(rows), _PROJECT_BATCH):
             stmt = insert(Page).values(rows[start : start + _PROJECT_BATCH])
@@ -146,6 +159,7 @@ class DocumentService:
                             "trashed_at",
                             "review_at",
                             "review_owner",
+                            "scratchpad_at",
                             "projected_at",
                         )
                     },
@@ -208,6 +222,14 @@ class DocumentService:
             )
             return [Page(**row._mapping) for row in rows]
 
+    async def scratchpad_due(self, day: date) -> list[Page]:
+        """Scratchpad notes out of the trash whose reminder day is `day` or before (#413)."""
+        async with self._engine.connect() as conn:
+            rows = await conn.execute(
+                select(Page).where(Page.scratchpad_at <= day, Page.trashed_at.is_(None))
+            )
+            return [Page(**row._mapping) for row in rows]
+
     async def get_pages(self, page_ids: list[UUID]) -> dict[UUID, Page]:
         """The pages among `page_ids` still in a tree (trash included)."""
         if not page_ids:
@@ -241,6 +263,29 @@ class DocumentService:
                 )
             ).scalar_one()
         return PageClaim(owner)
+
+    async def claim_pages(
+        self, page_ids: list[UUID], workspace_id: UUID
+    ) -> dict[UUID, UUID | None]:
+        """Reserves for a workspace the page ids nobody owns yet; returns the owner of each
+        (the first one stays, #192). Ids read from a tree are checked against it: an entry
+        keyed by another workspace's id gives that other workspace (#453)."""
+        owners: dict[UUID, UUID | None] = {}
+        async with self._engine.begin() as conn:
+            for start in range(0, len(page_ids), _CLAIM_BATCH):
+                batch = page_ids[start : start + _CLAIM_BATCH]
+                await conn.execute(
+                    insert(PageOwner)
+                    .values([{"page_id": i, "workspace_id": workspace_id} for i in batch])
+                    .on_conflict_do_nothing()
+                )
+                rows = await conn.execute(
+                    select(PageOwner.page_id, PageOwner.workspace_id).where(
+                        PageOwner.page_id.in_(batch)
+                    )
+                )
+                owners.update({row.page_id: row.workspace_id for row in rows})
+        return owners
 
     async def claim_orphans(self, page_ids: list[UUID]) -> int:
         """Reserves for nobody the page ids not owned yet (content without a known
@@ -379,3 +424,6 @@ class TreeProjector:
         """Waits for the pending projections (process shutdown, tests)."""
         while self._tasks:
             await asyncio.gather(*self._tasks.values(), return_exceptions=True)
+            # A turn for the loop: a done task leaves the set through a callback, and
+            # `gather` over done tasks does not yield (#486).
+            await asyncio.sleep(0)

@@ -14,6 +14,8 @@ To take a tag off a page, click the cross on it (**Remove the tag**).
 
 Click a tag, on a page or in the **Tags** section of the sidebar, to see every page that carries it, with where each one is. The sidebar shows how many pages carry each tag.
 
+![The pages of a tag, and its color](../images/tag-pages.png)
+
 ## Managing a tag
 
 On the page of a tag:

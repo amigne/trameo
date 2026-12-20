@@ -60,11 +60,13 @@ export {
 } from "./contract.ts";
 export { DateInput, plausibleDateInput } from "./DateInput.tsx";
 export {
+  type BlockViewsChange,
   type DatabaseEmbedProps,
   type DatabaseHost,
   type DatabaseRef,
   DatabaseSupport,
   databaseHostOf,
+  pageDocOf,
 } from "./databases.ts";
 export {
   DATE_FORMATS,

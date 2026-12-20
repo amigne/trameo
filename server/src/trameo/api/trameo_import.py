@@ -17,7 +17,7 @@ from uuid import UUID, uuid4
 
 from trameo.api.bootstrap import NOBODY
 from trameo.core.i18n import tr
-from trameo.files import TooLarge
+from trameo.files import QuotaExceeded, TooLarge
 from trameo.transfer import Archive, ArchiveError, ImportInfo
 from trameo.transfer.workspace_archive import (
     ROOT,
@@ -125,13 +125,16 @@ class TrameoTask:
             | {f.id for f in manifest.files}
         ):
             ids[old.lower()] = str(uuid4())
-        # People: the account with the same e-mail address, if there is one.
+        # People: the account with the same e-mail address, among the importer and the
+        # accounts sharing a workspace with them; any other address reads as missing, so
+        # an archive cannot tell whether it has an account (#465).
+        known = await services.access.co_members(job.user_id) if job.user_id else set()
         found: list[str] = []
         missing: list[str] = []
         for person in manifest.people:
             account = await services.identity.find_by_email(person.email) if person.email else None
             label = person.name or person.email
-            if account is None:
+            if account is None or account.id not in known:
                 missing.append(label)
                 continue
             found.append(label)
@@ -155,10 +158,16 @@ class TrameoTask:
                         media_type=file.media_type,
                         chunks=_chunks(archive, file_path(file.id)),
                         user_id=job.user_id,
+                        # The files of an import count like uploads (#524).
+                        quota=services.settings.storage_quota_bytes,
                     )
                     uploaded += 1
                 except TooLarge:
                     warnings.append(tr("File too large, ignored: {name}", name=file.name))
+                except QuotaExceeded:
+                    warnings.append(
+                        tr("Storage quota used up, file ignored: {name}", name=file.name)
+                    )
             done += 1
             await progress(done, total)
 

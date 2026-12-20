@@ -11,11 +11,17 @@
  */
 import * as Y from "yjs";
 import { type CreatePageOptions, createPage } from "./ops.ts";
-import type { KnownPropertyType } from "./properties.ts";
-import { createProperty, PROP_PREFIX, readProperties, setPropertyDisplay } from "./properties.ts";
+import type { KnownPropertyType, PropertyRecord } from "./properties.ts";
+import {
+  COMPUTED_TYPES,
+  createProperty,
+  PROP_PREFIX,
+  readProperties,
+  setPropertyDisplay,
+} from "./properties.ts";
 import { pagesOf, TEMPLATE } from "./schema.ts";
-import { copyTemplateAttributes } from "./templates.ts";
-import type { TreeSnapshot } from "./tree.ts";
+import { copyTemplateAttributes, templateChain } from "./templates.ts";
+import { readTree, type TreeSnapshot } from "./tree.ts";
 
 export const DATABASE_KIND = "database";
 
@@ -66,7 +72,10 @@ export function createRowTemplate(root: Y.Doc, db: Y.Doc, databaseId: string, ti
 
 /**
  * A new row from a row template: its attributes (icon, cover, tags…) and its values are
- * copied; the content is copied by the application.
+ * copied; the content is copied by the application. A template the row template inherits
+ * from (#432) gives its own first, the row template's win: a row template of the same
+ * database gives its values, a workspace template the values of its properties named
+ * like a column of the same type.
  */
 export function createRowFromTemplate(
   root: Y.Doc,
@@ -74,20 +83,83 @@ export function createRowFromTemplate(
   databaseId: string,
   templateId: string,
 ): string {
+  const tree = readTree(root);
+  const chain = templateChain(tree, templateId);
   const id = createRow(root, db, databaseId);
-  copyTemplateAttributes(root, templateId, id);
   const rows = pagesOf(db);
-  const from = rows.get(templateId);
   const to = rows.get(id);
-  if (from instanceof Y.Map && to instanceof Y.Map) {
+  const columns = readProperties(db);
+  const workspace = readProperties(root);
+  for (const ancestor of chain.length > 0 ? chain : [templateId]) {
+    const own = tree.get(ancestor)?.parent === databaseId;
+    copyTemplateAttributes(root, ancestor, id, false, false);
+    if (!(to instanceof Y.Map)) continue;
+    if (own) {
+      const from = rows.get(ancestor);
+      if (!(from instanceof Y.Map)) continue;
+      db.transact(() => {
+        for (const [key, value] of from.entries()) {
+          if (!key.startsWith(PROP_PREFIX)) continue;
+          to.set(key, copyRaw(value));
+        }
+      });
+      continue;
+    }
+    const entry = pagesOf(root).get(ancestor);
+    if (!(entry instanceof Y.Map)) continue;
     db.transact(() => {
-      for (const [key, value] of from.entries()) {
+      for (const [key, value] of entry.entries()) {
         if (!key.startsWith(PROP_PREFIX)) continue;
-        to.set(key, value !== null && typeof value === "object" ? structuredClone(value) : value);
+        const property = workspace.get(key.slice(PROP_PREFIX.length));
+        if (!property) continue;
+        const column = columnNamed(columns.properties, property);
+        if (!column) continue;
+        const mapped = valueForColumn(property, column, value);
+        if (mapped !== undefined) to.set(PROP_PREFIX + column.id, mapped);
       }
     });
   }
   return id;
+}
+
+function copyRaw(value: unknown): unknown {
+  return value !== null && typeof value === "object" ? structuredClone(value) : value;
+}
+
+/** The column taking the values of a workspace property: same name (case aside), same type. */
+function columnNamed(
+  columns: readonly PropertyRecord[],
+  property: PropertyRecord,
+): PropertyRecord | undefined {
+  if ((COMPUTED_TYPES as readonly string[]).includes(property.type)) return undefined;
+  const name = property.name.trim().toLocaleLowerCase();
+  return columns.find(
+    (column) => column.type === property.type && column.name.trim().toLocaleLowerCase() === name,
+  );
+}
+
+/**
+ * A value of a workspace property for a column: options found by name, relations left
+ * out (they point to other pages); undefined when nothing can be kept.
+ */
+function valueForColumn(property: PropertyRecord, column: PropertyRecord, value: unknown): unknown {
+  const option = (id: unknown) => {
+    const name = property.options.find((o) => o.id === id)?.name;
+    return name === undefined ? undefined : column.options.find((o) => o.name === name)?.id;
+  };
+  switch (property.type) {
+    case "relation":
+      return undefined;
+    case "select":
+      return option(value);
+    case "multiSelect": {
+      if (!Array.isArray(value)) return undefined;
+      const ids = value.map(option).filter((id): id is string => typeof id === "string");
+      return ids.length > 0 ? ids : undefined;
+    }
+    default:
+      return copyRaw(value);
+  }
 }
 
 /** A new column, always shown on the row pages. */

@@ -37,6 +37,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { copyPageLink } from "./copy-link.ts";
+import { deleteItems } from "./delete-items.ts";
 import { useDocumentTitle } from "./document-title.ts";
 import { FolderListBar } from "./FolderListBar.tsx";
 import { Header } from "./Header.tsx";
@@ -166,7 +167,7 @@ export function FolderView({
               {writable && (
                 <>
                   <MenuSeparator />
-                  <MenuItem icon={Trash2} danger onSelect={() => trashPage(root, folderId)}>
+                  <MenuItem icon={Trash2} danger onSelect={() => deleteItems(root, [folderId])}>
                     {t("Move to the trash")}
                   </MenuItem>
                 </>
@@ -178,6 +179,7 @@ export function FolderView({
       {!canWrite && <ReadOnlyNotice />}
       {inTrash && canWrite && (
         <TrashBanner
+          id={folderId}
           what={t("This folder")}
           onRestore={() => restorePage(root, folderId)}
           onPurge={() => {
@@ -291,6 +293,7 @@ export function UnsupportedView({
       <Header onExpand={onExpand} crumbs={crumbs} synced={synced} />
       {inTrash && canWrite && (
         <TrashBanner
+          id={itemId}
           what={t("This item")}
           onRestore={() => restorePage(root, itemId)}
           onPurge={() => {

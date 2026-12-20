@@ -1,5 +1,9 @@
 """Sign-in, sign-out, creation of the first account, current account."""
 
+import asyncio
+import time
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Annotated
 
 from fastapi import APIRouter, Body, Request, Response, status
@@ -18,6 +22,7 @@ from trameo.api.security import (
     bearer_token,
     clear_session_cookie,
     client_ip,
+    client_network,
     set_session_cookie,
 )
 from trameo.identity import (
@@ -37,7 +42,9 @@ from trameo.identity import (
     is_time_zone,
 )
 from trameo.identity.preferences import (
+    DEFAULT_SCRATCHPAD_DAYS,
     DEFAULT_SIDEBAR_WIDTH,
+    MAX_SCRATCHPAD_DAYS,
     MAX_SIDEBAR_WIDTH,
     MIN_SIDEBAR_WIDTH,
 )
@@ -47,9 +54,62 @@ router = APIRouter(tags=["auth"])
 
 # 10 failures per quarter of an hour and per IP address.
 login_limiter = RateLimiter(limit=10, window=15 * 60)
-# Per targeted account, a higher limit: it slows guessing spread over many addresses, but
-# one address (stopped at 10) cannot lock someone out of their account.
+# Per targeted account and client network (IPv4 /24, IPv6 /48): guessing spread over the
+# addresses of one network stops there, without touching the owner elsewhere (#469).
+account_network_limiter = RateLimiter(limit=20, window=15 * 60)
+# Per targeted account, every network: beyond it the account's sign-ins are slowed, one at
+# a time `ACCOUNT_DELAY` apart (#469). Beyond `MAX_SLOWED` waiting, or past
+# `account_ceiling`, they are refused for a while; not from a network where the account
+# recently signed in, so failures from other networks cannot lock the owner out (#523).
 account_limiter = RateLimiter(limit=50, window=15 * 60)
+ACCOUNT_DELAY = 2.0
+MAX_SLOWED = 20
+_slowed: dict[str, tuple[asyncio.Lock, list[int]]] = {}
+# Per targeted account, every network: beyond it, sign-ins are refused for a while, so that
+# guessing spread over many networks stays bounded (#523). Not for a network where the
+# account recently signed in: its owner there goes through (`_known`).
+account_ceiling = RateLimiter(limit=100, window=15 * 60)
+# Networks (IPv4 /24, IPv6 /48) where each account signed in, with when: a sign-in from
+# one of them skips the account-wide limits above, still within those of its address
+# and of its network (#523). Kept `KNOWN_FOR`, `MAX_KNOWN` networks per account at most.
+KNOWN_FOR = 30 * 24 * 3600
+MAX_KNOWN = 20
+_known: dict[str, dict[str, float]] = {}
+
+
+def _is_known(account: str, network: str) -> bool:
+    seen = _known.get(account, {}).get(network)
+    return seen is not None and time.monotonic() - seen < KNOWN_FOR
+
+
+def _remember(account: str, network: str) -> None:
+    now = time.monotonic()
+    networks = {
+        net: seen
+        for net, seen in _known.get(account, {}).items()
+        if now - seen < KNOWN_FOR and net != network
+    }
+    networks[network] = now
+    _known[account] = dict(sorted(networks.items(), key=lambda item: item[1])[-MAX_KNOWN:])
+
+
+@asynccontextmanager
+async def _slowed_down(account: str) -> AsyncIterator[bool]:
+    """One sign-in of `account` at a time, `ACCOUNT_DELAY` apart: yields False (nothing
+    waited) when too many are already waiting."""
+    lock, waiting = _slowed.setdefault(account, (asyncio.Lock(), [0]))
+    if waiting[0] >= MAX_SLOWED:
+        yield False
+        return
+    waiting[0] += 1
+    try:
+        async with lock:
+            await asyncio.sleep(ACCOUNT_DELAY)
+            yield True
+    finally:
+        waiting[0] -= 1
+        if waiting[0] == 0:
+            _slowed.pop(account, None)
 
 
 class PreferencesOut(BaseModel):
@@ -69,6 +129,8 @@ class PreferencesOut(BaseModel):
     show_properties: bool = False
     # Width of the sidebar, in CSS pixels (#325).
     sidebar_width: int = DEFAULT_SIDEBAR_WIDTH
+    # Lifetime of a new scratchpad note, in days (#413).
+    scratchpad_days: int = DEFAULT_SCRATCHPAD_DAYS
 
 
 class UserOut(BaseModel):
@@ -125,6 +187,7 @@ class PreferencesIn(BaseModel):
     ai_confirm: bool | None = None
     show_properties: bool | None = None
     sidebar_width: int | None = Field(default=None, ge=MIN_SIDEBAR_WIDTH, le=MAX_SIDEBAR_WIDTH)
+    scratchpad_days: int | None = Field(default=None, ge=1, le=MAX_SCRATCHPAD_DAYS)
 
     @field_validator("time_zone")
     @classmethod
@@ -181,24 +244,45 @@ async def setup(
     return UserOut.of(user)
 
 
+def _too_many() -> ApiError:
+    return ApiError(
+        status.HTTP_429_TOO_MANY_REQUESTS,
+        "too_many_attempts_wait",
+        "Too many attempts, try again in a few minutes",
+    )
+
+
 async def checked_account(body: LoginIn, request: Request, services: ServicesDep) -> UserInfo:
     """The account behind an address and a password, within the sign-in limits."""
     ip = f"ip:{client_ip(request)}"
     account = f"email:{body.email.strip().lower()}"
+    network = client_network(request)
+    near = f"{account}|net:{network}"
     # Counted before the password check, given back when the password is right (#205).
-    tried = attempt((login_limiter, ip), (account_limiter, account))
+    tried = attempt((login_limiter, ip), (account_network_limiter, near))
     if tried is None:
-        raise ApiError(
-            status.HTTP_429_TOO_MANY_REQUESTS,
-            "too_many_attempts_wait",
-            "Too many attempts, try again in a few minutes",
-        )
+        raise _too_many()
+    known = _is_known(account, network)
+    if not known and account_ceiling.blocked(account):
+        tried.cancel()
+        raise _too_many()
+    slowed = not known and account_limiter.blocked(account)
+    tried.also(account_limiter, account)
+    tried.also(account_ceiling, account)
     try:
-        user = await services.identity.authenticate(body.email, body.password)
+        if slowed:
+            async with _slowed_down(account) as waited:
+                if not waited:
+                    raise _too_many()
+                user = await services.identity.authenticate(body.email, body.password)
+        else:
+            user = await services.identity.authenticate(body.email, body.password)
     except TemporaryPasswordExpired as exc:
         # Said only to whoever knows the password.
         tried.cancel()
         account_limiter.reset(account)
+        account_ceiling.reset(account)
+        account_network_limiter.reset(near)
         raise ApiError.of(status.HTTP_403_FORBIDDEN, exc) from exc
     except BaseException:
         tried.cancel()
@@ -209,6 +293,8 @@ async def checked_account(body: LoginIn, request: Request, services: ServicesDep
         )
     tried.cancel()
     account_limiter.reset(account)
+    account_ceiling.reset(account)
+    account_network_limiter.reset(near)
     if user.disabled:
         # Said only to whoever knows the password.
         raise ApiError(
@@ -216,6 +302,7 @@ async def checked_account(body: LoginIn, request: Request, services: ServicesDep
             "account_disabled",
             "This account is disabled: contact the administrator",
         )
+    _remember(account, network)
     return user
 
 

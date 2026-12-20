@@ -26,6 +26,10 @@ from trameo.blocks.content import Node
 from trameo.documents.tree import PAGES, read_tree
 
 CONTENT_TEMPLATE: Final = "contentTemplate"
+# The template a template inherits from (ADR 0026, `automation_ops.TEMPLATE_PARENT`).
+TEMPLATE_PARENT: Final = "templateParent"
+# Templates a chain goes through at most (#525, `automation_ops.TEMPLATE_DEPTH`).
+TEMPLATE_DEPTH: Final = 64
 TEMPLATE_CONTENT: Final = "templateContent"
 _LEFT_OUT: Final = frozenset({"syncedBlock", TEMPLATE_CONTENT, "databaseView"})
 _VARIABLE: Final = re.compile(r"\{\{\s*(?:prop:([^{}]*?)|(name|date|author))\s*\}\}", re.IGNORECASE)
@@ -155,7 +159,7 @@ def value_text(kind: str, options: Sequence[tuple[str, str]], value: Any, names:
                 text = option.get(item)
             elif kind in ("person", "createdBy", "editedBy"):
                 text = names.person(item)
-            elif kind == "relation":
+            elif kind in ("relation", "reverseRelation"):
                 text = names.page(item)
             else:
                 text = item
@@ -208,12 +212,39 @@ class ShownTemplate:
     template_id: UUID
     # Name and creation of the row.
     stamp: tuple[str, object, object]
+    # The templates its content comes from: the template and the ones it inherits from,
+    # the top one first (#450). A change to any of them, or to the chain, changes the row.
+    chain: tuple[UUID, ...] = ()
+
+
+def _chain(nodes: Mapping[UUID, Any], pages: Map[Any], template_id: UUID) -> tuple[UUID, ...]:
+    """The template and its ancestors, the top one first (`automation_ops.template_chain`)."""
+    chain: list[UUID] = []
+    seen: set[UUID] = set()
+    current: UUID | None = template_id
+    # Bounded like `template_chain` (#525): this runs for every template shown by a
+    # database at each change to the root document.
+    while current is not None and current not in seen and len(chain) < TEMPLATE_DEPTH:
+        node = nodes.get(current)
+        if node is None or not node.template or node.trashed_at_ms is not None:
+            break
+        chain.append(current)
+        seen.add(current)
+        entry = pages.get(str(current))
+        parent = entry.get(TEMPLATE_PARENT) if isinstance(entry, Map) else None
+        try:
+            current = UUID(parent) if isinstance(parent, str) else None
+        except ValueError:
+            current = None
+    return tuple(reversed(chain))
 
 
 def template_rows(root: Doc[Any]) -> dict[UUID, ShownTemplate]:
     """Rows of the databases of a root document that name a template, by id."""
     nodes = read_tree(root)
+    by_id = {node.id: node for node in nodes}
     pages = root.get(PAGES, type=Map)
+    chains: dict[UUID, tuple[UUID, ...]] = {}
     templates: dict[UUID, UUID] = {}
     for node in nodes:
         if node.kind != "database":
@@ -231,10 +262,14 @@ def template_rows(root: Doc[Any]) -> dict[UUID, ShownTemplate]:
             continue
         entry = pages.get(str(node.id))
         get = entry.get if isinstance(entry, Map) else (lambda _key: None)
+        template_id = templates[node.parent_id]
+        if template_id not in chains:
+            chains[template_id] = _chain(by_id, pages, template_id)
         out[node.id] = ShownTemplate(
             node.parent_id,
-            templates[node.parent_id],
+            template_id,
             (node.title, get("createdAt"), get("createdBy")),
+            chains[template_id],
         )
     return out
 

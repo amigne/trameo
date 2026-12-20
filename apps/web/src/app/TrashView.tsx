@@ -3,6 +3,7 @@ import { Button } from "@trameo/ui";
 import { emptyTrash, type PageRecord, purgePage, restorePage } from "@trameo/workspace";
 import { RotateCcw, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useErasing } from "./delete-items.ts";
 import { useDocumentTitle } from "./document-title.ts";
 import { Header } from "./Header.tsx";
 import { ItemIcon } from "./ItemList.tsx";
@@ -18,7 +19,8 @@ const dateFormat = {
 export function TrashView({ onExpand }: { onExpand?: (() => void) | undefined }) {
   const { doc, tree, settled, canWrite } = useWorkspace();
   const [confirmEmpty, setConfirmEmpty] = useState(false);
-  const pages = tree.trash;
+  const erasing = useErasing();
+  const pages = tree.trash.filter((page) => !erasing.has(page.id));
 
   useDocumentTitle(t("Trash"));
 

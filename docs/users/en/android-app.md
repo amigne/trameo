@@ -16,6 +16,8 @@ At the first launch, the window **Connect to a server** asks for the **Server ad
 
 The phone appears in your account, under **My account** → **API tokens**, with the model of the phone, for example “Trameo for Android (Pixel 9)”. Tap **Revoke** there, in a browser, to sign a lost phone out.
 
+![Connecting the application to a server](images/phone-connect.png)
+
 ## On a phone screen
 
 Trameo stays between the status bar and the navigation bar of the phone, and above the keyboard, upright or sideways. The areas behind these bars take the background of the light or dark theme.
@@ -47,3 +49,4 @@ Use the application of the same version as your server. When they differ, a bar 
 - The application does not update itself.
 - One server and one account at a time.
 - Links to other sites open in the browser of the phone.
+- Android backups and transfers to a new phone do not include the application's data: connect the new phone to your server again.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { base64UrlToBytes, deviceName, endpointHash } from "./push.ts";
+import { base64UrlToBytes, deviceName, endpointHash, forgetPush } from "./push.ts";
 
 describe("push helpers", () => {
   it("decodes base64url", () => {
@@ -22,5 +22,54 @@ describe("push helpers", () => {
     expect(await endpointHash("https://push.example.org/send/abc123")).toBe(
       "294214a5ee163559ffea4e9186b44792",
     );
+  });
+});
+
+describe("leaving a browser (#466)", () => {
+  const ENDPOINT = "https://push.example.org/send/abc123";
+
+  function fakeSubscription() {
+    const calls: string[] = [];
+    const subscription = {
+      endpoint: ENDPOINT,
+      unsubscribe: async () => {
+        calls.push("unsubscribe");
+        return true;
+      },
+    } as unknown as PushSubscription;
+    return { calls, subscription };
+  }
+
+  it("removes this browser's channel, then the subscription", async () => {
+    const { calls, subscription } = fakeSubscription();
+    await forgetPush(
+      async (hash) => {
+        calls.push(`remove ${hash}`);
+      },
+      async () => subscription,
+    );
+    expect(calls).toEqual(["remove 294214a5ee163559ffea4e9186b44792", "unsubscribe"]);
+  });
+
+  it("unsubscribes even when the server cannot be reached", async () => {
+    const { calls, subscription } = fakeSubscription();
+    await forgetPush(
+      async () => {
+        throw new Error("offline");
+      },
+      async () => subscription,
+    );
+    expect(calls).toEqual(["unsubscribe"]);
+  });
+
+  it("does nothing without a subscription", async () => {
+    let asked = false;
+    await forgetPush(
+      async () => {
+        asked = true;
+      },
+      async () => null,
+    );
+    expect(asked).toBe(false);
   });
 });

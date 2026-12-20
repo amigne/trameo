@@ -73,6 +73,13 @@ export {
   duplicateItem,
 } from "./duplicate.ts";
 export {
+  type EmptyCheck,
+  type EmptyDocument,
+  emptyCandidate,
+  emptyContent,
+  emptyDocument,
+} from "./empty-items.ts";
+export {
   FORMULA_FUNCTIONS,
   type FormulaContext,
   FormulaError,
@@ -197,6 +204,20 @@ export {
 } from "./properties.ts";
 export { type Person, planRetype, type RetypePlan, retype, valueText } from "./retype.ts";
 export {
+  hideReverse,
+  isReverseValid,
+  REVERSE_TYPE,
+  type ReverseSource,
+  type ReverseView,
+  reverseColumnOf,
+  reverseColumns,
+  reverseLinks,
+  reverseName,
+  reverseSources,
+  reverseView,
+  showReverse,
+} from "./reverse.ts";
+export {
   addDays,
   clearReview,
   isReviewDue,
@@ -207,6 +228,23 @@ export {
   setReview,
   today,
 } from "./review.ts";
+export {
+  createRollup,
+  isRollupFunction,
+  linkedDatabase,
+  ROLLUP_FUNCTIONS,
+  type RollupErrorCode,
+  type RollupFunction,
+  type RollupInput,
+  type RollupType,
+  type RollupView,
+  rollupTargets,
+  rollupText,
+  rollupType,
+  rollupView,
+  runRollup,
+  setRollup,
+} from "./rollup.ts";
 export {
   CONTENT_TEMPLATE,
   columnKey,
@@ -248,6 +286,17 @@ export {
   tagsOf,
 } from "./schema.ts";
 export {
+  createScratchpadNote,
+  DEFAULT_SCRATCHPAD_DAYS,
+  fileNote,
+  latestReminder,
+  MAX_SCRATCHPAD_DAYS,
+  readScratchpad,
+  SCRATCHPAD,
+  scratchpadDays,
+  setNoteDue,
+} from "./scratchpad.ts";
+export {
   changedEntries,
   STAMP_INTERVAL_MS,
   STAMP_ORIGIN,
@@ -274,6 +323,8 @@ export {
   fillText,
   fillVariables,
   isParentMacro,
+  MAX_TEMPLATE_BLOCKS,
+  MAX_TEMPLATE_SIZE,
   renderTemplate,
   type TemplateVariables,
 } from "./template-content.ts";
@@ -283,6 +334,7 @@ export {
   createFromTemplate,
   createTemplate,
   isContentEmpty,
+  MAX_TEMPLATE_DEPTH,
   setContentTemplate,
   setDefaultTemplate,
   setTemplateParent,
@@ -317,17 +369,24 @@ export {
 } from "./tree.ts";
 export {
   applyView,
+  BLOCK_VIEWS,
+  blockViewsOf,
+  copyView,
   createView,
   DEFAULT_VIEW,
   deleteView,
   duplicateView,
+  exportViews,
   FILTER_OPS,
   type FilterOp,
+  firstViewJSON,
+  importViews,
   MAX_WIDTH,
   MIN_WIDTH,
   matchesFilter,
   moveColumn,
   orderColumns,
+  readBlockViews,
   readViews,
   renameView,
   setColumnWidth,
@@ -340,6 +399,9 @@ export {
   type ViewFilter,
   type ViewRecord,
   type ViewSort,
+  type ViewsJSON,
   type ViewType,
+  viewJSON,
   viewsOf,
+  writeBlockViews,
 } from "./views.ts";

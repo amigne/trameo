@@ -24,7 +24,7 @@ function ToolList({ tools }: { tools: Tool[] }) {
           <span className="font-medium">{tool.title}</span>
           {" · "}
           <span className="text-fg-faint">
-            {tool.read_only ? t("Reads only") : t("Asks for confirmation")}
+            {tool.confirm ? t("Asks for confirmation") : t("Reads only")}
           </span>
           {tool.description && <p className="text-fg-faint">{tool.description}</p>}
         </li>

@@ -592,6 +592,13 @@ class AutomationService:
 
     # Runs
 
+    def personal(self, automation: AutomationInfo) -> bool:
+        """Whether a person is behind its runs (manual, button, page change), who then acts
+        with their own rights; otherwise (schedule, date, webhook, unknown trigger) a run
+        acts with its author's rights."""
+        trigger = self.registry.triggers.get(automation.trigger.get("type", ""))
+        return trigger.personal if trigger is not None else False
+
     async def start(
         self,
         automation_id: UUID,
@@ -601,21 +608,27 @@ class AutomationService:
         source: Acting | None = None,
         device: str | None = None,
         key: str | None = None,
+        personal_only: bool = False,
     ) -> RunInfo | None:
         """Starts a run, or records why it cannot start (`refused`, `stopped`).
 
         `source`: the run whose change triggered this one (page triggers, #247). `key`:
         what started it (a change); a key already used for this automation starts nothing
-        and returns None.
+        and returns None. `personal_only`: refuses an automation that would act with its
+        author's rights, checked on the automation the run starts from (#467, #525).
         """
         automation = await self.get(automation_id)
-        trigger = self.registry.triggers.get(automation.trigger.get("type", ""))
+        if personal_only and not self.personal(automation):
+            raise Refused("not_a_button", "This automation is not run by a button.")
         depth = source.depth + 1 if source is not None else 0
         if source is not None and source.automation_id == automation_id:
             # An automation never triggers itself: nothing is recorded.
             raise Refused("automation_self", "An automation does not trigger itself.")
-        personal = trigger.personal if trigger is not None else False
-        acting = triggered_by if personal and triggered_by is not None else automation.author_id
+        acting = (
+            triggered_by
+            if self.personal(automation) and triggered_by is not None
+            else automation.author_id
+        )
         now = self.now()
         reason: str | None = None
         state = "queued"

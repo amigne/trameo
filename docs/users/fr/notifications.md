@@ -46,7 +46,7 @@ Trameo peut afficher les notifications par votre navigateur ou l'application ins
 2. Cliquez sur **Recevoir les notifications sur cet appareil**, puis autorisez les notifications quand le navigateur le demande.
 3. Cliquez sur **Envoyer un test** sur le nouveau canal : une notification s'affiche sur l'appareil.
 
-Chaque appareil qui reçoit les notifications apparaît dans les canaux avec son navigateur et son système, par exemple « Firefox · Linux » ; celui que vous utilisez est marqué **cet appareil**. Cliquer sur une notification ouvre sa page dans Trameo. **Retirer** arrête les notifications sur cet appareil. Un appareil qui ne peut plus les recevoir (navigateur réinitialisé, ou notifications coupées dans le navigateur) est retiré de lui-même.
+Chaque appareil qui reçoit les notifications apparaît dans les canaux avec son navigateur et son système, par exemple « Firefox · Linux » ; celui que vous utilisez est marqué **cet appareil**. Cliquer sur une notification ouvre sa page dans Trameo. **Retirer** arrête les notifications sur cet appareil, tout comme **Se déconnecter** dans le navigateur. Un appareil qui ne peut plus les recevoir (navigateur réinitialisé, ou notifications coupées dans le navigateur) est retiré de lui-même.
 
 Un nouvel appareil reçoit les notifications normales, hautes et urgentes.
 

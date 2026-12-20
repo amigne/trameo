@@ -212,6 +212,8 @@ export function FilterRow({
   const members = useMembers();
   const { tree } = useWorkspace();
   const property: PropertyRecord | undefined = columns.get(filter.property);
+  // The rows a relation links to; for a reverse relation, those of its source (ADR 0054).
+  const relationRows = property?.relationTo ?? property?.reverseOf?.database ?? null;
   const builtIn = extra.find((c) => c.id === filter.property);
   const type =
     filter.property === TITLE_COLUMN
@@ -289,8 +291,8 @@ export function FilterRow({
             onChange={(event) => onChange({ ...filter, value: event.target.value })}
           >
             <option value="">—</option>
-            {(property?.relationTo
-              ? tree.children(property.relationTo).filter((p) => p.kind === "page")
+            {(relationRows
+              ? tree.children(relationRows).filter((p) => p.kind === "page")
               : [...tree.pages.values()].filter(
                   (p) => (p.kind === "page" || p.kind === "database") && !p.isTemplate,
                 )

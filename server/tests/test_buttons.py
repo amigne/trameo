@@ -12,6 +12,7 @@ from pycrdt import Doc, XmlFragment
 
 from tests.conftest import Account, MakeAccount, attach_page
 from trameo.api.v1.buttons import runs_offline
+from trameo.automations import Refused
 from trameo.blocks.content import write_fragment
 
 pytestmark = pytest.mark.db
@@ -130,3 +131,62 @@ def test_runs_offline(app: FastAPI) -> None:
     assert runs_offline(services, info([local, server], "partial"))
     branch = {"id": "c", "type": "if", "condition": {}, "then": [server], "else": []}
     assert not runs_offline(services, info([local, branch]))
+
+
+async def test_a_button_does_not_start_an_automation_acting_as_its_author(
+    app: FastAPI, client: httpx.AsyncClient, admin: Account, make_account: MakeAccount
+) -> None:
+    """#467: a schedule's runs act with its author's rights, so no button may start it."""
+    services = app.state.services
+    made = await client.post("/api/v1/workspaces", headers=admin.headers, json={"name": "B"})
+    workspace_id = made.json()["id"]
+    viewer = await make_account(workspace_id, "viewer")
+    page_id = await attach_page(os.environ["TRAMEO_DATABASE_URL"], workspace_id)
+    created = await client.post(
+        f"/api/v1/workspaces/{workspace_id}/automations",
+        headers=admin.headers,
+        json={
+            "name": "Nightly",
+            "trigger": {"type": "core.schedule", "config": {"every": "day", "time": "03:00"}},
+            "steps": [
+                {
+                    "id": "t",
+                    "type": "action",
+                    "action": "core.move_page",
+                    "config": {"page": "{{trigger.page_id}}", "trash": True},
+                }
+            ],
+        },
+    )
+    assert created.status_code == 201, created.text
+    automation_id = created.json()["id"]
+    assert created.json()["button"] is False
+    await _write_button(services, page_id, automation_id, "readers")
+    url = f"/api/v1/pages/{page_id}/buttons/b1"
+
+    shown = (await client.get(url, headers=viewer.headers)).json()
+    assert (shown["can_click"], shown["reason"]) == (False, "not_a_button")
+    clicked = await client.post(f"{url}/run", headers=viewer.headers)
+    assert clicked.status_code == 403, clicked.text
+    device = await client.post(f"{url}/device-runs", headers=viewer.headers, json={})
+    assert device.status_code in (403, 422), device.text
+    # Even past the check of the button (its trigger changed in between), the run does not
+    # start with the author's rights (#525).
+    with pytest.raises(Refused) as refused:
+        await services.automations.start(
+            UUID(automation_id),
+            {"page_id": page_id, "block_id": "b1", "via": "button"},
+            triggered_by=UUID(viewer.user_id),
+            personal_only=True,
+        )
+    assert refused.value.code == "not_a_button"
+    await services.automations.run_due()
+    assert await services.automations.runs(UUID(automation_id)) == []
+    page = await services.documents.get_page(UUID(page_id))
+    assert page is not None
+    assert page.trashed_at is None
+
+    listed = await client.get(
+        f"/api/v1/workspaces/{workspace_id}/automations", headers=admin.headers
+    )
+    assert {a["name"]: a["button"] for a in listed.json()} == {"Nightly": False}

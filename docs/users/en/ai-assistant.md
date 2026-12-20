@@ -149,13 +149,13 @@ The image appears where the caret was, as a proposal. Only you see it.
 
 Only keys whose provider offers a model that generates images can be used: OpenAI, Google Gemini, or a self-hosted image model. The image models of a key are offered in the menu next to **Generate**; the choice is remembered on this device.
 
-Generating an image needs the right to change pages in the workspace, and such a key.
+Generating an image needs the right to change pages in the workspace, and such a key. The image is a file of yours: it counts in your storage quota, when your server sets one.
 
 ## Tools of other services
 
 When the administrator has declared MCP servers (a calendar, an issue tracker, home automation…) and an owner of the workspace has chosen them, the assistant can use their tools while answering: look up the next events, create a ticket… Each tool used shows above the answer, with its result: **ran**, **failed to run** or **not run**.
 
-A tool that only reads runs at once. Any other first shows what it is about to do, with its values: click **Run** to let it, or **Don't run**; the assistant then goes on with its answer.
+A tool that only reads, with nothing but numbers, dates or set choices as values, runs at once. Any other first shows what it is about to do, with its values: click **Run** to let it, or **Don't run**; the assistant then goes on with its answer.
 
 ![A tool waiting for confirmation](images/ai-mcp-confirm.png)
 

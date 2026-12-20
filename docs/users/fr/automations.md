@@ -135,12 +135,12 @@ Un bloc **Bouton** (`/button` dans une page) exécute une automatisation quand o
 La roue dentée à côté du bouton ouvre ses réglages :
 
 - **Libellé**, **Icône** et **Style** (**Plein** ou **Contour**). Sans libellé, le bouton affiche le nom de son automatisation.
-- **Automatisation** : celle qu'il exécute. Seul le propriétaire de l'espace peut la choisir.
+- **Automatisation** : celle qu'il exécute. Seul le propriétaire de l'espace peut la choisir, parmi les automatisations lancées par une personne : **Exécution manuelle** et déclencheurs de page, pas les planifications, les dates ni les webhooks entrants.
 - **Qui peut cliquer** : **Les éditeurs de la page** (par défaut), ou **Toute personne qui peut lire la page**.
 
 L'exécution agit avec les droits de la personne qui clique, et la page est sa donnée de déclenchement. Après un clic, le bouton indique si l'exécution est en cours, faite ou en échec ; le propriétaire de l'espace a un lien vers le journal.
 
-Un bouton est désactivé, avec la raison au survol, quand vous ne pouvez pas l'utiliser, quand son automatisation est en pause, suspendue ou supprimée, ou, sans réseau, quand cet appareil ne l'a jamais affiché en ligne.
+Un bouton est désactivé, avec la raison au survol, quand vous ne pouvez pas l'utiliser, quand son automatisation est en pause, suspendue ou supprimée, quand son automatisation est une planification, une date ou un webhook entrant, ou, sans réseau, quand cet appareil ne l'a jamais affiché en ligne.
 
 Dans un export Markdown, un bouton devient son libellé.
 

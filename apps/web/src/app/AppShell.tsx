@@ -12,6 +12,7 @@ import { CrashBoundary } from "./crash.tsx";
 import { WorkspaceIcons } from "./file-values.tsx";
 import { LoomListener } from "./flourish.tsx";
 import { GenerationDialog } from "./generation.tsx";
+import { GraphView } from "./graph.tsx";
 import { CenteredMessage, Header } from "./Header.tsx";
 import { t, useAppT } from "./i18n.ts";
 import { JournalOpener, useJournalPending } from "./journal.tsx";
@@ -26,6 +27,7 @@ import { PropertiesView } from "./PropertiesView.tsx";
 import { RetypeDialog } from "./retype.tsx";
 import { SearchPalette } from "./SearchPalette.tsx";
 import { Sidebar } from "./Sidebar.tsx";
+import { ScratchpadView } from "./scratchpad.tsx";
 import { SessionProvider, useSession } from "./session.tsx";
 import { useConnectionStatus } from "./sync.ts";
 import { TagView } from "./TagView.tsx";
@@ -138,6 +140,8 @@ function Layout() {
       currentPageId={route.kind === "page" ? route.id : null}
       currentTagId={route.kind === "tag" ? route.id : null}
       trashOpen={route.kind === "trash"}
+      graphOpen={route.kind === "graph"}
+      scratchpadOpen={route.kind === "scratchpad"}
       propertiesOpen={route.kind === "properties"}
       templatesOpen={route.kind === "templates"}
       currentCollectionId={route.kind === "collection" ? route.id : null}
@@ -170,6 +174,10 @@ function Layout() {
         <TabBar />
         {route.kind === "page" && <PageView key={route.id} pageId={route.id} onExpand={expand} />}
         {route.kind === "trash" && <TrashView onExpand={expand} />}
+        {route.kind === "graph" && (
+          <GraphView key={route.centre ?? ""} centre={route.centre} onExpand={expand} />
+        )}
+        {route.kind === "scratchpad" && <ScratchpadView onExpand={expand} />}
         {route.kind === "properties" && <PropertiesView onExpand={expand} />}
         {route.kind === "templates" && <TemplatesView onExpand={expand} />}
         {route.kind === "tag" && <TagView key={route.id} tagId={route.id} onExpand={expand} />}

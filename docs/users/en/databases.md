@@ -15,7 +15,7 @@ A database has a title, an icon, a cover and a description, like a page ([Pages]
 - **New row**, under the table, adds a row; type its name in the **Name** column.
 - **New row as page**, in **Database actions** (“⋯” at the top right), adds a row and opens it as a page.
 - **Open** opens the row as a page. A row page is an ordinary page: it has content, and the columns of the database appear as its properties.
-- **Move to the trash** deletes the row.
+- **Move to the trash** deletes the row. A row with no name, no value and nothing in its page is deleted for good, with **Undo** for a few seconds; so is a database with no title, no row and no column or view added ([Empty items](pages.md#empty-items)).
 
 These two buttons appear over the end of the name of a row when you point at the right edge of its cell, or when you reach them with <kbd>Tab</kbd>. On a touch screen, tap the “⋯” button at the end of the cell to show them.
 
@@ -33,20 +33,22 @@ Only pages can become rows: folders and databases stay outside.
 
 ## Columns
 
-Click **Add a column** (the “+” at the end of the header) to add a column: a property of the workspace, or a new one with its type ([Properties](organize/properties.md#types-of-properties)). Drag the edge of a header to change the width of its column. Drag a header itself to move its column: the order is saved for the current view, and the **Name** column stays first.
+Click **Add a column** (the “+” at the end of the header) to add a column: a property of the workspace, or a new one with its type ([Properties](organize/properties.md#types-of-properties)). Drag the edge of a header to change the width of its column. In a column narrower than its name, the name is cut: point at it to read it in full. Drag a header itself to move its column: the order is saved for the current view, and the **Name** column stays first.
 
 Click the name of a column to open its menu:
 
 - **Rename**;
 - **Required**: a row without a value in this column is flagged (“Required value missing”);
 - **One person only**, for a person column;
-- **One page only** and **Links to**, for a relation column ([Pages of a relation](organize/properties.md#pages-of-a-relation));
+- **One page only**, **Links to** and **Show in the linked database**, for a relation column ([Pages of a relation](organize/properties.md#pages-of-a-relation), [Reverse relation columns](#reverse-relation-columns));
 - **Format: Number** (or the current format), for a number column;
 - **Hide in this view**;
 - **Move left** and **Move right**, in the current view;
 - **In row pages: always** (or the current setting): whether the column is shown in the properties of row pages, **Always show**, **Show when filled** or **Hide**. A row page can still show its hidden columns on demand;
-- **Edit the formula…**, for a formula column;
+- **Edit the formula…**, for a formula column, and **Edit the rollup…**, for a rollup column;
 - **Delete the property…**.
+
+![Adding a column](images/database-add-column.png)
 
 ### Formula columns
 
@@ -92,6 +94,30 @@ The values of a formula column cannot be typed: they change with the row. They c
 
 Renaming a column updates the formulas that use it.
 
+### Reverse relation columns
+
+A relation column that links to the rows of another database can show its other side in that database: in the menu of the relation column, click **Show in the linked database**. A **Reverse relation** column appears in the other database: each row lists the rows that link to it. Click a row to open it. Click **Show in the linked database** again to remove the column.
+
+![The menu of a relation column](images/relation-reverse-menu.png)
+
+![A reverse relation column, in the linked database](images/database-reverse-relation.png)
+
+The column is named after the database of the relation; when that database shows several of its relations, the name of the relation follows in brackets. It follows renames, and goes away when the relation is deleted or links to another database. Rows in the trash are not listed.
+
+A reverse relation column can be filtered and sorted like a relation, and is exported with the titles of the rows. It cannot be edited: links are changed in the relation column.
+
+### Rollup columns
+
+A rollup column computes a value over the rows linked by a relation column: the total cost of the activities of a trip, or the date of the first one. Add a column of type **Rollup**, then choose:
+
+- the **Relation**: a relation column that links to the rows of another database, or a reverse relation column;
+- the **Column** of the linked database to read;
+- the **Function**: **Count all**, **Count filled**, **Count empty**, **Count unique values**, **Percent checked** and **Percent unchecked** (a checkbox column), **Sum** and **Average** (a number column), **Minimum** and **Maximum** (a number or date column), **Earliest to latest** (a date column), or **List of values**.
+
+**Edit the rollup…**, in the menu of the column, changes these choices. The result updates when the linked rows change. It sorts and filters as a number, a date or a text, depending on the function, and formulas can read it. When a rollup cannot be computed (its relation or column was deleted, the function does not apply to the column, or it reads another rollup), its cells show **Error**: hover it to see why.
+
+![A rollup column](images/database-rollup.png)
+
 ## Views
 
 The tabs above the rows are the views of the database. Each view has its own type, filters, sorts and shown columns. Click **Add a view** (“+”) and choose its type: **Table**, **List**, **Kanban**, **Gallery**, **Calendar** or **Record**.
@@ -116,6 +142,8 @@ Rows and columns, with values edited in their cells.
 
 One line per row, with its shown columns.
 
+![A database shown as a list](images/database-list.png)
+
 ### Kanban
 
 Cards in lanes, one per option of a **Select** or **Person** column (chosen in **Group by**), plus a lane for rows without a value. Drag a card to another lane to change its value. **New card** adds a row in a lane.
@@ -126,9 +154,13 @@ Cards in lanes, one per option of a **Select** or **Person** column (chosen in *
 
 A card per row, with the cover of its page, or else the first image of a **Files** column.
 
+![A database shown as a gallery](images/database-gallery.png)
+
 ### Calendar
 
 Rows placed on the days of a month, by a **Date** column (chosen in **Date**). **Previous month**, **Next month** and **Today** move in time. Drag a row to another day to change its date; the “+” of a day adds a row on that day. The rows without a date are counted under the calendar.
+
+![A database shown on a calendar](images/database-calendar.png)
 
 ### Record
 
@@ -147,9 +179,16 @@ Next to **New row**, the **Row templates** menu lists the templates of the datab
 
 - choose one to add a row made from it;
 - **New row template** creates one;
-- **Template of new rows** chooses the template every new row starts from, or **None**.
+- **Template of new rows** chooses the template every new row starts from, or **None**;
+- **Manage the templates** lists each template, to **Edit** it (it opens as a page), **Rename…** it, **Duplicate** it within the database, or **Delete** it.
 
-A row template is edited like a page; it gives new rows its content and its values. See also [Templates](templates.md).
+A row template is edited like a page; it gives new rows its content and its values. See also [Templates](templates.md), where the row templates of every database are listed too.
+
+A deleted template goes to the trash; rows already made from it keep their content and values. When it is the **Template of new rows** or the **Template content of rows**, Trameo asks first: the **Template of new rows** goes back to **None**, and the rows stop showing the **Template content** until the template is restored from the trash.
+
+![Managing a row template](images/row-templates-manage.png)
+
+![The row templates of a database](images/row-templates.png)
 
 ## Template content of rows
 
@@ -179,7 +218,21 @@ The block is read-only and always up to date: a change of a value, of the name o
 - **Database** (`/database`) creates a new database and shows it in the page.
 - **View of a database** (`/linked-database`) shows an existing database of the workspace: search it, then choose it.
 
-The database is shown with its views, and can be edited there as on its own page. In a page you can only read, you can still switch views, without saving the choice.
+The database is shown with its views, or those of the block (see below), and can be edited there as on its own page. In a page you can only read, you can still switch views, without saving the choice.
+
+![A view of a database inside a page](images/linked-database.png)
+
+### Views of the block
+
+A **View of a database** has views of its own: its tabs, layouts, filters, sorts, grouping, and hidden or ordered columns belong to the block. It starts with a copy of the first view of the database. Changing them leaves the views of the database and of the other blocks unchanged, and the reverse. Rows, values and columns stay those of the database. The views of the block are kept with the page: they follow it when it is duplicated. Anyone who can edit the page can change them, even when they can only read the database.
+
+The **Views of the block** button, next to the title of the database, offers:
+
+- **Views of this block** or **Views of the database**, the views shown. A block made with **Database** shows the views of the database at first. The views of the block are kept when it shows those of the database;
+- **Copy a view of the database**, which adds a copy of one of its views to the block;
+- **Save the view to the database**, which adds a copy of the view shown to the views of the database.
+
+![The views of a database block](images/block-views.png)
 
 ## Width of a database
 
@@ -208,3 +261,6 @@ A text that starts with `=`, `+`, `-` or `@` gets an apostrophe in front of it, 
 - The CSV export holds the values of the rows, not their content.
 - A formula reads the columns of its own database only. In exports, `today()` and `now()` are the day and time of the server, in UTC.
 - Formula results are not found by search.
+- A reverse relation column is read only, and is not shown until the database of its relation is available on the device.
+- A relation that links to any page has no reverse column.
+- A rollup cannot read another rollup, nor a formula that reads one. It is not shown until the linked database is available on the device.

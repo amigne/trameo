@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import threading
+import time
 import uuid
 
 import httpx
@@ -17,7 +18,7 @@ from trameo.api.security import (
     attempt,
     same_origin,
 )
-from trameo.api.v1.auth import account_limiter, login_limiter
+from trameo.api.v1.auth import account_limiter, account_network_limiter, login_limiter
 from trameo.api.v1.invitations import accept_limiter
 from trameo.api.v1.workspaces import member_limiter
 from trameo.core.config import Settings
@@ -166,17 +167,145 @@ async def test_plain_http_warning_once(caplog: pytest.LogCaptureFixture) -> None
 
 
 async def test_too_many_attempts(client: httpx.AsyncClient, alice: Account) -> None:
-    key = f"email:{alice.email}"
-    account_limiter.reset(key)
+    """Failures from the client's network stop that network for this account (#469)."""
+    key = f"email:{alice.email}|net:127.0.0.0/24"
+    account_network_limiter.reset(key)
     try:
-        for _ in range(account_limiter.limit):
-            account_limiter.hit(key)
+        for _ in range(account_network_limiter.limit):
+            account_network_limiter.hit(key)
         blocked = await client.post(
             "/api/v1/auth/login", json={"email": alice.email, "password": PASSWORD}
         )
         assert blocked.status_code == 429
     finally:
-        account_limiter.reset(key)
+        account_network_limiter.reset(key)
+
+
+async def test_failures_elsewhere_slow_the_account_down_without_locking_it(
+    app: FastAPI, alice: Account, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#469: 50 failures from 5 networks, then the owner signs in from another one."""
+    from trameo.api.v1 import auth
+
+    monkeypatch.setattr(auth, "ACCOUNT_DELAY", 0.05)
+    account = f"email:{alice.email}"
+    hosts = [f"198.51.{n}.7" for n in range(5)]
+    login = {"email": alice.email, "password": "mauvais mot"}
+    try:
+        for host in hosts:
+            transport = httpx.ASGITransport(app=app, client=(host, 4000))
+            async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+                for _ in range(login_limiter.limit):
+                    assert (await c.post("/api/v1/auth/login", json=login)).status_code == 401
+        assert account_limiter.blocked(account)
+        owner = httpx.ASGITransport(app=app, client=("203.0.113.20", 4000))
+        async with httpx.AsyncClient(transport=owner, base_url="http://test") as c:
+            # Still slowed, not refused: a wrong password is still checked (and wrong).
+            assert (await c.post("/api/v1/auth/login", json=login)).status_code == 401
+            device = await c.post(
+                "/api/v1/auth/device",
+                json={"email": alice.email, "password": PASSWORD, "device": "Phone"},
+            )
+            assert device.status_code == 201, device.text
+        # The right password gave the account's counter back: signed in at once.
+        assert not account_limiter.blocked(account)
+        for _ in range(account_limiter.limit):
+            account_limiter.hit(account)
+        async with httpx.AsyncClient(transport=owner, base_url="http://test") as c:
+            ok = await c.post(
+                "/api/v1/auth/login", json={"email": alice.email, "password": PASSWORD}
+            )
+            assert ok.status_code == 200
+    finally:
+        account_limiter.reset(account)
+        for host in [*hosts, "203.0.113.20"]:
+            login_limiter.reset(f"ip:{host}")
+            account_network_limiter.reset(f"{account}|net:{host.rsplit('.', 1)[0]}.0/24")
+
+
+async def test_slowed_sign_ins_are_bounded(
+    app: FastAPI, alice: Account, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Guessing over many networks waits one at a time; beyond the queue, it is refused."""
+    from trameo.api.v1 import auth
+
+    monkeypatch.setattr(auth, "ACCOUNT_DELAY", 0.2)
+    monkeypatch.setattr(auth, "MAX_SLOWED", 3)
+    account = f"email:{alice.email}"
+    for _ in range(account_limiter.limit):
+        account_limiter.hit(account)
+    hosts = [f"192.0.{n}.9" for n in range(8)]
+
+    async def one(host: str) -> int:
+        transport = httpx.ASGITransport(app=app, client=(host, 4000))
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+            response = await c.post(
+                "/api/v1/auth/login", json={"email": alice.email, "password": "mauvais mot"}
+            )
+            return response.status_code
+
+    try:
+        codes = await asyncio.gather(*(one(h) for h in hosts))
+        assert sorted(codes) == [401, 401, 401, 429, 429, 429, 429, 429]
+    finally:
+        account_limiter.reset(account)
+        for host in hosts:
+            login_limiter.reset(f"ip:{host}")
+            account_network_limiter.reset(f"{account}|net:{host.rsplit('.', 1)[0]}.0/24")
+
+
+async def test_sign_ins_of_an_account_have_a_ceiling(
+    app: FastAPI, alice: Account, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#523: past the ceiling of failures for an account, every network included, a
+    network where the account never signed in is refused, right password or not; one
+    where it recently signed in goes through at once, without waiting."""
+    from trameo.api.v1 import auth
+
+    monkeypatch.setattr(auth, "ACCOUNT_DELAY", 5.0)
+    account = f"email:{alice.email}"
+    right = {"email": alice.email, "password": PASSWORD}
+    home = httpx.ASGITransport(app=app, client=("203.0.113.20", 4000))
+    other = httpx.ASGITransport(app=app, client=("198.51.100.30", 4000))
+    try:
+        # The owner signed in from home before the guessing started.
+        async with httpx.AsyncClient(transport=home, base_url="http://test") as c:
+            assert (await c.post("/api/v1/auth/login", json=right)).status_code == 200
+        for _ in range(auth.account_ceiling.limit):
+            auth.account_ceiling.hit(account)
+            auth.account_limiter.hit(account)
+        async with httpx.AsyncClient(transport=other, base_url="http://test") as c:
+            refused = await c.post("/api/v1/auth/login", json=right)
+            assert refused.status_code == 429
+        # From home: no ceiling and no wait (`ACCOUNT_DELAY` would take 5 s).
+        start = time.monotonic()
+        async with httpx.AsyncClient(transport=home, base_url="http://test") as c:
+            assert (await c.post("/api/v1/auth/login", json=right)).status_code == 200
+        assert time.monotonic() - start < 2
+        # The right password gave the counters back: the other network goes through again.
+        async with httpx.AsyncClient(transport=other, base_url="http://test") as c:
+            assert (await c.post("/api/v1/auth/login", json=right)).status_code == 200
+    finally:
+        account_limiter.reset(account)
+        auth.account_ceiling.reset(account)
+        auth._known.pop(account, None)
+        for host in ("203.0.113.20", "198.51.100.30"):
+            login_limiter.reset(f"ip:{host}")
+            account_network_limiter.reset(f"{account}|net:{host.rsplit('.', 1)[0]}.0/24")
+
+
+async def test_known_networks_are_bounded() -> None:
+    from trameo.api.v1 import auth
+
+    account = "email:bounded@example.org"
+    try:
+        for n in range(auth.MAX_KNOWN + 5):
+            auth._remember(account, f"10.0.{n}.0/24")
+        assert len(auth._known[account]) == auth.MAX_KNOWN
+        assert auth._is_known(account, f"10.0.{auth.MAX_KNOWN + 4}.0/24")
+        assert not auth._is_known(account, "10.0.0.0/24")
+    finally:
+        auth._known.pop(account, None)
 
 
 async def test_one_address_cannot_lock_an_account(app: FastAPI, alice: Account) -> None:
@@ -275,6 +404,7 @@ async def test_display_preferences(client: httpx.AsyncClient, alice: Account) ->
         "ai_confirm": False,
         "show_properties": False,
         "sidebar_width": 256,
+        "scratchpad_days": 7,
     }
 
     changed = await client.patch(
@@ -292,6 +422,7 @@ async def test_display_preferences(client: httpx.AsyncClient, alice: Account) ->
         "ai_confirm": False,
         "show_properties": False,
         "sidebar_width": 256,
+        "scratchpad_days": 7,
     }
     # A single field changes; the name is not touched.
     changed = await client.patch(
@@ -308,6 +439,7 @@ async def test_display_preferences(client: httpx.AsyncClient, alice: Account) ->
         "ai_confirm": False,
         "show_properties": False,
         "sidebar_width": 256,
+        "scratchpad_days": 7,
     }
     toned = await client.patch(
         "/api/v1/me", headers=alice.headers, json={"preferences": {"emoji_skin_tone": 3}}

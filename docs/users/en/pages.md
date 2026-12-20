@@ -22,6 +22,8 @@ Hover the title and click **Add an icon**, or click the current icon to change i
 
 **Remove** takes the icon away.
 
+![The icon picker](images/icon-picker.png)
+
 ### Cover
 
 Hover the title and click **Add a cover**. Then:
@@ -46,6 +48,8 @@ Aliases are other names of the page: search finds the page by them, and they are
 ## Page width
 
 In **Page actions**, **Page width** sets how wide the content is shown: **Narrow** (by default), **Wide** or **Full width**.
+
+![The width of the page, in the page actions](images/page-width.png)
 
 ## Locking a page
 
@@ -88,6 +92,31 @@ Opening the link shows the page, scrolls to the block and highlights it briefly.
 Copying the link of a block is offered on pages you can edit.
 
 ![A block selected with its handle, on Copy link to block](images/copy-block-link.png)
+
+## Linked pages
+
+Click the link button at the top right of a page to open **Linked pages** beside it:
+
+- **Linked from**: the pages that link to this page, with the text around each link;
+- **Links to**: the pages this page links to.
+
+A link to a block or a heading of the page counts as a link to the page. The pages of a relation column count too, marked “relation”: untick **Include relation columns** to leave them out. Click a page to open it. Pages in the trash, and pages you cannot read, are not listed. Offline, the panel shows the lists it last received.
+
+![The linked pages of a page](images/linked-pages.png)
+
+## Graph of the pages
+
+**Graph** in the sidebar draws the pages and databases of the workspace as dots, and the links between them as lines. The more links a page has, the bigger its dot. Point at a page to light up its neighbours; click it to open it. Drag a page to move it, drag the background to move around, and zoom with the wheel or the buttons at the bottom right.
+
+- **Folder** and **Tag** keep only the pages of a folder, or carrying a tag.
+- **Include relation columns** adds the links made by relation columns.
+- **Show pages without links** adds the pages that link to no page and that no page links to.
+
+To see the neighbourhood of a page, choose **Show in the graph** in its menu: the graph is centred on it, with the pages it is linked to up to the chosen **Depth** (1 to 3). **Show the whole workspace** goes back to all the pages. Offline, the graph uses the links it last received.
+
+The graph shows at most 2,000 pages: beyond that, only the most linked ones, as the count at the top right says. **Folder**, **Tag** or **Show in the graph** show the others.
+
+![The graph of the pages of a workspace](images/graph.png)
 
 ## Duplicating a page
 
@@ -132,12 +161,34 @@ Hover a page and click its “⋯” button:
 
 If your role only allows reading, the menu only offers **Copy link**.
 
+![The menu of a page in the tree](images/tree-menu.png)
+
 ### Moving pages
 
 - Drag and drop a page in the tree. Dropped on the upper or lower edge of another page, it goes before or after it; dropped in the middle, it becomes its subpage.
 - Or choose **Move to…** in **Page actions**: search the destination page, folder or database, or choose **Root of the workspace**.
 
 A page moves with its subpages.
+
+### Moving or copying to another workspace
+
+In **Move to…**, choose another workspace you can write to in the list at the top, then the destination page or folder, or **Root of the workspace**. A confirmation says what follows, then:
+
+- **Move** takes the page and its subpages to the other workspace and deletes them from this one. Links from pages left here point to the new pages.
+- **Copy** puts a copy there and keeps the original here.
+
+![Moving a page to another workspace](images/move-to-workspace.png)
+
+What follows: content, title, icon, cover, properties, tags, attachments and the rows of a database; on a move, also comments, the lock and the review date. Properties and tags are matched by name in the other workspace, and created there if missing. In the other workspace, the pages get the day of the move as their creation date.
+
+What does not follow: page history, watchers and automations bound to the pages. Synced blocks are copied: they are no longer synced with the pages left in this workspace.
+
+Limitations:
+
+- you need to be online;
+- moving needs the right to delete the pages here, and both moving and copying need the right to write in the other workspace;
+- a database of the other workspace cannot be the destination;
+- at most 2000 pages at once.
 
 ### Selecting several pages
 
@@ -149,6 +200,8 @@ Hold <kbd>Ctrl</kbd> (<kbd>⌘</kbd> on a Mac) and click pages to add them to th
 
 You can also drag a selection in the tree.
 
+![Two pages selected, and the bar of the selection](images/select-pages.png)
+
 ## The trash
 
 **Move to the trash** (in **Page actions** or in the menu of the tree) deletes a page with its subpages. A page in the trash can still be opened: a banner says so and offers **Restore** and **Delete for good**.
@@ -158,6 +211,22 @@ Open **Trash** at the bottom of the sidebar to see every deleted item:
 - **Restore** puts the item back where it was;
 - **Delete for good** erases it, after a confirmation;
 - **Empty the trash** erases every item, after a confirmation.
+
+![The trash](images/trash.png)
+
+### Empty items
+
+An empty item is deleted for good instead of going to the trash:
+
+- a page with no title and nothing in it: no content, icon, cover, tags, property values, comments or subpages;
+- a folder that holds nothing, whatever its title, with no icon and no **Template of new pages**;
+- a database with no title, no row, and no column or view added.
+
+A message confirms the deletion, with **Undo** for 15 seconds; the item is erased once the message is gone. When several items are deleted together, each empty one is erased and the others go to the trash.
+
+![The message of an item deleted for good, with Undo](images/deleted-for-good.png)
+
+An item whose content is not loaded and synced goes to the trash, offline for example. So does an empty item when Trameo is closed or reloaded before the message is gone.
 
 ## Exporting and printing a page
 

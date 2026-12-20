@@ -4,13 +4,14 @@
  * name, a value that would be lost or a required column with no value is asked in a window
  * before the page moves. Several pages move together with one question (#17).
  */
-import { Button, Dialog } from "@trameo/ui";
+import { Button, Dialog, Select } from "@trameo/ui";
 import {
   type BatchPlan,
   clearSource,
   DATABASE_KIND,
   databaseOf,
   decisionsFor,
+  fileNote,
   isSilent,
   type MoveDecisions,
   type MovePlan,
@@ -33,12 +34,15 @@ import {
 } from "@trameo/workspace";
 import { useState, useSyncExternalStore } from "react";
 import type * as Y from "yjs";
+import { api } from "./api.ts";
+import { serverMessage } from "./errors.ts";
 import { ItemIcon } from "./ItemList.tsx";
 import { t } from "./i18n.ts";
+import { navigateToPage, pagePath } from "./navigation.ts";
 import { ValueDisplay, ValueEditor } from "./properties.tsx";
-import { holdDocument } from "./sync.ts";
+import { holdDocument, useConnectionStatus, useDocument } from "./sync.ts";
 import { notify } from "./toasts.tsx";
-import { pageLabel } from "./workspace.tsx";
+import { canWrite, pageLabel, useTree, useWorkspace, type WorkspaceInfo } from "./workspace.tsx";
 
 interface Question {
   /** "Title" of the page, or "3 items". */
@@ -368,7 +372,8 @@ interface Destination {
 
 /**
  * "Move to…" from the page menu, or for a selection (sidebar, database rows): the way out
- * of a database, whose rows the sidebar hides.
+ * of a database, whose rows the sidebar hides. Another workspace the account can write to
+ * may be chosen (#414): the pages are then moved or copied there by the server.
  */
 export function MoveToDialog({
   root,
@@ -376,51 +381,124 @@ export function MoveToDialog({
   open,
   onOpenChange,
   onMoved,
+  filing = false,
 }: {
   root: Y.Doc;
   pageIds: readonly string[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onMoved?: (count: number) => void;
+  /** Scratchpad notes (#413): filed as ordinary pages, never copied, not into a database. */
+  filing?: boolean;
 }) {
+  const { info, workspaces, canWrite: writable } = useWorkspace();
   const [query, setQuery] = useState("");
+  const [target, setTarget] = useState<string | null>(null);
+  const [pending, setPending] = useState<PendingTransfer | null>(null);
+  const others = workspaces.filter((w) => w.id !== info?.id && canWrite(w.role));
+  const elsewhere = others.find((w) => w.id === target) ?? null;
+  const remote = useDocument(open && elsewhere ? elsewhere.root_doc_id : null);
+  const remoteTree = useTree(remote.document?.doc ?? null);
+  const connection = useConnectionStatus();
   if (!open) return null;
   const tree = readTree(root);
   const pages = pageIds.map((id) => tree.get(id)).filter((p): p is PageRecord => !!p);
   const [page] = pages;
   if (!page) return null;
+  const close = (next: boolean) => {
+    if (!next) {
+      setQuery("");
+      setTarget(null);
+      setPending(null);
+    }
+    onOpenChange(next);
+  };
+  const title =
+    pages.length === 1
+      ? t("Move “{{name}}”", { name: pageLabel(page.title) })
+      : t("Move {{count}} items", { count: pages.length });
+  if (pending && elsewhere) {
+    return (
+      <Dialog open onOpenChange={close} title={title}>
+        <TransferConfirm
+          pending={pending}
+          workspace={elsewhere}
+          count={pages.length}
+          name={pageLabel(page.title)}
+          online={connection === "online"}
+          onBack={() => setPending(null)}
+          onDone={(n) => {
+            close(false);
+            onMoved?.(n);
+          }}
+          sourceId={info?.id ?? ""}
+          pageIds={pageIds}
+          filing={filing}
+        />
+      </Dialog>
+    );
+  }
   const all: Destination[] = [];
-  walk(tree, null, [], all);
   const wanted = fold(query.trim());
-  const onlyPages = pages.some((p) => p.kind === "page");
-  const found = all
-    .filter(
+  let found: Destination[];
+  if (elsewhere) {
+    walk(remoteTree, null, [], all);
+    found = all.filter(({ item }) => item.kind !== DATABASE_KIND && !remoteTree.isInTrash(item.id));
+  } else {
+    walk(tree, null, [], all);
+    const onlyPages = pages.some((p) => p.kind === "page");
+    found = all.filter(
       ({ item }) =>
         !pages.every((p) => p.parent === item.id) &&
         !pages.some((p) => tree.isWithin(item.id, p.id)) &&
-        (item.kind !== DATABASE_KIND || onlyPages),
-    )
+        (item.kind !== DATABASE_KIND || (onlyPages && !filing)),
+    );
+  }
+  found = found
     .filter(({ item, path }) => fold(`${path} ${pageLabel(item.title)}`).includes(wanted))
     .slice(0, 50);
-  const go = (parent: string | null) => {
-    onOpenChange(false);
-    setQuery("");
+  const go = (parent: string | null, label: string) => {
+    if (elsewhere) {
+      setPending({ parent, label });
+      return;
+    }
+    close(false);
     const moving = new Set(pageIds);
     const index = tree.children(parent).filter((p) => !moving.has(p.id)).length;
+    if (filing) {
+      const filed = pageIds.filter((id, i) => fileNote(root, id, { parent, index: index + i }));
+      if (filed.length > 0) notify(t("Filed: it is now an ordinary page."));
+      onMoved?.(filed.length);
+      return;
+    }
     void movePagesWithValues(root, pageIds, { parent, index }).then((n) => onMoved?.(n));
   };
+  const showRoot = elsewhere || filing ? true : pages.some((p) => p.parent !== null);
   return (
     <Dialog
       open
-      onOpenChange={onOpenChange}
-      title={
-        pages.length === 1
-          ? t("Move “{{name}}”", { name: pageLabel(page.title) })
-          : t("Move {{count}} items", { count: pages.length })
-      }
+      onOpenChange={close}
+      title={title}
       description={t("Choose the destination page, folder or database.")}
     >
       <div className="flex flex-col gap-2">
+        {writable && others.length > 0 && (
+          <Select
+            aria-label={t("Workspace")}
+            value={target ?? ""}
+            onChange={(event) => {
+              setTarget(event.target.value || null);
+              setQuery("");
+            }}
+          >
+            <option value="">{info?.name ?? ""}</option>
+            {others.map((w) => (
+              <option key={w.id} value={w.id}>
+                {w.name}
+              </option>
+            ))}
+          </Select>
+        )}
         <input
           autoFocus
           aria-label={t("Search a destination")}
@@ -431,12 +509,12 @@ export function MoveToDialog({
         />
         {/* biome-ignore lint/a11y/noRedundantRoles: Safari drops the list role of unstyled lists */}
         <ul role="list" aria-label={t("Destinations")} className="flex flex-col">
-          {pages.some((p) => p.parent !== null) && wanted === "" && (
+          {showRoot && wanted === "" && (
             <li>
               <button
                 type="button"
                 className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-bg-hover"
-                onClick={() => go(null)}
+                onClick={() => go(null, elsewhere?.name ?? "")}
               >
                 {t("Root of the workspace")}
               </button>
@@ -447,7 +525,7 @@ export function MoveToDialog({
               <button
                 type="button"
                 className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-bg-hover"
-                onClick={() => go(item.id)}
+                onClick={() => go(item.id, pageLabel(item.title))}
               >
                 <ItemIcon item={item} className="shrink-0 text-fg-faint" />
                 <span className="truncate">{pageLabel(item.title)}</span>
@@ -461,5 +539,131 @@ export function MoveToDialog({
         </ul>
       </div>
     </Dialog>
+  );
+}
+
+interface PendingTransfer {
+  /** Destination page or folder, null for the root. */
+  parent: string | null;
+  /** Its title, or the workspace's name for the root. */
+  label: string;
+}
+
+/** Moves or copies pages to another workspace through the server (#414). */
+export async function transferPages(
+  sourceId: string,
+  pageIds: readonly string[],
+  workspaceId: string,
+  parent: string | null,
+  mode: "move" | "copy",
+): Promise<Record<string, string> | null> {
+  try {
+    const { data, error } = await api.POST("/api/v1/workspaces/{workspace_id}/transfers", {
+      params: { path: { workspace_id: sourceId } },
+      body: {
+        page_ids: [...pageIds],
+        destination_workspace_id: workspaceId,
+        parent_id: parent,
+        mode,
+      },
+    });
+    if (error || !data) {
+      const failure = (error ?? {}) as { code?: unknown; params?: unknown; detail?: string };
+      const message = serverMessage(failure.code, failure.params, failure.detail);
+      notify(t("Move impossible: {{error}}", { error: message ?? t("server error") }), "error");
+      return null;
+    }
+    return data.ids;
+  } catch {
+    notify(t("Moving to another workspace needs a connection to the server."), "error");
+    return null;
+  }
+}
+
+function TransferConfirm({
+  pending,
+  workspace,
+  count,
+  name,
+  online,
+  onBack,
+  onDone,
+  sourceId,
+  pageIds,
+  filing,
+}: {
+  pending: PendingTransfer;
+  workspace: WorkspaceInfo;
+  count: number;
+  name: string;
+  online: boolean;
+  onBack: () => void;
+  onDone: (count: number) => void;
+  sourceId: string;
+  pageIds: readonly string[];
+  filing: boolean;
+}) {
+  const [busy, setBusy] = useState(false);
+  const run = async (mode: "move" | "copy") => {
+    setBusy(true);
+    const ids = await transferPages(sourceId, pageIds, workspace.id, pending.parent, mode);
+    setBusy(false);
+    if (!ids) return;
+    notify(
+      mode === "move"
+        ? t("Moved to {{workspace}}.", { workspace: workspace.name })
+        : t("Copied to {{workspace}}.", { workspace: workspace.name }),
+    );
+    onDone(Object.keys(ids).length);
+    // The page shown moved away: open its copy, in the other workspace.
+    const shown = Object.entries(ids).find(([id]) => location.pathname === pagePath(id));
+    if (mode === "move" && shown) navigateToPage(shown[1], { replace: true });
+  };
+  const where =
+    pending.parent === null
+      ? t("to the root of {{workspace}}", { workspace: workspace.name })
+      : t("under “{{page}}” in {{workspace}}", {
+          page: pending.label,
+          workspace: workspace.name,
+        });
+  return (
+    <div className="flex flex-col gap-3 text-[13px]">
+      <p>
+        {count === 1
+          ? t("“{{name}}” and its subpages go {{where}}.", { name, where })
+          : t("{{count}} items and their subpages go {{where}}.", { count, where })}
+      </p>
+      {!filing && (
+        <ul className="list-disc pl-5 text-fg-muted">
+          <li>{t("Content, properties, tags, attachments and database rows follow.")}</li>
+          <li>{t("On a move, comments and the review date follow too.")}</li>
+          <li>
+            {t(
+              "Page history, watchers and automations do not follow. Synced blocks are no longer synced with the pages left behind.",
+            )}
+          </li>
+          <li>{t("The pages get today as their creation date.")}</li>
+          <li>{t("A move deletes the pages from this workspace; links to them follow.")}</li>
+        </ul>
+      )}
+      {!online && (
+        <p role="alert" className="text-danger">
+          {t("Moving to another workspace needs a connection to the server.")}
+        </p>
+      )}
+      <div className="flex justify-end gap-2">
+        <Button onClick={onBack} disabled={busy}>
+          {t("Back")}
+        </Button>
+        {!filing && (
+          <Button onClick={() => void run("copy")} disabled={busy || !online}>
+            {t("Copy")}
+          </Button>
+        )}
+        <Button variant="primary" onClick={() => void run("move")} disabled={busy || !online}>
+          {t("Move")}
+        </Button>
+      </div>
+    </div>
   );
 }

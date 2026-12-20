@@ -25,7 +25,11 @@ Dans cette leçon, vous créez la page du voyage et vous y écrivez.
 2. Ajoutez « Réserver les vols » et « Trouver un hôtel ». Cochez la première quand c'est fait.
 3. Tapez `/callout` pour ajouter un encadré, et écrivez-y un rappel : « Passeports valides au moins jusqu'en juin ».
 
+![Le menu « / »](../images/slash-menu.png)
+
 Il n'y a pas de bouton pour enregistrer : tout est enregistré au fil de la frappe.
+
+![La page du voyage, avec son icône, une liste, des tâches et un encadré](../images/interface.png)
 
 ## Pour aller plus loin
 

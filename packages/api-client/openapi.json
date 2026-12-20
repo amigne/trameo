@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Trameo",
-    "version": "0.2.1"
+    "version": "0.3.0"
   },
   "paths": {
     "/healthz": {
@@ -1598,6 +1598,50 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspace_id}/graph": {
+      "get": {
+        "tags": [
+          "workspaces"
+        ],
+        "summary": "Workspace Graph",
+        "description": "The graph of a workspace (#105): its pages and folders outside the trash, linked or\nnot (templates and synced contents left out), and the links between them, once per\npair and kind, links of a page to itself left out. Read from projections of the\ndocuments: a change of the last seconds may be missing for a moment.",
+        "operationId": "workspaceGraph",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceGraphOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/deleted-workspaces": {
       "get": {
         "tags": [
@@ -1743,6 +1787,53 @@
           },
           "404": {
             "description": "unknown synced block"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pages/{page_id}/links": {
+      "get": {
+        "tags": [
+          "pages"
+        ],
+        "summary": "Page Links",
+        "description": "The pages linking to a page (`incoming`) and the pages it links to (`outgoing`), by\ntitle: only pages of its workspace outside the trash. A page linked both by its content\nand by a relation is given once for each. Read from a projection of the documents: a\nlink written in the last seconds may be missing for a moment.",
+        "operationId": "pageLinks",
+        "parameters": [
+          {
+            "name": "page_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Page Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageLinksOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "unknown page"
           },
           "422": {
             "description": "Validation Error",
@@ -2102,6 +2193,59 @@
           },
           "422": {
             "description": "unknown property, or a value that does not fit"
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/transfers": {
+      "post": {
+        "tags": [
+          "pages"
+        ],
+        "summary": "Transfer Pages",
+        "description": "Moves pages (with their subpages) to another workspace, or copies them there. A\nmove needs the right to delete the pages in their workspace; both need the right to\nwrite in the destination.",
+        "operationId": "transferPages",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransferIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the role does not allow it, in one of the workspaces"
+          },
+          "404": {
+            "description": "unknown workspace"
+          },
+          "422": {
+            "description": "unknown page or destination, page in the trash, too many pages"
           }
         }
       }
@@ -7671,6 +7815,12 @@
             "title": "Has Hook",
             "description": "Whether it has an incoming webhook URL.",
             "default": false
+          },
+          "button": {
+            "type": "boolean",
+            "title": "Button",
+            "description": "Whether a button may start it: its runs act with the clicker's rights.",
+            "default": false
           }
         },
         "type": "object",
@@ -8537,6 +8687,30 @@
             },
             "type": "array",
             "title": "Options"
+          },
+          "rollup_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rollup Type",
+            "description": "Rollup (#417): type of its values, `number`, `date` or `text`."
+          },
+          "rollup_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rollup Error",
+            "description": "Rollup in error, without values: `relation`, `column`, `type`, `cycle` or `function`."
           }
         },
         "type": "object",
@@ -9633,6 +9807,95 @@
           "last_error"
         ],
         "title": "FailingChannelOut"
+      },
+      "GraphEdgeOut": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Source"
+          },
+          "target": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Target"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "content",
+              "relation"
+            ],
+            "title": "Kind"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "target",
+          "kind"
+        ],
+        "title": "GraphEdgeOut",
+        "description": "A link from `source` to `target`: by its content, or by a relation property."
+      },
+      "GraphNodeOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          },
+          "tags": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Tags"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "icon",
+          "kind",
+          "parent_id",
+          "tags"
+        ],
+        "title": "GraphNodeOut",
+        "description": "An item of the tree: a page, a database, a folder… (`kind`)."
       },
       "HTTPValidationError": {
         "properties": {
@@ -10802,6 +11065,59 @@
         "type": "object",
         "title": "KeyPatch"
       },
+      "LinkedPageOut": {
+        "properties": {
+          "page_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Page Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "content",
+              "relation"
+            ],
+            "title": "Kind"
+          },
+          "excerpt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Excerpt"
+          }
+        },
+        "type": "object",
+        "required": [
+          "page_id",
+          "title",
+          "icon",
+          "kind",
+          "excerpt"
+        ],
+        "title": "LinkedPageOut",
+        "description": "A page linking to the page, or linked from it (#98): by its content (`excerpt`: the\ntext around the link) or by a relation property (`excerpt` null)."
+      },
       "LoginIn": {
         "properties": {
           "email": {
@@ -11091,6 +11407,10 @@
           "read_only": {
             "type": "boolean",
             "title": "Read Only"
+          },
+          "confirm": {
+            "type": "boolean",
+            "title": "Confirm"
           }
         },
         "type": "object",
@@ -11098,7 +11418,8 @@
           "name",
           "title",
           "description",
-          "read_only"
+          "read_only",
+          "confirm"
         ],
         "title": "McpToolOut"
       },
@@ -12455,6 +12776,30 @@
         ],
         "title": "PageInfoOut"
       },
+      "PageLinksOut": {
+        "properties": {
+          "incoming": {
+            "items": {
+              "$ref": "#/components/schemas/LinkedPageOut"
+            },
+            "type": "array",
+            "title": "Incoming"
+          },
+          "outgoing": {
+            "items": {
+              "$ref": "#/components/schemas/LinkedPageOut"
+            },
+            "type": "array",
+            "title": "Outgoing"
+          }
+        },
+        "type": "object",
+        "required": [
+          "incoming",
+          "outgoing"
+        ],
+        "title": "PageLinksOut"
+      },
       "PageOut": {
         "properties": {
           "id": {
@@ -12807,6 +13152,19 @@
               }
             ],
             "title": "Sidebar Width"
+          },
+          "scratchpad_days": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 31.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scratchpad Days"
           }
         },
         "type": "object",
@@ -12906,6 +13264,11 @@
             "type": "integer",
             "title": "Sidebar Width",
             "default": 256
+          },
+          "scratchpad_days": {
+            "type": "integer",
+            "title": "Scratchpad Days",
+            "default": 7
           }
         },
         "type": "object",
@@ -13369,7 +13732,7 @@
             "additionalProperties": true,
             "type": "object",
             "title": "Values",
-            "description": "Column id → value: text, number, boolean, {start, end?} (`AAAA-MM-JJ` or `AAAA-MM-JJTHH:MMZ`), option id (select), option ids (multiSelect), account ids (person and authors), [{fileId|url, name}] (files). Empty cells are absent."
+            "description": "Column id → value: text, number, boolean, {start, end?} (`AAAA-MM-JJ` or `AAAA-MM-JJTHH:MMZ`), option id (select), option ids (multiSelect), account ids (person and authors), [{fileId|url, name}] (files), a number, a date {start, end?} or a text as `rollup_type` says (rollup). Empty cells are absent."
           }
         },
         "type": "object",
@@ -14420,6 +14783,80 @@
         ],
         "title": "TokenOut"
       },
+      "TransferIn": {
+        "properties": {
+          "page_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Page Ids"
+          },
+          "destination_workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Destination Workspace Id"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id",
+            "description": "A page or folder of the destination; none: its root."
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "move",
+              "copy"
+            ],
+            "title": "Mode",
+            "default": "move"
+          }
+        },
+        "type": "object",
+        "required": [
+          "page_ids",
+          "destination_workspace_id"
+        ],
+        "title": "TransferIn"
+      },
+      "TransferOut": {
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Workspace Id"
+          },
+          "ids": {
+            "additionalProperties": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "propertyNames": {
+              "format": "uuid"
+            },
+            "type": "object",
+            "title": "Ids",
+            "description": "Each chosen page → its copy."
+          }
+        },
+        "type": "object",
+        "required": [
+          "workspace_id",
+          "ids"
+        ],
+        "title": "TransferOut"
+      },
       "TurnIn": {
         "properties": {
           "proposal": {
@@ -14807,6 +15244,36 @@
           "created_at"
         ],
         "title": "WatchOut"
+      },
+      "WorkspaceGraphOut": {
+        "properties": {
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/GraphNodeOut"
+            },
+            "type": "array",
+            "title": "Nodes"
+          },
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/GraphEdgeOut"
+            },
+            "type": "array",
+            "title": "Edges"
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated",
+            "description": "Too many items: only the 2000 most linked are given.",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "nodes",
+          "edges"
+        ],
+        "title": "WorkspaceGraphOut"
       },
       "WorkspaceIn": {
         "properties": {

@@ -16,9 +16,9 @@ from pydantic import BaseModel
 from trameo.api.bootstrap import can_read_file
 from trameo.api.errors import ApiError
 from trameo.api.security import CurrentUser, ServicesDep
-from trameo.api.storage import ensure_free_space, ensure_quota
+from trameo.api.storage import ensure_free_space, ensure_quota, quota_exceeded
 from trameo.api.v1.workspaces import require
-from trameo.files import AttachmentConflict, AttachmentInfo, TooLarge, is_inline
+from trameo.files import AttachmentConflict, AttachmentInfo, QuotaExceeded, TooLarge, is_inline
 
 router = APIRouter(tags=["files"])
 
@@ -96,7 +96,11 @@ async def upload(
             media_type=content_type,
             chunks=request.stream(),
             user_id=user.user.id,
+            # Also without a Content-Length, and against parallel uploads (#470).
+            quota=services.settings.storage_quota_bytes,
         )
+    except QuotaExceeded as exc:
+        raise quota_exceeded(services) from exc
     except TooLarge as exc:
         raise ApiError(
             status.HTTP_413_CONTENT_TOO_LARGE, "file_too_large", "File too large"

@@ -63,6 +63,10 @@ export interface ViewProps {
   files: FileHost | null;
   /** A row was added in the view: it stays shown whatever the filters. */
   onRowAdded?: (id: string) => void;
+  /** Where the view is kept (#439: a block's own views); the database by default. */
+  viewDoc?: Y.Doc;
+  /** Whether the view can be changed (a block's views follow the page); `editable` by default. */
+  viewEditable?: boolean;
 }
 
 const DRAG_ROW = "application/x-trameo-row";
@@ -317,8 +321,8 @@ export function BoardView(props: ViewProps) {
         label={t("Group by")}
         candidates={candidates}
         chosen={group}
-        editable={editable}
-        onChange={(id) => setViewOption(db, view.id, "group", id)}
+        editable={props.viewEditable ?? editable}
+        onChange={(id) => setViewOption(props.viewDoc ?? db, view.id, "group", id)}
       />
       <section className="flex gap-3 overflow-x-auto pb-3" aria-label={t("Kanban")}>
         {lanes.map((lane) => {
@@ -515,8 +519,8 @@ export function CalendarView(props: ViewProps) {
         label={t("Date")}
         candidates={candidates}
         chosen={dateColumn}
-        editable={editable}
-        onChange={(id) => setViewOption(db, view.id, "date", id)}
+        editable={props.viewEditable ?? editable}
+        onChange={(id) => setViewOption(props.viewDoc ?? db, view.id, "date", id)}
       />
       <div className="mb-2 flex items-center gap-2">
         <h3 className="text-[15px] font-medium first-letter:uppercase" aria-live="polite">

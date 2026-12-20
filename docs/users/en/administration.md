@@ -30,7 +30,7 @@ The **Accounts** tab lists every account of the server, with its name and addres
 Click the “⋯” button (**Actions**) next to an account to act on it:
 
 - **Make administrator** gives the account access to **Administration**; **Remove administrator** takes it away. The server always keeps at least one administrator.
-- **Disable the account** signs the person out on all their devices and stops them from signing in; their content stays in place. **Re-enable the account** lets them sign in again with their usual password.
+- **Disable the account** signs the person out on all their devices, revokes their API tokens and stops them from signing in; their content stays in place. **Re-enable the account** lets them sign in again with their usual password.
 - **Reset the password** signs the person out on all their devices, revokes their API tokens and shows a temporary password, once. Click **Copy** and give it to the person: they sign in with it within 7 days, and must choose a new password right after.
 - **Delete the account** first shows what happens to the workspaces of the person, then deletes the account for good once you confirm. No content is lost:
   - their personal workspace becomes a shared workspace, and you become its owner;
@@ -43,7 +43,7 @@ You cannot disable, reset the password of or delete your own account from here. 
 
 The **API tokens** tab lists every access token of the server, with its owner's name and address, its access, its workspaces, its expiry and when it was last used (see [API tokens](getting-started.md#api-tokens)). Click **Revoke** to stop a token at once: the person keeps their account and their other tokens.
 
-A disabled account's tokens stop working until the account is re-enabled; a deleted account's tokens are deleted with it.
+Disabling an account revokes its tokens: once re-enabled, the person creates new ones. A deleted account's tokens are deleted with it.
 
 ## Deleted workspaces
 
