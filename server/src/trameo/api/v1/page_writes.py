@@ -13,7 +13,7 @@ from fastapi import APIRouter, status
 from pycrdt import Doc
 from pydantic import BaseModel, Field
 
-from trameo.api.automation_actions import template_blocks
+from trameo.api.automation_actions import owned_item, template_blocks
 from trameo.api.errors import ApiError
 from trameo.api.security import CurrentUser, ServicesDep
 from trameo.api.v1.pages import readable_page
@@ -130,6 +130,9 @@ async def _set_properties(
     nodes = {n.id: n for n in read_tree(root)}
     node = nodes.get(page_id)
     parent = nodes.get(node.parent_id) if node is not None and node.parent_id else None
+    if parent is not None and not await owned_item(services, workspace_id, parent.id):
+        # A parent named by the root document but owned elsewhere (#480).
+        parent = None
     members = [str(m) for m in await services.automations.rights.members(workspace_id)]
     try:
         if parent is not None and parent.kind == "database":

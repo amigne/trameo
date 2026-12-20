@@ -33,6 +33,7 @@ from trameo.documents.rows import (
     trash_row,
     update_row,
 )
+from trameo.jobs.reading import workspace_loader
 from trameo.workspaces import root_doc_id
 
 router = APIRouter(prefix="/databases", tags=["databases"])
@@ -172,8 +173,11 @@ async def _linked(services: Services, page: Page, root: Doc[Any], db: Doc[Any]) 
     """The reverse relations (#416) and rollups (#417) of a database, the databases they
     read loaded as stored."""
 
-    async def load(doc_id: str) -> Doc[Any]:
+    async def load_any(doc_id: str) -> Doc[Any]:
         return (await services.store.load(doc_id)).doc
+
+    # The databases read are named by the root document: only the workspace's own (#480).
+    load = workspace_loader(services.documents, load_any, page.workspace_id)
 
     people = await member_names(services, page.workspace_id)
     return await load_linked(root, page.id, db, load, people)

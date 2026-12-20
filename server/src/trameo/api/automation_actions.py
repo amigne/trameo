@@ -76,6 +76,12 @@ async def _copy(services: Services, doc_id: str) -> Doc[Any]:
     return doc
 
 
+async def owned_item(services: Services, workspace_id: UUID, item: UUID) -> bool:
+    """Whether the workspace owns an item named by its root document (#480)."""
+    owners = await services.documents.claim_pages([item], workspace_id)
+    return owners.get(item) == workspace_id
+
+
 async def template_blocks(
     services: Services, workspace_id: UUID, template_id: UUID, variables: dict[str, str]
 ) -> list[dict[str, Any]]:
@@ -83,7 +89,12 @@ async def template_blocks(
     Raises `OperationError` for a template that does not exist."""
     root = await _copy(services, root_doc_id(workspace_id))
     chain = template_chain(root, template_id)
-    if not chain:
+    # The parents are named by the root document: never another workspace's (#480).
+    owners = await services.documents.claim_pages(chain, workspace_id)
+    foreign = [i for i, page in enumerate(chain) if owners.get(page) != workspace_id]
+    if foreign:
+        chain = chain[foreign[-1] + 1 :]
+    if not chain or chain[-1] != template_id:
         raise OperationError("The template does not exist.")
     contents = {page: content_json(await _copy(services, str(page))) for page in chain}
 
@@ -235,6 +246,11 @@ class PageActions:
         nodes = {n.id: n for n in read_tree(root)}
         node = nodes.get(page_id)
         parent = nodes.get(node.parent_id) if node is not None and node.parent_id else None
+        if parent is not None and not await owned_item(
+            self.services, context.workspace_id, parent.id
+        ):
+            # A parent named by the root document but owned elsewhere (#480).
+            parent = None
         members = await self._members(context)
         try:
             if parent is not None and parent.kind == "database":
