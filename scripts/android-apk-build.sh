@@ -1,13 +1,10 @@
 #!/usr/bin/env bash
-# Builds the signed Android APK of Trameo (#92, ADR 0041) into $1.
+# Builds the Android APK of Trameo (#92, ADR 0041), aligned but not signed, into $1;
+# scripts/android-apk-sign.sh signs it. The build runs the code of many dependencies:
+# it never sees the signing key (#540).
 #
 # Needs the Android SDK and NDK (ANDROID_HOME, ANDROID_NDK_LATEST_HOME or NDK_HOME), Java 17,
 # the aarch64-linux-android Rust target and the web app built (apps/web/dist).
-#
-# Signing: with ANDROID_KEYSTORE (base64 of a .jks) and ANDROID_KEYSTORE_PASSWORD, the APK is
-# signed with that key, alias "trameo", and SIGNED=permanent is written to $GITHUB_OUTPUT.
-# Without them, a key made for this build signs it: the APK installs, but a later version
-# signed with another key cannot replace it.
 #
 # VERSION (optional): version of the APK; a pre-release keeps its numbers only.
 set -euo pipefail
@@ -52,26 +49,10 @@ unsigned=$(find src-tauri/gen/android/app/build/outputs/apk -name '*-unsigned.ap
 test -n "$unsigned"
 
 tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
-keystore="$work/trameo.jks"
-if [ -n "${ANDROID_KEYSTORE:-}" ] && [ -n "${ANDROID_KEYSTORE_PASSWORD:-}" ]; then
-  printf '%s' "$ANDROID_KEYSTORE" | base64 -d > "$keystore"
-  password="$ANDROID_KEYSTORE_PASSWORD"
-  signed=permanent
-else
-  echo "No ANDROID_KEYSTORE: the APK is signed with a key made for this build only."
-  password=$(head -c 24 /dev/urandom | base64)
-  keytool -genkeypair -keystore "$keystore" -storepass "$password" -keypass "$password" \
-    -alias trameo -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Trameo test build" \
-    > /dev/null
-  signed=temporary
-fi
-"$tools/zipalign" -p -f 4 "$unsigned" "$work/aligned.apk"
-TRAMEO_KS_PASS="$password" "$tools/apksigner" sign --ks "$keystore" --ks-key-alias trameo \
-  --ks-pass env:TRAMEO_KS_PASS --key-pass env:TRAMEO_KS_PASS --out "$out" "$work/aligned.apk"
-"$tools/apksigner" verify "$out"
+mkdir -p "$(dirname "$out")"
+"$tools/zipalign" -p -f 4 "$unsigned" "$out"
 # The rules reached the built APK.
 "$tools/aapt2" dump xmltree --file AndroidManifest.xml "$out" > "$work/manifest.txt"
 grep -q 'allowBackup.*=false' "$work/manifest.txt"
 grep -q 'dataExtractionRules' "$work/manifest.txt"
-echo "APK: $out ($signed key)"
-if [ -n "${GITHUB_OUTPUT:-}" ]; then echo "signed=$signed" >> "$GITHUB_OUTPUT"; fi
+echo "Unsigned APK: $out"

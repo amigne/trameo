@@ -29,6 +29,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
       - name: The tag names the version of the server
         id: version
@@ -96,6 +97,8 @@ jobs:
             build-contexts: ""
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -144,11 +147,15 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-          cache: pnpm
+          # No dependency cache in a release (#540): a cache written by another run could
+          # change what is built.
+          package-manager-cache: false
       - run: pnpm install --frozen-lockfile
       # The installer takes the version of the tag; a pre-release keeps its numbers only.
       - name: Installer (NSIS)
@@ -171,26 +178,35 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    env:
-      ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
-      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-          cache: pnpm
+          # No dependency cache in a release (#540): a cache written by another run could
+          # change what is built.
+          package-manager-cache: false
       - run: pnpm install --frozen-lockfile
       - run: rustup target add aarch64-linux-android
       - run: pnpm --filter @trameo/web build
       - name: APK
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: scripts/android-apk-build.sh "$RUNNER_TEMP/unsigned.apk"
+      # The signing key, and only for this step (#540): the build above runs the code of
+      # many dependencies.
+      - name: Sign
         id: apk
         env:
           VERSION: ${{ needs.check.outputs.version }}
+          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
-          mkdir -p out
-          scripts/android-apk.sh "out/Trameo-${VERSION}-android-arm64.apk"
+          scripts/android-apk-sign.sh "$RUNNER_TEMP/unsigned.apk" \
+            "out/Trameo-${VERSION}-android-arm64.apk"
       # Only an APK signed with the permanent key can be updated by the next versions.
       - if: steps.apk.outputs.signed == 'permanent'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -210,6 +226,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: release-*
