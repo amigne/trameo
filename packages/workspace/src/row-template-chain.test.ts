@@ -8,7 +8,12 @@ import {
 } from "./database.ts";
 import { addOption, createProperty, PROP_PREFIX, setPropertyValue } from "./properties.ts";
 import { pagesOf } from "./schema.ts";
-import { createTemplate, setTemplateParent } from "./templates.ts";
+import {
+  createTemplate,
+  MAX_TEMPLATE_DEPTH,
+  setTemplateParent,
+  templateChain,
+} from "./templates.ts";
 import { readTree } from "./tree.ts";
 
 /** A workspace template "Shared" and a database whose row template inherits from it. */
@@ -95,5 +100,24 @@ describe("row templates inheriting from a template (#432)", () => {
     setPropertyValue(root, shared, property, "Updated in the parent");
     const row = createRowFromTemplate(root, db, databaseId, rowTemplate);
     expect(rowValue(db, row, columns.noteColumn)).toBe("Updated in the parent");
+  });
+});
+
+describe("depth of a chain of templates (#525)", () => {
+  it("stops at MAX_TEMPLATE_DEPTH and refuses a deeper parent", () => {
+    const root = new Y.Doc();
+    const ids = Array.from({ length: MAX_TEMPLATE_DEPTH + 1 }, (_, n) =>
+      createTemplate(root, `T${n}`),
+    );
+    for (let n = 1; n < MAX_TEMPLATE_DEPTH; n++) {
+      expect(setTemplateParent(root, readTree(root), ids[n] as string, ids[n - 1] as string)).toBe(
+        true,
+      );
+    }
+    const deepest = ids[MAX_TEMPLATE_DEPTH - 1] as string;
+    expect(templateChain(readTree(root), deepest)).toHaveLength(MAX_TEMPLATE_DEPTH);
+    // One more level would go past the bound.
+    const last = ids[MAX_TEMPLATE_DEPTH] as string;
+    expect(setTemplateParent(root, readTree(root), last, deepest)).toBe(false);
   });
 });

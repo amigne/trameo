@@ -12,6 +12,7 @@ from pycrdt import Doc, XmlFragment
 
 from tests.conftest import Account, MakeAccount, attach_page
 from trameo.api.v1.buttons import runs_offline
+from trameo.automations import Refused
 from trameo.blocks.content import write_fragment
 
 pytestmark = pytest.mark.db
@@ -169,6 +170,16 @@ async def test_a_button_does_not_start_an_automation_acting_as_its_author(
     assert clicked.status_code == 403, clicked.text
     device = await client.post(f"{url}/device-runs", headers=viewer.headers, json={})
     assert device.status_code in (403, 422), device.text
+    # Even past the check of the button (its trigger changed in between), the run does not
+    # start with the author's rights (#525).
+    with pytest.raises(Refused) as refused:
+        await services.automations.start(
+            UUID(automation_id),
+            {"page_id": page_id, "block_id": "b1", "via": "button"},
+            triggered_by=UUID(viewer.user_id),
+            personal_only=True,
+        )
+    assert refused.value.code == "not_a_button"
     await services.automations.run_due()
     assert await services.automations.runs(UUID(automation_id)) == []
     page = await services.documents.get_page(UUID(page_id))

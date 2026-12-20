@@ -28,6 +28,7 @@ import {
 import { ArrowLeftToLine, ArrowRightToLine, FolderPlus, Plus, Rows3, Trash2 } from "lucide-react";
 import { type KeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { msg, t } from "./i18n.ts";
+import { summaryHtml } from "./summary.ts";
 
 export const MAX_TABS = 20;
 
@@ -480,7 +481,7 @@ const tabTools: readonly ToolbarItem[] = [
 
 function tabMarkdown(tab: BlockNode, index: number, ctx: MarkdownContext): string {
   const body = ctx.blocks(tab.content);
-  const head = `<details${index === 0 ? " open" : ""}>\n<summary>${ctx.escape(exportedTabTitle(tab.attrs, index))}</summary>`;
+  const head = `<details${index === 0 ? " open" : ""}>\n<summary>${summaryHtml(ctx.escape(exportedTabTitle(tab.attrs, index)))}</summary>`;
   return body === "" ? `${head}\n\n</details>` : `${head}\n\n${body}\n\n</details>`;
 }
 

@@ -1,6 +1,7 @@
 """Template content of database rows (#347): the cases shared with the client."""
 
 import json
+import time
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
@@ -13,7 +14,9 @@ from pycrdt import Doc, Map, XmlFragment
 from tests.conftest import Account
 from trameo.blocks import write_fragment
 from trameo.core.planned import PlannedColumn, PlannedValue
+from trameo.documents.automation_ops import TEMPLATE_DEPTH, template_chain
 from trameo.documents.properties import write_database
+from trameo.documents.row_template import TEMPLATE_DEPTH as ROW_TEMPLATE_DEPTH
 from trameo.documents.row_template import (
     Column,
     RowVariables,
@@ -22,6 +25,7 @@ from trameo.documents.row_template import (
     expand_template_content,
     render_row_template,
     row_variables,
+    template_rows,
     value_text,
 )
 from trameo.documents.tree import CONTENT, NewItem, add_items
@@ -114,6 +118,45 @@ async def test_expand_outside_a_row_leaves_the_block_empty() -> None:
 
     page = {"type": "doc", "content": [{"type": "templateContent"}]}
     assert await expand_template_content(page, render) == page
+
+
+def test_template_chains_are_bounded() -> None:
+    """#525: a long chain of templates, each shown by a database, is read quickly and
+    stops at `TEMPLATE_DEPTH` templates."""
+    assert ROW_TEMPLATE_DEPTH == TEMPLATE_DEPTH
+    count = 300
+    templates = [uuid4() for _ in range(count)]
+    bases = [uuid4() for _ in range(count)]
+    rows = [uuid4() for _ in range(count)]
+    root: Doc[Any] = Doc()
+    add_items(
+        root,
+        [
+            *(NewItem(t, "page", f"T{n}") for n, t in enumerate(templates)),
+            *(NewItem(b, "database", f"D{n}") for n, b in enumerate(bases)),
+            *(
+                NewItem(r, "page", f"R{n}", parent_id=b)
+                for n, (r, b) in enumerate(zip(rows, bases, strict=True))
+            ),
+        ],
+        None,
+    )
+    pages = root.get("pages", type=Map)
+    with root.transaction():
+        for n, template in enumerate(templates):
+            pages[str(template)]["template"] = True
+            if n:
+                pages[str(template)]["templateParent"] = str(templates[n - 1])
+            pages[str(bases[n])]["contentTemplate"] = str(template)
+    start = time.perf_counter()
+    shown = template_rows(root)
+    assert time.perf_counter() - start < 5
+    deepest = shown[rows[-1]].chain
+    assert len(deepest) == TEMPLATE_DEPTH
+    assert deepest[-1] == templates[-1]
+    assert deepest[0] == templates[count - TEMPLATE_DEPTH]
+    assert shown[rows[3]].chain == tuple(templates[:4])
+    assert template_chain(root, templates[-1]) == list(deepest)
 
 
 # --- Through the API: Markdown, print content, search ------------------------------------

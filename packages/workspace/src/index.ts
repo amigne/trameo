@@ -334,6 +334,7 @@ export {
   createFromTemplate,
   createTemplate,
   isContentEmpty,
+  MAX_TEMPLATE_DEPTH,
   setContentTemplate,
   setDefaultTemplate,
   setTemplateParent,

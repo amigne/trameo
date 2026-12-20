@@ -20,11 +20,13 @@ from trameo.core.planned import Cover
 from trameo.documents import read_tags, read_tree
 from trameo.documents.linked import load_linked
 from trameo.documents.properties import page_values, read_properties
+from trameo.transfer import notion as notion_module
 from trameo.transfer.notion import (
     MAX_FILE_REDIRECTS,
     NOTION_VERSION,
     TRAMEO_ICONS,
     NotionClient,
+    NotionDenied,
     NotionReader,
     notion_icon,
     property_value,
@@ -995,9 +997,12 @@ class ManyLinks(LinkedNotion):
     """#447: the project links to 32 tasks; its page object gives the first 25 only, the
     page property endpoint all of them, 10 at a time."""
 
-    def __init__(self, *, readable: bool = True) -> None:
+    def __init__(self, *, readable: bool = True, answer: str = "pages") -> None:
         super().__init__()
         self.readable = readable
+        # How the property endpoint answers (#525): "pages", "denied" (401), or "loop"
+        # (the same cursor again and again).
+        self.answer = answer
         tasks_row = self.rows[self.tasks_source][0]["parent"]
         extra = [nid() for _ in range(30)]
         self.rows[self.tasks_source] += [
@@ -1012,12 +1017,42 @@ class ManyLinks(LinkedNotion):
         if path == f"pages/{self.p1}/properties/tk":
             if not self.readable:
                 return httpx.Response(404, json={"code": "object_not_found"})
+            if self.answer == "denied":
+                return httpx.Response(401, json={"code": "unauthorized"})
+            if self.answer == "loop":
+                item = {"object": "property_item", "type": "relation", "relation": {"id": self.t1}}
+                return httpx.Response(
+                    200, json={"results": [item], "has_more": True, "next_cursor": "same"}
+                )
             items = [
                 {"object": "property_item", "type": "relation", "relation": {"id": t}}
                 for t in self.linked
             ]
             return _paged(items, request.url.params.get("start_cursor"), 10)
         return super().handler(request)
+
+
+async def test_notion_property_values_are_bounded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#525: past `MAX_PROPERTY_VALUES`, the first values are kept and the report says so;
+    a cursor given again ends the reading; a refused token stops the import."""
+    monkeypatch.setattr(notion_module, "MAX_PROPERTY_VALUES", 28)
+    plan, _ = await _read(tmp_path, ManyLinks())
+    items = {i.title: i for i in plan.items}
+    values = {p.name: p.value for p in items["Site"].properties}
+    assert len(values["Tâches"]) == 28
+    assert any("“Tâches” of “Site” read in part" in w and "28" in w for w in plan.warnings)
+
+    monkeypatch.setattr(notion_module, "MAX_PROPERTY_VALUES", 10_000)
+    plan, _ = await _read(tmp_path, ManyLinks(answer="loop"))
+    items = {i.title: i for i in plan.items}
+    assert {p.name: p.value for p in items["Site"].properties}["Tâches"] == [
+        str(items["Maquette"].id)
+    ] * 2
+
+    with pytest.raises(NotionDenied):
+        await _read(tmp_path, ManyLinks(answer="denied"))
 
 
 async def test_notion_relation_beyond_25_values(tmp_path: Path) -> None:

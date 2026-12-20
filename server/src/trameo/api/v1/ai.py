@@ -1375,7 +1375,7 @@ async def _turn(
                         Message("tool", "Unknown tool.", call_id=call.id, call_name=call.name)
                     )
                     continue
-                if tool.confirm:
+                if tool.confirms(call.arguments):
                     paused = PENDING.keep(
                         PendingTurn(
                             new_turn_id(),

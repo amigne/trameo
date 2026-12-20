@@ -53,6 +53,7 @@ function remember(user: User | null): void {
  * here or in another tab (#171).
  */
 async function forgetPreviousAccount(previous: string, current: string): Promise<void> {
+  await stopPreviousPush();
   try {
     for (const key of keysOfPreviousAccount(Object.keys(localStorage), current, USER_KEY)) {
       localStorage.removeItem(key);
@@ -75,10 +76,21 @@ async function removePushChannels(hash: string): Promise<void> {
 }
 
 /** Erases everything Trameo keeps on the device: documents, account, workspace preferences. */
+/**
+ * Stops this browser's push subscription, which may still send another account's
+ * notifications (#525): after a session that ended without "Sign out" (expired, closed
+ * from another device), or when another account signs in. That account's channel can no
+ * longer be removed from here: it fails at its next send, and the server drops it.
+ */
+async function stopPreviousPush(): Promise<void> {
+  if (!native) await forgetPush(async () => undefined);
+}
+
 export async function forgetDevice(): Promise<void> {
   stopSync();
   forgetGenerationCheck();
   stopFiles();
+  await stopPreviousPush();
   try {
     for (const key of Object.keys(localStorage)) {
       if (key.startsWith("trameo.") && key !== "trameo.theme") localStorage.removeItem(key);

@@ -18,7 +18,9 @@ export function priorityLabel(severity) {
 
 /** The advisory key shared by every tool: its GHSA id when it has one. */
 function keyOf(id, aliases) {
-  return [id, ...aliases].find((name) => name?.startsWith("GHSA-")) ?? id;
+  const key = [id, ...aliases].find((name) => name?.startsWith("GHSA-")) ?? id;
+  // Written in the issue marker and title: plain characters only (#525).
+  return String(key ?? "").replace(/[^A-Za-z0-9._-]/g, "_");
 }
 
 /**
@@ -164,6 +166,16 @@ export function issueTitle({ key, items }) {
 
 const cell = (text) => String(text).replaceAll("|", "\\|").replaceAll("\n", " ");
 
+/**
+ * Text of an advisory, written as code: an `@name` in it notifies no one, and HTML or
+ * Markdown in it stays text (#525).
+ */
+const code = (text) => `\`${cell(String(text).replaceAll("`", "'"))}\``;
+
+/** The advisory's page, only as an https link (#525). */
+const link = (label, url) =>
+  /^https:\/\/[^\s()<>]+$/.test(String(url ?? "")) ? `[${label}](${url})` : label;
+
 /** The issue body of an advisory: what to act on, and the marker of later runs. */
 export function issueBody({ key, items }, { runUrl, date }) {
   const [first] = items;
@@ -172,16 +184,16 @@ export function issueBody({ key, items }, { runUrl, date }) {
   const rows = items
     .map(
       (f) =>
-        `| \`${cell(f.ref)}\` | ${cell(f.ecosystem)} | \`${cell(f.lockfile)}\` | ${cell(f.package)} | ${cell(f.version)} | ${cell(f.fixed || "none yet")} |`,
+        `| ${code(f.ref)} | ${cell(f.ecosystem)} | ${code(f.lockfile)} | ${code(f.package)} | ${code(f.version)} | ${code(f.fixed || "none yet")} |`,
     )
     .join("\n");
-  const paths = items.flatMap((f) => f.paths.map((p) => `- \`${f.ref}\`: \`${p}\``));
+  const paths = items.flatMap((f) => f.paths.map((p) => `- ${code(f.ref)}: ${code(p)}`));
   const head = [
-    `**Advisory**: [${key}](${first.url}): ${first.title || "no title"}`,
+    `**Advisory**: ${link(key, first.url)}: ${first.title ? code(first.title) : "no title"}`,
     `**Severity**: ${severityOf(items)}`,
   ];
   const others = ids.filter((id) => id !== key);
-  if (others.length) head.push(`**Also known as**: ${others.join(", ")}`);
+  if (others.length) head.push(`**Also known as**: ${others.map(code).join(", ")}`);
   const sections = [
     `${MARKER(key)}\nFound by the nightly dependency audit (#512).`,
     head.join("  \n"),

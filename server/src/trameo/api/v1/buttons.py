@@ -203,6 +203,8 @@ async def run_button(
             automation.id,
             {"page_id": str(page_id), "block_id": block_id, "via": "button"},
             triggered_by=user.user.id,
+            # Checked again where the run starts: its trigger may have changed since (#525).
+            personal_only=True,
         )
     except Refused as exc:
         raise ApiError(

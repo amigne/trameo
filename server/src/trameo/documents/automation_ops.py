@@ -78,16 +78,23 @@ def _stamp(entry: Map[Any], user: UUID) -> None:
 # --- Templates ---------------------------------------------------------------------------
 
 
+# Templates a chain goes through at most, the template included (#525): beyond, its
+# farthest ancestors are left out. Same bound in TS (`MAX_TEMPLATE_DEPTH`).
+TEMPLATE_DEPTH = 64
+
+
 def template_chain(root: Doc[Any], template_id: UUID) -> list[UUID]:
     """The template and its ancestors, from the top one down to it (`templates.ts`)."""
     nodes = {n.id: n for n in read_tree(root)}
     chain: list[UUID] = []
+    seen: set[UUID] = set()
     current: UUID | None = template_id
-    while current is not None and current not in chain:
+    while current is not None and current not in seen and len(chain) < TEMPLATE_DEPTH:
         node = nodes.get(current)
         if node is None or not node.template or node.trashed_at_ms is not None:
             break
         chain.insert(0, current)
+        seen.add(current)
         entry = root_entry(root, current)
         parent = entry.get(TEMPLATE_PARENT) if entry is not None else None
         try:

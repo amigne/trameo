@@ -608,14 +608,18 @@ class AutomationService:
         source: Acting | None = None,
         device: str | None = None,
         key: str | None = None,
+        personal_only: bool = False,
     ) -> RunInfo | None:
         """Starts a run, or records why it cannot start (`refused`, `stopped`).
 
         `source`: the run whose change triggered this one (page triggers, #247). `key`:
         what started it (a change); a key already used for this automation starts nothing
-        and returns None.
+        and returns None. `personal_only`: refuses an automation that would act with its
+        author's rights, checked on the automation the run starts from (#467, #525).
         """
         automation = await self.get(automation_id)
+        if personal_only and not self.personal(automation):
+            raise Refused("not_a_button", "This automation is not run by a button.")
         depth = source.depth + 1 if source is not None else 0
         if source is not None and source.automation_id == automation_id:
             # An automation never triggers itself: nothing is recorded.

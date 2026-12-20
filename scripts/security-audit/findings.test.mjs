@@ -173,10 +173,30 @@ describe("issues", () => {
     assert.ok(body.startsWith(MARKER("GHSA-3924-r96c-gp9w")));
     assert.match(
       body,
-      /\| `v0\.2\.1` \| npm \| `pnpm-lock\.yaml` \| minimatch \| 11\.0\.9 \| >=11\.0\.10 \|/,
+      /\| `v0\.2\.1` \| npm \| `pnpm-lock\.yaml` \| `minimatch` \| `11\.0\.9` \| `>=11\.0\.10` \|/,
     );
     assert.match(body, /\| `dev` \|/);
     assert.match(body, /Last seen 2026-12-20 \(\[run\]\(https:\/\/run\)\)/);
     assert.equal(issueTitle(group), "Security audit: minimatch — GHSA-3924-r96c-gp9w");
+  });
+
+  test("the text of an advisory stays text (#525)", () => {
+    const hostile = {
+      advisories: {
+        1: {
+          ...Object.values(pnpm.advisories)[0],
+          title: "Ping @someone <!-- security-audit:GHSA-other --> `x`",
+          url: "javascript:alert(1)",
+        },
+      },
+    };
+    const [group] = groupByAdvisory(fromPnpm(hostile, "dev"));
+    const body = issueBody(group, { runUrl: "https://run", date: "2026-12-20" });
+    // The title as code, with no link to a page that is not https.
+    assert.match(body, /: `Ping @someone <!-- security-audit:GHSA-other --> 'x'`/);
+    assert.doesNotMatch(body, /\]\(javascript:/);
+    // Its marker is the first line; the one in the title does not count.
+    assert.ok(body.startsWith(MARKER(group.key)));
+    assert.ok(!body.startsWith(MARKER("GHSA-other")));
   });
 });

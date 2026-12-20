@@ -40,7 +40,8 @@ jobs:
         run: |
           release=$(gh release view --json tagName --jq .tagName)
           branches=$(gh api "repos/$GH_REPO/branches" --paginate --jq '.[].name | select(test("^dev(-|$)"))')
-          refs=$(printf '%s\n' "$release" $branches | python3 -c 'import json, sys; print(json.dumps([r for r in sys.stdin.read().split() if r]))')
+          # Only plain ref names: they reach shell steps through the matrix (#525).
+          refs=$(printf '%s\n' "$release" $branches | python3 -c 'import json, re, sys; print(json.dumps([r for r in sys.stdin.read().split() if re.fullmatch(r"[A-Za-z0-9._/-]+", r)]))')
           echo "Auditing: $refs"
           echo "refs=$refs" >> "$GITHUB_OUTPUT"
 
@@ -55,6 +56,8 @@ jobs:
     env:
       # Outside the checkout of the audited ref; upload-artifact refuses a path with "..".
       REPORTS: ${{ github.workspace }}-reports
+      # Read from the environment, never written into a script (#525).
+      REF: ${{ matrix.ref }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -70,7 +73,7 @@ jobs:
       - name: Where the reports go
         run: |
           mkdir -p "$REPORTS"
-          echo "${{ matrix.ref }}" > "$REPORTS/ref.txt"
+          printf '%s\n' "$REF" > "$REPORTS/ref.txt"
       # Each tool exits non-zero when it finds something: the report written is what
       # counts, and a missing or invalid report fails the job.
       - name: Python (pip-audit)
@@ -93,7 +96,8 @@ jobs:
           python3 -c 'import json, sys; d = json.load(open(sys.argv[1])); assert "vulnerabilities" in d, d' "$REPORTS/cargo.json"
       - name: Name of the reports
         id: name
-        run: echo "name=audit-$(echo '${{ matrix.ref }}' | tr -c 'A-Za-z0-9.-' '_')" >> "$GITHUB_OUTPUT"
+        # Readable, and distinct for refs that differ only by "/" and "_" (#525).
+        run: echo "name=audit-$(printf '%s' "$REF" | tr -c 'A-Za-z0-9.-' '_')-$(printf '%s' "$REF" | sha256sum | cut -c1-8)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.name.outputs.name }}

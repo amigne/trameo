@@ -7,6 +7,7 @@ import { Details, DetailsContent, DetailsSummary } from "@tiptap/extension-detai
 import type { BlockDefinition, BlockNode, MarkdownContext } from "@trameo/editor";
 import { ChevronsDownUp } from "lucide-react";
 import { msg } from "./i18n.ts";
+import { summaryHtml } from "./summary.ts";
 
 function child(node: BlockNode, type: string): BlockNode | undefined {
   return (node.content ?? []).find((c) => c.type === type);
@@ -14,7 +15,7 @@ function child(node: BlockNode, type: string): BlockNode | undefined {
 
 function summaryMarkdown(node: BlockNode, ctx: MarkdownContext): string {
   const summary = child(node, "detailsSummary");
-  return summary ? ctx.inline(summary) : "";
+  return summary ? summaryHtml(ctx.inline(summary)) : "";
 }
 
 export const details: BlockDefinition = {
