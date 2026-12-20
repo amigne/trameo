@@ -54,8 +54,11 @@ async def test_root_change_during_its_indexing_is_indexed() -> None:
     async def refresh_orphans(workspace_id: Any) -> None:
         return None
 
+    async def write_props(workspace_id: Any, values: Any) -> None:
+        await gate(values)
+
     indexer = SearchIndexer(
-        service=SimpleNamespace(write_props=gate, refresh_orphans=refresh_orphans),  # type: ignore[arg-type]
+        service=SimpleNamespace(write_props=write_props, refresh_orphans=refresh_orphans),  # type: ignore[arg-type]
         texts=SimpleNamespace(root_props=lambda doc, people: doc),  # type: ignore[arg-type]
         people=nobody,
         workspace_of=nobody,  # type: ignore[arg-type]

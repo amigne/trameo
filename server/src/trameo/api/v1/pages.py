@@ -54,6 +54,7 @@ from trameo.documents.properties import (
 )
 from trameo.documents.row_template import TEMPLATE_CONTENT
 from trameo.documents.rows import database_rows
+from trameo.jobs.reading import workspace_loader
 from trameo.links import LinkedPage
 from trameo.pdf import RendererBusy, RenderFailed
 from trameo.workspaces import root_doc_id
@@ -305,9 +306,11 @@ async def export_csv(page_id: UUID, services: ServicesDep, user: CurrentUser) ->
     # BOM: spreadsheets then read the accents correctly.
     people = await member_names(services, page.workspace_id)
 
-    async def load(doc_id: str) -> Doc[Any]:
+    async def load_any(doc_id: str) -> Doc[Any]:
         return (await services.store.load(doc_id)).doc
 
+    # The databases read are named by the root document: only the workspace's own (#480).
+    load = workspace_loader(services.documents, load_any, page.workspace_id)
     linked = await load_linked(root.doc, page_id, db.doc, load, people)
     text = "\ufeff" + database_csv(root.doc, db.doc, page_id, people, linked)
     return PlainTextResponse(

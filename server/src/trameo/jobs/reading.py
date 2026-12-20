@@ -65,6 +65,30 @@ def owned_loader(load_doc: LoadDoc, owned: set[UUID]) -> LoadDoc:
     return load
 
 
+def workspace_loader(
+    documents: DocumentService, load_doc: LoadDoc, workspace_id: UUID | None
+) -> LoadDoc:
+    """`load_doc` limited to the items of `workspace_id`, for ids read from its root
+    document (#480): a page, database or template of another workspace reads as an empty
+    document. Ids nobody owns yet are reserved for the workspace, as the tree projection
+    does. Other documents (the root, comments) are left to the caller."""
+    owned: dict[UUID, bool] = {}
+
+    async def load(doc_id: str) -> Doc[Any]:
+        try:
+            item = UUID(doc_id)
+        except ValueError:
+            return await load_doc(doc_id)
+        if workspace_id is None:
+            return Doc()
+        if item not in owned:
+            owners = await documents.claim_pages([item], workspace_id)
+            owned[item] = owners.get(item) == workspace_id
+        return await load_doc(doc_id) if owned[item] else Doc()
+
+    return load
+
+
 def synced_loader(
     documents: DocumentService,
     load_doc: Callable[[str], Awaitable[Doc[Any]]],
@@ -168,13 +192,15 @@ def page_expander(
     row (#347), then the synced blocks (ADR 0028). For every read but the editor: exports,
     search, assistant, API."""
     load_synced = synced_loader(documents, load_doc, workspace_id)
+    # Templates, databases and their sources are named by the root document (#480).
+    load_owned = workspace_loader(documents, load_doc, workspace_id)
 
     async def expand(content: Node, page_id: UUID) -> Node:
         if workspace_id is not None:
             workspace = workspace_id
 
             async def render() -> RenderedRowTemplate | None:
-                return await render_row_template_of(load_doc, workspace, page_id, people)
+                return await render_row_template_of(load_owned, workspace, page_id, people)
 
             content = await expand_template_content(content, render)
         return await expand_synced(content, load_synced)

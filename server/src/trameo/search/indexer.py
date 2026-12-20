@@ -139,7 +139,7 @@ class SearchIndexer:
             self._read_again(row_id)
         if rows_raw:
             people = await self.people(workspace_id)
-            await self.service.write_rows(self.texts.row_props(doc, people))
+            await self.service.write_rows(workspace_id, self.texts.row_props(doc, people))
 
     def _read_again(self, page_id: UUID) -> None:
         if page_id not in self._pages:
@@ -161,7 +161,7 @@ class SearchIndexer:
 
     async def _index_root(self, workspace_id: UUID, doc: Doc[Any]) -> None:
         people = await self.people(workspace_id)
-        await self.service.write_props(self.texts.root_props(doc, people))
+        await self.service.write_props(workspace_id, self.texts.root_props(doc, people))
         # Rows whose name or template changed (#347).
         before = self._shown.get(workspace_id)
         shown = self._shown[workspace_id] = self.texts.template_rows(doc)

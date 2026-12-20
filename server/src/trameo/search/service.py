@@ -183,7 +183,8 @@ _UNREAD = text(
 _UPSERT_PROPS = text(
     """
     INSERT INTO page_search (page_id, props, template)
-    SELECT p.id, :props, :template FROM pages p WHERE p.id = :page_id
+    SELECT p.id, :props, :template FROM pages p
+    WHERE p.id = :page_id AND p.workspace_id = :workspace_id
     ON CONFLICT (page_id) DO UPDATE
       SET props = excluded.props, template = excluded.template
       WHERE page_search.props IS DISTINCT FROM excluded.props
@@ -194,7 +195,8 @@ _UPSERT_PROPS = text(
 _UPSERT_ROW = text(
     """
     INSERT INTO page_search (page_id, row_props)
-    SELECT p.id, :row_props FROM pages p WHERE p.id = :page_id
+    SELECT p.id, :row_props FROM pages p
+    WHERE p.id = :page_id AND p.workspace_id = :workspace_id
     ON CONFLICT (page_id) DO UPDATE
       SET row_props = excluded.row_props
       WHERE page_search.row_props IS DISTINCT FROM excluded.row_props
@@ -302,17 +304,28 @@ class SearchService:
             rows = await conn.execute(_SHOWING, {"sync_id": str(sync_id)})
             return [Showing(row.id, row.synced, row.trashed) for row in rows]
 
-    async def write_props(self, values: Mapping[UUID, IndexedProps]) -> None:
+    async def write_props(self, workspace_id: UUID, values: Mapping[UUID, IndexedProps]) -> None:
+        """Properties read from the root document of `workspace_id`: only its own pages are
+        written, whatever ids that document names (#480)."""
         rows = [
-            {"page_id": page_id, "props": p.props, "template": p.template}
+            {
+                "page_id": page_id,
+                "props": p.props,
+                "template": p.template,
+                "workspace_id": workspace_id,
+            }
             for page_id, p in values.items()
         ]
         if rows:
             async with self._engine.begin() as conn:
                 await conn.execute(_UPSERT_PROPS, rows)
 
-    async def write_rows(self, values: Mapping[UUID, str]) -> None:
-        rows = [{"page_id": page_id, "row_props": text} for page_id, text in values.items()]
+    async def write_rows(self, workspace_id: UUID, values: Mapping[UUID, str]) -> None:
+        """Values of rows read from a database of `workspace_id`: only its own pages."""
+        rows = [
+            {"page_id": page_id, "row_props": text, "workspace_id": workspace_id}
+            for page_id, text in values.items()
+        ]
         if rows:
             async with self._engine.begin() as conn:
                 await conn.execute(_UPSERT_ROW, rows)
