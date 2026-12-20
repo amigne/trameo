@@ -22,6 +22,7 @@ import {
 } from "@trameo/workspace";
 import { ArrowDown, ArrowUp, FileText, Folder, FolderOpen, Puzzle, Table2 } from "lucide-react";
 import { t } from "./i18n.ts";
+import { listColumnName } from "./list-columns.ts";
 import { navigateToPage } from "./navigation.ts";
 import { ValueDisplay } from "./properties.tsx";
 import { TagChip } from "./tags.tsx";
@@ -119,23 +120,6 @@ function ColumnHeader({
   );
 }
 
-const BUILT_IN_NAMES: Record<string, string> = {
-  get [KIND_COLUMN]() {
-    return t("Type");
-  },
-  get [TAGS_COLUMN]() {
-    return t("Tags");
-  },
-  get [CREATED_COLUMN]() {
-    return t("Created");
-  },
-};
-
-/** Name of a column of a list view: a built-in one or a workspace property. */
-export function listColumnName(id: string, properties: PropertySnapshot | null): string {
-  return BUILT_IN_NAMES[id] ?? properties?.get(id)?.name ?? id;
-}
-
 export function ItemList({
   items,
   tree,
@@ -165,7 +149,12 @@ export function ItemList({
       <table aria-label={label} className="w-full min-w-[520px] border-collapse text-[13px]">
         <thead>
           <tr className="border-b border-border text-left text-[12px] text-fg-faint">
-            <ColumnHeader id={TITLE_COLUMN} name="Titre" sort={sort} onSort={onSort} />
+            <ColumnHeader
+              id={TITLE_COLUMN}
+              name={listColumnName(TITLE_COLUMN, properties)}
+              sort={sort}
+              onSort={onSort}
+            />
             {columns.map((id) => (
               <ColumnHeader
                 key={id}
