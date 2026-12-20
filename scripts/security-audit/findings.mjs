@@ -1,0 +1,204 @@
+/**
+ * Findings of the nightly dependency audit (#512): reads the reports of pip-audit,
+ * `pnpm audit` and `cargo audit`, leaves out the accepted advisories, groups what is left
+ * by advisory and writes the issue that reports it. No I/O here: `report.mjs` does it.
+ */
+
+/** Hidden in an issue body: finds the open issue of an advisory again on later runs. */
+export const MARKER = (key) => `<!-- security-audit:${key} -->`;
+
+const SEVERITIES = ["critical", "high", "moderate", "low", "unknown"];
+
+/** The priority label of the repository for an advisory severity. */
+export function priorityLabel(severity) {
+  if (severity === "critical" || severity === "high") return "priorité : haute";
+  if (severity === "moderate") return "priorité : moyenne";
+  return "priorité : faible";
+}
+
+/** The advisory key shared by every tool: its GHSA id when it has one. */
+function keyOf(id, aliases) {
+  return [id, ...aliases].find((name) => name?.startsWith("GHSA-")) ?? id;
+}
+
+/**
+ * One finding: an advisory affecting a package at a version, in one lockfile of one ref
+ * (a release tag or a development branch).
+ * @typedef {{ key: string, ids: string[], ecosystem: string, lockfile: string, ref: string,
+ *   package: string, version: string, title: string, url: string, severity: string,
+ *   fixed: string, paths: string[] }} Finding
+ */
+
+/** `pnpm audit --prod --json`. */
+export function fromPnpm(report, ref) {
+  const out = [];
+  for (const advisory of Object.values(report?.advisories ?? {})) {
+    const id = advisory.github_advisory_id || `NPM-${advisory.id}`;
+    for (const found of advisory.findings ?? []) {
+      out.push({
+        key: keyOf(id, []),
+        ids: [id],
+        ecosystem: "npm",
+        lockfile: "pnpm-lock.yaml",
+        ref,
+        package: advisory.module_name,
+        version: found.version,
+        title: advisory.title ?? "",
+        url: advisory.url ?? "",
+        severity: SEVERITIES.includes(advisory.severity) ? advisory.severity : "unknown",
+        fixed: advisory.patched_versions ?? "",
+        paths: (found.paths ?? []).slice(0, 5),
+      });
+    }
+  }
+  return out;
+}
+
+/** `pip-audit --format json`: it gives no severity. */
+export function fromPip(report, ref) {
+  const out = [];
+  for (const dependency of report?.dependencies ?? []) {
+    for (const vuln of dependency.vulns ?? []) {
+      const aliases = vuln.aliases ?? [];
+      out.push({
+        key: keyOf(vuln.id, aliases),
+        ids: [vuln.id, ...aliases],
+        ecosystem: "PyPI",
+        lockfile: "server/uv.lock",
+        ref,
+        package: dependency.name,
+        version: dependency.version,
+        title: (vuln.description ?? "").split("\n")[0].slice(0, 200),
+        url: `https://osv.dev/vulnerability/${vuln.id}`,
+        severity: "unknown",
+        fixed: (vuln.fix_versions ?? []).join(", "),
+        paths: [],
+      });
+    }
+  }
+  return out;
+}
+
+/**
+ * `cargo audit --json`: only the vulnerabilities. Its warnings (unmaintained, unsound,
+ * yanked crates) open no issue.
+ */
+export function fromCargo(report, ref) {
+  return (report?.vulnerabilities?.list ?? []).map((item) => {
+    const advisory = item.advisory ?? {};
+    const aliases = advisory.aliases ?? [];
+    return {
+      key: keyOf(advisory.id, aliases),
+      ids: [advisory.id, ...aliases],
+      ecosystem: "crates.io",
+      lockfile: "apps/desktop/src-tauri/Cargo.lock",
+      ref,
+      package: item.package?.name ?? advisory.package,
+      version: item.package?.version ?? "",
+      title: advisory.title ?? "",
+      url: advisory.url || `https://rustsec.org/advisories/${advisory.id}`,
+      severity: SEVERITIES.includes(advisory.severity) ? advisory.severity : "unknown",
+      fixed: (item.versions?.patched ?? []).join(", "),
+      paths: [],
+    };
+  });
+}
+
+/**
+ * Splits findings between those to report and those accepted. An accepted advisory names
+ * one of the ids of the finding; past its review date it is reported again.
+ * @param {Finding[]} findings
+ * @param {{ id: string, reason: string, review_by: string }[]} ignored
+ * @param {string} today YYYY-MM-DD
+ */
+export function filterIgnored(findings, ignored, today) {
+  const reported = [];
+  const accepted = [];
+  for (const finding of findings) {
+    const entry = ignored.find((item) => finding.ids.includes(item.id));
+    if (entry && entry.review_by >= today) accepted.push(finding);
+    else reported.push(entry ? { ...finding, reviewOverdue: entry } : finding);
+  }
+  return { reported, accepted };
+}
+
+/** The ignore list: every entry has an id, a reason and a review date. */
+export function checkIgnoreList(list) {
+  if (!Array.isArray(list)) throw new Error("the ignore list must be an array");
+  for (const entry of list) {
+    for (const field of ["id", "reason", "review_by"]) {
+      if (typeof entry?.[field] !== "string" || entry[field].trim() === "") {
+        throw new Error(`ignore entry ${JSON.stringify(entry)}: "${field}" missing`);
+      }
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(entry.review_by)) {
+      throw new Error(`ignore entry ${entry.id}: review_by must be YYYY-MM-DD`);
+    }
+  }
+  return list;
+}
+
+/** Findings grouped by advisory, most severe first. */
+export function groupByAdvisory(findings) {
+  const groups = new Map();
+  for (const finding of findings) {
+    const group = groups.get(finding.key) ?? [];
+    group.push(finding);
+    groups.set(finding.key, group);
+  }
+  const rank = (group) => Math.min(...group.map((f) => SEVERITIES.indexOf(f.severity)));
+  return [...groups.entries()]
+    .map(([key, items]) => ({ key, items }))
+    .sort((a, b) => rank(a.items) - rank(b.items) || a.key.localeCompare(b.key));
+}
+
+/** The worst severity of a group. */
+export function severityOf(items) {
+  return SEVERITIES[Math.min(...items.map((f) => SEVERITIES.indexOf(f.severity)))];
+}
+
+export function issueTitle({ key, items }) {
+  const packages = [...new Set(items.map((f) => f.package))].join(", ");
+  return `Security audit: ${packages} — ${key}`;
+}
+
+const cell = (text) => String(text).replaceAll("|", "\\|").replaceAll("\n", " ");
+
+/** The issue body of an advisory: what to act on, and the marker of later runs. */
+export function issueBody({ key, items }, { runUrl, date }) {
+  const [first] = items;
+  const ids = [...new Set(items.flatMap((f) => f.ids))].filter(Boolean);
+  const overdue = items.find((f) => f.reviewOverdue)?.reviewOverdue;
+  const rows = items
+    .map(
+      (f) =>
+        `| \`${cell(f.ref)}\` | ${cell(f.ecosystem)} | \`${cell(f.lockfile)}\` | ${cell(f.package)} | ${cell(f.version)} | ${cell(f.fixed || "none yet")} |`,
+    )
+    .join("\n");
+  const paths = items.flatMap((f) => f.paths.map((p) => `- \`${f.ref}\`: \`${p}\``));
+  const head = [
+    `**Advisory**: [${key}](${first.url}): ${first.title || "no title"}`,
+    `**Severity**: ${severityOf(items)}`,
+  ];
+  const others = ids.filter((id) => id !== key);
+  if (others.length) head.push(`**Also known as**: ${others.join(", ")}`);
+  const sections = [
+    `${MARKER(key)}\nFound by the nightly dependency audit (#512).`,
+    head.join("  \n"),
+    "| Ref | Ecosystem | Lockfile | Package | Version | Fixed in |\n| --- | --- | --- | --- | --- | --- |\n" +
+      rows,
+  ];
+  if (paths.length) sections.push(`**Dependency paths**\n\n${paths.join("\n")}`);
+  if (overdue) {
+    sections.push(
+      `**Accepted until ${overdue.review_by}, review overdue.** Reason given: ${overdue.reason}`,
+    );
+  }
+  sections.push(
+    "## What to do",
+    "- Raise the package to a fixed version on the development branch, and in a patch release when the latest release is affected.\n" +
+      "- Or, if it does not apply to Trameo, accept it in `.github/security-audit-ignore.json` with a reason and a review date (see `docs/security-audit.md`).",
+    `Last seen ${date} ([run](${runUrl})). Later runs update this issue rather than open another.`,
+  );
+  return sections.join("\n\n");
+}
