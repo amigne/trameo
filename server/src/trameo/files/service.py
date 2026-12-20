@@ -17,7 +17,7 @@ from sqlalchemy.dialects.postgresql import ARRAY, insert
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from trameo.files.models import Attachment, AttachmentHistoryRef, AttachmentRef, Blob
-from trameo.files.storage import FileStorage, Staged
+from trameo.files.storage import FileStorage, Staged, TooLarge
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +48,10 @@ _BATCH = 5000
 
 class AttachmentConflict(Exception):
     """Id already taken by another content, or by another workspace."""
+
+
+class QuotaExceeded(Exception):
+    """The file would take its uploader past their storage quota (#290, #470)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,6 +102,14 @@ async def _lock(conn: AsyncConnection, sha256: str) -> None:
     await conn.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": _lock_key(sha256)})
 
 
+async def _lock_quota(conn: AsyncConnection, user_id: UUID) -> None:
+    """One file of an account recorded at a time, against its quota (#470)."""
+    await conn.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(CAST(:user AS text), 290))"),
+        {"user": str(user_id)},
+    )
+
+
 def _info(row: Any) -> AttachmentInfo:
     return AttachmentInfo(
         id=row.id,
@@ -125,19 +137,34 @@ class FileService:
         media_type: str | None,
         chunks: AsyncIterable[bytes],
         user_id: UUID | None,
+        quota: int | None = None,
     ) -> tuple[AttachmentInfo, bool]:
         """Receives an attached file. Returns the information and `True` if it was just created.
 
         Can be replayed: the same content under the same id returns the existing one.
-        Raises `TooLarge` or `AttachmentConflict`.
+        `quota`: the bytes `user_id`'s files may take in all, checked while the content
+        arrives and again when it is recorded (#470).
+        Raises `TooLarge`, `QuotaExceeded` or `AttachmentConflict`.
         """
         existing = await self.get(attachment_id)
         if existing is not None and existing.workspace_id != workspace_id:
             raise AttachmentConflict
-        staged = await self.storage.stage(chunks, self.max_size)
+        room = None
+        if quota is not None and user_id is not None and existing is None:
+            room = quota - (await self.used_by([user_id]))[user_id]
+        else:
+            quota = None
+        try:
+            staged = await self.storage.stage(
+                chunks, self.max_size if room is None else max(0, min(self.max_size, room))
+            )
+        except TooLarge:
+            if room is not None and room < self.max_size:
+                raise QuotaExceeded from None
+            raise
         try:
             return await self._record(
-                staged, workspace_id, attachment_id, clean_name(name), media_type, user_id
+                staged, workspace_id, attachment_id, clean_name(name), media_type, user_id, quota
             )
         finally:
             staged.discard()
@@ -150,8 +177,24 @@ class FileService:
         name: str,
         media_type: str | None,
         user_id: UUID | None,
+        quota: int | None = None,
     ) -> tuple[AttachmentInfo, bool]:
         async with self._engine.begin() as conn:
+            if quota is not None and user_id is not None:
+                # Parallel uploads of the account wait here, then see each other's files.
+                await _lock_quota(conn, user_id)
+                taken = (
+                    await conn.execute(select(Attachment.id).where(Attachment.id == attachment_id))
+                ).first()
+                used = (
+                    await conn.execute(
+                        select(func.coalesce(func.sum(Attachment.size), 0)).where(
+                            Attachment.uploaded_by == user_id
+                        )
+                    )
+                ).scalar_one()
+                if taken is None and int(used) + staged.size > quota:
+                    raise QuotaExceeded
             await _lock(conn, staged.sha256)
             blob = insert(Blob).values(sha256=staged.sha256, size=staged.size)
             await conn.execute(

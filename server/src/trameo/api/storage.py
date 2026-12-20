@@ -41,6 +41,16 @@ def ensure_free_space(services: Services, folder: Path, incoming: int) -> None:
         )
 
 
+def quota_exceeded(services: Services) -> ApiError:
+    """The refusal (413) of what would take an account past its quota of attached files."""
+    return ApiError(
+        status.HTTP_413_CONTENT_TOO_LARGE,
+        "storage_quota_exceeded",
+        "Your storage quota is used up: remove files or ask the administrator",
+        {"quota_mb": services.settings.storage_quota_mb},
+    )
+
+
 async def ensure_quota(services: Services, user_id: UUID, incoming: int) -> None:
     """Refuses (413) what would take the account past its quota of attached files."""
     quota = services.settings.storage_quota_bytes
@@ -48,12 +58,7 @@ async def ensure_quota(services: Services, user_id: UUID, incoming: int) -> None
         return
     used = (await services.files.used_by([user_id]))[user_id]
     if used + incoming > quota or (incoming == 0 and used >= quota):
-        raise ApiError(
-            status.HTTP_413_CONTENT_TOO_LARGE,
-            "storage_quota_exceeded",
-            "Your storage quota is used up: remove files or ask the administrator",
-            {"quota_mb": services.settings.storage_quota_mb},
-        )
+        raise quota_exceeded(services)
 
 
 class ImportSlots:
