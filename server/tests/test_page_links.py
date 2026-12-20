@@ -12,7 +12,7 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from tests.conftest import Account, MakeAccount
-from tests.test_api import AFTER_0008, HEAD, _upgrade
+from tests.test_api import HEAD, _upgrade
 from trameo.blocks import write_fragment
 from trameo.core.planned import PlannedColumn, PlannedValue
 from trameo.documents.page_links import (
@@ -356,7 +356,7 @@ async def test_migration_down_and_up(app: FastAPI, migrated: str) -> None:
             with engine.connect() as conn:
                 cfg = alembic_config(sync_url)
                 cfg.attributes["connection"] = conn
-                command.downgrade(cfg, "0008_scratchpad")
+                command.downgrade(cfg, "0007_notifications_automations")
                 conn.commit()
                 return list(
                     conn.execute(
@@ -383,14 +383,22 @@ async def test_migration_down_and_up(app: FastAPI, migrated: str) -> None:
     assert tables == {"page_links", "page_link_origins"}
 
 
-async def test_database_at_scratchpad_is_upgraded(migrated: str) -> None:
+async def test_database_at_squashed_page_links_head_is_taken_over(migrated: str) -> None:
+    # A database at 0009_page_links, the last of the revisions squashed into
+    # 0008_scratchpad_and_links, already has its whole schema: it only changes revision.
     engine = create_async_engine(migrated)
     async with engine.begin() as conn:
-        await conn.execute(text("UPDATE alembic_version SET version_num = '0008_scratchpad'"))
-        for statement in AFTER_0008:
-            await conn.execute(text(statement))
+        await conn.execute(text("UPDATE alembic_version SET version_num = '0009_page_links'"))
     await _upgrade(migrated)
     async with engine.connect() as conn:
         version = (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one()
+        column = (
+            await conn.execute(
+                text(
+                    "SELECT count(*) FROM information_schema.columns "
+                    "WHERE table_name = 'pages' AND column_name = 'scratchpad_at'"
+                )
+            )
+        ).scalar_one()
     await engine.dispose()
-    assert version == HEAD
+    assert (version, column) == (HEAD, 1)
