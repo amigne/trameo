@@ -367,6 +367,8 @@ export {
 } from "./tree.ts";
 export {
   applyView,
+  BLOCK_VIEWS,
+  blockViewsOf,
   copyView,
   createView,
   DEFAULT_VIEW,
@@ -382,6 +384,7 @@ export {
   matchesFilter,
   moveColumn,
   orderColumns,
+  readBlockViews,
   readViews,
   renameView,
   setColumnWidth,
@@ -398,4 +401,5 @@ export {
   type ViewType,
   viewJSON,
   viewsOf,
+  writeBlockViews,
 } from "./views.ts";

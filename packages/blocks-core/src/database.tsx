@@ -6,9 +6,16 @@
  */
 import { mergeAttributes, Node } from "@tiptap/core";
 import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
-import { type BlockDefinition, databaseHostOf, IconGlyph, useEditable } from "@trameo/editor";
+import {
+  type BlockDefinition,
+  databaseHostOf,
+  ensureBlockId,
+  IconGlyph,
+  pageDocOf,
+  useEditable,
+} from "@trameo/editor";
 import { Table2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { msg, t } from "./i18n.ts";
 import { pageHref } from "./pagelink.tsx";
 
@@ -77,11 +84,19 @@ function DatabasePicker({
   );
 }
 
-function DatabaseViewNode({ editor, node, updateAttributes, selected }: NodeViewProps) {
+function DatabaseViewNode({ editor, node, getPos, updateAttributes, selected }: NodeViewProps) {
   const host = databaseHostOf(editor);
   const databaseId = textOf(node.attrs.databaseId);
   const viewId = textOf(node.attrs.viewId);
+  const blockId = textOf(node.attrs.blockId);
+  const ownViews = node.attrs.ownViews === true;
   const editable = useEditable(editor);
+  // Own views are kept in the page under the block's id (#451): the block gets one.
+  useEffect(() => {
+    if (!editable || !ownViews || blockId) return;
+    const pos = getPos();
+    if (typeof pos === "number") ensureBlockId(editor, pos);
+  }, [editable, ownViews, blockId, editor, getPos]);
   let body: React.ReactNode;
   if (!host) {
     body = <p className="trameo-database-missing">{t("Database (not shown here).")}</p>;
@@ -111,8 +126,10 @@ function DatabaseViewNode({ editor, node, updateAttributes, selected }: NodeView
         onViewChange={(id) => {
           if (editable) updateAttributes({ viewId: id });
         }}
-        ownViews={node.attrs.ownViews === true}
+        ownViews={ownViews}
         views={viewsOf(node.attrs.views)}
+        pageDoc={pageDocOf(editor)}
+        blockId={blockId}
         onBlockChange={(change) => {
           if (editable) updateAttributes(change);
         }}

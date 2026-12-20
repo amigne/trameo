@@ -1,7 +1,8 @@
 /**
  * Views of a database block (#439): a view of a database inserted in a page starts with
  * views of its own; adding one leaves the database's views alone, survives a reload, and
- * can be saved to the database. The block can show the database's views instead.
+ * can be saved to the database. The block can show the database's views instead. Views
+ * added by two people at the same time are both kept (#451).
  *
  * Runs against a disposable Trameo whose administrator account exists:
  *   TRAMEO_URL=http://localhost:8080 TRAMEO_ADMIN_EMAIL=… TRAMEO_ADMIN_PASSWORD=… \
@@ -118,6 +119,52 @@ try {
   await tab.getByText("The view was saved to the database.").waitFor();
   await tab.waitForTimeout(1500);
   check((await databaseTabs()) === 2, "a view of the block is saved to the database");
+
+  // Two people change the block's views at the same time (#451): each adds a view while
+  // offline, then both come back. Both views stay, on both sides.
+  const other = await browser.newContext({
+    baseURL: BASE,
+    viewport: { width: 1280, height: 900 },
+  });
+  await other.addCookies(cookies.map((cookie) => ({ ...cookie, secure: false })));
+  const second = await other.newPage();
+  await tab.goto(`/p/${page.id}`);
+  await second.goto(`/p/${page.id}`);
+  const blockOf = (where) => where.locator(`[data-database-embed="${DATABASE}"]`);
+  for (const where of [tab, second]) {
+    await blockOf(where).getByRole("tab", { name: "Kanban" }).waitFor();
+  }
+  await tab.waitForTimeout(1000);
+  await context.setOffline(true);
+  await other.setOffline(true);
+  for (const [where, kind] of [
+    [tab, "List"],
+    [second, "Gallery"],
+  ]) {
+    await blockOf(where).getByRole("button", { name: "Add a view" }).click();
+    await where.getByRole("menuitem", { name: kind }).click();
+    await blockOf(where).getByRole("tab", { name: kind }).waitFor();
+  }
+  await context.setOffline(false);
+  await other.setOffline(false);
+  await tab.waitForTimeout(4000);
+  for (const [where, name] of [
+    [tab, "first"],
+    [second, "second"],
+  ]) {
+    await where.reload();
+    await blockOf(where).getByRole("tab", { name: "Kanban" }).waitFor();
+    await where.waitForTimeout(1500);
+    const names = await blockOf(where)
+      .getByRole("tablist", { name: "Views" })
+      .getByRole("tab")
+      .allTextContents();
+    check(
+      ["List", "Gallery"].every((kind) => names.some((n) => n.includes(kind))),
+      `views added at the same time are both kept (${name} editor: ${names.join(", ")})`,
+    );
+  }
+  await other.close();
 } finally {
   await browser.close();
 }

@@ -853,6 +853,8 @@ export function DatabaseEmbed({
   onViewChange,
   ownViews,
   views,
+  pageDoc,
+  blockId,
   onBlockChange,
 }: DatabaseEmbedProps) {
   const workspace = useWorkspace();
@@ -860,15 +862,22 @@ export function DatabaseEmbed({
   const record = tree.get(databaseId);
   const database = useDocument(record ? databaseId : null);
   const db = database.loaded ? (database.document?.doc ?? null) : null;
-  // Views of the block itself (#439), kept in the page.
-  const blockViews = useBlockViews(ownViews, views, (next) => onBlockChange({ views: next }));
   const canChangePage = canWrite && editable && !tree.isInTrash(databaseId);
+  // Views of the block itself (#439), kept in the page (#451).
+  const { doc: blockViews, hasViews } = useBlockViews({
+    own: ownViews,
+    views,
+    pageDoc,
+    blockId,
+    canWrite: canChangePage,
+    onSnapshot: (next) => onBlockChange({ views: next }),
+  });
   // A block with views of its own but none yet starts with the first view of the database.
   useEffect(() => {
-    if (ownViews && views === null && db && canChangePage) {
+    if (ownViews && !hasViews && db && canChangePage) {
       onBlockChange({ views: startingViews(db) });
     }
-  }, [ownViews, views, db, canChangePage, onBlockChange]);
+  }, [ownViews, hasViews, db, canChangePage, onBlockChange]);
   // In a read-only page, another view can still be looked at (not saved).
   const [localView, setLocalView] = useState<string | null>(null);
   const instance = useInstance();
