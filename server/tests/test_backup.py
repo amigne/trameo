@@ -344,7 +344,11 @@ def test_sealed_files_detect_changes(tmp_path: Path) -> None:
         sealer.open_file(sealed, opened)
         assert opened.read_bytes() == content
     data = (tmp_path / f"sealed-{CHUNK + 1}").read_bytes()
-    for broken in (data[:-1], data[: HEADER + CHUNK + TAG], data[:100] + b"x" + data[101:]):
+    for broken in (
+        data[:-1],
+        data[: HEADER + CHUNK + TAG],
+        data[:100] + bytes([data[100] ^ 0xFF]) + data[101:],
+    ):
         (tmp_path / "broken").write_bytes(broken)
         with pytest.raises(CryptoError):
             sealer.open_file(tmp_path / "broken", None)
