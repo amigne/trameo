@@ -149,6 +149,23 @@ class NotionDenied(NotionError):
     code = "notion_denied"
 
 
+# The values of these properties a page object gives at most (#447).
+PAGE_PROPERTY_LIMIT = 25
+_LISTED_KINDS = frozenset({"title", "rich_text", "relation", "people"})
+
+
+def _maybe_cut(prop: dict[str, Any]) -> bool:
+    """Whether a property of a page object may hold only part of its values: a relation
+    says so (`has_more`); people, title and text do not, and are read again when full."""
+    kind = prop.get("type")
+    if kind not in _LISTED_KINDS:
+        return False
+    values = prop.get(kind)
+    if not isinstance(values, list):
+        return False
+    return prop.get("has_more") is True or len(values) >= PAGE_PROPERTY_LIMIT
+
+
 class _Missing(Exception):
     """Object missing or not shared with the connection (404, 403)."""
 
@@ -715,6 +732,7 @@ class NotionReader:
     async def read(self) -> tuple[Plan, str | None]:
         name = await self.client.workspace_name()
         await self._discover()
+        await self._complete_properties()
         if not self.entries:
             raise NotionError(
                 "The Notion connection can access no page: in Notion, open the pages to "
@@ -774,6 +792,44 @@ class NotionReader:
                             self._add_page(row)
                 except _Missing:
                     self.warn(tr("Unreadable Notion data source: {id}", id=source.get("id")))
+
+    async def _complete_properties(self) -> None:
+        """The values a page object gives only in part (#447): Notion returns at most 25
+        values of a relation, people, title or text property; the others are read from
+        the page property endpoint, following its pages. A value that cannot be read
+        whole keeps its first values, and the report says so."""
+        for entry in list(self.entries.values()):
+            properties = entry.data.get("properties")
+            if not isinstance(properties, dict):
+                continue
+            for name, prop in properties.items():
+                if not isinstance(prop, dict) or not _maybe_cut(prop):
+                    continue
+                kind = str(prop.get("type"))
+                prop_id = prop.get("id")
+                values: list[Any] = []
+                try:
+                    if not isinstance(prop_id, str) or not prop_id:
+                        raise _Missing(f"{entry.notion_id}/{name}")
+                    async for item in self.client.paginate(
+                        "GET", f"pages/{entry.notion_id}/properties/{prop_id}"
+                    ):
+                        value = item.get(kind)
+                        if item.get("type") == kind and value is not None:
+                            values.append(value)
+                except _Missing, NotionError:
+                    self.warn(
+                        tr(
+                            "Notion property “{name}” of “{page}” read in part: only its "
+                            "first {count} values are imported",
+                            name=name,
+                            page=entry.item.title,
+                            count=len(prop.get(kind) or []),
+                        )
+                    )
+                    continue
+                prop[kind] = values
+                prop["has_more"] = False
 
     def _add_page(self, page: dict[str, Any]) -> None:
         notion_id = _id(page.get("id"))

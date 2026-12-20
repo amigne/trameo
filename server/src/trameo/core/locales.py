@@ -112,6 +112,7 @@ FR: dict[str, str] = {
     "Unreadable front matter": "En-tête illisible",
     "Unreadable Notion content: {id}": "Contenu Notion illisible : {id}",
     "Unreadable Notion data source: {id}": "Source de données Notion illisible : {id}",
+    "Notion property “{name}” of “{page}” read in part: only its first {count} values are imported": "Propriété Notion « {name} » de « {page} » lue en partie : seules ses {count} premières valeurs sont importées",
     "Unreadable Notion database ({id}): its rows stay apart": "Base Notion illisible ({id}) : ses lignes restent à part",
     "Unreadable Notion linked view or database ({name}): not imported": "Vue liée ou base Notion illisible ({name}) : non importée",
     "Untitled": "Sans titre",

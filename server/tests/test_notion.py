@@ -991,6 +991,56 @@ async def test_notion_relations_and_rollups_between_databases(tmp_path: Path) ->
     assert {p.name for p in items["Maquette"].properties} == {"Durée", "Échéance", "Fait"}
 
 
+class ManyLinks(LinkedNotion):
+    """#447: the project links to 32 tasks; its page object gives the first 25 only, the
+    page property endpoint all of them, 10 at a time."""
+
+    def __init__(self, *, readable: bool = True) -> None:
+        super().__init__()
+        self.readable = readable
+        tasks_row = self.rows[self.tasks_source][0]["parent"]
+        extra = [nid() for _ in range(30)]
+        self.rows[self.tasks_source] += [
+            page(task, f"Tâche {n}", tasks_row, title_name="Nom") for n, task in enumerate(extra)
+        ]
+        self.linked = [self.t1, self.t2, *extra]
+        site = self.rows[self.projects_source][0]["properties"]["Tâches"]
+        site.update(id="tk", relation=[{"id": t} for t in self.linked[:25]], has_more=True)
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        path = request.url.path.removeprefix("/v1/")
+        if path == f"pages/{self.p1}/properties/tk":
+            if not self.readable:
+                return httpx.Response(404, json={"code": "object_not_found"})
+            items = [
+                {"object": "property_item", "type": "relation", "relation": {"id": t}}
+                for t in self.linked
+            ]
+            return _paged(items, request.url.params.get("start_cursor"), 10)
+        return super().handler(request)
+
+
+async def test_notion_relation_beyond_25_values(tmp_path: Path) -> None:
+    """#447: a relation with more values than the page object gives is read whole."""
+    fake = ManyLinks()
+    plan, _ = await _read(tmp_path, fake)
+    items = {i.title: i for i in plan.items}
+    values = {p.name: p.value for p in items["Site"].properties}
+    assert len(values["Tâches"]) == 32
+    assert values["Tâches"][:2] == [str(items["Maquette"].id), str(items["Code"].id)]
+    assert str(items["Tâche 29"].id) in values["Tâches"]
+    assert not [w for w in plan.warnings if "read in part" in w]
+
+
+async def test_notion_relation_not_read_whole_is_reported(tmp_path: Path) -> None:
+    fake = ManyLinks(readable=False)
+    plan, _ = await _read(tmp_path, fake)
+    items = {i.title: i for i in plan.items}
+    values = {p.name: p.value for p in items["Site"].properties}
+    assert len(values["Tâches"]) == 25
+    assert any("“Tâches” of “Site” read in part" in w and "25" in w for w in plan.warnings)
+
+
 async def test_notion_relation_one_way_and_order(tmp_path: Path) -> None:
     """A one-way relation is kept without a reverse column; when the database holding the
     synced side comes first, that side is the stored relation."""
@@ -1068,6 +1118,32 @@ async def test_notion_relations_and_rollups_through_the_api(
     assert site[p_columns["Début"].id] == {"start": "2026-01-05"}
     reverse = await load_linked(root, tasks_id, tasks, load)
     assert reverse.values[str(tree["Code"].id)][t_columns["Projet"].id] == [str(tree["Site"].id)]
+
+
+@pytest.mark.db
+async def test_notion_rollups_count_every_linked_row(
+    client: httpx.AsyncClient, alice: Account
+) -> None:
+    """#447: rollups on a relation of more than 25 values read them all."""
+    services = client._transport.app.state.services  # type: ignore[attr-defined]
+    services.importer.notion_transport = httpx.MockTransport(ManyLinks().handler)
+    url = f"/api/v1/workspaces/{alice.workspace_id}/imports/notion"
+    response = await client.post(url, headers=alice.headers, json={"token": TOKEN})
+    assert response.status_code == 202, response.text
+    job = await _wait(client, alice, response.json()["id"])
+    assert job["status"] == "done", job
+
+    async def load(doc_id: str) -> Any:
+        return (await services.store.load(doc_id)).doc
+
+    root = await load(alice.root_doc_id)
+    tree = {n.title: n for n in read_tree(root)}
+    projects = await load(str(tree["Projets"].id))
+    columns = {p.name: p for p in read_properties(projects)}
+    values = {p.name: v for p, v in page_values(projects, tree["Site"].id)}
+    assert len(values["Tâches"]) == 32
+    linked = await load_linked(root, tree["Projets"].id, projects, load)
+    assert linked.values[str(tree["Site"].id)][columns["Nombre"].id] == 32
 
 
 async def test_notion_covers(tmp_path: Path) -> None:
