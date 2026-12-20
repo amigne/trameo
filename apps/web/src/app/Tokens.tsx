@@ -6,11 +6,12 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { currentFormats, dateTimeFormat, relativeTimeFormat, useFormats } from "@trameo/i18n";
 import { Button, Field, FormError, Input, Select } from "@trameo/ui";
 import { KeyRound, Plus, Trash2 } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 import { api } from "./api.ts";
 import { CopyField } from "./CopyField.tsx";
 import { t } from "./i18n.ts";
 import { errorMessage } from "./session.tsx";
+import { notify } from "./toasts.tsx";
 
 const OWN_KEY = ["me", "tokens"];
 const ALL_KEY = ["admin", "tokens"];
@@ -98,6 +99,7 @@ export function OwnTokensSection() {
   const queryClient = useQueryClient();
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState<{ name: string; token: string } | null>(null);
+  const copies = useRef(0);
   const [error, setError] = useState<string | null>(null);
   const tokens = useQuery({
     queryKey: OWN_KEY,
@@ -138,6 +140,10 @@ export function OwnTokensSection() {
             value={created.token}
             label={t("New token")}
             failedMessage={t("Copy failed: select the token and press Ctrl+C (⌘C).")}
+            onCopied={() => {
+              copies.current += 1;
+              if (copies.current === 3) notify(t("I think it's copied."));
+            }}
           />
           <div>
             <Button variant="ghost" onClick={() => setCreated(null)}>
@@ -151,6 +157,7 @@ export function OwnTokensSection() {
           onCancel={() => setCreating(false)}
           onCreated={async (token) => {
             setCreating(false);
+            copies.current = 0;
             setCreated(token);
             await queryClient.invalidateQueries({ queryKey: OWN_KEY });
           }}
