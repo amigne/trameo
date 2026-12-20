@@ -253,6 +253,29 @@ class DocumentService:
             ).scalar_one()
         return PageClaim(owner)
 
+    async def claim_pages(
+        self, page_ids: list[UUID], workspace_id: UUID
+    ) -> dict[UUID, UUID | None]:
+        """Reserves for a workspace the page ids nobody owns yet; returns the owner of each
+        (the first one stays, #192). Ids read from a tree are checked against it: an entry
+        keyed by another workspace's id gives that other workspace (#453)."""
+        owners: dict[UUID, UUID | None] = {}
+        async with self._engine.begin() as conn:
+            for start in range(0, len(page_ids), _CLAIM_BATCH):
+                batch = page_ids[start : start + _CLAIM_BATCH]
+                await conn.execute(
+                    insert(PageOwner)
+                    .values([{"page_id": i, "workspace_id": workspace_id} for i in batch])
+                    .on_conflict_do_nothing()
+                )
+                rows = await conn.execute(
+                    select(PageOwner.page_id, PageOwner.workspace_id).where(
+                        PageOwner.page_id.in_(batch)
+                    )
+                )
+                owners.update({row.page_id: row.workspace_id for row in rows})
+        return owners
+
     async def claim_orphans(self, page_ids: list[UUID]) -> int:
         """Reserves for nobody the page ids not owned yet (content without a known
         workspace): no workspace can then claim them. Returns how many were reserved."""

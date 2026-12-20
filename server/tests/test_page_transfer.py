@@ -376,3 +376,75 @@ async def test_rights_in_both_workspaces(
         json={"page_ids": [note], "destination_workspace_id": alice.workspace_id},
     )
     assert same.status_code == 422
+
+
+@pytest.mark.db
+async def test_items_of_another_workspace_are_refused(
+    client: httpx.AsyncClient, alice: Account, make_account: Any
+) -> None:
+    # #453: entries of Alice's tree keyed by the ids of Bob's items do not give them away.
+    services = client._transport.app.state.services  # type: ignore[attr-defined]
+    bob = await make_account()
+    page, database, row, sync_id = _id(), _id(), _id(), _id()
+
+    def bob_tree(doc: Doc[Any]) -> None:
+        _page(doc, page, None, "Secret")
+        _page(doc, database, None, "Accounts", kind="database")
+        _page(doc, row, database, "Row")
+        doc.get(SYNCED, type=Map)[sync_id] = Map({"createdAt": 1.0})
+
+    await _apply(services, root_doc_id(UUID(bob.workspace_id)), bob_tree)
+    await _apply(services, page, lambda doc: _content(doc, "Bob's secret"))
+    await _apply(
+        services,
+        database,
+        lambda doc: doc.get(PAGES, type=Map).__setitem__(row, Map({"prop:p": "bob value"})),
+    )
+    await _apply(services, sync_id, lambda doc: _content(doc, "Bob's synced secret"))
+    await services.projector.flush()
+
+    home, team = alice.workspace_id, await _shared(client, alice)
+    note = _id()
+
+    def forged(doc: Doc[Any]) -> None:
+        _page(doc, page, None, "Forged")
+        _page(doc, database, None, "Forged base", kind="database")
+        _page(doc, row, database, "Forged row")
+        _page(doc, note, None, "Note")
+        doc.get(SYNCED, type=Map)[sync_id] = Map({"createdAt": 1.0})
+
+    await _apply(services, root_doc_id(UUID(home)), forged)
+    await _apply(
+        services,
+        note,
+        lambda doc: doc.get("content", type=XmlFragment).children.append(
+            XmlElement("syncedBlock", {"syncId": sync_id})
+        ),
+    )
+    await services.projector.flush()
+
+    for chosen in (page, database, row):
+        for mode in ("copy", "move"):
+            refused = await client.post(
+                f"/api/v1/workspaces/{home}/transfers",
+                headers=alice.headers,
+                json={"page_ids": [chosen], "destination_workspace_id": team, "mode": mode},
+            )
+            assert refused.status_code == 422, (chosen, mode, refused.text)
+            assert refused.json()["code"] == "page_not_found"
+    # Bob's row keeps its value; his page and synced content are not copied anywhere.
+    values = (await services.load_doc(database)).get(PAGES, type=Map)[row]
+    assert values["prop:p"] == "bob value"
+    assert len(await _tree(services, team)) == 0
+
+    # A page of Alice's own that shows Bob's synced content: copied without it.
+    copied = await client.post(
+        f"/api/v1/workspaces/{home}/transfers",
+        headers=alice.headers,
+        json={"page_ids": [note], "destination_workspace_id": team, "mode": "move"},
+    )
+    assert copied.status_code == 200, copied.text
+    team_root = await services.load_doc(root_doc_id(UUID(team)))
+    assert len(team_root.get(SYNCED, type=Map)) == 0
+    synced = (await services.load_doc(sync_id)).get("content", type=XmlFragment)
+    assert str(synced.children[0].children[0]) == "Bob's synced secret"

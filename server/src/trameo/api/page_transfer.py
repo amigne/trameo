@@ -488,6 +488,13 @@ async def _apply(services: Services, doc_id: str, update: bytes | None, user: ob
         await services.hub.apply_server_update(doc_id, update, user)
 
 
+async def _own_synced(services: Services, source_ws: UUID, source_root: Doc[Any]) -> set[str]:
+    """The synced contents registered in the source tree that belong to its workspace."""
+    ids = [UUID(k) for k in _entries(source_root, SYNCED) if _is_uuid(k) and str(UUID(k)) == k]
+    owners = await services.documents.claim_pages(ids, source_ws)
+    return {str(i) for i in ids if owners.get(i) == source_ws}
+
+
 async def transfer(
     services: Services,
     user: Any,
@@ -508,6 +515,12 @@ async def transfer(
     source_nodes = read_tree(source_root)
     selection = select_items(source_nodes, chosen)
     check_destination(read_tree(dest_root), parent)
+    # The tree is the workspace's own document: an entry may be keyed by the id of another
+    # workspace's page, whose documents must never be read nor written here (#453).
+    carried = [*selection.ids, *set(selection.rows_alone.values())]
+    owners = await services.documents.claim_pages(carried, source_ws)
+    if any(owners.get(i) != source_ws for i in carried):
+        raise TransferError("The page does not exist.", "page_not_found")
 
     pages = selection.of_kind("page")
     databases = selection.of_kind(DATABASE)
@@ -525,7 +538,7 @@ async def transfer(
         row_databases[db_id] = await services.load_doc(str(db_id))
 
     # Synced contents shown in the carried pages, and in those contents, recursively.
-    registered = set(_entries(source_root, SYNCED))
+    registered = await _own_synced(services, source_ws, source_root)
     synced: dict[str, Doc[Any]] = {}
     pending = set().union(*(_ids_in(encode_doc(d)) for d in documents.values())) & registered
     while pending:
@@ -632,7 +645,7 @@ async def _clear(
         for p in await services.documents.list_pages(source_ws)
         if str(p.id) not in carried and p.kind in ("page", DATABASE)
     ]
-    staying += [s for s in _entries(source_root, SYNCED) if s not in carried]
+    staying += [s for s in await _own_synced(services, source_ws, source_root) if s not in carried]
     for doc_id in sorted(await services.store.mentioning(staying, list(item_ids))):
         doc = await _copy_of(services, doc_id)
         before = doc.get_state()
