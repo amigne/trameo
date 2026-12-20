@@ -53,7 +53,8 @@ jobs:
       matrix:
         ref: ${{ fromJSON(needs.targets.outputs.refs) }}
     env:
-      REPORTS: ${{ github.workspace }}/../reports
+      # Outside the checkout of the audited ref; upload-artifact refuses a path with "..".
+      REPORTS: ${{ github.workspace }}-reports
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
