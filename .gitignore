@@ -41,3 +41,4 @@ htmlcov/
 
 # Screenshot of a failed run of the user guide screenshots
 /scripts/docs-screenshots/failure.png
+/scripts/docs-screenshots/failure-bruno.png
