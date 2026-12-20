@@ -24,7 +24,7 @@ from trameo.blocks import write_fragment
 from trameo.core.i18n import language_of, speaking, tr
 from trameo.documents import CONTENT, NewItem, add_items, read_tree
 from trameo.documents.properties import write_database
-from trameo.files import TooLarge
+from trameo.files import QuotaExceeded, TooLarge
 from trameo.transfer import (
     SOURCES,
     Archive,
@@ -258,10 +258,14 @@ class Importer:
                     media_type=file.media_type,
                     chunks=_one_chunk(data),
                     user_id=job.user_id,
+                    # The files of an import count like uploads (#524).
+                    quota=services.settings.storage_quota_bytes,
                 )
                 uploaded += 1
             except TooLarge:
                 plan.warn(tr("File too large, ignored: {name}", name=file.name))
+            except QuotaExceeded:
+                plan.warn(tr("Storage quota used up, file ignored: {name}", name=file.name))
             done += 1
             if done % 20 == 0:
                 await services.imports.update(job.id, done=done)

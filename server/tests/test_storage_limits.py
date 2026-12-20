@@ -1,7 +1,10 @@
 """Bounds on the disk space members can fill (#290)."""
 
 import asyncio
+import io
+import os
 import uuid
+import zipfile
 from collections.abc import AsyncIterator
 from uuid import UUID
 
@@ -10,7 +13,7 @@ import pytest
 from fastapi import FastAPI
 
 from tests.conftest import Account
-from tests.test_import import zip_bytes
+from tests.test_import import _wait, zip_bytes
 from trameo.api.storage import MAX_IMPORTS
 
 pytestmark = pytest.mark.db
@@ -117,5 +120,38 @@ async def test_the_quota_holds_without_a_length_and_in_parallel(
 
     codes = await asyncio.gather(*(put(i) for i in range(6)))
     assert sorted(codes) == [201, 201, 413, 413, 413, 413]
+    used = (await services.files.used_by([UUID(alice.user_id)]))[UUID(alice.user_id)]
+    assert used <= MB
+
+
+async def test_imported_files_count_against_the_quota(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    alice: Account,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """#524: the files of an import count like uploads; past the quota, they are left out
+    and the report says so. The archive itself is small: its files compress well."""
+    monkeypatch.setattr(app.state.services.settings, "storage_quota_mb", 1)
+    services = app.state.services
+    # Partly random, so that the archive stays within the compression ratio allowed.
+    files = {f"f{i}.bin": os.urandom(MB // 10) + bytes([i + 1]) * (MB * 2 // 10) for i in range(4)}
+    note = "\n\n".join(f"![[{name}]]" for name in files)
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as out:
+        out.writestr("Coffre/Note.md", note)
+        for name, data in files.items():
+            out.writestr(f"Coffre/{name}", data)
+    archive = buffer.getvalue()
+    # Within the quota as sent: only its files, once out, go past it.
+    assert len(archive) < MB // 2
+    url = f"/api/v1/workspaces/{alice.workspace_id}/imports?source=obsidian&name=coffre.zip"
+    response = await client.post(url, headers=alice.headers, content=archive)
+    assert response.status_code == 202, response.text
+    job = await _wait(client, alice, response.json()["id"])
+    assert job["status"] == "done", job
+    assert job["report"]["files"] == 3
+    left_out = [w for w in job["report"]["warnings"] if "Storage quota used up" in w]
+    assert left_out == ["Storage quota used up, file ignored: f3.bin"]
     used = (await services.files.used_by([UUID(alice.user_id)]))[UUID(alice.user_id)]
     assert used <= MB

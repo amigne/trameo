@@ -149,7 +149,7 @@ L'image s'affiche à l'endroit du curseur, comme proposition. Vous seul la voyez
 
 Seules les clés d'un fournisseur qui propose un modèle de génération d'images sont utilisables : OpenAI, Google Gemini, ou un modèle d'images auto-hébergé. Les modèles d'images d'une clé sont proposés dans le menu à côté de **Générer** ; le choix est mémorisé sur cet appareil.
 
-Générer une image demande le droit de modifier les pages de l'espace, et une telle clé.
+Générer une image demande le droit de modifier les pages de l'espace, et une telle clé. L'image est un de vos fichiers : elle compte dans votre quota de stockage, quand votre serveur en fixe un.
 
 ## Outils d'autres services
 

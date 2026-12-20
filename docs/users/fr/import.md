@@ -52,7 +52,7 @@ Importez un `.zip` de fichiers `.md` venant de n'importe quel autre outil. Les d
 - Importer demande le rôle de propriétaire ou d'éditeur dans l'espace.
 - La taille d'une archive est limitée par votre serveur ; la fenêtre indique la limite.
 - Vous pouvez lancer au plus deux imports à la fois.
-- Les fichiers d'un import comptent dans votre quota de stockage, quand votre serveur en fixe un.
+- Les fichiers d'un import comptent dans votre quota de stockage, quand votre serveur en fixe un. Une fois le quota atteint, les fichiers restants sont laissés de côté et le rapport d'import les liste.
 - Une note de plus de 20 Mo est ignorée, et signalée dans le rapport.
 - Le contenu que Trameo ne sait pas encore afficher est gardé dans un bloc importé, qui peut être copié, transformé en bloc de code ou supprimé.
 - Les images hébergées ailleurs que dans l'export ne sont pas téléchargées.

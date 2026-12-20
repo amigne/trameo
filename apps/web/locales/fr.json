@@ -1941,6 +1941,7 @@
   "Your role does not allow importing here.": "Votre rôle ne permet pas d'importer ici.",
   "Your role: {{role}}.": "Votre rôle : {{role}}.",
   "Your storage quota ({{quota_mb}} MB) is used up: remove files or ask the administrator": "Votre quota de stockage ({{quota_mb}} Mo) est atteint : supprimez des fichiers ou demandez à l'administrateur",
+  "Your storage quota is used up: remove files or ask the administrator.": "Votre quota de stockage est atteint : supprimez des fichiers ou demandez à l'administrateur.",
   "Your time zone by default.": "Votre fuseau horaire par défaut.",
   "Yuan": "Yuan",
   "Zoom in": "Zoom avant",
