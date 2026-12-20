@@ -323,3 +323,58 @@ async def test_an_inherited_template_is_expanded_in_the_rows(
     assert "Procedures of LAB01 at Zanzibarique" in text
     assert "{{PARENT}}" not in text
     assert text.index("Own part") < text.index("Procedures of LAB01")
+
+
+async def _write_page(app: FastAPI, page_id: UUID, paragraphs: list[str]) -> None:
+    """Replaces the content of a page, as an edit would (`write_fragment` only appends)."""
+    services = app.state.services
+    doc: Doc[Any] = Doc()
+    doc.apply_update((await services.store.load(str(page_id))).doc.get_update())
+    state = doc.get_state()
+    fragment = doc.get(CONTENT, type=XmlFragment)
+    with doc.transaction():
+        del fragment.children[0 : len(fragment.children)]
+        write_fragment(fragment, {"type": "doc", "content": [_p(t) for t in paragraphs]})
+    await services.hub.apply_server_update(str(page_id), doc.get_update(state))
+
+
+async def test_rows_are_read_again_when_an_ancestor_template_changes(
+    app: FastAPI, client: httpx.AsyncClient, admin: Account
+) -> None:
+    """#450: rows showing a template are read again for search when a template it inherits
+    from changes, two levels up, and when the chain of templates changes."""
+    services = app.state.services
+    services.indexer.delay = 0.05
+    _base, template, _ = await _routers(app, admin)
+    middle, top = uuid4(), uuid4()
+    root: Doc[Any] = Doc()
+    root.apply_update((await services.store.load(admin.root_doc_id)).doc.get_update())
+    before = root.get_state()
+    add_items(root, [NewItem(middle, "page", "Middle"), NewItem(top, "page", "Top")], None)
+    pages = root.get("pages", type=Map)
+    for page_id in (middle, top):
+        pages[str(page_id)]["template"] = True
+    pages[str(template)]["templateParent"] = str(middle)
+    pages[str(middle)]["templateParent"] = str(top)
+    await services.hub.apply_server_update(admin.root_doc_id, root.get_update(before))
+    await _write_page(app, top, ["Ornithorynquique"])
+    await _write_page(app, middle, ["Middle part", "{{PARENT}}"])
+    await _write_page(app, template, ["Own part", "{{PARENT}}"])
+    await _settle(app)
+    assert "LAB01" in await _search(client, admin, "Ornithorynquique")
+
+    # The top template changes: the row shows it two levels down, and is read again.
+    await _write_page(app, top, ["Pangolinique"])
+    await _settle(app)
+    assert "LAB01" in await _search(client, admin, "Pangolinique")
+    assert "LAB01" not in await _search(client, admin, "Ornithorynquique")
+
+    # The chain changes: the row's template no longer inherits, the row is read again.
+    root = Doc()
+    root.apply_update((await services.store.load(admin.root_doc_id)).doc.get_update())
+    before = root.get_state()
+    del root.get("pages", type=Map)[str(template)]["templateParent"]
+    await services.hub.apply_server_update(admin.root_doc_id, root.get_update(before))
+    await _settle(app)
+    assert "LAB01" not in await _search(client, admin, "Pangolinique")
+    assert "LAB01" in await _search(client, admin, "Own")

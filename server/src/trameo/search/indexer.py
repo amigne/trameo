@@ -156,7 +156,8 @@ class SearchIndexer:
         return [
             row_id
             for row_id, item in shown.items()
-            if item.database_id == page_id or (text_changed and item.template_id == page_id)
+            if item.database_id == page_id
+            or (text_changed and (item.template_id == page_id or page_id in item.chain))
         ]
 
     async def _index_root(self, workspace_id: UUID, doc: Doc[Any]) -> None:
