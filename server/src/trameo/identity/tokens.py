@@ -196,13 +196,16 @@ class TokenService:
             )
             return [OwnedToken(_info(row), row.owner_name, row.owner_email) for row in rows]
 
-    async def revoke(self, token_id: UUID, *, user_id: UUID | None = None) -> bool:
-        """Deletes a token: one of `user_id`'s, or any one when None (administrator)."""
+    async def revoke(self, token_id: UUID, *, user_id: UUID | None = None) -> bytes | None:
+        """Deletes a token: one of `user_id`'s, or any one when None (administrator).
+        Returns its digest, to close what it opened (`Services.revoke_session`); None when
+        there was no such token."""
         async with self._engine.begin() as conn:
             stmt = delete(ApiToken).where(ApiToken.id == token_id)
             if user_id is not None:
                 stmt = stmt.where(ApiToken.user_id == user_id)
-            return bool((await conn.execute(stmt.returning(ApiToken.id))).first())
+            digest = (await conn.execute(stmt.returning(ApiToken.token_hash))).scalar_one_or_none()
+            return bytes(digest) if digest is not None else None
 
     async def resolve(self, secret: str, ip: str | None = None) -> SessionUser | None:
         """The account behind a token and the token's limits, if the token is valid and

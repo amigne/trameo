@@ -12,9 +12,17 @@ from tests.conftest import Account
 pytestmark = pytest.mark.db
 
 # The last revision; the tests below rewind a database past what it adds.
-HEAD = "0007_notifications_automations"
+HEAD = "0008_scratchpad_and_links"
+# What 0008_scratchpad_and_links adds, undone: as 0007_notifications_automations left it.
+AFTER_0007 = (
+    "DROP TABLE page_link_origins",
+    "DROP TABLE page_links",
+    "DROP INDEX ix_pages_scratchpad_at",
+    "ALTER TABLE pages DROP COLUMN scratchpad_at",
+)
 # What 0007_notifications_automations adds, undone: as 0006_tokens_and_settings left it.
 AFTER_0006 = (
+    *AFTER_0007,
     "DROP TABLE extension_events",
     "DROP TABLE extension_modules",
     "ALTER TABLE ai_workspace_settings DROP COLUMN mcp_servers",
@@ -296,6 +304,8 @@ async def test_database_at_squashed_notifications_automations_head_is_taken_over
         await conn.execute(
             text("UPDATE alembic_version SET version_num = '0014_extension_modules'")
         )
+        for statement in AFTER_0007:
+            await conn.execute(text(statement))
     await _upgrade(migrated)
     async with engine.connect() as conn:
         version = (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one()

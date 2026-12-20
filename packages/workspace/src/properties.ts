@@ -12,6 +12,11 @@
  *     single     boolean    person or relation: at most one (true or absent; #23, #318)
  *     relationTo string     relation only: the database whose rows it links to (#318);
  *                           absent: any page of the workspace
+ *     source     string     reverseRelation only: the database whose relation it shows
+ *     sourceProperty string reverseRelation only: that relation column (ADR 0054)
+ *     rollupRelation string rollup only: the relation (or reverse relation) it reads
+ *     rollupColumn   string rollup only: the column of the linked database it reads
+ *     rollupFunction string rollup only: `ROLLUP_FUNCTIONS` (ADR 0055)
  *     options    Y.Map<optionId, Y.Map>   choices of `select` / `multiSelect`
  *       name     string
  *       color    string     `TAG_COLORS`
@@ -33,6 +38,14 @@
  *                     page deleted since keeps its id and is not shown
  *   files             [{ fileId, name, type? }] workspace files (ADR 0008), or
  *                     [{ url, name }] external links, in order (#24)
+ *
+ * `reverseRelation` (#416, ADR 0054) stores no value: a column of a database listing the
+ * rows of another database whose relation links to each row (`reverse.ts`). The values are
+ * computed by the caller and given as raw values, read like a relation's.
+ *
+ * `rollup` (#417, ADR 0055) stores no value either: a value computed over the rows linked by
+ * a relation (`rollup.ts`), given as a raw value by the caller, with its result type and
+ * error set on the record (`rollupType`, `rollupError`).
  *
  * `formula` (#94, ADR 0040) stores its expression in the definition (`formula` string)
  * and no value: it is computed from the other values of the page (`formula.ts`).
@@ -61,6 +74,7 @@ import {
   renameInFormula,
   runFormula,
 } from "./formula.ts";
+import type { RollupType } from "./rollup.ts";
 import {
   META,
   PAGE_ID_PATTERN,
@@ -91,6 +105,8 @@ export const PROPERTY_TYPES = [
   "createdBy",
   "editedBy",
   "formula",
+  "reverseRelation",
+  "rollup",
 ] as const;
 export type KnownPropertyType = (typeof PROPERTY_TYPES)[number];
 /** A known type, or one written by a newer version (kept, shown read-only). */
@@ -103,6 +119,8 @@ export const COMPUTED_TYPES = [
   "createdBy",
   "editedBy",
   "formula",
+  "reverseRelation",
+  "rollup",
 ] as const;
 export type ComputedType = (typeof COMPUTED_TYPES)[number];
 
@@ -111,7 +129,12 @@ export function isComputedType(type: string): type is ComputedType {
 }
 
 /** Type a column is compared and filtered as; a formula's, from the type of its result. */
-export function columnValueType(property: Pick<PropertyRecord, "type" | "formulaType">): string {
+export function columnValueType(
+  property: Pick<PropertyRecord, "type" | "formulaType"> & {
+    readonly rollupType?: RollupType | null;
+  },
+): string {
+  if (property.type === "rollup") return property.rollupType ?? "text";
   if (property.type !== "formula") return valueType(property.type);
   switch (property.formulaType) {
     case "number":
@@ -129,6 +152,7 @@ export function columnValueType(property: Pick<PropertyRecord, "type" | "formula
 export function valueType(type: string): string {
   if (type === "createdTime" || type === "editedTime") return "date";
   if (type === "createdBy" || type === "editedBy") return "person";
+  if (type === "reverseRelation") return "relation";
   return type;
 }
 
@@ -238,6 +262,18 @@ export interface PropertyRecord {
   readonly single: boolean;
   /** A relation limited to the rows of a database (#318); null: any page. */
   readonly relationTo: string | null;
+  /** A reverse relation (#416): the relation of another database it shows; null otherwise. */
+  readonly reverseOf: { readonly database: string; readonly property: string } | null;
+  /** A rollup (#417): what it reads and computes; null for the other types. */
+  readonly rollup: {
+    readonly relation: string;
+    readonly column: string;
+    readonly fn: string;
+  } | null;
+  /** Type of a rollup's result, set by the caller once known (ADR 0055); null otherwise. */
+  readonly rollupType?: RollupType | null;
+  /** Error of a rollup column, set by the caller (ADR 0055); null otherwise. */
+  readonly rollupError?: string | null;
   /** Expression of a formula (#94); "" for the other types. */
   readonly formula: string;
   /** Type of a formula's result, for sorting and filtering; null for the other types. */
@@ -339,10 +375,25 @@ function readOptions(raw: unknown): OptionRecord[] {
  * (an invalid value is ignored on read, never "repaired" on write).
  */
 export function normalizeValue(
-  property: Pick<PropertyRecord, "type" | "options">,
+  property: Pick<PropertyRecord, "type" | "options"> & {
+    readonly rollupType?: RollupType | null;
+  },
   raw: unknown,
 ): PropertyValue | undefined {
   switch (property.type) {
+    case "rollup":
+      // A number, a date range or a text, as its result type says (ADR 0055).
+      if (property.rollupType === "number") {
+        return typeof raw === "number" && Number.isFinite(raw) ? raw : undefined;
+      }
+      if (property.rollupType === "date") {
+        return typeof raw === "object" &&
+          raw !== null &&
+          typeof (raw as DateRange).start === "string"
+          ? (raw as DateRange)
+          : undefined;
+      }
+      return typeof raw === "string" && raw !== "" ? raw : undefined;
     case "text":
     case "url":
     case "email":
@@ -385,7 +436,8 @@ export function normalizeValue(
       return items.length > 0 ? items.slice(0, MAX_MULTI) : undefined;
     }
     case "person":
-    case "relation": {
+    case "relation":
+    case "reverseRelation": {
       if (!Array.isArray(raw)) return undefined;
       const ids = [
         ...new Set(
@@ -430,7 +482,12 @@ function formulaInput(
     case "editedBy":
       return (value as readonly string[]).map(names).join(", ");
     case "relation":
+    case "reverseRelation":
       return (value as readonly string[]).map(titles).filter(Boolean).join(", ");
+    case "rollup":
+      return property.rollupType === "date"
+        ? { date: (value as DateRange).start }
+        : (value as string | number);
     case "files":
       return (value as readonly FileValue[]).map((f) => f.name).join(", ");
     default:
@@ -489,16 +546,40 @@ export class PropertySnapshot {
         this.#trees.set(p.id, error instanceof FormulaError ? error : new FormulaError("syntax"));
       }
     }
-    const typing = new Set<string>();
+    // Formulas being typed → their depth. A type is kept once known (#455: formulas reading
+    // the previous ones made typing exponential), unless it went through a formula being
+    // typed further up: within a cycle, such a type depends on where typing started.
+    const typing = new Map<string, number>();
+    const reached: number[] = [];
+    const known = new Map<string, FormulaType>();
     const typeOf = (p: PropertyRecord): FormulaType => {
+      const cached = known.get(p.id);
+      if (cached !== undefined) return cached;
       const tree = this.#trees.get(p.id);
-      if (!tree || tree instanceof FormulaError || typing.has(p.id)) return "any";
-      typing.add(p.id);
+      if (!tree || tree instanceof FormulaError) return "any";
+      const at = typing.get(p.id);
+      if (at !== undefined) {
+        // A cycle: "any" here, and the formulas typed since then depend on it.
+        reached[reached.length - 1] = Math.min(reached.at(-1) ?? at, at);
+        return "any";
+      }
+      const depth = typing.size;
+      typing.set(p.id, depth);
+      reached.push(depth);
+      let found: FormulaType = "any";
+      let lowest = depth;
       try {
-        return formulaType(tree, (name) => {
+        found = formulaType(tree, (name) => {
           const target = byName.get(cleanPropertyName(name).toLowerCase());
           if (!target) return "any";
           if (target.type === "formula") return typeOf(target);
+          if (target.type === "rollup") {
+            return target.rollupType === "number"
+              ? "number"
+              : target.rollupType === "date"
+                ? "date"
+                : "text";
+          }
           const kind = valueType(target.type);
           if (kind === "number") return "number";
           if (kind === "checkbox") return "boolean";
@@ -507,7 +588,13 @@ export class PropertySnapshot {
         });
       } finally {
         typing.delete(p.id);
+        lowest = reached.pop() ?? depth;
       }
+      if (lowest >= depth) known.set(p.id, found);
+      else if (reached.length > 0) {
+        reached[reached.length - 1] = Math.min(reached.at(-1) ?? lowest, lowest);
+      }
+      return found;
     };
     this.properties = sorted.map((p) =>
       p.type === "formula" ? { ...p, formulaType: typeOf(p) } : p,
@@ -545,9 +632,13 @@ export class PropertySnapshot {
     const out = new Map<string, PropertyValue>();
     for (const property of this.properties) {
       if (property.type === "formula") continue;
-      const value = isComputedType(property.type)
-        ? page && computedValue(property.type, page)
-        : normalizeValue(property, raw[property.id]);
+      // Reverse relations and rollups are computed by the caller, given as raw values.
+      const value =
+        isComputedType(property.type) &&
+        property.type !== "reverseRelation" &&
+        property.type !== "rollup"
+          ? page && computedValue(property.type, page)
+          : normalizeValue(property, raw[property.id]);
       if (value !== undefined) out.set(property.id, value);
     }
     if (this.#trees.size > 0) {
@@ -613,6 +704,26 @@ export class PropertySnapshot {
   }
 }
 
+function rollupOf(entry: Y.Map<unknown>): PropertyRecord["rollup"] {
+  const relation = entry.get("rollupRelation");
+  const column = entry.get("rollupColumn");
+  const fn = entry.get("rollupFunction");
+  return typeof relation === "string" && typeof column === "string" && typeof fn === "string"
+    ? { relation, column, fn: fn.slice(0, 32) }
+    : null;
+}
+
+function reverseOf(entry: Y.Map<unknown>): PropertyRecord["reverseOf"] {
+  const database = entry.get("source");
+  const property = entry.get("sourceProperty");
+  return typeof database === "string" &&
+    PAGE_ID_PATTERN.test(database) &&
+    typeof property === "string" &&
+    PAGE_ID_PATTERN.test(property)
+    ? { database, property }
+    : null;
+}
+
 export function readProperties(doc: Y.Doc): PropertySnapshot {
   const out: PropertyRecord[] = [];
   propertiesOf(doc).forEach((entry, id) => {
@@ -644,6 +755,8 @@ export function readProperties(doc: Y.Doc): PropertySnapshot {
         PAGE_ID_PATTERN.test(entry.get("relationTo") as string)
           ? (entry.get("relationTo") as string)
           : null,
+      reverseOf: type === "reverseRelation" ? reverseOf(entry) : null,
+      rollup: type === "rollup" ? rollupOf(entry) : null,
       formula:
         type === "formula" && typeof entry.get("formula") === "string"
           ? (entry.get("formula") as string)

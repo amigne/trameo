@@ -7,3 +7,6 @@ minimumReleaseAgeExclude:
 allowBuilds:
   # Native binaries come as optional packages; its install script only checks them.
   "@swc/core": false
+overrides:
+  # GHSA-3924-r96c-gp9w, through i18next-cli (#459).
+  "minimatch@>=11.0.6 <11.0.10": ^11.0.10

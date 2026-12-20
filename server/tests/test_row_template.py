@@ -1,6 +1,7 @@
 """Template content of database rows (#347): the cases shared with the client."""
 
 import json
+import time
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
@@ -13,7 +14,9 @@ from pycrdt import Doc, Map, XmlFragment
 from tests.conftest import Account
 from trameo.blocks import write_fragment
 from trameo.core.planned import PlannedColumn, PlannedValue
+from trameo.documents.automation_ops import TEMPLATE_DEPTH, template_chain
 from trameo.documents.properties import write_database
+from trameo.documents.row_template import TEMPLATE_DEPTH as ROW_TEMPLATE_DEPTH
 from trameo.documents.row_template import (
     Column,
     RowVariables,
@@ -22,6 +25,7 @@ from trameo.documents.row_template import (
     expand_template_content,
     render_row_template,
     row_variables,
+    template_rows,
     value_text,
 )
 from trameo.documents.tree import CONTENT, NewItem, add_items
@@ -114,6 +118,45 @@ async def test_expand_outside_a_row_leaves_the_block_empty() -> None:
 
     page = {"type": "doc", "content": [{"type": "templateContent"}]}
     assert await expand_template_content(page, render) == page
+
+
+def test_template_chains_are_bounded() -> None:
+    """#525: a long chain of templates, each shown by a database, is read quickly and
+    stops at `TEMPLATE_DEPTH` templates."""
+    assert ROW_TEMPLATE_DEPTH == TEMPLATE_DEPTH
+    count = 300
+    templates = [uuid4() for _ in range(count)]
+    bases = [uuid4() for _ in range(count)]
+    rows = [uuid4() for _ in range(count)]
+    root: Doc[Any] = Doc()
+    add_items(
+        root,
+        [
+            *(NewItem(t, "page", f"T{n}") for n, t in enumerate(templates)),
+            *(NewItem(b, "database", f"D{n}") for n, b in enumerate(bases)),
+            *(
+                NewItem(r, "page", f"R{n}", parent_id=b)
+                for n, (r, b) in enumerate(zip(rows, bases, strict=True))
+            ),
+        ],
+        None,
+    )
+    pages = root.get("pages", type=Map)
+    with root.transaction():
+        for n, template in enumerate(templates):
+            pages[str(template)]["template"] = True
+            if n:
+                pages[str(template)]["templateParent"] = str(templates[n - 1])
+            pages[str(bases[n])]["contentTemplate"] = str(template)
+    start = time.perf_counter()
+    shown = template_rows(root)
+    assert time.perf_counter() - start < 5
+    deepest = shown[rows[-1]].chain
+    assert len(deepest) == TEMPLATE_DEPTH
+    assert deepest[-1] == templates[-1]
+    assert deepest[0] == templates[count - TEMPLATE_DEPTH]
+    assert shown[rows[3]].chain == tuple(templates[:4])
+    assert template_chain(root, templates[-1]) == list(deepest)
 
 
 # --- Through the API: Markdown, print content, search ------------------------------------
@@ -284,3 +327,97 @@ async def test_outside_a_database_with_a_template_the_block_is_empty(
     assert markdown.status_code == 200, markdown.text
     assert "hostname" not in markdown.text
     assert "Before" in markdown.text
+
+
+async def test_an_inherited_template_is_expanded_in_the_rows(
+    app: FastAPI, client: httpx.AsyncClient, admin: Account
+) -> None:
+    """A row template inheriting from a workspace template (#432): `{{PARENT}}` takes the
+    parent's content, its variables filled with the row's values too."""
+    services = app.state.services
+    _base, template, row = await _routers(app, admin)
+    shared = uuid4()
+    root: Doc[Any] = Doc()
+    root.apply_update((await services.store.load(admin.root_doc_id)).doc.get_update())
+    before = root.get_state()
+    add_items(root, [NewItem(shared, "page", "Procedures")], None)
+    pages = root.get("pages", type=Map)
+    pages[str(shared)]["template"] = True
+    pages[str(template)]["templateParent"] = str(shared)
+    await services.hub.apply_server_update(admin.root_doc_id, root.get_update(before))
+    shared_doc: Doc[Any] = Doc()
+    write_fragment(
+        shared_doc.get(CONTENT, type=XmlFragment),
+        {"type": "doc", "content": [_p("Procedures of {{Name}} at {{prop:Site}}")]},
+    )
+    await services.hub.apply_server_update(str(shared), shared_doc.get_update())
+    template_doc: Doc[Any] = Doc()
+    template_doc.apply_update((await services.store.load(str(template))).doc.get_update())
+    state = template_doc.get_state()
+    fragment = template_doc.get(CONTENT, type=XmlFragment)
+    with template_doc.transaction():
+        write_fragment(fragment, {"type": "doc", "content": [_p("Own part"), _p("{{PARENT}}")]})
+    await services.hub.apply_server_update(str(template), template_doc.get_update(state))
+    await services.projector.flush()
+
+    markdown = await client.get(f"/api/v1/pages/{row}/markdown", headers=admin.headers)
+    assert markdown.status_code == 200, markdown.text
+    text = markdown.text
+    assert "Procedures of LAB01 at Zanzibarique" in text
+    assert "{{PARENT}}" not in text
+    assert text.index("Own part") < text.index("Procedures of LAB01")
+
+
+async def _write_page(app: FastAPI, page_id: UUID, paragraphs: list[str]) -> None:
+    """Replaces the content of a page, as an edit would (`write_fragment` only appends)."""
+    services = app.state.services
+    doc: Doc[Any] = Doc()
+    doc.apply_update((await services.store.load(str(page_id))).doc.get_update())
+    state = doc.get_state()
+    fragment = doc.get(CONTENT, type=XmlFragment)
+    with doc.transaction():
+        del fragment.children[0 : len(fragment.children)]
+        write_fragment(fragment, {"type": "doc", "content": [_p(t) for t in paragraphs]})
+    await services.hub.apply_server_update(str(page_id), doc.get_update(state))
+
+
+async def test_rows_are_read_again_when_an_ancestor_template_changes(
+    app: FastAPI, client: httpx.AsyncClient, admin: Account
+) -> None:
+    """#450: rows showing a template are read again for search when a template it inherits
+    from changes, two levels up, and when the chain of templates changes."""
+    services = app.state.services
+    services.indexer.delay = 0.05
+    _base, template, _ = await _routers(app, admin)
+    middle, top = uuid4(), uuid4()
+    root: Doc[Any] = Doc()
+    root.apply_update((await services.store.load(admin.root_doc_id)).doc.get_update())
+    before = root.get_state()
+    add_items(root, [NewItem(middle, "page", "Middle"), NewItem(top, "page", "Top")], None)
+    pages = root.get("pages", type=Map)
+    for page_id in (middle, top):
+        pages[str(page_id)]["template"] = True
+    pages[str(template)]["templateParent"] = str(middle)
+    pages[str(middle)]["templateParent"] = str(top)
+    await services.hub.apply_server_update(admin.root_doc_id, root.get_update(before))
+    await _write_page(app, top, ["Ornithorynquique"])
+    await _write_page(app, middle, ["Middle part", "{{PARENT}}"])
+    await _write_page(app, template, ["Own part", "{{PARENT}}"])
+    await _settle(app)
+    assert "LAB01" in await _search(client, admin, "Ornithorynquique")
+
+    # The top template changes: the row shows it two levels down, and is read again.
+    await _write_page(app, top, ["Pangolinique"])
+    await _settle(app)
+    assert "LAB01" in await _search(client, admin, "Pangolinique")
+    assert "LAB01" not in await _search(client, admin, "Ornithorynquique")
+
+    # The chain changes: the row's template no longer inherits, the row is read again.
+    root = Doc()
+    root.apply_update((await services.store.load(admin.root_doc_id)).doc.get_update())
+    before = root.get_state()
+    del root.get("pages", type=Map)[str(template)]["templateParent"]
+    await services.hub.apply_server_update(admin.root_doc_id, root.get_update(before))
+    await _settle(app)
+    assert "LAB01" not in await _search(client, admin, "Pangolinique")
+    assert "LAB01" in await _search(client, admin, "Own")

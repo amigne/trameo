@@ -30,7 +30,7 @@ L'onglet **Comptes** liste tous les comptes du serveur, avec leur nom et leur ad
 Cliquez sur le bouton « ⋯ » (**Actions**) à côté d'un compte pour agir dessus :
 
 - **Nommer administrateur** donne au compte l'accès à **Administration** ; **Retirer le rôle d'administrateur** le lui retire. Le serveur garde toujours au moins un administrateur.
-- **Désactiver le compte** déconnecte la personne sur tous ses appareils et l'empêche de se connecter ; son contenu reste en place. **Réactiver le compte** lui permet de se connecter de nouveau avec son mot de passe habituel.
+- **Désactiver le compte** déconnecte la personne sur tous ses appareils, révoque ses jetons d'API et l'empêche de se connecter ; son contenu reste en place. **Réactiver le compte** lui permet de se connecter de nouveau avec son mot de passe habituel.
 - **Réinitialiser le mot de passe** déconnecte la personne sur tous ses appareils, révoque ses jetons d'API et affiche un mot de passe temporaire, une seule fois. Cliquez sur **Copier** et transmettez-le à la personne : elle se connecte avec dans les 7 jours, et doit aussitôt choisir un nouveau mot de passe.
 - **Supprimer le compte** montre d'abord ce que deviennent les espaces de la personne, puis supprime le compte définitivement une fois confirmé. Aucun contenu n'est perdu :
   - son espace personnel devient un espace partagé, dont vous devenez propriétaire ;
@@ -43,7 +43,7 @@ Vous ne pouvez ni désactiver, ni réinitialiser le mot de passe, ni supprimer v
 
 L'onglet **Jetons d'API** liste tous les jetons d'accès du serveur, avec le nom et l'adresse de leur propriétaire, leur accès, leurs espaces, leur expiration et leur dernière utilisation (voir [Jetons d'API](getting-started.md#jetons-dapi)). Cliquez sur **Révoquer** pour arrêter un jeton aussitôt : la personne garde son compte et ses autres jetons.
 
-Les jetons d'un compte désactivé ne fonctionnent plus tant que le compte n'est pas réactivé ; ceux d'un compte supprimé sont supprimés avec lui.
+Désactiver un compte révoque ses jetons : une fois le compte réactivé, la personne en crée de nouveaux. Ceux d'un compte supprimé sont supprimés avec lui.
 
 ## Espaces supprimés
 

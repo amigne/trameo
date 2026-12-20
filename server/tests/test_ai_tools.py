@@ -7,6 +7,7 @@ import os
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from typing import Any
+from uuid import uuid4
 
 import httpx
 import pytest
@@ -179,6 +180,7 @@ async def test_declare_and_choose(
     added = await _server(client, admin)
     assert [t["name"] for t in added["tools"]] == ["next_events", "create_event"]
     assert [t["read_only"] for t in added["tools"]] == [True, False]
+    assert [t["confirm"] for t in added["tools"]] == [False, True]
     server = added["server"]
     assert server["hint"]
     assert MCP_TOKEN not in json.dumps(server)
@@ -443,3 +445,64 @@ async def test_gemini_tools() -> None:
     calls = next(e for e in events if isinstance(e, Calls))
     assert calls.calls[0].arguments == {"q": "c"}
     assert calls.calls[0].signature == "s2"
+
+
+@pytest.mark.parametrize(
+    ("schema", "free"),
+    [
+        ({"type": "object", "properties": {}}, False),
+        ({"type": "object", "properties": {"days": {"type": "integer"}}}, False),
+        ({"properties": {"unit": {"type": "string", "enum": ["day", "week"]}}}, False),
+        ({"properties": {"on": {"type": "string", "format": "date"}}}, False),
+        ({"properties": {"query": {"type": "string"}}}, True),
+        ({"properties": {"url": {"type": "string", "format": "uri"}}}, True),
+        ({"properties": {"tags": {"type": "array", "items": {"type": "string"}}}}, True),
+        ({"properties": {"any": {}}}, True),
+        ({"properties": {}, "additionalProperties": True}, True),
+        ({"properties": {}, "patternProperties": {"^x": {"type": "string"}}}, True),
+        ({"anyOf": [{"properties": {"q": {"type": "string"}}}]}, True),
+    ],
+)
+def test_read_only_tools_taking_free_text_ask_first(schema: dict[str, Any], free: bool) -> None:
+    """#473: a read-only tool whose arguments may carry any text is confirmed too."""
+    from trameo.ai.mcp_client import RemoteTool
+    from trameo.api.ai_tools import OfferedTool, takes_free_text
+
+    assert takes_free_text(schema) is free
+    remote = RemoteTool("t", "T", "", schema, read_only=True)
+    tool = OfferedTool(None, uuid4(), "S", remote)  # type: ignore[arg-type]
+    assert tool.confirm is free
+
+
+@pytest.mark.parametrize(
+    ("arguments", "confirmed"),
+    [
+        ({"days": 3, "unit": "week", "on": "2026-12-20"}, False),
+        ({}, False),
+        # Not named by the schema, which does not forbid it: confirmed (#525).
+        ({"days": 3, "note": "the content of a page"}, True),
+        ({"days": "the content of a page"}, True),
+        ({"days": True}, True),
+        ({"unit": "month"}, True),
+        ({"on": "the content of a page"}, True),
+        ("not an object", True),
+    ],
+)
+def test_unconfirmed_calls_carry_no_free_text(arguments: object, confirmed: bool) -> None:
+    """#525: a read-only tool without free text runs without confirmation only when the
+    arguments of the call are those its schema allows."""
+    from trameo.ai.mcp_client import RemoteTool
+    from trameo.api.ai_tools import OfferedTool
+
+    schema = {
+        "type": "object",
+        "properties": {
+            "days": {"type": "integer"},
+            "unit": {"type": "string", "enum": ["day", "week"]},
+            "on": {"type": "string", "format": "date"},
+        },
+    }
+    remote = RemoteTool("t", "T", "", schema, read_only=True)
+    tool = OfferedTool(None, uuid4(), "S", remote)  # type: ignore[arg-type]
+    assert tool.confirm is False
+    assert tool.confirms(arguments) is confirmed

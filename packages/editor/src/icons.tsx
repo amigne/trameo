@@ -381,6 +381,14 @@ export type ParsedIcon =
 const NATIVE = /^icon:([a-z0-9-]{1,24})(?::([a-z]{1,12}))?$/;
 const FILE = /^file:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 
+/**
+ * The drawing of a native icon, a generic one for an unknown name. Only the map's own
+ * entries: `constructor` or `toString` must not reach React (#464).
+ */
+export function nativeGlyph(name: string): LucideIcon {
+  return Object.hasOwn(NATIVE_ICONS, name) ? (NATIVE_ICONS[name] ?? CircleDashed) : CircleDashed;
+}
+
 /** Reads a stored icon; null for an empty value. */
 export function parseIcon(value: string | null | undefined): ParsedIcon | null {
   if (!value) return null;
@@ -482,7 +490,7 @@ export function IconGlyph({
   if (parsed.kind === "file") {
     return <ImageIcon fileId={parsed.fileId} size={size} className={className} />;
   }
-  const Glyph = NATIVE_ICONS[parsed.name] ?? CircleDashed;
+  const Glyph = nativeGlyph(parsed.name);
   return (
     <Glyph
       className={className}

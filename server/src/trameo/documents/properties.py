@@ -8,6 +8,11 @@ page. Mirror of `packages/workspace/src/properties.ts`; both sides must agree.
       order      str    fractional order key
       createdAt  float  ms
       options    Map<option_id, Map{name, color, order}>   select / multiSelect choices
+      source     str    reverseRelation only: the database whose relation it shows
+      sourceProperty str  reverseRelation only: that relation column (ADR 0054)
+      rollupRelation str  rollup only: the relation (or reverse relation) it reads
+      rollupColumn   str  rollup only: the column of the linked database it reads
+      rollupFunction str  rollup only: `ROLLUP_FUNCTIONS` (ADR 0055)
     pages[id]["prop:<property_id>"] = value
 
 The server only reads values (export, future projection) and writes them on import.
@@ -19,7 +24,7 @@ import time
 import unicodedata
 import uuid
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
@@ -34,6 +39,7 @@ from trameo.core.planned import (  # noqa: F401  (re-exported)
     PlannedView,
     date_value,
 )
+from trameo.core.rollup_types import ROLLUP_FUNCTIONS, value_type
 from trameo.documents import formula
 
 PROPERTIES = "properties"
@@ -79,10 +85,31 @@ PROPERTY_TYPES = (
     "createdBy",
     "editedBy",
     "formula",
+    "reverseRelation",
+    "rollup",
 )
-# Values never written: read from the page entry (ADR 0022, `computedValue` in TS), or
-# computed from the other values of the page (`formula`, #94, ADR 0040).
-COMPUTED_TYPES = ("createdTime", "editedTime", "createdBy", "editedBy", "formula")
+# A column of a database listing the rows of another database whose relation links to
+# each row (#416, ADR 0054): computed from that database's document (`documents.reverse`).
+REVERSE_RELATION = "reverseRelation"
+# A value computed over the rows of another database linked by a relation (or a reverse
+# relation) of the row (#417, ADR 0055): see `documents.rollup`.
+ROLLUP = "rollup"
+# Values never written: read from the page entry (ADR 0022, `computedValue` in TS),
+# computed from the other values of the page (`formula`, #94, ADR 0040), or from another
+# database (`reverseRelation`, `rollup`).
+COMPUTED_TYPES = (
+    "createdTime",
+    "editedTime",
+    "createdBy",
+    "editedBy",
+    "formula",
+    REVERSE_RELATION,
+    ROLLUP,
+)
+# Columns computed from the documents of other databases (`LinkedColumns`).
+LINKED_TYPES = (REVERSE_RELATION, ROLLUP)
+# Types whose values are page ids, shown by the pages' titles.
+PAGE_TYPES = ("relation", REVERSE_RELATION)
 SELECT_TYPES = ("select", "multiSelect")
 
 
@@ -105,6 +132,8 @@ def type_label(kind: str) -> str:
         "createdBy": tr("created by"),
         "editedBy": tr("edited by"),
         "formula": tr("formula"),
+        "reverseRelation": tr("reverse relation"),
+        "rollup": tr("rollup"),
     }
     return labels.get(kind, kind)
 
@@ -183,6 +212,19 @@ class PropertyDef:
     number_format: str = "plain"
     # Expression of a formula (#94); "" for the other types.
     formula: str = ""
+    # A reverse relation (#416): the database and the relation column it shows; None for
+    # the other types.
+    source: str | None = None
+    source_property: str | None = None
+    # A rollup (#417): the relation it reads, the column of the linked database and the
+    # function; None for the other types, or when its definition is incomplete.
+    rollup_relation: str | None = None
+    rollup_column: str | None = None
+    rollup_function: str | None = None
+    # Set on the columns as shown (`shown_properties`): a rollup's result type ("number",
+    # "date" or "text") or its error (`documents.rollup.RollupErrorCode`).
+    rollup_type: str | None = None
+    rollup_error: str | None = None
 
     def option_name(self, option_id: object) -> str | None:
         return next((o.name for o in self.options if o.id == option_id), None)
@@ -223,6 +265,154 @@ def _options(raw: object) -> tuple[OptionDef, ...]:
     return tuple(sorted(out, key=lambda o: (o.order, o.id)))
 
 
+def _reverse_id(kind: str, raw: object) -> str | None:
+    return raw if kind == REVERSE_RELATION and isinstance(raw, str) and _valid_id(raw) else None
+
+
+def _rollup_definition(kind: str, entry: Map[Any]) -> tuple[str | None, str | None, str | None]:
+    """What a rollup reads and computes (`rollupOf` in TS); all None unless complete."""
+    relation, column, fn = (
+        entry.get("rollupRelation"),
+        entry.get("rollupColumn"),
+        entry.get("rollupFunction"),
+    )
+    if kind != ROLLUP or not all(isinstance(v, str) for v in (relation, column, fn)):
+        return None, None, None
+    return str(relation), str(column), str(fn)[:32]
+
+
+@dataclass(frozen=True, slots=True)
+class RollupState:
+    """A rollup column as shown: its result type, or its error (then it has no value)."""
+
+    type: str | None = None
+    error: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class LinkedColumns:
+    """The columns of a database computed from the documents of other databases, and their
+    values: reverse relations (#416, ADR 0054, `documents.reverse`) and rollups (#417, ADR
+    0055, `documents.rollup`); see `documents.linked.load_linked`."""
+
+    # Valid reverse relation column id → name shown (after the source database).
+    names: Mapping[str, str] = field(default_factory=dict)
+    # Row id → column id → value: ids of the source rows linking to the row (reverse
+    # relation), or the result of a rollup.
+    values: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
+    # Rollup column id → its type or error; a rollup missing here (linked database not
+    # loaded) is not shown.
+    rollups: Mapping[str, RollupState] = field(default_factory=dict)
+
+
+def shown_properties(
+    props: list[PropertyDef], linked: LinkedColumns | None = None
+) -> list[PropertyDef]:
+    """`props` without the reverse relation columns that are not valid and the rollups
+    whose linked database is not loaded (all of them when `linked` is not given), the
+    valid reverse relations named after their source database, the rollups with their
+    result type or error."""
+    out = []
+    for prop in props:
+        if prop.type == REVERSE_RELATION:
+            name = linked.names.get(prop.id) if linked is not None else None
+            if name is not None:
+                out.append(replace(prop, name=name))
+        elif prop.type == ROLLUP:
+            state = linked.rollups.get(prop.id) if linked is not None else None
+            if state is not None:
+                out.append(replace(prop, rollup_type=state.type, rollup_error=state.error))
+        else:
+            out.append(prop)
+    return out
+
+
+def database_columns(doc: Doc[Any], linked: LinkedColumns | None = None) -> list[PropertyDef]:
+    """Columns of a database (or properties of a workspace) as shown: see
+    `shown_properties`."""
+    return shown_properties(read_properties(doc), linked)
+
+
+def formula_types(props: list[PropertyDef]) -> dict[str, formula.FormulaType]:
+    """Static type of the result of each formula of `props`, by property id (the
+    `formulaType` of `PropertySnapshot` in TS); "any" when it does not parse or loops."""
+    by_name = {p.name.lower(): p for p in props}
+    trees: dict[str, formula.Node | None] = {}
+    for prop in props:
+        if prop.type != "formula":
+            continue
+        try:
+            trees[prop.id] = formula.parse_formula(prop.formula)
+        except formula.FormulaError:
+            trees[prop.id] = None
+    # Formulas being typed → their depth. A type is kept once known (#455: formulas reading
+    # the previous ones made typing exponential), unless it went through a formula being
+    # typed further up: within a cycle, such a type depends on where typing started.
+    typing: dict[str, int] = {}
+    reached: list[int] = []
+    known: dict[str, formula.FormulaType] = {}
+
+    def type_of(prop: PropertyDef) -> formula.FormulaType:
+        if prop.id in known:
+            return known[prop.id]
+        tree = trees.get(prop.id)
+        if tree is None:
+            return "any"
+        if prop.id in typing:
+            # A cycle: "any" here, and the formulas typed since then depend on it.
+            reached[-1] = min(reached[-1], typing[prop.id])
+            return "any"
+        depth = len(typing)
+        typing[prop.id] = depth
+        reached.append(depth)
+        try:
+            found = formula.formula_type(tree, read)
+        finally:
+            del typing[prop.id]
+            lowest = reached.pop()
+        if lowest >= depth:
+            known[prop.id] = found
+        elif reached:
+            reached[-1] = min(reached[-1], lowest)
+        return found
+
+    def read(name: str) -> formula.FormulaType:
+        target = by_name.get(clean_property_name(name).lower())
+        if target is None:
+            return "any"
+        if target.type == "formula":
+            return type_of(target)
+        if target.type == ROLLUP:
+            return (
+                "number"
+                if target.rollup_type == "number"
+                else ("date" if target.rollup_type == "date" else "text")
+            )
+        kind = value_type(target.type)
+        if kind == "number":
+            return "number"
+        if kind == "checkbox":
+            return "boolean"
+        if kind == "date":
+            return "date"
+        return "text" if target.type in PROPERTY_TYPES else "any"
+
+    return {p.id: type_of(p) for p in props if p.type == "formula"}
+
+
+def column_value_type(prop: PropertyDef, formulas: Mapping[str, str] | None = None) -> str:
+    """Type a column is compared as (`columnValueType` in TS): a formula's from the type
+    of its result (`formulas`, see `formula_types`), a rollup's from its result type."""
+    if prop.type == ROLLUP:
+        return prop.rollup_type or "text"
+    if prop.type != "formula":
+        return value_type(prop.type)
+    kind = (formulas or {}).get(prop.id)
+    if kind == "boolean":
+        return "checkbox"
+    return kind if kind in ("number", "date") else "text"
+
+
 def read_properties(doc: Doc[Any]) -> list[PropertyDef]:
     """Workspace properties in order, malformed entries ignored."""
     out = []
@@ -235,6 +425,7 @@ def read_properties(doc: Doc[Any]) -> list[PropertyDef]:
             continue
         display = entry.get("display")
         order = entry.get("order")
+        rollup = _rollup_definition(kind, entry)
         out.append(
             PropertyDef(
                 property_id,
@@ -261,6 +452,11 @@ def read_properties(doc: Doc[Any]) -> list[PropertyDef]:
                     if kind == "formula" and isinstance(entry.get("formula"), str)
                     else ""
                 ),
+                source=_reverse_id(kind, entry.get("source")),
+                source_property=_reverse_id(kind, entry.get("sourceProperty")),
+                rollup_relation=rollup[0],
+                rollup_column=rollup[1],
+                rollup_function=rollup[2],
             )
         )
     return sorted(out, key=lambda p: (p.order, p.id))
@@ -369,9 +565,11 @@ def root_entry(root: Doc[Any], page_id: UUID) -> Map[Any] | None:
     return entry if isinstance(entry, Map) else None
 
 
-def _value(prop: PropertyDef, entry: Map[Any], stamps: Map[Any] | None) -> Any:
+def _value(prop: PropertyDef, entry: Map[Any] | None, stamps: Map[Any] | None) -> Any:
     if prop.type in COMPUTED_TYPES:
         return computed_value(prop.type, stamps)
+    if entry is None:
+        return None
     return normalize_value(prop, _plain(entry.get(PROP_PREFIX + prop.id)))
 
 
@@ -396,10 +594,15 @@ def _formula_input(
         return ", ".join(name for name in (prop.option_name(v) for v in value) if name)
     if prop.type in ("person", "createdBy", "editedBy"):
         return ", ".join(people.get(v, v) for v in value)
-    if prop.type == "relation":
+    if prop.type in PAGE_TYPES:
         return ", ".join(t for t in ((titles or {}).get(v, "") for v in value) if t)
     if prop.type == "files":
         return ", ".join(item["name"] for item in value)
+    if prop.type == ROLLUP:
+        # Read as its result type: a number, a date or a text (ADR 0055).
+        if isinstance(value, dict):
+            return formula.FormulaDate(value["start"])
+        return value  # type: ignore[no-any-return]
     return None
 
 
@@ -465,12 +668,18 @@ def formula_results(
 
 def _all_values(
     props: list[PropertyDef],
-    entry: Map[Any],
+    entry: Map[Any] | None,
     stamps: Map[Any] | None,
     people: Mapping[str, str] | None,
     titles: Mapping[str, str] | None = None,
+    linked: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     values = {p.id: _value(p, entry, stamps) for p in props if p.type != "formula"}
+    for prop in props:
+        if prop.type == REVERSE_RELATION:
+            values[prop.id] = list((linked or {}).get(prop.id) or []) or None
+        elif prop.type == ROLLUP:
+            values[prop.id] = (linked or {}).get(prop.id)
     if any(p.type == "formula" for p in props):
         title = stamps.get("title") if stamps is not None else None
         text = str(title) if isinstance(title, Text | str) else ""
@@ -480,23 +689,46 @@ def _all_values(
     return values
 
 
+def row_values(
+    props: list[PropertyDef],
+    entry: Map[Any] | None,
+    stamps: Map[Any] | None,
+    people: Mapping[str, str] | None = None,
+    titles: Mapping[str, str] | None = None,
+) -> dict[str, Any]:
+    """Every value of a row by property id (None when empty), formulas included, from its
+    entry in the database document and its root entry (`stamps`); the reverse relations
+    and rollups of the row have no value here."""
+    return _all_values(props, entry, stamps, people, titles)
+
+
 def page_properties(
     doc: Doc[Any],
     page_id: UUID,
     stamps: Map[Any] | None = None,
     people: Mapping[str, str] | None = None,
+    linked: LinkedColumns | None = None,
 ) -> list[tuple[PropertyDef, Any]]:
     """Properties a page carries (ADR 0017), in property order: the value, or None when
     the property is empty (`null`) or its value does not fit the type. Computed values
     come from `stamps`, the root entry of the page (by default, its entry in `doc`);
-    formulas read people's names in `people`."""
-    entry = doc.get("pages", type=Map).get(str(page_id))
-    if not isinstance(entry, Map):
+    formulas read people's names in `people`. A reverse relation or a rollup (`linked`,
+    see `LinkedColumns`, of the database `doc`) is carried when it has a value."""
+    found = doc.get("pages", type=Map).get(str(page_id))
+    own = linked.values.get(str(page_id)) if linked is not None else None
+    # A row without values of its own can still be linked to.
+    entry = found if isinstance(found, Map) else None
+    if entry is None and not own:
         return []
-    keys = set(entry.keys())
-    props = read_properties(doc)
-    values = _all_values(props, entry, stamps if stamps is not None else entry, people)
-    return [(prop, values[prop.id]) for prop in props if PROP_PREFIX + prop.id in keys]
+    keys = set(entry.keys()) if entry is not None else set()
+    props = database_columns(doc, linked)
+    values = _all_values(props, entry, stamps if stamps is not None else entry, people, linked=own)
+    return [
+        (prop, values[prop.id])
+        for prop in props
+        if PROP_PREFIX + prop.id in keys
+        or (prop.type in LINKED_TYPES and values[prop.id] is not None)
+    ]
 
 
 def page_values(
@@ -505,14 +737,17 @@ def page_values(
     stamps: Map[Any] | None = None,
     people: Mapping[str, str] | None = None,
     titles: Mapping[str, str] | None = None,
+    linked: LinkedColumns | None = None,
 ) -> list[tuple[PropertyDef, Any]]:
-    """Filled properties of a page, in property order (computed values: see
+    """Filled properties of a page, in property order (computed values and `linked`: see
     `page_properties`; `titles`: pages' titles for relations, see `page_titles`)."""
-    entry = doc.get("pages", type=Map).get(str(page_id))
-    if not isinstance(entry, Map):
+    found = doc.get("pages", type=Map).get(str(page_id))
+    own = linked.values.get(str(page_id)) if linked is not None else None
+    entry = found if isinstance(found, Map) else None
+    if entry is None and not own:
         return []
-    props = read_properties(doc)
-    values = _all_values(props, entry, stamps if stamps is not None else entry, people, titles)
+    props = database_columns(doc, linked)
+    values = _all_values(props, entry, stamps if stamps is not None else entry, people, titles, own)
     return [(prop, values[prop.id]) for prop in props if values[prop.id] is not None]
 
 
@@ -535,7 +770,7 @@ def readable_value(
     left out."""
     if prop.type in ("person", "createdBy", "editedBy"):
         return [(people or {}).get(v) or former_member() for v in value]
-    if prop.type == "relation":
+    if prop.type in PAGE_TYPES:
         if titles is None:
             return list(value)
         return [titles[v] for v in value if v in titles]
@@ -547,7 +782,9 @@ def readable_value(
         return [name for name in (prop.option_name(v) for v in value) if name]
     if prop.type == "formula":
         return _date_text(value["start"]) if isinstance(value, dict) else value
-    if prop.type in ("date", "createdTime", "editedTime"):
+    if prop.type in ("date", "createdTime", "editedTime") or (
+        prop.type == ROLLUP and isinstance(value, dict)
+    ):
         start = _date_text(value["start"])
         return f"{start}/{_date_text(value['end'])}" if "end" in value else start
     return value
@@ -584,7 +821,45 @@ class PropertyWriter:
 
         return order_after(key or None)
 
-    def property(self, name: str, kind: str) -> str | None:
+    def property(self, name: str, kind: str, property_id: str | None = None) -> str | None:
+        """The property with this name and type, else a new one (with `property_id` when
+        given and free). Reverse relations and rollups are added by the application, with
+        what they read (ADR 0054, ADR 0055): only `linked_column` creates them."""
+        if kind in LINKED_TYPES:
+            return None
+        return self._property(name, kind, property_id)
+
+    def linked_column(self, column: PlannedColumn) -> str | None:
+        """A reverse relation or rollup column of an imported database (#418), whose
+        definition names columns by the ids the source chose (`PlannedColumn.property_id`).
+        Only for a database document the import has just created: the other callers use
+        `property`, which refuses these types."""
+        if column.type == REVERSE_RELATION:
+            source = str(column.source) if column.source is not None else ""
+            definition = {"source": source, "sourceProperty": column.source_property or ""}
+        elif column.type == ROLLUP:
+            if column.rollup_function not in ROLLUP_FUNCTIONS:
+                return None
+            definition = {
+                "rollupRelation": column.rollup_relation or "",
+                "rollupColumn": column.rollup_column or "",
+                "rollupFunction": column.rollup_function,
+            }
+        else:
+            return None
+        if not all(_valid_id(str(v)) for k, v in definition.items() if k != "rollupFunction"):
+            return None
+        if (clean_property_name(column.name).lower(), column.type) in self._defs:
+            return None  # one per name and type, like the other columns
+        property_id = self._property(column.name, column.type, column.property_id)
+        if property_id is None:
+            return None
+        entry = self._map[property_id]
+        for key, value in definition.items():
+            entry[key] = value
+        return property_id
+
+    def _property(self, name: str, kind: str, property_id: str | None) -> str | None:
         cleaned = clean_property_name(name)
         if not cleaned or kind not in PROPERTY_TYPES:
             return None
@@ -600,7 +875,8 @@ class PropertyWriter:
         if self._count >= MAX_PROPERTIES:
             self.skipped.add(name)
             return None
-        property_id = str(uuid.uuid4())
+        if property_id is None or not _valid_id(property_id) or property_id in self._map:
+            property_id = str(uuid.uuid4())
         self._last = self._order_after(self._last)
         entry: dict[str, Any] = {
             "name": cleaned,
@@ -693,15 +969,22 @@ def write_database(
 ) -> None:
     """Fills a new database document (ADR 0016): its columns, in order, the values of
     each row, then its views. Every column is shown on the row pages (`display: always`).
-    """
+    Relation columns link to the planned database `relation_to`; reverse relation and
+    rollup columns (#418) name the columns they read by their planned ids, and store no
+    value."""
     with doc.transaction(origin="import"):
         writer = PropertyWriter(doc)
         ids: dict[str, str] = {"title": "title"}
         for column in columns:
-            property_id = writer.property(column.name, column.type)
+            if column.type in LINKED_TYPES:
+                property_id = writer.linked_column(column)
+            else:
+                property_id = writer.property(column.name, column.type, column.property_id)
             if property_id is None:
                 continue
             ids.setdefault(column.name, property_id)
+            if column.type == "relation" and column.relation_to is not None:
+                doc.get(PROPERTIES, type=Map)[property_id]["relationTo"] = str(column.relation_to)
             if column.type == "number" and column.number_format in NUMBER_FORMATS[1:]:
                 doc.get(PROPERTIES, type=Map)[property_id]["numberFormat"] = column.number_format
             if column.type not in SELECT_TYPES:

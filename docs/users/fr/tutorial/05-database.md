@@ -15,11 +15,15 @@ Chaque ligne est une page : **Ouvrir** à côté d'une ligne l'ouvre, pour y éc
 2. Ajoutez une colonne « Jour » de type **Date**, et une colonne « Coût » de type **Nombre**. Dans le menu de « Coût », choisissez le format **Euro (€)**.
 3. Remplissez les cellules de chaque ligne.
 
+![La base « Activités » en tableau](../images/database-table.png)
+
 ## La regarder autrement
 
 1. Cliquez sur **Ajouter une vue** (« + » à côté des onglets) et choisissez **Kanban**. Les lignes sont regroupées par « Statut » : faites glisser une carte dans un autre couloir pour changer son statut.
 2. Ajoutez une vue **Calendrier** : les lignes sont placées sur leur jour. Faites-en glisser une sur un autre jour pour changer sa date.
 3. De retour sur le tableau, utilisez **Filtrer** › **Ajouter un filtre** pour n'afficher que ce qui coûte plus de 10, et **Trier** pour classer les lignes par jour.
+
+![La même base en kanban](../images/database-kanban.png)
 
 ## L'afficher dans une page
 

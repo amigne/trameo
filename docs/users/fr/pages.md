@@ -22,6 +22,8 @@ Survolez le titre et cliquez sur **Ajouter une icône**, ou cliquez sur l'icône
 
 **Retirer** enlève l'icône.
 
+![Le sélecteur d'icône](images/icon-picker.png)
+
 ### Couverture
 
 Survolez le titre et cliquez sur **Ajouter une couverture**. Ensuite :
@@ -46,6 +48,8 @@ Les alias sont d'autres noms de la page : la recherche la trouve par eux, et ils
 ## Largeur de la page
 
 Dans **Actions sur la page**, **Largeur de la page** règle la largeur du contenu : **Étroite** (par défaut), **Large** ou **Pleine largeur**.
+
+![La largeur de la page, dans les actions sur la page](images/page-width.png)
 
 ## Verrouiller une page
 
@@ -88,6 +92,31 @@ En ouvrant le lien, la page s'affiche, défile jusqu'au bloc et le met brièveme
 Copier le lien d'un bloc est proposé sur les pages que vous pouvez modifier.
 
 ![Un bloc sélectionné avec sa poignée, sur Copier le lien du bloc](images/copy-block-link.png)
+
+## Pages liées
+
+Cliquez sur le bouton des liens, en haut à droite d'une page, pour ouvrir **Pages liées** à côté :
+
+- **Liée depuis** : les pages qui lient vers cette page, avec le texte autour de chaque lien ;
+- **Lie à** : les pages vers lesquelles cette page fait un lien.
+
+Un lien vers un bloc ou un titre de la page compte comme un lien vers la page. Les pages d'une colonne relation comptent aussi, marquées « relation » : décochez **Inclure les colonnes relation** pour les écarter. Cliquez sur une page pour l'ouvrir. Les pages dans la corbeille, et celles que vous ne pouvez pas lire, ne sont pas listées. Hors ligne, le panneau affiche les dernières listes reçues.
+
+![Les pages liées d'une page](images/linked-pages.png)
+
+## Graphe des pages
+
+**Graphe**, dans la barre latérale, dessine les pages et les bases de données de l'espace comme des points, et les liens entre elles comme des traits. Plus une page a de liens, plus son point est gros. Pointez une page pour éclairer ses voisines ; cliquez dessus pour l'ouvrir. Faites glisser une page pour la déplacer, le fond pour vous déplacer, et zoomez avec la molette ou les boutons en bas à droite.
+
+- **Dossier** et **Tag** ne gardent que les pages d'un dossier, ou qui portent un tag.
+- **Inclure les colonnes relation** ajoute les liens faits par les colonnes relation.
+- **Afficher les pages sans lien** ajoute les pages qui ne lient à aucune page et vers lesquelles aucune page ne lie.
+
+Pour voir le voisinage d'une page, choisissez **Afficher dans le graphe** dans son menu : le graphe est centré sur elle, avec les pages qui lui sont liées jusqu'à la **Profondeur** choisie (1 à 3). **Afficher tout l'espace** revient à toutes les pages. Hors ligne, le graphe utilise les derniers liens reçus.
+
+Le graphe affiche au plus 2 000 pages : au-delà, seulement les plus liées, comme l'indique le compteur en haut à droite. **Dossier**, **Tag** ou **Afficher dans le graphe** permettent de voir les autres.
+
+![Le graphe des pages d'un espace](images/graph.png)
 
 ## Dupliquer une page
 
@@ -132,12 +161,34 @@ Survolez une page et cliquez sur son bouton « ⋯ » :
 
 Si votre rôle ne permet que la lecture, le menu ne propose que **Copier le lien**.
 
+![Le menu d'une page dans l'arbre](images/tree-menu.png)
+
 ### Déplacer des pages
 
 - Faites glisser une page dans l'arbre. Déposée sur le bord haut ou bas d'une autre page, elle se place avant ou après celle-ci ; déposée au milieu, elle devient sa sous-page.
 - Ou choisissez **Déplacer vers…** dans **Actions sur la page** : cherchez la page, le dossier ou la base de destination, ou choisissez **Racine de l'espace**.
 
 Une page se déplace avec ses sous-pages.
+
+### Déplacer ou copier vers un autre espace
+
+Dans **Déplacer vers…**, choisissez dans la liste du haut un autre espace où vous pouvez écrire, puis la page ou le dossier de destination, ou **Racine de l'espace**. Une confirmation indique ce qui suit, puis :
+
+- **Déplacer** emmène la page et ses sous-pages dans l'autre espace et les supprime de celui-ci. Les liens des pages restées ici pointent vers les nouvelles pages.
+- **Copier** y place une copie et garde l'original ici.
+
+![Déplacer une page vers un autre espace](images/move-to-workspace.png)
+
+Ce qui suit : le contenu, le titre, l'icône, la couverture, les propriétés, les tags, les fichiers joints et les lignes d'une base ; lors d'un déplacement, aussi les commentaires, le verrou et la date de révision. Les propriétés et les tags sont associés par leur nom dans l'autre espace, et y sont créés s'ils manquent. Dans l'autre espace, les pages prennent le jour du déplacement comme date de création.
+
+Ce qui ne suit pas : l'historique, les abonnés et les automations liées aux pages. Les blocs synchronisés sont copiés : ils ne sont plus synchronisés avec les pages restées dans cet espace.
+
+Limites :
+
+- il faut être en ligne ;
+- déplacer demande le droit de supprimer les pages ici, et déplacer comme copier demandent le droit d'écrire dans l'autre espace ;
+- une base de l'autre espace ne peut pas être la destination ;
+- 2000 pages au plus à la fois.
 
 ### Sélectionner plusieurs pages
 
@@ -149,6 +200,8 @@ Maintenez <kbd>Ctrl</kbd> (<kbd>⌘</kbd> sur Mac) et cliquez sur des pages pour
 
 Vous pouvez aussi faire glisser une sélection dans l'arbre.
 
+![Deux pages sélectionnées, et la barre de la sélection](images/select-pages.png)
+
 ## La corbeille
 
 **Mettre à la corbeille** (dans **Actions sur la page** ou dans le menu de l'arbre) supprime une page avec ses sous-pages. Une page à la corbeille peut encore être ouverte : un bandeau le signale et propose **Restaurer** et **Supprimer définitivement**.
@@ -158,6 +211,22 @@ Ouvrez **Corbeille** en bas de la barre latérale pour voir tous les éléments 
 - **Restaurer** remet l'élément à sa place ;
 - **Supprimer définitivement** l'efface, après confirmation ;
 - **Vider la corbeille** efface tous les éléments, après confirmation.
+
+![La corbeille](images/trash.png)
+
+### Éléments vides
+
+Un élément vide est supprimé définitivement au lieu d'aller à la corbeille :
+
+- une page sans titre et sans rien dedans : ni contenu, ni icône, ni couverture, ni tags, ni valeurs de propriétés, ni commentaires, ni sous-pages ;
+- un dossier qui ne contient rien, quel que soit son titre, sans icône ni **Modèle des nouvelles pages** ;
+- une base sans titre, sans ligne, et sans colonne ni vue ajoutée.
+
+Un message confirme la suppression, avec **Annuler** pendant 15 secondes ; l'élément est effacé quand le message disparaît. Quand plusieurs éléments sont supprimés ensemble, chaque élément vide est effacé et les autres vont à la corbeille.
+
+![Le message d’un élément supprimé définitivement, avec Annuler](images/deleted-for-good.png)
+
+Un élément dont le contenu n'est pas chargé et synchronisé va à la corbeille, hors ligne par exemple. Un élément vide y va aussi quand Trameo est fermé ou rechargé avant la disparition du message.
 
 ## Exporter et imprimer une page
 

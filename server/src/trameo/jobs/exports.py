@@ -29,6 +29,7 @@ from trameo.core.attributes import clean_aliases
 from trameo.core.i18n import tr
 from trameo.documents import DocumentService
 from trameo.documents.covers import ICON_EXPORT_NAME, icon_file_id, page_cover
+from trameo.documents.linked import load_linked
 from trameo.documents.markdown_export import (
     ExportedItem,
     ExportLayout,
@@ -39,11 +40,11 @@ from trameo.documents.markdown_export import (
     is_row,
     rewrite_links,
 )
-from trameo.documents.properties import page_properties, root_entry
+from trameo.documents.properties import LinkedColumns, page_properties, root_entry
 from trameo.documents.search_text import page_content
 from trameo.files import FileService
 from trameo.identity import IdentityService
-from trameo.jobs.reading import page_expander, readable_file
+from trameo.jobs.reading import owned_ids, owned_loader, page_expander, readable_file
 from trameo.sync import DocStore
 from trameo.transfer.exports import STALLED, ExportJobs
 from trameo.workspaces import WorkspaceService, root_doc_id
@@ -101,6 +102,8 @@ class WorkspaceExporter:
         """Everything the archive holds. `progress(done, total)` is awaited as it goes."""
         root = (await self.store.load(root_doc_id(workspace_id))).doc
         layout = export_layout(root)
+        # Only the workspace's own items: never another workspace's through a forged entry.
+        owned = await owned_ids(self.documents, workspace_id, root)
         people = await self._people(workspace_id)
         titles = {str(i.node.id): i.node.title.strip() or tr("Untitled") for i in layout.items}
 
@@ -110,8 +113,10 @@ class WorkspaceExporter:
             entry = root_entry(root, UUID(page_id))
             return clean_aliases(entry.get("aliases")) if entry is not None else []
 
-        async def load_doc(doc_id: str) -> Doc[Any]:
+        async def load_any(doc_id: str) -> Doc[Any]:
             return (await self.store.load(doc_id)).doc
+
+        load_doc = owned_loader(load_any, owned)
 
         async def known_people() -> dict[str, str]:
             return people
@@ -121,10 +126,31 @@ class WorkspaceExporter:
         # (directory, file id) → names under which the pages of that directory cite it.
         cited: dict[tuple[str, UUID], set[str]] = defaultdict(set)
         databases: dict[UUID, Doc[Any]] = {}
-        written = [i for i in layout.items if i.path is not None]
+        linked_columns: dict[UUID, LinkedColumns] = {}
+
+        async def database_doc(database_id: UUID) -> Doc[Any]:
+            if database_id not in databases:
+                databases[database_id] = await load_doc(str(database_id))
+            return databases[database_id]
+
+        async def linked_of(database_id: UUID) -> LinkedColumns:
+            """Reverse relations (#416) and rollups (#417) of a database, computed once."""
+            if database_id not in linked_columns:
+                linked_columns[database_id] = await load_linked(
+                    root,
+                    database_id,
+                    await database_doc(database_id),
+                    lambda doc_id: database_doc(UUID(doc_id)),
+                    people,
+                )
+            return linked_columns[database_id]
+
+        written = [i for i in layout.items if i.path is not None and i.node.id in owned]
         total = len(written)
         done = 0
         for item in layout.items:
+            if item.node.id not in owned:
+                continue
             if item.path is None:
                 out.directories.add(item.directory)
                 out.folders += 1
@@ -132,25 +158,25 @@ class WorkspaceExporter:
             path = item.path
             directory = path.rpartition("/")[0]
             values: Doc[Any] | None = None
+            linked: LinkedColumns | None = None
             if is_row(item, layout) and item.parent_id is not None:
-                values = databases.get(item.parent_id)
-                if values is None:
-                    values = await load_doc(str(item.parent_id))
-                    databases[item.parent_id] = values
-            head = front_matter(root, item.node.id, people, identity=True, values=values)
+                values = await database_doc(item.parent_id)
+                linked = await linked_of(item.parent_id)
+            head = front_matter(
+                root, item.node.id, people, identity=True, values=values, linked=linked
+            )
             body = ""
             content: Node | None = None
             # Links between pages, relative to this file.
             href = partial(layout.href, path)
             if item.node.kind == "database":
-                db = databases.get(item.node.id) or await load_doc(str(item.node.id))
-                databases[item.node.id] = db
                 body = database_table(
                     root,
-                    db,
+                    await database_doc(item.node.id),
                     item.node.id,
                     href,
                     people,
+                    await linked_of(item.node.id),
                 )
             else:
                 content = page_content(await load_doc(str(item.node.id)))

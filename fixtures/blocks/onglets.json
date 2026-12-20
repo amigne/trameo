@@ -41,6 +41,6 @@
       { "type": "paragraph", "content": [{ "type": "text", "text": "Après." }] }
     ]
   },
-  "markdown": "<details open>\n<summary>Résumé \\*court\\*</summary>\n\nPremier volet.\n\n- point\n\n</details>\n\n<details>\n<summary>Onglet 2</summary>\n\nDeuxième volet.\n\n</details>\n\n<details>\n<summary>Vide</summary>\n\n</details>\n\nAprès.\n",
-  "text": "Résumé *court*\nPremier volet.\npoint\nOnglet 2\nDeuxième volet.\nVide\n\nAprès."
+  "markdown": "<details open>\n<summary>Résumé \\*court\\*</summary>\n\nPremier volet.\n\n- point\n\n</details>\n\n<details>\n<summary>Tab 2</summary>\n\nDeuxième volet.\n\n</details>\n\n<details>\n<summary>Vide</summary>\n\n</details>\n\nAprès.\n",
+  "text": "Résumé *court*\nPremier volet.\npoint\nTab 2\nDeuxième volet.\nVide\n\nAprès."
 }

@@ -40,6 +40,7 @@ import {
   type FileValue,
   type FormulaError,
   formulaErrorOf,
+  hideReverse,
   isComputedType,
   isKnownPropertyType,
   isNumberFormat,
@@ -69,13 +70,16 @@ import {
   setRelationTarget,
   setRequired,
   setSingle,
+  showReverse,
   type TreeSnapshot,
 } from "@trameo/workspace";
 import {
   ArrowLeft,
+  ArrowLeftRight,
   ArrowRight,
   Asterisk,
   AtSign,
+  Calculator,
   Calendar,
   CalendarClock,
   CalendarPlus,
@@ -126,10 +130,12 @@ import { creatableName, enterChoice, matchingOptions, pickOption } from "./optio
 import { usePageTitles } from "./page-titles.ts";
 import { useMembers } from "./people.ts";
 import { RetypeSub } from "./retype.tsx";
+import { RollupDialog, rollupErrorMessage } from "./rollup.tsx";
 import { renameInTemplate } from "./row-template.tsx";
 import { type User, useUser } from "./session.tsx";
+import { holdDocument, useDocument } from "./sync.ts";
 import { ColorPicker, tagStyle } from "./tags.tsx";
-import { useWorkspace } from "./workspace.tsx";
+import { useProperties, useWorkspace } from "./workspace.tsx";
 
 export const PROPERTY_TYPE_LABEL: Record<KnownPropertyType, string> = {
   get text() {
@@ -180,6 +186,12 @@ export const PROPERTY_TYPE_LABEL: Record<KnownPropertyType, string> = {
   get formula() {
     return t("Formula");
   },
+  get reverseRelation() {
+    return t("Reverse relation");
+  },
+  get rollup() {
+    return t("Rollup");
+  },
 };
 
 const TYPE_ICON: Record<KnownPropertyType, ComponentType<{ className?: string }>> = {
@@ -199,6 +211,8 @@ const TYPE_ICON: Record<KnownPropertyType, ComponentType<{ className?: string }>
   createdBy: UserRoundPlus,
   editedBy: UserRoundPen,
   formula: Sigma,
+  reverseRelation: ArrowLeftRight,
+  rollup: Calculator,
 };
 
 const DISPLAY_LABEL: Record<PropertyDisplay, string> = {
@@ -466,20 +480,28 @@ export function PropertyName({
   const [renaming, setRenaming] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [formulaOpen, setFormulaOpen] = useState(false);
+  const [rollupOpen, setRollupOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const label = (
     <>
-      <TypeIcon type={property.type} className="text-fg-faint" />
-      <span className="truncate">{property.name}</span>
+      <TypeIcon type={property.type} className="shrink-0 text-fg-faint" />
+      <span className="min-w-0 truncate">{property.name}</span>
       {column && property.required && (
-        <span className="text-danger" title={t("Required")}>
+        <span className="shrink-0 text-danger" title={t("Required")}>
           *
         </span>
       )}
     </>
   );
   if (!editable) {
-    return <div className="flex h-7 items-center gap-1.5 text-fg-muted">{label}</div>;
+    return (
+      <div
+        title={property.name}
+        className="flex h-7 min-w-0 max-w-full items-center gap-1.5 overflow-hidden text-fg-muted"
+      >
+        {label}
+      </div>
+    );
   }
   if (renaming) {
     return (
@@ -515,7 +537,12 @@ export function PropertyName({
         <button
           type="button"
           className="rounded-md bg-danger/10 px-1.5 py-0.5 text-danger hover:bg-danger/20"
-          onClick={() => deleteProperty(doc, property.id)}
+          onClick={() => {
+            if (property.type === "relation" && property.relationTo && databaseId) {
+              void hideReverseIn(property.relationTo, databaseId, property.id);
+            }
+            deleteProperty(doc, property.id);
+          }}
         >
           {t("Delete from all pages")}
         </button>
@@ -534,19 +561,30 @@ export function PropertyName({
       <MenuTrigger asChild>
         <button
           type="button"
-          title={error ?? undefined}
-          className="flex h-7 min-w-0 items-center gap-1.5 rounded-md px-1 text-left text-fg-muted hover:bg-bg-hover"
+          // The name may be cut in a narrow column (#436): the whole name on hover. The
+          // label never grows wider than its name, so that the rest of a column header is
+          // left to drag the column by.
+          title={error ?? property.name}
+          className="flex h-7 min-w-0 max-w-full items-center gap-1.5 overflow-hidden rounded-md px-1 text-left text-fg-muted hover:bg-bg-hover"
         >
           {label}
         </button>
       </MenuTrigger>
       <MenuContent>
-        <MenuItem icon={Pencil} onSelect={() => setRenaming(true)}>
-          {t("Rename")}
-        </MenuItem>
+        {/* A reverse relation is named after its source (ADR 0054). */}
+        {property.type !== "reverseRelation" && (
+          <MenuItem icon={Pencil} onSelect={() => setRenaming(true)}>
+            {t("Rename")}
+          </MenuItem>
+        )}
         {property.type === "formula" && (
           <MenuItem icon={Sigma} onSelect={() => setFormulaOpen(true)}>
             {t("Edit the formula…")}
+          </MenuItem>
+        )}
+        {property.type === "rollup" && (
+          <MenuItem icon={Calculator} onSelect={() => setRollupOpen(true)}>
+            {t("Edit the rollup…")}
           </MenuItem>
         )}
         <MenuSeparator />
@@ -580,7 +618,10 @@ export function PropertyName({
               <span className="flex-1">{t("One page only")}</span>
               {property.single && <span aria-hidden>✓</span>}
             </MenuItem>
-            <RelationTargetSub doc={doc} property={property} />
+            <RelationTargetSub doc={doc} property={property} databaseId={databaseId} />
+            {property.relationTo && databaseId && (
+              <ReverseToggle property={property} target={property.relationTo} source={databaseId} />
+            )}
           </>
         )}
         {onRemove && (
@@ -669,6 +710,14 @@ export function PropertyName({
       {formulaOpen && (
         <FormulaDialog doc={doc} property={property} onClose={() => setFormulaOpen(false)} />
       )}
+      {rollupOpen && (
+        <RollupDialog
+          doc={doc}
+          property={property}
+          columns={readProperties(doc)}
+          onClose={() => setRollupOpen(false)}
+        />
+      )}
     </Menu>
   );
 }
@@ -696,6 +745,16 @@ export function ValueEditor({
   pageId?: string | undefined;
 }) {
   const type = property.type;
+  if (type === "rollup" && property.rollupError) {
+    const message = rollupErrorMessage(property.rollupError);
+    return (
+      <span className="flex min-h-7 items-center gap-1 px-1.5 text-danger" title={message}>
+        <TriangleAlert className="size-3.5" aria-hidden />
+        <span className="text-[12px]">{t("Error")}</span>
+        <span className="sr-only">{message}</span>
+      </span>
+    );
+  }
   if (error) {
     const message = formulaErrorMessage(error);
     return (
@@ -711,7 +770,13 @@ export function ValueEditor({
     return (
       <span
         className="flex min-h-7 items-center px-1.5"
-        title={type === "formula" ? t("Computed by a formula") : t("Filled in automatically")}
+        title={
+          type === "formula"
+            ? t("Computed by a formula")
+            : type === "rollup"
+              ? t("Computed over the linked rows")
+              : t("Filled in automatically")
+        }
       >
         {value === undefined ? (
           <span className="text-fg-faint">—</span>
@@ -1021,8 +1086,74 @@ function RelationValue({
 }
 
 /** The pages a relation links to: any page, or the rows of a database (#318). */
-function RelationTargetSub({ doc, property }: { doc: Y.Doc; property: PropertyRecord }) {
+/**
+ * Deletes the reverse column of a relation from the database it targeted (ADR 0054). Best
+ * effort: a column left behind is not shown, its relation being gone.
+ */
+async function hideReverseIn(target: string, source: string, property: string): Promise<void> {
+  try {
+    const document = await holdDocument(target);
+    try {
+      hideReverse(document.doc, source, property);
+    } finally {
+      document.release();
+    }
+  } catch {
+    // Not reachable now: hidden at read time.
+  }
+}
+
+/** Shows a relation limited to a database in that database, or hides it (ADR 0054). */
+function ReverseToggle({
+  property,
+  target,
+  source,
+}: {
+  property: PropertyRecord;
+  target: string;
+  source: string;
+}) {
   const { tree } = useWorkspace();
+  const opened = useDocument(target);
+  const targetDoc = opened.loaded && opened.denied === null ? (opened.document?.doc ?? null) : null;
+  const columns = useProperties(targetDoc);
+  const shown = columns.properties.some(
+    (c) => c.reverseOf?.database === source && c.reverseOf.property === property.id,
+  );
+  return (
+    <MenuItem
+      icon={ArrowLeftRight}
+      disabled={targetDoc === null}
+      aria-checked={shown}
+      onSelect={() => {
+        if (!targetDoc) return;
+        if (shown) hideReverse(targetDoc, source, property.id);
+        else showReverse(targetDoc, source, property.id, pageLabel(tree.get(source)?.title ?? ""));
+      }}
+    >
+      <span className="flex-1">{t("Show in the linked database")}</span>
+      {shown && <span aria-hidden>✓</span>}
+    </MenuItem>
+  );
+}
+
+function RelationTargetSub({
+  doc,
+  property,
+  databaseId,
+}: {
+  doc: Y.Doc;
+  property: PropertyRecord;
+  databaseId: string | null;
+}) {
+  const { tree } = useWorkspace();
+  // A new target: the reverse column shown in the former one goes (ADR 0054).
+  const retarget = (next: string | null) => {
+    if (property.relationTo && databaseId && property.relationTo !== next) {
+      void hideReverseIn(property.relationTo, databaseId, property.id);
+    }
+    setRelationTarget(doc, property.id, next);
+  };
   const databases = [...tree.pages.values()]
     .filter((p) => p.kind === "database" && !tree.isInTrash(p.id) && !p.isTemplate)
     .sort((a, b) => pageLabel(a.title).localeCompare(pageLabel(b.title)));
@@ -1036,10 +1167,7 @@ function RelationTargetSub({ doc, property }: { doc: Y.Doc; property: PropertyRe
         </span>
       </MenuSubTrigger>
       <MenuSubContent className="max-h-80 overflow-y-auto">
-        <MenuItem
-          onSelect={() => setRelationTarget(doc, property.id, null)}
-          aria-checked={!property.relationTo}
-        >
+        <MenuItem onSelect={() => retarget(null)} aria-checked={!property.relationTo}>
           <span className="flex-1">{t("Any page")}</span>
           {!property.relationTo && <span aria-hidden>✓</span>}
         </MenuItem>
@@ -1047,7 +1175,7 @@ function RelationTargetSub({ doc, property }: { doc: Y.Doc; property: PropertyRe
         {databases.map((database) => (
           <MenuItem
             key={database.id}
-            onSelect={() => setRelationTarget(doc, property.id, database.id)}
+            onSelect={() => retarget(database.id)}
             aria-checked={property.relationTo === database.id}
           >
             <span className="flex-1 truncate">
@@ -1838,6 +1966,7 @@ export function AddProperty({
   create: createIn = createProperty,
   workspace,
   usage,
+  rollups = false,
 }: {
   doc: Y.Doc;
   properties: PropertySnapshot;
@@ -1850,11 +1979,15 @@ export function AddProperty({
   workspace?: { properties: readonly PropertyRecord[]; onPick: (id: string) => void };
   /** Uses of each property: the most used come first. */
   usage?: ReadonlyMap<string, number> | undefined;
+  /** A database: rollups can be added (ADR 0055). */
+  rollups?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [type, setType] = useState<KnownPropertyType>("text");
   const [error, setError] = useState<string | null>(null);
+  const [rollupFor, setRollupFor] = useState<string | null>(null);
+  const rollupProperty = rollupFor ? readProperties(doc).get(rollupFor) : undefined;
   const wanted = fold(query.trim());
   const existing = properties.properties
     .filter((p) => !shown.has(p.id) && fold(p.name).includes(wanted))
@@ -1875,7 +2008,10 @@ export function AddProperty({
         );
         return;
       }
-      onAdd(createIn(doc, name, type));
+      const id = createIn(doc, name, type);
+      onAdd(id);
+      // A rollup is set up right away (ADR 0055).
+      if (type === "rollup") setRollupFor(id);
       setQuery("");
       setError(null);
       setOpen(false);
@@ -1966,7 +2102,10 @@ export function AddProperty({
                 {t("New property “{{name}}”", { name })}
               </div>
               <div className="grid grid-cols-2 gap-0.5" role="radiogroup" aria-label={t("Type")}>
-                {PROPERTY_TYPES.map((t) => (
+                {/* A reverse relation is shown from its relation (ADR 0054), not created. */}
+                {PROPERTY_TYPES.filter(
+                  (t) => t !== "reverseRelation" && (t !== "rollup" || rollups),
+                ).map((t) => (
                   // biome-ignore lint/a11y/useSemanticElements: compact type picker.
                   <button
                     key={t}
@@ -1996,6 +2135,14 @@ export function AddProperty({
           )}
         </div>
       </PopoverContent>
+      {rollupProperty && (
+        <RollupDialog
+          doc={doc}
+          property={rollupProperty}
+          columns={properties}
+          onClose={() => setRollupFor(null)}
+        />
+      )}
     </Popover>
   );
 }

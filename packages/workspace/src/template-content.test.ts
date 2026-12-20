@@ -5,6 +5,9 @@ import {
   createPage,
   createProperty,
   createTemplate,
+  expandTemplate,
+  MAX_TEMPLATE_BLOCKS,
+  MAX_TEMPLATE_SIZE,
   readTree,
   renderTemplate,
   setPropertyValue,
@@ -102,5 +105,84 @@ describe("template content (#19, #32)", () => {
     expect(props[status]).toBe("À relire");
     expect(props[lieu]).toBe("Genève");
     expect(other).toBeTruthy();
+  });
+});
+
+describe("template expansion bound (#456)", () => {
+  const chain = Array.from({ length: 10 }, (_, i) => `t${i}`);
+  const parentOf = (id: string) => {
+    const at = chain.indexOf(id);
+    return at > 0 ? (chain[at - 1] ?? null) : null;
+  };
+
+  it("stops after a bounded number of blocks", () => {
+    // Ten templates, each repeating {{PARENT}} ten times: 10^10 blocks unbounded.
+    const docs = new Map(
+      chain.map((id) => [
+        id,
+        contentDoc(
+          ...Array.from({ length: 10 }, () => [paragraph("{{PARENT}}"), paragraph("own")]).flat(),
+        ),
+      ]),
+    );
+    const start = performance.now();
+    const blocks = expandTemplate(
+      "t9",
+      (id) => docs.get(id)?.getXmlFragment("content") ?? null,
+      parentOf,
+    );
+    expect(performance.now() - start).toBeLessThan(500);
+    expect(blocks.length).toBeGreaterThan(0);
+    expect(blocks.length).toBeLessThanOrEqual(MAX_TEMPLATE_BLOCKS);
+  });
+
+  it("does not walk forever through {{PARENT}} lines alone", () => {
+    const docs = new Map(
+      chain.map((id) => [
+        id,
+        contentDoc(...Array.from({ length: 10 }, () => paragraph("{{PARENT}}"))),
+      ]),
+    );
+    const start = performance.now();
+    const blocks = expandTemplate(
+      "t9",
+      (id) => docs.get(id)?.getXmlFragment("content") ?? null,
+      parentOf,
+    );
+    expect(performance.now() - start).toBeLessThan(500);
+    expect(blocks).toEqual([]);
+  });
+
+  it("counts a large block for its size (#522)", () => {
+    // One large list, repeated through a chain of templates each holding {{PARENT}} twice.
+    const list = new Y.XmlElement("bulletList");
+    list.insert(
+      0,
+      Array.from({ length: 3000 }, (_, n) => {
+        const item = new Y.XmlElement("listItem");
+        item.insert(0, [paragraph(`item ${n} ${"x".repeat(40)}`)]);
+        return item;
+      }),
+    );
+    const ids = Array.from({ length: 13 }, (_, i) => `s${i}`);
+    const docs = new Map(
+      ids.map((id, i) => [
+        id,
+        i === 0 ? contentDoc(list) : contentDoc(paragraph("{{PARENT}}"), paragraph("{{PARENT}}")),
+      ]),
+    );
+    const start = performance.now();
+    const blocks = expandTemplate(
+      "s12",
+      (id) => docs.get(id)?.getXmlFragment("content") ?? null,
+      (id) => {
+        const at = ids.indexOf(id);
+        return at > 0 ? (ids[at - 1] ?? null) : null;
+      },
+    );
+    expect(performance.now() - start).toBeLessThan(5000);
+    expect(blocks.length).toBeGreaterThan(0);
+    const size = blocks.reduce((sum, block) => sum + block.toJSON().length, 0);
+    expect(size).toBeLessThanOrEqual(MAX_TEMPLATE_SIZE);
   });
 });

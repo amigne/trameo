@@ -40,9 +40,13 @@ A **Callout** (`/callout`) highlights a piece of information in a colored box. W
 - a **Title**;
 - **Collapsible**: the content folds under the title, and **Collapsed when the page opens** keeps it folded until someone opens it.
 
+![A callout, and its settings](images/block-callout.png)
+
 ## Toggle blocks
 
 A **Toggle block** (`/toggle`) has a title that stays visible and a content that folds. Click the arrow to open or close it. Folding a toggle block only changes what you see: others still see it as they left it.
+
+![A toggle block](images/block-toggle.png)
 
 ## Code blocks
 
@@ -53,6 +57,8 @@ A **Code** block (`/code`, or ` ``` ` at the start of a line) shows code with sy
 - **Show line numbers** or **Hide line numbers**;
 - **Copy the code**.
 
+![A code block and its toolbar](images/block-code.png)
+
 ## Formulas
 
 Formulas are written in LaTeX.
@@ -61,6 +67,8 @@ Formulas are written in LaTeX.
 - **Inline formula** (`/math-inline`, or `$x^2$` in the text): an equation within a sentence.
 
 Click a formula to edit it. In a formula on its own line, <kbd>Ctrl</kbd> + <kbd>Enter</kbd> confirms and <kbd>Esc</kbd> cancels; in an inline formula, <kbd>Enter</kbd> confirms.
+
+![A formula on its own line](images/block-formula.png)
 
 ## Tables
 
@@ -74,6 +82,8 @@ A **Table** (`/table`) holds rows and columns; each cell can hold several blocks
 
 Drag the edge of a column to change its width. Drag the handle of a row or a column to move it, or click it to select it.
 
+![A table and its toolbar](images/block-table.png)
+
 ## Columns
 
 **2 columns**, **3 columns** or **4 columns** (`/columns2`, `/columns3`, `/columns4`) place blocks side by side. While the cursor is in a column, its toolbar offers:
@@ -84,6 +94,8 @@ Drag the edge of a column to change its width. Drag the handle of a row or a col
 - **Remove the columns (keep the content)**: the blocks are put back one under the other.
 
 Drag the space between two columns to change their widths. On a narrow screen, columns are shown one under the other.
+
+![Two columns and their toolbar](images/block-columns.png)
 
 ## Tabs
 
@@ -96,13 +108,19 @@ Drag the space between two columns to change their widths. On a narrow screen, c
 
 The tab you open only changes what you see: each reader starts on the first tab. When printing, every pane is shown with its title.
 
+![Tabs and their toolbar](images/block-tabs.png)
+
 ## Table of contents
 
 A **Table of contents** (`/toc`) lists the headings of the page, and stays up to date as you write. Click an entry to scroll to its heading, in the same page.
 
+![A table of contents](images/block-toc.png)
+
 ## Buttons
 
 A **Button** (`/button`) runs an automation when clicked. See [Buttons](automations.md#buttons).
+
+![A button](images/automation-button.png)
 
 ## Footnotes
 
@@ -114,9 +132,13 @@ A **Date** (`/date`) is shown in each reader's own date format. You can also typ
 
 Click a date to change it, add a **Time**, or an **End date** to make a range. **Delete** removes it. Choose the date in the calendar, or type it: a typed date is kept when you press Enter or leave the field.
 
+![Changing a date](images/block-date.png)
+
 ## Mentions of people
 
 **Mention a person** (`/mention`), or type `@` in the text, then choose a member of the workspace. The mention shows their current name.
+
+![Mentioning a member](images/block-mention.png)
 
 ## Links to pages
 
@@ -165,6 +187,8 @@ To turn blocks that already exist into a synced block, select them (from text in
 ## Views of a database
 
 **Database** (`/database`) creates a new database inside the page; **View of a database** (`/linked-database`) shows an existing database of the workspace. Both are described in [Databases](databases.md#a-database-inside-a-page).
+
+![A view of a database inside a page](images/linked-database.png)
 
 ## Template content
 

@@ -9,6 +9,7 @@ variables `{{date}}`, `{{time}}`, `{{title}}` and `{{author}}` replaced.
 from __future__ import annotations
 
 import copy
+import json
 import re
 import time
 import uuid
@@ -77,16 +78,23 @@ def _stamp(entry: Map[Any], user: UUID) -> None:
 # --- Templates ---------------------------------------------------------------------------
 
 
+# Templates a chain goes through at most, the template included (#525): beyond, its
+# farthest ancestors are left out. Same bound in TS (`MAX_TEMPLATE_DEPTH`).
+TEMPLATE_DEPTH = 64
+
+
 def template_chain(root: Doc[Any], template_id: UUID) -> list[UUID]:
     """The template and its ancestors, from the top one down to it (`templates.ts`)."""
     nodes = {n.id: n for n in read_tree(root)}
     chain: list[UUID] = []
+    seen: set[UUID] = set()
     current: UUID | None = template_id
-    while current is not None and current not in chain:
+    while current is not None and current not in seen and len(chain) < TEMPLATE_DEPTH:
         node = nodes.get(current)
         if node is None or not node.template or node.trashed_at_ms is not None:
             break
         chain.insert(0, current)
+        seen.add(current)
         entry = root_entry(root, current)
         parent = entry.get(TEMPLATE_PARENT) if entry is not None else None
         try:
@@ -114,6 +122,56 @@ def _fill(node: Node, variables: Mapping[str, str]) -> Node:
     return node
 
 
+# Blocks an expansion may go through, `{{PARENT}}` lines included (#456): beyond them,
+# the rest is dropped. A chain of templates each repeating `{{PARENT}}` grows as m^k.
+# Same bound in TS (`template-content.ts`).
+MAX_TEMPLATE_BLOCKS = 5000
+# Size of the blocks an expansion copies, in characters of their serialized form (#522):
+# one large block repeated through the chain counts for its size, not as one block.
+MAX_TEMPLATE_SIZE = 2_000_000
+
+
+def _size(block: Node) -> int:
+    return len(json.dumps(block, ensure_ascii=False, separators=(",", ":")))
+
+
+def expand_template(
+    template_id: UUID,
+    content_of: Callable[[UUID], Node | None],
+    parent_of: Callable[[UUID], UUID | None],
+) -> list[Node]:
+    """Copies of the blocks of a template, `{{PARENT}}` replaced by the parent's blocks,
+    recursively (a cycle or a missing parent drops it); variables left as they are. At
+    most `MAX_TEMPLATE_BLOCKS` blocks are gone through, and `MAX_TEMPLATE_SIZE` copied:
+    the rest is dropped."""
+    budget = MAX_TEMPLATE_BLOCKS
+    room = MAX_TEMPLATE_SIZE
+
+    def walk(page: UUID, seen: frozenset[UUID]) -> list[Node]:
+        nonlocal budget, room
+        doc = content_of(page)
+        if doc is None:
+            return []
+        parent = parent_of(page)
+        out: list[Node] = []
+        for block in doc.get("content", []):
+            if budget <= 0:
+                break
+            budget -= 1
+            if block.get("type") == "paragraph" and PARENT_MACRO.match(_plain(block)):
+                if parent is not None and parent not in seen:
+                    out.extend(walk(parent, seen | {parent}))
+                continue
+            room -= _size(block)
+            if room < 0:
+                budget = 0
+                break
+            out.append(copy.deepcopy(block))
+        return out
+
+    return walk(template_id, frozenset({template_id}))
+
+
 def render_template(
     template_id: UUID,
     content_of: Callable[[UUID], Node | None],
@@ -122,22 +180,9 @@ def render_template(
 ) -> list[Node]:
     """The blocks of a template: `{{PARENT}}` replaced by the parent's blocks, recursively
     (a cycle or a missing parent drops it), variables filled."""
-
-    def walk(page: UUID, seen: frozenset[UUID]) -> list[Node]:
-        doc = content_of(page)
-        if doc is None:
-            return []
-        parent = parent_of(page)
-        out: list[Node] = []
-        for block in doc.get("content", []):
-            if block.get("type") == "paragraph" and PARENT_MACRO.match(_plain(block)):
-                if parent is not None and parent not in seen:
-                    out.extend(walk(parent, seen | {parent}))
-                continue
-            out.append(copy.deepcopy(block))
-        return out
-
-    return [_fill(block, variables) for block in walk(template_id, frozenset({template_id}))]
+    return [
+        _fill(block, variables) for block in expand_template(template_id, content_of, parent_of)
+    ]
 
 
 def content_json(doc: Doc[Any]) -> Node:

@@ -64,6 +64,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             app.state.sync_hub = services.hub
             # Pages never indexed yet (first start with search, restored backup).
             services.indexer.start_catch_up()
+            # Documents whose links were never read (#98: existing pages, restored backup).
+            services.link_projector.start_catch_up()
             cleaner = SyncedCleaner(services, timedelta(days=settings.synced_grace_days))
             cleaner.start()
             try:
@@ -80,6 +82,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 await services.references.flush()
                 await services.covers.flush()
                 await services.indexer.flush()
+                await services.link_projector.flush()
                 await services.comment_projector.flush()
 
     app = FastAPI(

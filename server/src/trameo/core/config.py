@@ -149,9 +149,12 @@ class Settings(BaseSettings):
         explicit = self.forwarded_allow_ips.strip()
         if explicit:
             return explicit
-        from trameo.core.network import LOOPBACK, connected_networks
+        from trameo.core.network import LOOPBACK, connected_networks, in_container
 
-        return ",".join([*LOOPBACK, *(str(network) for network in connected_networks())])
+        # Outside a container (`trameo serve` on a host), the host's own networks hold other
+        # machines: only the loopback is believed (#473).
+        networks = connected_networks() if in_container() else []
+        return ",".join([*LOOPBACK, *(str(network) for network in networks)])
 
     @property
     def always_secure_cookies(self) -> bool:

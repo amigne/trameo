@@ -9,11 +9,13 @@ from pycrdt import Doc
 from trameo.access import AccessService, allows
 from trameo.blocks import LoadSynced, Node, expand_synced
 from trameo.documents import SYNCED_KIND, DocumentService
+from trameo.documents.automation_ops import TEMPLATE_PARENT, expand_template, template_chain
+from trameo.documents.linked import load_linked
 from trameo.documents.properties import (
+    database_columns,
     former_member,
     page_titles,
     page_values,
-    read_properties,
     root_entry,
 )
 from trameo.documents.row_template import (
@@ -26,7 +28,7 @@ from trameo.documents.row_template import (
     row_variables,
 )
 from trameo.documents.search_text import page_content
-from trameo.documents.tree import read_tree
+from trameo.documents.tree import read_synced, read_tree
 from trameo.files import AttachmentInfo, FileService
 from trameo.identity import IdentityService
 from trameo.workspaces import root_doc_id
@@ -36,6 +38,55 @@ LoadDoc = Callable[[str], Awaitable[Doc[Any]]]
 People = Callable[[], Awaitable[Mapping[str, str]]]
 # Content of a page with what it shows from elsewhere (ADR 0028, #347).
 ExpandPage = Callable[[Node, UUID], Awaitable[Node]]
+
+
+async def owned_ids(documents: DocumentService, workspace_id: UUID, root: Doc[Any]) -> set[UUID]:
+    """The items of a workspace's tree (pages, folders, databases, synced contents) that the
+    workspace owns. Its root document is written by its members: an entry may be keyed by
+    another workspace's id, whose documents must never be read through it (#453, #454).
+    Ids nobody owns yet are reserved for the workspace, as the tree projection does."""
+    ids = [node.id for node in [*read_tree(root), *read_synced(root)]]
+    owners = await documents.claim_pages(list(dict.fromkeys(ids)), workspace_id)
+    return {i for i in ids if owners.get(i) == workspace_id}
+
+
+def owned_loader(load_doc: LoadDoc, owned: set[UUID]) -> LoadDoc:
+    """`load_doc` limited to the documents of a workspace: a page, database or synced
+    content of another one reads as an empty document. Other documents (the root, comments)
+    are left to the caller."""
+
+    async def load(doc_id: str) -> Doc[Any]:
+        try:
+            item = UUID(doc_id)
+        except ValueError:
+            return await load_doc(doc_id)
+        return await load_doc(doc_id) if item in owned else Doc()
+
+    return load
+
+
+def workspace_loader(
+    documents: DocumentService, load_doc: LoadDoc, workspace_id: UUID | None
+) -> LoadDoc:
+    """`load_doc` limited to the items of `workspace_id`, for ids read from its root
+    document (#480): a page, database or template of another workspace reads as an empty
+    document. Ids nobody owns yet are reserved for the workspace, as the tree projection
+    does. Other documents (the root, comments) are left to the caller."""
+    owned: dict[UUID, bool] = {}
+
+    async def load(doc_id: str) -> Doc[Any]:
+        try:
+            item = UUID(doc_id)
+        except ValueError:
+            return await load_doc(doc_id)
+        if workspace_id is None:
+            return Doc()
+        if item not in owned:
+            owners = await documents.claim_pages([item], workspace_id)
+            owned[item] = owners.get(item) == workspace_id
+        return await load_doc(doc_id) if owned[item] else Doc()
+
+    return load
 
 
 def synced_loader(
@@ -88,17 +139,36 @@ async def render_row_template_of(
     template = nodes.get(template_id) if template_id is not None else None
     if template is None or not template.template or template.trashed_at_ms is not None:
         return None
-    template_content = page_content(await load_doc(str(template.id)))
+    # The template may inherit from another one (#432): its `{{PARENT}}` expanded first,
+    # then filled with the row's values like the rest.
+    chain = template_chain(root, template.id)
+    contents = {page: dict(page_content(await load_doc(str(page)))) for page in chain}
+
+    def parent_of(page: UUID) -> UUID | None:
+        entry = root_entry(root, page)
+        raw = entry.get(TEMPLATE_PARENT) if entry is not None else None
+        try:
+            found = UUID(raw) if isinstance(raw, str) else None
+        except ValueError:
+            return None
+        return found if found in contents else None
+
+    template_content: Node = {
+        "type": "doc",
+        "content": expand_template(template.id, contents.get, parent_of),
+    }
     database_doc = await load_doc(str(database.id))
     names = dict(await people())
+    linked = await load_linked(root, database.id, database_doc, load_doc, names)
     titles = page_titles(root)
     entry = root_entry(root, page_id)
     values = {
-        prop.id: value for prop, value in page_values(database_doc, page_id, entry, names, titles)
+        prop.id: value
+        for prop, value in page_values(database_doc, page_id, entry, names, titles, linked)
     }
     columns = [
         Column(p.id, p.name, p.type, tuple((o.id, o.name) for o in p.options))
-        for p in read_properties(database_doc)
+        for p in database_columns(database_doc, linked)
     ]
     created_by = entry.get("createdBy") if entry is not None else None
     variables = row_variables(
@@ -122,13 +192,15 @@ def page_expander(
     row (#347), then the synced blocks (ADR 0028). For every read but the editor: exports,
     search, assistant, API."""
     load_synced = synced_loader(documents, load_doc, workspace_id)
+    # Templates, databases and their sources are named by the root document (#480).
+    load_owned = workspace_loader(documents, load_doc, workspace_id)
 
     async def expand(content: Node, page_id: UUID) -> Node:
         if workspace_id is not None:
             workspace = workspace_id
 
             async def render() -> RenderedRowTemplate | None:
-                return await render_row_template_of(load_doc, workspace, page_id, people)
+                return await render_row_template_of(load_owned, workspace, page_id, people)
 
             content = await expand_template_content(content, render)
         return await expand_synced(content, load_synced)

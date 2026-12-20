@@ -1,5 +1,9 @@
 """Reminders of reviews due (#113): once a page's review day has come, its reviewer is
-told, once per review day (a review moves the day, which reminds again when it comes)."""
+told, once per review day (a review moves the day, which reminds again when it comes).
+
+Scratchpad notes (#413) past their reminder day: the owner of the personal workspace is
+told every day, until the note is deleted, moved out of the scratchpad or given a later
+due date."""
 
 from __future__ import annotations
 
@@ -11,7 +15,7 @@ from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING
 
 from trameo.core.notify import Event
-from trameo.notifications import REVIEW_DUE
+from trameo.notifications import REVIEW_DUE, SCRATCHPAD_OVERDUE
 
 if TYPE_CHECKING:
     from trameo.api.bootstrap import Services
@@ -51,6 +55,10 @@ class ReviewReminders:
                 await self.remind()
             except Exception:
                 logger.exception("reviews: the reminders failed")
+            try:
+                await self.remind_scratchpad()
+            except Exception:
+                logger.exception("scratchpad: the reminders failed")
             await asyncio.sleep(self._poll)
 
     async def remind(self) -> int:
@@ -66,5 +74,25 @@ class ReviewReminders:
             )
             for page in due
             if page.review_owner is not None and page.review_at is not None
+        ]
+        return await self.services.notifications.notify(events) if events else 0
+
+    async def remind_scratchpad(self) -> int:
+        """Tells the owners of overdue scratchpad notes, once a day per note."""
+        today = self._today()
+        notes = await self.services.documents.scratchpad_due(today)
+        spaces = await self.services.workspaces.get_many(list({n.workspace_id for n in notes}))
+        events = [
+            Event(
+                SCRATCHPAD_OVERDUE,
+                [owner],
+                page_id=note.id,
+                payload={"due": note.scratchpad_at.isoformat()},
+                dedup_key=f"{note.id}:{today.isoformat()}",
+            )
+            for note in notes
+            if note.scratchpad_at is not None
+            and (space := spaces.get(note.workspace_id)) is not None
+            and (owner := space.personal_owner_id) is not None
         ]
         return await self.services.notifications.notify(events) if events else 0

@@ -12,9 +12,13 @@ Sans règle, une collection ne liste que les pages ajoutées à la main. Cliquez
 
 La liste suit les règles en permanence : une page qui se met à les remplir apparaît, une page qui ne les remplit plus disparaît.
 
+![Une collection et sa règle](../images/collection.png)
+
 ## Ajouter des pages à la main
 
 Dans **Actions sur la page** d'une page, ouvrez **Ajouter à une collection** et cochez les collections où la page doit figurer. Les pages ajoutées à la main sont listées sous **Ajoutées à la main**, où vous pouvez les retirer de la collection.
+
+![Ajouter une page à une collection à la main](../images/add-to-collection.png)
 
 ## Tri
 

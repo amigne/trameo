@@ -6,9 +6,13 @@ Un espace a ses propres pages, tags, propriétés, modèles et membres. Chaque c
 
 Cliquez sur le nom de l'espace en haut de la barre latérale : la liste montre tous les espaces dont vous êtes membre, avec votre rôle dans chacun (**Personnel** pour le vôtre). Cliquez sur l'un d'eux pour l'ouvrir.
 
+![Le menu de l'espace](images/workspace-menu.png)
+
 ## Créer un espace partagé
 
 Dans le même menu, choisissez **Nouvel espace partagé**, saisissez le **Nom de l'espace**, puis cliquez sur **Créer l'espace**. Vous en êtes le propriétaire.
+
+![Créer un espace partagé](images/new-workspace.png)
 
 ## Membres et rôles
 
@@ -33,6 +37,8 @@ Un propriétaire peut :
 Tout membre peut **Quitter l'espace**.
 
 Pour inviter quelqu'un qui n'a pas encore de compte, demandez à l'administrateur du serveur un lien d'invitation vers cet espace ([Administration](administration.md#inviter-quelquun)).
+
+![Ajouter un membre](images/workspace-members.png)
 
 ## Travailler à plusieurs sur une page
 

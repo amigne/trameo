@@ -624,6 +624,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace_id}/graph": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Workspace Graph
+         * @description The graph of a workspace (#105): its pages and folders outside the trash, linked or
+         *     not (templates and synced contents left out), and the links between them, once per
+         *     pair and kind, links of a page to itself left out. Read from projections of the
+         *     documents: a change of the last seconds may be missing for a moment.
+         */
+        get: operations["workspaceGraph"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/deleted-workspaces": {
         parameters: {
             query?: never;
@@ -692,6 +715,29 @@ export interface paths {
          *     missing for a moment.
          */
         get: operations["syncedLocations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pages/{page_id}/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Page Links
+         * @description The pages linking to a page (`incoming`) and the pages it links to (`outgoing`), by
+         *     title: only pages of its workspace outside the trash. A page linked both by its content
+         *     and by a relation is given once for each. Read from a projection of the documents: a
+         *     link written in the last seconds may be missing for a moment.
+         */
+        get: operations["pageLinks"];
         put?: never;
         post?: never;
         delete?: never;
@@ -833,6 +879,28 @@ export interface paths {
          * @description Sets property values of a page or a database row, by property name or id.
          */
         patch: operations["setPageProperties"];
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/transfers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Transfer Pages
+         * @description Moves pages (with their subpages) to another workspace, or copies them there. A
+         *     move needs the right to delete the pages in their workspace; both need the right to
+         *     write in the destination.
+         */
+        post: operations["transferPages"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/pages/{page_id}/history": {
@@ -2791,6 +2859,12 @@ export interface components {
              * @default false
              */
             has_hook: boolean;
+            /**
+             * Button
+             * @description Whether a button may start it: its runs act with the clicker's rights.
+             * @default false
+             */
+            button: boolean;
         };
         /** AutomationRefOut */
         AutomationRefOut: {
@@ -3099,6 +3173,16 @@ export interface components {
             number_format: string;
             /** Options */
             options: components["schemas"]["OptionOut"][];
+            /**
+             * Rollup Type
+             * @description Rollup (#417): type of its values, `number`, `date` or `text`.
+             */
+            rollup_type?: string | null;
+            /**
+             * Rollup Error
+             * @description Rollup in error, without values: `relation`, `column`, `type`, `cycle` or `function`.
+             */
+            rollup_error?: string | null;
         };
         /** ColumnSpec */
         ColumnSpec: {
@@ -3561,6 +3645,48 @@ export interface components {
             /** Last Error */
             last_error: string | null;
         };
+        /**
+         * GraphEdgeOut
+         * @description A link from `source` to `target`: by its content, or by a relation property.
+         */
+        GraphEdgeOut: {
+            /**
+             * Source
+             * Format: uuid
+             */
+            source: string;
+            /**
+             * Target
+             * Format: uuid
+             */
+            target: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "content" | "relation";
+        };
+        /**
+         * GraphNodeOut
+         * @description An item of the tree: a page, a database, a folder… (`kind`).
+         */
+        GraphNodeOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /** Icon */
+            icon: string | null;
+            /** Kind */
+            kind: string;
+            /** Parent Id */
+            parent_id: string | null;
+            /** Tags */
+            tags: string[];
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -3963,6 +4089,29 @@ export interface components {
             /** @description Tokens per person and period; null: no limit. */
             quota?: components["schemas"]["QuotaIn"] | null;
         };
+        /**
+         * LinkedPageOut
+         * @description A page linking to the page, or linked from it (#98): by its content (`excerpt`: the
+         *     text around the link) or by a relation property (`excerpt` null).
+         */
+        LinkedPageOut: {
+            /**
+             * Page Id
+             * Format: uuid
+             */
+            page_id: string;
+            /** Title */
+            title: string;
+            /** Icon */
+            icon: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "content" | "relation";
+            /** Excerpt */
+            excerpt: string | null;
+        };
         /** LoginIn */
         LoginIn: {
             /** Email */
@@ -4070,6 +4219,8 @@ export interface components {
             description: string;
             /** Read Only */
             read_only: boolean;
+            /** Confirm */
+            confirm: boolean;
         };
         /** MemberIn */
         MemberIn: {
@@ -4614,6 +4765,13 @@ export interface components {
              */
             role: "owner" | "editor" | "commenter" | "viewer";
         };
+        /** PageLinksOut */
+        PageLinksOut: {
+            /** Incoming */
+            incoming: components["schemas"]["LinkedPageOut"][];
+            /** Outgoing */
+            outgoing: components["schemas"]["LinkedPageOut"][];
+        };
         /** PageOut */
         PageOut: {
             /**
@@ -4721,6 +4879,8 @@ export interface components {
             show_properties?: boolean | null;
             /** Sidebar Width */
             sidebar_width?: number | null;
+            /** Scratchpad Days */
+            scratchpad_days?: number | null;
         };
         /**
          * PreferencesOut
@@ -4756,6 +4916,11 @@ export interface components {
              * @default 256
              */
             sidebar_width: number;
+            /**
+             * Scratchpad Days
+             * @default 7
+             */
+            scratchpad_days: number;
         };
         /** PrintContentOut */
         PrintContentOut: {
@@ -4947,7 +5112,7 @@ export interface components {
             edited_by: string | null;
             /**
              * Values
-             * @description Column id → value: text, number, boolean, {start, end?} (`AAAA-MM-JJ` or `AAAA-MM-JJTHH:MMZ`), option id (select), option ids (multiSelect), account ids (person and authors), [{fileId|url, name}] (files). Empty cells are absent.
+             * @description Column id → value: text, number, boolean, {start, end?} (`AAAA-MM-JJ` or `AAAA-MM-JJTHH:MMZ`), option id (select), option ids (multiSelect), account ids (person and authors), [{fileId|url, name}] (files), a number, a date {start, end?} or a text as `rollup_type` says (rollup). Empty cells are absent.
              */
             values: {
                 [key: string]: unknown;
@@ -5322,6 +5487,42 @@ export interface components {
             /** Last Used Ip */
             last_used_ip: string | null;
         };
+        /** TransferIn */
+        TransferIn: {
+            /** Page Ids */
+            page_ids: string[];
+            /**
+             * Destination Workspace Id
+             * Format: uuid
+             */
+            destination_workspace_id: string;
+            /**
+             * Parent Id
+             * @description A page or folder of the destination; none: its root.
+             */
+            parent_id?: string | null;
+            /**
+             * Mode
+             * @default move
+             * @enum {string}
+             */
+            mode: "move" | "copy";
+        };
+        /** TransferOut */
+        TransferOut: {
+            /**
+             * Workspace Id
+             * Format: uuid
+             */
+            workspace_id: string;
+            /**
+             * Ids
+             * @description Each chosen page → its copy.
+             */
+            ids: {
+                [key: string]: string;
+            };
+        };
         /**
          * TurnIn
          * @description A proposal already made, and the person's remark on it.
@@ -5480,6 +5681,19 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /** WorkspaceGraphOut */
+        WorkspaceGraphOut: {
+            /** Nodes */
+            nodes: components["schemas"]["GraphNodeOut"][];
+            /** Edges */
+            edges: components["schemas"]["GraphEdgeOut"][];
+            /**
+             * Truncated
+             * @description Too many items: only the 2000 most linked are given.
+             * @default false
+             */
+            truncated: boolean;
         };
         /** WorkspaceIn */
         WorkspaceIn: {
@@ -6903,6 +7117,37 @@ export interface operations {
             };
         };
     };
+    workspaceGraph: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceGraphOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     listDeletedWorkspaces: {
         parameters: {
             query?: never;
@@ -7011,6 +7256,44 @@ export interface operations {
                 };
             };
             /** @description unknown synced block */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pageLinks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageLinksOut"];
+                };
+            };
+            /** @description unknown page */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -7329,6 +7612,53 @@ export interface operations {
                 content?: never;
             };
             /** @description unknown property, or a value that does not fit */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    transferPages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransferIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransferOut"];
+                };
+            };
+            /** @description the role does not allow it, in one of the workspaces */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description unknown workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description unknown page or destination, page in the trash, too many pages */
             422: {
                 headers: {
                     [name: string]: unknown;

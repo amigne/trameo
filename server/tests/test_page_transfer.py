@@ -1,0 +1,450 @@
+"""Moving and copying pages to another workspace (#414)."""
+
+import uuid
+from typing import Any
+from uuid import UUID
+
+import httpx
+import pytest
+from pycrdt import Doc, Map, Text, XmlElement, XmlFragment, XmlText
+
+from tests.conftest import Account
+from tests.test_automation_actions import _apply
+from tests.test_files import _upload
+from trameo.api.page_transfer import (
+    TransferError,
+    check_destination,
+    clear_source,
+    copy_document,
+    select_items,
+    write_entries,
+)
+from trameo.documents.properties import PROPERTIES
+from trameo.documents.tree import PAGES, SYNCED, TAGS, read_tree
+from trameo.workspaces.service import root_doc_id
+
+ALICE = UUID("00000000-0000-4000-8000-00000000000a")
+
+
+def _id() -> str:
+    return str(uuid.uuid4())
+
+
+def _page(root: Doc[Any], page_id: str, parent: str | None, title: str, **fields: Any) -> None:
+    root.get(PAGES, type=Map)[page_id] = Map(
+        {"title": Text(title), "parent": parent, "order": "a0", "createdAt": 1.0} | fields
+    )
+
+
+def _content(doc: Doc[Any], text: str, **link: Any) -> XmlText:
+    fragment = doc.get("content", type=XmlFragment)
+    paragraph = fragment.children.append(XmlElement("paragraph"))
+    run = paragraph.children.append(XmlText())
+    run.insert(0, text, {"link": link} if link else None)
+    return run
+
+
+# ------------------------------------------------------------------------- selection
+
+
+def test_selection_takes_subpages_but_not_the_trash() -> None:
+    root: Doc[Any] = Doc()
+    a, b, c, d = _id(), _id(), _id(), _id()
+    _page(root, a, None, "A")
+    _page(root, b, a, "B")
+    _page(root, c, b, "C")
+    _page(root, d, a, "D", trashedAt=5.0)
+    selection = select_items(read_tree(root), [UUID(b), UUID(a)])
+    assert [str(i) for i in selection.ids] == [a, b, c]
+    assert selection.tops == [UUID(a)]
+    with pytest.raises(TransferError):
+        select_items(read_tree(root), [UUID(d)])
+    with pytest.raises(TransferError):
+        select_items(read_tree(root), [uuid.uuid4()])
+
+
+def test_rows_chosen_without_their_database() -> None:
+    root: Doc[Any] = Doc()
+    db, row = _id(), _id()
+    _page(root, db, None, "Tasks", kind="database")
+    _page(root, row, db, "Row")
+    selection = select_items(read_tree(root), [UUID(row)])
+    assert selection.rows_alone == {UUID(row): UUID(db)}
+    assert select_items(read_tree(root), [UUID(db)]).rows_alone == {}
+
+
+def test_destination_is_a_page_or_a_folder() -> None:
+    root: Doc[Any] = Doc()
+    folder, db, gone = _id(), _id(), _id()
+    _page(root, folder, None, "Folder", kind="folder")
+    _page(root, db, None, "Tasks", kind="database")
+    _page(root, gone, None, "Old", trashedAt=1.0)
+    nodes = read_tree(root)
+    check_destination(nodes, None)
+    check_destination(nodes, UUID(folder))
+    for refused in (db, gone, _id()):
+        with pytest.raises(TransferError):
+            check_destination(nodes, UUID(refused))
+
+
+# ------------------------------------------------------------------------- documents
+
+
+def test_copied_document_keeps_its_items() -> None:
+    source: Doc[Any] = Doc()
+    old, new = _id(), _id()
+    run = _content(source, "see this", pageId=old, href=f"/p/{old}")
+    run.insert(0, "Hello ")
+    copy = copy_document(source, {old: new})
+    paragraph = copy.get("content", type=XmlFragment).children[0]
+    assert isinstance(paragraph, XmlElement)
+    chunks = paragraph.children[0].diff()  # type: ignore[union-attr]
+    assert chunks[0] == ("Hello ", None)
+    assert chunks[1][1] == {"link": {"pageId": new, "href": f"/p/{new}"}}
+    # Same items: the source's update brings nothing new (no text written twice).
+    before = str(copy.get("content", type=XmlFragment))
+    copy.apply_update(source.get_update())
+    assert str(copy.get("content", type=XmlFragment)) == before
+
+
+# ---------------------------------------------------------------------- root entries
+
+
+def test_entries_match_tags_and_properties_by_name() -> None:
+    source: Doc[Any] = Doc()
+    dest: Doc[Any] = Doc()
+    page, sub = _id(), _id()
+    tag_src, tag_dst, tag_new = _id(), _id(), _id()
+    status_src, status_dst, notes = _id(), _id(), _id()
+    source.get(TAGS, type=Map).update(
+        {
+            tag_src: Map({"name": "Urgent", "color": "red"}),
+            tag_new: Map({"name": "Idea", "color": "blue"}),
+        }
+    )
+    dest.get(TAGS, type=Map)[tag_dst] = Map({"name": "urgent", "color": "gray"})
+    source.get(PROPERTIES, type=Map).update(
+        {
+            status_src: Map(
+                {
+                    "name": "Status",
+                    "type": "select",
+                    "order": "a0",
+                    "options": Map({"o1": Map({"name": "Done", "color": "green"})}),
+                }
+            ),
+            notes: Map({"name": "Notes", "type": "text", "order": "a1"}),
+        }
+    )
+    dest.get(PROPERTIES, type=Map)[status_dst] = Map(
+        {
+            "name": "status",
+            "type": "select",
+            "order": "a0",
+            "options": Map({"x9": Map({"name": "done", "color": "gray"})}),
+        }
+    )
+    _page(
+        source,
+        page,
+        None,
+        "Plan",
+        **{
+            f"tag:{tag_src}": True,
+            f"tag:{tag_new}": True,
+            f"prop:{status_src}": "o1",
+            f"prop:{notes}": "keep",
+            "reviewAt": "2027-01-01",
+            "journal": "2026-12-01",
+        },
+    )
+    _page(source, sub, page, "Sub")
+    selection = select_items(read_tree(source), [UUID(page)])
+    ids = {page: _id(), sub: _id()}
+    update = write_entries(source, dest, selection, ids, None, ALICE, "move", now_ms=42.0)
+    assert update is not None
+    entries = dest.get(PAGES, type=Map)
+    copy = entries[ids[page]]
+    assert str(copy["title"]) == "Plan"
+    assert copy[f"tag:{tag_dst}"] is True
+    assert copy[f"tag:{tag_new}"] is True
+    assert dest.get(TAGS, type=Map)[tag_new]["name"] == "Idea"
+    assert copy[f"prop:{status_dst}"] == "x9"
+    assert copy[f"prop:{notes}"] == "keep"
+    assert dest.get(PROPERTIES, type=Map)[notes]["name"] == "Notes"
+    assert copy["reviewAt"] == "2027-01-01"
+    assert "journal" not in copy
+    assert copy["createdAt"] == 42.0
+    assert copy["createdBy"] == str(ALICE)
+    assert copy["parent"] is None
+    assert entries[ids[sub]]["parent"] == ids[page]
+
+    # A copy leaves the review date to the original.
+    dest2: Doc[Any] = Doc()
+    write_entries(source, dest2, selection, ids, None, ALICE, "copy")
+    assert "reviewAt" not in dest2.get(PAGES, type=Map)[ids[page]]
+
+
+def test_row_values_become_properties() -> None:
+    source: Doc[Any] = Doc()
+    dest: Doc[Any] = Doc()
+    db_doc: Doc[Any] = Doc()
+    db, row, column = _id(), _id(), _id()
+    _page(source, db, None, "Tasks", kind="database")
+    _page(source, row, db, "Row")
+    db_doc.get(PROPERTIES, type=Map)[column] = Map({"name": "Hours", "type": "number"})
+    db_doc.get(PAGES, type=Map)[row] = Map({f"prop:{column}": 3.0})
+    selection = select_items(read_tree(source), [UUID(row)])
+    ids = {row: _id()}
+    columns = {k: v for k, v in db_doc.get(PROPERTIES, type=Map).items()}
+    write_entries(
+        source,
+        dest,
+        selection,
+        ids,
+        None,
+        ALICE,
+        "move",
+        row_values={UUID(row): (columns, db_doc.get(PAGES, type=Map)[row])},
+    )
+    assert dest.get(PAGES, type=Map)[ids[row]][f"prop:{column}"] == 3.0
+    assert dest.get(PROPERTIES, type=Map)[column]["type"] == "number"
+
+
+def test_source_cleared_and_relations_rewritten() -> None:
+    source: Doc[Any] = Doc()
+    moved, stays, prop = _id(), _id(), _id()
+    _page(source, moved, None, "Moved")
+    _page(source, stays, None, "Stays", **{f"prop:{prop}": [moved]})
+    selection = select_items(read_tree(source), [UUID(moved)])
+    new = _id()
+    assert clear_source(source, selection, {moved: new}) is not None
+    pages = source.get(PAGES, type=Map)
+    assert moved not in pages
+    assert pages[stays][f"prop:{prop}"] == [new]
+
+
+# --------------------------------------------------------------------------- the API
+
+
+async def _shared(client: httpx.AsyncClient, owner: Account, name: str = "Team") -> str:
+    created = await client.post("/api/v1/workspaces", headers=owner.headers, json={"name": name})
+    assert created.status_code == 201, created.text
+    return str(created.json()["id"])
+
+
+async def _tree(services: Any, workspace: str) -> dict[str, Any]:
+    root = await services.load_doc(root_doc_id(UUID(workspace)))
+    return {str(n.id): n for n in read_tree(root)}
+
+
+@pytest.mark.db
+async def test_move_to_another_workspace(client: httpx.AsyncClient, alice: Account) -> None:
+    services = client._transport.app.state.services  # type: ignore[attr-defined]
+    team = await _shared(client, alice)
+    home = alice.workspace_id
+    plan, sub, other = _id(), _id(), _id()
+    file_id = _id()
+    assert (await _upload(client, alice, file_id=file_id)).status_code in (200, 201)
+
+    def tree(doc: Doc[Any]) -> None:
+        _page(doc, plan, None, "Plan")
+        _page(doc, sub, plan, "Sub")
+        _page(doc, other, None, "Other")
+
+    await _apply(services, root_doc_id(UUID(home)), tree)
+
+    def plan_content(doc: Doc[Any]) -> None:
+        _content(doc, "the sub page", pageId=sub)
+        fragment = doc.get("content", type=XmlFragment)
+        fragment.children.append(XmlElement("image", {"fileId": file_id}))
+
+    await _apply(services, plan, plan_content)
+    await _apply(services, other, lambda doc: _content(doc, "the plan", pageId=plan))
+    thread = _id()
+    await _apply(
+        services,
+        f"comments-{plan}",
+        lambda doc: doc.get("threads", type=Map).__setitem__(
+            thread, Map({"page": plan, "createdBy": alice.user_id})
+        ),
+    )
+    await services.projector.flush()
+
+    moved = await client.post(
+        f"/api/v1/workspaces/{home}/transfers",
+        headers=alice.headers,
+        json={"page_ids": [plan], "destination_workspace_id": team},
+    )
+    assert moved.status_code == 200, moved.text
+    new_plan = moved.json()["ids"][plan]
+    assert moved.json()["workspace_id"] == team
+
+    team_tree = await _tree(services, team)
+    assert team_tree[new_plan].title == "Plan"
+    new_sub = next(k for k, n in team_tree.items() if n.title == "Sub")
+    assert str(team_tree[new_sub].parent_id) == new_plan
+    home_tree = await _tree(services, home)
+    assert plan not in home_tree
+    assert sub not in home_tree
+
+    content = (await services.load_doc(new_plan)).get("content", type=XmlFragment)
+    link = content.children[0].children[0].diff()[0][1]["link"]
+    assert link["pageId"] == new_sub
+    new_file = content.children[1].attributes.get("fileId")
+    assert new_file != file_id
+    copied = await services.files.get(UUID(new_file))
+    assert copied is not None
+    assert str(copied.workspace_id) == team
+    # The page left behind links to the copy.
+    left = (await services.load_doc(other)).get("content", type=XmlFragment)
+    assert left.children[0].children[0].diff()[0][1]["link"]["pageId"] == new_plan
+    threads = (await services.load_doc(f"comments-{new_plan}")).get("threads", type=Map)
+    assert thread not in threads
+    assert [t["page"] for t in threads.values()] == [new_plan]
+    page = await client.get(f"/api/v1/pages/{new_plan}", headers=alice.headers)
+    assert page.json()["workspace_id"] == team
+
+
+@pytest.mark.db
+async def test_copy_keeps_the_original(client: httpx.AsyncClient, alice: Account) -> None:
+    services = client._transport.app.state.services  # type: ignore[attr-defined]
+    team = await _shared(client, alice)
+    home = alice.workspace_id
+    note, sync_id = _id(), _id()
+
+    def tree(doc: Doc[Any]) -> None:
+        _page(doc, note, None, "Note")
+        doc.get(SYNCED, type=Map)[sync_id] = Map({"createdAt": 1.0})
+
+    await _apply(services, root_doc_id(UUID(home)), tree)
+    await _apply(
+        services,
+        note,
+        lambda doc: doc.get("content", type=XmlFragment).children.append(
+            XmlElement("syncedBlock", {"syncId": sync_id})
+        ),
+    )
+    await _apply(services, sync_id, lambda doc: _content(doc, "shared"))
+    await services.projector.flush()
+    copied = await client.post(
+        f"/api/v1/workspaces/{home}/transfers",
+        headers=alice.headers,
+        json={"page_ids": [note], "destination_workspace_id": team, "mode": "copy"},
+    )
+    assert copied.status_code == 200, copied.text
+    new_note = copied.json()["ids"][note]
+    assert note in await _tree(services, home)
+    assert new_note in await _tree(services, team)
+    block = (await services.load_doc(new_note)).get("content", type=XmlFragment).children[0]
+    new_sync = block.attributes.get("syncId")
+    assert new_sync != sync_id
+    team_root = await services.load_doc(root_doc_id(UUID(team)))
+    assert new_sync in team_root.get(SYNCED, type=Map)
+    shared = (await services.load_doc(new_sync)).get("content", type=XmlFragment)
+    assert str(shared.children[0].children[0]) == "shared"
+
+
+@pytest.mark.db
+async def test_rights_in_both_workspaces(
+    client: httpx.AsyncClient, alice: Account, make_account: Any
+) -> None:
+    services = client._transport.app.state.services  # type: ignore[attr-defined]
+    team = await _shared(client, alice)
+    bob = await make_account(team, "viewer")
+    note = _id()
+    await _apply(
+        services, root_doc_id(UUID(bob.workspace_id)), lambda d: _page(d, note, None, "Mine")
+    )
+    await services.projector.flush()
+    refused = await client.post(
+        f"/api/v1/workspaces/{bob.workspace_id}/transfers",
+        headers=bob.headers,
+        json={"page_ids": [note], "destination_workspace_id": team},
+    )
+    assert refused.status_code == 403
+    # Alice cannot take a page out of Bob's personal workspace.
+    foreign = await client.post(
+        f"/api/v1/workspaces/{bob.workspace_id}/transfers",
+        headers=alice.headers,
+        json={"page_ids": [note], "destination_workspace_id": team},
+    )
+    assert foreign.status_code == 404
+    same = await client.post(
+        f"/api/v1/workspaces/{alice.workspace_id}/transfers",
+        headers=alice.headers,
+        json={"page_ids": [note], "destination_workspace_id": alice.workspace_id},
+    )
+    assert same.status_code == 422
+
+
+@pytest.mark.db
+async def test_items_of_another_workspace_are_refused(
+    client: httpx.AsyncClient, alice: Account, make_account: Any
+) -> None:
+    # #453: entries of Alice's tree keyed by the ids of Bob's items do not give them away.
+    services = client._transport.app.state.services  # type: ignore[attr-defined]
+    bob = await make_account()
+    page, database, row, sync_id = _id(), _id(), _id(), _id()
+
+    def bob_tree(doc: Doc[Any]) -> None:
+        _page(doc, page, None, "Secret")
+        _page(doc, database, None, "Accounts", kind="database")
+        _page(doc, row, database, "Row")
+        doc.get(SYNCED, type=Map)[sync_id] = Map({"createdAt": 1.0})
+
+    await _apply(services, root_doc_id(UUID(bob.workspace_id)), bob_tree)
+    await _apply(services, page, lambda doc: _content(doc, "Bob's secret"))
+    await _apply(
+        services,
+        database,
+        lambda doc: doc.get(PAGES, type=Map).__setitem__(row, Map({"prop:p": "bob value"})),
+    )
+    await _apply(services, sync_id, lambda doc: _content(doc, "Bob's synced secret"))
+    await services.projector.flush()
+
+    home, team = alice.workspace_id, await _shared(client, alice)
+    note = _id()
+
+    def forged(doc: Doc[Any]) -> None:
+        _page(doc, page, None, "Forged")
+        _page(doc, database, None, "Forged base", kind="database")
+        _page(doc, row, database, "Forged row")
+        _page(doc, note, None, "Note")
+        doc.get(SYNCED, type=Map)[sync_id] = Map({"createdAt": 1.0})
+
+    await _apply(services, root_doc_id(UUID(home)), forged)
+    await _apply(
+        services,
+        note,
+        lambda doc: doc.get("content", type=XmlFragment).children.append(
+            XmlElement("syncedBlock", {"syncId": sync_id})
+        ),
+    )
+    await services.projector.flush()
+
+    for chosen in (page, database, row):
+        for mode in ("copy", "move"):
+            refused = await client.post(
+                f"/api/v1/workspaces/{home}/transfers",
+                headers=alice.headers,
+                json={"page_ids": [chosen], "destination_workspace_id": team, "mode": mode},
+            )
+            assert refused.status_code == 422, (chosen, mode, refused.text)
+            assert refused.json()["code"] == "page_not_found"
+    # Bob's row keeps its value; his page and synced content are not copied anywhere.
+    values = (await services.load_doc(database)).get(PAGES, type=Map)[row]
+    assert values["prop:p"] == "bob value"
+    assert len(await _tree(services, team)) == 0
+
+    # A page of Alice's own that shows Bob's synced content: copied without it.
+    copied = await client.post(
+        f"/api/v1/workspaces/{home}/transfers",
+        headers=alice.headers,
+        json={"page_ids": [note], "destination_workspace_id": team, "mode": "move"},
+    )
+    assert copied.status_code == 200, copied.text
+    team_root = await services.load_doc(root_doc_id(UUID(team)))
+    assert len(team_root.get(SYNCED, type=Map)) == 0
+    synced = (await services.load_doc(sync_id)).get("content", type=XmlFragment)
+    assert str(synced.children[0].children[0]) == "Bob's synced secret"

@@ -33,11 +33,11 @@ import re
 import unicodedata
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
-from urllib.parse import unquote, urljoin, urlsplit
+from urllib.parse import quote, unquote, urljoin, urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import httpx
@@ -45,6 +45,7 @@ import httpx
 from trameo.core.i18n import tr
 from trameo.core.network import AddressPolicy, BlockedAddress, GuardedTransport
 from trameo.core.planned import Cover, PlannedColumn, PlannedPerson, PlannedValue, is_cover_url
+from trameo.core.rollup_types import RollupError, rollup_type, value_type
 from trameo.transfer.archive import MAX_ENTRIES, MAX_TOTAL, ArchiveError
 from trameo.transfer.markdown_in import FileTarget, Node, imported, media_block, paragraph
 from trameo.transfer.markdown_in import text_node as _text
@@ -113,6 +114,24 @@ _NUMBER_FORMATS = {
     "danish_krone": "DKK",
     "zloty": "PLN",
 }
+# Notion rollup functions with a Trameo equivalent (ADR 0055, #418). A rollup with another
+# function keeps its results as values of their own type.
+_ROLLUP_FUNCTIONS = {
+    "count": "count",
+    "not_empty": "countFilled",
+    "empty": "countEmpty",
+    "unique": "countUnique",
+    "percent_checked": "percentChecked",
+    "percent_not_checked": "percentUnchecked",
+    "sum": "sum",
+    "average": "average",
+    "min": "min",
+    "max": "max",
+    "earliest_date": "min",
+    "latest_date": "max",
+    "date_range": "range",
+    "show_original": "list",
+}
 _TAG_PROPERTIES = {"tags", "tag", "etiquettes", "etiquette", "labels", "mots-cles", "mots cles"}
 _ID_IN_URL = re.compile(r"([0-9a-f]{32})(?:[?#]|$)")
 _DASHED = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
@@ -128,6 +147,27 @@ class NotionDenied(NotionError):
     """Notion refuses the token."""
 
     code = "notion_denied"
+
+
+# The values of these properties a page object gives at most (#447).
+PAGE_PROPERTY_LIMIT = 25
+# The values of one property read at most (#525): beyond, the first ones are imported.
+MAX_PROPERTY_VALUES = 10_000
+# Characters of a Notion property id (URL-encoded): it goes into a request path (#525).
+_PROPERTY_ID = re.compile(r"[A-Za-z0-9%._~-]+")
+_LISTED_KINDS = frozenset({"title", "rich_text", "relation", "people"})
+
+
+def _maybe_cut(prop: dict[str, Any]) -> bool:
+    """Whether a property of a page object may hold only part of its values: a relation
+    says so (`has_more`); people, title and text do not, and are read again when full."""
+    kind = prop.get("type")
+    if kind not in _LISTED_KINDS:
+        return False
+    values = prop.get(kind)
+    if not isinstance(values, list):
+        return False
+    return prop.get("has_more") is True or len(values) >= PAGE_PROPERTY_LIMIT
 
 
 class _Missing(Exception):
@@ -515,9 +555,10 @@ class NotionClient:
         self, method: str, path: str, body: dict[str, Any] | None = None
     ) -> AsyncIterator[dict[str, Any]]:
         cursor: str | None = None
+        seen: set[str] = set()
         while True:
             if method == "GET":
-                query = "page_size=100" + (f"&start_cursor={cursor}" if cursor else "")
+                query = "page_size=100" + (f"&start_cursor={quote(cursor)}" if cursor else "")
                 page = await self.request("GET", f"{path}?{query}")
             else:
                 payload = {**(body or {}), "page_size": 100}
@@ -528,8 +569,10 @@ class NotionClient:
                 if isinstance(result, dict):
                     yield result
             cursor = page.get("next_cursor") if page.get("has_more") else None
-            if not isinstance(cursor, str) or not cursor:
+            # A cursor given again would read the same page forever (#525).
+            if not isinstance(cursor, str) or not cursor or cursor in seen:
                 return
+            seen.add(cursor)
 
     async def workspace_name(self) -> str | None:
         """Checks the token; returns the name of the connection's Notion workspace."""
@@ -664,6 +707,14 @@ class NotionReader:
         self.templates: list[PlannedItem] = []
         # Original Notion synced block → content of the Trameo synced block (ADR 0028).
         self.synced: dict[str, uuid.UUID] = {}
+        # Relation, reverse relation and rollup columns kept between the databases of the
+        # import (#418): Notion database id → property name → planned column.
+        self.links: dict[str, dict[str, PlannedColumn]] = {}
+        # The database a kept relation (or reverse relation) links to:
+        # (Notion database id, property name) → Notion database id.
+        self.link_targets: dict[tuple[str, str], str] = {}
+        # Ids chosen for the columns rollups read: (Notion database id, name) → id.
+        self.column_ids: dict[tuple[str, str], str] = {}
         self._warned: set[str] = set()
 
     def warn(self, message: str, *, once: str | None = None) -> None:
@@ -688,12 +739,14 @@ class NotionReader:
     async def read(self) -> tuple[Plan, str | None]:
         name = await self.client.workspace_name()
         await self._discover()
+        await self._complete_properties()
         if not self.entries:
             raise NotionError(
                 "The Notion connection can access no page: in Notion, open the pages to "
                 "import, then “⋯ › Connections” and add the connection.",
                 code="notion_no_pages",
             )
+        self._link()
         total = len(self.entries)
         for done, entry in enumerate(list(self.entries.values()), start=1):
             await self._content(entry)
@@ -746,6 +799,55 @@ class NotionReader:
                             self._add_page(row)
                 except _Missing:
                     self.warn(tr("Unreadable Notion data source: {id}", id=source.get("id")))
+
+    async def _complete_properties(self) -> None:
+        """The values a page object gives only in part (#447): Notion returns at most 25
+        values of a relation, people, title or text property; the others are read from
+        the page property endpoint, following its pages. A value that cannot be read
+        whole keeps its first values, and the report says so."""
+        for entry in list(self.entries.values()):
+            properties = entry.data.get("properties")
+            if not isinstance(properties, dict):
+                continue
+            for name, prop in properties.items():
+                if not isinstance(prop, dict) or not _maybe_cut(prop):
+                    continue
+                kind = str(prop.get("type"))
+                prop_id = prop.get("id")
+                values: list[Any] = []
+                whole = True
+                try:
+                    # A property id goes into the path as it is: only its own characters.
+                    if not isinstance(prop_id, str) or not _PROPERTY_ID.fullmatch(prop_id):
+                        raise _Missing(f"{entry.notion_id}/{name}")
+                    async for item in self.client.paginate(
+                        "GET", f"pages/{entry.notion_id}/properties/{prop_id}"
+                    ):
+                        value = item.get(kind)
+                        if item.get("type") == kind and value is not None:
+                            values.append(value)
+                        # Bounded, like the rest of an import (#525).
+                        if len(values) >= MAX_PROPERTY_VALUES:
+                            whole = False
+                            break
+                except NotionDenied:
+                    # The token no longer works: the whole import stops (#525).
+                    raise
+                except _Missing, NotionError:
+                    values = list(prop.get(kind) or [])
+                    whole = False
+                if not whole:
+                    self.warn(
+                        tr(
+                            "Notion property “{name}” of “{page}” read in part: only its "
+                            "first {count} values are imported",
+                            name=name,
+                            page=entry.item.title,
+                            count=len(values),
+                        )
+                    )
+                prop[kind] = values
+                prop["has_more"] = False
 
     def _add_page(self, page: dict[str, Any]) -> None:
         notion_id = _id(page.get("id"))
@@ -802,6 +904,135 @@ class NotionReader:
             except _Missing:
                 self.warn(tr("Unreadable Notion data source: {id}", id=source_id))
         self.data_sources[database_id] = sources
+
+    # Links between databases ---------------------------------------------------------
+
+    def _schema(self, database_id: str) -> dict[str, dict[str, Any]]:
+        """Properties of a database by name, from its data sources (the first of a name)."""
+        out: dict[str, dict[str, Any]] = {}
+        for source in self.data_sources.get(database_id, []):
+            for name, prop in (source.get("properties") or {}).items():
+                if isinstance(prop, dict):
+                    out.setdefault(str(name), prop)
+        return out
+
+    def _relation_target(self, config: dict[str, Any]) -> str | None:
+        """The imported database a Notion relation links to, or None."""
+        database = _id(config.get("database_id"))
+        if database is not None and database in self.data_sources:
+            return database
+        source = _id(config.get("data_source_id"))
+        if source is None:
+            return None
+        for database_id, sources in self.data_sources.items():
+            if any(_id(s.get("id")) == source for s in sources):
+                return database_id
+        return None
+
+    def _link(self) -> None:
+        """Second pass (#418), once every database and row of the import is known: the
+        relations between imported databases become relation columns (a two-way relation:
+        the first side met, and a reverse relation column on the other), then the rollups
+        that read them become rollup columns when Trameo has their function. The others
+        keep their values (titles of the linked pages, results of the rollup)."""
+        databases = [e.notion_id for e in self.entries.values() if e.kind == "database"]
+        schemas = {d: self._schema(d) for d in databases if d in self.data_sources}
+        for database_id, schema in schemas.items():
+            links = self.links.setdefault(database_id, {})
+            for name, prop in schema.items():
+                config = prop.get("relation")
+                if prop.get("type") != "relation" or name in links or not isinstance(config, dict):
+                    continue
+                target = self._relation_target(config)
+                if target is None or target not in schemas:
+                    continue
+                relation_id = str(uuid.uuid4())
+                links[name] = PlannedColumn(
+                    name,
+                    "relation",
+                    property_id=relation_id,
+                    relation_to=self.entries[target].item.id,
+                )
+                self.link_targets[(database_id, name)] = target
+                dual = config.get("dual_property")
+                if config.get("type") != "dual_property" or not isinstance(dual, dict):
+                    continue
+                synced = _property_named(
+                    schemas[target],
+                    dual.get("synced_property_id"),
+                    dual.get("synced_property_name"),
+                )
+                other = self.links.setdefault(target, {})
+                if (
+                    synced is None
+                    or synced in other
+                    or (target == database_id and synced == name)
+                    or schemas[target][synced].get("type") != "relation"
+                ):
+                    continue
+                other[synced] = PlannedColumn(
+                    synced,
+                    "reverseRelation",
+                    property_id=str(uuid.uuid4()),
+                    source=self.entries[database_id].item.id,
+                    source_property=relation_id,
+                )
+                self.link_targets[(target, synced)] = database_id
+        for database_id, schema in schemas.items():
+            for name, prop in schema.items():
+                if prop.get("type") == "rollup" and name not in self.links[database_id]:
+                    column = self._rollup(database_id, name, prop, schemas)
+                    if column is not None:
+                        self.links[database_id][name] = column
+
+    def _rollup(
+        self,
+        database_id: str,
+        name: str,
+        prop: dict[str, Any],
+        schemas: dict[str, dict[str, dict[str, Any]]],
+    ) -> PlannedColumn | None:
+        """A Notion rollup as a rollup column, or None: its relation is not kept, Trameo has
+        no such function, or the function does not apply to the column it reads."""
+        config = prop.get("rollup")
+        if not isinstance(config, dict):
+            return None
+        fn = _ROLLUP_FUNCTIONS.get(str(config.get("function")))
+        if fn is None:
+            return None
+        relation_name = _property_named(
+            schemas[database_id],
+            config.get("relation_property_id"),
+            config.get("relation_property_name"),
+        )
+        relation = self.links[database_id].get(relation_name) if relation_name else None
+        if relation is None or relation.type not in ("relation", "reverseRelation"):
+            return None
+        target = self.link_targets[(database_id, str(relation_name))]
+        read_name = _property_named(
+            schemas[target], config.get("rollup_property_id"), config.get("rollup_property_name")
+        )
+        if read_name is None:
+            return None
+        read = self.links.get(target, {}).get(read_name) or planned_column(
+            read_name, schemas[target][read_name]
+        )
+        # The title is no column; a rollup read by a rollup is refused (ADR 0055).
+        if read is None or read.type == "rollup":
+            return None
+        if isinstance(rollup_type(fn, value_type(read.type)), RollupError):
+            return None
+        read_id = read.property_id or self.column_ids.setdefault(
+            (target, read_name), str(uuid.uuid4())
+        )
+        return PlannedColumn(
+            name,
+            "rollup",
+            property_id=str(uuid.uuid4()),
+            rollup_relation=relation.property_id,
+            rollup_column=read_id,
+            rollup_function=fn,
+        )
 
     # Contenu ---------------------------------------------------------------------------
 
@@ -1015,6 +1246,19 @@ class NotionReader:
                 seen.add(entry.notion_id)
                 entry.item.parent_id = None
                 self.plan.items.append(entry.item)
+
+
+def _property_named(schema: dict[str, dict[str, Any]], prop_id: Any, name: Any) -> str | None:
+    """The name of a property of a data source, named by its id (as Notion writes it, or
+    decoded) or else by its name."""
+    if isinstance(prop_id, str) and prop_id:
+        for key, prop in schema.items():
+            found = prop.get("id")
+            if isinstance(found, str) and (found == prop_id or unquote(found) == unquote(prop_id)):
+                return key
+    if isinstance(name, str) and name in schema:
+        return name
+    return None
 
 
 def _reader(path: Path) -> Callable[[], bytes]:
@@ -1552,11 +1796,17 @@ class _Converter:
     def database(self) -> None:
         """A Notion database → a Trameo database (ADR 0016): its columns from the schema
         of its data sources, its rows as child pages, in the order of the database."""
-        rows = [e for e in self.r.entries.values() if e.parent == self.entry.notion_id]
+        database_id = self.entry.notion_id
+        rows = [e for e in self.r.entries.values() if e.parent == database_id]
+        links = self.r.links.get(database_id, {})
         columns: dict[tuple[str, str], PlannedColumn] = {}
-        for source in self.r.data_sources.get(self.entry.notion_id, []):
+        for source in self.r.data_sources.get(database_id, []):
             for name, prop in (source.get("properties") or {}).items():
-                column = planned_column(str(name), prop)
+                # Kept between imported databases (#418), else the column of its type.
+                column = links.get(str(name)) or planned_column(str(name), prop)
+                chosen = self.r.column_ids.get((database_id, str(name)))
+                if column is not None and column.property_id is None and chosen is not None:
+                    column = replace(column, property_id=chosen)
                 if column is not None and (column.name, column.type) not in columns:
                     columns[(column.name, column.type)] = column
         self.entry.item.columns = list(columns.values())
@@ -1567,8 +1817,17 @@ class _Converter:
     def row_properties(self) -> list[Node]:
         """Properties of a database row (ADR 0014): tag-like multi-selects become tags,
         the others page properties. Nothing is left in the content."""
+        links = self.r.links.get(self.entry.parent or "", {})
         for name, prop in (self.entry.data.get("properties") or {}).items():
             if not isinstance(prop, dict) or prop.get("type") == "title":
+                continue
+            linked = links.get(str(name))
+            if linked is not None:
+                # Reverse relations and rollups store no value (#418).
+                if linked.type == "relation":
+                    value = self.linked_rows(prop, str(name))
+                    if value is not None:
+                        self.entry.item.properties.append(value)
                 continue
             if prop.get("type") == "multi_select" and _fold(str(name)) in _TAG_PROPERTIES:
                 for option in prop.get("multi_select") or []:
@@ -1580,6 +1839,17 @@ class _Converter:
             if planned is not None:
                 self.entry.item.properties.append(planned)
         return []
+
+    def linked_rows(self, prop: dict[str, Any], name: str) -> PlannedValue | None:
+        """Value of a kept relation (#418): the imported rows of its database it links
+        to; the pages not imported are left out."""
+        target = self.r.link_targets.get((self.entry.parent or "", name))
+        ids: list[str] = []
+        for ref in prop.get("relation") or []:
+            linked = self.r.entries.get(_id((ref or {}).get("id")) or "")
+            if linked is not None and linked.kind == "row" and linked.parent == target:
+                ids.append(str(linked.item.id))
+        return PlannedValue(name, "relation", ids) if ids else None
 
     def relation_title(self, notion_id: str) -> str | None:
         entry = self.r.entries.get(notion_id)
@@ -1645,7 +1915,7 @@ def _option_colors(options: list[Any]) -> dict[str, str]:
 def planned_column(name: str, prop: Any) -> PlannedColumn | None:
     """A property of a Notion data source → a database column (#17), or None: the title,
     built-in dates and authors, tag-like multi-selects (workspace tags), and formulas or
-    rollups, whose type comes from their values."""
+    rollups, whose type comes from their values (unless a rollup is kept, #418)."""
     if not isinstance(prop, dict):
         return None
     kind = prop.get("type")
@@ -1677,6 +1947,7 @@ def planned_column(name: str, prop: Any) -> PlannedColumn | None:
         "phone_number": "text",
         "people": "person",
         "files": "files",
+        # A relation between imported databases is a relation column (`NotionReader._link`).
         "relation": "text",
         "last_edited_by": "person",
         "unique_id": "text",

@@ -1,18 +1,41 @@
 /**
  * A view of a database inside a page (#17, slice 5): a new database created here
  * ("/database") or a view of an existing one ("/linked-database"). The block stores the
- * database id and the view shown; the application draws it (`DatabaseHost`).
+ * database id and the view shown, and may hold views of its own (#439); the application
+ * draws it (`DatabaseHost`).
  */
 import { mergeAttributes, Node } from "@tiptap/core";
 import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
-import { type BlockDefinition, databaseHostOf, IconGlyph, useEditable } from "@trameo/editor";
+import {
+  type BlockDefinition,
+  databaseHostOf,
+  ensureBlockId,
+  IconGlyph,
+  pageDocOf,
+  useEditable,
+} from "@trameo/editor";
 import { Table2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { msg, t } from "./i18n.ts";
 import { pageHref } from "./pagelink.tsx";
 
 function textOf(value: unknown): string | null {
   return typeof value === "string" && value !== "" ? value : null;
+}
+
+function viewsOf(value: unknown): Readonly<Record<string, unknown>> | null {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function parseViews(raw: string | null): Readonly<Record<string, unknown>> | null {
+  if (!raw) return null;
+  try {
+    return viewsOf(JSON.parse(raw));
+  } catch {
+    return null;
+  }
 }
 
 /** Choice of the database shown by a block inserted with "/linked-database". */
@@ -61,17 +84,29 @@ function DatabasePicker({
   );
 }
 
-function DatabaseViewNode({ editor, node, updateAttributes, selected }: NodeViewProps) {
+function DatabaseViewNode({ editor, node, getPos, updateAttributes, selected }: NodeViewProps) {
   const host = databaseHostOf(editor);
   const databaseId = textOf(node.attrs.databaseId);
   const viewId = textOf(node.attrs.viewId);
+  const blockId = textOf(node.attrs.blockId);
+  const ownViews = node.attrs.ownViews === true;
   const editable = useEditable(editor);
+  // Own views are kept in the page under the block's id (#451): the block gets one.
+  useEffect(() => {
+    if (!editable || !ownViews || blockId) return;
+    const pos = getPos();
+    if (typeof pos === "number") ensureBlockId(editor, pos);
+  }, [editable, ownViews, blockId, editor, getPos]);
   let body: React.ReactNode;
   if (!host) {
     body = <p className="trameo-database-missing">{t("Database (not shown here).")}</p>;
   } else if (!databaseId) {
     body = editable ? (
-      <DatabasePicker editor={editor} onPick={(id) => updateAttributes({ databaseId: id })} />
+      <DatabasePicker
+        editor={editor}
+        // A view of an existing database starts with views of its own (#439).
+        onPick={(id) => updateAttributes({ databaseId: id, ownViews: true })}
+      />
     ) : (
       <p className="trameo-database-missing">{t("No database chosen.")}</p>
     );
@@ -90,6 +125,13 @@ function DatabaseViewNode({ editor, node, updateAttributes, selected }: NodeView
         editable={editable}
         onViewChange={(id) => {
           if (editable) updateAttributes({ viewId: id });
+        }}
+        ownViews={ownViews}
+        views={viewsOf(node.attrs.views)}
+        pageDoc={pageDocOf(editor)}
+        blockId={blockId}
+        onBlockChange={(change) => {
+          if (editable) updateAttributes(change);
         }}
       />
     );
@@ -122,6 +164,17 @@ export const DatabaseView = Node.create({
         default: null,
         parseHTML: (el) => el.getAttribute("data-view-id"),
         renderHTML: (attrs) => (attrs.viewId ? { "data-view-id": attrs.viewId } : {}),
+      },
+      // Views of the block itself (#439): its own tabs, filters, sorts and columns.
+      ownViews: {
+        default: false,
+        parseHTML: (el) => el.getAttribute("data-own-views") === "true",
+        renderHTML: (attrs) => (attrs.ownViews ? { "data-own-views": "true" } : {}),
+      },
+      views: {
+        default: null,
+        parseHTML: (el) => parseViews(el.getAttribute("data-views")),
+        renderHTML: (attrs) => (attrs.views ? { "data-views": JSON.stringify(attrs.views) } : {}),
       },
     };
   },

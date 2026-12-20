@@ -391,7 +391,8 @@ class IdentityService:
             return None if row is None else _user(row)
 
     async def set_disabled(self, user_id: UUID, disabled: bool) -> UserInfo | None:
-        """Disables (and signs out) or re-enables an account."""
+        """Disables (signs out, revokes its personal access tokens) or re-enables an
+        account: re-enabled, it does not get its old tokens back (#473)."""
         async with self._engine.begin() as conn:
             if disabled:
                 await self._ensure_other_admin(conn, user_id)
@@ -409,6 +410,7 @@ class IdentityService:
             ).first()
             if row is not None and disabled:
                 await conn.execute(delete(Session).where(Session.user_id == user_id))
+                await conn.execute(delete(ApiToken).where(ApiToken.user_id == user_id))
             return None if row is None else _user(row)
 
     async def issue_temporary_password(self, user_id: UUID) -> str | None:

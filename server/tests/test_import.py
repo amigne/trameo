@@ -774,3 +774,27 @@ def test_plan_affine_snapshot_database(tmp_path: Path) -> None:
     assert (row.title, row.parent_id) == ("Ligne", base.id)
     assert [(v.name, v.value) for v in row.properties] == [("Fait", True)]
     assert (page.content or {})["content"][0]["type"] == "databaseView"
+
+
+def test_front_matter_icons_keep_only_known_native_names() -> None:
+    """#464: a name Trameo does not draw (`constructor`…) is dropped on import."""
+    from trameo.transfer.sources import _front_icon
+
+    assert _front_icon("icon:star:red") == "icon:star:red"
+    assert _front_icon("icon:star") == "icon:star"
+    assert _front_icon("icon:constructor") is None
+    assert _front_icon("icon:tostring:red") is None
+    assert _front_icon("🚀") == "🚀"
+
+
+def test_native_icon_names_are_those_of_the_client() -> None:
+    import re
+    from pathlib import Path
+
+    from trameo.core.native_icons import NATIVE_ICON_NAMES
+
+    source = (Path(__file__).parents[2] / "packages/editor/src/icons.tsx").read_text()
+    body = source[source.index("export const NATIVE_ICONS") :]
+    body = body[: body.index("};")]
+    client = set(re.findall(r'^\s+"?([a-z0-9-]+)"?:\s', body, re.MULTILINE))
+    assert client == NATIVE_ICON_NAMES

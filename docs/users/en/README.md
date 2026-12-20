@@ -14,7 +14,7 @@ The interface and this guide exist in English and in French. To change the langu
 - [Pages](pages.md): creating, icons and covers, the tree, moving, the trash.
 - [The editor](editor.md): the “/” menu, formatting, links, Markdown shortcuts.
 - [Blocks](blocks.md): every kind of block, from lists to synced blocks.
-- Organizing: [folders](organize/folders.md), [tags](organize/tags.md), [properties](organize/properties.md), [collections](organize/collections.md) and the [journal](organize/journal.md).
+- Organizing: [folders](organize/folders.md), [tags](organize/tags.md), [properties](organize/properties.md), [collections](organize/collections.md), the [journal](organize/journal.md) and the [scratchpad](organize/scratchpad.md).
 - [Templates](templates.md): pages made from a template, variables, inheritance.
 - [Databases](databases.md): rows, columns, views (table, list, kanban, gallery, calendar), filters and sorts, row templates.
 - [Search](search.md).

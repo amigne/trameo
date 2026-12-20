@@ -22,7 +22,6 @@ import {
   type TagSnapshot,
   type TreeSnapshot,
   titleText,
-  trashPage,
 } from "@trameo/workspace";
 import {
   ChevronRight,
@@ -56,6 +55,7 @@ import {
 import type * as Y from "yjs";
 import { useAiMeta } from "./ai-settings.tsx";
 import { copyPageLink } from "./copy-link.ts";
+import { deleteItems } from "./delete-items.ts";
 import { duplicateAndOpen } from "./duplicate.ts";
 import { IconPicker } from "./IconPicker.tsx";
 import { ItemIcon } from "./ItemList.tsx";
@@ -388,7 +388,7 @@ export function PageTree({
               setRenamingId(null);
               focusRow(page.id);
             }}
-            onTrash={() => trashPage(doc, page.id)}
+            onTrash={() => deleteItems(doc, [page.id])}
             onDuplicate={
               page.kind === "page" || page.kind === "database"
                 ? (withChildren) => void duplicateAndOpen(doc, page.id, withChildren)
@@ -456,7 +456,7 @@ export function PageTree({
             type="button"
             className="rounded px-1.5 py-0.5 text-danger hover:bg-bg-hover"
             onClick={() => {
-              for (const id of selection) trashPage(doc, id);
+              deleteItems(doc, selection);
               clearSelection();
             }}
           >
@@ -575,6 +575,13 @@ function TreeRow({
   // does not take the focus back).
   const [panel, setPanel] = useState<"tags" | "icon" | null>(null);
   const nextPanel = useRef<"tags" | "icon" | null>(null);
+  // An item created from the menu takes the focus in its title (#434): it is created once
+  // the menu has closed, so that the menu neither keeps the focus nor gives it back to
+  // its trigger.
+  const pendingCreation = useRef<(() => void) | null>(null);
+  const creating = (create: () => void) => () => {
+    pendingCreation.current = create;
+  };
   const folder = page.kind === "folder";
   const database = page.kind === "database";
   const label = pageLabel(page.title);
@@ -661,6 +668,13 @@ function TreeRow({
                 <MenuContent
                   onClick={(event) => event.stopPropagation()}
                   onCloseAutoFocus={(event) => {
+                    const create = pendingCreation.current;
+                    if (create) {
+                      pendingCreation.current = null;
+                      event.preventDefault();
+                      create();
+                      return;
+                    }
                     if (!nextPanel.current) return;
                     setPanel(nextPanel.current);
                     nextPanel.current = null;
@@ -669,7 +683,7 @@ function TreeRow({
                 >
                   {!readOnly && (
                     <>
-                      <MenuItem icon={FilePlus} onSelect={onAddChild}>
+                      <MenuItem icon={FilePlus} onSelect={creating(onAddChild)}>
                         {database
                           ? t("New row")
                           : folder
@@ -683,10 +697,10 @@ function TreeRow({
                       )}
                       {!database && (
                         <>
-                          <MenuItem icon={FolderPlus} onSelect={onAddFolder}>
+                          <MenuItem icon={FolderPlus} onSelect={creating(onAddFolder)}>
                             {folder ? t("New subfolder") : t("Add a subfolder")}
                           </MenuItem>
-                          <MenuItem icon={Table2} onSelect={onAddDatabase}>
+                          <MenuItem icon={Table2} onSelect={creating(onAddDatabase)}>
                             {t("Add a database")}
                           </MenuItem>
                         </>

@@ -78,6 +78,22 @@ def test_documents_are_written_out_without_loss() -> None:
     assert blocks[1]["attrs"] == {"data": {"k": [1, 2]}}
 
 
+def test_own_views_of_database_blocks_are_kept() -> None:
+    """#451: the own views of a page's database blocks are a root of the page document."""
+    doc: Doc[Any] = Doc()
+    block: Map[Any] = Map()
+    doc.get("blockViews", type=Map)["blk1"] = block
+    view: Map[Any] = Map()
+    block["v1"] = view
+    view["type"] = "board"
+    view["name"] = "Kanban"
+    assert unknown_roots(doc) == []
+    again = decode_doc(json.loads(json.dumps(encode_doc(doc))))
+    assert again.get("blockViews", type=Map).to_py() == {
+        "blk1": {"v1": {"type": "board", "name": "Kanban"}}
+    }
+
+
 def test_empty_and_unknown_roots() -> None:
     doc: Doc[Any] = Doc()
     doc.get("content", type=XmlFragment)
@@ -288,3 +304,29 @@ async def test_import_refuses_what_is_not_a_trameo_archive(
     # Nothing was created.
     after = await client.get("/api/v1/workspaces", headers=alice.headers)
     assert after.json() == before.json()
+
+
+@pytest.mark.db
+async def test_an_import_does_not_tell_which_addresses_have_an_account(
+    client: httpx.AsyncClient, alice: Account, make_account: Any
+) -> None:
+    """#465: only the importer and the accounts sharing a workspace with them are found."""
+    created = await client.post("/api/v1/workspaces", headers=alice.headers, json={"name": "S"})
+    colleague = await make_account(created.json()["id"], "editor")
+    stranger = await make_account()
+    emails = [alice.email, colleague.email, stranger.email]
+    emails += [f"made-up-{i}@exemple.fr" for i in range(5)]
+    manifest = {
+        "format": FORMAT,
+        "version": 1,
+        "workspace": {"id": str(uuid4()), "name": "Probe"},
+        "documents": [{"id": "root", "kind": "root"}],
+        "people": [{"id": str(uuid4()), "name": "", "email": e} for e in emails],
+    }
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as forged:
+        forged.writestr("manifest.json", json.dumps(manifest))
+        forged.writestr("documents/root.json", json.dumps(encode_doc(Doc())))
+    job = await _import(client, alice, out.getvalue())
+    assert sorted(job["report"]["people_found"]) == sorted([alice.email, colleague.email])
+    assert stranger.email in job["report"]["people_missing"]

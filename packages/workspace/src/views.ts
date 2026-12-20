@@ -370,7 +370,13 @@ function cell(
 ): PropertyValue | undefined {
   if (property === TITLE_COLUMN) return row.title.trim() || undefined;
   const type = columns.get(property)?.type;
-  if (type !== undefined && type !== "formula" && isComputedType(type)) {
+  // Formulas and reverse relations are among the values; the other computed types are not.
+  if (
+    type !== undefined &&
+    type !== "formula" &&
+    type !== "reverseRelation" &&
+    isComputedType(type)
+  ) {
     return computedValue(type, row);
   }
   return values.get(property);
@@ -563,4 +569,163 @@ export function applyView(
     return x.index - y.index;
   });
   return shown.map((s) => s.row);
+}
+
+// --- Views of a block (#439) -------------------------------------------------------------
+// A database block of a page may hold views of its own, kept as JSON in the block. The
+// application loads them into a document of its own, so that every function above works
+// on them as on the views of the database.
+
+export type ViewsJSON = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+/** The views of a document as JSON. */
+export function exportViews(doc: Y.Doc): Record<string, Record<string, unknown>> {
+  const out: Record<string, Record<string, unknown>> = {};
+  viewsOf(doc).forEach((entry, id) => {
+    if (entry instanceof Y.Map) out[id] = entry.toJSON();
+  });
+  return out;
+}
+
+function entryFrom(json: Readonly<Record<string, unknown>>): Y.Map<unknown> {
+  const entry = new Y.Map<unknown>();
+  for (const [key, value] of Object.entries(json)) {
+    if (key === "widths" && isRecord(value)) {
+      const widths = new Y.Map<number>();
+      for (const [column, width] of Object.entries(value)) {
+        if (typeof width === "number") widths.set(column, width);
+      }
+      entry.set(key, widths);
+    } else if (value !== undefined) {
+      entry.set(key, value !== null && typeof value === "object" ? structuredClone(value) : value);
+    }
+  }
+  return entry;
+}
+
+/** Replaces the views of a document by those of `json` (anything else is ignored). */
+export function importViews(doc: Y.Doc, json: unknown, origin?: unknown): void {
+  doc.transact(() => {
+    const views = viewsOf(doc);
+    for (const id of [...views.keys()]) views.delete(id);
+    if (!isRecord(json)) return;
+    for (const [id, entry] of Object.entries(json)) {
+      if (isRecord(entry)) views.set(id, entryFrom(entry));
+    }
+  }, origin);
+}
+
+/** A view as JSON: the default view of a database without views is a plain table. */
+export function viewJSON(doc: Y.Doc, id: string): Record<string, unknown> | null {
+  const entry = viewsOf(doc).get(id);
+  if (entry instanceof Y.Map) return entry.toJSON();
+  return id === DEFAULT_VIEW && viewsOf(doc).size === 0 ? { type: "table" } : null;
+}
+
+/**
+ * Own views of the database blocks of a page (#451), in the page document: block id → the
+ * same structure as `viewsOf` (view id → its settings). Each setting is a key of its own,
+ * so that concurrent changes to different views, or to different settings of one view,
+ * are all kept; the block's `views` attribute was one value, and the last write won.
+ */
+export const BLOCK_VIEWS = "blockViews";
+
+export function blockViewsOf(page: Y.Doc): Y.Map<Y.Map<Y.Map<unknown>>> {
+  return page.getMap<Y.Map<Y.Map<unknown>>>(BLOCK_VIEWS);
+}
+
+/** The views of a block in its page, as JSON (null: none stored there yet). */
+export function readBlockViews(
+  page: Y.Doc,
+  blockId: string,
+): Record<string, Record<string, unknown>> | null {
+  const entry = blockViewsOf(page).get(blockId);
+  if (!(entry instanceof Y.Map)) return null;
+  const out: Record<string, Record<string, unknown>> = {};
+  entry.forEach((view, id) => {
+    if (view instanceof Y.Map) out[id] = view.toJSON();
+  });
+  return out;
+}
+
+function sameValue(current: unknown, next: unknown): boolean {
+  const json = current instanceof Y.AbstractType ? current.toJSON() : current;
+  return JSON.stringify(json) === JSON.stringify(next);
+}
+
+/**
+ * Writes the views of a block into its page, changing only the settings that differ: a
+ * view, a setting or a column width left alone is not written, so it cannot override
+ * another person's concurrent change.
+ */
+export function writeBlockViews(page: Y.Doc, blockId: string, json: unknown, origin?: unknown) {
+  const views = isRecord(json) ? json : {};
+  page.transact(() => {
+    const all = blockViewsOf(page);
+    let target = all.get(blockId);
+    if (!(target instanceof Y.Map)) {
+      target = new Y.Map<Y.Map<unknown>>();
+      all.set(blockId, target);
+    }
+    for (const id of [...target.keys()]) if (!(id in views)) target.delete(id);
+    for (const [id, view] of Object.entries(views)) {
+      if (!isRecord(view)) continue;
+      const entry = target.get(id);
+      if (!(entry instanceof Y.Map)) {
+        target.set(id, entryFrom(view));
+        continue;
+      }
+      for (const key of [...entry.keys()]) if (!(key in view)) entry.delete(key);
+      for (const [key, value] of Object.entries(view)) {
+        const current = entry.get(key);
+        if (key === "widths" && isRecord(value) && current instanceof Y.Map) {
+          for (const column of [...current.keys()]) if (!(column in value)) current.delete(column);
+          for (const [column, width] of Object.entries(value)) {
+            if (typeof width === "number" && current.get(column) !== width) {
+              current.set(column, width);
+            }
+          }
+        } else if (key === "widths" && isRecord(value)) {
+          entry.set(key, entryFrom({ widths: value }).get("widths"));
+        } else if (value === undefined) {
+          entry.delete(key);
+        } else if (!sameValue(current, value)) {
+          entry.set(
+            key,
+            value !== null && typeof value === "object" ? structuredClone(value) : value,
+          );
+        }
+      }
+    }
+  }, origin);
+}
+
+/** The first view of a document as the only view of a block: its JSON. */
+export function firstViewJSON(doc: Y.Doc): Record<string, Record<string, unknown>> {
+  const first = readViews(doc)[0] ?? IMPLICIT;
+  const entry = viewJSON(doc, first.id) ?? { type: "table" };
+  return { [first.id]: { ...entry, order: generateKeyBetween(null, null) } };
+}
+
+/**
+ * A copy of view `id` of `from`, last among the views of `to`, under a new id (null: no
+ * such view, or `to` is full). The implicit default view of `to` stays a view.
+ */
+export function copyView(from: Y.Doc, id: string, to: Y.Doc): string | null {
+  const source = viewJSON(from, id);
+  if (!source || readViews(to).length >= MAX_VIEWS) return null;
+  const copy = uuidv4();
+  to.transact(() => {
+    if (viewsOf(to).size === 0) viewEntry(to, DEFAULT_VIEW);
+    const last = readViews(to).at(-1)?.order || null;
+    const entry = entryFrom(source);
+    entry.set("order", generateKeyBetween(last, null));
+    if (!entry.has("name")) entry.set("name", readViews(from).find((v) => v.id === id)?.name ?? "");
+    viewsOf(to).set(copy, entry);
+  });
+  return copy;
 }

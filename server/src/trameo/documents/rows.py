@@ -21,6 +21,8 @@ from trameo.documents.properties import (
     MAX_MULTI,
     MAX_TEXT_VALUE,
     PROP_PREFIX,
+    REVERSE_RELATION,
+    LinkedColumns,
     PropertyDef,
     PropertyWriter,
     file_item,
@@ -94,7 +96,11 @@ def _page_id(value: str) -> bool:
         return False
 
 
-def read_row(root: Doc[Any], db: Doc[Any], node: PageNode) -> Row:
+def read_row(
+    root: Doc[Any], db: Doc[Any], node: PageNode, linked: LinkedColumns | None = None
+) -> Row:
+    """A row and its values; `linked`: the reverse relations and rollups of the database
+    (`documents.linked`), left out when not given."""
     entry = root_entry(root, node.id)
     get = entry.get if entry is not None else (lambda _key: None)
     return Row(
@@ -105,7 +111,7 @@ def read_row(root: Doc[Any], db: Doc[Any], node: PageNode) -> Row:
         created_by=_account(get("createdBy")),
         edited_at_ms=_number(get("editedAt")),
         edited_by=_account(get("editedBy")),
-        values={prop.id: value for prop, value in page_values(db, node.id, entry)},
+        values={prop.id: value for prop, value in page_values(db, node.id, entry, linked=linked)},
     )
 
 
@@ -213,7 +219,8 @@ def _write_values(
     *,
     new: bool,
 ) -> None:
-    columns = read_properties(db)
+    # A reverse relation, never written, is found by name only after the other columns.
+    columns = sorted(read_properties(db), key=lambda c: c.type == REVERSE_RELATION)
     rows = db.get(PAGES, type=Map)
     writer = PropertyWriter(db)
     resolved = [(find_column(columns, key), raw) for key, raw in values.items()]

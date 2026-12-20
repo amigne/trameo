@@ -72,6 +72,12 @@ const MESSAGES: Record<string, (params: Params) => string> = {
   deleted_workspace_not_found: () => t("Deleted workspace not found"),
   // Pages, databases, files
   page_not_found: () => t("Page not found"),
+  // Moving pages to another workspace (#414)
+  page_trashed: () => t("A page in the trash cannot be moved"),
+  too_many_pages: () => t("Too many pages to move at once"),
+  destination_not_found: () => t("The destination does not exist"),
+  destination_trashed: () => t("The destination is in the trash"),
+  same_workspace: () => t("The page is already in this workspace"),
   not_a_page: () => t("This item is not a page"),
   not_a_database: () => t("This item is not a database"),
   database_not_found: () => t("Database not found"),
@@ -181,6 +187,8 @@ export function reasonText(reason: string): string {
       return t("The provider's answer is too large.");
     case "image_too_large":
       return t("The image is larger than the files this server accepts.");
+    case "storage_quota_exceeded":
+      return t("Your storage quota is used up: remove files or ask the administrator.");
     case "not_supported":
       return t("This provider does not generate images.");
     case "stopped":

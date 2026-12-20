@@ -1,6 +1,9 @@
 """Core automation actions on pages (#249): the document operations, and a run that
 chains them, each one using the output of the one before."""
 
+import itertools
+import json
+import time
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -13,10 +16,13 @@ from tests.conftest import Account
 from trameo.automations import Draft
 from trameo.blocks.content import fragment_to_json, write_fragment
 from trameo.documents.automation_ops import (
+    MAX_TEMPLATE_BLOCKS,
+    MAX_TEMPLATE_SIZE,
     OperationError,
     change_tags,
     check_tasks,
     create_page,
+    expand_template,
     insert_blocks,
     move_page,
     render_template,
@@ -100,6 +106,39 @@ def test_render_template_with_parent_and_variables() -> None:
     blocks = render_template(child, contents.get, parents.get, VARS)
     doc = _page_doc(*blocks)
     assert _texts(doc) == ["Meeting of 2026-12-10", "Agenda for Weekly", "by Ana"]
+
+
+def test_parent_expansion_is_bounded() -> None:
+    # #456: ten templates, each repeating {{PARENT}} ten times, would give 10^10 blocks.
+    chain = [uuid4() for _ in range(10)]
+    contents = {page: {"content": [_p("{{PARENT}}"), _p("own")] * 10} for page in chain}
+    parents = {child: parent for parent, child in itertools.pairwise(chain)}
+    start = time.perf_counter()
+    blocks = expand_template(chain[-1], contents.get, parents.get)
+    assert time.perf_counter() - start < 0.5
+    assert 0 < len(blocks) <= MAX_TEMPLATE_BLOCKS
+    # Only {{PARENT}} lines, ten deep: nothing to copy, and no endless walk either.
+    empty = {page: {"content": [_p("{{PARENT}}")] * 10} for page in chain}
+    start = time.perf_counter()
+    assert expand_template(chain[-1], empty.get, parents.get) == []
+    assert time.perf_counter() - start < 0.5
+
+
+def test_parent_expansion_is_bounded_by_size() -> None:
+    """#522: one large block, repeated through a chain of templates each holding
+    {{PARENT}} twice, counts for its size, not as one block."""
+    items = [{"type": "listItem", "content": [_p(f"item {n} " + "x" * 40)]} for n in range(3000)]
+    large = {"type": "bulletList", "content": items}
+    chain = [uuid4() for _ in range(13)]
+    contents: dict[UUID, Any] = {chain[0]: {"content": [large]}}
+    contents |= {page: {"content": [_p("{{PARENT}}")] * 2} for page in chain[1:]}
+    parents = {child: parent for parent, child in itertools.pairwise(chain)}
+    start = time.perf_counter()
+    blocks = expand_template(chain[-1], contents.get, parents.get)
+    assert time.perf_counter() - start < 2
+    size = sum(len(json.dumps(b, ensure_ascii=False, separators=(",", ":"))) for b in blocks)
+    assert 0 < len(blocks) < 2**12
+    assert size <= MAX_TEMPLATE_SIZE
 
 
 def test_insert_blocks() -> None:

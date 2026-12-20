@@ -89,20 +89,10 @@ export async function subscribe(publicKey: string): Promise<SubscribeResult> {
     const registration = await navigator.serviceWorker.register(WORKER);
     await navigator.serviceWorker.ready;
     const key = base64UrlToBytes(publicKey);
-    let subscription = await registration.pushManager.getSubscription();
-    if (subscription) {
-      // Made with another server key (the secrets key changed): start again.
-      const current = subscription.options.applicationServerKey;
-      const same =
-        current !== null &&
-        new Uint8Array(current).length === key.length &&
-        new Uint8Array(current).every((b, i) => b === key[i]);
-      if (!same) {
-        await subscription.unsubscribe();
-        subscription = null;
-      }
-    }
-    subscription ??= await registration.pushManager.subscribe({
+    // Always a new subscription: an earlier one may still be the channel of another
+    // account that used this browser (#466), or have another server key.
+    await (await registration.pushManager.getSubscription())?.unsubscribe();
+    const subscription = await registration.pushManager.subscribe({
       userVisibleOnly: true,
       applicationServerKey: key,
     });
@@ -114,6 +104,25 @@ export async function subscribe(publicKey: string): Promise<SubscribeResult> {
   } catch {
     return { ok: false, reason: "failed" };
   }
+}
+
+/**
+ * Stops push for the account leaving this browser (#466): removes its channels sending
+ * here (`removeChannels`, given this subscription's endpoint hash), then the subscription
+ * itself; a channel the server could not remove fails at its next send and is dropped.
+ */
+export async function forgetPush(
+  removeChannels: (hash: string) => Promise<void>,
+  subscription: () => Promise<PushSubscription | null> = currentSubscription,
+): Promise<void> {
+  const current = await subscription().catch(() => null);
+  if (!current) return;
+  try {
+    await removeChannels(await endpointHash(current.endpoint));
+  } catch {
+    // Offline or signed out already: unsubscribing below is enough.
+  }
+  await current.unsubscribe().catch(() => false);
 }
 
 /** Stops push on this browser. */

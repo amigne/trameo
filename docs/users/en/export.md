@@ -11,6 +11,8 @@ In **Page actions** (“⋯” at the top right of a page):
 
 Either way, footnotes are printed at the end of the page, and every pane of tabs is printed.
 
+![The exports of a page, in the page actions](images/export-page.png)
+
 ## Exporting a database
 
 **Export as CSV**, in **Database actions**, downloads the rows of the database and their values ([Databases](databases.md#exporting-a-database)).
@@ -29,6 +31,8 @@ The archive is a `.zip` of the whole workspace:
 Obsidian opens it as a vault, and Trameo can import it again ([Importing notes](import.md#markdown)).
 
 The archive can be downloaded for a limited time (“Available until …”); **Export again** prepares a new one.
+
+![Exporting a whole workspace](images/export-workspace.png)
 
 ## Moving a workspace to another Trameo server
 

@@ -2,14 +2,26 @@ import { type ComponentProps, type ReactNode, type SelectHTMLAttributes, useId }
 import { cn } from "../cn.ts";
 
 const control =
-  "h-8 w-full rounded-md border border-border bg-bg px-2.5 text-[13px] text-fg outline-none transition-colors placeholder:text-fg-faint focus:border-accent focus:ring-2 focus:ring-accent/20 disabled:opacity-60";
+  "h-8 rounded-md border border-border bg-bg px-2.5 text-[13px] text-fg outline-none transition-colors placeholder:text-fg-faint focus:border-accent focus:ring-2 focus:ring-accent/20 disabled:opacity-60";
+
+// A width of its own in `className`: `w-auto`, `w-40`, `w-[12rem]`… (not `min-w-` or `max-w-`).
+const OWN_WIDTH = /(?:^|\s)!?w-\S/;
+
+/**
+ * The width of a field: the whole line, unless `className` gives one. `cn` does not merge
+ * conflicting classes, and the stylesheet order, not the class order, would decide: a
+ * `w-auto` lost to `w-full` and a role menu took the whole row (#511).
+ */
+export function widthClass(className?: string): string {
+  return className && OWN_WIDTH.test(className) ? "" : "w-full";
+}
 
 export function Input({ className, ...props }: ComponentProps<"input">) {
-  return <input className={cn(control, className)} {...props} />;
+  return <input className={cn(control, widthClass(className), className)} {...props} />;
 }
 
 export function Select({ className, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select className={cn(control, "pr-7", className)} {...props} />;
+  return <select className={cn(control, widthClass(className), "pr-7", className)} {...props} />;
 }
 
 /**

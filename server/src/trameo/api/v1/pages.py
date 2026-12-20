@@ -12,7 +12,7 @@ import os
 import tempfile
 import zipfile
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import quote
 from uuid import UUID
 
@@ -40,18 +40,22 @@ from trameo.core.attributes import clean_aliases
 from trameo.core.i18n import tr
 from trameo.documents import CONTENT, SYNCED_KIND
 from trameo.documents.covers import page_cover
+from trameo.documents.linked import load_linked
 from trameo.documents.markdown_export import file_name, front_matter
 from trameo.documents.models import Page
 from trameo.documents.properties import (
+    LinkedColumns,
+    database_columns,
     page_properties,
     page_titles,
     page_values,
-    read_properties,
     readable_value,
     root_entry,
 )
 from trameo.documents.row_template import TEMPLATE_CONTENT
 from trameo.documents.rows import database_rows
+from trameo.jobs.reading import workspace_loader
+from trameo.links import LinkedPage
 from trameo.pdf import RendererBusy, RenderFailed
 from trameo.workspaces import root_doc_id
 
@@ -115,6 +119,50 @@ async def synced_locations(
         if page is not None and page.workspace_id == content.workspace_id:
             found.append(SyncedLocationOut(page_id=page.id, trashed=showing.trashed))
     return found
+
+
+class LinkedPageOut(BaseModel):
+    """A page linking to the page, or linked from it (#98): by its content (`excerpt`: the
+    text around the link) or by a relation property (`excerpt` null)."""
+
+    page_id: UUID
+    title: str
+    icon: str | None
+    kind: Literal["content", "relation"]
+    excerpt: str | None
+
+
+class PageLinksOut(BaseModel):
+    incoming: list[LinkedPageOut]
+    outgoing: list[LinkedPageOut]
+
+
+@router.get(
+    "/{page_id}/links",
+    operation_id="pageLinks",
+    responses={404: {"description": "unknown page"}},
+)
+async def page_links(page_id: UUID, services: ServicesDep, user: CurrentUser) -> PageLinksOut:
+    """The pages linking to a page (`incoming`) and the pages it links to (`outgoing`), by
+    title: only pages of its workspace outside the trash. A page linked both by its content
+    and by a relation is given once for each. Read from a projection of the documents: a
+    link written in the last seconds may be missing for a moment."""
+    page, _ = await readable_page(services, user, page_id)
+    found = await services.links.linked(page.id, page.workspace_id)
+
+    def out(items: list[LinkedPage]) -> list[LinkedPageOut]:
+        return [
+            LinkedPageOut(
+                page_id=i.page_id,
+                title=i.title,
+                icon=i.icon,
+                kind=i.kind,
+                excerpt=i.excerpt if i.kind == "content" else None,
+            )
+            for i in items
+        ]
+
+    return PageLinksOut(incoming=out(found.incoming), outgoing=out(found.outgoing))
 
 
 async def _page_markdown(
@@ -198,12 +246,17 @@ def csv_cell(text: str) -> str:
 
 
 def database_csv(
-    root: Doc[Any], db: Doc[Any], database_id: UUID, people: dict[str, str] | None = None
+    root: Doc[Any],
+    db: Doc[Any],
+    database_id: UUID,
+    people: dict[str, str] | None = None,
+    linked: LinkedColumns | None = None,
 ) -> str:
     """A database as CSV (#17): "Name", then its columns in order; one line per row in
-    the order of the database, trash excluded. Option names, dates as ISO `start/end`."""
+    the order of the database, trash excluded. Option names, dates as ISO `start/end`.
+    `linked`: its reverse relations (#416) and rollups (#417), left out when not given."""
     rows = database_rows(root, database_id)
-    columns = read_properties(db)
+    columns = database_columns(db, linked)
     out = io.StringIO()
     writer = csv.writer(out)
     writer.writerow([csv_cell(tr("Name")), *(csv_cell(c.name) for c in columns)])
@@ -211,7 +264,9 @@ def database_csv(
     for row in rows:
         values = {
             prop.id: readable_value(prop, value, people, titles)
-            for prop, value in page_values(db, row.id, root_entry(root, row.id), titles=titles)
+            for prop, value in page_values(
+                db, row.id, root_entry(root, row.id), titles=titles, linked=linked
+            )
         }
         cells: list[str] = [csv_cell(row.title.strip())]
         for column in columns:
@@ -250,7 +305,14 @@ async def export_csv(page_id: UUID, services: ServicesDep, user: CurrentUser) ->
     db = await services.store.load(str(page_id))
     # BOM: spreadsheets then read the accents correctly.
     people = await member_names(services, page.workspace_id)
-    text = "\ufeff" + database_csv(root.doc, db.doc, page_id, people)
+
+    async def load_any(doc_id: str) -> Doc[Any]:
+        return (await services.store.load(doc_id)).doc
+
+    # The databases read are named by the root document: only the workspace's own (#480).
+    load = workspace_loader(services.documents, load_any, page.workspace_id)
+    linked = await load_linked(root.doc, page_id, db.doc, load, people)
+    text = "\ufeff" + database_csv(root.doc, db.doc, page_id, people, linked)
     return PlainTextResponse(
         text,
         media_type="text/csv; charset=utf-8",

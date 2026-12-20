@@ -13,6 +13,7 @@ from uuid import UUID
 from sqlalchemy import delete, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
+from sqlalchemy.orm import aliased
 
 from trameo.access.models import AclEntry
 from trameo.access.policy import Role
@@ -98,6 +99,27 @@ class AccessService:
             return [
                 Membership(workspace_id, row.principal_id, cast(Role, row.role)) for row in rows
             ]
+
+    async def co_members(self, user_id: UUID) -> set[UUID]:
+        """`user_id` and every account sharing a workspace with it (stored roles)."""
+        mine, theirs = aliased(AclEntry), aliased(AclEntry)
+        async with self._engine.connect() as conn:
+            rows = await conn.execute(
+                select(theirs.principal_id)
+                .join(
+                    mine,
+                    (mine.resource_type == theirs.resource_type)
+                    & (mine.resource_id == theirs.resource_id),
+                )
+                .where(
+                    mine.resource_type == WORKSPACE,
+                    mine.principal_type == USER,
+                    mine.principal_id == user_id,
+                    theirs.principal_type == USER,
+                )
+                .distinct()
+            )
+            return {user_id, *rows.scalars()}
 
     async def workspaces_with_members(self) -> set[UUID]:
         async with self._engine.connect() as conn:
