@@ -9,6 +9,7 @@ variables `{{date}}`, `{{time}}`, `{{title}}` and `{{author}}` replaced.
 from __future__ import annotations
 
 import copy
+import json
 import re
 import time
 import uuid
@@ -118,6 +119,13 @@ def _fill(node: Node, variables: Mapping[str, str]) -> Node:
 # the rest is dropped. A chain of templates each repeating `{{PARENT}}` grows as m^k.
 # Same bound in TS (`template-content.ts`).
 MAX_TEMPLATE_BLOCKS = 5000
+# Size of the blocks an expansion copies, in characters of their serialized form (#522):
+# one large block repeated through the chain counts for its size, not as one block.
+MAX_TEMPLATE_SIZE = 2_000_000
+
+
+def _size(block: Node) -> int:
+    return len(json.dumps(block, ensure_ascii=False, separators=(",", ":")))
 
 
 def expand_template(
@@ -127,11 +135,13 @@ def expand_template(
 ) -> list[Node]:
     """Copies of the blocks of a template, `{{PARENT}}` replaced by the parent's blocks,
     recursively (a cycle or a missing parent drops it); variables left as they are. At
-    most `MAX_TEMPLATE_BLOCKS` blocks are gone through: the rest is dropped."""
+    most `MAX_TEMPLATE_BLOCKS` blocks are gone through, and `MAX_TEMPLATE_SIZE` copied:
+    the rest is dropped."""
     budget = MAX_TEMPLATE_BLOCKS
+    room = MAX_TEMPLATE_SIZE
 
     def walk(page: UUID, seen: frozenset[UUID]) -> list[Node]:
-        nonlocal budget
+        nonlocal budget, room
         doc = content_of(page)
         if doc is None:
             return []
@@ -145,6 +155,10 @@ def expand_template(
                 if parent is not None and parent not in seen:
                     out.extend(walk(parent, seen | {parent}))
                 continue
+            room -= _size(block)
+            if room < 0:
+                budget = 0
+                break
             out.append(copy.deepcopy(block))
         return out
 
