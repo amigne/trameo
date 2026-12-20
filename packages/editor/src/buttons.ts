@@ -15,7 +15,7 @@ export interface ButtonState {
   readonly automationId: string | null;
   readonly name: string;
   /** Whether they can click; otherwise why not: no_right, paused, suspended, missing,
-   * offline. */
+   * not_a_button (it would act with its author's rights), offline. */
   readonly canClick: boolean;
   readonly reason: string | null;
   readonly canSeeLog: boolean;

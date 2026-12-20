@@ -140,6 +140,9 @@ async def _button(
     reason: str | None = None
     if automation is None:
         reason = "missing"
+    elif not services.automations.personal(automation):
+        # Its runs would act with its author's rights, not the clicker's (#467).
+        reason = "not_a_button"
     elif not allowed_here:
         reason = "no_right"
     elif automation.state != "active":

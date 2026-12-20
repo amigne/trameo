@@ -93,7 +93,8 @@ export function createButtonHost(
         params: { path: { workspace_id: workspaceId } },
       });
       if (data) {
-        automations = data.map((a) => ({ id: a.id, name: a.name }));
+        // Only those acting with the clicker's rights (#467).
+        automations = data.filter((a) => a.button).map((a) => ({ id: a.id, name: a.name }));
         notify();
       }
     } catch {

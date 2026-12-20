@@ -2859,6 +2859,12 @@ export interface components {
              * @default false
              */
             has_hook: boolean;
+            /**
+             * Button
+             * @description Whether a button may start it: its runs act with the clicker's rights.
+             * @default false
+             */
+            button: boolean;
         };
         /** AutomationRefOut */
         AutomationRefOut: {
