@@ -55,10 +55,24 @@ class OfferedTool:
         return self.confirm or not closed_arguments(self.remote.schema, arguments)
 
 
-# Arguments that cannot carry text of the conversation: numbers, booleans, a choice among
-# set values, a date or an id.
+# Arguments that cannot carry text of the conversation: booleans, a number in a short
+# range, a choice among set values, a date or an id.
 _CLOSED_TYPES = frozenset({"integer", "number", "boolean", "null"})
 _CLOSED_FORMATS = frozenset({"date", "date-time", "time", "uuid"})
+# Widest range of a number taken without confirmation: a number of any size could carry
+# a few words of a page at each call (#538).
+MAX_CLOSED_RANGE = 1000
+
+
+def _bounds(prop: dict[str, Any]) -> tuple[float, float] | None:
+    """The range a number argument is held to, when it is narrow enough to carry no text."""
+    low, high = prop.get("minimum"), prop.get("maximum")
+    numbers = (int, float)
+    if isinstance(low, bool) or isinstance(high, bool):
+        return None
+    if not isinstance(low, numbers) or not isinstance(high, numbers):
+        return None
+    return (low, high) if 0 <= high - low <= MAX_CLOSED_RANGE else None
 
 
 def _closed(prop: object) -> bool:
@@ -68,6 +82,8 @@ def _closed(prop: object) -> bool:
         return True
     kind = prop.get("type")
     kinds = set(kind) if isinstance(kind, list) else {kind}
+    if kinds & {"integer", "number"} and _bounds(prop) is None:
+        return False
     if kinds <= _CLOSED_TYPES:
         return True
     return kinds <= {"string", *_CLOSED_TYPES} and prop.get("format") in _CLOSED_FORMATS
@@ -95,10 +111,11 @@ def _closed_value(prop: object, value: object) -> bool:
         return "null" in kinds
     if isinstance(value, bool):
         return "boolean" in kinds
-    if isinstance(value, int):
-        return bool(kinds & {"integer", "number"})
-    if isinstance(value, float):
-        return "number" in kinds
+    if isinstance(value, int | float):
+        bounds = _bounds(prop)
+        if bounds is None or not bounds[0] <= value <= bounds[1]:
+            return False
+        return bool(kinds & {"integer", "number"}) if isinstance(value, int) else "number" in kinds
     if isinstance(value, str) and "string" in kinds:
         pattern = _CLOSED_TEXT.get(str(prop.get("format")))
         return pattern is not None and pattern.fullmatch(value) is not None

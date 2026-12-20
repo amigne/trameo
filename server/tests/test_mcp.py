@@ -126,6 +126,51 @@ async def test_write_with_a_read_write_token(client: httpx.AsyncClient, alice: A
     assert "More." in markdown.text
 
 
+@pytest.mark.parametrize(
+    ("name", "arguments", "error"),
+    [
+        # An id that is not one: never part of an API path.
+        ("read_page", {"page_id": "../workspaces"}, "page_id: an id (UUID)"),
+        ("list_pages", {"workspace_id": 7}, "workspace_id: a string"),
+        # Arguments the tool does not declare: never sent on to the API.
+        ("edit_page", {"page_id": "PAGE", "markdown": "x", "acl": []}, "Unknown arguments: acl"),
+        ("search", {"workspace_id": "WS", "query": "x", "limit": 500}, "limit: from 1 to 20"),
+        ("search", {"workspace_id": "WS", "query": ""}, "query: may not be empty"),
+        ("search", {"workspace_id": "WS", "query": "x", "by_meaning": "yes"}, "true or false"),
+        ("edit_page", {"page_id": "PAGE", "markdown": "x", "mode": "erase"}, "mode: one of"),
+        ("create_page", {"workspace_id": "WS"}, "Missing arguments: title"),
+        ("set_properties", {"page_id": "PAGE", "values": []}, "values: an object"),
+    ],
+)
+async def test_arguments_outside_the_schema(
+    client: httpx.AsyncClient, alice: Account, name: str, arguments: dict[str, Any], error: str
+) -> None:
+    """#538: each tool reaches the API route it describes, with the arguments it declares."""
+    page = await client.post(
+        f"/api/v1/workspaces/{alice.workspace_id}/pages",
+        headers=alice.headers,
+        json={"title": "Target"},
+    )
+    ids = {"WS": alice.workspace_id, "PAGE": page.json()["id"]}
+    arguments = {k: ids.get(v, v) if isinstance(v, str) else v for k, v in arguments.items()}
+    mcp = Mcp(client, await _token(client, alice, "write"))
+    body = await mcp.send("tools/call", {"name": name, "arguments": arguments})
+    assert body["error"]["code"] == -32602
+    assert error in body["error"]["message"]
+
+
+async def test_ids_in_any_spelling(client: httpx.AsyncClient, alice: Account) -> None:
+    created = await client.post(
+        f"/api/v1/workspaces/{alice.workspace_id}/pages",
+        headers=alice.headers,
+        json={"title": "Upper", "markdown": "Shouting ids."},
+    )
+    mcp = Mcp(client, await _token(client, alice, "read"))
+    text, failed = await mcp.call("read_page", page_id=created.json()["id"].upper())
+    assert not failed, text
+    assert "Shouting ids." in text
+
+
 async def test_authentication(client: httpx.AsyncClient, alice: Account) -> None:
     message = {"jsonrpc": "2.0", "id": 1, "method": "ping"}
     missing = await client.post("/api/mcp", json=message)
