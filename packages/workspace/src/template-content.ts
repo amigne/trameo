@@ -60,9 +60,17 @@ export function isParentMacro(node: unknown): boolean {
 export const MAX_TEMPLATE_BLOCKS = 5000;
 
 /**
+ * Size of the blocks an expansion copies, in characters of their serialized form (#522):
+ * one large block repeated through the chain counts for its size, not as one block. Same
+ * bound on the server (`automation_ops.py`).
+ */
+export const MAX_TEMPLATE_SIZE = 2_000_000;
+
+/**
  * Copies (not integrated yet) of the blocks of a template, `{{PARENT}}` replaced by the
  * parent's blocks, recursively. A cycle or a missing parent drops the macro. At most
- * `MAX_TEMPLATE_BLOCKS` blocks are gone through: the rest is dropped.
+ * `MAX_TEMPLATE_BLOCKS` blocks are gone through, and `MAX_TEMPLATE_SIZE` copied: the rest
+ * is dropped.
  */
 export function expandTemplate(
   templateId: string,
@@ -70,6 +78,7 @@ export function expandTemplate(
   parentOf: (id: string) => string | null,
 ): Block[] {
   let budget = MAX_TEMPLATE_BLOCKS;
+  let room = MAX_TEMPLATE_SIZE;
   const walk = (id: string, seen: ReadonlySet<string>): Block[] => {
     const fragment = contentOf(id);
     if (!fragment) return [];
@@ -84,6 +93,11 @@ export function expandTemplate(
           out.push(...walk(parent, new Set([...seen, parent])));
         }
         continue;
+      }
+      room -= node.toJSON().length;
+      if (room < 0) {
+        budget = 0;
+        break;
       }
       out.push(node.clone());
     }
