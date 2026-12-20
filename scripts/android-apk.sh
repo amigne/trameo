@@ -34,6 +34,18 @@ test -n "$activity"
 test "$(printf '%s\n' "$activity" | wc -l)" -eq 1
 grep -qx 'package io.github.amigne.trameo' "$activity"
 cp android/MainActivity.kt "$activity"
+# No backup nor device transfer of the app's data (#472): the device token and the WebView's
+# copies of documents stay on the device. allowBackup for Android 11 and older, the
+# extraction rules for Android 12 and later (where allowBackup leaves transfers on).
+manifest=src-tauri/gen/android/app/src/main/AndroidManifest.xml
+if grep -q 'android:allowBackup\|android:dataExtractionRules' "$manifest"; then
+  echo "The generated manifest already sets its backup rules: check them." >&2
+  exit 1
+fi
+sed -i 's|<application|<application android:allowBackup="false" android:fullBackupContent="false" android:dataExtractionRules="@xml/data_extraction_rules"|' "$manifest"
+test "$(grep -c 'android:allowBackup="false"' "$manifest")" -eq 1
+mkdir -p src-tauri/gen/android/app/src/main/res/xml
+cp android/data_extraction_rules.xml src-tauri/gen/android/app/src/main/res/xml/
 
 pnpm tauri android build --apk --target aarch64 --ci "${config[@]}"
 unsigned=$(find src-tauri/gen/android/app/build/outputs/apk -name '*-unsigned.apk' | head -1)
@@ -57,5 +69,9 @@ fi
 TRAMEO_KS_PASS="$password" "$tools/apksigner" sign --ks "$keystore" --ks-key-alias trameo \
   --ks-pass env:TRAMEO_KS_PASS --key-pass env:TRAMEO_KS_PASS --out "$out" "$work/aligned.apk"
 "$tools/apksigner" verify "$out"
+# The rules reached the built APK.
+"$tools/aapt2" dump xmltree --file AndroidManifest.xml "$out" > "$work/manifest.txt"
+grep -q 'allowBackup.*=false' "$work/manifest.txt"
+grep -q 'dataExtractionRules' "$work/manifest.txt"
 echo "APK: $out ($signed key)"
 if [ -n "${GITHUB_OUTPUT:-}" ]; then echo "signed=$signed" >> "$GITHUB_OUTPUT"; fi

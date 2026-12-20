@@ -49,3 +49,4 @@ Use the application of the same version as your server. When they differ, a bar 
 - The application does not update itself.
 - One server and one account at a time.
 - Links to other sites open in the browser of the phone.
+- Android backups and transfers to a new phone do not include the application's data: connect the new phone to your server again.
