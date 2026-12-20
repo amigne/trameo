@@ -44,7 +44,7 @@ from trameo.documents.properties import LinkedColumns, page_properties, root_ent
 from trameo.documents.search_text import page_content
 from trameo.files import FileService
 from trameo.identity import IdentityService
-from trameo.jobs.reading import page_expander, readable_file
+from trameo.jobs.reading import owned_ids, owned_loader, page_expander, readable_file
 from trameo.sync import DocStore
 from trameo.transfer.exports import STALLED, ExportJobs
 from trameo.workspaces import WorkspaceService, root_doc_id
@@ -102,6 +102,8 @@ class WorkspaceExporter:
         """Everything the archive holds. `progress(done, total)` is awaited as it goes."""
         root = (await self.store.load(root_doc_id(workspace_id))).doc
         layout = export_layout(root)
+        # Only the workspace's own items: never another workspace's through a forged entry.
+        owned = await owned_ids(self.documents, workspace_id, root)
         people = await self._people(workspace_id)
         titles = {str(i.node.id): i.node.title.strip() or tr("Untitled") for i in layout.items}
 
@@ -111,8 +113,10 @@ class WorkspaceExporter:
             entry = root_entry(root, UUID(page_id))
             return clean_aliases(entry.get("aliases")) if entry is not None else []
 
-        async def load_doc(doc_id: str) -> Doc[Any]:
+        async def load_any(doc_id: str) -> Doc[Any]:
             return (await self.store.load(doc_id)).doc
+
+        load_doc = owned_loader(load_any, owned)
 
         async def known_people() -> dict[str, str]:
             return people
@@ -141,10 +145,12 @@ class WorkspaceExporter:
                 )
             return linked_columns[database_id]
 
-        written = [i for i in layout.items if i.path is not None]
+        written = [i for i in layout.items if i.path is not None and i.node.id in owned]
         total = len(written)
         done = 0
         for item in layout.items:
+            if item.node.id not in owned:
+                continue
             if item.path is None:
                 out.directories.add(item.directory)
                 out.folders += 1
