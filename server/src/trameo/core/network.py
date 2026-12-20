@@ -12,6 +12,7 @@ itself, through the same guard.
 """
 
 import ipaddress
+import os
 import socket
 import threading
 from collections.abc import Iterable, Iterator, Sequence
@@ -250,6 +251,14 @@ def guarded_sockets(policy: AddressPolicy) -> Iterator[SocketGuard]:
 LOOPBACK = ("127.0.0.0/8", "::1/128")
 ROUTES_V4 = "/proc/net/route"
 ROUTES_V6 = "/proc/net/ipv6_route"
+# Files a container runtime leaves at the root of a container (Docker, Podman).
+CONTAINER_MARKS = ("/.dockerenv", "/run/.containerenv")
+
+
+def in_container(marks: Sequence[str] | None = None) -> bool:
+    """Whether the process runs in a container, where the networks it is attached to are
+    those of its compose project (#473)."""
+    return any(os.path.exists(mark) for mark in (marks or CONTAINER_MARKS))
 
 
 def connected_networks(routes_v4: str | None = None, routes_v6: str | None = None) -> list[Network]:
@@ -265,7 +274,10 @@ def connected_networks(routes_v4: str | None = None, routes_v6: str | None = Non
                     continue
                 destination = ipaddress.IPv4Address(bytes.fromhex(fields[1])[::-1])
                 mask = ipaddress.IPv4Address(bytes.fromhex(fields[7])[::-1])
-                found.append(ipaddress.IPv4Network(f"{destination}/{mask}", strict=False))
+                v4 = ipaddress.IPv4Network(f"{destination}/{mask}", strict=False)
+                # A public network on the link is shared with strangers (#473).
+                if not v4.is_global:
+                    found.append(v4)
     except OSError, ValueError:
         pass
     try:
@@ -277,7 +289,12 @@ def connected_networks(routes_v4: str | None = None, routes_v6: str | None = Non
                 network = ipaddress.IPv6Network(
                     (int(fields[0], 16), int(fields[1], 16)), strict=False
                 )
-                if not (network.is_link_local or network.is_multicast or network.is_loopback):
+                if not (
+                    network.is_link_local
+                    or network.is_multicast
+                    or network.is_loopback
+                    or network.is_global
+                ):
                     found.append(network)
     except OSError, ValueError:
         pass

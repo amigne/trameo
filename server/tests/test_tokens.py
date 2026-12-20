@@ -220,6 +220,13 @@ async def test_expired_token_and_disabled_owner(
     )
     assert disabled.status_code == 200, disabled.text
     assert (await client.get("/api/v1/workspaces", headers=_bearer(other))).status_code == 401
+    # #473: re-enabled, the account does not get its old tokens back.
+    enabled = await client.patch(
+        f"/api/v1/users/{carol.user_id}", headers=admin.headers, json={"disabled": False}
+    )
+    assert enabled.status_code == 200, enabled.text
+    assert (await client.get("/api/v1/workspaces", headers=_bearer(other))).status_code == 401
+    assert (await client.get("/api/v1/me/tokens", headers=carol.headers)).status_code == 401
 
 
 async def test_bearer_requests_skip_the_origin_check(

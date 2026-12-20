@@ -5,6 +5,7 @@ type, with its attributes; text in `XmlText` nodes where each mark is a formatti
 attribute `{mark name: attributes}`.
 """
 
+import re
 from collections.abc import Iterable, Mapping
 from typing import Any
 
@@ -99,9 +100,35 @@ def write_runs(pending: list[tuple[XmlText, list[Node]]]) -> None:
     for text, runs in pending:
         for run in runs:
             marks = _compatible(
-                {m["type"]: dict(m.get("attrs") or {}) for m in run.get("marks", [])}
+                _safe_links({m["type"]: dict(m.get("attrs") or {}) for m in run.get("marks", [])})
             )
             text.insert(len(text), run.get("text", ""), marks or None)
+
+
+# Schemes a link may carry, as the editor opens them (`safeLinkHref`): an import or an
+# answer of the assistant never stores `javascript:` and the like (#473).
+SAFE_LINK_SCHEMES = frozenset({"http", "https", "mailto", "tel"})
+_SCHEME = re.compile(r"([a-z][a-z0-9+.-]*):", re.IGNORECASE)
+# Browsers drop these from a URL before reading its scheme (`java\tscript:`).
+_IGNORED_IN_URLS = re.compile(r"[\x00-\x20\x7f]")
+
+
+def safe_href(href: object) -> str | None:
+    """`href` if a link may keep it: a relative address (a page of Trameo, an anchor) or
+    one of `SAFE_LINK_SCHEMES`; None otherwise."""
+    if not isinstance(href, str) or not href.strip():
+        return None
+    scheme = _SCHEME.match(_IGNORED_IN_URLS.sub("", href))
+    if scheme is not None and scheme.group(1).lower() not in SAFE_LINK_SCHEMES:
+        return None
+    return href
+
+
+def _safe_links(marks: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    link = marks.get("link")
+    if link is None or safe_href(link.get("href")) is not None:
+        return marks
+    return {name: attrs for name, attrs in marks.items() if name != "link"}
 
 
 def _compatible(marks: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
