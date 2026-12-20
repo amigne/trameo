@@ -402,3 +402,33 @@ async def test_database_at_squashed_page_links_head_is_taken_over(migrated: str)
         ).scalar_one()
     await engine.dispose()
     assert (version, column) == (HEAD, 1)
+
+
+async def test_relations_written_in_another_workspace_are_not_listed(
+    app: FastAPI, client: httpx.AsyncClient, make_account: MakeAccount
+) -> None:
+    """#457: a "row" of Carol's database keyed by Bob's page never links Bob's pages."""
+    app.state.services.link_projector.delay = 0.05
+    bob = await make_account()
+    carol = await make_account()
+    hub, beta, base = uuid4(), uuid4(), uuid4()
+    root: Doc[Any] = Doc()
+    add_items(root, [NewItem(hub, "page", "Accueil"), NewItem(beta, "page", "Beta")], None)
+    await _write(app, bob.root_doc_id, root)
+    other: Doc[Any] = Doc()
+    add_items(other, [NewItem(base, "database", "Forged")], None)
+    await _write(app, carol.root_doc_id, other)
+    db: Doc[Any] = Doc()
+    write_database(
+        db,
+        [PlannedColumn("Projet", "relation")],
+        [(beta, [PlannedValue("Projet", "relation", [str(hub)])])],
+    )
+    await _write(app, str(base), db)
+    await _settle(app)
+
+    assert (await _links(client, bob, hub))["incoming"] == []
+    assert (await _links(client, bob, beta))["outgoing"] == []
+    graph = await client.get(f"/api/v1/workspaces/{bob.workspace_id}/graph", headers=bob.headers)
+    assert graph.status_code == 200, graph.text
+    assert graph.json()["edges"] == []

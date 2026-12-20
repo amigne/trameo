@@ -109,6 +109,7 @@ _LINKED = """
       JOIN pages p ON p.id = l.{other}
       JOIN pages self ON self.id = l.{own}
       WHERE l.{own} = :page_id
+        AND l.workspace_id = :workspace_id
         AND p.id <> :page_id
         AND p.workspace_id = :workspace_id
         AND self.workspace_id = :workspace_id
@@ -157,7 +158,8 @@ _GRAPH_EDGES = text(
     FROM page_links l
     JOIN pages s ON s.id = l.source_page_id
     JOIN pages t ON t.id = l.target_page_id
-    WHERE s.workspace_id = :workspace_id
+    WHERE l.workspace_id = :workspace_id
+      AND s.workspace_id = :workspace_id
       AND t.workspace_id = :workspace_id
       AND l.source_page_id <> l.target_page_id
       AND l.kind IN ('content', 'relation')
