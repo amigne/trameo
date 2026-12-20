@@ -69,16 +69,36 @@ try {
       );
   }
 
+  /**
+   * Whether the focus reaches a title field of this label within a few seconds. The page
+   * shown before the creation has a title field too, which leaves once the new item
+   * opens: a field found first may be that one (#507). What counts is where the focus is.
+   */
+  async function focusedTitle(label) {
+    return tab
+      .waitForFunction(
+        (wanted) => document.activeElement?.getAttribute("aria-label") === wanted,
+        label,
+        { timeout: 5000 },
+      )
+      .then(
+        () => true,
+        () => false,
+      );
+  }
+
   /** Types a name right after the creation: it must land in the new item's title. */
   async function typedIntoTitle(kind, what) {
     const name = `${kind} ${what} ${stamp}`;
-    const field = tab.getByLabel(TITLE_FIELD[kind], { exact: true });
-    await field.waitFor();
-    check(await focused(field), `${what}: the new ${kind} has the cursor in its title`);
-    await tab.keyboard.type(name);
-    const value = await field.evaluate((element) =>
-      "value" in element ? element.value : element.textContent,
+    check(
+      await focusedTitle(TITLE_FIELD[kind]),
+      `${what}: the new ${kind} has the cursor in its title`,
     );
+    await tab.keyboard.type(name);
+    const value = await tab.evaluate(() => {
+      const element = document.activeElement;
+      return element && "value" in element ? element.value : element?.textContent;
+    });
     check(value === name, `${what}: typing names the new ${kind}`);
     await tab.keyboard.press("Enter");
     return name;
