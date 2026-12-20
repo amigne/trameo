@@ -1,0 +1,82 @@
+{
+  "description": "Titres de repliables et d'onglets : leur HTML reste du texte dans <summary> (#525)",
+  "doc": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "details",
+        "content": [
+          {
+            "type": "detailsSummary",
+            "content": [
+              {
+                "type": "text",
+                "text": "<img src=x onerror=alert(1)> et "
+              },
+              {
+                "type": "text",
+                "text": "souligné",
+                "marks": [
+                  {
+                    "type": "underline"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " "
+              },
+              {
+                "type": "text",
+                "text": "<b>",
+                "marks": [
+                  {
+                    "type": "code"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "detailsContent",
+            "content": [
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Dedans"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "tabs",
+        "content": [
+          {
+            "type": "tab",
+            "attrs": {
+              "title": "<script>x</script>"
+            },
+            "content": [
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Volet"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "markdown": "<details>\n<summary>&lt;img src=x onerror=alert(1)> et <u>souligné</u> `&lt;b>`</summary>\n\nDedans\n\n</details>\n\n<details open>\n<summary>&lt;script>x&lt;/script></summary>\n\nVolet\n\n</details>\n",
+  "text": "<img src=x onerror=alert(1)> et souligné <b>\nDedans\n<script>x</script>\nVolet"
+}

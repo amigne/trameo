@@ -37,7 +37,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
-from urllib.parse import unquote, urljoin, urlsplit
+from urllib.parse import quote, unquote, urljoin, urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import httpx
@@ -151,6 +151,10 @@ class NotionDenied(NotionError):
 
 # The values of these properties a page object gives at most (#447).
 PAGE_PROPERTY_LIMIT = 25
+# The values of one property read at most (#525): beyond, the first ones are imported.
+MAX_PROPERTY_VALUES = 10_000
+# Characters of a Notion property id (URL-encoded): it goes into a request path (#525).
+_PROPERTY_ID = re.compile(r"[A-Za-z0-9%._~-]+")
 _LISTED_KINDS = frozenset({"title", "rich_text", "relation", "people"})
 
 
@@ -551,9 +555,10 @@ class NotionClient:
         self, method: str, path: str, body: dict[str, Any] | None = None
     ) -> AsyncIterator[dict[str, Any]]:
         cursor: str | None = None
+        seen: set[str] = set()
         while True:
             if method == "GET":
-                query = "page_size=100" + (f"&start_cursor={cursor}" if cursor else "")
+                query = "page_size=100" + (f"&start_cursor={quote(cursor)}" if cursor else "")
                 page = await self.request("GET", f"{path}?{query}")
             else:
                 payload = {**(body or {}), "page_size": 100}
@@ -564,8 +569,10 @@ class NotionClient:
                 if isinstance(result, dict):
                     yield result
             cursor = page.get("next_cursor") if page.get("has_more") else None
-            if not isinstance(cursor, str) or not cursor:
+            # A cursor given again would read the same page forever (#525).
+            if not isinstance(cursor, str) or not cursor or cursor in seen:
                 return
+            seen.add(cursor)
 
     async def workspace_name(self) -> str | None:
         """Checks the token; returns the name of the connection's Notion workspace."""
@@ -808,8 +815,10 @@ class NotionReader:
                 kind = str(prop.get("type"))
                 prop_id = prop.get("id")
                 values: list[Any] = []
+                whole = True
                 try:
-                    if not isinstance(prop_id, str) or not prop_id:
+                    # A property id goes into the path as it is: only its own characters.
+                    if not isinstance(prop_id, str) or not _PROPERTY_ID.fullmatch(prop_id):
                         raise _Missing(f"{entry.notion_id}/{name}")
                     async for item in self.client.paginate(
                         "GET", f"pages/{entry.notion_id}/properties/{prop_id}"
@@ -817,17 +826,26 @@ class NotionReader:
                         value = item.get(kind)
                         if item.get("type") == kind and value is not None:
                             values.append(value)
+                        # Bounded, like the rest of an import (#525).
+                        if len(values) >= MAX_PROPERTY_VALUES:
+                            whole = False
+                            break
+                except NotionDenied:
+                    # The token no longer works: the whole import stops (#525).
+                    raise
                 except _Missing, NotionError:
+                    values = list(prop.get(kind) or [])
+                    whole = False
+                if not whole:
                     self.warn(
                         tr(
                             "Notion property “{name}” of “{page}” read in part: only its "
                             "first {count} values are imported",
                             name=name,
                             page=entry.item.title,
-                            count=len(prop.get(kind) or []),
+                            count=len(values),
                         )
                     )
-                    continue
                 prop[kind] = values
                 prop["has_more"] = False
 

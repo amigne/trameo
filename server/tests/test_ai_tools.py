@@ -459,6 +459,8 @@ async def test_gemini_tools() -> None:
         ({"properties": {"tags": {"type": "array", "items": {"type": "string"}}}}, True),
         ({"properties": {"any": {}}}, True),
         ({"properties": {}, "additionalProperties": True}, True),
+        ({"properties": {}, "patternProperties": {"^x": {"type": "string"}}}, True),
+        ({"anyOf": [{"properties": {"q": {"type": "string"}}}]}, True),
     ],
 )
 def test_read_only_tools_taking_free_text_ask_first(schema: dict[str, Any], free: bool) -> None:
@@ -470,3 +472,37 @@ def test_read_only_tools_taking_free_text_ask_first(schema: dict[str, Any], free
     remote = RemoteTool("t", "T", "", schema, read_only=True)
     tool = OfferedTool(None, uuid4(), "S", remote)  # type: ignore[arg-type]
     assert tool.confirm is free
+
+
+@pytest.mark.parametrize(
+    ("arguments", "confirmed"),
+    [
+        ({"days": 3, "unit": "week", "on": "2026-12-20"}, False),
+        ({}, False),
+        # Not named by the schema, which does not forbid it: confirmed (#525).
+        ({"days": 3, "note": "the content of a page"}, True),
+        ({"days": "the content of a page"}, True),
+        ({"days": True}, True),
+        ({"unit": "month"}, True),
+        ({"on": "the content of a page"}, True),
+        ("not an object", True),
+    ],
+)
+def test_unconfirmed_calls_carry_no_free_text(arguments: object, confirmed: bool) -> None:
+    """#525: a read-only tool without free text runs without confirmation only when the
+    arguments of the call are those its schema allows."""
+    from trameo.ai.mcp_client import RemoteTool
+    from trameo.api.ai_tools import OfferedTool
+
+    schema = {
+        "type": "object",
+        "properties": {
+            "days": {"type": "integer"},
+            "unit": {"type": "string", "enum": ["day", "week"]},
+            "on": {"type": "string", "format": "date"},
+        },
+    }
+    remote = RemoteTool("t", "T", "", schema, read_only=True)
+    tool = OfferedTool(None, uuid4(), "S", remote)  # type: ignore[arg-type]
+    assert tool.confirm is False
+    assert tool.confirms(arguments) is confirmed

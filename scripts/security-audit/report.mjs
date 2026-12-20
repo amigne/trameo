@@ -86,7 +86,8 @@ for (const group of groups) {
   const body = issueBody(group, { runUrl, date: today });
   // The open issue first, then the most recent closed one.
   const match = existing
-    .filter((issue) => issue.body?.includes(MARKER(group.key)))
+    // At the start of the body only: the text of an advisory comes later (#525).
+    .filter((issue) => issue.body?.startsWith(MARKER(group.key)))
     .sort((a, b) => (a.state === "OPEN" ? -1 : b.state === "OPEN" ? 1 : b.number - a.number))[0];
   if (dryRun) {
     console.log(`\n--- ${match ? `update #${match.number}` : "new issue"}: ${title}\n${body}`);

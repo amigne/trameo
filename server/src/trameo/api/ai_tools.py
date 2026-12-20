@@ -48,6 +48,12 @@ class OfferedTool:
         (asked to by a page someone else wrote, or imported) and send it away (#473)."""
         return not self.remote.read_only or takes_free_text(self.remote.schema)
 
+    def confirms(self, arguments: object) -> bool:
+        """Whether this call is confirmed by the person: always for a tool that `confirm`s,
+        else when its arguments are not those its schema allows without text (#525): an
+        argument it does not name, or a value of another type or outside its choices."""
+        return self.confirm or not closed_arguments(self.remote.schema, arguments)
+
 
 # Arguments that cannot carry text of the conversation: numbers, booleans, a choice among
 # set values, a date or an id.
@@ -67,10 +73,58 @@ def _closed(prop: object) -> bool:
     return kinds <= {"string", *_CLOSED_TYPES} and prop.get("format") in _CLOSED_FORMATS
 
 
+_CLOSED_TEXT = {
+    "date": re.compile(r"\d{4}-\d{2}-\d{2}"),
+    "date-time": re.compile(r"[0-9T:.+Zz-]{10,40}"),
+    "time": re.compile(r"[0-9:.+Zz-]{5,30}"),
+    "uuid": re.compile(r"[0-9a-fA-F]{8}-?(?:[0-9a-fA-F]{4}-?){3}[0-9a-fA-F]{12}"),
+}
+
+
+def _closed_value(prop: object, value: object) -> bool:
+    """Whether a value is one a closed argument (`_closed`) allows."""
+    if not isinstance(prop, dict):
+        return False
+    if "enum" in prop:
+        return isinstance(prop["enum"], list) and value in prop["enum"]
+    if "const" in prop:
+        return bool(value == prop["const"])
+    kind = prop.get("type")
+    kinds = set(kind) if isinstance(kind, list) else {kind}
+    if value is None:
+        return "null" in kinds
+    if isinstance(value, bool):
+        return "boolean" in kinds
+    if isinstance(value, int):
+        return bool(kinds & {"integer", "number"})
+    if isinstance(value, float):
+        return "number" in kinds
+    if isinstance(value, str) and "string" in kinds:
+        pattern = _CLOSED_TEXT.get(str(prop.get("format")))
+        return pattern is not None and pattern.fullmatch(value) is not None
+    return False
+
+
+def closed_arguments(schema: dict[str, Any], arguments: object) -> bool:
+    """Whether the arguments of a call carry no free text: each one named by the schema
+    and closed there, with a value of its type or among its choices (#525)."""
+    if not isinstance(arguments, dict):
+        return False
+    props = schema.get("properties")
+    props = props if isinstance(props, dict) else {}
+    return all(
+        name in props and _closed(props[name]) and _closed_value(props[name], value)
+        for name, value in arguments.items()
+    )
+
+
 def takes_free_text(schema: dict[str, Any]) -> bool:
     """Whether a tool's input schema has an argument that may carry any text."""
     props = schema.get("properties")
     if schema.get("additionalProperties") not in (None, False):
+        return True
+    # Arguments named by a pattern, or a schema made of alternatives: not read (#525).
+    if any(key in schema for key in ("patternProperties", "anyOf", "oneOf", "allOf")):
         return True
     if not isinstance(props, dict):
         return False

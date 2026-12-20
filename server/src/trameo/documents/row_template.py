@@ -28,6 +28,8 @@ from trameo.documents.tree import PAGES, read_tree
 CONTENT_TEMPLATE: Final = "contentTemplate"
 # The template a template inherits from (ADR 0026, `automation_ops.TEMPLATE_PARENT`).
 TEMPLATE_PARENT: Final = "templateParent"
+# Templates a chain goes through at most (#525, `automation_ops.TEMPLATE_DEPTH`).
+TEMPLATE_DEPTH: Final = 64
 TEMPLATE_CONTENT: Final = "templateContent"
 _LEFT_OUT: Final = frozenset({"syncedBlock", TEMPLATE_CONTENT, "databaseView"})
 _VARIABLE: Final = re.compile(r"\{\{\s*(?:prop:([^{}]*?)|(name|date|author))\s*\}\}", re.IGNORECASE)
@@ -218,19 +220,23 @@ class ShownTemplate:
 def _chain(nodes: Mapping[UUID, Any], pages: Map[Any], template_id: UUID) -> tuple[UUID, ...]:
     """The template and its ancestors, the top one first (`automation_ops.template_chain`)."""
     chain: list[UUID] = []
+    seen: set[UUID] = set()
     current: UUID | None = template_id
-    while current is not None and current not in chain:
+    # Bounded like `template_chain` (#525): this runs for every template shown by a
+    # database at each change to the root document.
+    while current is not None and current not in seen and len(chain) < TEMPLATE_DEPTH:
         node = nodes.get(current)
         if node is None or not node.template or node.trashed_at_ms is not None:
             break
-        chain.insert(0, current)
+        chain.append(current)
+        seen.add(current)
         entry = pages.get(str(current))
         parent = entry.get(TEMPLATE_PARENT) if isinstance(entry, Map) else None
         try:
             current = UUID(parent) if isinstance(parent, str) else None
         except ValueError:
             current = None
-    return tuple(chain)
+    return tuple(reversed(chain))
 
 
 def template_rows(root: Doc[Any]) -> dict[UUID, ShownTemplate]:
