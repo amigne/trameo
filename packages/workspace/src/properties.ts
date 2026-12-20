@@ -546,13 +546,30 @@ export class PropertySnapshot {
         this.#trees.set(p.id, error instanceof FormulaError ? error : new FormulaError("syntax"));
       }
     }
-    const typing = new Set<string>();
+    // Formulas being typed → their depth. A type is kept once known (#455: formulas reading
+    // the previous ones made typing exponential), unless it went through a formula being
+    // typed further up: within a cycle, such a type depends on where typing started.
+    const typing = new Map<string, number>();
+    const reached: number[] = [];
+    const known = new Map<string, FormulaType>();
     const typeOf = (p: PropertyRecord): FormulaType => {
+      const cached = known.get(p.id);
+      if (cached !== undefined) return cached;
       const tree = this.#trees.get(p.id);
-      if (!tree || tree instanceof FormulaError || typing.has(p.id)) return "any";
-      typing.add(p.id);
+      if (!tree || tree instanceof FormulaError) return "any";
+      const at = typing.get(p.id);
+      if (at !== undefined) {
+        // A cycle: "any" here, and the formulas typed since then depend on it.
+        reached[reached.length - 1] = Math.min(reached.at(-1) ?? at, at);
+        return "any";
+      }
+      const depth = typing.size;
+      typing.set(p.id, depth);
+      reached.push(depth);
+      let found: FormulaType = "any";
+      let lowest = depth;
       try {
-        return formulaType(tree, (name) => {
+        found = formulaType(tree, (name) => {
           const target = byName.get(cleanPropertyName(name).toLowerCase());
           if (!target) return "any";
           if (target.type === "formula") return typeOf(target);
@@ -571,7 +588,13 @@ export class PropertySnapshot {
         });
       } finally {
         typing.delete(p.id);
+        lowest = reached.pop() ?? depth;
       }
+      if (lowest >= depth) known.set(p.id, found);
+      else if (reached.length > 0) {
+        reached[reached.length - 1] = Math.min(reached.at(-1) ?? lowest, lowest);
+      }
+      return found;
     };
     this.properties = sorted.map((p) =>
       p.type === "formula" ? { ...p, formulaType: typeOf(p) } : p,

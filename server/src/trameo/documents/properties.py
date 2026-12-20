@@ -345,18 +345,36 @@ def formula_types(props: list[PropertyDef]) -> dict[str, formula.FormulaType]:
             trees[prop.id] = formula.parse_formula(prop.formula)
         except formula.FormulaError:
             trees[prop.id] = None
-    typing: set[str] = set()
+    # Formulas being typed → their depth. A type is kept once known (#455: formulas reading
+    # the previous ones made typing exponential), unless it went through a formula being
+    # typed further up: within a cycle, such a type depends on where typing started.
+    typing: dict[str, int] = {}
+    reached: list[int] = []
+    known: dict[str, formula.FormulaType] = {}
 
     def type_of(prop: PropertyDef) -> formula.FormulaType:
-        # Not cached, as in TS: within a cycle, a type depends on where typing started.
+        if prop.id in known:
+            return known[prop.id]
         tree = trees.get(prop.id)
-        if tree is None or prop.id in typing:
+        if tree is None:
             return "any"
-        typing.add(prop.id)
+        if prop.id in typing:
+            # A cycle: "any" here, and the formulas typed since then depend on it.
+            reached[-1] = min(reached[-1], typing[prop.id])
+            return "any"
+        depth = len(typing)
+        typing[prop.id] = depth
+        reached.append(depth)
         try:
-            return formula.formula_type(tree, read)
+            found = formula.formula_type(tree, read)
         finally:
-            typing.discard(prop.id)
+            del typing[prop.id]
+            lowest = reached.pop()
+        if lowest >= depth:
+            known[prop.id] = found
+        elif reached:
+            reached[-1] = min(reached[-1], lowest)
+        return found
 
     def read(name: str) -> formula.FormulaType:
         target = by_name.get(clean_property_name(name).lower())
