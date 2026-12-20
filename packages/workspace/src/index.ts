@@ -323,6 +323,7 @@ export {
   fillText,
   fillVariables,
   isParentMacro,
+  MAX_TEMPLATE_BLOCKS,
   renderTemplate,
   type TemplateVariables,
 } from "./template-content.ts";

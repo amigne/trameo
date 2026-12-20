@@ -53,14 +53,23 @@ export function isParentMacro(node: unknown): boolean {
 }
 
 /**
+ * Blocks an expansion may go through, `{{PARENT}}` lines included (#456): beyond them, the
+ * rest is dropped. A chain of templates each repeating `{{PARENT}}` grows as m^k. Same
+ * bound on the server (`automation_ops.py`).
+ */
+export const MAX_TEMPLATE_BLOCKS = 5000;
+
+/**
  * Copies (not integrated yet) of the blocks of a template, `{{PARENT}}` replaced by the
- * parent's blocks, recursively. A cycle or a missing parent drops the macro.
+ * parent's blocks, recursively. A cycle or a missing parent drops the macro. At most
+ * `MAX_TEMPLATE_BLOCKS` blocks are gone through: the rest is dropped.
  */
 export function expandTemplate(
   templateId: string,
   contentOf: (id: string) => Y.XmlFragment | null,
   parentOf: (id: string) => string | null,
 ): Block[] {
+  let budget = MAX_TEMPLATE_BLOCKS;
   const walk = (id: string, seen: ReadonlySet<string>): Block[] => {
     const fragment = contentOf(id);
     if (!fragment) return [];
@@ -68,6 +77,8 @@ export function expandTemplate(
     const out: Block[] = [];
     for (const node of fragment.toArray()) {
       if (!(node instanceof Y.XmlElement || node instanceof Y.XmlText)) continue;
+      if (budget <= 0) break;
+      budget -= 1;
       if (isParentMacro(node)) {
         if (parent !== null && !seen.has(parent)) {
           out.push(...walk(parent, new Set([...seen, parent])));

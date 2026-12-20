@@ -114,21 +114,33 @@ def _fill(node: Node, variables: Mapping[str, str]) -> Node:
     return node
 
 
+# Blocks an expansion may go through, `{{PARENT}}` lines included (#456): beyond them,
+# the rest is dropped. A chain of templates each repeating `{{PARENT}}` grows as m^k.
+# Same bound in TS (`template-content.ts`).
+MAX_TEMPLATE_BLOCKS = 5000
+
+
 def expand_template(
     template_id: UUID,
     content_of: Callable[[UUID], Node | None],
     parent_of: Callable[[UUID], UUID | None],
 ) -> list[Node]:
     """Copies of the blocks of a template, `{{PARENT}}` replaced by the parent's blocks,
-    recursively (a cycle or a missing parent drops it); variables left as they are."""
+    recursively (a cycle or a missing parent drops it); variables left as they are. At
+    most `MAX_TEMPLATE_BLOCKS` blocks are gone through: the rest is dropped."""
+    budget = MAX_TEMPLATE_BLOCKS
 
     def walk(page: UUID, seen: frozenset[UUID]) -> list[Node]:
+        nonlocal budget
         doc = content_of(page)
         if doc is None:
             return []
         parent = parent_of(page)
         out: list[Node] = []
         for block in doc.get("content", []):
+            if budget <= 0:
+                break
+            budget -= 1
             if block.get("type") == "paragraph" and PARENT_MACRO.match(_plain(block)):
                 if parent is not None and parent not in seen:
                     out.extend(walk(parent, seen | {parent}))
