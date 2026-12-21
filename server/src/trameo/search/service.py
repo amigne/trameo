@@ -94,7 +94,7 @@ _SEARCH = text(
       FROM pages p
       LEFT JOIN page_search s ON s.page_id = p.id, q
       WHERE p.workspace_id IN :workspaces
-        AND p.trashed_at IS NULL
+        AND NOT p.in_trash
         AND p.kind <> 'synced'
         AND NOT coalesce(s.template, false)
         AND (

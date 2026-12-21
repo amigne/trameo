@@ -9,7 +9,7 @@ documents.
 from datetime import date, datetime
 from uuid import UUID
 
-from sqlalchemy import Date, DateTime, ForeignKey, Index, String, Text, Uuid, func, text
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, String, Text, Uuid, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from trameo.db.models import Base
@@ -31,6 +31,9 @@ class Page(Base):
     title: Mapped[str] = mapped_column(Text)
     icon: Mapped[str | None] = mapped_column(String(64))
     trashed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The page or one of its ancestors is in the trash (#549); only the trashed item
+    # itself has `trashed_at`.
+    in_trash: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     # Review due on that day (#113), and the account reminded.
     review_at: Mapped[date | None] = mapped_column(Date)
     review_owner: Mapped[UUID | None] = mapped_column(Uuid)

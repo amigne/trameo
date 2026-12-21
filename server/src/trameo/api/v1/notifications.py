@@ -224,7 +224,7 @@ async def list_notifications(services: ServicesDep, user: CurrentUser) -> Notifi
     pages = {}
     for page_id in {n.page_id for n in found if n.page_id is not None}:
         page = await services.documents.get_page(page_id)
-        if page is not None and page.trashed_at is None:
+        if page is not None and not page.in_trash:
             pages[page_id] = page
     roles = {m.workspace_id: m.role for m in await services.access.memberships_of(user.user.id)}
     ids = []

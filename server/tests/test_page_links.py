@@ -389,6 +389,8 @@ async def test_database_at_squashed_page_links_head_is_taken_over(migrated: str)
     engine = create_async_engine(migrated)
     async with engine.begin() as conn:
         await conn.execute(text("UPDATE alembic_version SET version_num = '0009_page_links'"))
+        # As 0009_page_links left it, before 0009_page_in_trash.
+        await conn.execute(text("ALTER TABLE pages DROP COLUMN in_trash"))
     await _upgrade(migrated)
     async with engine.connect() as conn:
         version = (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one()

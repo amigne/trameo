@@ -19,6 +19,7 @@ from trameo.documents.tree import (
     PageNode,
     TagIndex,
     effective_parents,
+    in_trash,
     projected_nodes,
     read_tags,
 )
@@ -110,6 +111,7 @@ class DocumentService:
         tags: TagIndex | None,
     ) -> None:
         parents = effective_parents(nodes)
+        trash = in_trash(nodes, parents)
         rows = [
             {
                 "id": node.id,
@@ -124,6 +126,7 @@ class DocumentService:
                     if node.trashed_at_ms is not None
                     else None
                 ),
+                "in_trash": node.id in trash,
                 "review_at": node.review_at,
                 "review_owner": node.review_owner,
                 # Only a note at the root (of a personal workspace) is a scratchpad note.
@@ -157,6 +160,7 @@ class DocumentService:
                             "title",
                             "icon",
                             "trashed_at",
+                            "in_trash",
                             "review_at",
                             "review_owner",
                             "scratchpad_at",
@@ -217,7 +221,7 @@ class DocumentService:
                 select(Page).where(
                     Page.review_at <= day,
                     Page.review_owner.is_not(None),
-                    Page.trashed_at.is_(None),
+                    ~Page.in_trash,
                 )
             )
             return [Page(**row._mapping) for row in rows]
@@ -225,9 +229,7 @@ class DocumentService:
     async def scratchpad_due(self, day: date) -> list[Page]:
         """Scratchpad notes out of the trash whose reminder day is `day` or before (#413)."""
         async with self._engine.connect() as conn:
-            rows = await conn.execute(
-                select(Page).where(Page.scratchpad_at <= day, Page.trashed_at.is_(None))
-            )
+            rows = await conn.execute(select(Page).where(Page.scratchpad_at <= day, ~Page.in_trash))
             return [Page(**row._mapping) for row in rows]
 
     async def get_pages(self, page_ids: list[UUID]) -> dict[UUID, Page]:
@@ -309,7 +311,7 @@ class DocumentService:
             select(func.count())
             .select_from(PageTag)
             .join(Page, Page.id == PageTag.page_id)
-            .where(PageTag.tag_id == Tag.id, Page.trashed_at.is_(None))
+            .where(PageTag.tag_id == Tag.id, ~Page.in_trash)
             .scalar_subquery()
         )
         async with self._engine.connect() as conn:

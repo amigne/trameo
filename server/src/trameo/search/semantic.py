@@ -176,7 +176,7 @@ _INDEXABLE = (
     """
     + _PATH
     + """
-    WHERE p.trashed_at IS NULL
+    WHERE NOT p.in_trash
       AND p.kind <> 'synced'
       AND NOT s.template
       AND s.body_indexed_at IS NOT NULL
@@ -215,7 +215,7 @@ _STALE = """
       SELECT p.id FROM pages p
       LEFT JOIN page_search s ON s.page_id = p.id
       JOIN workspaces w ON w.id = p.workspace_id
-      WHERE p.trashed_at IS NOT NULL
+      WHERE p.in_trash
          OR p.kind = 'synced'
          OR coalesce(s.template, false)
          OR w.deleted_at IS NOT NULL
@@ -233,7 +233,7 @@ _PASSAGES = text(
       FROM pages p
       LEFT JOIN page_search s ON s.page_id = p.id
       WHERE p.workspace_id IN :workspaces
-        AND p.trashed_at IS NULL
+        AND NOT p.in_trash
         AND p.kind <> 'synced'
         AND NOT coalesce(s.template, false)
         AND NOT (p.id = ANY(CAST(:exclude AS uuid[])))
