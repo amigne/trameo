@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from croniter import croniter  # type: ignore[import-untyped]
 from pydantic import Field, PostgresDsn, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -135,6 +136,14 @@ class Settings(BaseSettings):
     def _unset_when_empty(cls, value: object) -> object:
         # docker compose passes an empty variable when .env leaves it blank.
         return None if isinstance(value, str) and not value.strip() else value
+
+    @field_validator("backup_cron")
+    @classmethod
+    def _cron(cls, value: str) -> str:
+        # Refused at startup rather than by the worker's scheduler later (#556).
+        if not croniter.is_valid(value):
+            raise ValueError(f"invalid cron expression: {value}")
+        return value
 
     @field_validator("time_zone")
     @classmethod
