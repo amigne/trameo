@@ -103,6 +103,14 @@ Les autres outils prennent la même adresse et le même en-tête dans leurs rég
 
 L'outil agit avec vos droits, dans les espaces que le jeton atteint ; ses modifications apparaissent dans l'historique des pages comme les vôtres.
 
+### Ajouter Trameo comme connecteur
+
+Les assistants qui ajoutent un connecteur par son adresse (Claude, ChatGPT…) n'ont pas besoin de jeton : une fois que l'administrateur a autorisé les [applications connectées](administration.md#applications-connectées), ajoutez un connecteur personnalisé avec l'adresse `https://<votre serveur>/api/mcp`. L'assistant ouvre Trameo : connectez-vous si besoin, choisissez l'accès et les espaces, puis cliquez sur **Autoriser**.
+
+![La page de consentement d'un connecteur](images/oauth-consent.png)
+
+La connexion figure dans **Mon compte** › **Jetons d'API** comme **Application connectée** : l'assistant la renouvelle de lui-même, jusqu'à ce que vous la révoquiez ou la laissiez inutilisée 30 jours.
+
 ## Limites
 
 - Un jeton ne peut pas gérer les jetons, le mot de passe, les appareils ni l'instance.

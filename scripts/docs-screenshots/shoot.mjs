@@ -1571,6 +1571,40 @@ async function mcpToolsScene(lang, t, data, out, page) {
   await workspaceSettings.screenshot({ path: join(out, "ai-guidelines.png") });
   console.log(`  ${lang}/images/ai-guidelines.png`);
   await page.keyboard.press("Escape");
+
+  // A connector asks for access through OAuth (#498): the consent page.
+  await ok(
+    await data.api.put("/api/v1/admin/oauth", { data: { policy: "open", hosts: [] } }),
+    "OAuth policy",
+  );
+  const connector = await ok(
+    await data.api.post("/api/oauth/register", {
+      data: {
+        client_name: fr ? "Assistant IA" : "AI assistant",
+        redirect_uris: ["https://assistant.example/oauth/callback"],
+        token_endpoint_auth_method: "none",
+      },
+    }),
+    "OAuth client",
+  );
+  const consent = new URLSearchParams({
+    client_id: connector.client_id,
+    redirect_uri: "https://assistant.example/oauth/callback",
+    response_type: "code",
+    code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    code_challenge_method: "S256",
+    scope: "read write",
+    state: "docs",
+  });
+  await page.goto(`${BASE}/oauth/authorize?${consent}`);
+  await page.getByRole("button", { name: t("Allow") }).waitFor();
+  await page.evaluate(() => document.activeElement?.blur());
+  await settle(page);
+  await saveShot(page, out, lang, "oauth-consent");
+  await ok(
+    await data.api.put("/api/v1/admin/oauth", { data: { policy: "off", hosts: [] } }),
+    "OAuth policy",
+  );
   const tripTitle = lang === "fr" ? "Voyage à Lisbonne" : "Trip to Lisbon";
   await page.goto(`${BASE}/p/${await data.byTitle(tripTitle)}`);
   await page.locator(".ProseMirror").first().waitFor();

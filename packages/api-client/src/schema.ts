@@ -972,6 +972,85 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/oauth/authorization": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Authorization
+         * @description What an application asks, for the consent page.
+         */
+        get: operations["getOAuthAuthorization"];
+        put?: never;
+        /**
+         * Answer Authorization
+         * @description The person's answer: a code for the application, or a refusal.
+         */
+        post: operations["answerOAuthAuthorization"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/oauth": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Oauth Settings */
+        get: operations["getOAuthSettings"];
+        /** Set Oauth Settings */
+        put: operations["setOAuthSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/oauth/clients/{client_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve Client */
+        post: operations["approveOAuthClient"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/oauth/clients/{client_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Client
+         * @description Forgets an application and revokes the tokens given to it.
+         */
+        delete: operations["deleteOAuthClient"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{workspace_id}/transfers": {
         parameters: {
             query?: never;
@@ -2823,6 +2902,11 @@ export interface components {
             /** @description A database the answer proposes (#278): created instead of the blocks. */
             database?: components["schemas"]["DatabaseSpec"] | null;
         };
+        /** AnswerOut */
+        AnswerOut: {
+            /** Redirect To */
+            redirect_to: string;
+        };
         /** AttachmentOut */
         AttachmentOut: {
             /**
@@ -2856,6 +2940,45 @@ export interface components {
             id: string;
             /** Name */
             name: string | null;
+        };
+        /** AuthorizationIn */
+        AuthorizationIn: {
+            /** Client Id */
+            client_id: string;
+            /** Redirect Uri */
+            redirect_uri: string;
+            /** Response Type */
+            response_type: string;
+            /** Code Challenge */
+            code_challenge: string;
+            /** Code Challenge Method */
+            code_challenge_method: string;
+            /** State */
+            state?: string | null;
+            /** Resource */
+            resource?: string | null;
+            /** Allow */
+            allow: boolean;
+            /**
+             * Access
+             * @default read
+             * @enum {string}
+             */
+            access: "read" | "write";
+            /** Workspace Ids */
+            workspace_ids?: string[] | null;
+        };
+        /** AuthorizationOut */
+        AuthorizationOut: {
+            /** Client Name */
+            client_name: string;
+            /** Redirect Host */
+            redirect_host: string;
+            /**
+             * Access
+             * @enum {string}
+             */
+            access: "read" | "write";
         };
         /** AutomationCatalogOut */
         AutomationCatalogOut: {
@@ -4518,6 +4641,11 @@ export interface components {
             last_used_at: string | null;
             /** Last Used Ip */
             last_used_ip: string | null;
+            /**
+             * Application
+             * @default false
+             */
+            application: boolean;
             /** Token */
             token: string;
         };
@@ -4747,6 +4875,55 @@ export interface components {
             /** Parent Id */
             parent_id?: string | null;
         };
+        /** OAuthClientOut */
+        OAuthClientOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Redirect Uris */
+            redirect_uris: string[];
+            /** Hosts */
+            hosts: string[];
+            /** Approved */
+            approved: boolean;
+            /** Allowed */
+            allowed: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Last Used At */
+            last_used_at: string | null;
+            /** Grants */
+            grants: number;
+        };
+        /** OAuthSettingsIn */
+        OAuthSettingsIn: {
+            /**
+             * Policy
+             * @enum {string}
+             */
+            policy: "off" | "open" | "allowlist" | "approval";
+            /** Hosts */
+            hosts?: string[];
+        };
+        /** OAuthSettingsOut */
+        OAuthSettingsOut: {
+            /**
+             * Policy
+             * @enum {string}
+             */
+            policy: "off" | "open" | "allowlist" | "approval";
+            /** Hosts */
+            hosts: string[];
+            /** Clients */
+            clients: components["schemas"]["OAuthClientOut"][];
+        };
         /** OptionOut */
         OptionOut: {
             /** Id */
@@ -4815,6 +4992,11 @@ export interface components {
             last_used_at: string | null;
             /** Last Used Ip */
             last_used_ip: string | null;
+            /**
+             * Application
+             * @default false
+             */
+            application: boolean;
             /**
              * Owner Id
              * Format: uuid
@@ -5649,6 +5831,11 @@ export interface components {
             last_used_at: string | null;
             /** Last Used Ip */
             last_used_ip: string | null;
+            /**
+             * Application
+             * @default false
+             */
+            application: boolean;
         };
         /** TransferIn */
         TransferIn: {
@@ -7981,6 +8168,191 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getOAuthAuthorization: {
+        parameters: {
+            query?: {
+                client_id?: string;
+                redirect_uri?: string;
+                response_type?: string;
+                code_challenge?: string;
+                code_challenge_method?: string;
+                scope?: string;
+                resource?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthorizationOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    answerOAuthAuthorization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AuthorizationIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnswerOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getOAuthSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthSettingsOut"];
+                };
+            };
+        };
+    };
+    setOAuthSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OAuthSettingsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthSettingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approveOAuthClient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                client_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthSettingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    deleteOAuthClient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                client_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthSettingsOut"];
+                };
             };
             /** @description Validation Error */
             422: {

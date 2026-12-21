@@ -25,6 +25,7 @@ import { MoveDialog } from "./moves.tsx";
 import { useNarrow } from "./narrow.ts";
 import { native } from "./native.ts";
 import { navigateToPage, onNavigate, useRoute } from "./navigation.ts";
+import { OAuthConsent } from "./OAuthConsent.tsx";
 import { createAndOpen } from "./PageTree.tsx";
 import { PageView } from "./PageView.tsx";
 import { PropertiesView } from "./PropertiesView.tsx";
@@ -73,6 +74,7 @@ function Gate() {
       return native ? <ConnectScreen /> : <LoginScreen />;
     case "user":
       if (state.user.must_change_password && !state.offline) return <PasswordChangeScreen />;
+      if (route.kind === "oauth") return <OAuthConsent />;
       return (
         <WorkspaceProvider key={state.user.id}>
           <WorkspaceIcons>

@@ -12,9 +12,17 @@ from tests.conftest import Account
 pytestmark = pytest.mark.db
 
 # The last revision; the tests below rewind a database past what it adds.
-HEAD = "0010_ai_guidelines"
-# What 0010_ai_guidelines adds, undone: as 0009_page_in_trash left it.
-AFTER_0009 = ("ALTER TABLE ai_workspace_settings DROP COLUMN guidelines_page_id",)
+HEAD = "0011_mcp_oauth"
+# What 0010_ai_guidelines and 0011_mcp_oauth add, undone: as 0009_page_in_trash left it.
+AFTER_0009 = (
+    "ALTER TABLE api_tokens DROP COLUMN oauth_client_id",
+    "ALTER TABLE api_tokens DROP COLUMN refresh_hash",
+    "ALTER TABLE api_tokens DROP COLUMN previous_refresh_hash",
+    "ALTER TABLE api_tokens DROP COLUMN refresh_expires_at",
+    "DROP TABLE oauth_codes",
+    "DROP TABLE oauth_clients",
+    "ALTER TABLE ai_workspace_settings DROP COLUMN guidelines_page_id",
+)
 # What 0009_page_in_trash adds, undone: as 0008_scratchpad_and_links left it.
 AFTER_0008 = (*AFTER_0009, "ALTER TABLE pages DROP COLUMN in_trash")
 # What 0008_scratchpad_and_links adds, undone: as 0007_notifications_automations left it.

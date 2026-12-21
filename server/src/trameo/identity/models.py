@@ -76,6 +76,42 @@ class SetupCode(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class OAuthClient(Base):
+    """An application registered through OAuth dynamic client registration (#498, ADR
+    0059): a public client (no secret), its redirect addresses fixed at registration."""
+
+    __tablename__ = "oauth_clients"
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, server_default=text("uuidv7()"))
+    # Given by the client itself: shown with the host it redirects to, never trusted alone.
+    name: Mapped[str] = mapped_column(String(100))
+    redirect_uris: Mapped[list[str]] = mapped_column(ARRAY(Text))
+    # False while it waits for an administrator (registration policy "approval").
+    approved: Mapped[bool] = mapped_column(Boolean)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    created_ip: Mapped[str | None] = mapped_column(INET)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class OAuthCode(Base):
+    """An authorization code (#498): single use, a few minutes, bound to its client, its
+    redirect address and the PKCE challenge; carries what the person consented to."""
+
+    __tablename__ = "oauth_codes"
+    __table_args__ = (CheckConstraint("access IN ('read', 'write')", name="access_known"),)
+
+    code_hash: Mapped[bytes] = mapped_column(LargeBinary(32), primary_key=True)
+    client_id: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("oauth_clients.id", ondelete="CASCADE"), index=True
+    )
+    user_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="CASCADE"))
+    redirect_uri: Mapped[str] = mapped_column(Text)
+    code_challenge: Mapped[str] = mapped_column(String(128))
+    access: Mapped[str] = mapped_column(String(8))
+    workspace_ids: Mapped[list[UUID] | None] = mapped_column(ARRAY(Uuid))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class ApiToken(Base):
     """Personal access token (ADR 0037): only its digest is kept."""
 
@@ -98,3 +134,13 @@ class ApiToken(Base):
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_used_ip: Mapped[str | None] = mapped_column(INET)
+    # A token given to an application through OAuth (#498): short-lived, renewed with a
+    # rotating refresh token, until `refresh_expires_at`. Deleting the client deletes it.
+    oauth_client_id: Mapped[UUID | None] = mapped_column(
+        Uuid, ForeignKey("oauth_clients.id", ondelete="CASCADE"), index=True
+    )
+    refresh_hash: Mapped[bytes | None] = mapped_column(LargeBinary(32), unique=True)
+    # The refresh token it replaced: presented again, it shows a stolen token (the grant
+    # is revoked).
+    previous_refresh_hash: Mapped[bytes | None] = mapped_column(LargeBinary(32), index=True)
+    refresh_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

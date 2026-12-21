@@ -103,6 +103,14 @@ Other tools take the same address and header in their settings, often in this fo
 
 The tool acts with your rights, in the workspaces the token reaches; its changes show in the page history as yours.
 
+### Adding Trameo as a connector
+
+Assistants that take a connector by its address (Claude, ChatGPT…) need no token: once the administrator has allowed [connected applications](administration.md#connected-applications), add a custom connector with the address `https://<your server>/api/mcp`. The assistant opens Trameo: sign in if needed, then choose the access and the workspaces, and click **Allow**.
+
+![The consent page of a connector](images/oauth-consent.png)
+
+The connection is listed in **My account** › **API tokens** as a **Connected application**: the assistant renews it by itself, until you revoke it or leave it unused for 30 days.
+
 ## Limits
 
 - A token cannot manage tokens, the password, devices or the instance.

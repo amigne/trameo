@@ -57,6 +57,7 @@ from trameo.documents.row_template import has_template_content, template_rows
 from trameo.documents.search_text import body_text, page_content, root_props, row_props
 from trameo.files import AttachmentInfo, FileService, LocalStorage, ReferenceProjector
 from trameo.identity import IdentityService, SessionUser, UserInfo
+from trameo.identity.oauth import OAuthService
 from trameo.identity.tokens import TokenService
 from trameo.instance import SettingsService
 from trameo.jobs.notifications import build_notifications
@@ -266,6 +267,8 @@ class Services:
     automations: AutomationService
     # Personal access tokens (ADR 0037).
     tokens: TokenService
+    # OAuth for MCP connectors (#498, ADR 0059).
+    oauth: OAuthService
     # Settings of the instance, and the PDF made by the server (ADR 0038).
     instance: SettingsService
     pdf: PdfRenderer
@@ -447,6 +450,7 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
             max_seconds=settings.automation_max_seconds,
         ),
     )
+    tokens = TokenService(engine)
     services = Services(
         engine=engine,
         store=store,
@@ -479,7 +483,8 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
         notifications=notifications,
         ai=AiService(engine, secrets_box(settings)),
         automations=automations,
-        tokens=TokenService(engine),
+        tokens=tokens,
+        oauth=OAuthService(engine, tokens),
         instance=SettingsService(engine),
         pdf=PdfRenderer(settings.pdf_renderer_url, settings.pdf_page_url),
         print_tickets=PrintTickets(),
