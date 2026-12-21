@@ -2,6 +2,8 @@
 //! the application itself so that it opens offline, and connected to the person's Trameo
 //! server.
 
+#[cfg(target_os = "android")]
+mod keystore;
 mod relay;
 
 use http::header::{CONTENT_SECURITY_POLICY, CONTENT_TYPE};
@@ -177,7 +179,12 @@ pub fn run() {
         })
         .setup(|app| {
             let file = app.path().app_config_dir()?.join("connection.json");
-            app.manage(Relay::new(file, device_name()));
+            // On Android, the token is encrypted with a key of the Keystore (#634).
+            #[cfg(target_os = "android")]
+            let vault: Option<Box<dyn relay::Vault>> = Some(Box::new(keystore::Keystore));
+            #[cfg(not(target_os = "android"))]
+            let vault: Option<Box<dyn relay::Vault>> = None;
+            app.manage(Relay::with_vault(file, device_name(), vault));
             let navigation = app.handle().clone();
             let popups = app.handle().clone();
             WebviewWindowBuilder::new(app, "main", WebviewUrl::CustomProtocol(app_url()))
