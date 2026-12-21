@@ -266,6 +266,7 @@
           "auth"
         ],
         "summary": "Logout",
+        "description": "Closes the browser session. Not available with an access token: a native client\nsigns out with `DELETE /auth/device`, a script revokes its token.",
         "operationId": "logout",
         "responses": {
           "204": {

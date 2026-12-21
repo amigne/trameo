@@ -380,6 +380,14 @@ async def create_sync_ticket(
 async def logout(
     request: Request, response: Response, services: ServicesDep, user: OptionalUser
 ) -> None:
+    """Closes the browser session. Not available with an access token: a native client
+    signs out with `DELETE /auth/device`, a script revokes its token."""
+    if user is not None and user.token is not None:
+        raise ApiError(
+            status.HTTP_403_FORBIDDEN,
+            "session_required",
+            "Not available with an access token: sign in instead",
+        )
     if user is not None:
         await services.identity.close_session(user.session)
         services.revoke_session(user.session)

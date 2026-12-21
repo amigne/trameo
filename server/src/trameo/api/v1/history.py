@@ -19,7 +19,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Query
 from pycrdt import Doc
-from pydantic import BaseModel
+from pydantic import AwareDatetime, BaseModel
 
 from trameo.api.bootstrap import Services
 from trameo.api.errors import ApiError
@@ -287,8 +287,9 @@ async def page_changes_by(
     services: ServicesDep,
     user: CurrentUser,
     author: UUID,
-    start: Annotated[datetime, Query(description="Start of the period")],
-    end: Annotated[datetime, Query(description="End of the period, excluded")],
+    # With a time zone (#554): a naive date is refused (422), it cannot be compared.
+    start: Annotated[AwareDatetime, Query(description="Start of the period")],
+    end: Annotated[AwareDatetime, Query(description="End of the period, excluded")],
 ) -> VersionStateOut:
     """The page after the last change one person made to it during a period (a day of
     the journal, #174), with the blocks they changed then."""
