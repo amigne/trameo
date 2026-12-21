@@ -106,7 +106,7 @@ try {
     baseURL: BASE,
     viewport: { width: 1280, height: 900 },
   });
-  await other.addCookies(cookies.map((cookie) => ({ ...cookie, secure: false })));
+  await shareCookies(admin, other);
   const second = await other.newPage();
   await tab.goto(`/p/${page.id}`);
   await second.goto(`/p/${page.id}`);
