@@ -205,6 +205,27 @@ Quand une clé a un quota, ce qu'il vous reste s'affiche à côté d'elle dans l
 - Une requête commencée avant l'épuisement du quota va jusqu'au bout, même si elle le dépasse.
 - Quand il reste peu de jetons sur une clé, les requêtes envoyées en même temps (depuis plusieurs onglets ou appareils) ne sont pas toutes acceptées : attendez la première réponse, puis redemandez.
 
+### Consignes pour l'IA
+
+Un propriétaire de l'espace peut choisir une page de l'espace comme **Consignes pour l'IA**, dans **Membres et réglages** › **Assistant IA**. Rédigez-la comme n'importe quelle page, pour l'IA : comment l'espace est organisé, où va chaque type de page, le format des pages, les modèles et propriétés à utiliser. L'assistant la suit quand il écrit ou propose du contenu, de même que les [outils d'IA connectés par MCP](api.md#outils-dia-mcp). Choisissez **Aucune consigne** pour ne plus l'utiliser.
+
+Par exemple :
+
+```markdown
+## Structure
+
+- Les comptes rendus de réunion vont sous **Réunions**, une page par réunion, intitulée `AAAA-MM-JJ Sujet`.
+- Chaque projet a sa page sous **Projets** ; ses tâches vont dans la base **Tâches**.
+
+## Format
+
+- Commencer un compte rendu à partir du modèle **Réunion** ; remplir **Date** et **Participants**.
+- Écrire les décisions sous le titre **Décisions**, les actions en tâches (`- [ ]`).
+- Taguer les pages avec le nom de leur projet.
+```
+
+![La page de consignes pour l'IA d'un espace](images/ai-guidelines.png)
+
 ### Désactiver l'assistant dans un espace
 
 Un propriétaire de l'espace peut cocher **Désactiver l'IA dans cet espace, quelle que soit la clé (personnelles comprises)** dans **Membres et réglages** › **Assistant IA**. Plus personne ne peut alors utiliser l'assistant dans cet espace.

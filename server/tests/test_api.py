@@ -12,9 +12,11 @@ from tests.conftest import Account
 pytestmark = pytest.mark.db
 
 # The last revision; the tests below rewind a database past what it adds.
-HEAD = "0009_page_in_trash"
+HEAD = "0010_ai_guidelines"
+# What 0010_ai_guidelines adds, undone: as 0009_page_in_trash left it.
+AFTER_0009 = ("ALTER TABLE ai_workspace_settings DROP COLUMN guidelines_page_id",)
 # What 0009_page_in_trash adds, undone: as 0008_scratchpad_and_links left it.
-AFTER_0008 = ("ALTER TABLE pages DROP COLUMN in_trash",)
+AFTER_0008 = (*AFTER_0009, "ALTER TABLE pages DROP COLUMN in_trash")
 # What 0008_scratchpad_and_links adds, undone: as 0007_notifications_automations left it.
 AFTER_0007 = (
     *AFTER_0008,
@@ -139,6 +141,7 @@ RELEASED = {
     "0006_tokens_and_settings": AFTER_0006,  # 0.1.2, 0.1.3
     "0007_notifications_automations": AFTER_0007,  # 0.2.0, 0.2.1
     "0008_scratchpad_and_links": AFTER_0008,  # 0.3.0, 0.3.1
+    "0009_page_in_trash": AFTER_0009,  # 0.3.5
 }
 
 

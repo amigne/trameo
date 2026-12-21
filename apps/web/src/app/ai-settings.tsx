@@ -658,8 +658,81 @@ export function AiWorkspaceSection({ workspaceId }: { workspaceId: string }) {
         )}
       </p>
       <AiKeys level="workspace" workspaceId={workspaceId} />
+      <GuidelinesSetting workspaceId={workspaceId} />
       <McpWorkspaceSection workspaceId={workspaceId} />
     </div>
+  );
+}
+
+/** The page that tells AI how the workspace is organised (#499): read by the assistant
+ * and by AI tools connected through MCP. */
+function GuidelinesSetting({ workspaceId }: { workspaceId: string }) {
+  const queryClient = useQueryClient();
+  const key = ["ai", "guidelines", workspaceId];
+  const chosen = useQuery({
+    queryKey: key,
+    queryFn: async () =>
+      (
+        await api.GET("/api/v1/workspaces/{workspace_id}/ai-guidelines", {
+          params: { path: { workspace_id: workspaceId } },
+        })
+      ).data ?? null,
+  });
+  const pages = useQuery({
+    queryKey: ["ai", "guidelines-pages", workspaceId],
+    queryFn: async () =>
+      (
+        (
+          await api.GET("/api/v1/workspaces/{workspace_id}/pages", {
+            params: { path: { workspace_id: workspaceId } },
+          })
+        ).data ?? []
+      )
+        .filter((page) => page.kind === "page" && !page.trashed_at)
+        .sort((a, b) => (a.title || "").localeCompare(b.title || "")),
+  });
+  const [error, setError] = useState<string | null>(null);
+  const current = chosen.data?.page_id ?? "";
+  return (
+    <section className="flex flex-col gap-2" aria-labelledby="ai-guidelines-title">
+      <h3 id="ai-guidelines-title" className="text-[13px] font-semibold">
+        {t("AI guidelines")}
+      </h3>
+      <p className="text-[12px] text-fg-faint">
+        {t(
+          "A page that tells AI how this workspace is organised: where to file pages, their format, the templates and properties to use. The assistant follows it, and so do AI tools connected through MCP.",
+        )}
+      </p>
+      <Select
+        aria-label={t("AI guidelines page")}
+        className="h-8 max-w-96 text-[13px]"
+        value={current}
+        disabled={!chosen.data || !pages.data}
+        onChange={async (event) => {
+          setError(null);
+          const { error: refused } = await api.PUT(
+            "/api/v1/workspaces/{workspace_id}/ai-guidelines",
+            {
+              params: { path: { workspace_id: workspaceId } },
+              body: { page_id: event.target.value || null },
+            },
+          );
+          if (refused) setError(errorMessage(refused));
+          await queryClient.invalidateQueries({ queryKey: key });
+        }}
+      >
+        <option value="">{t("No guidelines")}</option>
+        {current && !pages.data?.some((page) => page.id === current) && (
+          <option value={current}>{chosen.data?.title || t("Untitled")}</option>
+        )}
+        {pages.data?.map((page) => (
+          <option key={page.id} value={page.id}>
+            {page.title || t("Untitled")}
+          </option>
+        ))}
+      </Select>
+      {error && <FormError>{error}</FormError>}
+    </section>
   );
 }
 

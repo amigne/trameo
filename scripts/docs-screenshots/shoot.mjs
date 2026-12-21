@@ -1531,6 +1531,46 @@ async function mcpToolsScene(lang, t, data, out, page) {
 
   const choices = `/api/v1/ai/workspaces/${data.workspace.id}/mcp-servers`;
   await ok(await data.api.put(choices, { data: { servers: [server] } }), "MCP choice");
+
+  // The AI guidelines of the workspace (#499): a page, chosen in its AI settings.
+  const fr = lang === "fr";
+  const rules = await ok(
+    await data.api.post(`/api/v1/workspaces/${data.workspace.id}/pages`, {
+      data: {
+        title: fr ? "Consignes pour l'IA" : "AI guidelines",
+        markdown: fr
+          ? "## Structure\n\n- Les comptes rendus de réunion vont sous **Réunions**.\n\n## Format\n\n- Écrire les décisions sous le titre **Décisions**."
+          : "## Structure\n\n- Meeting notes go under **Meetings**.\n\n## Format\n\n- Write decisions under the heading **Decisions**.",
+      },
+    }),
+    "guidelines page",
+  );
+  await ok(
+    await data.api.put(`/api/v1/workspaces/${data.workspace.id}/ai-guidelines`, {
+      data: { page_id: rules.id },
+    }),
+    "guidelines",
+  );
+  await page.goto(`${BASE}/`);
+  await page
+    .getByRole("button", {
+      name: t("Workspace: {{name}}. Switch workspace", { name: data.workspace.name }),
+    })
+    .click();
+  await page.getByRole("menuitem", { name: t("Members and settings") }).click();
+  const workspaceSettings = page.getByRole("dialog", { name: t("Workspace settings") });
+  await workspaceSettings.getByRole("tab", { name: t("AI assistant") }).click();
+  const guidelines = workspaceSettings.getByLabel(t("AI guidelines page"));
+  await guidelines.scrollIntoViewIfNeeded();
+  await page.waitForFunction(
+    (id) => document.querySelector("#ai-guidelines-title + p + select")?.value === id,
+    rules.id,
+  );
+  await page.evaluate(() => document.activeElement?.blur());
+  await settle(page);
+  await workspaceSettings.screenshot({ path: join(out, "ai-guidelines.png") });
+  console.log(`  ${lang}/images/ai-guidelines.png`);
+  await page.keyboard.press("Escape");
   const tripTitle = lang === "fr" ? "Voyage à Lisbonne" : "Trip to Lisbon";
   await page.goto(`${BASE}/p/${await data.byTitle(tripTitle)}`);
   await page.locator(".ProseMirror").first().waitFor();

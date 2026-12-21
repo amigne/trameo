@@ -7,7 +7,7 @@ from typing import Any
 import httpx
 import pytest
 
-from tests.conftest import Account
+from tests.conftest import Account, MakeAccount
 
 pytestmark = pytest.mark.db
 
@@ -69,7 +69,15 @@ async def test_connect_search_and_read(client: httpx.AsyncClient, alice: Account
 
     tools = {t["name"]: t for t in (await mcp.send("tools/list"))["result"]["tools"]}
     # A read-only token is offered the reading tools only.
-    assert set(tools) == {"list_workspaces", "list_pages", "search", "read_page", "read_database"}
+    assert set(tools) == {
+        "list_workspaces",
+        "list_pages",
+        "search",
+        "read_page",
+        "read_database",
+        "get_guidelines",
+        "list_templates",
+    }
     assert tools["read_page"]["annotations"]["readOnlyHint"] is True
 
     text, failed = await mcp.call("list_workspaces")
@@ -184,3 +192,100 @@ async def test_authentication(client: httpx.AsyncClient, alice: Account) -> None
     cookie = await client.post("/api/mcp", headers=alice.headers, json=message)
     assert cookie.status_code == 401
     assert (await client.get("/api/mcp")).status_code == 405
+
+
+async def test_guidelines_and_filing_tools(client: httpx.AsyncClient, alice: Account) -> None:
+    """#499: the workspace's AI guidelines reach the client; templates, moves, tags, rows and
+    section edits through the API."""
+    space = alice.workspace_id
+
+    async def page(title: str, markdown: str = "", **extra: Any) -> str:
+        created = await client.post(
+            f"/api/v1/workspaces/{space}/pages",
+            headers=alice.headers,
+            json={"title": title, "markdown": markdown, **extra},
+        )
+        assert created.status_code == 201, created.text
+        return str(created.json()["id"])
+
+    rules = await page("AI guidelines", "Meeting notes go under **Meetings**.")
+    meetings = await page("Meetings")
+    # Only owners choose it; a page of the workspace only.
+    url = f"/api/v1/workspaces/{space}/ai-guidelines"
+    assert (await client.get(url, headers=alice.headers)).json()["page_id"] is None
+    wrong = await client.put(url, headers=alice.headers, json={"page_id": space})
+    assert wrong.status_code == 422
+    chosen = await client.put(url, headers=alice.headers, json={"page_id": rules})
+    assert chosen.status_code == 200, chosen.text
+    assert chosen.json() == {"page_id": rules, "title": "AI guidelines"}
+
+    mcp = Mcp(client, await _token(client, alice, "write"))
+    init = await mcp.send(
+        "initialize",
+        {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t"}},
+    )
+    instructions = init["result"]["instructions"]
+    assert "Meeting notes go under **Meetings**." in instructions
+    assert space in instructions
+    text, failed = await mcp.call("get_guidelines", workspace_id=space)
+    assert not failed
+    assert "Meeting notes go under" in text
+
+    tools = {t["name"]: t for t in (await mcp.send("tools/list"))["result"]["tools"]}
+    assert {"move_page", "set_tags", "add_row", "list_templates"} <= set(tools)
+    assert tools["move_page"]["annotations"]["readOnlyHint"] is False
+    assert "get_guidelines" in tools["create_page"]["description"]
+
+    note = await page("Weekly", "# Decisions\n\nNone yet.\n\n# Next\n\nLater.")
+    _, failed = await mcp.call("move_page", page_id=note, parent_id=meetings)
+    assert not failed
+    _, failed = await mcp.call("set_tags", page_id=note, add=["meeting", "weekly"])
+    assert not failed
+    _, failed = await mcp.call(
+        "edit_page", page_id=note, markdown="Ship 0.4.0.", heading="decisions", mode="replace"
+    )
+    assert not failed
+    _, failed = await mcp.call("edit_page", page_id=note, markdown="Plan 0.5.0.", heading="Next")
+    assert not failed
+    missing, failed = await mcp.call("edit_page", page_id=note, markdown="x", heading="Nope")
+    assert failed, missing
+    assert "Nope" in missing
+    tree = (await client.get(f"/api/v1/workspaces/{space}/pages", headers=alice.headers)).json()
+    weekly = next(p for p in tree if p["id"] == note)
+    assert weekly["parent_id"] == meetings
+    tags = (await client.get(f"/api/v1/workspaces/{space}/tags", headers=alice.headers)).json()
+    names = {t["id"]: t["name"] for t in tags}
+    assert sorted(names[t] for t in weekly["tag_ids"]) == ["meeting", "weekly"]
+    markdown = (await client.get(f"/api/v1/pages/{note}/markdown", headers=alice.headers)).text
+    assert "None yet." not in markdown
+    assert markdown.index("Decisions") < markdown.index("Ship 0.4.0.") < markdown.index("Next")
+    assert markdown.index("Later.") < markdown.index("Plan 0.5.0.")
+    # A page cannot go under itself.
+    _, failed = await mcp.call("move_page", page_id=meetings, parent_id=note)
+    assert failed
+    _, failed = await mcp.call("move_page", page_id=note)
+    assert not failed
+
+    text, failed = await mcp.call("list_templates", workspace_id=space)
+    assert not failed
+    assert json.loads(text) == []
+
+    # Cleared: none any more.
+    cleared = await client.put(url, headers=alice.headers, json={"page_id": None})
+    assert cleared.json() == {"page_id": None, "title": None}
+    text, _ = await mcp.call("get_guidelines", workspace_id=space)
+    assert text == "This workspace has no AI guidelines."
+
+
+async def test_guidelines_are_for_owners(
+    client: httpx.AsyncClient, alice: Account, make_account: MakeAccount
+) -> None:
+    """#499: a member who may write reads the guidelines but does not choose them."""
+    team = await client.post("/api/v1/workspaces", headers=alice.headers, json={"name": "Team"})
+    assert team.status_code == 201, team.text
+    workspace = team.json()["id"]
+    editor = await make_account(workspace, "editor")
+    url = f"/api/v1/workspaces/{workspace}/ai-guidelines"
+    assert (await client.get(url, headers=editor.headers)).status_code == 200
+    refused = await client.put(url, headers=editor.headers, json={"page_id": None})
+    assert refused.status_code == 403

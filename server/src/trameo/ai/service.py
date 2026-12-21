@@ -269,6 +269,36 @@ class AiService:
                 )
             )
 
+    async def guidelines_pages(self, workspace_ids: Collection[UUID]) -> dict[UUID, UUID]:
+        """The AI guidelines page of each workspace that has one (#499)."""
+        if not workspace_ids:
+            return {}
+        async with self._engine.connect() as conn:
+            rows = await conn.execute(
+                select(
+                    AiWorkspaceSettings.workspace_id, AiWorkspaceSettings.guidelines_page_id
+                ).where(
+                    AiWorkspaceSettings.workspace_id.in_(list(workspace_ids)),
+                    AiWorkspaceSettings.guidelines_page_id.is_not(None),
+                )
+            )
+            return {row[0]: row[1] for row in rows if row[1] is not None}
+
+    async def set_guidelines_page(self, workspace_id: UUID, page_id: UUID | None, by: UUID) -> None:
+        async with self._engine.begin() as conn:
+            await conn.execute(
+                insert(AiWorkspaceSettings)
+                .values(workspace_id=workspace_id, guidelines_page_id=page_id, updated_by=by)
+                .on_conflict_do_update(
+                    index_elements=[AiWorkspaceSettings.workspace_id],
+                    set_={
+                        "guidelines_page_id": page_id,
+                        "updated_by": by,
+                        "updated_at": func.now(),
+                    },
+                )
+            )
+
     # --- MCP servers (#217) ----------------------------------------------------------------
 
     @staticmethod

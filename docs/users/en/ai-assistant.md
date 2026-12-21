@@ -205,6 +205,27 @@ When a key has a quota, what is left for you appears next to it in the menu of k
 - A request started before the quota is used up is completed, even if it goes beyond it.
 - When little is left on a key, requests you send at the same time (from several tabs or devices) are not all accepted: wait for the first answer, then ask again.
 
+### AI guidelines
+
+An owner of the workspace can choose a page of the workspace as its **AI guidelines**, in **Members and settings** › **AI assistant**. Write it like any page, for AI: how the workspace is organised, where each kind of page goes, the format of pages, the templates and properties to use. The assistant follows it when it writes or suggests content, and so do the [AI tools connected through MCP](api.md#ai-tools-mcp). Choose **No guidelines** to stop using it.
+
+For example:
+
+```markdown
+## Structure
+
+- Meeting notes go under **Meetings**, one page per meeting, titled `YYYY-MM-DD Subject`.
+- Projects each have a page under **Projects**; their tasks go in the **Tasks** database.
+
+## Format
+
+- Start a meeting note from the **Meeting** template; fill **Date** and **Participants**.
+- Write decisions under the heading **Decisions**, actions as tasks (`- [ ]`).
+- Tag pages with the name of their project.
+```
+
+![The AI guidelines page of a workspace](images/ai-guidelines.png)
+
 ### Turning the assistant off in a workspace
 
 An owner of the workspace can tick **Turn AI off in this workspace, whatever the key (personal ones too)** in **Members and settings** › **AI assistant**. Nobody can then use the assistant in this workspace.

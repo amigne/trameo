@@ -262,3 +262,22 @@ def chat_location(page: Page | None) -> UUID | None:
     if page is None:
         return None
     return page.id if page.kind in ("folder", "database") else page.parent_id
+
+
+# The guidelines given to the assistant (#499), at most.
+MAX_GUIDELINES = 8_000
+
+
+async def guidelines(services: Services, workspace_id: UUID) -> str | None:
+    """The workspace's AI guidelines page, as Markdown, cut to `MAX_GUIDELINES`."""
+    page_id = (await services.ai.guidelines_pages([workspace_id])).get(workspace_id)
+    page = await services.documents.get_page(page_id) if page_id is not None else None
+    if page is None or page.in_trash or page.workspace_id != workspace_id or page.kind != "page":
+        return None
+    every = await services.documents.list_pages(workspace_id)
+    titles = {str(p.id): p.title.strip() or tr("Untitled") for p in every}
+    doc = await services.load_doc(str(page.id))
+    content: Node = fragment_to_json(doc.get(CONTENT, type=XmlFragment))
+    content = await services.page_expander(workspace_id)(content, page.id)
+    text = services.blocks.to_markdown(content, titles.get, lambda _other: None).strip()
+    return text[:MAX_GUIDELINES] or None
