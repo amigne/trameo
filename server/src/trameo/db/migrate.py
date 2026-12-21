@@ -15,6 +15,16 @@ MIGRATIONS_DIR = Path(__file__).parent / "migrations"
 MIGRATION_LOCK_ID = 7_301_000_001
 
 
+def include_object(
+    obj: object, name: str | None, type_: str, reflected: bool, compare_to: object | None
+) -> bool:
+    """What `--autogenerate` compares (#578). Tables and indexes that exist only in the
+    database, made by migrations in SQL (`page_links`, `page_search`, trigram indexes…) or
+    by procrastinate, are not in the models: they are left out instead of dropped."""
+    del obj, name, type_
+    return not (reflected and compare_to is None)
+
+
 class UnknownRevision(RuntimeError):
     """The database is at a revision this version does not know (#560): one of the
     revisions squashed before a release, or one of a newer version."""
