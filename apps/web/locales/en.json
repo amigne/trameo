@@ -144,7 +144,7 @@
   "A backup is already running": "A backup is already running",
   "A date property of a page or a database row reaches a moment: the same day, or some days before or after.": "A date property of a page or a database row reaches a moment: the same day, or some days before or after.",
   "A message sent by an automation.": "A message sent by an automation.",
-  "a module it uses was removed or disabled": "a module it uses was removed or disabled",
+  "a module it uses was removed, disabled or limited to other workspaces": "a module it uses was removed, disabled or limited to other workspaces",
   "A move deletes the pages from this workspace; links to them follow.": "A move deletes the pages from this workspace; links to them follow.",
   "A new comment in a thread you opened or wrote in.": "A new comment in a thread you opened or wrote in.",
   "A packing list for the trip, the outline of a report…": "A packing list for the trip, the outline of a report…",

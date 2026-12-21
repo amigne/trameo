@@ -183,7 +183,7 @@
   "A backup is already running": "Une sauvegarde est déjà en cours",
   "A date property of a page or a database row reaches a moment: the same day, or some days before or after.": "Une propriété date d'une page ou d'une ligne de base de données atteint un moment : le jour même, ou quelques jours avant ou après.",
   "A message sent by an automation.": "Un message envoyé par une automatisation.",
-  "a module it uses was removed or disabled": "un module qu'elle utilise a été supprimé ou désactivé",
+  "a module it uses was removed, disabled or limited to other workspaces": "un module qu'elle utilise a été supprimé, désactivé ou limité à d'autres espaces",
   "A move deletes the pages from this workspace; links to them follow.": "Un déplacement supprime les pages de cet espace ; les liens vers elles suivent.",
   "A new comment in a thread you opened or wrote in.": "Un nouveau commentaire dans un fil que vous avez ouvert ou auquel vous avez participé.",
   "A packing list for the trip, the outline of a report…": "Une liste d'affaires pour le voyage, le plan d'un rapport…",

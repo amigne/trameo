@@ -152,7 +152,11 @@ Le **Journal des exécutions** liste les dernières exécutions : leur résultat
 
 ## Pour qui agit une automatisation
 
-Une exécution démarrée par une personne (à la main, ou par une modification qu'elle a faite) agit avec les droits de cette personne : elle ne peut pas modifier une page que cette personne ne peut pas modifier. L'historique de la page montre ses modifications comme faites par l'automatisation, déclenchée par cette personne.
+Une exécution démarrée par une personne (à la main, avec **Exécuter maintenant**, ou par une modification qu'elle a faite) agit avec les droits de cette personne : elle ne peut pas modifier une page que cette personne ne peut pas modifier. L'historique de la page montre ses modifications comme faites par l'automatisation, déclenchée par cette personne.
+
+La personne qui crée une automatisation ou la modifie en dernier en est l'auteur : les exécutions que personne ne démarre agissent avec ses droits.
+
+Une automatisation ne modifie que des pages de son propre espace.
 
 ## Limites
 

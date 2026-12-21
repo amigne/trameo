@@ -152,7 +152,11 @@ In a Markdown export, a button becomes its label.
 
 ## Who an automation acts as
 
-A run started by a person (manually, or by a change they made) acts with that person's rights: it cannot change a page they cannot change. The page history shows its changes as made by the automation, triggered by that person.
+A run started by a person (manually, with **Run now**, or by a change they made) acts with that person's rights: it cannot change a page they cannot change. The page history shows its changes as made by the automation, triggered by that person.
+
+The person who creates or last edits an automation is its author: the runs nobody starts act with their rights.
+
+An automation only changes pages of its own workspace.
 
 ## Limits
 
