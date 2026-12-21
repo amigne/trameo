@@ -301,7 +301,7 @@ async def verify_backup(config: BackupConfig, name: str) -> dict[str, Any]:
             await _verify(config, layout, folder, manifest, checks)
         except Exception as exc:
             logger.exception("proof of backup %s", name)
-            checks.add("restauration", False, str(exc))
+            checks.add("restore", False, str(exc))
         if sealed_key(manifest) is not None and (folder / DUMP).is_file():
             try:
                 await asyncio.to_thread(_seal_dump, config, folder, manifest)

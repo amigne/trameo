@@ -17,6 +17,7 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from typing import Any
 from uuid import UUID
 
@@ -73,6 +74,11 @@ _CALLOUT_TONES = {
 # Shiki languages (AFFiNE) to Trameo's, when they differ.
 _LANGUAGES = {"shellscript": "bash", "shell": "bash", "plain text": None, "text": None}
 _EMBED_URL = re.compile(r"^affine:embed-([a-z-]+)$")
+
+
+def _props(block: dict[str, Any]) -> dict[str, Any]:
+    props = block.get("props")
+    return props if isinstance(props, dict) else {}
 
 
 def _color(value: Any) -> str | None:
@@ -206,6 +212,9 @@ class Snapshot:
         out: list[Node] = []
         boards: list[Node] = []
         for child in root.get("children") or []:
+            if not isinstance(child, dict):
+                self.c.warn(tr("An unreadable AFFiNE block was left out"), once="unreadable")
+                continue
             flavour = child.get("flavour")
             if flavour == "affine:surface":
                 # The whiteboard comes first in AFFiNE; here, after the page.
@@ -223,21 +232,42 @@ class Snapshot:
         i = 0
         while i < len(blocks):
             block = blocks[i]
+            if not isinstance(block, dict):
+                self.c.warn(tr("An unreadable AFFiNE block was left out"), once="unreadable")
+                i += 1
+                continue
             if block.get("flavour") == "affine:list":
-                kind = (block.get("props") or {}).get("type")
+                kind = _props(block).get("type")
                 run = [block]
                 while (
                     i + len(run) < len(blocks)
+                    and isinstance(blocks[i + len(run)], dict)
                     and blocks[i + len(run)].get("flavour") == "affine:list"
-                    and (blocks[i + len(run)].get("props") or {}).get("type") == kind
+                    and _props(blocks[i + len(run)]).get("type") == kind
                 ):
                     run.append(blocks[i + len(run)])
-                out.append(self.list_block(run))
+                out.extend(self._readable(run[0], partial(self._list, run)))
                 i += len(run)
                 continue
-            out.extend(self.block(block))
+            out.extend(self._readable(block, partial(self.block, block)))
             i += 1
         return out
+
+    def _list(self, run: list[dict[str, Any]]) -> list[Node]:
+        return [self.list_block(run)]
+
+    def _readable(self, block: dict[str, Any], convert: Callable[[], list[Node]]) -> list[Node]:
+        """The converted block; one of an unexpected shape is kept as JSON with a warning,
+        rather than failing the whole import (#556)."""
+        try:
+            return convert()
+        except AttributeError, KeyError, TypeError, ValueError:
+            flavour = str(block.get("flavour", ""))
+            self.c.warn(
+                tr("AFFiNE block {kind} could not be read: kept as JSON", kind=flavour),
+                once=f"unreadable:{flavour}",
+            )
+            return [self.c.imported("json", _json(block), tr("AFFiNE block {kind}", kind=flavour))]
 
     def block(self, block: dict[str, Any]) -> list[Node]:
         flavour = str(block.get("flavour", ""))

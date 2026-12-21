@@ -42,6 +42,30 @@ def smtp_config(
     return SmtpConfig(host.strip(), port, user, password, sender, security)
 
 
+def message(
+    config: SmtpConfig,
+    to: str,
+    subject: str,
+    text: str,
+    html: str | None = None,
+    sender_name: str | None = None,
+) -> EmailMessage:
+    mail = EmailMessage()
+    # A header holds one line (#556): a title with a line break would make the message
+    # fail to build. The subject keeps its words, on one line.
+    mail["Subject"] = " ".join(subject.split())
+    mail["From"] = (
+        formataddr((" ".join(sender_name.split()), config.from_address))
+        if sender_name
+        else (config.from_address)
+    )
+    mail["To"] = to
+    mail.set_content(text)
+    if html is not None:
+        mail.add_alternative(html, subtype="html")
+    return mail
+
+
 def send(
     config: SmtpConfig,
     to: str,
@@ -50,15 +74,7 @@ def send(
     html: str | None = None,
     sender_name: str | None = None,
 ) -> None:
-    mail = EmailMessage()
-    mail["Subject"] = subject
-    mail["From"] = (
-        formataddr((sender_name, config.from_address)) if sender_name else (config.from_address)
-    )
-    mail["To"] = to
-    mail.set_content(text)
-    if html is not None:
-        mail.add_alternative(html, subtype="html")
+    mail = message(config, to, subject, text, html, sender_name)
     context = ssl.create_default_context()
     smtp: smtplib.SMTP
     if config.security == "tls":

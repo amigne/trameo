@@ -12,6 +12,7 @@ import { CircleAlert, CircleCheck, Clock, DatabaseBackup, LoaderCircle } from "l
 import { useState } from "react";
 import { api } from "./api.ts";
 import { t } from "./i18n.ts";
+import { backupCheckLabel } from "./labels.ts";
 import { errorMessage } from "./session.tsx";
 
 type BackupState = components["schemas"]["BackupStateOut"];
@@ -24,17 +25,6 @@ const dateTime = {
 };
 
 /** Status of the backups; read again every 3 s while a backup runs or is requested. */
-
-// Names of the proof's checks, as the server writes them (ADR 0012).
-const CHECKS: Record<string, () => string> = {
-  manifest: () => t("manifest"),
-  dump: () => t("dump"),
-  "attached files": () => t("attached files"),
-  restore: () => t("restore"),
-  schema: () => t("schema"),
-  counts: () => t("counts"),
-  documents: () => t("documents"),
-};
 
 const CHANNELS: Record<string, () => string> = {
   webhook: () => t("webhook"),
@@ -226,9 +216,7 @@ export function BackupsSection({ open }: { open: boolean }) {
                               {check.ok ? "✓" : "✗"}
                             </span>
                             <span>
-                              <span className="font-medium">
-                                {CHECKS[check.name]?.() ?? check.name}
-                              </span>
+                              <span className="font-medium">{backupCheckLabel(check.name)}</span>
                               {t(": ")}
                               {check.detail}
                             </span>

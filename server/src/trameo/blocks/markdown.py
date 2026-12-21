@@ -5,12 +5,15 @@ there too, and the cases of `fixtures/blocks` check it on both sides.
 """
 
 import json
+import logging
 import re
 from collections.abc import Callable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
 from trameo.blocks.content import Node
 from trameo.blocks.migrations import stored_version
+
+logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
     from trameo.blocks.registry import BlockConverter, MarkConverter
@@ -134,7 +137,12 @@ class MarkdownSerializer:
     def block(self, node: Node) -> str:
         converter = self._converter(node)
         if converter is not None and converter.to_markdown is not None:
-            return converter.to_markdown(node, self)
+            try:
+                return converter.to_markdown(node, self)
+            except Exception:
+                # A module's converter that fails costs its block, not the whole export
+                # (#556): the block is written as if its module were missing.
+                logger.warning("markdown: block %s not converted", node.get("type"), exc_info=True)
         return self._fallback(node)
 
     def _fallback(self, node: Node) -> str:
@@ -192,7 +200,10 @@ class MarkdownSerializer:
             return str(node.get("text", ""))
         converter = self._converter(node)
         if converter is not None and converter.plain_text is not None:
-            return converter.plain_text(node, self)
+            try:
+                return converter.plain_text(node, self)
+            except Exception:
+                logger.warning("text: block %s not converted", node.get("type"), exc_info=True)
         content = node.get("content") or []
         inline = any(child.get("type") == "text" for child in content)
         return ("" if inline else "\n").join(self.text(child) for child in content)
