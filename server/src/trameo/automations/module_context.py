@@ -67,7 +67,7 @@ class StepContext:
 
     async def require_page(self, page_id: UUID, action: str = "write") -> None:
         """A permanent failure when the acting account may not read or write the page."""
-        await self._context.require_page(page_id, action)
+        await self._context.require_page(page_id, action, hidden=True)
 
     async def require_workspace(self, action: str = "write") -> None:
         await self._context.require_workspace(action)
@@ -81,7 +81,7 @@ class StepContext:
             page_id = None
         if page_id is None or str(page_id) != doc_id:
             raise StepError("The automation may not change this page.")
-        await self._context.require_page(page_id, "write")
+        await self._context.require_page(page_id, "write", hidden=True)
         await self._context.write(doc_id, update)
 
     async def notify(self, events: Sequence[Event]) -> int:

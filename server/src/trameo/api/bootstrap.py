@@ -537,6 +537,10 @@ class AutomationRights:
         role = await self._access.workspace_role(user_id, page.workspace_id)
         return allows(role, "write" if action == "write" else "read")
 
+    async def workspace_of(self, page_id: UUID) -> UUID | None:
+        page = await self._documents.get_page(page_id)
+        return page.workspace_id if page is not None else None
+
     async def allows(self, user_id: UUID, workspace_id: UUID, action: str) -> bool:
         role = await self._access.workspace_role(user_id, workspace_id)
         return action in ("read", "comment", "write", "manage") and allows(

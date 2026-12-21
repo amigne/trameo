@@ -13,7 +13,7 @@ import hashlib
 import logging
 import secrets
 import time as clock_time
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal, Protocol
@@ -33,6 +33,7 @@ from trameo.automations.module_context import StepContext
 from trameo.automations.registry import (
     CORE,
     SECRET,
+    Action,
     DefinitionError,
     Registry,
     StepError,
@@ -89,6 +90,10 @@ class Rights(Protocol):
 
     async def allows(self, user_id: UUID, workspace_id: UUID, action: str) -> bool:
         """Whether the account's role on the workspace allows `action` (read, write…)."""
+        ...
+
+    async def workspace_of(self, page_id: UUID) -> UUID | None:
+        """The workspace of a page; None for an unknown page."""
         ...
 
     async def members(self, workspace_id: UUID) -> list[UUID]: ...
@@ -191,12 +196,20 @@ class Context:
     def acting(self) -> Acting:
         return Acting(self.acting_id, self.automation_id, self.run_id, self.depth)
 
-    async def require_page(self, page_id: UUID, action: str = "write") -> None:
-        """A permanent failure when the acting account may not read or write the page, or
-        when the page is not in the automation's workspace (#543)."""
-        if not await self.service.rights.can(
-            self.acting_id, page_id, action, workspace_id=self.workspace_id
-        ):
+    async def require_page(
+        self, page_id: UUID, action: str = "write", *, hidden: bool = False
+    ) -> None:
+        """A permanent failure when the page is not in the automation's workspace (#543), or
+        when the acting account may not read or write it. `hidden`: one message for both,
+        so that a module does not learn which pages exist elsewhere."""
+        rights = self.service.rights
+        if await rights.workspace_of(page_id) != self.workspace_id:
+            raise StepError(
+                "The automation may not change this page."
+                if hidden
+                else "The page is not in the workspace of the automation."
+            )
+        if not await rights.can(self.acting_id, page_id, action, workspace_id=self.workspace_id):
             raise StepError("The automation may not change this page.")
 
     async def require_workspace(self, action: str = "write") -> None:
@@ -655,42 +668,37 @@ class AutomationService:
             state, reason = "refused", "module"
         elif depth > self.limits.max_depth:
             state, reason = "stopped", "depth"
-        async with self._engine.begin() as conn:
-            if state == "queued" and await self._held(conn, automation.workspace_id):
-                state, reason = "refused", "held"
-            if state == "queued":
-                reason = await self._over_rate(conn, automation_id, now)
-                if reason is not None:
-                    state = "refused"
-            row = (
-                await conn.execute(
-                    insert(AutomationRun)
-                    .values(
-                        automation_id=automation_id,
-                        workspace_id=automation.workspace_id,
-                        trigger_type=automation.trigger.get("type", ""),
-                        triggered_by=triggered_by,
-                        acting_id=acting,
-                        device=device,
-                        depth=depth,
-                        parent_run_id=source.run_id if source is not None else None,
-                        state=state,
-                        reason=reason,
-                        definition=automation.steps,
-                        cursor=[{"path": [], "i": 0, "attempts": 0}],
-                        variables={"trigger": dict(trigger_data or {}), "steps": {}},
-                        due_at=now if state == "queued" else None,
-                        finished_at=None if state == "queued" else now,
-                        created_at=now,
-                        source_key=key,
-                    )
-                    .on_conflict_do_nothing(
-                        index_elements=["automation_id", "source_key"],
-                        index_where=text("source_key IS NOT NULL"),
-                    )
-                    .returning(*AutomationRun.__table__.c)
+
+        def run_row(state: str, reason: str | None) -> Any:
+            return (
+                insert(AutomationRun)
+                .values(
+                    automation_id=automation_id,
+                    workspace_id=automation.workspace_id,
+                    trigger_type=automation.trigger.get("type", ""),
+                    triggered_by=triggered_by,
+                    acting_id=acting,
+                    device=device,
+                    depth=depth,
+                    parent_run_id=source.run_id if source is not None else None,
+                    state=state,
+                    reason=reason,
+                    definition=automation.steps,
+                    cursor=[{"path": [], "i": 0, "attempts": 0}],
+                    variables={"trigger": dict(trigger_data or {}), "steps": {}},
+                    due_at=now if state == "queued" else None,
+                    finished_at=None if state == "queued" else now,
+                    created_at=now,
+                    source_key=key,
                 )
-            ).first()
+                .on_conflict_do_nothing(
+                    index_elements=["automation_id", "source_key"],
+                    index_where=text("source_key IS NOT NULL"),
+                )
+                .returning(*AutomationRun.__table__.c)
+            )
+
+        row, state, reason = await self._guarded_insert(automation, state, reason, now, run_row)
         if row is None:
             return None
         run = _run(row)
@@ -763,48 +771,43 @@ class AutomationService:
                     cursor = replayed.cursor
                     device_steps = replayed.steps
                     device_error = replayed.error
-        async with self._engine.begin() as conn:
-            if state == "queued" and await self._held(conn, automation.workspace_id):
-                state, reason = "refused", "held"
-            if state == "queued":
-                reason = await self._over_rate(conn, automation_id, now)
-                if reason is not None:
-                    state = "refused"
-            row = (
-                await conn.execute(
-                    insert(AutomationRun)
-                    .values(
-                        id=run_id,
-                        automation_id=automation_id,
-                        workspace_id=automation.workspace_id,
-                        trigger_type=automation.trigger.get("type", ""),
-                        triggered_by=triggered_by,
-                        acting_id=triggered_by,
-                        device=device[:200],
-                        depth=0,
-                        parent_run_id=None,
-                        state=state,
-                        reason=reason,
-                        definition=automation.steps,
-                        cursor=cursor if state == "queued" else [],
-                        variables={
-                            "trigger": dict(trigger_data),
-                            # Only the outputs of the steps the device ran (#359).
-                            "steps": device_steps,
-                            DEVICE_STEPS: sorted(device_steps),
-                            # Stopped inside an error handler: its error.
-                            **({"error": device_error} if device_error is not None else {}),
-                        },
-                        log=log,
-                        error=error if state in ("failed", "succeeded") else None,
-                        due_at=now if state == "queued" else None,
-                        finished_at=None if state == "queued" else now,
-                        created_at=started,
-                    )
-                    .on_conflict_do_nothing(index_elements=["id"])
-                    .returning(*AutomationRun.__table__.c)
+
+        def run_row(state: str, reason: str | None) -> Any:
+            return (
+                insert(AutomationRun)
+                .values(
+                    id=run_id,
+                    automation_id=automation_id,
+                    workspace_id=automation.workspace_id,
+                    trigger_type=automation.trigger.get("type", ""),
+                    triggered_by=triggered_by,
+                    acting_id=triggered_by,
+                    device=device[:200],
+                    depth=0,
+                    parent_run_id=None,
+                    state=state,
+                    reason=reason,
+                    definition=automation.steps,
+                    cursor=cursor if state == "queued" else [],
+                    variables={
+                        "trigger": dict(trigger_data),
+                        # Only the outputs of the steps the device ran (#359).
+                        "steps": device_steps,
+                        DEVICE_STEPS: sorted(device_steps),
+                        # Stopped inside an error handler: its error.
+                        **({"error": device_error} if device_error is not None else {}),
+                    },
+                    log=log,
+                    error=error if state in ("failed", "succeeded") else None,
+                    due_at=now if state == "queued" else None,
+                    finished_at=None if state == "queued" else now,
+                    created_at=started,
                 )
-            ).first()
+                .on_conflict_do_nothing(index_elements=["id"])
+                .returning(*AutomationRun.__table__.c)
+            )
+
+        row, state, reason = await self._guarded_insert(automation, state, reason, now, run_row)
         if row is None:
             return await self.get_run(run_id), False
         run = _run(row)
@@ -815,6 +818,27 @@ class AutomationService:
         if state == "queued" and self.wake is not None:
             self.wake()
         return run, True
+
+    async def _guarded_insert(
+        self,
+        automation: AutomationInfo,
+        state: str,
+        reason: str | None,
+        now: datetime,
+        statement: Callable[[str, str | None], Any],
+    ) -> tuple[Any, str, str | None]:
+        """Inserts a run (`statement` for its state and reason), refused when its workspace
+        is held or the automation over its rate; the row (None when it existed already),
+        the state and the reason."""
+        async with self._engine.begin() as conn:
+            if state == "queued" and await self._held(conn, automation.workspace_id):
+                state, reason = "refused", "held"
+            if state == "queued":
+                reason = await self._over_rate(conn, automation.id, now)
+                if reason is not None:
+                    state = "refused"
+            row = (await conn.execute(statement(state, reason))).first()
+        return row, state, reason
 
     async def dispatch(
         self,
@@ -1071,10 +1095,13 @@ class AutomationService:
         if row is None or row.state in FINISHED:
             raise NotFound(run_id)
         automation = await self.get(row.automation_id)
-        cursor: list[dict[str, Any]] = copy.deepcopy(row.cursor)
-        variables: dict[str, Any] = copy.deepcopy(row.variables)
-        log: list[Any] = copy.deepcopy(row.log)
-        spent = row.spent_ms
+        progress = _Progress(
+            run_id=row.id,
+            cursor=copy.deepcopy(row.cursor),
+            variables=copy.deepcopy(row.variables),
+            log=copy.deepcopy(row.log),
+            spent=row.spent_ms,
+        )
         steps: list[Any] = row.definition
         context = Context(
             service=self,
@@ -1087,50 +1114,22 @@ class AutomationService:
             triggered_by=row.triggered_by,
             depth=row.depth,
             now=self.now(),
-            variables=variables,
+            variables=progress.variables,
         )
         budget = self.limits.max_seconds * 1000
-
-        async def save(state: str, **values: Any) -> RunInfo:
-            async with self._engine.begin() as conn:
-                saved = (
-                    await conn.execute(
-                        update(AutomationRun)
-                        .where(AutomationRun.id == run_id)
-                        .values(
-                            state=state,
-                            cursor=cursor,
-                            variables=variables,
-                            log=log,
-                            spent_ms=spent,
-                            **values,
-                        )
-                        .returning(*AutomationRun.__table__.c)
-                    )
-                ).one()
-            return _run(saved)
-
         if automation.state != "active":
             # Paused or suspended meanwhile: the run ends here.
-            return await save(
-                "stopped", reason=automation.state, finished_at=self.now(), due_at=None
+            return await self._save(
+                progress, "stopped", reason=automation.state, finished_at=self.now(), due_at=None
             )
-        while cursor:
-            frame = cursor[-1]
+        while progress.cursor:
+            frame = progress.cursor[-1]
             items = _steps_at(steps, frame["path"])
             if frame["i"] >= len(items):
-                cursor.pop()
+                progress.cursor.pop()
                 continue
-            if spent >= budget:
-                run = await save(
-                    "stopped",
-                    reason="time",
-                    error="The run took longer than allowed.",
-                    finished_at=self.now(),
-                    due_at=None,
-                )
-                await self._failed(automation, run)
-                return run
+            if progress.spent >= budget:
+                return await self._end(automation, progress, "stopped", _TOO_LONG, reason="time")
             index = frame["i"]
             step = items[index]
             started = clock_time.monotonic()
@@ -1140,124 +1139,171 @@ class AutomationService:
                 "type": step["type"],
                 "at": context.now.isoformat(),
             }
+            # Conditions of modules get the time left, like actions (#567).
+            remaining = max(0.001, (budget - progress.spent) / 1000)
             if step["type"] == "if":
                 try:
-                    result = await self._condition(context, step["condition"], automation.id)
-                except StepError as exc:
-                    entry.update(result="error", error=exc.message)
-                    spent += _elapsed(started)
-                    entry["ms"] = _elapsed(started)
-                    log.append(entry)
-                    run = await save(
-                        "failed", error=exc.message, finished_at=self.now(), due_at=None
+                    result = await asyncio.wait_for(
+                        self._condition(context, step["condition"], automation.id),
+                        timeout=remaining,
                     )
-                    await self._failed(automation, run)
-                    return run
-                entry.update(result=bool(result), ms=_elapsed(started))
-                spent += _elapsed(started)
-                log.append(entry)
+                except TimeoutError:
+                    progress.record(entry, started, result="error", error=_TOO_LONG)
+                    return await self._end(
+                        automation, progress, "stopped", _TOO_LONG, reason="time"
+                    )
+                except StepError as exc:
+                    progress.record(entry, started, result="error", error=exc.message)
+                    return await self._end(automation, progress, "failed", exc.message)
+                progress.record(entry, started, result=bool(result))
                 frame["i"] = index + 1
-                cursor.append(
-                    {
-                        "path": [*frame["path"], index, "then" if result else "else"],
-                        "i": 0,
-                        "attempts": 0,
-                    }
+                branch = "then" if result else "else"
+                progress.cursor.append(
+                    {"path": [*frame["path"], index, branch], "i": 0, "attempts": 0}
                 )
                 continue
             action = self.registry.actions.get(step["action"])
             entry["action"] = step["action"]
             entry["attempt"] = frame["attempts"] + 1
             try:
-                if action is None or action.run is None:
-                    raise StepError(f"The action “{step['action']}” is not available.")
-                await self._require_module(action.module, automation.workspace_id)
-                # Settings without {{variables}} (a JSON body, resolved by its action once
-                # parsed) are given as written.
-                verbatim = {x.name for x in action.settings if not x.variables}
-                # Values made on a device never reach these settings (#359).
-                guarded = {x.name for x in action.settings if not x.device_values}
-                trusted = _without_device_values(variables)
-                config = {
-                    key: (
-                        revealed
-                        if key in verbatim
-                        else resolve(
-                            revealed, trusted if key in guarded else variables, context.now
-                        )
-                    )
-                    for key, value in (step.get("config") or {}).items()
-                    for revealed in (self.reveal(automation.id, value),)
-                }
-                remaining = max(0.001, (budget - spent) / 1000)
-                outputs = await asyncio.wait_for(
-                    action.run(_door(context, action.module), config), timeout=remaining
+                outputs = await self._run_action(context, automation, step, action, remaining)
+            except TimeoutError:
+                progress.record(entry, started, result="error", error=_TOO_LONG)
+                return await self._end(automation, progress, "stopped", _TOO_LONG, reason="time")
+            except StepError as exc:
+                entry.update(exc.details)
+                progress.record(entry, started, result="error", error=exc.message)
+                ended = await self._fail_step(
+                    automation, progress, frame, step, exc.message, retry=exc.temporary
                 )
-            except (StepError, TimeoutError) as exc:
-                error = (
-                    exc
-                    if isinstance(exc, StepError)
-                    else StepError("The run took longer than allowed.")
-                )
-                elapsed = _elapsed(started)
-                spent += elapsed
-                entry.update(error.details)
-                entry.update(result="error", error=error.message, ms=elapsed)
-                log.append(entry)
-                if isinstance(exc, TimeoutError):
-                    run = await save(
-                        "stopped",
-                        reason="time",
-                        error=error.message,
-                        finished_at=self.now(),
-                        due_at=None,
-                    )
-                    await self._failed(automation, run)
-                    return run
-                retries = self.limits.retries
-                if error.temporary and frame["attempts"] < len(retries):
-                    delay = retries[frame["attempts"]]
-                    frame["attempts"] += 1
-                    return await save("waiting", due_at=self.now() + timedelta(seconds=delay))
-                frame["i"] = index + 1
-                frame["attempts"] = 0
-                if step.get("catch"):
-                    variables["error"] = {"message": error.message, "step": step["id"]}
-                    cursor.append({"path": [*frame["path"], index, "catch"], "i": 0, "attempts": 0})
-                    continue
-                run = await save("failed", error=error.message, finished_at=self.now(), due_at=None)
-                await self._failed(automation, run)
-                return run
+                if ended is not None:
+                    return ended
+                continue
             except Exception:
                 logger.exception("automation %s: step %s failed", automation.id, step["id"])
-                elapsed = _elapsed(started)
-                spent += elapsed
-                message = "Unexpected error (see the server log)."
-                entry.update(result="error", error=message, ms=elapsed)
-                log.append(entry)
-                frame["i"] = index + 1
-                frame["attempts"] = 0
-                if step.get("catch"):
-                    variables["error"] = {"message": message, "step": step["id"]}
-                    cursor.append({"path": [*frame["path"], index, "catch"], "i": 0, "attempts": 0})
-                    continue
-                run = await save("failed", error=message, finished_at=self.now(), due_at=None)
-                await self._failed(automation, run)
-                return run
-            elapsed = _elapsed(started)
-            spent += elapsed
-            entry.update(result="ok", ms=elapsed)
-            if action is not None:
-                entry.update({k: outputs[k] for k in action.logged if outputs and k in outputs})
-            log.append(entry)
-            variables["steps"][step["id"]] = dict(outputs or {})
+                progress.record(entry, started, result="error", error=_UNEXPECTED)
+                ended = await self._fail_step(
+                    automation, progress, frame, step, _UNEXPECTED, retry=False
+                )
+                if ended is not None:
+                    return ended
+                continue
+            logged = action.logged if action is not None else ()
+            progress.record(
+                entry,
+                started,
+                result="ok",
+                **{k: outputs[k] for k in logged if outputs and k in outputs},
+            )
+            progress.variables["steps"][step["id"]] = dict(outputs or {})
             frame["i"] = index + 1
             frame["attempts"] = 0
             # Saved after each step: a restart resumes after the last one done.
-            await save("running")
-        run = await save("succeeded", finished_at=self.now(), due_at=None)
+            await self._save(progress, "running")
+        run = await self._save(progress, "succeeded", finished_at=self.now(), due_at=None)
         await self._succeeded(automation)
         return run
+
+    async def _run_action(
+        self,
+        context: Context,
+        automation: AutomationInfo,
+        step: dict[str, Any],
+        action: Action | None,
+        time_left: float,
+    ) -> Mapping[str, Any] | None:
+        """Runs an action step within `time_left` seconds: its outputs. Raises `StepError`,
+        or `TimeoutError`."""
+        if action is None or action.run is None:
+            raise StepError(f"The action “{step['action']}” is not available.")
+        await self._require_module(action.module, automation.workspace_id)
+        variables = context.variables
+        # Settings without {{variables}} (a JSON body, resolved by its action once parsed)
+        # are given as written.
+        verbatim = {x.name for x in action.settings if not x.variables}
+        # Values made on a device never reach these settings (#359).
+        guarded = {x.name for x in action.settings if not x.device_values}
+        trusted = _without_device_values(variables)
+        config = {
+            key: (
+                revealed
+                if key in verbatim
+                else resolve(revealed, trusted if key in guarded else variables, context.now)
+            )
+            for key, value in (step.get("config") or {}).items()
+            for revealed in (self.reveal(automation.id, value),)
+        }
+        return await asyncio.wait_for(
+            action.run(_door(context, action.module), config), timeout=time_left
+        )
+
+    async def _fail_step(
+        self,
+        automation: AutomationInfo,
+        progress: _Progress,
+        frame: dict[str, Any],
+        step: dict[str, Any],
+        message: str,
+        *,
+        retry: bool,
+    ) -> RunInfo | None:
+        """After a failed step: a wait for a retry, its error handler (None: the run goes
+        on), or the end of the run."""
+        retries = self.limits.retries
+        if retry and frame["attempts"] < len(retries):
+            delay = retries[frame["attempts"]]
+            frame["attempts"] += 1
+            return await self._save(
+                progress, "waiting", due_at=self.now() + timedelta(seconds=delay)
+            )
+        index = frame["i"]
+        frame["i"] = index + 1
+        frame["attempts"] = 0
+        if step.get("catch"):
+            progress.variables["error"] = {"message": message, "step": step["id"]}
+            handler = [*frame["path"], index, "catch"]
+            progress.cursor.append({"path": handler, "i": 0, "attempts": 0})
+            return None
+        return await self._end(automation, progress, "failed", message)
+
+    async def _end(
+        self,
+        automation: AutomationInfo,
+        progress: _Progress,
+        state: str,
+        error: str,
+        reason: str | None = None,
+    ) -> RunInfo:
+        """Ends a run that failed or was stopped, and counts the failure."""
+        run = await self._save(
+            progress,
+            state,
+            error=error,
+            finished_at=self.now(),
+            due_at=None,
+            **({"reason": reason} if reason is not None else {}),
+        )
+        await self._failed(automation, run)
+        return run
+
+    async def _save(self, progress: _Progress, state: str, **values: Any) -> RunInfo:
+        async with self._engine.begin() as conn:
+            saved = (
+                await conn.execute(
+                    update(AutomationRun)
+                    .where(AutomationRun.id == progress.run_id)
+                    .values(
+                        state=state,
+                        cursor=progress.cursor,
+                        variables=progress.variables,
+                        log=progress.log,
+                        spent_ms=progress.spent,
+                        **values,
+                    )
+                    .returning(*AutomationRun.__table__.c)
+                )
+            ).one()
+        return _run(saved)
 
     async def _replay_device_run(
         self,
@@ -1301,8 +1347,8 @@ class AutomationService:
             step = items[index]
             if step.get("type") == "if":
                 try:
-                    result = await self._device_condition(
-                        context, step.get("condition") or {"all": []}, automation.id
+                    result = await self._condition(
+                        context, step.get("condition") or {"all": []}, automation.id, device=True
                     )
                 except _NeedsServer:
                     return _Replayed(cursor, steps, error)
@@ -1364,38 +1410,28 @@ class AutomationService:
                 return None
         return kept
 
-    async def _device_condition(
-        self, context: Context, condition: dict[str, Any], automation_id: UUID
-    ) -> bool:
-        """A condition as the device evaluates it: only comparisons, in the same order;
-        any other condition makes it stop (`_NeedsServer`)."""
-        if "all" in condition:
-            for part in condition["all"]:
-                if not await self._device_condition(context, part, automation_id):
-                    return False
-            return True
-        if "any" in condition:
-            for part in condition["any"]:
-                if await self._device_condition(context, part, automation_id):
-                    return True
-            return False
-        if condition.get("type") != DEVICE_CONDITION:
-            raise _NeedsServer
-        return await self._condition(context, condition, automation_id)
-
     async def _condition(
-        self, context: Context, condition: dict[str, Any], automation_id: UUID
+        self,
+        context: Context,
+        condition: dict[str, Any],
+        automation_id: UUID,
+        *,
+        device: bool = False,
     ) -> bool:
+        """Whether a condition holds. `device`: as the device evaluates it, only comparisons,
+        in the same order; any other condition makes it stop (`_NeedsServer`)."""
         if "all" in condition:
             for part in condition["all"]:
-                if not await self._condition(context, part, automation_id):
+                if not await self._condition(context, part, automation_id, device=device):
                     return False
             return True
         if "any" in condition:
             for part in condition["any"]:
-                if await self._condition(context, part, automation_id):
+                if await self._condition(context, part, automation_id, device=device):
                     return True
             return False
+        if device and condition.get("type") != DEVICE_CONDITION:
+            raise _NeedsServer
         if "not" in condition:
             return not await self._condition(context, condition["not"], automation_id)
         entry = self.registry.conditions.get(condition.get("type", ""))
@@ -1506,20 +1542,44 @@ def _elapsed(started: float) -> int:
     return int((clock_time.monotonic() - started) * 1000)
 
 
+_TOO_LONG = "The run took longer than allowed."
+_UNEXPECTED = "Unexpected error (see the server log)."
+
+
+@dataclass(eq=False)
+class _Progress:
+    """Where a run stands while `advance` works on it: saved after each step."""
+
+    run_id: UUID
+    cursor: list[dict[str, Any]]
+    variables: dict[str, Any]
+    log: list[Any]
+    spent: int
+
+    def record(self, entry: dict[str, Any], started: float, **values: Any) -> None:
+        """Logs a step, with the time it took."""
+        elapsed = _elapsed(started)
+        self.spent += elapsed
+        entry.update(values, ms=elapsed)
+        self.log.append(entry)
+
+
+def _actions(steps: list[Any]) -> Iterator[dict[str, Any]]:
+    """The action steps of a definition, those of branches and error handlers included."""
+    for step in steps:
+        if step.get("type") == "action":
+            yield step
+            yield from _actions(step.get("catch", []))
+        elif step.get("type") == "if":
+            yield from _actions(step.get("then", []))
+            yield from _actions(step.get("else", []))
+
+
 def _tag(trigger: dict[str, Any], steps: list[Any]) -> None:
     """Marks each config with its step, so that secrets are matched across a save."""
     trigger.setdefault("config", {})["__step"] = ""
-
-    def walk(items: list[Any]) -> None:
-        for step in items:
-            if step.get("type") == "action":
-                step.setdefault("config", {})["__step"] = step.get("id", "")
-                walk(step.get("catch", []))
-            elif step.get("type") == "if":
-                walk(step.get("then", []))
-                walk(step.get("else", []))
-
-    walk(steps)
+    for step in _actions(steps):
+        step.setdefault("config", {})["__step"] = step.get("id", "")
 
 
 def uses_prefix(value: Any, prefix: str) -> bool:
@@ -1538,17 +1598,8 @@ def uses_prefix(value: Any, prefix: str) -> bool:
 
 def _untag(trigger: dict[str, Any], steps: list[Any]) -> None:
     trigger.get("config", {}).pop("__step", None)
-
-    def walk(items: list[Any]) -> None:
-        for step in items:
-            if step.get("type") == "action":
-                step.get("config", {}).pop("__step", None)
-                walk(step.get("catch", []))
-            elif step.get("type") == "if":
-                walk(step.get("then", []))
-                walk(step.get("else", []))
-
-    walk(steps)
+    for step in _actions(steps):
+        step.get("config", {}).pop("__step", None)
 
 
 def _reseal(value: Any, box: KeyBox, context: str) -> tuple[Any, int, int]:
