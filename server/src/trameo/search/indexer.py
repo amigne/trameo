@@ -22,6 +22,7 @@ from uuid import UUID
 
 from pycrdt import Doc
 
+from trameo.core.debounce import Debouncer
 from trameo.search.service import IndexedProps, SearchService
 
 logger = logging.getLogger(__name__)
@@ -66,10 +67,9 @@ class SearchIndexer:
     # A document as stored (or as held in memory by the sync hub).
     load: LoadDoc
     delay: float = 2.0
-    # Pages to read again; None: from the store (a page showing a changed synced content).
-    _pages: dict[UUID, Doc[Any] | None] = field(default_factory=dict)
-    _roots: dict[UUID, Doc[Any]] = field(default_factory=dict)
-    _tasks: dict[tuple[str, UUID], asyncio.Task[None]] = field(default_factory=dict)
+    # Documents to read again, by ("page" or "root", id); None: a page read from the store
+    # (a page showing a changed synced content).
+    _debouncer: Debouncer[tuple[str, UUID], Doc[Any] | None] = field(init=False)
     _catching_up: set[UUID | None] = field(default_factory=set)
     _background: set[asyncio.Task[int]] = field(default_factory=set)
     # Rows showing a template, by workspace, as last read from its root document (#347).
@@ -78,38 +78,26 @@ class SearchIndexer:
     # are read again.
     _row_values: dict[UUID, Mapping[UUID, str]] = field(default_factory=dict)
 
+    def __post_init__(self) -> None:
+        self._debouncer = Debouncer(self._index, lambda: self.delay)
+
     def notify_page(self, page_id: UUID, doc: Doc[Any]) -> None:
-        self._pages[page_id] = doc
-        self._schedule("page", page_id)
+        self._debouncer.put(("page", page_id), doc)
 
     def notify_root(self, workspace_id: UUID, doc: Doc[Any]) -> None:
-        self._roots[workspace_id] = doc
-        self._schedule("root", workspace_id)
+        self._debouncer.put(("root", workspace_id), doc)
 
-    def _schedule(self, kind: str, key: UUID) -> None:
-        if (kind, key) not in self._tasks:
-            self._tasks[(kind, key)] = asyncio.create_task(self._run(kind, key))
-
-    async def _run(self, kind: str, key: UUID) -> None:
+    async def _index(self, key: tuple[str, UUID], doc: Doc[Any] | None) -> None:
+        kind, origin = key
         try:
-            await asyncio.sleep(self.delay)
             if kind == "page":
-                if key in self._pages:
-                    doc = self._pages.pop(key)
-                    await self._index_page(
-                        key, doc if doc is not None else await self.load(str(key))
-                    )
-            else:
-                doc = self._roots.pop(key, None)
-                if doc is not None:
-                    await self._index_root(key, doc)
+                await self._index_page(
+                    origin, doc if doc is not None else await self.load(str(origin))
+                )
+            elif doc is not None:
+                await self._index_root(origin, doc)
         except Exception:
-            logger.exception("search: indexing %s %s failed", kind, key)
-        finally:
-            self._tasks.pop((kind, key), None)
-            # Changed while it was indexed: index again (#282).
-            if key in (self._pages if kind == "page" else self._roots):
-                self._schedule(kind, key)
+            logger.exception("search: indexing %s %s failed", kind, origin)
 
     async def _index_page(self, page_id: UUID, doc: Doc[Any]) -> None:
         values = self.texts.row_props(doc, {})
@@ -122,9 +110,7 @@ class SearchIndexer:
             # Pages showing this one as a synced block (ADR 0028). In a cycle, the texts
             # stop changing after one round.
             for showing in await self.service.showing(page_id):
-                if showing.page_id not in self._pages:
-                    self._pages[showing.page_id] = None
-                self._schedule("page", showing.page_id)
+                self._read_again(showing.page_id)
         workspace_id = await self.workspace_of(page_id)
         if workspace_id is None:
             return
@@ -142,9 +128,8 @@ class SearchIndexer:
             await self.service.write_rows(workspace_id, self.texts.row_props(doc, people))
 
     def _read_again(self, page_id: UUID) -> None:
-        if page_id not in self._pages:
-            self._pages[page_id] = None
-        self._schedule("page", page_id)
+        """From the store, unless a document already waits for this page."""
+        self._debouncer.put_if_absent(("page", page_id), None)
 
     async def _showing_template(
         self, workspace_id: UUID, page_id: UUID, text_changed: bool
@@ -214,8 +199,4 @@ class SearchIndexer:
 
     async def flush(self) -> None:
         """Waits for the pending indexing (end of the process, tests)."""
-        while self._tasks or self._background:
-            await asyncio.gather(*self._tasks.values(), *self._background, return_exceptions=True)
-            # A turn for the loop: a done task leaves the set through a callback, and
-            # `gather` over done tasks does not yield (#486).
-            await asyncio.sleep(0)
+        await self._debouncer.flush(self._background)
