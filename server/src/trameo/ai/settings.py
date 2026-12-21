@@ -1,6 +1,7 @@
 """Instance settings of AI (ADR 0032), stored as JSON: an unknown or missing value takes its
 default, so a setting added later needs no migration."""
 
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from typing import Any, Final, Literal, get_args
 
@@ -51,55 +52,16 @@ class AiSettings:
 
     @classmethod
     def of(cls, raw: object) -> AiSettings:
-        found = cls()
+        """The settings stored as JSON: a value missing or unreadable keeps its default."""
         if not isinstance(raw, dict):
-            return found
-        if isinstance(raw.get("enabled"), bool):
-            found = replace(found, enabled=raw["enabled"])
-        order = raw.get("order")
-        if (
-            isinstance(order, list)
-            and sorted(order) == sorted(LEVELS)
-            and all(isinstance(level, str) for level in order)
-        ):
-            found = replace(found, order=tuple(order))
-        for name in ("owners_custom_urls", "people_custom_urls"):
-            if isinstance(raw.get(name), bool):
-                found = replace(found, **{name: raw[name]})
-        networks = raw.get("allowed_networks")
-        if isinstance(networks, list):
-            found = replace(
-                found,
-                allowed_networks=tuple(n for n in networks if isinstance(n, str))[:MAX_NETWORKS],
-            )
-        models = raw.get("allowed_models")
-        if isinstance(models, dict):
-            found = replace(
-                found,
-                allowed_models={
-                    p: tuple(m for m in ids if isinstance(m, str))
-                    for p, ids in models.items()
-                    if p in PROVIDERS and isinstance(ids, list)
-                },
-            )
-        defaults = raw.get("default_models")
-        if isinstance(defaults, dict):
-            found = replace(
-                found,
-                default_models={
-                    f: m for f, m in defaults.items() if f in FEATURES and isinstance(m, str)
-                },
-            )
+            return cls()
+        read = {name: reader(raw.get(name)) for name, reader in _READERS.items()}
+        found = replace(cls(), **{name: value for name, value in read.items() if value is not None})
         key, model = raw.get("embedding_key"), raw.get("embedding_model")
         if isinstance(key, str) and isinstance(model, str) and key.strip() and model.strip():
             found = replace(
                 found, embedding_key=key.strip()[:300], embedding_model=model.strip()[:300]
             )
-        if isinstance(raw.get("semantic_enabled"), bool):
-            found = replace(found, semantic_enabled=raw["semantic_enabled"])
-        months = raw.get("retention_months")
-        if isinstance(months, int) and not isinstance(months, bool) and 0 <= months <= 1200:
-            found = replace(found, retention_months=months)
         return found
 
     def as_json(self) -> dict[str, Any]:
@@ -120,3 +82,59 @@ class AiSettings:
     def model_allowed(self, provider: str, model: str) -> bool:
         allowed = self.allowed_models.get(provider)
         return allowed is None or model in allowed
+
+
+def _flag(value: object) -> bool | None:
+    return value if isinstance(value, bool) else None
+
+
+def _order(value: object) -> tuple[Level, ...] | None:
+    if (
+        isinstance(value, list)
+        and all(isinstance(level, str) for level in value)
+        and sorted(value) == sorted(LEVELS)
+    ):
+        return tuple(value)
+    return None
+
+
+def _networks(value: object) -> tuple[str, ...] | None:
+    if not isinstance(value, list):
+        return None
+    return tuple(n for n in value if isinstance(n, str))[:MAX_NETWORKS]
+
+
+def _allowed_models(value: object) -> dict[str, tuple[str, ...]] | None:
+    if not isinstance(value, dict):
+        return None
+    return {
+        p: tuple(m for m in ids if isinstance(m, str))
+        for p, ids in value.items()
+        if p in PROVIDERS and isinstance(ids, list)
+    }
+
+
+def _default_models(value: object) -> dict[str, str] | None:
+    if not isinstance(value, dict):
+        return None
+    return {f: m for f, m in value.items() if f in FEATURES and isinstance(m, str)}
+
+
+def _months(value: object) -> int | None:
+    if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 1200:
+        return value
+    return None
+
+
+# How each setting is read from its JSON value; None keeps the default (#571).
+_READERS: Final[dict[str, Callable[[object], Any]]] = {
+    "enabled": _flag,
+    "order": _order,
+    "owners_custom_urls": _flag,
+    "people_custom_urls": _flag,
+    "allowed_networks": _networks,
+    "allowed_models": _allowed_models,
+    "default_models": _default_models,
+    "semantic_enabled": _flag,
+    "retention_months": _months,
+}

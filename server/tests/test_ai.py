@@ -579,8 +579,8 @@ class _Endless:
 
 
 async def test_oversized_answers_are_cut_short(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(providers, "MAX_IMAGE", 1024)
-    monkeypatch.setattr(providers, "MAX_ANSWER", 1024)
+    monkeypatch.setattr(providers.base, "MAX_IMAGE", 1024)
+    monkeypatch.setattr(providers.base, "MAX_ANSWER", 1024)
     endless = _Endless(b'{"data": "' + b"A" * 256)
     endpoint = _endpoint(
         "openai", lambda _: httpx.Response(200, content=endless), "https://api.test/v1"
@@ -609,7 +609,7 @@ async def test_oversized_answers_are_cut_short(monkeypatch: pytest.MonkeyPatch) 
 
 
 async def test_endless_stream_line_is_cut_short(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(providers, "MAX_EVENT", 1024)
+    monkeypatch.setattr(providers.base, "MAX_EVENT", 1024)
     endless = _Endless(b"data: " + b"A" * 256)
     endpoint = _endpoint("openai", lambda _: httpx.Response(200, content=endless))
     with pytest.raises(ProviderError) as caught:
