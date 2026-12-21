@@ -5,6 +5,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
+from uuid import UUID
 
 from trameo.core.notify import SEVERITIES, Severity
 
@@ -120,14 +121,17 @@ class ChannelKind:
     id: str
     label: str
     # Sends one message, or a digest of several, to a recipient through a channel whose
-    # settings are given (secrets opened). Raises `DeliveryError`.
-    send: Callable[[Recipient, Mapping[str, Any], list[Message], bool], Awaitable[None]] | None
+    # settings and id are given (its secrets are sealed for that id). Raises
+    # `DeliveryError`.
+    send: (
+        Callable[[Recipient, Mapping[str, Any], list[Message], bool, UUID], Awaitable[None]] | None
+    )
     supports_digest: bool = False
     # Built-in kinds exist once per account (bell, e-mail).
     builtin: bool = False
     # Kinds a member adds: checks and stores the settings they give, over the stored ones
-    # (secrets sealed). Raises `ValueError` with a code for the member.
-    configure: Callable[[Mapping[str, Any], Mapping[str, Any]], dict[str, Any]] | None = None
+    # (secrets sealed for the channel's id). Raises `ValueError` with a code for the member.
+    configure: Callable[[Mapping[str, Any], Mapping[str, Any], UUID], dict[str, Any]] | None = None
     # What the member may see of the stored settings (never a secret).
     describe: Callable[[Mapping[str, Any]], dict[str, Any]] | None = None
 

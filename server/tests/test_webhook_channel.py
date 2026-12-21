@@ -27,6 +27,7 @@ from trameo.notifications.service import Refused
 from trameo.notifications.webhook_channel import webhook_kind
 
 RECIPIENT = Recipient(UUID(int=7), "a@exemple.fr", "Ana", "en", "UTC")
+CHANNEL = UUID(int=42)
 OPEN = AddressPolicy(open=True)
 
 
@@ -106,6 +107,7 @@ async def test_payload_and_title_only() -> None:
             "title_only": True,
         },
         {},
+        CHANNEL,
     )
     stored = json.dumps(config)
     # A dot: never in the base64 of the sealed value.
@@ -130,7 +132,7 @@ async def test_payload_and_title_only() -> None:
         workspace_id=workspace,
         created_at=created,
     )
-    await kind.send(RECIPIENT, config, [message], False)
+    await kind.send(RECIPIENT, config, [message], False, CHANNEL)
     request = receiver.requests[-1]
     assert str(request.url) == "https://hooks.example.org/in?key=s3cret.value"
     assert verify(
@@ -154,9 +156,9 @@ async def test_payload_and_title_only() -> None:
     ]
 
     # The secret removed, the option off, a digest: unsigned, with the body.
-    config = kind.configure({"secret": "", "title_only": False}, config)
+    config = kind.configure({"secret": "", "title_only": False}, config, CHANNEL)
     assert kind.describe(config)["signed"] is False
-    await kind.send(RECIPIENT, config, [message, message], True)
+    await kind.send(RECIPIENT, config, [message, message], True, CHANNEL)
     request = receiver.requests[-1]
     assert SIGNATURE_HEADER not in request.headers
     sent = json.loads(request.content)

@@ -87,7 +87,12 @@ class Outbox:
     error: str | None = None
 
     async def send(
-        self, recipient: Recipient, config: Mapping[str, Any], messages: list[Message], digest: bool
+        self,
+        recipient: Recipient,
+        config: Mapping[str, Any],
+        messages: list[Message],
+        digest: bool,
+        channel_id: UUID,
     ) -> None:
         if self.error is not None:
             raise DeliveryError(self.error)

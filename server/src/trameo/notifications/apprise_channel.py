@@ -11,6 +11,7 @@ import logging
 from collections.abc import Mapping
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from uuid import UUID
 
 from trameo.core.crypto import KeyBox
 from trameo.core.i18n import speaking, tr
@@ -65,7 +66,6 @@ SCHEMES = frozenset(
 MAX_URL = 2000
 NTFY_PRIORITY = {"low": "low", "normal": "default", "high": "high", "urgent": "max"}
 GOTIFY_PRIORITY = {"low": "low", "normal": "normal", "high": "high", "urgent": "emergency"}
-_CONTEXT = "notification-channel:apprise"
 
 
 class ChannelSettingsError(ValueError):
@@ -194,14 +194,16 @@ def _send(url: str, title: str, body: str, urgent: bool, policy: AddressPolicy) 
 def apprise_kind(box: KeyBox | None, policy: AddressPolicy) -> ChannelKind:
     """Unavailable without a master key (the URLs are sealed with it)."""
 
-    def configure(incoming: Mapping[str, Any], previous: Mapping[str, Any]) -> dict[str, Any]:
+    def configure(
+        incoming: Mapping[str, Any], previous: Mapping[str, Any], channel_id: UUID
+    ) -> dict[str, Any]:
         if box is None:
             raise ChannelSettingsError("no_master_key")
         out: dict[str, Any] = dict(previous)
         url = incoming.get("url")
         if isinstance(url, str) and url.strip():
             url = check(url)
-            out["url"] = seal(box, url, _CONTEXT)
+            out["url"] = seal(box, url, channel_id)
             out["summary"] = summary(url)
         elif "url" not in out:
             raise ChannelSettingsError("invalid_url")
@@ -217,11 +219,15 @@ def apprise_kind(box: KeyBox | None, policy: AddressPolicy) -> ChannelKind:
         }
 
     async def deliver(
-        recipient: Recipient, config: Mapping[str, Any], messages: list[Message], digest: bool
+        recipient: Recipient,
+        config: Mapping[str, Any],
+        messages: list[Message],
+        digest: bool,
+        channel_id: UUID,
     ) -> None:
         if box is None:
             raise DeliveryError("no master key on this server")
-        url = unseal(box, config.get("url"), _CONTEXT)
+        url = unseal(box, config.get("url"), channel_id, APPRISE)
         title_only = bool(config.get("title_only", False))
         title, body = compose(messages, recipient.language, title_only)
         severity = max(
