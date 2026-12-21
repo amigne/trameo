@@ -16,6 +16,8 @@ At the first launch, the window **Connect to a server** asks for the **Server ad
 
 The phone appears in your account, under **My account** → **API tokens**, with the model of the phone, for example “Trameo for Android (Pixel 9)”. Tap **Revoke** there, in a browser, to sign a lost phone out.
 
+The connection is kept on the phone, encrypted with a key that the phone's secure hardware holds and never gives out. If the application's data is cleared, or the phone's security settings change this key, the application asks you to sign in again.
+
 ![Connecting the application to a server](images/phone-connect.png)
 
 ## On a phone screen

@@ -29,11 +29,68 @@ pub struct Connection {
     pub token: String,
 }
 
+/// Protects the token kept on the device (#634): on Android, a key of the Android Keystore
+/// that never leaves it. Elsewhere there is none, and the token is kept as it is.
+pub trait Vault: Send + Sync {
+    /// The token, encrypted; an error keeps the device from saving the connection.
+    fn seal(&self, token: &str) -> Result<String, String>;
+    /// The token, decrypted; None when the key is lost (app data cleared, key invalidated)
+    /// or the file was changed: the device is then signed out.
+    fn open(&self, sealed: &str) -> Option<String>;
+    /// Deletes the key, at sign-out.
+    fn forget(&self);
+}
+
+/// `connection.json`: the token in clear without a vault, encrypted with one.
+#[derive(Serialize, Deserialize)]
+struct Stored {
+    server: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    token: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    sealed_token: Option<String>,
+}
+
 pub struct Relay {
     client: reqwest::Client,
     file: PathBuf,
     device: String,
     connection: RwLock<Option<Connection>>,
+    vault: Option<Box<dyn Vault>>,
+}
+
+/// The connection kept in `file`. With a vault, a token kept in clear by an older version
+/// is encrypted at once (the session goes on), and a token that no longer opens signs the
+/// device out.
+fn load_connection(file: &Path, vault: Option<&dyn Vault>) -> Option<Connection> {
+    let stored = serde_json::from_slice::<Stored>(&std::fs::read(file).ok()?).ok()?;
+    let server = stored.server;
+    match (vault, stored.token, stored.sealed_token) {
+        (Some(vault), _, Some(sealed)) => match vault.open(&sealed) {
+            Some(token) => Some(Connection { server, token }),
+            None => {
+                let _ = std::fs::remove_file(file);
+                vault.forget();
+                None
+            }
+        },
+        (Some(vault), Some(token), None) => {
+            if let Ok(sealed) = vault.seal(&token) {
+                let stored = Stored {
+                    server: server.clone(),
+                    token: None,
+                    sealed_token: Some(sealed),
+                };
+                if let Ok(bytes) = serde_json::to_vec(&stored) {
+                    // Not written: the clear file stays, and is encrypted at the next start.
+                    let _ = write_whole(file, &bytes);
+                }
+            }
+            Some(Connection { server, token })
+        }
+        (None, Some(token), _) => Some(Connection { server, token }),
+        _ => None,
+    }
 }
 
 /// A request of the page carried by the application's IPC instead of its protocol (#92).
@@ -296,11 +353,15 @@ fn trusted_roots(builder: reqwest::ClientBuilder) -> reqwest::ClientBuilder {
 }
 
 impl Relay {
-    /// `file` keeps the connection between launches.
+    /// `file` keeps the connection between launches, the token in clear.
+    #[cfg(test)]
     pub fn new(file: PathBuf, device: String) -> Self {
-        let connection = std::fs::read(&file)
-            .ok()
-            .and_then(|bytes| serde_json::from_slice::<Connection>(&bytes).ok());
+        Self::with_vault(file, device, None)
+    }
+
+    /// The same, the token protected by `vault` (#634).
+    pub fn with_vault(file: PathBuf, device: String, vault: Option<Box<dyn Vault>>) -> Self {
+        let connection = load_connection(&file, vault.as_deref());
         let client = trusted_roots(reqwest::Client::builder())
             .connect_timeout(Duration::from_secs(10))
             // A server that stops answering mid-way: the request fails rather than hang
@@ -318,6 +379,7 @@ impl Relay {
             file,
             device,
             connection: RwLock::new(connection),
+            vault,
         }
     }
 
@@ -335,11 +397,32 @@ impl Relay {
             let _ = std::fs::remove_dir_all(dir.join("modules"));
         }
         match &connection {
-            Some(value) => write_whole(&self.file, &serde_json::to_vec(value)?)?,
-            None => match std::fs::remove_file(&self.file) {
-                Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
-                _ => {}
-            },
+            Some(value) => {
+                let stored = match &self.vault {
+                    Some(vault) => Stored {
+                        server: value.server.clone(),
+                        token: None,
+                        sealed_token: Some(
+                            vault.seal(&value.token).map_err(std::io::Error::other)?,
+                        ),
+                    },
+                    None => Stored {
+                        server: value.server.clone(),
+                        token: Some(value.token.clone()),
+                        sealed_token: None,
+                    },
+                };
+                write_whole(&self.file, &serde_json::to_vec(&stored)?)?;
+            }
+            None => {
+                if let Some(vault) = &self.vault {
+                    vault.forget();
+                }
+                match std::fs::remove_file(&self.file) {
+                    Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+                    _ => {}
+                }
+            }
         }
         *self.connection.write().expect("connection lock") = connection;
         Ok(())
@@ -650,7 +733,9 @@ mod tests {
         let file = temp_file("modules");
         let relay = Relay::new(file.clone(), "Test".into());
         let path = "/api/v1/modules/files/demo/0123456789abcdef/dist/index.js";
-        let kept = relay.module_cache(&request("GET", path, "")).expect("cached path");
+        let kept = relay
+            .module_cache(&request("GET", path, ""))
+            .expect("cached path");
         let dir = file.parent().unwrap().join("modules");
         assert_eq!(kept, dir.join("demo~0123456789abcdef~dist~index.js"));
         std::fs::create_dir_all(kept.parent().unwrap()).unwrap();
@@ -669,7 +754,10 @@ mod tests {
             "/api/v1/modules/files/",
             "/api/v1/modules",
         ] {
-            assert!(relay.module_cache(&request("GET", other, "")).is_none(), "{other}");
+            assert!(
+                relay.module_cache(&request("GET", other, "")).is_none(),
+                "{other}"
+            );
         }
         assert!(relay.module_cache(&request("POST", path, "")).is_none());
         let _ = std::fs::remove_dir_all(dir);
@@ -760,6 +848,131 @@ mod tests {
         );
         relay.set_connection(None).unwrap();
         assert_eq!(Relay::new(file.clone(), "Test".into()).connection(), None);
+    }
+
+    /// A vault that "encrypts" by reversing, and can lose its key.
+    struct FakeVault {
+        lost: std::sync::Arc<std::sync::atomic::AtomicBool>,
+        forgotten: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    }
+
+    impl Vault for FakeVault {
+        fn seal(&self, token: &str) -> Result<String, String> {
+            self.lost.store(false, std::sync::atomic::Ordering::SeqCst);
+            Ok(format!(
+                "sealed:{}",
+                token.chars().rev().collect::<String>()
+            ))
+        }
+        fn open(&self, sealed: &str) -> Option<String> {
+            if self.lost.load(std::sync::atomic::Ordering::SeqCst) {
+                return None;
+            }
+            Some(sealed.strip_prefix("sealed:")?.chars().rev().collect())
+        }
+        fn forget(&self) {
+            self.forgotten
+                .store(true, std::sync::atomic::Ordering::SeqCst);
+            self.lost.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+
+    fn vault() -> (
+        Box<dyn Vault>,
+        std::sync::Arc<std::sync::atomic::AtomicBool>,
+        std::sync::Arc<std::sync::atomic::AtomicBool>,
+    ) {
+        let lost = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let forgotten = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let vault = FakeVault {
+            lost: lost.clone(),
+            forgotten: forgotten.clone(),
+        };
+        (Box::new(vault), lost, forgotten)
+    }
+
+    #[test]
+    fn the_token_is_kept_encrypted_with_a_vault() {
+        let file = temp_file("vault");
+        let connection = Connection {
+            server: "https://notes.example.org".into(),
+            token: "trm_secret".into(),
+        };
+        let (v, _, _) = vault();
+        let relay = Relay::with_vault(file.clone(), "Test".into(), Some(v));
+        relay.set_connection(Some(connection.clone())).unwrap();
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert!(!text.contains("trm_secret"), "{text}");
+        assert!(text.contains("sealed_token"));
+        let (v, _, _) = vault();
+        assert_eq!(
+            Relay::with_vault(file.clone(), "Test".into(), Some(v)).connection(),
+            Some(connection)
+        );
+        // Signing out deletes the key along with the file.
+        let (v, _, forgotten) = vault();
+        let relay = Relay::with_vault(file.clone(), "Test".into(), Some(v));
+        relay.set_connection(None).unwrap();
+        assert!(!file.exists());
+        assert!(forgotten.load(std::sync::atomic::Ordering::SeqCst));
+        let _ = std::fs::remove_dir_all(file.parent().unwrap());
+    }
+
+    #[test]
+    fn a_clear_token_is_encrypted_at_the_next_start() {
+        let file = temp_file("migrate");
+        let connection = Connection {
+            server: "https://notes.example.org".into(),
+            token: "trm_older".into(),
+        };
+        // Written by an older version: the token in clear.
+        Relay::new(file.clone(), "Test".into())
+            .set_connection(Some(connection.clone()))
+            .unwrap();
+        assert!(
+            std::fs::read_to_string(&file)
+                .unwrap()
+                .contains("trm_older")
+        );
+        let (v, _, _) = vault();
+        let relay = Relay::with_vault(file.clone(), "Test".into(), Some(v));
+        assert_eq!(relay.connection(), Some(connection));
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert!(!text.contains("trm_older"), "{text}");
+        assert!(text.contains("sealed_token"));
+        let _ = std::fs::remove_dir_all(file.parent().unwrap());
+    }
+
+    #[test]
+    fn a_lost_key_signs_the_device_out() {
+        let file = temp_file("lost");
+        let (v, lost, _) = vault();
+        Relay::with_vault(file.clone(), "Test".into(), Some(v))
+            .set_connection(Some(Connection {
+                server: "https://notes.example.org".into(),
+                token: "trm_x".into(),
+            }))
+            .unwrap();
+        lost.store(true, std::sync::atomic::Ordering::SeqCst);
+        let (v, lost_again, forgotten) = vault();
+        lost_again.store(true, std::sync::atomic::Ordering::SeqCst);
+        let relay = Relay::with_vault(file.clone(), "Test".into(), Some(v));
+        assert_eq!(relay.connection(), None);
+        assert!(!file.exists());
+        assert!(forgotten.load(std::sync::atomic::Ordering::SeqCst));
+        // A file damaged in the same way.
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(
+            &file,
+            br#"{"server":"https://x.example","sealed_token":"junk"}"#,
+        )
+        .unwrap();
+        let (v, _, _) = vault();
+        assert_eq!(
+            Relay::with_vault(file.clone(), "Test".into(), Some(v)).connection(),
+            None
+        );
+        let _ = std::fs::remove_dir_all(file.parent().unwrap());
     }
 
     #[test]
@@ -869,7 +1082,10 @@ mod tests {
             })
             .await;
         let body: Value = serde_json::from_slice(&answer.body).unwrap();
-        assert_eq!((answer.status, body["code"].as_str()), (400, Some("invalid_server")));
+        assert_eq!(
+            (answer.status, body["code"].as_str()),
+            (400, Some("invalid_server"))
+        );
         assert!(
             answer
                 .headers
@@ -896,7 +1112,10 @@ mod tests {
                     body: vec![],
                 })
                 .await;
-            assert!(answer.status == 404 || answer.status == 400, "{method} {path}");
+            assert!(
+                answer.status == 404 || answer.status == 400,
+                "{method} {path}"
+            );
         }
     }
 }
