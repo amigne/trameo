@@ -4,6 +4,7 @@ import asyncio
 import io
 import json
 import tarfile
+import time
 import uuid
 import zipfile
 from pathlib import Path
@@ -238,6 +239,30 @@ def test_tar_extended_headers_are_bounded(tmp_path: Path, pax: bool) -> None:
         tar.addfile(info, io.BytesIO(b"x"))
     with archive_of(tmp_path, buffer.getvalue(), "b.jex") as archive:
         assert list(archive.entries) == ["d/" + "n" * 300 + ".md"]
+
+
+def test_unclosed_wiki_links_stay_linear() -> None:
+    """#537: many `[[` without their end do not read the rest of the note each time."""
+
+    def timed(count: int) -> float:
+        started = time.perf_counter()
+        md("[[" * count + " x]]")
+        return time.perf_counter() - started
+
+    # Four times the text, at most eight times the time (sixteen if quadratic).
+    assert timed(40_000) < 8 * timed(10_000)
+
+
+def test_links_by_name_resolved_once(tmp_path: Path) -> None:
+    """#537: links by name to a name many notes share are resolved once per folder."""
+    count = 4000
+    # "Same" is not a path: found by name, among all the notes called so.
+    data = zip_bytes({f"v/d{i}/same.md": "[[Same]] [[other]]" for i in range(count)})
+    started = time.perf_counter()
+    with archive_of(tmp_path, data) as archive:
+        plan, _ = build_plan("obsidian", archive, None)
+    assert time.perf_counter() - started < 5
+    assert len(plan.items) == 2 * count
 
 
 def test_archive_refuses_booby_trapped_paths(tmp_path: Path) -> None:
