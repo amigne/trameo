@@ -44,7 +44,8 @@
     "katex": "0.19.1",
     "lowlight": "3.3.0",
     "lucide-react": "1.83.0",
-    "markdown-it": "15.0.3"
+    "markdown-it": "15.0.3",
+    "mermaid": "13.0.0"
   },
   "peerDependencies": {
     "react": "^19.3.0",

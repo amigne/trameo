@@ -59,6 +59,16 @@ Un bloc **Code** (`/code`, ou ` ``` ` en début de ligne) affiche du code avec c
 
 ![Un bloc de code et sa barre d'outils](images/block-code.png)
 
+### Diagrammes Mermaid
+
+Un **Diagramme Mermaid** (`/mermaid`) est un bloc de code en langage Mermaid : Trameo dessine le diagramme que décrit sa source (organigrammes, diagrammes de séquence, diagrammes de Gantt, camemberts et les autres types de diagrammes Mermaid). Un bloc de code dont le langage devient Mermaid devient aussi un diagramme, de même qu'un bloc de code Mermaid importé de Markdown ou de Notion.
+
+Sa barre d'outils choisit ce que le bloc affiche : **Code**, **Diagramme** ou **Les deux** (le diagramme au-dessus de sa source). Le diagramme est redessiné au fil de la saisie et suit le thème clair ou sombre. Quand la source contient une erreur, le message indique sa ligne, et le dernier diagramme dessiné reste affiché.
+
+Les liens et scripts écrits dans la source ne sont pas gardés dans le diagramme.
+
+![Un diagramme Mermaid au-dessus de sa source](images/block-mermaid.png)
+
 ## Formules
 
 Les formules s'écrivent en LaTeX.

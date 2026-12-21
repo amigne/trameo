@@ -59,6 +59,16 @@ A **Code** block (`/code`, or ` ``` ` at the start of a line) shows code with sy
 
 ![A code block and its toolbar](images/block-code.png)
 
+### Mermaid diagrams
+
+A **Mermaid diagram** (`/mermaid`) is a code block in the Mermaid language: Trameo draws the diagram described by its source (flowcharts, sequence diagrams, Gantt charts, pie charts and the other Mermaid diagram types). A code block whose language is changed to Mermaid becomes a diagram too, and so does a Mermaid code block imported from Markdown or Notion.
+
+Its toolbar chooses what the block shows: **Code**, **Diagram**, or **Both** (the diagram above its source). The diagram is drawn again as the source is written, and follows the light or dark theme. When the source holds a mistake, the message gives its line, and the last diagram drawn stays shown.
+
+Links and scripts written in the source are not kept in the diagram.
+
+![A Mermaid diagram above its source](images/block-mermaid.png)
+
 ## Formulas
 
 Formulas are written in LaTeX.

@@ -2824,6 +2824,55 @@ async function tutorialScene(lang, t, data, out, page) {
     }),
     "blocks page",
   );
+  // A Mermaid diagram (#502): its source and the diagram drawn above it.
+  const mermaidPage = await ok(
+    await data.api.post(`/api/v1/workspaces/${data.workspace.id}/pages`, {
+      data: {
+        title: fr ? "Itinéraire" : "Itinerary",
+        markdown: [
+          "```mermaid",
+          "flowchart LR",
+          fr
+            ? "  A[Lisbonne] -->|train| B[Porto]\n  B -->|bus| C[Braga]\n  A -->|avion| D[Funchal]"
+            : "  A[Lisbon] -->|train| B[Porto]\n  B -->|bus| C[Braga]\n  A -->|plane| D[Funchal]",
+          "```",
+        ].join("\n"),
+      },
+    }),
+    "Mermaid page",
+  );
+  await openPage(mermaidPage.id);
+  {
+    const diagram = page.locator(".trameo-mermaid-image").first();
+    await diagram.waitFor();
+    await page
+      .locator(".trameo-code")
+      .first()
+      .click({ position: { x: 40, y: 8 } });
+    await page.locator(".trameo-code-body").first().click();
+    await settle(page);
+    const box = await page.locator(".trameo-code").first().boundingBox();
+    const shown = { ...box };
+    for (const bar of await page.locator("[role='toolbar']:visible").all()) {
+      const b = await bar.boundingBox();
+      if (!b) continue;
+      const top = Math.min(shown.y, b.y);
+      const bottom = Math.max(shown.y + shown.height, b.y + b.height);
+      shown.y = top;
+      shown.height = bottom - top;
+    }
+    await page.screenshot({
+      path: join(out, "block-mermaid.png"),
+      clip: {
+        x: Math.max(0, shown.x - 24),
+        y: Math.max(0, shown.y - 12),
+        width: shown.width + 48,
+        height: shown.height + 24,
+      },
+    });
+    console.log(`  ${lang}/images/block-mermaid.png`);
+  }
+
   await openPage(blocksPage.id);
   const blocks = page.locator(".ProseMirror").first();
   // A band of the page around a block and the toolbars beside it, the pointer left where
