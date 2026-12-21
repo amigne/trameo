@@ -1,6 +1,6 @@
 # The module API
 
-Extension modules add blocks, marks, and automation triggers, conditions and actions to Trameo. A module runs like a native module: in the browser and on the server. This guide describes the **versioned API** a module is written against (#226). [ADR 0048](adr/0048-module-api.md) explains the choices; [ADR 0005](adr/0005-modules-de-blocs.md) the blocks themselves; [`docs/modules.md`](modules.md) (French) walks through writing a block.
+Extension modules add blocks, marks, and automation triggers, conditions and actions to Trameo. A module runs like a native module: in the browser and on the server. This guide describes the **versioned API** a module is written against (#226). [ADR 0048](adr/0048-module-api.md) explains the choices; [ADR 0005](adr/0005-block-modules.md) the blocks themselves; [`docs/modules.md`](modules.md) walks through writing a block.
 
 The reference module is [`extensions/progress`](../extensions/progress): a progress bar block that only uses the API.
 

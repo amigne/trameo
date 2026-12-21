@@ -2,7 +2,7 @@
 
 Every night Trameo backs up the whole instance: accounts, workspaces, pages, permissions and attached files. Each backup is at once **restored into a throwaway database and checked**. A backup is marked "proven" only if that restore succeeded. If a backup fails, or if no proven backup is less than 36 hours old, an alert goes out.
 
-This guide is for the person who runs the instance. The choices are explained in [ADR 0012](adr/0012-sauvegarde.md) and, for encryption, [ADR 0047](adr/0047-backup-encryption.md). [Version française](sauvegarde.md).
+This guide is for the person who runs the instance. The choices are explained in [ADR 0012](adr/0012-backups.md) and, for encryption, [ADR 0047](adr/0047-backup-encryption.md). [Version française](sauvegarde.md).
 
 > To move a single workspace to another instance, a backup is not the tool: see [amigne/trameo#11](https://github.com/amigne/trameo/issues/11).
 

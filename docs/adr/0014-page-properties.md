@@ -3,7 +3,7 @@
 - **Status**: accepted (workspace properties, panel, imports and export: done; database moves: done in ADR 0016; built-in properties and folder view columns: later)
 - Display rules amended by [ADR 0017](0017-properties-per-page.md): each page carries its properties.
 - **Date**: 2026-12-01
-- Completes [ADR 0007](0007-dossiers-tags-et-bases.md); decision recorded in [amigne/trameo#4](https://github.com/amigne/trameo/issues/4).
+- Completes [ADR 0007](0007-folders-tags-and-databases.md); decision recorded in [amigne/trameo#4](https://github.com/amigne/trameo/issues/4).
 
 ## Context
 

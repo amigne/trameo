@@ -83,7 +83,7 @@ export interface JournalOpening {
  * created at the end of the root if missing), from the folder's template if it has one.
  */
 export function openJournal(doc: Y.Doc, day: string, title: string): JournalOpening {
-  if (!isDay(day)) throw new Error(`jour invalide : ${day}`);
+  if (!isDay(day)) throw new Error(`invalid day: ${day}`);
   const existing = journalPage(readTree(doc), day);
   if (existing) return { id: existing.id, template: null };
   let id = "";

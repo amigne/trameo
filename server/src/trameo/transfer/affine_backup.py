@@ -561,7 +561,7 @@ class _Planner:
         label = name or key
         if not name:
             extension = mimetypes.guess_extension(media_type) or ""
-            name = f"{key.rstrip('=')[:24] or 'fichier'}{extension}"
+            name = f"{key.rstrip('=')[:24] or 'file'}{extension}"
         backup = self.backup
         return self.files.add(
             key, name, media_type, blob.size, lambda: backup.read_blob(key), label=label

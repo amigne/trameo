@@ -151,6 +151,7 @@
   "{{ms}} ms": "{{ms}} ms",
   "{{name}} will be signed out everywhere and will no longer be able to sign in until the account is re-enabled. Their content stays in place.": "{{name}} sera déconnecté·e partout et ne pourra plus se connecter tant que le compte ne sera pas réactivé. Son contenu reste en place.",
   "{{name}} will be signed out everywhere and will sign in with a new temporary password, shown here once.": "{{name}} sera déconnecté·e partout et se connectera avec un nouveau mot de passe temporaire, affiché ici une seule fois.",
+  "{{name}}: {{value}}": "{{name}} : {{value}}",
   "{{pages}}: only part of the value is kept.": "{{pages}} : une partie seulement de la valeur est gardée.",
   "{{pages}}: value converted.": "{{pages}} : valeur convertie.",
   "{{pages}}: value impossible to convert, the property will stay empty.": "{{pages}} : valeur impossible à convertir, la propriété restera vide.",

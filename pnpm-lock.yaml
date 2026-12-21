@@ -165,7 +165,7 @@ settings:
 overrides:
   minimatch@>=11.0.6 <11.0.10: ^11.0.10
 
-pnpmfileChecksum: sha256-v9k4+GQNhE+dSUDeOvBOBU66CuIAbxFimS2IKJ/+pFQ=
+pnpmfileChecksum: sha256-ic4kHwbQ3BqANYcil642FrAHLarYiKxwhkMxHZtU+fU=
 
 importers:
 

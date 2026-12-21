@@ -434,7 +434,7 @@ def client_ip(request: Request) -> str:
     try:
         address = ipaddress.ip_address(host)
     except ValueError:
-        return host or "inconnu"
+        return host or "unknown"
     if isinstance(address, ipaddress.IPv6Address):
         if address.ipv4_mapped is not None:
             return str(address.ipv4_mapped)

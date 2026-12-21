@@ -81,7 +81,7 @@ import { JournalActivity, JournalBar } from "./journal.tsx";
 import { LinksPanel } from "./links-panel.tsx";
 import { MoveToDialog } from "./moves.tsx";
 import { native, saveFrom } from "./native.ts";
-import { graphPath, navigate, navigateToPage } from "./navigation.ts";
+import { graphPath, navigate, navigateToPage, TEMPLATES_PATH, TRASH_PATH } from "./navigation.ts";
 import { AddCoverButton, CoverBanner } from "./PageCover.tsx";
 import { IconHeader } from "./PageIcon.tsx";
 import { createAndOpen, createFolderAndOpen } from "./PageTree.tsx";
@@ -459,7 +459,7 @@ function PageContent({
   };
   const lockLabel = record.locked ? t("Page locked — unlock it") : t("Page unlocked — lock it");
   const crumbs = [
-    ...(isTemplate ? [{ id: "templates", label: t("Templates"), href: "/modeles" }] : []),
+    ...(isTemplate ? [{ id: "templates", label: t("Templates"), href: TEMPLATES_PATH }] : []),
     ...(isNote ? [{ id: "scratchpad", label: t("Scratchpad"), href: SCRATCHPAD_PATH }] : []),
     ...[...tree.ancestors(pageId), record].map((p) => ({ id: p.id, label: pageLabel(p.title) })),
   ];
@@ -759,7 +759,7 @@ function PageContent({
           onRestore={() => restorePage(root, pageId)}
           onPurge={() => {
             purgePage(root, pageId);
-            navigate("/corbeille");
+            navigate(TRASH_PATH);
           }}
         />
       )}

@@ -56,7 +56,7 @@ class BackupService:
         self.layout = Layout(settings.backup.root)
         self.notifier = notifier or Notifier(settings.alerts)
 
-    # --- Lecture ------------------------------------------------------------------------
+    # --- Reading ------------------------------------------------------------------------
 
     def backups(self) -> list[BackupInfo]:
         return self.layout.all()
@@ -111,7 +111,7 @@ class BackupService:
                 self.layout.relabel(name)
                 await verify_backup(self.settings.backup, name)
             except Exception:
-                logger.exception("sauvegarde")
+                logger.exception("backup")
             self.prune()
         finally:
             self.layout.release()

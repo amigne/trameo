@@ -850,7 +850,7 @@ async function journalScene(lang, t, data, out) {
 
     // The template: headings, and a list under the first one.
     const makeTemplate = async () => {
-      await page.goto(`${BASE}/modeles`);
+      await page.goto(`${BASE}/templates`);
       await page.getByRole("button", { name: t("New template") }).click();
       const title = page.getByLabel(t("Page title"));
       await title.waitFor();
@@ -3363,7 +3363,7 @@ async function selectOptionsScene(lang, t, data, out, page) {
 // The order in which pages show their properties (#395): one dragged by its handle. It is
 // put back where it was, so the next screenshots keep their order.
 async function propertyOrderScene(lang, t, _data, out, page) {
-  await page.goto(`${BASE}/proprietes`);
+  await page.goto(`${BASE}/properties`);
   await page.getByRole("button", { name: t("page order") }).click();
   const rows = page.locator("[data-property-id]");
   await until("properties", async () => (await rows.count()) >= 3);
@@ -3546,7 +3546,7 @@ async function rowTemplateScene(lang, t, data, out, page) {
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
 
-  await page.goto(`${BASE}/modeles`);
+  await page.goto(`${BASE}/templates`);
   const section = page.getByRole("region", { name: t("Row templates") });
   await section.getByText(title, { exact: true }).waitFor();
   await section.scrollIntoViewIfNeeded();

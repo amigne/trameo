@@ -2,7 +2,7 @@
 
 - **Status**: accepted
 - **Date**: 2026-12-13
-- Implements [amigne/trameo#227](https://github.com/amigne/trameo/issues/227). Builds on [ADR 0005](0005-modules-de-blocs.md) (block modules, preservation of unknown blocks) and [ADR 0048](0048-module-api.md) (module API).
+- Implements [amigne/trameo#227](https://github.com/amigne/trameo/issues/227). Builds on [ADR 0005](0005-block-modules.md) (block modules, preservation of unknown blocks) and [ADR 0048](0048-module-api.md) (module API).
 
 ## Context
 

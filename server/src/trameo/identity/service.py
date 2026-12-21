@@ -205,7 +205,7 @@ class IdentityService:
     def __init__(self, engine: AsyncEngine) -> None:
         self._engine = engine
 
-    # --- comptes ----------------------------------------------------------------
+    # --- accounts ---------------------------------------------------------------
 
     async def count_users(self) -> int:
         async with self._engine.connect() as conn:

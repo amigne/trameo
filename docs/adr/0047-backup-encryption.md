@@ -2,7 +2,7 @@
 
 - **Status**: accepted
 - **Date**: 2026-12-13
-- Implements [amigne/trameo#295](https://github.com/amigne/trameo/issues/295). Extends the backups of [ADR 0012](0012-sauvegarde.md); separate from the master key of the stored secrets ([ADR 0032](0032-ai-providers.md)).
+- Implements [amigne/trameo#295](https://github.com/amigne/trameo/issues/295). Extends the backups of [ADR 0012](0012-backups.md); separate from the master key of the stored secrets ([ADR 0032](0032-ai-providers.md)).
 
 ## Context
 

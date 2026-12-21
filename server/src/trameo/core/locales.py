@@ -176,6 +176,14 @@ FR: dict[str, str] = {
     "It was triggered too often.": "Elle a été déclenchée trop souvent.",
     "It failed several times in a row.": "Elle a échoué plusieurs fois de suite.",
     "The automation “{name}” was suspended": "L'automatisation « {name} » a été suspendue",
+    "[missing image: {name}]": "[image manquante : {name}]",
+    "Title": "Titre",
+    "View": "Vue",
+    "You": "Vous",
+    "AI chat": "Discussion IA",
+    "Folder": "Dossier",
+    "Notebook": "Carnet",
+    "unknown": "inconnu",
 }
 
 CATALOGS: dict[str, dict[str, str]] = {"fr": FR}

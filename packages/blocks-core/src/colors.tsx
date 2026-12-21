@@ -165,7 +165,7 @@ function Swatches({
               className="trameo-color-swatch"
               data-kind={kind}
               data-color={color ?? "default"}
-              aria-label={`${label} : ${name}`}
+              aria-label={t("{{name}}: {{value}}", { name: label, value: name })}
               aria-pressed={active}
               title={name}
               onMouseDown={(event) => event.preventDefault()}

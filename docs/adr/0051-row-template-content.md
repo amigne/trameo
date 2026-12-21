@@ -2,7 +2,7 @@
 
 - **Status**: accepted
 - **Date**: 2026-12-13
-- Implements [amigne/trameo#347](https://github.com/amigne/trameo/issues/347). Builds on [ADR 0007](0007-dossiers-tags-et-bases.md) (databases), [ADR 0017](0017-properties-per-page.md) and [ADR 0026](0026-template-inheritance-and-variables.md) (templates), [ADR 0028](0028-synced-blocks.md) (synced blocks).
+- Implements [amigne/trameo#347](https://github.com/amigne/trameo/issues/347). Builds on [ADR 0007](0007-folders-tags-and-databases.md) (databases), [ADR 0017](0017-properties-per-page.md) and [ADR 0026](0026-template-inheritance-and-variables.md) (templates), [ADR 0028](0028-synced-blocks.md) (synced blocks).
 
 ## Context
 

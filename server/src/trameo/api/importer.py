@@ -166,7 +166,7 @@ class Importer:
                 try:
                     await task.close()
                 except Exception:
-                    logger.exception("import %s : nettoyage impossible", job_id)
+                    logger.exception("import %s: cleanup failed", job_id)
                 self._queue.task_done()
 
     async def run(self, job: ImportInfo, task: _Task | TrameoTask) -> None:

@@ -36,7 +36,7 @@ Après la toute première publication, rendre publics les deux paquets une fois 
 
 L'application répond sur `http://<hôte>/`. Pour activer le TLS automatique, il suffit de mettre un nom de domaine dans `TRAMEO_SITE_ADDRESS`.
 
-Derrière un autre reverse proxy (Traefik, nginx…) qui termine le TLS : laisser `TRAMEO_SITE_ADDRESS=:80`, faire pointer le proxy vers le service `caddy` (port 80), et donner l'adresse ou le réseau du proxy dans `TRAMEO_TRUSTED_PROXIES`. Pour vérifier : se connecter, contrôler que le cookie `trameo_session` porte `Secure` et que les journaux de `api` ne signalent pas de requête en HTTP simple (voir [architecture, section 7.1](docs/architecture.md#71-déploiement-en-conteneurs)).
+Derrière un autre reverse proxy (Traefik, nginx…) qui termine le TLS : laisser `TRAMEO_SITE_ADDRESS=:80`, faire pointer le proxy vers le service `caddy` (port 80), et donner l'adresse ou le réseau du proxy dans `TRAMEO_TRUSTED_PROXIES`. Pour vérifier : se connecter, contrôler que le cookie `trameo_session` porte `Secure` et que les journaux de `api` ne signalent pas de requête en HTTP simple (voir [architecture, section 7.1](docs/architecture.md#71-container-deployment)).
 
 Au premier démarrage, Trameo n'a aucun compte. Il écrit dans son journal un code de configuration ; l'écran d'accueil le demande pour créer le compte administrateur :
 
