@@ -1498,7 +1498,7 @@ async function mcpToolsScene(lang, t, data, out, page) {
   await admin
     .getByRole("button", { name: t("Tools of {{name}}", { name: added.server.name }) })
     .click();
-  await admin.getByText(t("Asks for confirmation")).waitFor();
+  await admin.getByText(t("Asks for confirmation")).first().waitFor();
   await admin.getByRole("button", { name: t("Add an MCP server") }).scrollIntoViewIfNeeded();
   await page.evaluate(() => document.activeElement?.blur());
   await page.mouse.move(VIEWPORT.width - 10, VIEWPORT.height - 10);

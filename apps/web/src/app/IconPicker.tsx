@@ -14,11 +14,13 @@ import {
   parseIcon,
   useIconFiles,
 } from "@trameo/editor";
+import { type Language, languageOf, useFormats } from "@trameo/i18n";
 import { cn } from "@trameo/ui";
 import { Trash2 } from "lucide-react";
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api.ts";
-import EMOJI_URL from "./emoji/fr.json?url";
+import EMOJI_EN from "./emoji/en.json?url";
+import EMOJI_FR from "./emoji/fr.json?url";
 import { ImageIconPanel } from "./IconImage.tsx";
 import { t } from "./i18n.ts";
 import { fold, matches, rank } from "./icon-search.ts";
@@ -39,12 +41,21 @@ interface Emoji {
   skins: string[] | null;
 }
 
-let emojiList: Promise<{ groups: EmojiData["groups"]; emojis: Emoji[] }> | null = null;
+type EmojiList = { groups: EmojiData["groups"]; emojis: Emoji[] };
 
-function loadEmojis() {
+/** The emoji names and groups of each interface language (#555). */
+const EMOJI_URLS: Record<Language, string> = { en: EMOJI_EN, fr: EMOJI_FR };
+const emojiLists = new Map<Language, Promise<EmojiList>>();
+
+function loadEmojis(language: Language): Promise<EmojiList> {
   // A static file rather than a module: fetched once, kept by the browser cache.
-  emojiList ??= fetch(EMOJI_URL)
-    .then((response) => response.json() as Promise<EmojiData>)
+  const known = emojiLists.get(language);
+  if (known) return known;
+  const loading = fetch(EMOJI_URLS[language])
+    .then((response) => {
+      if (!response.ok) throw new Error(`emoji list: ${response.status}`);
+      return response.json() as Promise<EmojiData>;
+    })
     .then((data) => ({
       groups: data.groups,
       emojis: data.emojis.map(([emoji, label, keywords, group, skins]) => ({
@@ -55,7 +66,10 @@ function loadEmojis() {
         skins: skins ?? null,
       })),
     }));
-  return emojiList;
+  emojiLists.set(language, loading);
+  // Offline or failed download: the next opening tries again.
+  loading.catch(() => emojiLists.delete(language));
+  return loading;
 }
 
 const RECENT_KEY = "trameo.icons.recent";
@@ -172,25 +186,23 @@ export function IconPicker({
   );
   const [tone, setTone] = useSkinTone();
   const [tonesOpen, setTonesOpen] = useState(false);
-  const [data, setData] = useState<Awaited<ReturnType<typeof loadEmojis>> | null>(null);
+  const language = languageOf(useFormats().locale);
+  const [data, setData] = useState<EmojiList | null>(null);
   const [failed, setFailed] = useState(false);
   const [recent] = useState(readRecent);
   const grid = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let alive = true;
-    loadEmojis().then(
+    setFailed(false);
+    loadEmojis(language).then(
       (loaded) => alive && setData(loaded),
-      () => {
-        // Offline or failed download: the next opening tries again.
-        emojiList = null;
-        if (alive) setFailed(true);
-      },
+      () => alive && setFailed(true),
     );
     return () => {
       alive = false;
     };
-  }, []);
+  }, [language]);
 
   const pick = (icon: string) => {
     remember(icon);
