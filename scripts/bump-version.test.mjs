@@ -12,7 +12,11 @@ const ROOT = fileURLToPath(new URL("..", import.meta.url));
 /** A copy of the files that carry the version. */
 function copy() {
   const root = mkdtempSync(join(tmpdir(), "trameo-bump-"));
-  for (const { file } of [...FILES, { file: "server/src/trameo/build_info.py" }]) {
+  for (const { file } of [
+    ...FILES,
+    { file: "server/src/trameo/build_info.py" },
+    { file: ".env.example" },
+  ]) {
     execFileSync("mkdir", ["-p", join(root, dirname(file))]);
     cpSync(join(ROOT, file), join(root, file));
   }
@@ -35,6 +39,7 @@ describe("bump-version", () => {
       }
       const releases = readFileSync(join(root, "server/src/trameo/build_info.py"), "utf8");
       assert.equal(releases.split('("9.8.7", "2030-01-02"),').length, 2);
+      assert.match(readFileSync(join(root, ".env.example"), "utf8"), /^TRAMEO_VERSION=9\.8\.7$/m);
     } finally {
       rmSync(root, { recursive: true });
     }
@@ -50,6 +55,7 @@ describe("bump-version", () => {
         readFileSync(join(root, "server/src/trameo/build_info.py"), "utf8"),
         /9\.8\.7/,
       );
+      assert.doesNotMatch(readFileSync(join(root, ".env.example"), "utf8"), /9\.8\.7/);
     } finally {
       rmSync(root, { recursive: true });
     }

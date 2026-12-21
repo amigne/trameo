@@ -7,7 +7,8 @@
  *   node scripts/bump-version.mjs 0.3.5 [2026-12-24]
  *
  * A pre-release is written 1.0.0-rc.1, as in its tag; the server writes it 1.0.0rc1
- * (PEP 440). The day (today by default) goes to the list of releases, final versions only.
+ * (PEP 440). The day (today by default) goes to the list of releases, and the version to
+ * `.env.example`, for final versions only.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -96,6 +97,11 @@ export function bump(root, version, day) {
       throw new Error("server/src/trameo/build_info.py: no list of releases");
     }
     writeFileSync(path, added);
+    const example = join(root, ".env.example");
+    writeFileSync(
+      example,
+      replaceOnce(readFileSync(example, "utf8"), /^TRAMEO_VERSION=(.+)$/m, version, ".env.example"),
+    );
   }
 }
 
