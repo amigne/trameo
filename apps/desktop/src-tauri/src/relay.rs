@@ -353,7 +353,8 @@ fn trusted_roots(builder: reqwest::ClientBuilder) -> reqwest::ClientBuilder {
 }
 
 impl Relay {
-    /// `file` keeps the connection between launches.
+    /// `file` keeps the connection between launches, the token in clear.
+    #[cfg(test)]
     pub fn new(file: PathBuf, device: String) -> Self {
         Self::with_vault(file, device, None)
     }
