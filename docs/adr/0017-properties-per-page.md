@@ -1,6 +1,6 @@
 # ADR 0017 — Properties carried by each page
 
-- **Status**: accepted (slices 1 to 4: done; the rest of templates is followed in #19)
+- **Status**: accepted (slices 1 to 4; templates done with #19)
 - **Date**: 2026-12-02
 - Amends the display rules of [ADR 0014](0014-page-properties.md); relies on templates ([amigne/trameo#19](https://github.com/amigne/trameo/issues/19)) and keeps the database rules of [ADR 0016](0016-databases.md).
 

@@ -2,7 +2,7 @@
 
 - **Status**: accepted
 - **Date**: 2026-12-17
-- Implements [amigne/trameo#414](https://github.com/amigne/trameo/issues/414). Builds on [ADR 0006](0006-accounts-and-permissions.md) (an id belongs to one workspace), [ADR 0008](0008-attached-files.md) (attached files), [ADR 0028](0028-synced-blocks.md) (synced blocks), [ADR 0031](0031-comments.md) (comments), [ADR 0034](0034-workspace-archive.md) (workspace archive).
+- Implements [amigne/trameo#414](https://github.com/amigne/trameo/issues/414). Builds on [ADR 0006](0006-accounts-and-permissions.md) (an id belongs to one workspace), [ADR 0008](0008-attached-files.md) (attached files), [ADR 0028](0028-synced-blocks.md) (synced blocks), [ADR 0031](0031-comments.md) (comments), [ADR 0034](0034-trameo-workspace-archive.md) (workspace archive).
 
 ## Context
 
