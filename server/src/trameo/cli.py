@@ -235,10 +235,11 @@ def _rotate_secrets_key() -> None:
             )
         else:
             print("Every stored secret now uses the current master key.")
-        print(
-            "Web Push notifications are signed with a key derived from the master key: the "
-            "browsers and phones subscribed must turn push notifications on again."
-        )
+        if settings.master_key_previous:
+            print(
+                "Web Push notifications are signed with a key derived from the master key: "
+                "the browsers and phones subscribed must turn push notifications on again."
+            )
 
     asyncio.run(run())
 
