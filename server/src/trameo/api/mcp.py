@@ -5,7 +5,10 @@ carries one JSON-RPC message and gets a JSON answer).
 A personal access token authenticates the client (ADR 0037). Each tool is one call of the
 public API (ADR 0045) made with that token: the same rights, the same limits, the same
 history. A read-only token is offered the reading tools only, and the API refuses its
-writes anyway."""
+writes anyway.
+
+A workspace's AI guidelines (#499) are given in `initialize`'s instructions and by
+`get_guidelines`; the writing tools ask the model to follow them."""
 
 from __future__ import annotations
 
@@ -27,6 +30,16 @@ router = APIRouter()
 # The protocol versions understood, the newest last.
 VERSIONS = ("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25")
 MAX_BODY = 2_000_000
+# The guidelines given in `initialize`, all workspaces together (#499); the rest through
+# `get_guidelines`.
+MAX_GUIDELINES = 8_000
+GENERAL = (
+    "Trameo is a note-taking application. Find the workspace with list_workspaces, its "
+    "pages with list_pages or search, then read them with read_page. Pages are written in "
+    "Markdown. Before writing in a workspace, follow its guidelines (get_guidelines): where "
+    "to file pages, their format, the templates (list_templates) and properties to use."
+)
+FOLLOW = " Follow the workspace's guidelines first (get_guidelines)."
 
 Api = Callable[..., Awaitable[httpx.Response]]
 
@@ -147,8 +160,74 @@ async def _create_page(api: Api, args: dict[str, Any]) -> str:
 
 async def _edit_page(api: Api, args: dict[str, Any]) -> str:
     page = args["page_id"]
-    body = _body(args, "markdown", "mode")
+    body = _body(args, "markdown", "mode", "heading")
     return _dump(await _json(await api("POST", f"/api/v1/pages/{page}/content", body)))
+
+
+async def _guidelines_text(api: Api, workspace: str) -> str | None:
+    found = await _json(await api("GET", f"/api/v1/workspaces/{workspace}/ai-guidelines", None))
+    page = found.get("page_id")
+    if not page:
+        return None
+    return await _text(await api("GET", f"/api/v1/pages/{page}/markdown", None))
+
+
+async def _get_guidelines(api: Api, args: dict[str, Any]) -> str:
+    text = await _guidelines_text(api, args["workspace_id"])
+    return text if text is not None else "This workspace has no AI guidelines."
+
+
+async def _templates(api: Api, args: dict[str, Any]) -> str:
+    workspace = args["workspace_id"]
+    return _dump(await _json(await api("GET", f"/api/v1/workspaces/{workspace}/templates", None)))
+
+
+async def _move_page(api: Api, args: dict[str, Any]) -> str:
+    body = {"parent_id": args.get("parent_id")}
+    return _dump(await _json(await api("POST", f"/api/v1/pages/{args['page_id']}/move", body)))
+
+
+async def _set_tags(api: Api, args: dict[str, Any]) -> str:
+    body = _body(args, "add", "remove")
+    return _dump(await _json(await api("POST", f"/api/v1/pages/{args['page_id']}/tags", body)))
+
+
+async def _add_row(api: Api, args: dict[str, Any]) -> str:
+    body = _body(args, "title", "values")
+    path = f"/api/v1/databases/{args['database_id']}/rows"
+    return _dump(await _json(await api("POST", path, body)))
+
+
+async def instructions(api: Api) -> str:
+    """The general instructions, then the guidelines of the workspaces the token reaches,
+    as far as `MAX_GUIDELINES` (#499)."""
+    try:
+        spaces = await _json(await api("GET", "/api/v1/workspaces", None))
+    except ToolFailed:
+        return GENERAL
+    parts: list[str] = []
+    left = MAX_GUIDELINES
+    cut: list[str] = []
+    for space in spaces:
+        try:
+            text = await _guidelines_text(api, str(space["id"]))
+        except ToolFailed:
+            continue
+        if not text or not text.strip():
+            continue
+        block = f"## Guidelines of the workspace “{space.get('name')}” ({space['id']})\n\n"
+        block += text.strip()
+        if len(block) > left:
+            cut.append(str(space["id"]))
+            continue
+        parts.append(block)
+        left -= len(block)
+    if cut:
+        parts.append(
+            "Guidelines of other workspaces are not shown here: read them with "
+            f"get_guidelines ({', '.join(cut)})."
+        )
+    return "\n\n".join([GENERAL, *parts])
 
 
 async def _set_properties(api: Api, args: dict[str, Any]) -> str:
@@ -213,7 +292,8 @@ TOOLS = (
         "create_page",
         "Create a page",
         "Creates a page from Markdown, at the root or under a folder or page, optionally "
-        "from a template, with property values. [[Title]] links to the page of that title.",
+        "from a template, with property values. [[Title]] links to the page of that title."
+        + FOLLOW,
         {
             "workspace_id": _id("The workspace."),
             "title": {"type": "string"},
@@ -229,11 +309,18 @@ TOOLS = (
     Tool(
         "edit_page",
         "Write in a page",
-        "Adds Markdown at the end of a page (`append`), or replaces its content (`replace`).",
+        "Adds Markdown at the end of a page (`append`), or replaces its content (`replace`). "
+        "With `heading`, only within the section under that heading: `append` adds at its "
+        "end, `replace` replaces its content and keeps the heading." + FOLLOW,
         {
             "page_id": _id("The page."),
             "markdown": {"type": "string", "minLength": 1},
             "mode": {"type": "string", "enum": ["append", "replace"], "default": "append"},
+            "heading": {
+                "type": "string",
+                "minLength": 1,
+                "description": "The text of a heading of the page (case ignored).",
+            },
         },
         ("page_id", "markdown"),
         True,
@@ -242,11 +329,70 @@ TOOLS = (
     Tool(
         "set_properties",
         "Set properties",
-        "Sets property values of a page or a database row, by property name; null empties.",
+        "Sets property values of a page or a database row, by property name; null empties."
+        + FOLLOW,
         {"page_id": _id("The page or row."), "values": {"type": "object"}},
         ("page_id", "values"),
         True,
         _set_properties,
+    ),
+    Tool(
+        "get_guidelines",
+        "Read the AI guidelines",
+        "How a workspace is organised, written by its owners for AI: where to file pages, "
+        "their format, the templates and properties to use. Read it before writing.",
+        {"workspace_id": _id("The workspace.")},
+        ("workspace_id",),
+        False,
+        _get_guidelines,
+    ),
+    Tool(
+        "list_templates",
+        "List templates",
+        "The page templates and database row templates of a workspace: pass their id to "
+        "create_page (`template_id`). `default_for` names the folders, pages or databases "
+        "whose new items start from it.",
+        {"workspace_id": _id("The workspace.")},
+        ("workspace_id",),
+        False,
+        _templates,
+    ),
+    Tool(
+        "move_page",
+        "Move a page",
+        "Files a page, folder or database last under a folder or page; without `parent_id`, "
+        "at the root of its workspace." + FOLLOW,
+        {"page_id": _id("The page to move."), "parent_id": _id("A folder or page.")},
+        ("page_id",),
+        True,
+        _move_page,
+    ),
+    Tool(
+        "set_tags",
+        "Set tags",
+        "Adds tags to a page by name (a new name creates the tag) and removes others." + FOLLOW,
+        {
+            "page_id": _id("The page."),
+            "add": {"type": "array", "items": {"type": "string"}, "maxItems": 50},
+            "remove": {"type": "array", "items": {"type": "string"}, "maxItems": 50},
+        },
+        ("page_id",),
+        True,
+        _set_tags,
+    ),
+    Tool(
+        "add_row",
+        "Add a database row",
+        "Adds a row at the end of a database, with a title and values by column name "
+        "(select: an option name; null empties)." + FOLLOW,
+        {
+            "database_id": _id("The database."),
+            "title": {"type": "string"},
+            "values": {"type": "object", "description": "Values by column name."},
+        },
+        ("database_id",),
+        True,
+        _add_row,
     ),
 )
 _BY_NAME = {tool.name: tool for tool in TOOLS}
@@ -283,6 +429,11 @@ def _value(name: str, prop: dict[str, Any], value: Any) -> Any:
         case "object":
             if not isinstance(value, dict):
                 raise BadArguments(f"{name}: an object")
+        case "array":
+            if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+                raise BadArguments(f"{name}: a list of strings")
+            if len(value) > prop.get("maxItems", len(value)):
+                raise BadArguments(f"{name}: at most {prop['maxItems']} items")
         case other:
             raise AssertionError(other)
     return value
@@ -318,6 +469,7 @@ def _unauthorized(detail: str) -> JSONResponse:
 async def _handle(
     message: dict[str, Any], tools: tuple[Tool, ...], api: Api
 ) -> dict[str, Any] | None:
+    """One JSON-RPC message: its answer, or None for a notification."""
     method = message.get("method")
     message_id = message.get("id")
     if not isinstance(method, str):
@@ -334,11 +486,7 @@ async def _handle(
                     "protocolVersion": asked if asked in VERSIONS else VERSIONS[-1],
                     "capabilities": {"tools": {"listChanged": False}},
                     "serverInfo": {"name": "trameo", "title": "Trameo", "version": __version__},
-                    "instructions": (
-                        "Trameo is a note-taking application. Find the workspace with "
-                        "list_workspaces, its pages with list_pages or search, then read them "
-                        "with read_page. Pages are written in Markdown."
-                    ),
+                    "instructions": await instructions(api),
                 },
             )
         case "ping":

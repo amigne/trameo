@@ -25,6 +25,7 @@ from trameo.ai import (
     fit_pages,
 )
 from trameo.ai.providers import estimate_tokens
+from trameo.api import ai_context
 from trameo.automations import Action, Context, Setting, StepError
 from trameo.core.i18n import current_language, language_of
 from trameo.documents.automation_ops import (
@@ -201,7 +202,12 @@ class AiAgent:
         ) or current_language()
         variables = await self.pages._variables(context, title)
         system = agent_prompt(
-            language, sources, workspace.name if workspace else "", title, variables["date"]
+            language,
+            sources,
+            workspace.name if workspace else "",
+            title,
+            variables["date"],
+            await ai_context.guidelines(self.services, context.workspace_id),
         )
         text, in_tokens, out_tokens = await self._ask(context, settings, key, model, system, prompt)
         every = await self.services.documents.list_pages(context.workspace_id)

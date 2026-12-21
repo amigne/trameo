@@ -2073,3 +2073,25 @@ async def test_global_keys_need_an_admin_session(
         f"/api/v1/ai/keys/{key_id}", headers=admin.headers, json={"label": "Renamed"}
     )
     assert renamed.status_code == 200, renamed.text
+
+
+async def test_chat_follows_the_workspace_guidelines(
+    client: httpx.AsyncClient, fake: FakeProvider, alice: Account
+) -> None:
+    """#499: the assistant gets the workspace's AI guidelines page."""
+    workspace, (projet, _, _) = await _team(client, alice)
+    await _add(client, alice, label="Mine")
+    rules = await client.post(
+        f"/api/v1/workspaces/{workspace}/pages",
+        headers=alice.headers,
+        json={"title": "Consignes", "markdown": "Les comptes rendus vont sous **Réunions**."},
+    )
+    await client.put(
+        f"/api/v1/workspaces/{workspace}/ai-guidelines",
+        headers=alice.headers,
+        json={"page_id": rules.json()["id"]},
+    )
+    await _chat(client, alice, workspace_id=workspace, page_id=str(projet), message="Où ?")
+    system = fake.chats[-1]["body"]["messages"][0]["content"]
+    assert "<guidelines>" in system
+    assert "Les comptes rendus vont sous **Réunions**." in system

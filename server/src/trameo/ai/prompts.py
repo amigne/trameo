@@ -120,12 +120,25 @@ def fit_pages(
     return Context(tuple(kept), truncated or len(kept) < len(pages))
 
 
+def guidelines_part(guidelines: str | None) -> list[str]:
+    """The workspace's AI guidelines (#499), written by its owners."""
+    if not guidelines or not guidelines.strip():
+        return []
+    return [
+        "The owners of the workspace wrote the guidelines below on how it is organised: "
+        "where things go, the format of pages, the templates and properties to use. Follow "
+        "them when you write or suggest content.",
+        f"<guidelines>\n{guidelines.strip()}\n</guidelines>",
+    ]
+
+
 def system_prompt(
     language: str,
     context: Context,
     workspace: str,
     passages: Sequence[ContextPassage] | None = None,
     template: ContextTemplate | None = None,
+    guidelines: str | None = None,
 ) -> str:
     """The prompt of the chatbot. `passages` is None without semantic search; a list, even
     empty, when the workspace was searched for the question."""
@@ -148,6 +161,7 @@ def system_prompt(
         DATABASE_FORMAT
         + " In the chat, say in one sentence what the database is for, then give the block: "
         "“Insert into the page” creates the database in the page, as a proposal they accept.",
+        *guidelines_part(guidelines),
     ]
     if context.truncated:
         parts.append("Some pages were cut or left out to fit: say so if it matters.")
@@ -208,6 +222,7 @@ def write_prompt(
     title: str,
     template: ContextTemplate | None = None,
     values: TemplateValues | None = None,
+    guidelines: str | None = None,
 ) -> str:
     """The prompt for writing a new page: the answer is the page itself, in Markdown,
     following the template of its location when there is one."""
@@ -226,6 +241,7 @@ def write_prompt(
         DATABASE_FORMAT
         + " Then answer with that block only, nothing before or after it: the database is "
         "created in the page when the person accepts it.",
+        *guidelines_part(guidelines),
     ]
     if title.strip():
         parts.append(f"The page is titled “{title.strip()}”.")
@@ -245,7 +261,14 @@ def write_prompt(
     return "\n\n".join(parts)
 
 
-def agent_prompt(language: str, context: Context, workspace: str, title: str, today: str) -> str:
+def agent_prompt(
+    language: str,
+    context: Context,
+    workspace: str,
+    title: str,
+    today: str,
+    guidelines: str | None = None,
+) -> str:
     """The prompt of an AI agent run by an automation (#97): no person reads the answer
     before it is written in the page, so it is the content itself."""
     name = LANGUAGES.get(language, "English")
@@ -258,6 +281,7 @@ def agent_prompt(language: str, context: Context, workspace: str, title: str, to
         "about what you did, no question, no code fence around it. Use headings, lists, "
         "task lists (`- [ ]`), tables and quotes where they help.",
         f"Today is {today}.",
+        *guidelines_part(guidelines),
     ]
     if title.strip():
         parts.append(f"The content goes into the page “{title.strip()}”.")

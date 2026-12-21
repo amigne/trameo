@@ -348,6 +348,23 @@ def insert_blocks(
     return update
 
 
+def replace_section(page: Doc[Any], heading: str, blocks: Sequence[Node]) -> bytes | None:
+    """Replaces the blocks under a heading, the heading kept (#499)."""
+    fragment = page.get(CONTENT, type=XmlFragment)
+    start, end = section(fragment, heading)
+
+    def change() -> None:
+        for _ in range(end - start):
+            del fragment.children[start]
+        pending: list[tuple[XmlText, list[BlockNode]]] = []
+        for offset, block in enumerate(blocks):
+            fragment.children.insert(start + offset, build_element(block, pending))
+        write_runs(pending)
+
+    _, update = _changes(page, change)
+    return update
+
+
 def check_tasks(page: Doc[Any], checked: bool, heading: str = "") -> tuple[int, bytes | None]:
     """Checks or unchecks the tasks of a page, or those under a heading."""
     fragment = page.get(CONTENT, type=XmlFragment)

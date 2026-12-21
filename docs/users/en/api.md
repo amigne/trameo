@@ -54,8 +54,9 @@ curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/js
 
 ## What the API covers
 
-- Workspaces, and the tree of a workspace: pages, folders, databases, with their tags.
-- Pages read as Markdown; pages created from Markdown, optionally from a [template](templates.md); Markdown added at the end of a page or in place of its content. `[[Title]]` links to the pages of the workspace with that title.
+- Workspaces, and the tree of a workspace: pages, folders, databases, with their tags; the [templates](templates.md) of a workspace, and its [AI guidelines](ai-assistant.md#ai-guidelines).
+- Pages read as Markdown; pages created from Markdown, optionally from a template; Markdown added at the end of a page or in place of its content, or in the section under one of its headings. `[[Title]]` links to the pages of the workspace with that title.
+- Moving a page under a folder or page, or to the root; adding and removing its tags by name.
 - Property values of pages and database rows, by property name or id.
 - [Databases](databases.md): reading one, adding, changing and removing rows, exporting as CSV.
 - Tags, files (sending and reading), and [search](search.md), by words or by meaning.
@@ -71,7 +72,9 @@ curl -X PATCH -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/js
 AI tools that support the Model Context Protocol (desktop assistants, coding agents…) can search, read and write your workspaces. Give them the address `https://<your server>/api/mcp` and an [API token](getting-started.md#api-tokens):
 
 - with a **Read only** token, the tool lists the workspaces and their pages, searches (by words or by meaning), reads pages and databases;
-- with a **Read and write** token, it can also create pages, write in a page and set properties.
+- with a **Read and write** token, it can also create pages, write in a page or in a section under a heading, set properties, move pages, set their tags and add database rows.
+
+The tool also reads the [AI guidelines](ai-assistant.md#ai-guidelines) of your workspaces, and the list of their templates, so that it files and formats pages as they expect.
 
 For example, with Claude Code:
 

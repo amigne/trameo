@@ -24,6 +24,11 @@ PUBLIC_OPERATIONS = frozenset(
         "createPage",
         "writePageContent",
         "setPageProperties",
+        # Filing pages as the workspace expects (#499).
+        "movePage",
+        "changePageTags",
+        "listTemplates",
+        "getAiGuidelines",
         # Databases (ADR 0023).
         "getDatabase",
         "addDatabaseRow",

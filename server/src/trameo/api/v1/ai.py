@@ -1256,7 +1256,12 @@ async def _chat(
     workspace = await services.workspaces.get(body.workspace_id)
     language = language_of(user.user.preferences.locale) or current_language()
     system = system_prompt(
-        language, context, workspace.name if workspace else "", passages, template
+        language,
+        context,
+        workspace.name if workspace else "",
+        passages,
+        template,
+        await ai_context.guidelines(services, body.workspace_id),
     )
     messages = fit_history(history, body.message, model.context)
     if conversation is None:
@@ -1671,7 +1676,13 @@ async def _write(
         author=(user.user.name or "").strip(),
     )
     system = write_prompt(
-        language, context, workspace.name if workspace else "", page.title, template, values
+        language,
+        context,
+        workspace.name if workspace else "",
+        page.title,
+        template,
+        values,
+        await ai_context.guidelines(services, body.workspace_id),
     )
     return await _blocks_stream(
         services,

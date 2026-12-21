@@ -856,7 +856,8 @@ export interface paths {
         put?: never;
         /**
          * Write
-         * @description Adds Markdown at the end of a page, or replaces its content with it.
+         * @description Adds Markdown at the end of a page, or replaces its content with it; with a
+         *     `heading`, the same within the section under that heading.
          */
         post: operations["writePageContent"];
         delete?: never;
@@ -883,6 +884,92 @@ export interface paths {
          * @description Sets property values of a page or a database row, by property name or id.
          */
         patch: operations["setPageProperties"];
+        trace?: never;
+    };
+    "/api/v1/pages/{page_id}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move
+         * @description Files a page (or folder, database) last under a folder or page, or at the root.
+         */
+        post: operations["movePage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pages/{page_id}/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tags
+         * @description Adds tags to a page by name (a new name creates the tag) and removes others.
+         */
+        post: operations["changePageTags"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/ai-guidelines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Guidelines
+         * @description The page that tells AI how the workspace is organised: where things go, the format
+         *     of pages, the templates and properties to use. A page in the trash counts as none.
+         */
+        get: operations["getAiGuidelines"];
+        /**
+         * Set Guidelines
+         * @description Chooses (or clears) the AI guidelines page of a workspace (owners).
+         */
+        put: operations["setAiGuidelines"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Templates
+         * @description The page templates and the row templates of a workspace, trash excluded: pass their
+         *     id to `createPage` (`template_id`).
+         */
+        get: operations["listTemplates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/workspaces/{workspace_id}/transfers": {
@@ -3300,6 +3387,11 @@ export interface components {
              * @enum {string}
              */
             mode: "append" | "replace";
+            /**
+             * Heading
+             * @description The text of a heading (case ignored): `append` adds at the end of its section, `replace` replaces the section's content and keeps the heading. The section ends at the next heading of the same level or above.
+             */
+            heading?: string | null;
         };
         /** ContextPageOut */
         ContextPageOut: {
@@ -3690,6 +3782,24 @@ export interface components {
             parent_id: string | null;
             /** Tags */
             tags: string[];
+        };
+        /** GuidelinesIn */
+        GuidelinesIn: {
+            /**
+             * Page Id
+             * @description A page of the workspace; null: none.
+             */
+            page_id: string | null;
+        };
+        /** GuidelinesOut */
+        GuidelinesOut: {
+            /**
+             * Page Id
+             * @description The page holding the guidelines; null: the workspace has none. Read it with `exportPageMarkdown`.
+             */
+            page_id: string | null;
+            /** Title */
+            title: string | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -4368,6 +4478,14 @@ export interface components {
             safe_mode: boolean;
             /** Modules */
             modules: components["schemas"]["ModuleOut"][];
+        };
+        /** MoveIn */
+        MoveIn: {
+            /**
+             * Parent Id
+             * @description A folder or page of the same workspace; null: the root.
+             */
+            parent_id: string | null;
         };
         /** NewTokenOut */
         NewTokenOut: {
@@ -5411,6 +5529,47 @@ export interface components {
             color: string;
             /** Pages */
             pages: number;
+        };
+        /** TagsIn */
+        TagsIn: {
+            /**
+             * Add
+             * @description Tag names; a new name creates the tag.
+             */
+            add?: string[];
+            /**
+             * Remove
+             * @description Tag names.
+             */
+            remove?: string[];
+        };
+        /** TemplateOut */
+        TemplateOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /**
+             * Kind
+             * @description A page template, or a row template of a database (`database_id`).
+             * @enum {string}
+             */
+            kind: "page" | "row";
+            /** Database Id */
+            database_id: string | null;
+            /**
+             * Default For
+             * @description The folders, pages or database whose new items start from it.
+             */
+            default_for: string[];
+            /**
+             * Parent Template Id
+             * @description The template it inherits from.
+             */
+            parent_template_id: string | null;
         };
         /** TemporaryPassword */
         TemporaryPassword: {
@@ -7566,14 +7725,12 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Validation Error */
+            /** @description the heading is not in the page */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
+                content?: never;
             };
         };
     };
@@ -7621,6 +7778,218 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    movePage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageWrittenOut"];
+                };
+            };
+            /** @description the role or the token does not allow writing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description unknown page */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description unknown parent, or a parent under the page itself */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    changePageTags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                page_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TagsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageWrittenOut"];
+                };
+            };
+            /** @description the role or the token does not allow writing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description unknown page */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getAiGuidelines: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuidelinesOut"];
+                };
+            };
+            /** @description unknown workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    setAiGuidelines: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GuidelinesIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuidelinesOut"];
+                };
+            };
+            /** @description only the workspace's owners choose it */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not a page of the workspace */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listTemplates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateOut"][];
+                };
+            };
+            /** @description unknown workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

@@ -49,6 +49,10 @@ class AiWorkspaceSettings(Base):
     disabled: Mapped[bool] = mapped_column(Boolean, server_default="false")
     # MCP servers of the instance the assistant may use here (#217).
     mcp_servers: Mapped[list[UUID]] = mapped_column(ARRAY(Uuid), server_default="{}")
+    # The page telling AI how the workspace is organised (#499).
+    guidelines_page_id: Mapped[UUID | None] = mapped_column(
+        Uuid, ForeignKey("pages.id", ondelete="SET NULL")
+    )
     updated_by: Mapped[UUID | None] = mapped_column(
         Uuid, ForeignKey("users.id", ondelete="SET NULL")
     )
