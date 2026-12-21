@@ -1130,6 +1130,28 @@ async function reviewScene(lang, t, data, out, page) {
   await settle(page);
   await dialog.screenshot({ path: join(out, "review-date.png") });
   console.log(`  ${lang}/images/review-date.png`);
+  // A date field with its calendar (#476), in the language of the guide.
+  await dialog.getByRole("button", { name: t("Choose in a calendar") }).click();
+  const calendar = page.getByRole("dialog", { name: t("Calendar") });
+  await calendar.waitFor();
+  await settle(page);
+  const frame = await dialog.boundingBox();
+  const shown = await calendar.boundingBox();
+  if (!frame || !shown) throw new Error("calendar not shown");
+  const left = Math.min(frame.x, shown.x);
+  const top = Math.min(frame.y, shown.y);
+  await page.screenshot({
+    path: join(out, "date-calendar.png"),
+    clip: {
+      x: left,
+      y: top,
+      width: Math.max(frame.x + frame.width, shown.x + shown.width) - left,
+      height: Math.max(frame.y + frame.height, shown.y + shown.height) + 8 - top,
+    },
+  });
+  console.log(`  ${lang}/images/date-calendar.png`);
+  await page.keyboard.press("Escape");
+  await calendar.waitFor({ state: "detached" });
   await dialog.getByRole("button", { name: t("Save") }).click();
   const banner = page.getByRole("status").filter({ hasText: t("Mark as reviewed") });
   await banner.waitFor();
@@ -3348,7 +3370,9 @@ async function selectOptionsScene(lang, t, data, out, page) {
   await page.getByRole("tab", { name: t("Table"), selected: true }).waitFor();
   const status = rows[1].status;
   await page
-    .getByRole("button", { name: `${columns.status} : ${status}` })
+    .getByRole("button", {
+      name: t("{{name}}: {{value}}", { name: columns.status, value: status }),
+    })
     .first()
     .click();
   await page.getByRole("menuitemcheckbox", { name: status }).first().waitFor();
@@ -3393,7 +3417,9 @@ async function relationScene(lang, t, data, out, page) {
   await page.getByLabel(t("Property name")).fill(name);
   await page.getByRole("radio", { name: t("Relation"), exact: true }).click();
   await page.getByRole("button", { name: t("Create"), exact: true }).click();
-  await region.getByRole("button", { name: `${name} : ${t("empty")}` }).click();
+  await region
+    .getByRole("button", { name: t("{{name}}: {{value}}", { name, value: t("empty") }) })
+    .click();
   await page.getByLabel(t("Search a page"), { exact: true }).fill(tripTitle.slice(0, 6));
   await page.getByRole("menuitemcheckbox", { name: tripTitle }).click();
   await page.getByRole("menuitemcheckbox", { name: tripTitle, checked: true }).waitFor();

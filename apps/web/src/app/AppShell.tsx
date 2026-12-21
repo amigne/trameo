@@ -1,5 +1,6 @@
+import { DateFieldFormat } from "@trameo/editor";
 import { Button } from "@trameo/ui";
-import { useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import {
   ConnectScreen,
   InvitationScreen,
@@ -10,6 +11,7 @@ import {
 import { PaneBoundary } from "./boundaries.tsx";
 import { CollectionView } from "./collections.tsx";
 import { CrashBoundary } from "./crash.tsx";
+import { useDateSettings } from "./dates.ts";
 import { WorkspaceIcons } from "./file-values.tsx";
 import { LoomListener } from "./flourish.tsx";
 import { GenerationDialog } from "./generation.tsx";
@@ -73,17 +75,25 @@ function Gate() {
       return (
         <WorkspaceProvider key={state.user.id}>
           <WorkspaceIcons>
-            <SessionWatcher />
-            <TabsKeeper />
-            <JournalOpener />
-            <Layout />
-            <Toaster />
-            <MoveDialog />
-            <RetypeDialog />
+            <DateFields>
+              <SessionWatcher />
+              <TabsKeeper />
+              <JournalOpener />
+              <Layout />
+              <Toaster />
+              <MoveDialog />
+              <RetypeDialog />
+            </DateFields>
           </WorkspaceIcons>
         </WorkspaceProvider>
       );
   }
+}
+
+/** Date fields show and read dates in the account's Date format (#476). */
+function DateFields({ children }: { children: ReactNode }) {
+  const { format } = useDateSettings();
+  return <DateFieldFormat.Provider value={format}>{children}</DateFieldFormat.Provider>;
 }
 
 /** Sync was refused for lack of a session (expired, closed elsewhere): read the session again. */

@@ -8,6 +8,7 @@ import { NodeViewContent, type NodeViewProps, NodeViewWrapper } from "@tiptap/re
 import {
   type BlockDefinition,
   type BlockNode,
+  DateInput,
   type DateSettings,
   formatDateValue,
   type MarkdownContext,
@@ -141,15 +142,17 @@ function TaskMenu({
           </button>
         ))}
       </div>
-      <label className="trameo-task-field">
+      <div className="trameo-task-field">
         <CalendarDays size={14} strokeWidth={2} aria-hidden />
         <span>{t("Due date")}</span>
-        <input
-          type="date"
+        <DateInput
+          aria-label={t("Due date")}
+          withTime={false}
           value={due ?? ""}
-          onChange={(event) => update({ due: dueOf(event.target.value) })}
+          onCommit={(value) => update({ due: dueOf(value) })}
+          onClear={() => update({ due: null })}
         />
-      </label>
+      </div>
       <label className="trameo-task-field">
         <User size={14} strokeWidth={2} aria-hidden />
         <span>{t("Person")}</span>
