@@ -39,6 +39,7 @@ interface RawPage {
   description: string;
   width: PageWidth;
   trashedAt: number | null;
+  erasing: boolean;
   createdAt: number;
   createdBy: string | null;
   editedAt: number | null;
@@ -127,6 +128,7 @@ function readRaw(doc: Y.Doc): RawPage[] {
           : "",
       width: isPageWidth(width) ? width : defaultWidth(itemKind),
       trashedAt: timeOf(trashedAt),
+      erasing: timeOf(trashedAt) !== null && typeof entry.get("eraseAt") === "number",
       createdAt: timeOf(createdAt) ?? 0,
       createdBy:
         typeof createdBy === "string" && PAGE_ID_PATTERN.test(createdBy) ? createdBy : null,

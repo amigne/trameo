@@ -12,6 +12,7 @@ import { PaneBoundary } from "./boundaries.tsx";
 import { CollectionView } from "./collections.tsx";
 import { CrashBoundary } from "./crash.tsx";
 import { useDateSettings } from "./dates.ts";
+import { useErasures } from "./delete-items.ts";
 import { WorkspaceIcons } from "./file-values.tsx";
 import { LoomListener } from "./flourish.tsx";
 import { GenerationDialog } from "./generation.tsx";
@@ -77,6 +78,7 @@ function Gate() {
           <WorkspaceIcons>
             <DateFields>
               <SessionWatcher />
+              <Erasures />
               <TabsKeeper />
               <JournalOpener />
               <Layout />
@@ -88,6 +90,13 @@ function Gate() {
         </WorkspaceProvider>
       );
   }
+}
+
+/** Completes the erases of empty items of the open workspace (#460). */
+function Erasures() {
+  const { doc, canWrite, settled } = useWorkspace();
+  useErasures(doc, canWrite, settled);
+  return null;
 }
 
 /** Date fields show and read dates in the account's Date format (#476). */

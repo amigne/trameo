@@ -226,7 +226,7 @@ A message confirms the deletion, with **Undo** for 15 seconds; the item is erase
 
 ![The message of an item deleted for good, with Undo](images/deleted-for-good.png)
 
-An item whose content is not loaded and synced goes to the trash, offline for example. So does an empty item when Trameo is closed or reloaded before the message is gone.
+An empty item is erased even when Trameo is closed or reloaded before the message is gone: at the next start, or by another device of a member who may edit the workspace. Deleted offline, it is erased once Trameo is back online, if it is still empty; an item found with content stays in the trash. An item restored from the trash, or changed in the meantime, is never erased. Until it is erased, an empty item is not shown in the trash.
 
 ## Exporting and printing a page
 

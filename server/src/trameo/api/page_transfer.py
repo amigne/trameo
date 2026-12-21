@@ -69,7 +69,7 @@ DATABASE = "database"
 MAX_ITEMS = 2000
 # Root entry keys never carried over: set anew, or proper to the source workspace.
 NOT_CARRIED = frozenset(
-    {"parent", "order", "trashedAt", "createdAt", "createdBy", "editedAt", "editedBy"}
+    {"parent", "order", "trashedAt", "eraseAt", "createdAt", "createdBy", "editedAt", "editedBy"}
     | {"journal", "journalHome", "scratchpad"}
 )
 # A copy leaves the original's lock and review date to it, as a duplicate does (#44).

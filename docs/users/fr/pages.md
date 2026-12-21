@@ -226,7 +226,7 @@ Un message confirme la suppression, avec **Annuler** pendant 15 secondes ; l'él
 
 ![Le message d’un élément supprimé définitivement, avec Annuler](images/deleted-for-good.png)
 
-Un élément dont le contenu n'est pas chargé et synchronisé va à la corbeille, hors ligne par exemple. Un élément vide y va aussi quand Trameo est fermé ou rechargé avant la disparition du message.
+Un élément vide est effacé même quand Trameo est fermé ou rechargé avant la disparition du message : au prochain démarrage, ou par un autre appareil d'un membre qui peut modifier l'espace. Supprimé hors ligne, il est effacé quand Trameo retrouve la connexion, s'il est toujours vide ; un élément qui s'avère avoir du contenu reste dans la corbeille. Un élément restauré depuis la corbeille, ou modifié entre-temps, n'est jamais effacé. Tant qu'il n'est pas effacé, un élément vide n'apparaît pas dans la corbeille.
 
 ## Exporter et imprimer une page
 

@@ -26,6 +26,8 @@ the tree (projection) and creates the initial state of a workspace.
       contentTemplate str      database: template shown in its rows (#347, `row_template.py`)
       width      str           display width: `wide` or `full`; missing = `narrow`
       trashedAt  float | None  date moved to the trash, in ms since the Unix epoch
+      eraseAt    float         empty item in the trash, erased for good by a client from
+                               then (ms), unless restored (#460, `empty-items.ts`)
       createdAt  float         creation date, in ms
       tag:<id>   True          the page carries this tag (one key per tag)
       prop:<id>  Any           property value (ADR 0014, `properties.py`)
