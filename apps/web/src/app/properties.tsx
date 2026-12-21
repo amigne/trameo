@@ -1909,7 +1909,7 @@ function useOptionUsage(doc: Y.Doc, propertyId: string): ReadonlyMap<string, num
 }
 
 /** The name of a choice, renamed on Enter or when leaving the field; Escape cancels (#392). */
-function OptionNameField({
+export function OptionNameField({
   doc,
   propertyId,
   option,
@@ -1920,6 +1920,13 @@ function OptionNameField({
 }) {
   const [name, setName] = useState(option.name);
   const [error, setError] = useState<string | null>(null);
+  const [aside, setAside] = useState<string | null>(null);
+  const typed = useRef(false);
+  useEffect(() => {
+    if (aside === null) return;
+    const timer = setTimeout(() => setAside(null), 2500);
+    return () => clearTimeout(timer);
+  }, [aside]);
   const save = () => {
     const result = renameOption(doc, propertyId, option.id, name);
     if (result === "empty") {
@@ -1928,7 +1935,9 @@ function OptionNameField({
       setError(t("An option named “{{name}}” already exists", { name: name.trim() }));
     } else {
       setError(null);
+      if (result === "unchanged" && typed.current) setAside("Audacieux.");
     }
+    typed.current = false;
   };
   return (
     <div className="flex flex-col gap-1 px-1.5 pb-1">
@@ -1942,6 +1951,7 @@ function OptionNameField({
         onChange={(event) => {
           setName(event.target.value);
           setError(null);
+          typed.current = true;
         }}
         onBlur={save}
         onKeyDown={(event) => {
@@ -1952,6 +1962,7 @@ function OptionNameField({
             // Cancels the renaming only: the picker stays open (see useFieldPopover).
             setName(option.name);
             setError(null);
+            typed.current = false;
           }
         }}
       />
@@ -1960,6 +1971,7 @@ function OptionNameField({
           {error}
         </p>
       )}
+      {aside && <p className="text-[12px] text-fg-muted italic">{aside}</p>}
     </div>
   );
 }
