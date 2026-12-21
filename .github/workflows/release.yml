@@ -193,7 +193,9 @@ jobs:
           # change what is built.
           package-manager-cache: false
       - run: pnpm install --frozen-lockfile
+      # In the crate, where rust-toolchain.toml chooses the Rust that builds it.
       - run: rustup target add aarch64-linux-android
+        working-directory: apps/desktop/src-tauri
       - run: pnpm --filter @trameo/web build
       - name: APK
         env:

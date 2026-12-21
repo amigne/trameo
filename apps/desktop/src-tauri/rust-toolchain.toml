@@ -1,0 +1,7 @@
+# The Rust of CI and of every checkout (#575): Clippy runs with `-D warnings`, so a new
+# release must not change the result without a commit. Dependabot does not bump it: raise
+# it by hand, with the fixes its lints ask for.
+[toolchain]
+channel = "1.100.1"
+components = ["rustfmt", "clippy"]
+profile = "minimal"

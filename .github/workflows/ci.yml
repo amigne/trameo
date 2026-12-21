@@ -10,12 +10,33 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Only pull requests (#575): a branch keeps the run of each commit, since a release tag
+  # needs a successful run on its commit.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
+  checks:
+    name: Workflows and shell scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Pinned images (#575): a new release of a linter does not fail a run on its own.
+      - name: actionlint (and shellcheck in the run steps)
+        run: >-
+          docker run --rm -v "$PWD:/repo:ro" -w /repo
+          rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+          -oneline
+      - name: shellcheck
+        run: >-
+          docker run --rm -v "$PWD:/repo:ro" -w /repo
+          koalaman/shellcheck-alpine:v0.12.0@sha256:6c27438a73fe4eefccc8ec6043f212f3fa13c29d7588abc24338ecd11c4245dd
+          sh -c 'shellcheck scripts/*.sh scripts/*/*.sh'
+
   server:
     name: Server (Python 3.15, uv)
     runs-on: ubuntu-latest
@@ -37,7 +58,9 @@ jobs:
           uv run ruff check . ../extensions
           uv run ruff format --check . ../extensions
       - name: mypy
-        run: uv run mypy
+        run: |
+          uv run mypy
+          uv run mypy ../extensions/progress/python/src
       - name: Boundaries between modules
         run: uv run lint-imports
       - name: Tests (PostgreSQL 19 via testcontainers)
@@ -134,7 +157,9 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # In the crate, where rust-toolchain.toml chooses the Rust that builds it.
       - run: rustup target add aarch64-linux-android
+        working-directory: apps/desktop/src-tauri
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: apps/desktop/src-tauri
