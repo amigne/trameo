@@ -3,6 +3,11 @@
 /** The module list kept for a start without network (#108, `extensions.ts`). */
 export const MODULES_KEY = "trameo.extensions";
 
+/** The formats of the account signed in, for the next start (`formats.ts`). Under
+ * `trameo.`, so a sign-out or an account switch erases them like the account's other keys
+ * (#557). */
+export const FORMATS_KEY = "trameo.formats";
+
 /**
  * The keys to erase when another account signs in on this device: those of the previous
  * account, never the theme, the account now signed in, nor the module list. The list was

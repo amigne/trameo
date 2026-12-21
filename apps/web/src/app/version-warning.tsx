@@ -15,9 +15,34 @@ export function appVersion(): string | null {
   return native?.version ?? null;
 }
 
+// 1.2.3, then a pre-release (`-rc.1` as npm writes it, `rc1` as Python does) and build data.
+const VERSION =
+  /^v?(\d+(?:\.\d+)*)(?:[-_.]?(a|alpha|b|beta|c|rc|pre|preview|dev)[-_.]?(\d*))?(?:\+.*)?$/;
+const STAGES: Record<string, string> = {
+  a: "a",
+  alpha: "a",
+  b: "b",
+  beta: "b",
+  c: "rc",
+  rc: "rc",
+  pre: "rc",
+  preview: "rc",
+  dev: "dev",
+};
+
+/** One spelling for both ecosystems (#557): `0.3.5-rc.1` (app) and `0.3.5rc1` (server). */
+export function normalVersion(version: string): string {
+  const text = version.trim().toLowerCase();
+  const match = VERSION.exec(text);
+  if (!match) return text;
+  const [, release, stage, number] = match;
+  if (!stage) return release ?? text;
+  return `${release}${STAGES[stage] ?? stage}${number || "0"}`;
+}
+
 /** True when both versions are known and differ. */
 export function versionsDiffer(app: string | null, server: string | null | undefined): boolean {
-  return !!app && !!server && app.trim() !== server.trim();
+  return !!app && !!server && normalVersion(app) !== normalVersion(server);
 }
 
 /** A bar above the page while the application and its server differ; closed until the next start. */

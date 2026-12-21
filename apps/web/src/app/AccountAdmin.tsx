@@ -26,6 +26,7 @@ import { api } from "./api.ts";
 import { CopyField } from "./CopyField.tsx";
 import { t } from "./i18n.ts";
 import { errorMessage, useSession, useUser } from "./session.tsx";
+import { ShownError, shownMessage } from "./shown-error.ts";
 import { useRefreshWorkspaces } from "./workspace.tsx";
 
 type Account = Schemas["AccountOut"];
@@ -62,7 +63,7 @@ export function AccountsSection({ open }: { open: boolean }) {
   const [error, setError] = useState<string | null>(null);
 
   const reload = () => queryClient.invalidateQueries({ queryKey: usersKey });
-  const fail = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
+  const fail = (e: unknown) => setError(shownMessage(e, t("An error occurred.")));
 
   const update = useMutation({
     mutationFn: async ({ id, ...body }: { id: string; is_admin?: boolean; disabled?: boolean }) => {
@@ -70,7 +71,7 @@ export function AccountsSection({ open }: { open: boolean }) {
         params: { path: { user_id: id } },
         body,
       });
-      if (error || !data) throw new Error(errorMessage(error));
+      if (error || !data) throw new ShownError(errorMessage(error));
       return data;
     },
     onSuccess: async (data) => {
@@ -88,7 +89,7 @@ export function AccountsSection({ open }: { open: boolean }) {
       const { data, error } = await api.POST("/api/v1/users/{user_id}/password", {
         params: { path: { user_id: account.id } },
       });
-      if (error || !data) throw new Error(errorMessage(error));
+      if (error || !data) throw new ShownError(errorMessage(error));
       return { account, password: data.password };
     },
     onSuccess: ({ account, password }) => {
@@ -117,7 +118,7 @@ export function AccountsSection({ open }: { open: boolean }) {
       const { error } = await api.DELETE("/api/v1/users/{user_id}", {
         params: { path: { user_id: account.id } },
       });
-      if (error) throw new Error(errorMessage(error));
+      if (error) throw new ShownError(errorMessage(error));
     },
     onSuccess: async () => {
       setError(null);

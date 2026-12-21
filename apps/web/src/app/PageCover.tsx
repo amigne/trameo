@@ -24,6 +24,7 @@ import {
 } from "react";
 import type * as Y from "yjs";
 import { t } from "./i18n.ts";
+import { shownMessage } from "./shown-error.ts";
 
 const noop = () => {};
 const remote = { state: "remote" } as const;
@@ -80,7 +81,7 @@ function CoverChooser({
         position: DEFAULT_COVER_POSITION,
       });
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("Image refused."));
+      setError(shownMessage(e, t("Image refused.")));
     }
   };
 

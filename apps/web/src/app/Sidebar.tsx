@@ -64,6 +64,7 @@ import {
 import { ReviewsDialog } from "./reviews.tsx";
 import { useOpenScratchpad } from "./scratchpad.tsx";
 import { useSession, useUser } from "./session.tsx";
+import { shortcut } from "./shortcut.ts";
 import { SidebarResizer, useSidebarWidth } from "./sidebar-width.tsx";
 import { TagDot } from "./tags.tsx";
 import type { Theme } from "./theme.ts";
@@ -152,7 +153,7 @@ export function Sidebar({
           variant="ghost"
           size="icon"
           aria-label={t("Collapse the sidebar")}
-          title={t("Collapse (Ctrl+\\)")}
+          title={t("Collapse ({{keys}})", { keys: shortcut("\\", "+") })}
           onClick={onCollapse}
         >
           <PanelLeftClose className="size-4" />
@@ -160,7 +161,7 @@ export function Sidebar({
       </div>
 
       <div className="flex flex-col gap-px px-2 pt-2">
-        <NavItem icon={Search} trailing={<Kbd>Ctrl K</Kbd>} onClick={onSearch}>
+        <NavItem icon={Search} trailing={<Kbd>{shortcut("K")}</Kbd>} onClick={onSearch}>
           {t("Search")}
         </NavItem>
         <NavItem icon={House} onClick={() => navigate("/")}>

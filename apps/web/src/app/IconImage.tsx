@@ -8,6 +8,7 @@ import { Button, cn } from "@trameo/ui";
 import { Upload } from "lucide-react";
 import { type ClipboardEvent, type DragEvent, useMemo, useRef, useState } from "react";
 import { t } from "./i18n.ts";
+import { ShownError, shownMessage } from "./shown-error.ts";
 import { useWorkspace } from "./workspace.tsx";
 
 /** Side of the stored square, in pixels: sharp at the 48-pixel header on dense screens. */
@@ -25,7 +26,7 @@ export function sizedSvg(
   const parsed = new DOMParser().parseFromString(text, "image/svg+xml");
   const root = parsed.documentElement;
   if (root.nodeName !== "svg" || parsed.getElementsByTagName("parsererror").length > 0) {
-    throw new Error(t("Image refused."));
+    throw new ShownError(t("Image refused."));
   }
   const [, , boxWidth = 0, boxHeight = 0] = (root.getAttribute("viewBox") ?? "")
     .trim()
@@ -143,7 +144,7 @@ export function ImageIconPanel({
       const record = files.add(await squareIcon(file));
       onPick(fileIcon(record.fileId));
     } catch (e) {
-      setError(e instanceof Error && e.message ? e.message : t("Image refused."));
+      setError(shownMessage(e, t("Image refused.")));
     } finally {
       setBusy(false);
     }

@@ -48,7 +48,7 @@ function latexOf(value: unknown): string {
 function Rendered({ latex, display }: { latex: string; display: boolean }) {
   const katex = useKatex();
   if (latex.trim() === "") {
-    return <span className="trameo-math-empty">{display ? t("Empty formula") : "formule"}</span>;
+    return <span className="trameo-math-empty">{display ? t("Empty formula") : t("formula")}</span>;
   }
   if (!katex) return <code className="trameo-math-source">{latex}</code>;
   const html = katex.renderToString(latex, {

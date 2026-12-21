@@ -9,6 +9,23 @@ import { t } from "./i18n.ts";
 type Params = Record<string, unknown>;
 
 const MESSAGES: Record<string, (params: Params) => string> = {
+  // Codes reachable from the interface that had no translation (#557)
+  ambiguous_credentials: () => t("Send either a token or a session cookie, not both."),
+  conflict: () => t("This module uses a name already taken by an installed module."),
+  already_installed: () => t("This package is already installed."),
+  automation_invalid: (p) =>
+    p.where === "module"
+      ? t("The module “{{module}}” is not available in this workspace.", {
+          module: String(p.message ?? ""),
+        })
+      : t("This automation is not valid ({{where}}).", { where: String(p.where ?? "") }),
+  button_refused: () => t("This button cannot be used."),
+  comment_not_own: () => t("Only its author may do this."),
+  invalid_comment: (p) =>
+    typeof p.max === "number"
+      ? t("A comment has {{max}} characters at most.", { max: p.max })
+      : t("This comment cannot be saved."),
+  page_write_refused: () => t("This change to the page was refused."),
   // Accounts and sign-in
   invalid_email: () => t("Invalid email address"),
   email_required: () => t("Email address required"),
@@ -119,6 +136,7 @@ const MESSAGES: Record<string, (params: Params) => string> = {
   affine_too_many_documents: (p) => t("More than {{max}} documents in the backup", p),
   not_affine_backup: () =>
     t("This file is not an AFFiNE workspace backup (Workspace settings › Storage › Full backup)"),
+  notion_error: () => t("The Notion import failed."),
   notion_denied: () => t("Notion refused the token: check it, then try again."),
   notion_unreachable: (p) => t("Notion does not answer ({{reason}}).", p),
   notion_rate_limited: () => t("Notion limits requests: try again later."),

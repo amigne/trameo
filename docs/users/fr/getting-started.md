@@ -39,7 +39,7 @@ La fenêtre a deux parties : la barre latérale à gauche, et la page ouverte à
 De haut en bas :
 
 - Le nom de l'espace. Cliquez dessus pour passer à un autre espace, ouvrir ses réglages, importer ou exporter des notes, ou créer un espace partagé.
-- **Rechercher** (<kbd>Ctrl</kbd> + <kbd>K</kbd>) trouve les pages par leur titre, leur contenu, leurs propriétés et leurs tags.
+- **Rechercher** (<kbd>Ctrl</kbd> + <kbd>K</kbd>, <kbd>⌘</kbd> + <kbd>K</kbd> sur Mac) trouve les pages par leur titre, leur contenu, leurs propriétés et leurs tags.
 - **Accueil** ouvre la première page de l'espace, ou propose d'en créer une s'il n'y en a pas.
 - **Journal du jour** ouvre la page du jour dans votre espace personnel, et la crée si besoin.
 - **Pages** : l'arbre de vos pages, dossiers et bases de données, suivi de **Nouvelle page**, **Nouveau dossier** et **Nouvelle base de données**.
@@ -50,7 +50,7 @@ De haut en bas :
 - Le bouton du thème (**Thème : système**, **Thème : clair** ou **Thème : sombre**) : chaque clic passe au suivant. Le thème système suit le réglage de votre appareil.
 - Votre nom : votre compte, et **Se déconnecter**.
 
-Pour masquer la barre latérale, cliquez sur **Replier la barre latérale** en haut de celle-ci, ou appuyez sur <kbd>Ctrl</kbd> + <kbd>\\</kbd>. Faites-la revenir avec **Déplier la barre latérale** ou les mêmes touches.
+Pour masquer la barre latérale, cliquez sur **Replier la barre latérale** en haut de celle-ci, ou appuyez sur <kbd>Ctrl</kbd> + <kbd>\\</kbd> (<kbd>⌘</kbd> + <kbd>\\</kbd> sur Mac). Faites-la revenir avec **Déplier la barre latérale** ou les mêmes touches.
 
 Pour changer la largeur de la barre latérale, faites glisser son bord droit ; un double clic sur le bord revient à la largeur par défaut. Au clavier, placez le focus sur le bord (**Largeur de la barre latérale**) et appuyez sur <kbd>←</kbd> ou <kbd>→</kbd>. La largeur est conservée dans votre compte, sur tous vos appareils.
 

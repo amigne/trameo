@@ -45,6 +45,7 @@ import {
   isKnownPropertyType,
   isNumberFormat,
   type KnownPropertyType,
+  MAX_PROPERTIES,
   MAX_PROPERTY_NAME,
   MAX_TEXT_VALUE,
   NUMBER_FORMATS,
@@ -2016,7 +2017,12 @@ export function AddProperty({
       setError(null);
       setOpen(false);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      // The workspace's limits, in the reader's language; anything else is not theirs to read.
+      setError(
+        e instanceof Error && e.message === "too many properties"
+          ? t("{{max}} properties at most.", { max: MAX_PROPERTIES })
+          : t("The property could not be created."),
+      );
     }
   };
   return (
