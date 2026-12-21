@@ -721,86 +721,122 @@ function call(node: Extract<Node, { k: "call" }>, ctx: FormulaContext): FormulaV
     const [c, a, b] = node.args as [Node, Node, Node];
     return bool(evaluate(c, ctx)) ? evaluate(a, ctx) : evaluate(b, ctx);
   }
-  const args = node.args.map((arg) => evaluate(arg, ctx));
-  const [a = null, b = null, c = null] = args;
-  switch (node.name) {
-    case "empty":
-      return a === null || a === "";
-    case "abs":
-    case "floor":
-    case "ceil":
-    case "sqrt": {
-      const x = num(a);
-      if (x === null) return null;
-      if (node.name === "sqrt" && x < 0) throw new FormulaError("number");
-      return finite(Math[node.name](x));
-    }
-    case "round": {
-      const x = num(a);
-      if (x === null) return null;
-      const digits = b === null ? 0 : Math.trunc(num(b) as number);
-      const scale = 10 ** digits;
-      return finite(Math.floor(x * scale + 0.5) / scale);
-    }
-    case "min":
-    case "max": {
-      const numbers = args.map(num).filter((x): x is number => x !== null);
-      if (numbers.length === 0) return null;
-      return node.name === "min" ? Math.min(...numbers) : Math.max(...numbers);
-    }
-    case "toNumber": {
+  const apply = FUNCTIONS.get(node.name);
+  if (apply === undefined) throw new FormulaError("function", node.name);
+  return apply(
+    node.args.map((arg) => evaluate(arg, ctx)),
+    ctx,
+  );
+}
+
+/** A function of the formulas: its evaluated arguments, as many as given (#566). */
+type FormulaFunction = (args: FormulaValue[], ctx: FormulaContext) => FormulaValue;
+
+/** An optional argument: null when absent. */
+const arg = (args: FormulaValue[], index: number): FormulaValue => args[index] ?? null;
+
+function numberFunction(apply: (x: number) => number, negative = true): FormulaFunction {
+  return (args) => {
+    const x = num(arg(args, 0));
+    if (x === null) return null;
+    if (!negative && x < 0) throw new FormulaError("number");
+    return finite(apply(x));
+  };
+}
+
+function extreme(pick: (...values: number[]) => number): FormulaFunction {
+  return (args) => {
+    const numbers = args.map(num).filter((x): x is number => x !== null);
+    return numbers.length === 0 ? null : pick(...numbers);
+  };
+}
+
+function datePart(part: (at: Date) => number): FormulaFunction {
+  return (args) => {
+    const d = date(arg(args, 0));
+    return d === null ? null : part(new Date(epoch(d)));
+  };
+}
+
+const FUNCTIONS = new Map<string, FormulaFunction>([
+  // Values
+  ["empty", ([a = null]) => a === null || a === ""],
+  [
+    "toNumber",
+    ([a = null]) => {
       if (a === null || typeof a === "number") return a;
       if (typeof a === "boolean") return a ? 1 : 0;
       const raw = text(a).trim().replace(",", ".");
       if (!/^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(raw)) return null;
       const x = Number(raw);
       return Number.isFinite(x) ? x : null;
-    }
-    case "length":
-      return [...text(a)].length;
-    case "upper":
-      return text(a).toUpperCase();
-    case "lower":
-      return text(a).toLowerCase();
-    case "trim":
-      return text(a).trim();
-    case "contains":
-      return text(a).includes(text(b));
-    case "replace": {
+    },
+  ],
+  ["toText", ([a = null]) => formulaText(a)],
+  // Numbers
+  ["abs", numberFunction(Math.abs)],
+  ["floor", numberFunction(Math.floor)],
+  ["ceil", numberFunction(Math.ceil)],
+  ["sqrt", numberFunction(Math.sqrt, false)],
+  [
+    "round",
+    ([a = null, b = null]) => {
+      const x = num(a);
+      if (x === null) return null;
+      const digits = b === null ? 0 : Math.trunc(num(b) as number);
+      const scale = 10 ** digits;
+      return finite(Math.floor(x * scale + 0.5) / scale);
+    },
+  ],
+  ["min", extreme(Math.min)],
+  ["max", extreme(Math.max)],
+  // Texts
+  ["length", ([a = null]) => [...text(a)].length],
+  ["upper", ([a = null]) => text(a).toUpperCase()],
+  ["lower", ([a = null]) => text(a).toLowerCase()],
+  ["trim", ([a = null]) => text(a).trim()],
+  ["contains", ([a = null, b = null]) => text(a).includes(text(b))],
+  [
+    "replace",
+    ([a = null, b = null, c = null]) => {
       const search = text(b);
       if (search === "") return text(a);
       const parts = text(a).split(search);
       const size = chars(text(a)) + (parts.length - 1) * (chars(text(c)) - chars(search));
       if (size > MAX_TEXT) throw new FormulaError("length");
       return parts.join(text(c));
-    }
-    case "concat":
-      return bounded(args.map(formulaText).join(""));
-    case "slice": {
-      const chars = [...text(a)];
+    },
+  ],
+  ["concat", (args) => bounded(args.map(formulaText).join(""))],
+  [
+    "slice",
+    ([a = null, b = null, c = null]) => {
+      const letters = [...text(a)];
       const start = num(b);
-      const end = c === null ? chars.length : num(c);
+      const end = c === null ? letters.length : num(c);
       if (start === null || end === null) return null;
-      return chars.slice(Math.trunc(start), Math.trunc(end)).join("");
-    }
-    case "toText":
-      return formulaText(a);
-    case "title":
-      return ctx.title;
-    case "trame":
-      return THREAD;
-    case "today":
-      return { date: ctx.today };
-    case "now":
-      return { date: ctx.now };
-    case "date": {
+      return letters.slice(Math.trunc(start), Math.trunc(end)).join("");
+    },
+  ],
+  // The page
+  ["title", (_args, ctx) => ctx.title],
+  ["trame", () => THREAD],
+  // Dates
+  ["today", (_args, ctx) => ({ date: ctx.today })],
+  ["now", (_args, ctx) => ({ date: ctx.now })],
+  [
+    "date",
+    ([a = null]) => {
       if (a === null) return null;
       if (isDate(a)) return a;
       const value = { date: text(a).trim() };
       epoch(value);
       return value;
-    }
-    case "dateAdd": {
+    },
+  ],
+  [
+    "dateAdd",
+    ([a = null, b = null, c = null]) => {
       const d = date(a);
       const n = num(b);
       const u = unit(c);
@@ -809,8 +845,11 @@ function call(node: Extract<Node, { k: "call" }>, ctx: FormulaContext): FormulaV
       if (u === "months" || u === "years") return addMonths(d, u === "years" ? count * 12 : count);
       const withTime = hasTime(d) || u === "minutes" || u === "hours";
       return fromEpoch(finite(epoch(d) + count * (UNIT_MS[u] as number)), withTime);
-    }
-    case "dateBetween": {
+    },
+  ],
+  [
+    "dateBetween",
+    ([a = null, b = null, c = null]) => {
       const x = date(a);
       const y = date(b);
       const u = unit(c);
@@ -818,20 +857,12 @@ function call(node: Extract<Node, { k: "call" }>, ctx: FormulaContext): FormulaV
       if (u === "months") return monthsBetween(x, y);
       if (u === "years") return Math.trunc(monthsBetween(x, y) / 12);
       return Math.trunc((epoch(x) - epoch(y)) / (UNIT_MS[u] as number));
-    }
-    case "year":
-    case "month":
-    case "day": {
-      const d = date(a);
-      if (d === null) return null;
-      const at = new Date(epoch(d));
-      if (node.name === "year") return at.getUTCFullYear();
-      return node.name === "month" ? at.getUTCMonth() + 1 : at.getUTCDate();
-    }
-    default:
-      throw new FormulaError("function", node.name);
-  }
-}
+    },
+  ],
+  ["year", datePart((at) => at.getUTCFullYear())],
+  ["month", datePart((at) => at.getUTCMonth() + 1)],
+  ["day", datePart((at) => at.getUTCDate())],
+]);
 
 export type FormulaResult = { readonly value: FormulaValue } | { readonly error: FormulaError };
 
