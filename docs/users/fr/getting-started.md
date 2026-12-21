@@ -144,6 +144,12 @@ Dans l'onglet **Affichage** :
 
 Les changements s'appliquent aussitôt, y compris aux pages ouvertes.
 
+Les champs de date (propriétés de date, échéances, dates de révision…) suivent aussi ces réglages. Ils affichent la date dans votre **Format des dates** ; une date longue y est affichée au format moyen. Ils lisent une date tapée dans l'ordre de votre région (`26/12/2026` ou `12/26/2026`), avec le nom du mois (`26 déc. 2026`), ou sous la forme `2026-12-26` ; sans année, c'est le prochain jour de ce nom qui est pris. Une date tapée est gardée quand vous appuyez sur <kbd>Entrée</kbd> ou quittez le champ.
+
+Le bouton calendrier à côté d'un champ ouvre un calendrier dans votre langue, dont les semaines commencent le premier jour de votre région. Les flèches passent d'un jour à l'autre, <kbd>Page préc.</kbd> et <kbd>Page suiv.</kbd> d'un mois à l'autre (avec <kbd>Maj</kbd>, d'une année à l'autre), <kbd>Entrée</kbd> choisit le jour et <kbd>Échap</kbd> ferme le calendrier. Les jours qui ne peuvent pas être choisis sont grisés.
+
+![Un champ de date avec son calendrier](images/date-calendar.png)
+
 ### Supprimer votre compte
 
 Dans l'onglet **Supprimer mon compte**, cliquez sur **Supprimer mon compte…**. Trameo indique d'abord ce qui va se passer :
