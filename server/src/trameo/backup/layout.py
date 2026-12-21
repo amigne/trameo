@@ -5,10 +5,11 @@ that a restore does not "forget" the backups made since.
 
     backups/
       blobs/sha256/ab/cd/<digest>      attached files, shared
-      blobs/sha256/ab/cd/<digest>.<key id>  the same, sealed (#295)
+      blobs/sha256/ab/cd/<digest>.<key id>  the same, sealed (#295; an age file, #590)
       <name>/db.dump                   pg_dump in custom format
-      <name>/db.dump.sealed            the same, sealed: the clear one is removed once
-                                       the backup is proved
+      <name>/db.dump.age               the same, sealed with age (#590): the clear one is
+                                       removed once the backup is proved
+      <name>/db.dump.sealed            the same, sealed in the former format (#295)
       <name>/manifest.json             what the backup holds
       <name>/verification.json         result of the proof
       <name>/failure.json              error, if the backup failed
@@ -31,6 +32,7 @@ _NAME = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{6}Z(?:-\d+)?$")
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 DUMP = "db.dump"
 SEALED_DUMP = "db.dump.sealed"
+AGE_DUMP = "db.dump.age"
 _KEY_ID = re.compile(r"^[0-9a-f]{16}$")
 MANIFEST = "manifest.json"
 VERIFICATION = "verification.json"
@@ -50,6 +52,18 @@ def sealed_key(manifest: dict[str, Any]) -> str | None:
     sealed = manifest.get("sealed")
     key_id = sealed.get("key_id") if isinstance(sealed, dict) else None
     return key_id if isinstance(key_id, str) and _KEY_ID.match(key_id) else None
+
+
+def sealed_mode(manifest: dict[str, Any]) -> str | None:
+    """How a backup is sealed: `age`, `secret` or `public` (former format), or None."""
+    sealed = manifest.get("sealed")
+    mode = sealed.get("mode") if isinstance(sealed, dict) else None
+    return mode if isinstance(mode, str) and sealed_key(manifest) is not None else None
+
+
+def sealed_dump(manifest: dict[str, Any]) -> str:
+    """Name of the sealed dump of a backup."""
+    return AGE_DUMP if sealed_mode(manifest) == "age" else SEALED_DUMP
 
 
 def valid_name(name: str) -> bool:

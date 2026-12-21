@@ -33,8 +33,8 @@ Dans le fichier `.env`, à côté de `docker-compose.yml` :
 | `TRAMEO_BACKUP_CRON`             | `30 3 * * *`       | heure de la sauvegarde quotidienne (format cron, **UTC**) |
 | `TRAMEO_BACKUP_KEEP`             | `14`               | nombre de sauvegardes prouvées gardées                    |
 | `TRAMEO_BACKUP_MAX_AGE_HOURS`    | `36`               | âge au-delà duquel une alerte part                        |
-| `TRAMEO_BACKUP_KEY`              | —                  | clé secrète de chiffrement des sauvegardes (§ 5)          |
-| `TRAMEO_BACKUP_PUBLIC_KEY`       | —                  | clé publique de chiffrement des sauvegardes (§ 5)         |
+| `TRAMEO_BACKUP_RECIPIENTS`       | —                  | destinataires age qui chiffrent les sauvegardes (§ 5)     |
+| `TRAMEO_BACKUP_IDENTITY`         | —                  | identité age qui relit les sauvegardes (§ 5)              |
 | `TRAMEO_ALERT_WEBHOOK_URL`       | —                  | adresse qui reçoit les alertes (POST JSON)                |
 | `TRAMEO_ALERT_EMAIL`             | —                  | adresse qui reçoit les alertes par courriel               |
 | `TRAMEO_SMTP_HOST`, `…_PORT`     | —, `587`           | serveur d'envoi de courriel                               |
@@ -127,29 +127,50 @@ docker volume inspect trameo_backups --format '{{ .Mountpoint }}'
 
 ## 5. Chiffrer les sauvegardes
 
-Sans réglage, les sauvegardes sont écrites en clair : quiconque lit leur copie lit tout le contenu de l'instance. Avec une clé, la base et les fichiers joints sont chiffrés (AES-256-GCM) avant d'être écrits dans le volume `backups`. Cette clé est distincte de `TRAMEO_SECRETS_KEY`.
+Sans réglage, les sauvegardes sont écrites en clair : qui lit leur copie lit tout le contenu de l'instance. Avec des destinataires, la base et les fichiers joints sont chiffrés avec [age](https://age-encryption.org) avant d'être écrits dans le volume `backups`, avec des clés **post-quantiques**. Cette clé est distincte de `TRAMEO_SECRETS_KEY`.
 
-Deux façons, au choix :
+Une clé age a deux parties :
 
-- **une clé secrète** (`TRAMEO_BACKUP_KEY`) : le serveur chiffre et sait relire ses sauvegardes. La preuve et la restauration fonctionnent comme sans chiffrement. La copie hors de la machine est protégée, pas le serveur lui-même.
-- **une clé publique** (`TRAMEO_BACKUP_PUBLIC_KEY`) : le serveur chiffre mais **ne peut pas relire** ses sauvegardes. La clé privée est gardée ailleurs (gestionnaire de mots de passe, coffre) et n'est donnée au serveur que pour restaurer. Quelqu'un qui prend le serveur ne lit pas les sauvegardes déjà faites.
+- le **destinataire** (`age1pq1…`, dans `TRAMEO_BACKUP_RECIPIENTS`) : il chiffre. Plusieurs destinataires peuvent être donnés, séparés par des virgules : chacune de leurs identités ouvre les sauvegardes ;
+- l'**identité** (`AGE-SECRET-KEY-PQ-1…`, dans `TRAMEO_BACKUP_IDENTITY`) : elle déchiffre. Sans elle, le serveur chiffre mais **ne peut pas relire** ses sauvegardes : quelqu'un qui prend le serveur ne lit pas les sauvegardes déjà faites. Gardez-la ailleurs (gestionnaire de mots de passe, coffre) et ne la donnez au serveur que pour restaurer ; ou mettez-la dans `.env` pour que la preuve puisse restaurer à nouveau les sauvegardes plus anciennes, si le serveur peut lire ses sauvegardes.
 
-Créer les clés :
+Créer une clé :
 
 ```bash
 docker compose run --rm --no-deps worker trameo backup keys
 ```
 
-affiche une clé publique (`TRAMEO_BACKUP_PUBLIC_KEY=…`) et sa clé privée (`TRAMEO_BACKUP_PRIVATE_KEY=…`). Avec `--secret`, une clé secrète (`TRAMEO_BACKUP_KEY=…`). Mettre la clé secrète ou la clé publique dans `.env` (une seule des deux), puis `docker compose up -d`. Le worker refuse de démarrer si une clé est mal recopiée.
+affiche un destinataire (`TRAMEO_BACKUP_RECIPIENTS=…`) et son identité (`TRAMEO_BACKUP_IDENTITY=…`). Mettre le destinataire dans `.env`, puis `docker compose up -d`. Seuls les destinataires post-quantiques sont acceptés (`age1pq1…`, ou `age1tagpq1…` pour une clé matérielle). Le worker refuse de démarrer si une clé est mal recopiée, ou si l'identité n'est pas l'un des destinataires.
 
-> **Perdre la clé, c'est perdre les sauvegardes chiffrées avec elle.** Gardez la clé secrète, ou la clé privée, **hors du serveur et de la copie des sauvegardes**, à au moins deux endroits. Personne ne peut relire une sauvegarde sans elle.
+> **Perdre l'identité, c'est perdre les sauvegardes chiffrées pour elle.** Gardez-la **hors du serveur et de la copie des sauvegardes**, à au moins deux endroits. Personne ne peut relire une sauvegarde sans elle.
 
 Ce qui change :
 
-- pendant qu'elle est faite et prouvée, la base est écrite en clair dans le dossier de la sauvegarde ; elle est chiffrée, puis la copie en clair est effacée, dès la fin de la preuve. Les fichiers joints sont chiffrés dès leur copie ;
-- la preuve d'une nouvelle sauvegarde restaure toujours la base dans une base jetable, avec l'une ou l'autre clé. Le contrôle « sealing » dit que la base a été chiffrée ;
-- `trameo backup verify` sur une sauvegarde plus ancienne déchiffre et restaure avec la clé secrète. Avec la clé publique seule, il contrôle l'empreinte du fichier chiffré et la présence des fichiers joints, mais ne restaure pas : donnez la clé privée pour une preuve complète ;
-- les sauvegardes faites avant la clé restent en clair jusqu'à leur retrait. Changer de clé : les nouvelles sauvegardes recopient les fichiers joints avec la nouvelle clé ; les anciennes demandent l'ancienne clé pour être relues.
+- pendant qu'elle est faite et prouvée, la base est écrite en clair dans le dossier de la sauvegarde ; elle est chiffrée (`db.dump.age`), puis la copie en clair est supprimée, dès la fin de la preuve. Les fichiers joints sont chiffrés au moment de leur copie ;
+- la preuve d'une nouvelle sauvegarde restaure toujours la base dans une base jetable, avec ou sans l'identité. Le contrôle « sealing » indique que la base a été chiffrée ;
+- `trameo backup verify` sur une sauvegarde plus ancienne la déchiffre et la restaure avec l'identité. Sans elle, il contrôle l'empreinte du fichier chiffré et la présence des fichiers joints, mais ne restaure pas : donnez l'identité pour une preuve complète ;
+- les sauvegardes faites avant les destinataires restent en clair jusqu'à leur suppression. Changer de destinataires : les nouvelles sauvegardes copient à nouveau les fichiers joints pour les nouveaux destinataires ; les plus anciennes demandent leur propre identité pour être relues.
+
+### Ouvrir une sauvegarde sans Trameo
+
+Chaque fichier chiffré est un fichier age standard : [age](https://age-encryption.org) 1.3 ou plus récent l'ouvre sur n'importe quelle machine. Avec l'identité dans `key.txt` :
+
+```bash
+age -d -i key.txt db.dump.age > db.dump
+```
+
+```bash
+pg_restore --no-owner --dbname=trameo db.dump
+```
+
+Un fichier joint `blobs/sha256/ab/cd/<empreinte>.<id de clé>` s'ouvre de la même façon ; son nom sans l'id de clé est l'empreinte SHA-256 de son contenu.
+
+### Clés de l'ancien format
+
+Avant 0.4.0, les sauvegardes étaient chiffrées avec `TRAMEO_BACKUP_KEY` (clé secrète), ou `TRAMEO_BACKUP_PUBLIC_KEY` et `TRAMEO_BACKUP_PRIVATE_KEY`. Ces clés sont dépréciées :
+
+- réglez `TRAMEO_BACKUP_RECIPIENTS` et gardez les anciennes clés : les nouvelles sauvegardes sont chiffrées avec age, et les anciennes clés ne servent plus qu'à relire les sauvegardes plus anciennes, jusqu'à ce que la rétention les supprime. Retirez-les alors de `.env` ;
+- seules, les anciennes clés chiffrent encore les nouvelles sauvegardes, avec un avertissement dans le journal du worker, jusqu'à 0.6.0. Les sauvegardes de l'ancien format restent relisibles jusqu'à 1.0.0.
 
 ## 6. Restaurer
 
@@ -173,13 +194,13 @@ La restauration **remplace toute la base** de l'instance par celle de la sauvega
    docker compose run --rm --no-deps worker trameo backup restore 2026-12-01T033000Z --yes
    ```
 
-   Une sauvegarde chiffrée avec la clé publique demande la clé privée, donnée pour cette seule commande :
+   Une sauvegarde chiffrée demande l'identité, donnée pour cette seule commande :
 
    ```bash
-   docker compose run --rm --no-deps -e TRAMEO_BACKUP_PRIVATE_KEY worker trameo backup restore 2026-12-01T033000Z --yes
+   docker compose run --rm --no-deps -e TRAMEO_BACKUP_IDENTITY worker trameo backup restore 2026-12-01T033000Z --yes
    ```
 
-   `-e TRAMEO_BACKUP_PRIVATE_KEY` reprend la variable du terminal (par exemple `read -rs TRAMEO_BACKUP_PRIVATE_KEY && export TRAMEO_BACKUP_PRIVATE_KEY` avant) : elle n'est pas écrite dans `.env`.
+   `-e TRAMEO_BACKUP_IDENTITY` reprend la variable du terminal (par exemple `read -rs TRAMEO_BACKUP_IDENTITY && export TRAMEO_BACKUP_IDENTITY` avant) : elle n'est pas écrite dans `.env`. Une sauvegarde de l'ancien format demande de même `TRAMEO_BACKUP_PRIVATE_KEY`, ou `TRAMEO_BACKUP_KEY` dans `.env`.
 
 4. Redémarrer. L'API migre la base si la sauvegarde vient d'une version plus ancienne de Trameo :
 
@@ -200,7 +221,7 @@ Rien n'est fusionné automatiquement : l'état restauré l'emporte. Un onglet re
 
 ### Sur une nouvelle machine
 
-1. Installer Trameo comme d'habitude (`.env` avec le **même** `POSTGRES_PASSWORD` ou un nouveau, peu importe), sans le démarrer. Pour des sauvegardes chiffrées, remettre la même `TRAMEO_BACKUP_KEY`, ou la même `TRAMEO_BACKUP_PUBLIC_KEY` et la clé privée pour la restauration.
+1. Installer Trameo comme d'habitude (`.env` avec le **même** `POSTGRES_PASSWORD` ou un nouveau, peu importe), sans le démarrer. Pour des sauvegardes chiffrées, remettre les mêmes `TRAMEO_BACKUP_RECIPIENTS`, et donner l'identité à la restauration (§ 6, étape 3).
 2. Recopier les sauvegardes dans le volume `backups` (par exemple avec `restic restore` ou `rsync` dans le chemin donné par `docker volume inspect`).
 3. Démarrer seulement la base, puis restaurer et tout démarrer :
 
@@ -231,6 +252,7 @@ La preuve automatique restaure chaque sauvegarde, mais pas sur une machine neuve
 | `… fichier(s) joint(s) absent(s) de l'instance` | le volume `files` a perdu des fichiers : restaurer ceux-ci depuis une sauvegarde précédente                                                                                             |
 | `fichiers joints : … abîmé(s)` (preuve)         | le disque des sauvegardes a corrompu un fichier : il est retiré, et la sauvegarde suivante le recopie depuis l'instance (lancer **Sauvegarder maintenant**) ; vérifier l'état du disque |
 | `une sauvegarde est déjà en cours`              | attendre la fin ; un verrou de plus de 6 heures est ignoré (worker arrêté en pleine sauvegarde)                                                                                         |
-| `sealed with the key … this instance …`         | la sauvegarde a été chiffrée avec une autre clé que celle réglée : remettre l'ancienne clé pour la relire                                                                               |
-| `… give the private key`                        | sauvegarde chiffrée avec la clé publique : donner `TRAMEO_BACKUP_PRIVATE_KEY` à la commande de restauration                                                                             |
+| `sealed with the key … this instance …`         | la sauvegarde a été chiffrée pour d'autres destinataires ou avec une ancienne clé : les remettre pour la relire                                                                         |
+| `… is needed: TRAMEO_BACKUP_IDENTITY …`         | sauvegarde chiffrée : donner `TRAMEO_BACKUP_IDENTITY` (ou `TRAMEO_BACKUP_PRIVATE_KEY` pour l'ancien format) à la commande de restauration                                               |
+| `TRAMEO_BACKUP_RECIPIENTS: only post-quantum…`  | un destinataire age classique (`age1…`) : créer une clé post-quantique avec `trameo backup keys`                                                                                        |
 | « Sauvegarde en retard »                        | le worker ne tourne pas, ou les sauvegardes échouent : `docker compose ps`, puis `docker compose logs worker`                                                                           |

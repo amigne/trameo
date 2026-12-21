@@ -53,6 +53,14 @@ jobs:
           enable-cache: true
       - name: Python and dependencies
         run: uv sync --frozen
+      - name: age (backups, #590), pinned as in the server image
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/age.tgz" \
+            https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-amd64.tar.gz
+          echo "63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd  $RUNNER_TEMP/age.tgz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/age"
+          tar -xzf "$RUNNER_TEMP/age.tgz" -C "$RUNNER_TEMP/age" --strip-components=1 age/age age/age-keygen
+          echo "$RUNNER_TEMP/age" >> "$GITHUB_PATH"
       - name: Ruff
         run: |
           uv run ruff check . ../extensions
@@ -66,6 +74,9 @@ jobs:
       - name: Tests (PostgreSQL 19 via testcontainers)
         # The suite takes a few minutes; a stuck container start must not hold the run for 6 h.
         timeout-minutes: 30
+        env:
+          # The age tests run here; elsewhere they are skipped without age.
+          TRAMEO_TEST_REQUIRE_AGE: "1"
         run: uv run pytest
 
   web:
