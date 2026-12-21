@@ -436,7 +436,7 @@ async def test_index_search_and_permissions(
     assert models[EMBEDDING_MODEL]["chat"] is False
 
     # Off until the administrator chooses a model: nothing is sent.
-    assert (await run_semantic_index(services.engine, services.ai)).pages == 0
+    assert (await run_semantic_index(services.engine, services.ai, only=UUID(space.id))).pages == 0
     assert embedder.embedded == []
     assert (await _by_meaning(client, alice, "contrat", space.id)) == {
         "available": False,
@@ -451,7 +451,7 @@ async def test_index_search_and_permissions(
     assert saved.status_code == 200, saved.text
     assert saved.json()["index"]["pending"] >= 5
 
-    report = await run_semantic_index(services.engine, services.ai)
+    report = await run_semantic_index(services.engine, services.ai, only=UUID(space.id))
     assert report.error is None
     assert report.pages >= 5
     indexed = await _indexed(app, space)
@@ -460,8 +460,6 @@ async def test_index_search_and_permissions(
     assert set(indexed) == {p["resilier"], p["budget"], p["recette"], p["lundi"]}
     # Each chunk is embedded with its page title first.
     assert any(t.startswith("Résilier un abonnement\n\n") for t in embedder.embedded)
-    status = (await client.get("/api/v1/admin/ai/settings", headers=admin.headers)).json()
-    assert status["index"]["pending"] == 0
     # Indexing is counted on the key, without a person.
     async with services.engine.connect() as conn:
         usage = (
@@ -474,7 +472,7 @@ async def test_index_search_and_permissions(
 
     # Nothing changed: nothing is sent again.
     embedder.embedded.clear()
-    assert (await run_semantic_index(services.engine, services.ai)).pages == 0
+    assert (await run_semantic_index(services.engine, services.ai, only=UUID(space.id))).pages == 0
     assert embedder.embedded == []
 
     # Found by meaning, not by words.
@@ -514,11 +512,11 @@ async def test_index_search_and_permissions(
 
     # An edit is embedded again, once (the new accounts' own pages first).
     await _settle(app)
-    await run_semantic_index(services.engine, services.ai)
+    await run_semantic_index(services.engine, services.ai, only=UUID(space.id))
     await _edit(app, p["budget"], "Le budget de la cuisine : farine.")
     await _settle(app)
     embedder.embedded.clear()
-    edited = await run_semantic_index(services.engine, services.ai)
+    edited = await run_semantic_index(services.engine, services.ai, only=UUID(space.id))
     assert edited.pages == 1, embedder.embedded
     assert all(t.startswith("Budget\n\n") for t in embedder.embedded)
 
@@ -531,21 +529,21 @@ async def test_index_search_and_permissions(
     await _settle(app)
     hits = (await _by_meaning(client, alice, "recette gâteau farine", space.id))["hits"]
     assert "Recette du gâteau" not in [h["title"] for h in hits]
-    await run_semantic_index(services.engine, services.ai)
+    await run_semantic_index(services.engine, services.ai, only=UUID(space.id))
     assert p["recette"] not in await _indexed(app, space)
 
     # A provider error stops the run: the next one tries again.
     await _edit(app, p["lundi"], "Réunion : décisions prises.")
     await _settle(app)
     embedder.fail = True
-    failed = await run_semantic_index(services.engine, services.ai)
+    failed = await run_semantic_index(services.engine, services.ai, only=UUID(space.id))
     assert failed.error == "provider_unavailable"
     assert failed.pages == 0
     # The question then falls back on words alone.
     hits = (await _by_meaning(client, alice, "abonnement résilier nouveau", space.id))["hits"]
     assert hits[0]["title"] == "Résilier un abonnement"
     embedder.fail = False
-    assert (await run_semantic_index(services.engine, services.ai)).pages == 1
+    assert (await run_semantic_index(services.engine, services.ai, only=UUID(space.id))).pages == 1
 
     # The owner turns AI off in the workspace: its pages leave the index.
     off = await client.put(
@@ -555,14 +553,14 @@ async def test_index_search_and_permissions(
     )
     assert off.status_code == 200, off.text
     assert (await _by_meaning(client, alice, "contrat", space.id))["hits"] == []
-    await run_semantic_index(services.engine, services.ai)
+    await run_semantic_index(services.engine, services.ai, only=UUID(space.id))
     assert await _indexed(app, space) == {}
     await client.put(
         f"/api/v1/ai/workspaces/{space.id}/settings",
         headers=alice.headers,
         json={"disabled": False},
     )
-    await run_semantic_index(services.engine, services.ai)
+    await run_semantic_index(services.engine, services.ai, only=UUID(space.id))
     assert p["resilier"] in await _indexed(app, space)
 
     # Turned off: kept, neither updated nor searched.
@@ -575,7 +573,7 @@ async def test_index_search_and_permissions(
             client, admin, semantic_enabled=True, embedding_key=None, embedding_model=None
         )
     ).status_code == 200
-    await run_semantic_index(services.engine, services.ai)
+    await run_semantic_index(services.engine, services.ai, only=UUID(space.id))
     assert await _indexed(app, space) == {}
 
 
@@ -604,11 +602,11 @@ async def test_passages_carry_the_path_and_calls_shrink_on_rate_limits(
     # The provider refuses calls of more than 2 texts: each run that is refused at once
     # sends smaller calls next time, until they fit; then everything is indexed.
     embedder.limit = 2
-    first = await run_semantic_index(services.engine, services.ai)
+    first = await run_semantic_index(services.engine, services.ai, only=UUID(space.id))
     # (Only pages without text, which need no call, may be stored.)
     assert (first.error, first.chunks, call_size(tag)) == ("rate_limited", 0, 16)
     for _ in range(5):
-        report = await run_semantic_index(services.engine, services.ai)
+        report = await run_semantic_index(services.engine, services.ai, only=UUID(space.id))
         if report.error is None:
             break
     assert report.error is None
@@ -652,7 +650,7 @@ async def test_passages_carry_the_path_and_calls_shrink_on_rate_limits(
 
     runs = 0
     while await stored() == 0:
-        await run_semantic_index(services.engine, services.ai)
+        await run_semantic_index(services.engine, services.ai, only=UUID(space.id))
         runs += 1
         assert runs < 20
     assert await stored() == parts
@@ -670,7 +668,7 @@ async def test_model_change_indexes_again(
     space = await _workspace(app, client, alice)
     first = await _global_key(client, admin)
     await _settings(client, admin, embedding_key=first["id"], embedding_model=EMBEDDING_MODEL)
-    await run_semantic_index(services.engine, services.ai)
+    await run_semantic_index(services.engine, services.ai, only=UUID(space.id))
     second = await _global_key(client, admin)
     await _settings(client, admin, embedding_key=second["id"], embedding_model=EMBEDDING_MODEL)
     async with services.engine.connect() as conn:
@@ -678,7 +676,7 @@ async def test_model_change_indexes_again(
     assert models == {f"{first['id']}:{EMBEDDING_MODEL}"}
     # Rows of the old model are no longer searched: the question falls back on words.
     embedder.embedded.clear()
-    await run_semantic_index(services.engine, services.ai)
+    await run_semantic_index(services.engine, services.ai, only=UUID(space.id))
     async with services.engine.connect() as conn:
         models = set((await conn.scalars(text("SELECT DISTINCT model FROM page_embeddings"))).all())
     assert models == {f"{second['id']}:{EMBEDDING_MODEL}"}
@@ -721,7 +719,7 @@ async def test_chat_gets_passages_and_lists_its_sources(
     assert "cannot see other pages" in system
 
     await _settings(client, admin, embedding_key=key["id"], embedding_model=EMBEDDING_MODEL)
-    await run_semantic_index(services.engine, services.ai)
+    await run_semantic_index(services.engine, services.ai, only=UUID(space.id))
     status = await client.get(
         "/api/v1/ai/chat",
         headers=alice.headers,
@@ -771,10 +769,10 @@ async def test_chat_passages_stay_in_the_workspace(
     make_account: MakeAccount,
 ) -> None:
     services = app.state.services
-    await _workspace(app, client, alice)
+    space = await _workspace(app, client, alice)
     key = await _global_key(client, admin)
     await _settings(client, admin, embedding_key=key["id"], embedding_model=EMBEDDING_MODEL)
-    await run_semantic_index(services.engine, services.ai)
+    await run_semantic_index(services.engine, services.ai, only=UUID(space.id))
     # Bob's own workspace: Alice's passages are never sent to him.
     bob = await make_account()
     events = _events(

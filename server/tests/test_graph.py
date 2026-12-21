@@ -16,15 +16,18 @@ from trameo.documents.tree import NewItem, add_items
 from trameo.workspaces import root_doc_id
 
 
-async def _settle(app: FastAPI) -> None:
+async def _settle(app: FastAPI, *workspaces: str) -> None:
+    """Waits for the projections. Pages written before they reached the tree are read by
+    the catch-ups, of the workspaces written only (#561)."""
     services = app.state.services
     await services.projector.flush()
     await services.indexer.flush()
     await services.link_projector.flush()
-    # Pages written before they reached the tree are read by the catch-ups.
-    await services.indexer.catch_up()
+    for workspace in workspaces:
+        await services.indexer.catch_up(UUID(workspace))
     await services.indexer.flush()
-    await services.link_projector.catch_up()
+    for workspace in workspaces:
+        await services.link_projector.catch_up(UUID(workspace))
     await services.link_projector.flush()
 
 
@@ -100,7 +103,7 @@ async def test_graph_of_a_workspace(
         [(row, [PlannedValue("Projet", "relation", [str(alone)])])],
     )
     await _write(app, str(base), db)
-    await _settle(app)
+    await _settle(app, workspace, carol.workspace_id)
 
     graph = await _graph(client, bob, workspace)
     tags = (await client.get(f"/api/v1/workspaces/{workspace}/tags", headers=bob.headers)).json()
@@ -176,7 +179,7 @@ async def test_a_large_graph_keeps_its_most_linked_items(
     await _write(app, bob.root_doc_id, root)
     await _write(app, str(a), _page_doc(_paragraph(_page_link(hub, "Accueil"))))
     await _write(app, str(b), _page_doc(_paragraph(_page_link(hub, "x"), _page_link(a, "A"))))
-    await _settle(app)
+    await _settle(app, bob.workspace_id)
     graph = await _graph(client, bob, bob.workspace_id)
     assert graph["truncated"] is True
     assert {n["title"] for n in graph["nodes"]} == {"Accueil", "A", "B"}

@@ -190,6 +190,7 @@ _PENDING = text(
     f"""
     SELECT p.id, p.title, a.path, s.props, s.row_props, s.body, {_HASH} AS source_hash
     {_INDEXABLE}
+      AND (CAST(:only AS uuid) IS NULL OR p.workspace_id = CAST(:only AS uuid))
       AND NOT EXISTS (
         SELECT 1 FROM page_embedding_sources e
         WHERE e.page_id = p.id AND e.model = :model AND e.source_hash = {_HASH}
@@ -285,12 +286,23 @@ class SemanticIndex:
         self._engine = engine
 
     async def pending(
-        self, model: str, excluded: Iterable[UUID] = (), limit: int = 16
+        self,
+        model: str,
+        excluded: Iterable[UUID] = (),
+        limit: int = 16,
+        only: UUID | None = None,
     ) -> list[PendingPage]:
-        """Pages whose text or model changed since they were embedded."""
+        """Pages whose text or model changed since they were embedded; of the workspace
+        `only` if given."""
         async with self._engine.connect() as conn:
             rows = await conn.execute(
-                _PENDING, {"model": model, "excluded": _ids(excluded), "limit": limit}
+                _PENDING,
+                {
+                    "model": model,
+                    "excluded": _ids(excluded),
+                    "limit": limit,
+                    "only": None if only is None else str(only),
+                },
             )
             return [
                 PendingPage(

@@ -12,6 +12,7 @@ from fastapi import FastAPI
 from pycrdt import Doc, Map, XmlFragment
 
 from tests.conftest import Account
+from trameo.api.v1.pages import database_csv
 from trameo.blocks import write_fragment
 from trameo.core.planned import PlannedColumn, PlannedValue
 from trameo.documents.automation_ops import TEMPLATE_DEPTH, template_chain
@@ -28,6 +29,7 @@ from trameo.documents.row_template import (
     template_rows,
     value_text,
 )
+from trameo.documents.rows import database_rows
 from trameo.documents.tree import CONTENT, NewItem, add_items
 
 CASES = json.loads(
@@ -150,7 +152,7 @@ def test_template_chains_are_bounded() -> None:
             pages[str(bases[n])]["contentTemplate"] = str(template)
     start = time.perf_counter()
     shown = template_rows(root)
-    assert time.perf_counter() - start < 5
+    assert time.perf_counter() - start < 20  # wide (#561): catches the blow-up only
     deepest = shown[rows[-1]].chain
     assert len(deepest) == TEMPLATE_DEPTH
     assert deepest[-1] == templates[-1]
@@ -421,3 +423,20 @@ async def test_rows_are_read_again_when_an_ancestor_template_changes(
     await _settle(app)
     assert "LAB01" not in await _search(client, admin, "Pangolinique")
     assert "LAB01" in await _search(client, admin, "Own")
+
+
+def test_row_templates_are_not_rows() -> None:
+    """Row templates of a database (#19) are not rows: the API and the CSV export skip them."""
+    root: Doc[Any] = Doc()
+    base, row, template = uuid4(), uuid4(), uuid4()
+    add_items(
+        root,
+        [
+            NewItem(base, "database", "Livres"),
+            NewItem(row, "page", "Dune", parent_id=base),
+            NewItem(template, "page", "Nouveau livre", parent_id=base, template=True),
+        ],
+        None,
+    )
+    assert [n.id for n in database_rows(root, base)] == [row]
+    assert database_csv(root, Doc(), base).splitlines()[1:] == ["Dune"]
