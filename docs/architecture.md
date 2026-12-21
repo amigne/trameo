@@ -143,7 +143,7 @@ doc_snapshots(id, doc_id, upto_update_id, state bytea, created_at) -- compacted 
 
 - Every update received is **appended** to `doc_updates`, without overwriting what exists. A PostgreSQL trigger forbids any change to a row. Each update keeps its author (`author_id`) and the entries it changes (`touched`), for the history (ADR 0035).
 - A **snapshot** is written every 200 updates of a document, by the sync hub of the `api` process (`SNAPSHOT_EVERY`, `trameo.sync.hub`). Loading starts from the last snapshot, then applies the later updates (`trameo.sync.store`).
-- The snapshots kept according to a policy (hourly, then daily, then weekly) serve directly for **version history** (phase 2) and **time travel** (an idea to stand out). To rebuild the state of a page at a date T, take the last snapshot before T and apply the later updates up to T. Page history is in place ([ADR 0035](adr/0035-page-history.md)): for now, all updates are kept, with their author.
+- Each new snapshot prunes the older ones of its document (#577): the three latest stay, and the last of each day (UTC). A snapshot only shortens a rebuild: all updates are kept, with their author, so page history ([ADR 0035](adr/0035-page-history.md)) and **time travel** (`DocStore.state_at`) give the same states. To rebuild the state of a page at a date T, take the last snapshot before T and apply the later updates up to T.
 
 ### 3.4 Offline
 

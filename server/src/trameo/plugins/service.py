@@ -26,6 +26,7 @@ from sqlalchemy import delete, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from trameo.blocks.registry import installed_modules as built_in_block_modules
+from trameo.core.lru import Lru
 from trameo.core.modules import parse_manifest
 from trameo.core.network import AddressPolicy, client_for
 from trameo.plugins.loader import (
@@ -509,12 +510,25 @@ def _styles(package: Path, sha256: str) -> tuple[str, ...]:
         return tuple(n for n in client_files(manifest, archive.namelist()) if n.endswith(".css"))
 
 
-@lru_cache(maxsize=256)
+# Client files kept in memory, by package, checksum and path (#577): bounded by their size,
+# since a module may carry large files. One larger than the bound is read at each request.
+CLIENT_FILES_BYTES = 32 * 1024 * 1024
+_client_files: Lru[tuple[Path, str, str], ClientFile] = Lru(
+    CLIENT_FILES_BYTES, weight=lambda file: len(file.body)
+)
+
+
 def _client_file(package: Path, sha256: str, path: str) -> ClientFile:
     """A file of the client side, shared imports rewritten for `.js`. `sha256` keys the cache
     to the installed package."""
-    del sha256
+    key = (package, sha256, path)
+    found = _client_files.get(key)
+    if found is not None:
+        return found
+    return _client_files.put(key, _read_client_file(package, path))
 
+
+def _read_client_file(package: Path, path: str) -> ClientFile:
     pure = PurePosixPath(path)
     if pure.is_absolute() or ".." in pure.parts:
         raise ExtensionError("not_found", "no such file")
