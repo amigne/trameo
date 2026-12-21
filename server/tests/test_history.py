@@ -192,6 +192,32 @@ async def test_history_of_a_page(
     assert unknown.status_code == 404
 
 
+async def test_history_leaves_out_other_workspaces(
+    app: FastAPI, client: httpx.AsyncClient, admin: Account, alice: Account
+) -> None:
+    """#544: Alice writes, in her own workspace, an entry with the id of Admin's page."""
+    services = app.state.services
+    page = uuid4()
+    for account, title in ((admin, "Carnet"), (alice, "Intrus")):
+        root: Doc[Any] = Doc()
+        root.apply_update((await services.store.load(account.root_doc_id)).doc.get_update())
+        before = root.get_state()
+        add_items(root, [NewItem(page, "page", title)], None)
+        await services.hub.apply_server_update(
+            account.root_doc_id, root.get_update(before), UUID(account.user_id)
+        )
+    await services.projector.flush()
+    response = await client.get(f"/api/v1/pages/{page}/history", headers=admin.headers)
+    assert response.status_code == 200, response.text
+    versions = response.json()["versions"]
+    assert [v["author"]["id"] for v in versions] == [admin.user_id]
+    state = await client.get(
+        f"/api/v1/pages/{page}/history/versions/{versions[0]['id']}", headers=admin.headers
+    )
+    assert [e["doc_id"] for e in state.json()["entries"]] == [admin.root_doc_id]
+    assert state.json()["entries"][0]["values"]["title"] == "Carnet"
+
+
 async def test_activity_of_a_day(
     app: FastAPI, client: httpx.AsyncClient, admin: Account, alice: Account
 ) -> None:
