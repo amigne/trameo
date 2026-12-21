@@ -99,6 +99,9 @@ interface Entry {
   cleanup: () => void;
 }
 
+/** A connection that stays up this long (ms) resets the reconnection backoff (#553). */
+export const STABLE_CONNECTION = 10_000;
+
 export class SyncClient {
   readonly #options: Required<
     Omit<
@@ -114,6 +117,7 @@ export class SyncClient {
   #status: ConnectionStatus = "offline";
   #attempt = 0;
   #reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  #stableTimer: ReturnType<typeof setTimeout> | null = null;
   #destroyed = false;
   /** The ticket being fetched for the next connection (native clients). */
   #pending: object | null = null;
@@ -176,16 +180,38 @@ export class SyncClient {
   }
 
   #open(url: string): void {
-    const ws = new this.#options.WebSocket(url);
+    let ws: WebSocket;
+    try {
+      ws = new this.#options.WebSocket(url);
+    } catch {
+      // An address the browser refuses, or no network stack: try again later (#553).
+      this.#setStatus("offline");
+      this.#retry();
+      return;
+    }
     ws.binaryType = "arraybuffer";
     this.#ws = ws;
     ws.onopen = () => {
-      this.#attempt = 0;
       this.#setStatus("online");
+      // Opened is not enough to reset the backoff (#553): a server that accepts and then
+      // drops at once would be retried at the shortest delay forever. A completed sync,
+      // or a connection that stays up, resets it.
+      this.#clearStableTimer();
+      this.#stableTimer = setTimeout(() => {
+        this.#stableTimer = null;
+        this.#attempt = 0;
+      }, STABLE_CONNECTION);
       for (const entry of this.#entries.values()) this.#subscribe(entry);
     };
     ws.onmessage = (event: MessageEvent) => {
-      if (event.data instanceof ArrayBuffer) this.#onMessage(new Uint8Array(event.data));
+      if (!(event.data instanceof ArrayBuffer)) return;
+      try {
+        this.#onMessage(new Uint8Array(event.data));
+      } catch {
+        // A truncated or malformed frame (#553): the state of the exchange is unknown,
+        // start over on a new connection.
+        if (this.#ws === ws) ws.close();
+      }
     };
     ws.onclose = (event: CloseEvent) => this.#onClose(ws, event.code, event.reason);
     ws.onerror = () => ws.close();
@@ -196,6 +222,7 @@ export class SyncClient {
     this.#pending = null;
     if (this.#reconnectTimer) clearTimeout(this.#reconnectTimer);
     this.#reconnectTimer = null;
+    this.#clearStableTimer();
     const ws = this.#ws;
     this.#ws = null;
     if (ws) {
@@ -214,6 +241,7 @@ export class SyncClient {
   }
 
   open(docId: string): OpenDocument {
+    if (this.#destroyed) throw new Error("sync client destroyed");
     if (!DOC_ID_PATTERN.test(docId)) throw new Error(`identifiant de document invalide : ${docId}`);
     let entry = this.#entries.get(docId);
     if (!entry) {
@@ -338,7 +366,12 @@ export class SyncClient {
       const replyStart = encoding.length(reply);
       const kind = syncProtocol.readSyncMessage(decoder, reply, entry.doc, this);
       if (encoding.length(reply) > replyStart) this.#send(reply);
-      if (kind === syncProtocol.messageYjsSyncStep2) this.#setSynced(entry, true);
+      if (kind === syncProtocol.messageYjsSyncStep2) {
+        // A completed exchange: the server works, the next drop starts again from the
+        // shortest delay (#553).
+        this.#attempt = 0;
+        this.#setSynced(entry, true);
+      }
     } else if (messageType === MESSAGE_AUTH) {
       // 0 = permission denied, followed by the reason (`read` or `write`).
       if (decoding.readVarUint(decoder) === 0) {
@@ -362,6 +395,7 @@ export class SyncClient {
   #onClose(ws: WebSocket, code: number, reason = ""): void {
     if (this.#ws !== ws) return;
     this.#ws = null;
+    this.#clearStableTimer();
     this.#markAllUnsynced();
     if (code === CLOSE_GENERATION) {
       // Local copies of another timeline: never push them; the application starts over.
@@ -376,6 +410,11 @@ export class SyncClient {
     }
     this.#setStatus("offline");
     this.#retry();
+  }
+
+  #clearStableTimer(): void {
+    if (this.#stableTimer) clearTimeout(this.#stableTimer);
+    this.#stableTimer = null;
   }
 
   #retry(): void {
