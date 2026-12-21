@@ -83,7 +83,9 @@ _HEADLINE = (
 _SEARCH = text(
     """
     WITH q AS (
-      SELECT to_tsquery('trameo_fr', :tsquery) AS query, trameo_fold(:plain) AS plain
+      SELECT to_tsquery('trameo_fr', :tsquery) AS query, trameo_fold(:plain) AS plain,
+             -- `_` is a word character but a LIKE wildcard: escaped (#578).
+             replace(trameo_fold(:plain), '_', '\\_') AS pattern
     ),
     found AS (
       SELECT p.id, p.workspace_id, p.title, p.icon, p.kind, p.parent_id, s.body, s.props,
@@ -100,7 +102,7 @@ _SEARCH = text(
         AND (
           s.tsv @@ q.query
           OR to_tsvector('trameo_fr', p.title) @@ q.query
-          OR trameo_fold(p.title) LIKE '%' || q.plain || '%'
+          OR trameo_fold(p.title) LIKE '%' || q.pattern || '%'
           OR (length(q.plain) >= 3 AND trameo_fold(p.title) % q.plain)
         )
     )
@@ -111,7 +113,7 @@ _SEARCH = text(
                q.query, :headline)
            ELSE left(f.body, 160) END AS snippet,
            (CASE WHEN f.folded = q.plain THEN 4 ELSE 0 END)
-           + (CASE WHEN f.folded LIKE q.plain || '%' THEN 2 ELSE 0 END)
+           + (CASE WHEN f.folded LIKE q.pattern || '%' THEN 2 ELSE 0 END)
            + (CASE WHEN f.title_tsv @@ q.query THEN 1.5 ELSE 0 END)
            + similarity(f.folded, q.plain)
            + ts_rank(f.tsv, q.query) AS score

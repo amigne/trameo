@@ -3,6 +3,7 @@
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal, Self
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from croniter import croniter  # type: ignore[import-untyped]
@@ -71,7 +72,7 @@ class Settings(BaseSettings):
     alert_webhook_url: str | None = None
     alert_email: str | None = None
     smtp_host: str | None = None
-    smtp_port: int = 587
+    smtp_port: int = Field(default=587, ge=1, le=65535)
     smtp_user: str | None = None
     # Never shown in logs or errors (#547).
     smtp_password: SecretStr | None = None
@@ -89,7 +90,9 @@ class Settings(BaseSettings):
     automation_max_depth: int = Field(default=5, ge=0, le=50)
     automation_per_minute: int = Field(default=60, ge=1)
     automation_per_day: int = Field(default=1000, ge=1)
-    automation_max_seconds: int = Field(default=300, ge=1)
+    # Below the 10-minute lease of a run (`automations.service.LEASE`, #578): a run still
+    # going when its lease ends would be taken by another runner as well.
+    automation_max_seconds: int = Field(default=300, ge=1, le=540)
     # Hosts or networks (CIDR, comma-separated) the "Call a webhook" action may reach besides
     # public addresses (#214).
     automation_allowed_networks: str = ""
@@ -139,6 +142,21 @@ class Settings(BaseSettings):
     def _unset_when_empty(cls, value: object) -> object:
         # docker compose passes an empty variable when .env leaves it blank.
         return None if isinstance(value, str) and not value.strip() else value
+
+    @field_validator("public_url", mode="before")
+    @classmethod
+    def _public_url(cls, value: object) -> object:
+        # Refused at startup rather than written into every mail (#578).
+        if isinstance(value, str):
+            if not value.strip():
+                return None
+            parts = urlsplit(value.strip())
+            if parts.scheme not in ("http", "https") or not parts.hostname:
+                raise ValueError(f"not an http(s) address: {value}")
+            if parts.query or parts.fragment:
+                raise ValueError(f"an address without query nor fragment: {value}")
+            return value.strip()
+        return value
 
     @field_validator("backup_cron")
     @classmethod
