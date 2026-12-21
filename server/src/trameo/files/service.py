@@ -1,6 +1,5 @@
 """Public service of the files module: upload, download, references from pages, cleanup."""
 
-import asyncio
 import logging
 import re
 import struct
@@ -16,6 +15,7 @@ from sqlalchemy import any_, bindparam, delete, exists, func, or_, select, text,
 from sqlalchemy.dialects.postgresql import ARRAY, insert
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
+from trameo.core.debounce import Debouncer
 from trameo.files.models import Attachment, AttachmentHistoryRef, AttachmentRef, Blob
 from trameo.files.storage import FileStorage, Staged, TooLarge
 
@@ -502,16 +502,16 @@ class ReferenceProjector:
     workspace_of: Callable[[UUID], Awaitable[UUID | None]]
     may_read: Callable[[UUID, AttachmentInfo], Awaitable[bool]]
     delay: float = 2.0
-    _pending: dict[UUID, Any] = field(default_factory=dict)
     _writers: dict[UUID, set[UUID | None]] = field(default_factory=dict)
-    _tasks: dict[UUID, asyncio.Task[None]] = field(default_factory=dict)
     _known: dict[UUID, frozenset[UUID]] = field(default_factory=dict)
+    _debouncer: Debouncer[UUID, Any] = field(init=False)
+
+    def __post_init__(self) -> None:
+        self._debouncer = Debouncer(self._record, lambda: self.delay)
 
     def notify(self, page_id: UUID, doc: Any, writer: UUID | None) -> None:
-        self._pending[page_id] = doc
         self._writers.setdefault(page_id, set()).add(writer)
-        if page_id not in self._tasks:
-            self._tasks[page_id] = asyncio.create_task(self._run(page_id))
+        self._debouncer.put(page_id, doc)
 
     async def _granted(
         self,
@@ -539,13 +539,9 @@ class ReferenceProjector:
                 granted.add(attachment_id)
         return granted
 
-    async def _run(self, page_id: UUID) -> None:
+    async def _record(self, page_id: UUID, doc: Any) -> None:
         try:
-            await asyncio.sleep(self.delay)
-            doc = self._pending.pop(page_id, None)
             writers = self._writers.pop(page_id, set())
-            if doc is None:
-                return
             ids = frozenset(self.extract(doc))
             if self._known.get(page_id) == ids:
                 return
@@ -559,15 +555,6 @@ class ReferenceProjector:
                 self._known[page_id] = ids
         except Exception:
             logger.exception("recording the attached files of page %s failed", page_id)
-        finally:
-            self._tasks.pop(page_id, None)
-            # Changed during the recording: start again.
-            if page_id in self._pending:
-                self._tasks[page_id] = asyncio.create_task(self._run(page_id))
 
     async def flush(self) -> None:
-        while self._tasks:
-            await asyncio.gather(*self._tasks.values(), return_exceptions=True)
-            # A turn for the loop: a done task leaves the set through a callback, and
-            # `gather` over done tasks does not yield (#486).
-            await asyncio.sleep(0)
+        await self._debouncer.flush()

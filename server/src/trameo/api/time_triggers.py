@@ -10,8 +10,6 @@ Occurrences before the automation was last changed are ignored; a date fires up 
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
 import logging
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
@@ -26,6 +24,7 @@ from trameo.automations.schedules import (
     latest_occurrence,
     zone_of,
 )
+from trameo.core.periodic import PeriodicTask
 from trameo.documents.properties import page_values
 from trameo.documents.tree import PageNode, read_tree
 from trameo.workspaces.service import root_doc_id
@@ -55,28 +54,19 @@ def _matches(wanted: str, prop_id: str, name: str) -> bool:
 class TimeTriggers:
     def __init__(self, services: Services, poll: float = POLL) -> None:
         self.services = services
-        self._poll = poll
-        self._task: asyncio.Task[None] | None = None
+        self._periodic = PeriodicTask(
+            self._tick, poll, logger=logger, failure="automations: the time triggers failed"
+        )
         self._zone = services.settings.time_zone
 
     def start(self) -> None:
-        if self._task is None:
-            self._task = asyncio.create_task(self._loop())
+        self._periodic.start()
 
     async def stop(self) -> None:
-        if self._task is not None:
-            self._task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._task
-            self._task = None
+        await self._periodic.stop()
 
-    async def _loop(self) -> None:
-        while True:
-            try:
-                await self.fire(datetime.now(UTC))
-            except Exception:
-                logger.exception("automations: the time triggers failed")
-            await asyncio.sleep(self._poll)
+    async def _tick(self) -> None:
+        await self.fire(datetime.now(UTC))
 
     async def fire(self, now: datetime) -> int:
         """Starts the runs due at `now`; returns how many."""

@@ -68,7 +68,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             # Documents whose links were never read (#98: existing pages, restored backup).
             services.link_projector.start_catch_up()
             cleaner = SyncedCleaner(services, timedelta(days=settings.synced_grace_days))
-            cleaner.start()
+            if settings.env != "test":
+                cleaner.start()
             try:
                 yield
             finally:

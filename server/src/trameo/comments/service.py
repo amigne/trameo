@@ -2,7 +2,6 @@
 documents, and the notifications it gives (sent through the notifications module,
 ADR 0043)."""
 
-import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Collection
 from dataclasses import dataclass, field
@@ -23,6 +22,7 @@ from trameo.comments.document import (
     read_threads,
 )
 from trameo.comments.models import CommentIndex
+from trameo.core.debounce import Debouncer
 from trameo.core.notify import Event, Notifier
 
 logger = logging.getLogger(__name__)
@@ -170,20 +170,16 @@ class CommentProjector:
     service: CommentService
     readers: Callable[[UUID], Awaitable[Collection[str] | None]]
     delay: float = 2.0
-    _pending: dict[UUID, Any] = field(default_factory=dict)
-    _tasks: dict[UUID, asyncio.Task[None]] = field(default_factory=dict)
+    _debouncer: Debouncer[UUID, Any] = field(init=False)
+
+    def __post_init__(self) -> None:
+        self._debouncer = Debouncer(self._project, lambda: self.delay)
 
     def notify(self, page_id: UUID, doc: Any) -> None:
-        self._pending[page_id] = doc
-        if page_id not in self._tasks:
-            self._tasks[page_id] = asyncio.create_task(self._run(page_id))
+        self._debouncer.put(page_id, doc)
 
-    async def _run(self, page_id: UUID) -> None:
+    async def _project(self, page_id: UUID, doc: Any) -> None:
         try:
-            await asyncio.sleep(self.delay)
-            doc = self._pending.pop(page_id, None)
-            if doc is None:
-                return
             threads = read_threads(doc)
             readers = await self.readers(page_id)
             if readers is None:
@@ -191,15 +187,7 @@ class CommentProjector:
             await self.service.project(page_id, threads, readers)
         except Exception:
             logger.exception("projecting the comments of page %s failed", page_id)
-        finally:
-            self._tasks.pop(page_id, None)
-            if page_id in self._pending:
-                self._tasks[page_id] = asyncio.create_task(self._run(page_id))
 
     async def flush(self) -> None:
         """Waits for the projections under way (tests, shutdown)."""
-        while self._tasks:
-            await asyncio.gather(*list(self._tasks.values()), return_exceptions=True)
-            # A turn for the loop: a done task leaves the set through a callback, and
-            # `gather` over done tasks does not yield (#486).
-            await asyncio.sleep(0)
+        await self._debouncer.flush()

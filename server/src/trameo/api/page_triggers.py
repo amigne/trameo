@@ -8,14 +8,13 @@ the key of the change that started it).
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
 import logging
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from trameo.automations.catalog import PAGE_CREATED, PROPERTY_CHANGED
 from trameo.core.actor import Acting
+from trameo.core.periodic import PeriodicTask
 from trameo.documents.properties import PROP_PREFIX, read_properties
 from trameo.documents.tree import PageNode, read_tree
 from trameo.sync.store import ChangedUpdate
@@ -52,28 +51,19 @@ def _shown(value: Any, options: dict[str, str]) -> Any:
 class PageTriggers:
     def __init__(self, services: Services, poll: float = POLL) -> None:
         self.services = services
-        self._poll = poll
-        self._task: asyncio.Task[None] | None = None
+        self._periodic = PeriodicTask(
+            self._drain, poll, logger=logger, failure="automations: the page triggers failed"
+        )
 
     def start(self) -> None:
-        if self._task is None:
-            self._task = asyncio.create_task(self._loop())
+        self._periodic.start()
 
     async def stop(self) -> None:
-        if self._task is not None:
-            self._task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._task
-            self._task = None
+        await self._periodic.stop()
 
-    async def _loop(self) -> None:
-        while True:
-            try:
-                while await self.dispatch_due():
-                    pass
-            except Exception:
-                logger.exception("automations: the page triggers failed")
-            await asyncio.sleep(self._poll)
+    async def _drain(self) -> None:
+        while await self.dispatch_due():
+            pass
 
     async def dispatch_due(self, limit: int = 200) -> int:
         """Dispatches the stored changes after the cursor; returns how many updates the cursor

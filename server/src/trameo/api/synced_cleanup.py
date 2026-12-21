@@ -10,8 +10,6 @@ It runs in the API process, which holds the documents being edited (the sync hub
 worker would write beside them.
 """
 
-import asyncio
-import contextlib
 import logging
 import time
 from dataclasses import dataclass, field
@@ -20,6 +18,7 @@ from typing import TYPE_CHECKING, Any
 
 from pycrdt import Doc
 
+from trameo.core.periodic import PeriodicTask
 from trameo.documents.tree import mark_synced_removed
 from trameo.workspaces import root_doc_id
 
@@ -60,23 +59,19 @@ async def remove_orphans(services: Services, grace: timedelta) -> int:
 class SyncedCleaner:
     services: Services
     grace: timedelta
-    _task: asyncio.Task[None] | None = field(default=None, init=False)
+    _periodic: PeriodicTask = field(init=False)
+
+    def __post_init__(self) -> None:
+        self._periodic = PeriodicTask(
+            lambda: remove_orphans(self.services, self.grace),
+            PERIOD,
+            logger=logger,
+            failure="synced contents clean-up failed",
+            first_delay=FIRST_DELAY,
+        )
 
     def start(self) -> None:
-        self._task = asyncio.create_task(self._loop())
+        self._periodic.start()
 
     async def stop(self) -> None:
-        if self._task is not None:
-            self._task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._task
-            self._task = None
-
-    async def _loop(self) -> None:
-        await asyncio.sleep(FIRST_DELAY)
-        while True:
-            try:
-                await remove_orphans(self.services, self.grace)
-            except Exception:
-                logger.exception("synced contents clean-up failed")
-            await asyncio.sleep(PERIOD)
+        await self._periodic.stop()

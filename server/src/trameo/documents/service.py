@@ -1,6 +1,5 @@
 """Public service of the documents module: projection of the tree and the tags into tables."""
 
-import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -13,6 +12,7 @@ from sqlalchemy import delete, func, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
+from trameo.core.debounce import Debouncer
 from trameo.documents.models import Page, PageOwner, PageTag, Tag
 from trameo.documents.tree import (
     SYNCED_KIND,
@@ -377,38 +377,22 @@ class TreeProjector:
 
     def __init__(self, service: DocumentService, delay: float = 0.3) -> None:
         self._service = service
-        self._delay = delay
-        # Called after each projection written (to evaluate pending rights again, for example).
-        self.on_projected: Callable[[UUID], Awaitable[None]] | None = None
-        self._pending: dict[UUID, Doc[Any]] = {}
-        self._tasks: dict[UUID, asyncio.Task[None]] = {}
+        self._debouncer = Debouncer[UUID, Doc[Any]](self._project, delay)
+
+    @property
+    def on_projected(self) -> Callable[[UUID], Awaitable[None]] | None:
+        """Called after each projection written (to evaluate pending rights again, for
+        example), outside the pending work: it may call `flush`."""
+        return self._debouncer.then
+
+    @on_projected.setter
+    def on_projected(self, callback: Callable[[UUID], Awaitable[None]] | None) -> None:
+        self._debouncer.then = callback
 
     def notify(self, workspace_id: UUID, doc: Doc[Any]) -> None:
-        self._pending[workspace_id] = doc
-        if workspace_id not in self._tasks:
-            self._tasks[workspace_id] = asyncio.create_task(self._run(workspace_id))
+        self._debouncer.put(workspace_id, doc)
 
-    async def _run(self, workspace_id: UUID) -> None:
-        try:
-            await asyncio.sleep(self._delay)
-            projected = await self._project(workspace_id)
-        finally:
-            self._tasks.pop(workspace_id, None)
-            # Changed while the projection was written: project again, or the change would
-            # wait for the next one (#282).
-            if workspace_id in self._pending:
-                self._tasks[workspace_id] = asyncio.create_task(self._run(workspace_id))
-        # Outside the registered task: the callback may call `flush` without waiting for itself.
-        if projected and self.on_projected is not None:
-            try:
-                await self.on_projected(workspace_id)
-            except Exception:
-                logger.exception("callback after the projection of workspace %s", workspace_id)
-
-    async def _project(self, workspace_id: UUID) -> bool:
-        doc = self._pending.pop(workspace_id, None)
-        if doc is None:
-            return False
+    async def _project(self, workspace_id: UUID, doc: Doc[Any]) -> bool:
         # Synchronous read: no update can come in between.
         nodes = projected_nodes(doc)
         tags = read_tags(doc)
@@ -420,12 +404,8 @@ class TreeProjector:
         return True
 
     def pending(self, workspace_id: UUID) -> bool:
-        return workspace_id in self._tasks
+        return self._debouncer.scheduled(workspace_id)
 
     async def flush(self) -> None:
         """Waits for the pending projections (process shutdown, tests)."""
-        while self._tasks:
-            await asyncio.gather(*self._tasks.values(), return_exceptions=True)
-            # A turn for the loop: a done task leaves the set through a callback, and
-            # `gather` over done tasks does not yield (#486).
-            await asyncio.sleep(0)
+        await self._debouncer.flush()
