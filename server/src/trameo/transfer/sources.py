@@ -223,7 +223,7 @@ class _Note:
     path: str
     title: str
     item: PlannedItem
-    entry: Entry | None = None
+    entry: Entry
     kind: str = "md"
 
 
@@ -231,7 +231,6 @@ class _Note:
 class _Files:
     """Cited attachments, uploaded once even if several pages cite them."""
 
-    archive: Archive
     plan: Plan
     max_size: int | None
     by_path: dict[str, FileTarget] = field(default_factory=dict)
@@ -308,7 +307,7 @@ class _FileTree:
         self.archive = archive
         self.source = source
         self.plan = plan
-        self.files = _Files(archive, plan, max_file)
+        self.files = _Files(plan, max_file)
         self.notes: dict[str, _Note] = {}
         self.by_name: dict[str, list[_Note]] = defaultdict(list)
         self.attachments: dict[str, list[Entry]] = defaultdict(list)
@@ -421,8 +420,6 @@ class _FileTree:
         self.plan.items.extend(items)
 
     def _content(self, note: _Note) -> None:
-        if note.entry is None:
-            return
         text = _note_text(note.entry, self.plan)
         if text is None:
             return
@@ -702,7 +699,7 @@ def _joplin_jex(archive: Archive, plan: Plan, max_file: int | None) -> None:
         note, tag = notes.get(note_id), tags.get(tag_id)
         if note is not None and tag and tag not in note.tags:
             note.tags.append(tag)
-    files = _Files(archive, plan, max_file)
+    files = _Files(plan, max_file)
     resolver = _JoplinResolver(notes, resources, files)
     options = Options(origin="Joplin", soft_break="break")
     for item_id, item in notes.items():
@@ -723,7 +720,7 @@ def _is_jex(archive: Archive) -> bool:
 
 def _affine_snapshots(archive: Archive, plan: Plan, max_file: int | None) -> None:
     """AFFiNE snapshots: one document per `.snapshot.json`, files in `assets/`."""
-    files = _Files(archive, plan, max_file)
+    files = _Files(plan, max_file)
     assets = {
         affine.asset_stem(e.path): e
         for e in archive

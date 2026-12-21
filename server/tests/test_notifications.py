@@ -20,6 +20,7 @@ from trameo.notifications import (
     AI_KEY_ORDER,
     CHANNEL_FAILING,
     EMAIL,
+    MENTION,
     ChannelKind,
     DeliveryError,
     Message,
@@ -390,3 +391,14 @@ def test_email_in_the_members_language() -> None:
     subject, body, _ = _plain([first, second], "en", digest=True)
     assert subject == "[Trameo] 2 notifications"
     assert "Open in Trameo: https://x/p/1" in body
+
+
+async def test_a_page_bound_event_without_its_page_is_not_sent(
+    app: FastAPI, alice: Account, build: Build, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Its readers could not be checked (#558)."""
+    service, _ = build(Outbox())
+    user = UUID(alice.user_id)
+    assert await service.notify([Event(MENTION, [user], payload={"page_title": "Plan"})]) == 0
+    assert "without a page" in caplog.text
+    assert await service.bell(user) == []

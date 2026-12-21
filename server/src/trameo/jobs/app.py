@@ -17,13 +17,6 @@ app = procrastinate.App(
 )
 
 
-@app.periodic(cron="*/5 * * * *")
-@app.task(name="trameo.heartbeat", queue="maintenance")
-async def heartbeat(timestamp: int) -> None:
-    """Witness job: proves the worker runs. Replaced later by the real jobs."""
-    logger.info("worker alive (tick %s)", timestamp)
-
-
 @app.periodic(cron="17 * * * *")
 @app.task(name="trameo.files_gc", queue="maintenance")
 async def files_gc(timestamp: int) -> None:

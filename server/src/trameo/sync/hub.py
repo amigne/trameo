@@ -151,14 +151,9 @@ class SyncHub:
         # deadline on the monotonic clock).
         self._pending: dict[Peer, dict[str, tuple[bytes, float]]] = {}
         self._awareness: dict[Peer, TokenBucket] = {}
-        self.awareness_dropped = 0
         self._retrying = False
         # Accounts whose pending subscriptions the next pass decides again; None: all.
         self._retry_accounts: set[UUID] | None = set()
-
-    @property
-    def open_rooms(self) -> int:
-        return len(self._rooms)
 
     async def _acquire(self, doc_id: str) -> Room:
         """The room of a document, loaded if needed, held until `_release` (#548): one room
@@ -470,7 +465,6 @@ class SyncHub:
         if bucket is None:
             bucket = self._awareness[peer] = TokenBucket(AWARENESS_BURST, AWARENESS_PER_SECOND)
         if not bucket.take():
-            self.awareness_dropped += 1
             return
         entries = decode_awareness(frame.payload)
         owned = room.awareness.setdefault(peer, {})

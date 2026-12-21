@@ -502,7 +502,6 @@ class NotionClient:
             follow_redirects=False,
             trust_env=False,
         )
-        self.requests = 0
 
     async def close(self) -> None:
         await self._api.aclose()
@@ -513,7 +512,6 @@ class NotionClient:
     ) -> dict[str, Any]:
         idempotent = method == "GET"
         for attempt in range(MAX_RETRIES + 1):
-            self.requests += 1
             try:
                 response = await self._api.request(method, path.lstrip("/"), json=body)
             except httpx.TransportError as exc:

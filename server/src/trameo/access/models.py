@@ -24,6 +24,8 @@ class AclEntry(Base):
     principal_type: Mapped[str] = mapped_column(String(16))
     principal_id: Mapped[UUID] = mapped_column(Uuid)
     role: Mapped[str] = mapped_column(String(16))
+    # Reserved for page restrictions (#107): whether the entry reaches the subpages. Not
+    # read yet: every entry is inherited.
     inherit: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 

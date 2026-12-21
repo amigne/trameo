@@ -32,10 +32,6 @@ class Session:
     def id(self) -> int:
         return self.changes[-1].id
 
-    @property
-    def first_id(self) -> int:
-        return self.changes[0].id
-
     def fields(self) -> set[str]:
         """Fields of the item's entry the session changed (title, `prop:<id>`…)."""
         return {name for change in self.changes for name in change.fields}

@@ -8,12 +8,14 @@ import httpx
 import pytest
 from fastapi import FastAPI
 from pycrdt import Doc, Map, Text, XmlFragment
+from sqlalchemy import func, select
 
 from tests.conftest import Account
 from tests.yclient import YClient
 from trameo.api.bootstrap import Services, prepare_instance
 from trameo.documents import PageNode, effective_parents, initial_workspace, read_tree
 from trameo.documents.tree import MAX_ICON
+from trameo.sync.models import DocUpdate
 
 
 def node(page_id: uuid.UUID, parent: uuid.UUID | None = None) -> PageNode:
@@ -92,15 +94,23 @@ async def test_personal_workspace_and_welcome_page(
 
 
 @pytest.mark.db
+async def count_updates(services: Services, doc_id: str) -> int:
+    async with services.engine.connect() as conn:
+        result = await conn.execute(
+            select(func.count()).select_from(DocUpdate).where(DocUpdate.doc_id == doc_id)
+        )
+        return int(result.scalar_one())
+
+
 async def test_idempotent_initialization(app: FastAPI, alice: Account) -> None:
     services: Services = app.state.services
     before = await services.workspaces.list_all()
     root = before[-1].root_doc_id
-    roots_before = await services.store.count_updates(root)
+    roots_before = await count_updates(services, root)
     await prepare_instance(services)
     await prepare_instance(services)
     assert await services.workspaces.list_all() == before
-    assert await services.store.count_updates(root) == roots_before
+    assert await count_updates(services, root) == roots_before
     # Accounts exist: no more setup code.
     assert await services.identity.issue_setup_code() is None
 

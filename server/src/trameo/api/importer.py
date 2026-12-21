@@ -152,10 +152,6 @@ class Importer:
         files_dir = self.services.settings.imports_dir / str(job_id)
         self._queue.put_nowait((job_id, _NotionTask(client, files_dir)))
 
-    async def wait_idle(self) -> None:
-        """Waits until the queue is empty (tests)."""
-        await self._queue.join()
-
     async def _loop(self) -> None:
         while True:
             job_id, task = await self._queue.get()

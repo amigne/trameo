@@ -1,6 +1,5 @@
 """`trameo` entry point: `serve`, `worker`, `migrate`, `openapi`, `setup-code`,
-`reset-password`, `backup`, `generate-secrets-key`, `rotate-secrets-key` (formerly
-`generate-ai-key`, `rotate-ai-key`, still accepted)."""
+`reset-password`, `backup`, `generate-secrets-key`, `rotate-secrets-key`."""
 
 import argparse
 import asyncio
@@ -244,15 +243,6 @@ def _rotate_secrets_key() -> None:
     asyncio.run(run())
 
 
-def _former_command(command: str) -> None:
-    if command.endswith("-ai-key"):
-        print(
-            f"note: `{command}` is a former name of "
-            f"`{command.replace('-ai-key', '-secrets-key')}` (it will stop working in 0.3.0)",
-            file=sys.stderr,
-        )
-
-
 def _module(args: argparse.Namespace) -> None:
     from trameo.plugins import pack
 
@@ -301,12 +291,10 @@ def main(argv: list[str] | None = None) -> None:
     )
     sub.add_parser(
         "generate-secrets-key",
-        aliases=["generate-ai-key"],
         help="print a new master key for TRAMEO_SECRETS_KEY",
     )
     sub.add_parser(
         "rotate-secrets-key",
-        aliases=["rotate-ai-key"],
         help=(
             "encrypt every stored secret again with the current TRAMEO_SECRETS_KEY (AI keys, "
             "MCP servers, automations, notification channels); push subscriptions end"
@@ -325,12 +313,6 @@ def main(argv: list[str] | None = None) -> None:
 
     settings = get_settings()
     configure_logging(settings.log_level)
-    for name in settings.legacy_names:
-        logger.warning(
-            "%s is a former name: rename it to %s (it will stop working in 0.3.0)",
-            name,
-            name.replace("TRAMEO_AI_KEY", "TRAMEO_SECRETS_KEY"),
-        )
     match args.command:
         case "serve":
             _serve(reload=args.reload, migrate=args.migrate)
@@ -348,9 +330,7 @@ def main(argv: list[str] | None = None) -> None:
             _backup(args.action, getattr(args, "name", None), yes=getattr(args, "yes", False))
         case "module":
             _module(args)
-        case "generate-secrets-key" | "generate-ai-key":
-            _former_command(args.command)
+        case "generate-secrets-key":
             _generate_secrets_key()
-        case "rotate-secrets-key" | "rotate-ai-key":
-            _former_command(args.command)
+        case "rotate-secrets-key":
             _rotate_secrets_key()

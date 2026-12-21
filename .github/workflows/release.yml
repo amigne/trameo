@@ -85,16 +85,14 @@ jobs:
       fail-fast: true
       matrix:
         include:
-          # API and worker. Block modules come from the extensions folder.
+          # API and worker.
           - image: trameo-server
             context: server
             file: server/Dockerfile
-            build-contexts: extensions=extensions
           # The application, served by Caddy, which also proxies to the API.
           - image: trameo-web
             context: .
             file: deploy/web.Dockerfile
-            build-contexts: ""
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -124,7 +122,6 @@ jobs:
         with:
           context: ${{ matrix.context }}
           file: ${{ matrix.file }}
-          build-contexts: ${{ matrix.build-contexts }}
           platforms: linux/amd64
           push: true
           tags: ${{ steps.meta.outputs.tags }}

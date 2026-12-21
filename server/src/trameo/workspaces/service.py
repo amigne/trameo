@@ -98,13 +98,6 @@ class WorkspaceService:
             rows = await conn.execute(select(*_COLUMNS).where(Workspace.id.in_(ids), _LIVE))
             return {row.id: _info(row) for row in rows}
 
-    async def personal_of(self, user_id: UUID) -> WorkspaceInfo | None:
-        async with self._engine.connect() as conn:
-            row = (
-                await conn.execute(select(*_COLUMNS).where(Workspace.personal_owner_id == user_id))
-            ).first()
-            return None if row is None else _info(row)
-
     async def create(self, name: str, *, personal_owner_id: UUID | None = None) -> WorkspaceInfo:
         value = normalize_workspace_name(name)
         async with self._engine.begin() as conn:

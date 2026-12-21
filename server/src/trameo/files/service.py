@@ -354,13 +354,6 @@ class FileService:
                     )
                 )
 
-    async def page_refs(self, page_id: UUID) -> set[UUID]:
-        async with self._engine.connect() as conn:
-            rows = await conn.execute(
-                select(AttachmentRef.attachment_id).where(AttachmentRef.page_id == page_id)
-            )
-            return {row[0] for row in rows}
-
     async def granted_refs(self, page_id: UUID) -> set[UUID]:
         """Files this page cites with a granted citation."""
         async with self._engine.connect() as conn:

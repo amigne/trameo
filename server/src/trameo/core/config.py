@@ -2,11 +2,11 @@
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Self
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from croniter import croniter  # type: ignore[import-untyped]
-from pydantic import Field, PostgresDsn, SecretStr, field_validator
+from pydantic import Field, PostgresDsn, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -103,7 +103,8 @@ class Settings(BaseSettings):
     # it, AI and the channels that need a secret are unavailable.
     secrets_key: SecretStr | None = None
     secrets_key_previous: SecretStr | None = None
-    # Former names (until 0.1.1), still read when the new ones are empty; see `legacy_names`.
+    # Former names (until 0.1.1), no longer read since 0.3.5: set, they stop the start
+    # rather than leave the secrets unreadable (#558).
     ai_key: SecretStr | None = None
     ai_key_previous: SecretStr | None = None
 
@@ -203,8 +204,8 @@ class Settings(BaseSettings):
 
     @property
     def master_key(self) -> str | None:
-        """`TRAMEO_SECRETS_KEY`, or the former `TRAMEO_AI_KEY`."""
-        return _secret(self.secrets_key) or _secret(self.ai_key)
+        """`TRAMEO_SECRETS_KEY`."""
+        return _secret(self.secrets_key)
 
     @property
     def smtp_secret(self) -> str | None:
@@ -214,17 +215,22 @@ class Settings(BaseSettings):
 
     @property
     def master_key_previous(self) -> str | None:
-        return _secret(self.secrets_key_previous) or _secret(self.ai_key_previous)
+        return _secret(self.secrets_key_previous)
 
-    @property
-    def legacy_names(self) -> list[str]:
-        """Former variable names still set: they work, but should be renamed."""
-        out = []
-        if _secret(self.ai_key):
-            out.append("TRAMEO_AI_KEY")
-        if _secret(self.ai_key_previous):
-            out.append("TRAMEO_AI_KEY_PREVIOUS")
-        return out
+    @model_validator(mode="after")
+    def _no_former_names(self) -> Self:
+        former = [
+            name
+            for name, value in (
+                ("TRAMEO_AI_KEY", self.ai_key),
+                ("TRAMEO_AI_KEY_PREVIOUS", self.ai_key_previous),
+            )
+            if _secret(value)
+        ]
+        if former:
+            renamed = ", ".join(f"{n} to {n.replace('_AI_', '_SECRETS_')}" for n in former)
+            raise ValueError(f"no longer read since Trameo 0.3.5: rename {renamed}")
+        return self
 
 
 def _secret(value: SecretStr | None) -> str | None:

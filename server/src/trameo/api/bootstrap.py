@@ -346,6 +346,7 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
         loaded = hub.loaded_doc(doc_id)
         return loaded if loaded is not None else (await store.load(doc_id)).doc
 
+    # One registry for the indexing and the services (#558).
     registry = BlockRegistry(installed_modules())
 
     async def page_body(page_id: UUID, doc: Doc[Any]) -> IndexedBody:
@@ -455,7 +456,7 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
         projector=projector,
         hub=hub,
         authorizer=authorizer,
-        blocks=BlockRegistry(installed_modules()),
+        blocks=registry,
         extensions=ExtensionService(
             engine,
             settings.modules_dir,

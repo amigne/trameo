@@ -1062,16 +1062,6 @@ class AutomationService:
                 )
         return ids
 
-    async def next_due(self) -> datetime | None:
-        async with self._engine.connect() as conn:
-            return (
-                await conn.execute(
-                    select(func.min(AutomationRun.due_at)).where(
-                        AutomationRun.state.in_(["queued", "running", "waiting"])
-                    )
-                )
-            ).scalar_one()
-
     async def advance(self, run_id: UUID) -> RunInfo:
         """Runs steps until the end, a wait for a retry, a failure or the time limit."""
         async with self._engine.connect() as conn:

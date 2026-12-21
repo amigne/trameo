@@ -100,16 +100,16 @@ async def test_concurrent_server_writes_keep_one_room() -> None:
     hub.connect(peer)
     joining = asyncio.create_task(hub.handle(peer, SyncFrame("page", SyncStep.STEP1, b"\x00")))
     await _settle()
-    assert hub.open_rooms == 1
+    assert list(hub._rooms) == ["page"]
     held.set()
     await asyncio.gather(writing, waiting, joining)
     assert store.loads == 1
-    assert hub.open_rooms == 1
+    assert list(hub._rooms) == ["page"]
     room = hub._rooms["page"]
     assert peer in room.peers
     assert sorted(_text(room.doc)) == ["a", "b"]
     await hub.disconnect(peer)
-    assert hub.open_rooms == 0
+    assert hub._rooms == {}
 
 
 async def test_retry_does_not_join_a_peer_gone_meanwhile() -> None:
@@ -125,7 +125,7 @@ async def test_retry_does_not_join_a_peer_gone_meanwhile() -> None:
     await hub.disconnect(peer)
     authorize.held.set()
     await retrying
-    assert hub.open_rooms == 0
+    assert hub._rooms == {}
 
 
 async def test_invalid_state_vector_leaves_no_room() -> None:
@@ -134,7 +134,7 @@ async def test_invalid_state_vector_leaves_no_room() -> None:
     hub.connect(peer)
     with pytest.raises(ProtocolError):
         await hub.handle(peer, SyncFrame("page", SyncStep.STEP1, b"\xff\xff\xff"))
-    assert hub.open_rooms == 0
+    assert hub._rooms == {}
 
 
 async def test_one_waiter_cancelled_does_not_cancel_the_load() -> None:
@@ -154,7 +154,7 @@ async def test_one_waiter_cancelled_does_not_cancel_the_load() -> None:
     assert store.loads == 1
     assert second in hub._rooms["page"].peers
     await hub.disconnect(second)
-    assert hub.open_rooms == 0
+    assert hub._rooms == {}
 
 
 async def test_load_with_every_waiter_cancelled_is_freed() -> None:
@@ -166,5 +166,5 @@ async def test_load_with_every_waiter_cancelled_is_freed() -> None:
     await _settle()
     store.gate.set()
     await _settle()
-    assert hub.open_rooms == 0
+    assert hub._rooms == {}
     assert not hub._loading

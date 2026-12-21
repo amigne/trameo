@@ -383,13 +383,6 @@ class DocStore:
                 await conn.execute(delete(DocUpdate).where(DocUpdate.doc_id.in_(batch)))
                 await conn.execute(delete(DocSnapshot).where(DocSnapshot.doc_id.in_(batch)))
 
-    async def count_updates(self, doc_id: str) -> int:
-        async with self._engine.connect() as conn:
-            result = await conn.execute(
-                select(func.count()).select_from(DocUpdate).where(DocUpdate.doc_id == doc_id)
-            )
-            return int(result.scalar_one())
-
 
 def _after(after: int, upto: int | None) -> list[ColumnElement[bool]]:
     """Ids after `after`, up to `upto` if given."""

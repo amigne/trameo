@@ -18,6 +18,7 @@ from uuid import UUID, uuid4
 import httpx
 import pytest
 from fastapi import FastAPI
+from pydantic import ValidationError
 from sqlalchemy import text
 
 from tests.conftest import Account, MakeAccount
@@ -96,25 +97,27 @@ def test_master_key_must_be_32_bytes() -> None:
         parse_master_key("not base64 !")
 
 
-def test_master_key_former_name_still_works(monkeypatch: pytest.MonkeyPatch) -> None:
-    """`TRAMEO_SECRETS_KEY` replaced `TRAMEO_AI_KEY` in 0.1.2; the former name stays read,
-    with a warning, until 0.3.0. The new name wins when both are set."""
+def test_master_key_former_names_stop_the_start(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`TRAMEO_AI_KEY` (until 0.1.1) is no longer read since 0.3.5 (#558): still set, it
+    stops the start with what to rename, rather than leave the secrets unreadable."""
     for name in ("SECRETS_KEY", "SECRETS_KEY_PREVIOUS", "AI_KEY", "AI_KEY_PREVIOUS"):
         monkeypatch.delenv(f"TRAMEO_{name}", raising=False)
     old, new = generate_master_key(), generate_master_key()
-    monkeypatch.setenv("TRAMEO_AI_KEY", old)
-    legacy = Settings(_env_file=None)  # type: ignore[call-arg]
-    assert legacy.master_key == old
-    assert legacy.master_key_previous is None
-    assert legacy.legacy_names == ["TRAMEO_AI_KEY"]
     monkeypatch.setenv("TRAMEO_SECRETS_KEY", new)
     monkeypatch.setenv("TRAMEO_SECRETS_KEY_PREVIOUS", old)
-    monkeypatch.delenv("TRAMEO_AI_KEY")
-    both = Settings(_env_file=None)  # type: ignore[call-arg]
-    assert (both.master_key, both.master_key_previous, both.legacy_names) == (new, old, [])
-    monkeypatch.setenv("TRAMEO_SECRETS_KEY", "  ")
+    current = Settings(_env_file=None)  # type: ignore[call-arg]
+    assert (current.master_key, current.master_key_previous) == (new, old)
     monkeypatch.setenv("TRAMEO_AI_KEY", old)
-    assert Settings(_env_file=None).master_key == old  # type: ignore[call-arg]
+    with pytest.raises(ValidationError, match="rename TRAMEO_AI_KEY to TRAMEO_SECRETS_KEY"):
+        Settings(_env_file=None)  # type: ignore[call-arg]
+    monkeypatch.delenv("TRAMEO_AI_KEY")
+    monkeypatch.setenv("TRAMEO_AI_KEY_PREVIOUS", old)
+    with pytest.raises(ValidationError, match="TRAMEO_AI_KEY_PREVIOUS to TRAMEO_SECRETS_KEY_PREV"):
+        Settings(_env_file=None)  # type: ignore[call-arg]
+    # Empty, as docker-compose.yml wrote them until 0.3.5: ignored.
+    monkeypatch.setenv("TRAMEO_AI_KEY_PREVIOUS", "")
+    monkeypatch.setenv("TRAMEO_AI_KEY", " ")
+    assert Settings(_env_file=None).master_key == new  # type: ignore[call-arg]
 
 
 def test_secrets_key_commands(
@@ -127,10 +130,8 @@ def test_secrets_key_commands(
     out, err = capsys.readouterr()
     assert parse_master_key(out.strip())
     assert not err
-    cli.main(["generate-ai-key"])
-    out, err = capsys.readouterr()
-    assert parse_master_key(out.strip())
-    assert "generate-secrets-key" in err
+    with pytest.raises(SystemExit):
+        cli.main(["generate-ai-key"])
 
 
 def test_hint_shows_the_end_of_long_keys_only() -> None:

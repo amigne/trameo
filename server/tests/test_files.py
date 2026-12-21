@@ -10,17 +10,28 @@ import httpx
 import pytest
 from fastapi import FastAPI
 from pycrdt import Doc, XmlFragment
+from sqlalchemy import select
 
 from tests.conftest import Account, MakeAccount, attach_page
 from trameo.api.bootstrap import Services, page_file_ids
 from trameo.api.v1.files import content_disposition
 from trameo.blocks import collect_file_ids, export_path, write_fragment
 from trameo.files import clean_media_type, clean_name, is_inline
+from trameo.files.models import AttachmentRef
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
 
 
 # --- Without a database ---------------------------------------------------------
+
+
+async def page_refs(services: Services, page_id: uuid.UUID) -> set[uuid.UUID]:
+    """The files the page cites, as projected."""
+    async with services.engine.connect() as conn:
+        rows = await conn.execute(
+            select(AttachmentRef.attachment_id).where(AttachmentRef.page_id == page_id)
+        )
+        return {row[0] for row in rows}
 
 
 def test_export_path_same_as_the_client() -> None:
@@ -239,7 +250,7 @@ async def test_file_copied_into_another_workspace_stays_readable(
     doc = _page_doc({"type": "image", "attrs": {"fileId": image, "name": "image.png"}})
     assert page_file_ids(doc) == {uuid.UUID(image)}
     await _project_refs(services, page, doc, uuid.UUID(alice.user_id))
-    assert await services.files.page_refs(uuid.UUID(page)) == {uuid.UUID(image)}
+    assert await page_refs(services, uuid.UUID(page)) == {uuid.UUID(image)}
     assert (await client.get(f"/api/v1/files/{image}", headers=bob.headers)).status_code == 200
 
 
@@ -268,7 +279,7 @@ async def test_citing_a_foreign_file_id_does_not_grant_access(
     doc = _page_doc({"type": "image", "attrs": {"fileId": image, "name": "image.png"}})
     await services.store.append(page, doc.get_update())
     await _project_refs(services, page, doc, uuid.UUID(bob.user_id))
-    assert await services.files.page_refs(uuid.UUID(page)) == {uuid.UUID(image)}
+    assert await page_refs(services, uuid.UUID(page)) == {uuid.UUID(image)}
     assert await services.files.granted_refs(uuid.UUID(page)) == set()
     assert (await client.get(f"/api/v1/files/{image}", headers=bob.headers)).status_code == 404
     # A later change by Bob alone grants nothing more.
