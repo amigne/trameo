@@ -19,7 +19,7 @@ import httpx
 
 from trameo.automations.registry import StepError
 from trameo.core.config import get_settings
-from trameo.core.network import AddressPolicy, client_for
+from trameo.core.network import client_for
 from trameo.core.notify import Event
 
 if TYPE_CHECKING:
@@ -90,5 +90,4 @@ class StepContext:
     def http(self) -> httpx.AsyncClient:
         """An HTTP client limited to the addresses automations may reach
         (`TRAMEO_AUTOMATION_ALLOWED_NETWORKS`): never the server's own network."""
-        allowed = get_settings().automation_allowed_networks.split(",")
-        return client_for(AddressPolicy.restricted(a for a in allowed if a.strip()))
+        return client_for(get_settings().automation_policy)

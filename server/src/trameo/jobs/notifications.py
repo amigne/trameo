@@ -16,7 +16,6 @@ from trameo.core.config import Settings
 from trameo.core.crypto import KeyBox
 from trameo.core.i18n import SOURCE_LANGUAGE, language_of
 from trameo.core.mail import smtp_config
-from trameo.core.network import AddressPolicy
 from trameo.core.webpush import vapid_of
 from trameo.documents import DocumentService
 from trameo.identity import IdentityService
@@ -131,7 +130,7 @@ def build_notifications(
         core_registry(
             smtp,
             KeyBox.from_settings(settings.master_key, settings.master_key_previous),
-            AddressPolicy.restricted(settings.notify_allowed_networks.split(",")),
+            settings.notify_policy,
             vapid_of(settings),
         ),
         directory,

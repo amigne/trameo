@@ -9,6 +9,8 @@ from croniter import croniter  # type: ignore[import-untyped]
 from pydantic import Field, PostgresDsn, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from trameo.core.network import AddressPolicy
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -182,6 +184,16 @@ class Settings(BaseSettings):
     @property
     def storage_quota_bytes(self) -> int | None:
         return self.storage_quota_mb * 1024 * 1024 if self.storage_quota_mb else None
+
+    @property
+    def notify_policy(self) -> AddressPolicy:
+        """Where notification channels may connect besides the internet (#570)."""
+        return AddressPolicy.restricted(self.notify_allowed_networks.split(","))
+
+    @property
+    def automation_policy(self) -> AddressPolicy:
+        """Where automations (webhooks, modules) may connect besides the internet."""
+        return AddressPolicy.restricted(self.automation_allowed_networks.split(","))
 
     @property
     def max_import_bytes(self) -> int:

@@ -11,6 +11,8 @@ import ipaddress
 import logging
 import time
 from collections import deque
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Annotated, Final
 from urllib.parse import urlsplit
 
@@ -79,7 +81,7 @@ def bearer_token(request: Request) -> str | None:
     return value.strip() if scheme.lower() == "bearer" else ""
 
 
-def _known_ip(request: Request) -> str | None:
+def known_ip(request: Request) -> str | None:
     """The client address, for the last use of a token; None when it is not an address."""
     host = request.client.host if request.client else ""
     try:
@@ -110,7 +112,7 @@ async def _token_user(request: Request, token: str) -> SessionUser:
     if is_print_ticket(token):
         user = await _ticket_user(services, token)
     else:
-        user = await services.tokens.resolve(token, _known_ip(request))
+        user = await services.tokens.resolve(token, known_ip(request))
     if user is None or user.token is None:
         raise ApiError(
             status.HTTP_401_UNAUTHORIZED,
@@ -174,21 +176,30 @@ async def current_user(
     return user
 
 
-async def session_user(user: Annotated[SessionUser, Depends(current_user)]) -> SessionUser:
-    """The account of a browser session: what a personal access token may never do
-    (ADR 0037), such as managing tokens, the password or the devices."""
+def require_session(user: SessionUser) -> None:
+    """Refuses a personal access token (ADR 0037)."""
     if user.token is not None:
         raise ApiError(
             status.HTTP_403_FORBIDDEN,
             "session_required",
             "Not available with an access token: sign in instead",
         )
+
+
+def require_admin(user: SessionUser) -> None:
+    if not user.user.is_admin:
+        raise ApiError(status.HTTP_403_FORBIDDEN, "admin_only", "Reserved for administrators")
+
+
+async def session_user(user: Annotated[SessionUser, Depends(current_user)]) -> SessionUser:
+    """The account of a browser session: what a personal access token may never do
+    (ADR 0037), such as managing tokens, the password or the devices."""
+    require_session(user)
     return user
 
 
 async def current_admin(user: Annotated[SessionUser, Depends(session_user)]) -> SessionUser:
-    if not user.user.is_admin:
-        raise ApiError(status.HTTP_403_FORBIDDEN, "admin_only", "Reserved for administrators")
+    require_admin(user)
     return user
 
 
@@ -395,6 +406,25 @@ def attempt(*limits: tuple[RateLimiter, str]) -> Attempt | None:
     if any(limiter.blocked(key) for limiter, key in limits):
         return None
     return Attempt(tuple((limiter, (key,), limiter.hit(key)) for limiter, key in limits))
+
+
+@contextmanager
+def counted_attempt(
+    limiter: RateLimiter, key: str, *, counts: tuple[type[BaseException], ...] = ()
+) -> Iterator[None]:
+    """One attempt against `limiter` (429 at its limit). Only an attempt that ends with one
+    of `counts` (a wrong guess) stays counted; success and any other error give it back."""
+    tried = limiter.attempt(key)
+    if tried is None:
+        raise ApiError(status.HTTP_429_TOO_MANY_REQUESTS, "too_many_attempts", "Too many attempts")
+    try:
+        yield
+    except counts:
+        raise
+    except BaseException:
+        tried.cancel()
+        raise
+    tried.cancel()
 
 
 def client_ip(request: Request) -> str:

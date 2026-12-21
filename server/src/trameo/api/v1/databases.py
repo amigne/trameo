@@ -14,7 +14,7 @@ from trameo.access import Action
 from trameo.api.bootstrap import Services
 from trameo.api.errors import ApiError
 from trameo.api.security import CurrentUser, ServicesDep
-from trameo.api.v1.pages import member_names, page_access
+from trameo.api.v1.pages import page_access
 from trameo.documents.linked import load_linked
 from trameo.documents.models import Page
 from trameo.documents.properties import (
@@ -176,7 +176,7 @@ async def _linked(services: Services, page: Page, root: Doc[Any], db: Doc[Any]) 
     # The databases read are named by the root document: only the workspace's own (#480).
     load = workspace_loader(services.documents, load_any, page.workspace_id)
 
-    people = await member_names(services, page.workspace_id)
+    people = await services.people(page.workspace_id)
     return await load_linked(root, page.id, db, load, people)
 
 

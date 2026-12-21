@@ -101,6 +101,7 @@ async def deletion_preview(services: Services, user: UserInfo) -> DeletionPrevie
     """How the account's workspaces stand: also used when one deletes their own (#43)."""
     memberships = await services.access.memberships_of(user.id)
     found = await services.workspaces.get_many([m.workspace_id for m in memberships])
+    owners_of = await services.access.owners_of(list(found))
     personal: WorkspaceName | None = None
     handed_over: list[WorkspaceName] = []
     left: list[WorkspaceName] = []
@@ -112,9 +113,7 @@ async def deletion_preview(services: Services, user: UserInfo) -> DeletionPrevie
         if workspace.personal_owner_id == user.id:
             personal = item
             continue
-        owners = {
-            m.user_id for m in await services.access.members(workspace.id) if m.role == "owner"
-        }
+        owners = owners_of.get(workspace.id, set())
         (handed_over if owners == {user.id} else left).append(item)
     return DeletionPreview(personal_workspace=personal, handed_over=handed_over, left=left)
 

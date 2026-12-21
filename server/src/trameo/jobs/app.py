@@ -2,7 +2,10 @@
 
 import asyncio
 import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import timedelta
+from typing import TYPE_CHECKING
 
 import procrastinate
 from psycopg import AsyncConnection
@@ -10,7 +13,29 @@ from psycopg.rows import tuple_row
 
 from trameo.core.config import get_settings
 
+if TYPE_CHECKING:
+    from sqlalchemy.ext.asyncio import AsyncEngine
+
+    from trameo.files import FileService
+
 logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def _engine() -> AsyncIterator[AsyncEngine]:
+    """The database, open for the run of one job."""
+    from trameo.db.engine import lifespan_engine
+
+    async with lifespan_engine(str(get_settings().database_url)) as engine:
+        yield engine
+
+
+def _files(engine: AsyncEngine) -> FileService:
+    from trameo.files import FileService, LocalStorage
+
+    settings = get_settings()
+    return FileService(engine, LocalStorage(settings.files_dir), settings.max_upload_bytes)
+
 
 app = procrastinate.App(
     connector=procrastinate.PsycopgConnector(conninfo=get_settings().database_url_sync),
@@ -31,13 +56,11 @@ async def files_gc(timestamp: int) -> None:
 async def workspaces_gc(timestamp: int) -> None:
     """Erases the deleted workspaces whose delay is over (#42)."""
     del timestamp
-    from trameo.db.engine import lifespan_engine
-    from trameo.files import FileService, LocalStorage
     from trameo.jobs.workspaces import erase_deleted_workspaces
 
     settings = get_settings()
-    async with lifespan_engine(str(settings.database_url)) as engine:
-        files = FileService(engine, LocalStorage(settings.files_dir), settings.max_upload_bytes)
+    async with _engine() as engine:
+        files = _files(engine)
         erased = await erase_deleted_workspaces(
             engine, files, grace=timedelta(days=settings.workspaces_grace_days)
         )
@@ -50,10 +73,9 @@ async def workspaces_gc(timestamp: int) -> None:
 async def sessions_purge(timestamp: int) -> None:
     """Removes the expired sessions (#209): they are refused, but stayed in the database."""
     del timestamp
-    from trameo.db.engine import lifespan_engine
     from trameo.identity import IdentityService
 
-    async with lifespan_engine(str(get_settings().database_url)) as engine:
+    async with _engine() as engine:
         removed = await IdentityService(engine).purge_expired_sessions()
     if removed:
         logger.info("expired sessions removed: %d", removed)
@@ -65,10 +87,8 @@ async def ai_retention(timestamp: int) -> None:
     """Removes chat messages older than the retention set by the administrator (ADR 0032)."""
     del timestamp
     from trameo.ai import AiService
-    from trameo.db.engine import lifespan_engine
 
-    settings = get_settings()
-    async with lifespan_engine(str(settings.database_url)) as engine:
+    async with _engine() as engine:
         service = AiService(engine, None)
         removed = await service.purge((await service.settings()).retention_months)
     if removed:
@@ -86,12 +106,11 @@ async def semantic_index(timestamp: int) -> None:
     """Embeds the pages changed since the last run, for semantic search (ADR 0033)."""
     del timestamp
     from trameo.ai import AiService, KeyBox
-    from trameo.db.engine import lifespan_engine
     from trameo.jobs.semantic import run_semantic_index
 
     settings = get_settings()
     box = KeyBox.from_settings(settings.master_key, settings.master_key_previous)
-    async with lifespan_engine(str(settings.database_url)) as engine:
+    async with _engine() as engine:
         report = await run_semantic_index(engine, AiService(engine, box))
     if report.pages or report.removed or report.error:
         logger.info(
@@ -128,11 +147,10 @@ async def notifications_deliver() -> None:
 async def notifications_purge(timestamp: int) -> None:
     """Removes the notifications older than 90 days (ADR 0043)."""
     del timestamp
-    from trameo.db.engine import lifespan_engine
     from trameo.jobs.notifications import build_notifications
 
     settings = get_settings()
-    async with lifespan_engine(str(settings.database_url)) as engine:
+    async with _engine() as engine:
         removed = await build_notifications(engine, settings).purge()
     if removed:
         logger.info("notifications past their retention removed: %d", removed)
@@ -146,22 +164,19 @@ async def automations_purge(timestamp: int) -> None:
     from datetime import UTC, datetime
 
     from trameo.automations import purge_runs
-    from trameo.db.engine import lifespan_engine
 
-    settings = get_settings()
-    async with lifespan_engine(str(settings.database_url)) as engine:
+    async with _engine() as engine:
         removed = await purge_runs(engine, datetime.now(UTC))
     if removed:
         logger.info("automation runs past their retention removed: %d", removed)
 
 
 async def deliver_notifications() -> None:
-    from trameo.db.engine import lifespan_engine
     from trameo.jobs.notifications import build_notifications
     from trameo.notifications.service import BATCH
 
     settings = get_settings()
-    async with lifespan_engine(str(settings.database_url)) as engine:
+    async with _engine() as engine:
         service = build_notifications(engine, settings)
         while True:
             report = await service.deliver_due()
@@ -207,14 +222,12 @@ async def export_workspace(export_id: str) -> None:
     """Markdown export of a workspace (#12, ADR 0029), asked from the interface."""
     from uuid import UUID
 
-    from trameo.db.engine import lifespan_engine
-    from trameo.files import FileService, LocalStorage
     from trameo.jobs.exports import WorkspaceExporter, run_export
     from trameo.transfer.exports import ExportJobs
 
     settings = get_settings()
-    async with lifespan_engine(str(settings.database_url)) as engine:
-        files = FileService(engine, LocalStorage(settings.files_dir), settings.max_upload_bytes)
+    async with _engine() as engine:
+        files = _files(engine)
         await run_export(
             ExportJobs(engine),
             WorkspaceExporter(engine, files),
@@ -228,12 +241,11 @@ async def export_workspace(export_id: str) -> None:
 async def exports_gc(timestamp: int) -> None:
     """Deletes the export archives older than a day, and stalled exports."""
     del timestamp
-    from trameo.db.engine import lifespan_engine
     from trameo.jobs.exports import remove_archives
     from trameo.transfer.exports import ExportJobs
 
     settings = get_settings()
-    async with lifespan_engine(str(settings.database_url)) as engine:
+    async with _engine() as engine:
         jobs = ExportJobs(engine)
         await jobs.expire()
         keep = await jobs.live_ids()
@@ -254,20 +266,18 @@ async def run_backup(kind: str) -> None:
 
 
 async def collect_file_garbage() -> object:
-    from trameo.db.engine import lifespan_engine
     from trameo.documents import DocumentService
     from trameo.documents.covers import cover_ref_key
-    from trameo.files import FileService, LocalStorage
     from trameo.workspaces import WorkspaceService
 
     settings = get_settings()
-    async with lifespan_engine(str(settings.database_url)) as engine:
+    async with _engine() as engine:
         live = await DocumentService(engine).all_page_ids()
         # Covers (#15) are referenced under one key per workspace.
         # A deleted workspace keeps its files until it is erased (#42).
         workspaces = await WorkspaceService(engine).list_all(include_deleted=True)
         live += [cover_ref_key(w.id) for w in workspaces]
-        files = FileService(engine, LocalStorage(settings.files_dir), settings.max_upload_bytes)
+        files = _files(engine)
         return await files.collect_garbage(live, grace=timedelta(days=settings.files_grace_days))
 
 

@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Final
 from uuid import UUID
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import bindparam, delete, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -80,6 +80,9 @@ class CommentService:
             )
             existing = {row.comment_id: row for row in rows}
             current: set[str] = set()
+            # Written at once after the loop, whatever the number of comments (#570).
+            added: list[dict[str, Any]] = []
+            changed: list[dict[str, Any]] = []
             for thread in threads:
                 for comment in thread.comments:
                     current.add(comment.id)
@@ -89,27 +92,21 @@ class CommentService:
                     fresh = now - _time(comment.created_at_ms) <= FRESH
                     named: set[str] = set(mentions)
                     if old is None:
-                        await conn.execute(
-                            insert(CommentIndex)
-                            .values(
-                                comment_id=comment.id,
-                                page_id=page_id,
-                                thread_id=thread.id,
-                                author_id=comment.author,
-                                mentions=mentions,
-                                text=text,
-                                created_at=_time(comment.created_at_ms),
-                            )
-                            .on_conflict_do_nothing()
+                        added.append(
+                            {
+                                "comment_id": comment.id,
+                                "page_id": page_id,
+                                "thread_id": thread.id,
+                                "author_id": comment.author,
+                                "mentions": mentions,
+                                "text": text,
+                                "created_at": _time(comment.created_at_ms),
+                            }
                         )
                         replied = _participants(thread, comment) - named
                     else:
                         if list(old.mentions) != mentions or old.text != text:
-                            await conn.execute(
-                                update(CommentIndex)
-                                .where(CommentIndex.comment_id == comment.id)
-                                .values(mentions=mentions, text=text)
-                            )
+                            changed.append({"id": comment.id, "m": mentions, "t": text})
                         named -= set(old.mentions)
                         replied = set()
                     if not fresh:
@@ -135,6 +132,15 @@ class CommentService:
                                     dedup_key=comment.id,
                                 )
                             )
+            if added:
+                await conn.execute(insert(CommentIndex).values(added).on_conflict_do_nothing())
+            if changed:
+                await conn.execute(
+                    update(CommentIndex)
+                    .where(CommentIndex.comment_id == bindparam("id"))
+                    .values(mentions=bindparam("m"), text=bindparam("t")),
+                    changed,
+                )
             gone = [cid for cid in existing if cid not in current]
             if gone:
                 await conn.execute(delete(CommentIndex).where(CommentIndex.comment_id.in_(gone)))

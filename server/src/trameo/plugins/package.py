@@ -34,6 +34,8 @@ from packaging.tags import sys_tags
 from packaging.utils import InvalidWheelFilename, parse_wheel_filename
 
 from trameo.core.modules import (
+    JS_SUFFIXES,
+    LOADED_JS,
     MANIFEST_FILE,
     Manifest,
     ManifestError,
@@ -276,7 +278,7 @@ def read_package(path: Path, *, limit_mb: int, keys: dict[str, Ed25519PublicKey]
             raise PackageError(f"the client file “{manifest.client}” is missing")
         _check_wheels(archive, files, manifest, limit_mb * 1024 * 1024)
         for name in client_files(manifest, files):
-            if name.endswith((".js", ".mjs")):
+            if name.endswith(LOADED_JS):
                 try:
                     rewrite(archive.read(name).decode())
                 except UnicodeDecodeError as exc:
@@ -303,7 +305,7 @@ def _core_imports(
     with tempfile.TemporaryDirectory(prefix="trameo-module-") as tmp:
         root = Path(tmp)
         for name in client_files(manifest, files):
-            if name.endswith((".js", ".mjs", ".ts", ".tsx")):
+            if name.endswith(JS_SUFFIXES):
                 target = root / "client" / name
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(archive.read(name))

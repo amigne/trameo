@@ -80,7 +80,13 @@ from trameo.api.ai_tools import (
 )
 from trameo.api.bootstrap import Services
 from trameo.api.errors import ApiError
-from trameo.api.security import CurrentAdmin, CurrentUser, ServicesDep
+from trameo.api.security import (
+    CurrentAdmin,
+    CurrentUser,
+    ServicesDep,
+    require_admin,
+    require_session,
+)
 from trameo.api.v1.workspaces import require
 from trameo.blocks import Node, escape_markdown, fragment_to_json
 from trameo.core.attributes import clean_aliases
@@ -640,14 +646,8 @@ def _key_not_found() -> ApiError:
 def _require_admin_session(user: SessionUser) -> None:
     """The instance's global keys belong to its administration: an administrator in a
     browser session, never a personal access token (ADR 0037, #285)."""
-    if not user.user.is_admin:
-        raise ApiError(status.HTTP_403_FORBIDDEN, "admin_only", "Reserved for administrators")
-    if user.token is not None:
-        raise ApiError(
-            status.HTTP_403_FORBIDDEN,
-            "session_required",
-            "Not available with an access token: sign in instead",
-        )
+    require_admin(user)
+    require_session(user)
 
 
 async def _manageable(

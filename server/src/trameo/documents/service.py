@@ -8,7 +8,7 @@ from typing import Any
 from uuid import UUID
 
 from pycrdt import Doc
-from sqlalchemy import delete, func, select, text
+from sqlalchemy import delete, func, literal, select, text, union_all
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
@@ -239,6 +239,20 @@ class DocumentService:
         async with self._engine.connect() as conn:
             rows = await conn.execute(select(Page).where(Page.id.in_(page_ids)))
             return {row.id: Page(**row._mapping) for row in rows}
+
+    async def page_workspace(self, page_id: UUID) -> PageClaim | None:
+        """The workspace of a page in a tree, else who owns its id (even after it left
+        the tree, `page_owner`); None if neither. One query (#570)."""
+        in_tree = select(Page.workspace_id, literal(0).label("rank")).where(Page.id == page_id)
+        claimed = select(PageOwner.workspace_id, literal(1).label("rank")).where(
+            PageOwner.page_id == page_id
+        )
+        both = union_all(in_tree, claimed).subquery()
+        async with self._engine.connect() as conn:
+            row = (
+                await conn.execute(select(both.c.workspace_id).order_by(both.c.rank).limit(1))
+            ).first()
+            return None if row is None else PageClaim(row.workspace_id)
 
     async def page_owner(self, page_id: UUID) -> PageClaim | None:
         """Who owns a page id, even after the page left the tree; None if nobody yet."""

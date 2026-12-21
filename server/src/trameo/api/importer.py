@@ -25,6 +25,7 @@ from trameo.core.i18n import language_of, speaking, tr
 from trameo.documents import CONTENT, NewItem, add_items, read_tree
 from trameo.documents.properties import write_database
 from trameo.files import QuotaExceeded, TooLarge
+from trameo.jobs.reading import member_users
 from trameo.transfer import (
     SOURCES,
     Archive,
@@ -374,8 +375,7 @@ _EMPTY: dict[str, Any] = {"type": "doc", "content": [{"type": "paragraph"}]}
 
 
 async def _members(services: Services, workspace_id: UUID) -> list[Member]:
-    members = await services.access.members(workspace_id)
-    users = await services.identity.users_by_ids([m.user_id for m in members])
+    users = await member_users(services.access, services.identity, workspace_id)
     return [Member(uid, user.name or "", user.email or "") for uid, user in users.items()]
 
 

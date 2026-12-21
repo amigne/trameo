@@ -198,16 +198,8 @@ async def _page_markdown(
     heading = f"# {escape_markdown(_title(page))}\n"
     if body:
         heading += "\n"
-    people = await member_names(services, page.workspace_id)
+    people = await services.people(page.workspace_id)
     return page, content, front_matter(root.doc, page.id, people) + heading + body
-
-
-async def member_names(services: Services, workspace_id: UUID) -> dict[str, str]:
-    """Account id → name of the members of a workspace, for person values (#23). A member
-    without a name shows as "Membre": exports never give an e-mail."""
-    members = await services.access.members(workspace_id)
-    users = await services.identity.users_by_ids([m.user_id for m in members])
-    return {str(uid): (user.name or "").strip() or "Membre" for uid, user in users.items()}
 
 
 def _aliases(doc: Doc[Any], page_id: str) -> list[str]:
@@ -315,7 +307,7 @@ async def export_csv(page_id: UUID, services: ServicesDep, user: CurrentUser) ->
     root = await services.store.load(root_doc_id(page.workspace_id))
     db = await services.store.load(str(page_id))
     # BOM: spreadsheets then read the accents correctly.
-    people = await member_names(services, page.workspace_id)
+    people = await services.people(page.workspace_id)
 
     async def load_any(doc_id: str) -> Doc[Any]:
         return (await services.store.load(doc_id)).doc
