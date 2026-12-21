@@ -33,9 +33,12 @@ class TokenOut(BaseModel):
     expired: bool
     last_used_at: datetime | None
     last_used_ip: str | None
+    # Given to an application through OAuth (#498): renewed by it until `expires_at`.
+    application: bool = False
 
     @classmethod
     def of(cls, token: TokenInfo) -> TokenOut:
+        oauth = token.oauth_client_id is not None
         return cls(
             id=token.id,
             name=token.name,
@@ -43,10 +46,11 @@ class TokenOut(BaseModel):
             access=token.access,
             workspace_ids=list(token.workspace_ids) if token.workspace_ids is not None else None,
             created_at=token.created_at,
-            expires_at=token.expires_at,
+            expires_at=token.refresh_expires_at if oauth else token.expires_at,
             expired=token.expired,
             last_used_at=token.last_used_at,
             last_used_ip=token.last_used_ip,
+            application=oauth,
         )
 
 

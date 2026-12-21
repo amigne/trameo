@@ -2450,6 +2450,307 @@
         }
       }
     },
+    "/api/v1/oauth/authorization": {
+      "get": {
+        "tags": [
+          "oauth"
+        ],
+        "summary": "Get Authorization",
+        "description": "What an application asks, for the consent page.",
+        "operationId": "getOAuthAuthorization",
+        "parameters": [
+          {
+            "name": "client_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Client Id"
+            }
+          },
+          {
+            "name": "redirect_uri",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Redirect Uri"
+            }
+          },
+          {
+            "name": "response_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Response Type"
+            }
+          },
+          {
+            "name": "code_challenge",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Code Challenge"
+            }
+          },
+          {
+            "name": "code_challenge_method",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Code Challenge Method"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Scope"
+            }
+          },
+          {
+            "name": "resource",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Resource"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "oauth"
+        ],
+        "summary": "Answer Authorization",
+        "description": "The person's answer: a code for the application, or a refusal.",
+        "operationId": "answerOAuthAuthorization",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthorizationIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnswerOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/oauth": {
+      "get": {
+        "tags": [
+          "oauth",
+          "admin"
+        ],
+        "summary": "Get Oauth Settings",
+        "operationId": "getOAuthSettings",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthSettingsOut"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "oauth",
+          "admin"
+        ],
+        "summary": "Set Oauth Settings",
+        "operationId": "setOAuthSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OAuthSettingsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthSettingsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/oauth/clients/{client_id}/approve": {
+      "post": {
+        "tags": [
+          "oauth",
+          "admin"
+        ],
+        "summary": "Approve Client",
+        "operationId": "approveOAuthClient",
+        "parameters": [
+          {
+            "name": "client_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Client Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthSettingsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/oauth/clients/{client_id}": {
+      "delete": {
+        "tags": [
+          "oauth",
+          "admin"
+        ],
+        "summary": "Delete Client",
+        "description": "Forgets an application and revokes the tokens given to it.",
+        "operationId": "deleteOAuthClient",
+        "parameters": [
+          {
+            "name": "client_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Client Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthSettingsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/workspaces/{workspace_id}/transfers": {
       "post": {
         "tags": [
@@ -7837,6 +8138,19 @@
         ],
         "title": "AnswerBlocksOut"
       },
+      "AnswerOut": {
+        "properties": {
+          "redirect_to": {
+            "type": "string",
+            "title": "Redirect To"
+          }
+        },
+        "type": "object",
+        "required": [
+          "redirect_to"
+        ],
+        "title": "AnswerOut"
+      },
       "AttachmentOut": {
         "properties": {
           "id": {
@@ -7903,6 +8217,125 @@
           "name"
         ],
         "title": "AuthorOut"
+      },
+      "AuthorizationIn": {
+        "properties": {
+          "client_id": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Client Id"
+          },
+          "redirect_uri": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Redirect Uri"
+          },
+          "response_type": {
+            "type": "string",
+            "maxLength": 20,
+            "title": "Response Type"
+          },
+          "code_challenge": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Code Challenge"
+          },
+          "code_challenge_method": {
+            "type": "string",
+            "maxLength": 20,
+            "title": "Code Challenge Method"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          },
+          "resource": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resource"
+          },
+          "allow": {
+            "type": "boolean",
+            "title": "Allow"
+          },
+          "access": {
+            "type": "string",
+            "enum": [
+              "read",
+              "write"
+            ],
+            "title": "Access",
+            "default": "read"
+          },
+          "workspace_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "type": "array",
+                "maxItems": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workspace Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "client_id",
+          "redirect_uri",
+          "response_type",
+          "code_challenge",
+          "code_challenge_method",
+          "allow"
+        ],
+        "title": "AuthorizationIn"
+      },
+      "AuthorizationOut": {
+        "properties": {
+          "client_name": {
+            "type": "string",
+            "title": "Client Name"
+          },
+          "redirect_host": {
+            "type": "string",
+            "title": "Redirect Host"
+          },
+          "access": {
+            "type": "string",
+            "enum": [
+              "read",
+              "write"
+            ],
+            "title": "Access"
+          }
+        },
+        "type": "object",
+        "required": [
+          "client_name",
+          "redirect_host",
+          "access"
+        ],
+        "title": "AuthorizationOut"
       },
       "AutomationCatalogOut": {
         "properties": {
@@ -12187,6 +12620,11 @@
             ],
             "title": "Last Used Ip"
           },
+          "application": {
+            "type": "boolean",
+            "title": "Application",
+            "default": false
+          },
           "token": {
             "type": "string",
             "title": "Token"
@@ -12776,6 +13214,137 @@
         ],
         "title": "NotionImportIn"
       },
+      "OAuthClientOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "redirect_uris": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Redirect Uris"
+          },
+          "hosts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Hosts"
+          },
+          "approved": {
+            "type": "boolean",
+            "title": "Approved"
+          },
+          "allowed": {
+            "type": "boolean",
+            "title": "Allowed"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "grants": {
+            "type": "integer",
+            "title": "Grants"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "redirect_uris",
+          "hosts",
+          "approved",
+          "allowed",
+          "created_at",
+          "last_used_at",
+          "grants"
+        ],
+        "title": "OAuthClientOut"
+      },
+      "OAuthSettingsIn": {
+        "properties": {
+          "policy": {
+            "type": "string",
+            "enum": [
+              "off",
+              "open",
+              "allowlist",
+              "approval"
+            ],
+            "title": "Policy"
+          },
+          "hosts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Hosts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "policy"
+        ],
+        "title": "OAuthSettingsIn"
+      },
+      "OAuthSettingsOut": {
+        "properties": {
+          "policy": {
+            "type": "string",
+            "enum": [
+              "off",
+              "open",
+              "allowlist",
+              "approval"
+            ],
+            "title": "Policy"
+          },
+          "hosts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Hosts"
+          },
+          "clients": {
+            "items": {
+              "$ref": "#/components/schemas/OAuthClientOut"
+            },
+            "type": "array",
+            "title": "Clients"
+          }
+        },
+        "type": "object",
+        "required": [
+          "policy",
+          "hosts",
+          "clients"
+        ],
+        "title": "OAuthSettingsOut"
+      },
       "OptionOut": {
         "properties": {
           "id": {
@@ -12963,6 +13532,11 @@
               }
             ],
             "title": "Last Used Ip"
+          },
+          "application": {
+            "type": "boolean",
+            "title": "Application",
+            "default": false
           },
           "owner_id": {
             "type": "string",
@@ -15200,6 +15774,11 @@
               }
             ],
             "title": "Last Used Ip"
+          },
+          "application": {
+            "type": "boolean",
+            "title": "Application",
+            "default": false
           }
         },
         "type": "object",

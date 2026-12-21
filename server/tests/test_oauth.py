@@ -1,0 +1,398 @@
+"""OAuth for MCP connectors (#498): discovery, registration under the administrator's
+policy, consent, PKCE, short-lived tokens with rotating refresh tokens, revocation."""
+
+import base64
+import hashlib
+import secrets
+from typing import Any
+from urllib.parse import parse_qs, urlsplit
+
+import httpx
+import pytest
+
+from tests.conftest import Account
+
+pytestmark = pytest.mark.db
+
+REDIRECT = "https://client.example/callback"
+INIT = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+
+
+@pytest.fixture(autouse=True)
+def _fresh_limits() -> None:
+    from trameo.api import oauth
+    from trameo.api.v1 import oauth as consent
+
+    for limiter in (oauth.register_limiter, oauth.token_limiter, consent.consent_limiter):
+        limiter._hits.clear()
+
+
+async def _policy(
+    client: httpx.AsyncClient, admin: Account, policy: str, hosts: list[str] | None = None
+) -> dict[str, Any]:
+    response = await client.put(
+        "/api/v1/admin/oauth", headers=admin.headers, json={"policy": policy, "hosts": hosts or []}
+    )
+    assert response.status_code == 200, response.text
+    body: dict[str, Any] = response.json()
+    return body
+
+
+async def _register(client: httpx.AsyncClient, redirect: str = REDIRECT) -> httpx.Response:
+    return await client.post(
+        "/api/oauth/register",
+        json={
+            "client_name": "Assistant\u0007 Example",
+            "redirect_uris": [redirect],
+            "grant_types": ["authorization_code", "refresh_token"],
+            "response_types": ["code"],
+            "token_endpoint_auth_method": "none",
+        },
+    )
+
+
+def _pkce() -> tuple[str, str]:
+    verifier = secrets.token_urlsafe(48)
+    digest = hashlib.sha256(verifier.encode()).digest()
+    return verifier, base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
+
+
+def _request(client_id: str, challenge: str, redirect: str = REDIRECT) -> dict[str, str]:
+    return {
+        "client_id": client_id,
+        "redirect_uri": redirect,
+        "response_type": "code",
+        "code_challenge": challenge,
+        "code_challenge_method": "S256",
+        "scope": "read write",
+        "resource": "http://test/api/mcp",
+    }
+
+
+async def _consent(
+    client: httpx.AsyncClient, user: Account, client_id: str, **answer: Any
+) -> tuple[str, dict[str, list[str]]]:
+    verifier, challenge = _pkce()
+    response = await client.post(
+        "/api/v1/oauth/authorization",
+        headers=user.headers,
+        json={**_request(client_id, challenge), "state": "xyz", "allow": True, **answer},
+    )
+    assert response.status_code == 200, response.text
+    target = urlsplit(response.json()["redirect_to"])
+    assert f"{target.scheme}://{target.netloc}{target.path}" == REDIRECT
+    return verifier, parse_qs(target.query)
+
+
+async def _token(client: httpx.AsyncClient, **form: str) -> httpx.Response:
+    return await client.post("/api/oauth/token", data=form)
+
+
+async def _mcp(client: httpx.AsyncClient, token: str) -> httpx.Response:
+    return await client.post(
+        "/api/mcp",
+        headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
+        json=INIT,
+    )
+
+
+async def test_off_by_default(client: httpx.AsyncClient) -> None:
+    assert (await client.get("/.well-known/oauth-authorization-server")).status_code == 404
+    assert (await client.get("/.well-known/oauth-protected-resource/api/mcp")).status_code == 404
+    assert (await _register(client)).status_code == 403
+    refused = await client.post("/api/mcp", json=INIT)
+    assert refused.status_code == 401
+    assert "resource_metadata" not in refused.headers["www-authenticate"]
+
+
+async def test_the_whole_flow(client: httpx.AsyncClient, admin: Account, alice: Account) -> None:
+    await _policy(client, admin, "open")
+    refused = await client.post("/api/mcp", json=INIT)
+    assert refused.status_code == 401
+    challenge_header = refused.headers["www-authenticate"]
+    assert 'resource_metadata="http://test/.well-known/oauth-protected-resource/api/mcp"' in (
+        challenge_header
+    )
+    resource = (await client.get("/.well-known/oauth-protected-resource/api/mcp")).json()
+    assert resource["resource"] == "http://test/api/mcp"
+    [issuer] = resource["authorization_servers"]
+    server = (await client.get("/.well-known/oauth-authorization-server")).json()
+    assert server["issuer"] == issuer
+    assert server["code_challenge_methods_supported"] == ["S256"]
+
+    registered = await _register(client)
+    assert registered.status_code == 201, registered.text
+    client_id = registered.json()["client_id"]
+    assert registered.json()["client_name"] == "Assistant Example"
+
+    shown = await client.get(
+        "/api/v1/oauth/authorization",
+        headers=alice.headers,
+        params=_request(client_id, _pkce()[1]),
+    )
+    assert shown.status_code == 200, shown.text
+    assert shown.json() == {
+        "client_name": "Assistant Example",
+        "redirect_host": "client.example",
+        "access": "write",
+    }
+
+    verifier, query = await _consent(
+        client, alice, client_id, access="write", workspace_ids=[alice.workspace_id]
+    )
+    assert query["state"] == ["xyz"]
+    assert query["iss"] == [issuer]
+    [code] = query["code"]
+
+    wrong = await _token(
+        client,
+        grant_type="authorization_code",
+        code=code,
+        client_id=client_id,
+        redirect_uri=REDIRECT,
+        code_verifier=_pkce()[0],
+    )
+    assert wrong.status_code == 400
+    assert wrong.json()["error"] == "invalid_grant"
+    # A wrong verifier uses the code up.
+    verifier, query = await _consent(client, alice, client_id, access="write")
+    [code] = query["code"]
+    granted = await _token(
+        client,
+        grant_type="authorization_code",
+        code=code,
+        client_id=client_id,
+        redirect_uri=REDIRECT,
+        code_verifier=verifier,
+        resource="http://test/api/mcp",
+    )
+    assert granted.status_code == 200, granted.text
+    tokens = granted.json()
+    assert tokens["token_type"] == "Bearer"  # noqa: S105
+    assert tokens["expires_in"] == 3600
+    assert tokens["scope"] == "write"
+    assert granted.headers["cache-control"] == "no-store"
+    again = await _token(
+        client,
+        grant_type="authorization_code",
+        code=code,
+        client_id=client_id,
+        redirect_uri=REDIRECT,
+        code_verifier=verifier,
+    )
+    assert again.json()["error"] == "invalid_grant"
+
+    listed = await _mcp(client, tokens["access_token"])
+    assert listed.status_code == 200, listed.text
+    assert "create_page" in {t["name"] for t in listed.json()["result"]["tools"]}
+    mine = (await client.get("/api/v1/me/tokens", headers=alice.headers)).json()
+    [app] = [t for t in mine if t["application"]]
+    assert app["name"] == "Assistant Example"
+    assert app["access"] == "write"
+    assert app["workspace_ids"] is None
+    assert app["expired"] is False
+
+    renewed = await _token(
+        client,
+        grant_type="refresh_token",
+        refresh_token=tokens["refresh_token"],
+        client_id=client_id,
+    )
+    assert renewed.status_code == 200, renewed.text
+    fresh = renewed.json()
+    assert fresh["refresh_token"] != tokens["refresh_token"]
+    assert (await _mcp(client, tokens["access_token"])).status_code == 401
+    assert (await _mcp(client, fresh["access_token"])).status_code == 200
+    # The old refresh token again: stolen, the grant is revoked.
+    reused = await _token(
+        client,
+        grant_type="refresh_token",
+        refresh_token=tokens["refresh_token"],
+        client_id=client_id,
+    )
+    assert reused.json()["error"] == "invalid_grant"
+    assert (await _mcp(client, fresh["access_token"])).status_code == 401
+    mine = (await client.get("/api/v1/me/tokens", headers=alice.headers)).json()
+    assert [t for t in mine if t["application"]] == []
+
+
+async def test_refusal_and_revocation(
+    client: httpx.AsyncClient, admin: Account, alice: Account
+) -> None:
+    await _policy(client, admin, "open")
+    client_id = (await _register(client)).json()["client_id"]
+    _, query = await _consent(client, alice, client_id, allow=False)
+    assert query["error"] == ["access_denied"]
+    assert "code" not in query
+
+    # Errors never go to an address that was not registered.
+    elsewhere = await client.get(
+        "/api/v1/oauth/authorization",
+        headers=alice.headers,
+        params=_request(client_id, _pkce()[1], "https://evil.example/cb"),
+    )
+    assert elsewhere.status_code == 400
+    assert elsewhere.json()["code"] == "oauth_bad_redirect"
+    plain = await client.get(
+        "/api/v1/oauth/authorization",
+        headers=alice.headers,
+        params={**_request(client_id, _pkce()[1]), "code_challenge_method": "plain"},
+    )
+    assert plain.json()["code"] == "oauth_invalid_request"
+
+    verifier, query = await _consent(client, alice, client_id, access="read")
+    tokens = (
+        await _token(
+            client,
+            grant_type="authorization_code",
+            code=query["code"][0],
+            client_id=client_id,
+            redirect_uri=REDIRECT,
+            code_verifier=verifier,
+        )
+    ).json()
+    listed = await _mcp(client, tokens["access_token"])
+    assert "create_page" not in {t["name"] for t in listed.json()["result"]["tools"]}
+    [app] = [
+        t
+        for t in (await client.get("/api/v1/me/tokens", headers=alice.headers)).json()
+        if t["application"]
+    ]
+    revoked = await client.delete(f"/api/v1/me/tokens/{app['id']}", headers=alice.headers)
+    assert revoked.status_code == 204
+    assert (await _mcp(client, tokens["access_token"])).status_code == 401
+    gone = await _token(
+        client,
+        grant_type="refresh_token",
+        refresh_token=tokens["refresh_token"],
+        client_id=client_id,
+    )
+    assert gone.json()["error"] == "invalid_grant"
+
+    # RFC 7009: the client revokes its own grant.
+    verifier, query = await _consent(client, alice, client_id)
+    tokens = (
+        await _token(
+            client,
+            grant_type="authorization_code",
+            code=query["code"][0],
+            client_id=client_id,
+            redirect_uri=REDIRECT,
+            code_verifier=verifier,
+        )
+    ).json()
+    done = await client.post(
+        "/api/oauth/revoke", data={"token": tokens["refresh_token"], "client_id": client_id}
+    )
+    assert done.status_code == 200
+    assert (await _mcp(client, tokens["access_token"])).status_code == 401
+
+
+@pytest.mark.parametrize(
+    "redirect",
+    [
+        "http://client.example/callback",  # plain http outside the loopback interface
+        "https://client.example/callback#x",
+        "javascript:alert(1)",
+        "ftp://client.example/",
+    ],
+)
+async def test_redirect_addresses_refused(
+    client: httpx.AsyncClient, admin: Account, redirect: str
+) -> None:
+    await _policy(client, admin, "open")
+    refused = await _register(client, redirect)
+    assert refused.status_code == 400
+    assert refused.json()["error"] == "invalid_redirect_uri"
+
+
+async def test_loopback_any_port(client: httpx.AsyncClient, admin: Account, alice: Account) -> None:
+    await _policy(client, admin, "open")
+    registered = await _register(client, "http://127.0.0.1:33418/callback")
+    assert registered.status_code == 201, registered.text
+    shown = await client.get(
+        "/api/v1/oauth/authorization",
+        headers=alice.headers,
+        params=_request(
+            registered.json()["client_id"], _pkce()[1], "http://127.0.0.1:50000/callback"
+        ),
+    )
+    assert shown.status_code == 200, shown.text
+
+
+async def test_allowlist(client: httpx.AsyncClient, admin: Account, alice: Account) -> None:
+    await _policy(client, admin, "allowlist", ["*.example.org", "client.example"])
+    assert (await _register(client, "https://other.example/cb")).status_code == 400
+    assert (await _register(client, "https://app.example.org/cb")).status_code == 201
+    allowed = await _register(client)
+    assert allowed.status_code == 201
+    client_id = allowed.json()["client_id"]
+    # The list changes: the application is no longer allowed.
+    await _policy(client, admin, "allowlist", ["*.example.org"])
+    shown = await client.get(
+        "/api/v1/oauth/authorization",
+        headers=alice.headers,
+        params=_request(client_id, _pkce()[1]),
+    )
+    assert shown.status_code == 403
+    assert shown.json()["code"] == "oauth_client_not_allowed"
+    bad = await client.put(
+        "/api/v1/admin/oauth", headers=admin.headers, json={"policy": "open", "hosts": ["a b"]}
+    )
+    assert bad.status_code == 422
+
+
+async def test_approval(client: httpx.AsyncClient, admin: Account, alice: Account) -> None:
+    await _policy(client, admin, "approval")
+    client_id = (await _register(client)).json()["client_id"]
+    params = _request(client_id, _pkce()[1])
+    pending = await client.get("/api/v1/oauth/authorization", headers=alice.headers, params=params)
+    assert pending.status_code == 403
+    assert pending.json()["code"] == "oauth_client_pending"
+    # Only an administrator sees and approves applications.
+    assert (await client.get("/api/v1/admin/oauth", headers=alice.headers)).status_code == 403
+    view = (await client.get("/api/v1/admin/oauth", headers=admin.headers)).json()
+    [listed] = [c for c in view["clients"] if c["id"] == client_id]
+    assert listed["approved"] is False
+    assert listed["hosts"] == ["client.example"]
+    approved = await client.post(
+        f"/api/v1/admin/oauth/clients/{client_id}/approve", headers=admin.headers
+    )
+    assert approved.status_code == 200
+    shown = await client.get("/api/v1/oauth/authorization", headers=alice.headers, params=params)
+    assert shown.status_code == 200, shown.text
+
+    verifier, query = await _consent(client, alice, client_id)
+    tokens = (
+        await _token(
+            client,
+            grant_type="authorization_code",
+            code=query["code"][0],
+            client_id=client_id,
+            redirect_uri=REDIRECT,
+            code_verifier=verifier,
+        )
+    ).json()
+    assert (await _mcp(client, tokens["access_token"])).status_code == 200
+    # Deleting the application revokes what it was given.
+    deleted = await client.delete(f"/api/v1/admin/oauth/clients/{client_id}", headers=admin.headers)
+    assert deleted.status_code == 200
+    assert (await _mcp(client, tokens["access_token"])).status_code == 401
+    # OAuth off: nothing is renewed any more.
+    await _policy(client, admin, "off")
+    assert (await _register(client)).status_code == 403
+
+
+async def test_a_token_never_authorises(
+    client: httpx.AsyncClient, admin: Account, alice: Account
+) -> None:
+    await _policy(client, admin, "open")
+    client_id = (await _register(client)).json()["client_id"]
+    pat = await client.post(
+        "/api/v1/me/tokens", headers=alice.headers, json={"name": "x", "access": "write"}
+    )
+    bearer = {"Authorization": f"Bearer {pat.json()['token']}"}
+    refused = await client.get(
+        "/api/v1/oauth/authorization", headers=bearer, params=_request(client_id, _pkce()[1])
+    )
+    assert refused.status_code in (401, 403)

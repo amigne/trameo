@@ -38,6 +38,7 @@ import {
   Languages,
   MailPlus,
   MonitorSmartphone,
+  Plug,
   Printer,
   Puzzle,
   Sparkles,
@@ -62,6 +63,7 @@ import { NewPasswordFields } from "./NewPasswordFields.tsx";
 import { native } from "./native.ts";
 import { invitationUrl } from "./navigation.ts";
 import { NotificationsSection } from "./notification-settings.tsx";
+import { OAuthAdminSection } from "./OAuthAdmin.tsx";
 import { PdfSettingsSection } from "./PdfSettings.tsx";
 import { SessionsSection } from "./Sessions.tsx";
 import { errorMessage, type User, useSession, useUser } from "./session.tsx";
@@ -660,6 +662,12 @@ export function AdminDialog({
         label: t("API tokens"),
         icon: <KeySquare />,
         content: <AdminTokensSection open={open} />,
+      },
+      {
+        id: "oauth",
+        label: t("Connected applications"),
+        icon: <Plug />,
+        content: <OAuthAdminSection open={open} />,
       },
     ],
   };

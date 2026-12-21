@@ -31,6 +31,7 @@ from fastapi import APIRouter, Request, Response, status
 from fastapi.responses import JSONResponse
 
 from trameo import __version__
+from trameo.api.oauth import challenge_header, public_base
 from trameo.api.security import bearer_token, services_of
 
 router = APIRouter()
@@ -701,11 +702,14 @@ def _error(message_id: Any, code: int, message: str) -> dict[str, Any]:
     return {"jsonrpc": "2.0", "id": message_id, "error": {"code": code, "message": message}}
 
 
-def _unauthorized(detail: str) -> JSONResponse:
+async def _unauthorized(request: Request, detail: str) -> JSONResponse:
+    """401, and with OAuth on, where a connector learns how to get a token (#498)."""
+    settings = await services_of(request).instance.get()
+    base = public_base(request) if settings.oauth_policy != "off" else None
     return JSONResponse(
         {"detail": detail, "code": "token_invalid", "params": {}},
         status_code=status.HTTP_401_UNAUTHORIZED,
-        headers={"WWW-Authenticate": 'Bearer realm="trameo"'},
+        headers={"WWW-Authenticate": challenge_header(base)},
     )
 
 
@@ -803,12 +807,12 @@ async def no_stream() -> Response:
 async def mcp(request: Request) -> Response:
     token = bearer_token(request)
     if not token:
-        return _unauthorized("A personal access token is required")
+        return await _unauthorized(request, "A personal access token is required")
     services = services_of(request)
     host = request.client.host if request.client else None
     user = await services.tokens.resolve(token, host)
     if user is None or user.token is None:
-        return _unauthorized("Invalid, expired or revoked token")
+        return await _unauthorized(request, "Invalid, expired or revoked token")
     tools = tuple(t for t in TOOLS if not (t.writes and user.token.read_only))
     prompts = tuple(p for p in PROMPTS if not (p.writes and user.token.read_only))
 
