@@ -164,6 +164,16 @@ def test_hint_shows_the_end_of_long_keys_only() -> None:
         ("fec0::1", False),
         ("64:ff9b::808:808", True),
         ("::", False),
+        # #546: SIIT (RFC 2765), 6to4, Teredo, NAT64 for local use (RFC 8215).
+        ("::ffff:0:7f00:1", False),
+        ("::ffff:0:a9fe:a9fe", False),
+        ("::ffff:0:808:808", True),
+        ("2002:a00:1::1", False),
+        ("2002:a9fe:a9fe::1", False),
+        ("2002:808:808::1", True),
+        ("2001:0:4136:e378:8000:63bf:3fff:fdd2", False),
+        ("64:ff9b:1::808:808", False),
+        ("64:ff9b:1:808:8:800::", False),
     ],
 )
 def test_public_addresses(address: str, expected: bool) -> None:
@@ -174,6 +184,16 @@ def test_allowed_networks_and_hosts() -> None:
     policy = AddressPolicy.restricted(["192.168.10.0/24", "ollama.lan", ""])
     assert policy.allows(ipaddress.ip_address("192.168.10.5"))
     assert not policy.allows(ipaddress.ip_address("192.168.11.5"))
+    # The same network through its IPv6 forms (#546).
+    for form in (
+        "::ffff:192.168.10.5",
+        "::ffff:0:c0a8:a05",
+        "2002:c0a8:a05::1",
+        "64:ff9b::c0a8:a05",
+    ):
+        assert policy.allows(ipaddress.ip_address(form)), form
+    assert not policy.allows(ipaddress.ip_address("2002:c0a8:b05::1"))
+    assert AddressPolicy.restricted(["fd00::/8"]).allows(ipaddress.ip_address("fd00::1"))
     assert policy.host_allowed("Ollama.LAN.")
     assert not policy.host_allowed("other.lan")
 
