@@ -13,7 +13,7 @@ from sqlalchemy import func, select
 from tests.conftest import Account
 from tests.yclient import YClient
 from trameo.api.bootstrap import Services, prepare_instance
-from trameo.documents import PageNode, effective_parents, initial_workspace, read_tree
+from trameo.documents import PageClaim, PageNode, effective_parents, initial_workspace, read_tree
 from trameo.documents.tree import MAX_ICON
 from trameo.sync.models import DocUpdate
 
@@ -107,12 +107,20 @@ async def test_idempotent_initialization(app: FastAPI, alice: Account) -> None:
     before = await services.workspaces.list_all()
     root = before[-1].root_doc_id
     roots_before = await count_updates(services, root)
+    # Content that no workspace holds (#561: was test_content_without_workspace_…).
+    orphan = uuid.uuid4()
+    await services.store.append(str(orphan), Doc().get_update())
+    assert await services.documents.page_owner(orphan) is None
     await prepare_instance(services)
     await prepare_instance(services)
     assert await services.workspaces.list_all() == before
     assert await count_updates(services, root) == roots_before
     # Accounts exist: no more setup code.
     assert await services.identity.issue_setup_code() is None
+    # The content is reserved at startup: no workspace can take it any more.
+    assert await services.documents.page_owner(orphan) == PageClaim(None)
+    await services.documents.replace_tree(uuid.UUID(alice.workspace_id), [node(orphan)])
+    assert await services.documents.get_page(orphan) is None
 
 
 @pytest.mark.db
@@ -166,20 +174,3 @@ async def eventually_async(predicate: Any, fetch: Any, attempts: int = 100) -> N
             return
         await asyncio.sleep(0.05)
     raise AssertionError(f"condition jamais atteinte : {last}")
-
-
-@pytest.mark.db
-async def test_content_without_workspace_is_reserved_at_startup(
-    app: FastAPI, alice: Account
-) -> None:
-    from trameo.documents import PageClaim
-
-    services: Services = app.state.services
-    orphan = uuid.uuid4()
-    await services.store.append(str(orphan), Doc().get_update())
-    assert await services.documents.page_owner(orphan) is None
-    await prepare_instance(services)
-    assert await services.documents.page_owner(orphan) == PageClaim(None)
-    # No workspace can take it any more.
-    await services.documents.replace_tree(uuid.UUID(alice.workspace_id), [node(orphan)])
-    assert await services.documents.get_page(orphan) is None

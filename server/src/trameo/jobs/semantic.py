@@ -106,8 +106,10 @@ class _Batch:
 
 
 async def run_semantic_index(
-    engine: AsyncEngine, ai: AiService, budget: float = 20.0
+    engine: AsyncEngine, ai: AiService, budget: float = 20.0, only: UUID | None = None
 ) -> IndexReport:
+    """Embeds the pages whose text changed, within `budget` seconds; those of the workspace
+    `only` if given (the tests, #561)."""
     report = IndexReport()
     settings = await ai.settings()
     index = SemanticIndex(engine)
@@ -125,7 +127,7 @@ async def run_semantic_index(
     deadline = time.monotonic() + budget
     calls = 0
     while time.monotonic() < deadline and report.error is None:
-        pending = await index.pending(tag, excluded, PAGES_PER_BATCH)
+        pending = await index.pending(tag, excluded, PAGES_PER_BATCH, only)
         if not pending:
             break
         batch = _Batch(pending, {page.page_id: chunk_text(page.text) for page in pending})

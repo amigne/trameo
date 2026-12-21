@@ -58,7 +58,7 @@ async def test_list_and_sign_out_other_sessions(client: httpx.AsyncClient, alice
     assert (await client.get("/api/v1/auth/session", headers=_cookie(phone))).json()["user"] is None
     assert len((await client.get("/api/v1/me/sessions", headers=_cookie(laptop))).json()) == 2
 
-    # Another account cannot see or close these sessions.
+    # Closing the other sessions keeps only this one: the account's first session ends too.
     others = await client.delete("/api/v1/me/sessions", headers=_cookie(laptop))
     assert others.status_code == 204
     left = (await client.get("/api/v1/me/sessions", headers=_cookie(laptop))).json()

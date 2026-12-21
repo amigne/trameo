@@ -215,18 +215,17 @@ async def test_backup_proven_then_restored(
 
 
 @pytest.mark.db
-async def test_attached_file_missing_from_the_instance(migrated: str, tmp_path: Path) -> None:
-    """An attached file expected by the database but missing from the disk: the backup fails."""
+async def test_attached_file_missing_from_the_instance(
+    client: httpx.AsyncClient, alice: Account, tmp_path: Path
+) -> None:
+    """An attached file expected by the database but missing from the disk: the backup fails.
+    The test adds its own file, whatever ran before it (#561)."""
+    await _photo(client, alice)
     settings = get_settings()
     hook = _Hook()
     files = tmp_path / "empty-files"
     files.mkdir()
     service = _service(tmp_path / "backups", settings.database_url_sync, files, hook)
-    async with await AsyncConnection.connect(settings.database_url_sync) as conn:
-        cur = await conn.execute("SELECT count(*) FROM blobs")
-        row = await cur.fetchone()
-    if row is None or row[0] == 0:
-        pytest.skip("no attached file in the test database")
     info = await service.run("manual")
     assert info.status == "failed"
     assert "missing" in (info.error or "")
