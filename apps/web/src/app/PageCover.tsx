@@ -12,18 +12,12 @@ import {
   setCover,
   setCoverPosition,
 } from "@trameo/workspace";
-import { ImagePlus, MoveVertical, Trash2, Upload } from "lucide-react";
-import {
-  type ClipboardEvent,
-  type DragEvent,
-  type FormEvent,
-  type PointerEvent,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { ImagePlus, MoveVertical, Trash2 } from "lucide-react";
+import { type FormEvent, type PointerEvent, useRef, useState, useSyncExternalStore } from "react";
 import type * as Y from "yjs";
 import { t } from "./i18n.ts";
+import { ImageDropPanel } from "./image-drop.tsx";
+import { shownMessage } from "./shown-error.ts";
 
 const noop = () => {};
 const remote = { state: "remote" } as const;
@@ -57,7 +51,7 @@ function CoverChooser({
   files: FileHost | null;
   onPick: (cover: PageCover) => void;
 }) {
-  const input = useRef<HTMLInputElement>(null);
+  const _input = useRef<HTMLInputElement>(null);
   const [address, setAddress] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -80,7 +74,7 @@ function CoverChooser({
         position: DEFAULT_COVER_POSITION,
       });
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("Image refused."));
+      setError(shownMessage(e, t("Image refused.")));
     }
   };
 
@@ -95,44 +89,13 @@ function CoverChooser({
   };
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: drop and paste of an image file
-    <div
+    <ImageDropPanel
       className="flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-3 p-1"
-      onPaste={(event: ClipboardEvent) => {
-        const file = [...event.clipboardData.files].find((f) => f.type.startsWith("image/"));
-        if (file) {
-          event.preventDefault();
-          upload(file);
-        }
-      }}
-      onDragOver={(event: DragEvent) => event.preventDefault()}
-      onDrop={(event: DragEvent) => {
-        event.preventDefault();
-        upload(event.dataTransfer.files[0]);
-      }}
+      disabled={!files?.canUpload}
+      hint={t("or paste it, or drop it here. Advised width: 1500 pixels at least.")}
+      inputLabel={t("Cover image")}
+      onFile={(file) => upload(file)}
     >
-      <div className="flex flex-col gap-1.5">
-        <Button
-          size="sm"
-          disabled={!files?.canUpload}
-          onClick={() => input.current?.click()}
-          className="justify-center"
-        >
-          <Upload className="size-3.5" />
-          {t("Upload an image")}
-        </Button>
-        <p className="text-center text-[12px] text-fg-faint">
-          {t("or paste it, or drop it here. Advised width: 1500 pixels at least.")}
-        </p>
-        <input
-          ref={input}
-          type="file"
-          accept="image/*"
-          hidden
-          aria-label={t("Cover image")}
-          onChange={(event) => upload(event.target.files?.[0])}
-        />
-      </div>
       <form onSubmit={submit} className="flex flex-col gap-1.5 border-t border-border pt-3">
         <label htmlFor="cover-address" className="text-[12px] text-fg-muted">
           {t("Or the address of an image on the web")}
@@ -155,7 +118,7 @@ function CoverChooser({
           {error}
         </p>
       )}
-    </div>
+    </ImageDropPanel>
   );
 }
 

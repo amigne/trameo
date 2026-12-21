@@ -520,6 +520,50 @@
     {
       "formula": "if(false, 1 / 0, 0)",
       "value": 0
+    },
+    {
+      "formula": "length(replace(replace(replace(replace(\"aaaaaaaaaa\", \"a\", \"aaaaaaaaaa\"), \"a\", \"aaaaaaaaaa\"), \"a\", \"aaaaaaaaaa\"), \"a\", \"aaaaaaaaaa\"))",
+      "value": 100000
+    },
+    {
+      "formula": "length(replace(replace(replace(replace(replace(\"aaaaaaaaaa\", \"a\", \"aaaaaaaaaa\"), \"a\", \"aaaaaaaaaa\"), \"a\", \"aaaaaaaaaa\"), \"a\", \"aaaaaaaaaa\"), \"a\", \"aaaaaaaaaa\"))",
+      "error": "length"
+    },
+    {
+      "formula": "length(replace(replace(replace(replace(\"aaaaaaaaaa\", \"a\", \"aaaaaaaaaa\"), \"a\", \"aaaaaaaaaa\"), \"a\", \"aaaaaaaaaa\"), \"a\", \"aaaaaaaaaa\") + \"a\")",
+      "error": "length"
+    },
+    {
+      "formula": "length(concat(replace(replace(replace(replace(\"aaaaaaaaaa\", \"a\", \"aaaaaaaaaa\"), \"a\", \"aaaaaaaaaa\"), \"a\", \"aaaaaaaaaa\"), \"a\", \"aaaaaaaaaa\"), \"a\"))",
+      "error": "length"
+    },
+    {
+      "formula": "length(concat(replace(replace(replace(\"aaaaaaaaaa\", \"a\", \"aaaaaaaaaa\"), \"a\", \"aaaaaaaaaa\"), \"a\", \"aaaaaaaaaa\"), replace(replace(replace(\"aaaaaaaaaa\", \"a\", \"aaaaaaaaaa\"), \"a\", \"aaaaaaaaaa\"), \"a\", \"aaaaaaaaaa\")))",
+      "value": 20000
+    },
+    {
+      "formula": "length(replace(\"ééé\", \"é\", \"🧵\"))",
+      "value": 3
+    },
+    {
+      "formula": "constructor()",
+      "error": "function"
+    },
+    {
+      "formula": "toString(1)",
+      "error": "function"
+    },
+    {
+      "formula": "hasOwnProperty(\"a\")",
+      "error": "function"
+    },
+    {
+      "formula": "dateBetween(today(), today(), \"constructor\")",
+      "error": "unit"
+    },
+    {
+      "formula": "dateAdd(today(), 1, \"toString\")",
+      "error": "unit"
     }
   ]
 }

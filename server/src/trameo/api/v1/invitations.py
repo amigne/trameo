@@ -12,13 +12,14 @@ from fastapi import APIRouter, Request, Response, status
 from pydantic import BaseModel, Field
 
 from trameo.access import Role, is_role
-from trameo.api.bootstrap import create_workspace, personal_name
+from trameo.api.bootstrap import Services, create_workspace, personal_name
 from trameo.api.errors import ApiError
 from trameo.api.security import (
     CurrentAdmin,
     RateLimiter,
     ServicesDep,
     client_ip,
+    counted_attempt,
     set_session_cookie,
 )
 from trameo.api.v1.auth import UserOut, bad_request
@@ -64,7 +65,7 @@ class AcceptIn(BaseModel):
     password: str = Field(max_length=1024)
 
 
-async def _out(services: ServicesDep, invitation: InvitationInfo) -> InvitationOut:
+async def _out(services: Services, invitation: InvitationInfo) -> InvitationOut:
     workspace = (
         await services.workspaces.get(invitation.workspace_id) if invitation.workspace_id else None
     )
@@ -139,19 +140,14 @@ async def preview_invitation(token: str, services: ServicesDep) -> InvitationPre
 async def accept_invitation(
     token: str, body: AcceptIn, request: Request, response: Response, services: ServicesDep
 ) -> UserOut:
-    tried = accept_limiter.attempt(f"ip:{client_ip(request)}")
-    if tried is None:
-        raise ApiError(status.HTTP_429_TOO_MANY_REQUESTS, "too_many_attempts", "Too many attempts")
+    failed = (IdentityError, WeakPassword)
     try:
-        user, invitation = await services.identity.accept_invitation(
-            token, email=body.email, name=body.name, password=body.password
-        )
-    except (IdentityError, WeakPassword) as exc:
+        with counted_attempt(accept_limiter, f"ip:{client_ip(request)}", counts=failed):
+            user, invitation = await services.identity.accept_invitation(
+                token, email=body.email, name=body.name, password=body.password
+            )
+    except failed as exc:
         raise bad_request(exc) from exc
-    except BaseException:
-        tried.cancel()
-        raise
-    tried.cancel()
     await create_workspace(services, personal_name(user), user, personal=True)
     role = invitation.role
     if (

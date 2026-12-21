@@ -1,6 +1,6 @@
 # ADR 0044 — Automations: definitions, catalogs and runs
 
-- **Status**: accepted (engine; the triggers, actions, editor and offline runs come with #246 to #251, #214, #215 and #97)
+- **Status**: accepted (engine, triggers, actions, editor and offline runs: #246 to #251, #214, #215 and #97, released in 0.2.0)
 - **Date**: 2026-12-10
 - Implements [amigne/trameo#9](https://github.com/amigne/trameo/issues/9). Uses the notifications of [ADR 0043](0043-notifications.md) and the history of [ADR 0035](0035-page-history.md).
 

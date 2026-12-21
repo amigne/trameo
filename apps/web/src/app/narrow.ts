@@ -4,7 +4,7 @@
  */
 import { useSyncExternalStore } from "react";
 
-export const NARROW_QUERY = "(max-width: 767px)";
+const NARROW_QUERY = "(max-width: 767px)";
 
 function query(): MediaQueryList | null {
   return typeof window !== "undefined" && window.matchMedia

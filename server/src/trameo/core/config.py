@@ -2,11 +2,15 @@
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Self
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import Field, PostgresDsn, SecretStr, field_validator
+from croniter import croniter  # type: ignore[import-untyped]
+from pydantic import Field, PostgresDsn, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from trameo.core.network import AddressPolicy
 
 
 class Settings(BaseSettings):
@@ -68,9 +72,10 @@ class Settings(BaseSettings):
     alert_webhook_url: str | None = None
     alert_email: str | None = None
     smtp_host: str | None = None
-    smtp_port: int = 587
+    smtp_port: int = Field(default=587, ge=1, le=65535)
     smtp_user: str | None = None
-    smtp_password: str | None = None
+    # Never shown in logs or errors (#547).
+    smtp_password: SecretStr | None = None
     smtp_from: str | None = None
     # "starttls" (port 587), "tls" (port 465) or "none" (local relay).
     smtp_security: Literal["starttls", "tls", "none"] = "starttls"
@@ -85,7 +90,9 @@ class Settings(BaseSettings):
     automation_max_depth: int = Field(default=5, ge=0, le=50)
     automation_per_minute: int = Field(default=60, ge=1)
     automation_per_day: int = Field(default=1000, ge=1)
-    automation_max_seconds: int = Field(default=300, ge=1)
+    # Below the 10-minute lease of a run (`automations.service.LEASE`, #578): a run still
+    # going when its lease ends would be taken by another runner as well.
+    automation_max_seconds: int = Field(default=300, ge=1, le=540)
     # Hosts or networks (CIDR, comma-separated) the "Call a webhook" action may reach besides
     # public addresses (#214).
     automation_allowed_networks: str = ""
@@ -101,7 +108,8 @@ class Settings(BaseSettings):
     # it, AI and the channels that need a secret are unavailable.
     secrets_key: SecretStr | None = None
     secrets_key_previous: SecretStr | None = None
-    # Former names (until 0.1.1), still read when the new ones are empty; see `legacy_names`.
+    # Former names (until 0.1.1), no longer read since 0.3.5: set, they stop the start
+    # rather than leave the secrets unreadable (#558).
     ai_key: SecretStr | None = None
     ai_key_previous: SecretStr | None = None
 
@@ -134,6 +142,29 @@ class Settings(BaseSettings):
     def _unset_when_empty(cls, value: object) -> object:
         # docker compose passes an empty variable when .env leaves it blank.
         return None if isinstance(value, str) and not value.strip() else value
+
+    @field_validator("public_url", mode="before")
+    @classmethod
+    def _public_url(cls, value: object) -> object:
+        # Refused at startup rather than written into every mail (#578).
+        if isinstance(value, str):
+            if not value.strip():
+                return None
+            parts = urlsplit(value.strip())
+            if parts.scheme not in ("http", "https") or not parts.hostname:
+                raise ValueError(f"not an http(s) address: {value}")
+            if parts.query or parts.fragment:
+                raise ValueError(f"an address without query nor fragment: {value}")
+            return value.strip()
+        return value
+
+    @field_validator("backup_cron")
+    @classmethod
+    def _cron(cls, value: str) -> str:
+        # Refused at startup rather than by the worker's scheduler later (#556).
+        if not croniter.is_valid(value):
+            raise ValueError(f"invalid cron expression: {value}")
+        return value
 
     @field_validator("time_zone")
     @classmethod
@@ -173,6 +204,16 @@ class Settings(BaseSettings):
         return self.storage_quota_mb * 1024 * 1024 if self.storage_quota_mb else None
 
     @property
+    def notify_policy(self) -> AddressPolicy:
+        """Where notification channels may connect besides the internet (#570)."""
+        return AddressPolicy.restricted(self.notify_allowed_networks.split(","))
+
+    @property
+    def automation_policy(self) -> AddressPolicy:
+        """Where automations (webhooks, modules) may connect besides the internet."""
+        return AddressPolicy.restricted(self.automation_allowed_networks.split(","))
+
+    @property
     def max_import_bytes(self) -> int:
         return self.max_import_mb * 1024 * 1024
 
@@ -193,22 +234,33 @@ class Settings(BaseSettings):
 
     @property
     def master_key(self) -> str | None:
-        """`TRAMEO_SECRETS_KEY`, or the former `TRAMEO_AI_KEY`."""
-        return _secret(self.secrets_key) or _secret(self.ai_key)
+        """`TRAMEO_SECRETS_KEY`."""
+        return _secret(self.secrets_key)
+
+    @property
+    def smtp_secret(self) -> str | None:
+        """`TRAMEO_SMTP_PASSWORD`, as given."""
+        value = self.smtp_password.get_secret_value() if self.smtp_password else ""
+        return value or None
 
     @property
     def master_key_previous(self) -> str | None:
-        return _secret(self.secrets_key_previous) or _secret(self.ai_key_previous)
+        return _secret(self.secrets_key_previous)
 
-    @property
-    def legacy_names(self) -> list[str]:
-        """Former variable names still set: they work, but should be renamed."""
-        out = []
-        if _secret(self.ai_key):
-            out.append("TRAMEO_AI_KEY")
-        if _secret(self.ai_key_previous):
-            out.append("TRAMEO_AI_KEY_PREVIOUS")
-        return out
+    @model_validator(mode="after")
+    def _no_former_names(self) -> Self:
+        former = [
+            name
+            for name, value in (
+                ("TRAMEO_AI_KEY", self.ai_key),
+                ("TRAMEO_AI_KEY_PREVIOUS", self.ai_key_previous),
+            )
+            if _secret(value)
+        ]
+        if former:
+            renamed = ", ".join(f"{n} to {n.replace('_AI_', '_SECRETS_')}" for n in former)
+            raise ValueError(f"no longer read since Trameo 0.3.5: rename {renamed}")
+        return self
 
 
 def _secret(value: SecretStr | None) -> str | None:

@@ -19,13 +19,14 @@ from uuid import UUID
 
 from fastapi import APIRouter, Query
 from pycrdt import Doc
-from pydantic import BaseModel
+from pydantic import AwareDatetime, BaseModel
 
 from trameo.api.bootstrap import Services
 from trameo.api.errors import ApiError
 from trameo.api.security import CurrentUser, ServicesDep
-from trameo.api.v1.pages import readable_page
+from trameo.api.v1.pages import page_access
 from trameo.documents.history import ContentChanges, blocks_of, entry_values, marks
+from trameo.identity import SessionUser
 from trameo.sync.history import Session, sessions_of
 from trameo.workspaces import root_doc_id
 
@@ -173,17 +174,38 @@ def _version(
 
 
 async def _history(
-    services: Services, user: CurrentUser, page_id: UUID
+    services: Services, user: SessionUser, page_id: UUID
 ) -> tuple[str, str, list[Session]]:
-    page, _ = await readable_page(services, user, page_id)
+    page, _ = await page_access(services, user, page_id)
     item = str(page_id)
+    stored = await services.store.changes_of(item)
+    own = await _own_documents(services, item, page.workspace_id, {c.doc_id for c in stored})
     changes = [
         replace(change, fields=tuple(f for f in change.fields if f not in STAMPS))
-        for change in await services.store.changes_of(item)
-        if change.doc_id == item or not STAMPS.issuperset(change.fields)
+        for change in stored
+        if change.doc_id in own and (change.doc_id == item or not STAMPS.issuperset(change.fields))
     ]
     sessions = sessions_of(changes)
     return item, root_doc_id(page.workspace_id), sessions
+
+
+async def _own_documents(
+    services: Services, item: str, workspace_id: UUID, doc_ids: set[str]
+) -> set[str]:
+    """The documents a page's history is read from (#544): its own, the main document of
+    its workspace and the databases of that workspace. Another workspace may write an
+    entry with the same id in its own documents: it is not this page's history."""
+    root = root_doc_id(workspace_id)
+    own = {item, root}
+    for doc_id in doc_ids - own:
+        try:
+            page_id = UUID(doc_id)
+        except ValueError:
+            continue
+        claim = await services.documents.page_owner(page_id)
+        if str(page_id) == doc_id and claim is not None and claim.workspace_id == workspace_id:
+            own.add(doc_id)
+    return own
 
 
 @router.get(
@@ -266,8 +288,9 @@ async def page_changes_by(
     services: ServicesDep,
     user: CurrentUser,
     author: UUID,
-    start: Annotated[datetime, Query(description="Start of the period")],
-    end: Annotated[datetime, Query(description="End of the period, excluded")],
+    # With a time zone (#554): a naive date is refused (422), it cannot be compared.
+    start: Annotated[AwareDatetime, Query(description="Start of the period")],
+    end: Annotated[AwareDatetime, Query(description="End of the period, excluded")],
 ) -> VersionStateOut:
     """The page after the last change one person made to it during a period (a day of
     the journal, #174), with the blocks they changed then."""

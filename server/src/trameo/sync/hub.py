@@ -6,14 +6,16 @@ and an authorization function.
 A refusal does not close the connection, which carries other documents: the client gets
 an `AUTH` message for this document. A "pending" authorization (a page created offline,
 that the workspace's tree does not hold yet on the server) is evaluated again after each
-update received, until it becomes a grant or a refusal.
+projection of a tree its account can read, until it becomes a grant or a refusal, or
+until `PENDING_TTL` has passed: it is then refused, and the client asks again when it
+reconnects.
 """
 
 import asyncio
 import json
 import logging
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
 from uuid import UUID
@@ -46,6 +48,10 @@ MAX_PENDING = 256
 # Pending subscriptions of one account, all its connections together (#463): each one is
 # decided again whenever a tree is projected.
 MAX_PENDING_PER_ACCOUNT = 256
+# All pending subscriptions of the instance (#542): beyond, a new one is refused.
+MAX_PENDING_TOTAL = 4096
+# Seconds a subscription may stay pending (#542): its tree is projected within seconds.
+PENDING_TTL = 600.0
 
 # Awareness frames a connection may send, all documents together (#206): a burst, then a
 # steady rate per second. Beyond it, frames are dropped instead of relayed; a client's own
@@ -114,6 +120,9 @@ class Room:
     # Last presence state of each client, by connection (#88): sent to whoever joins,
     # removed for the others when the connection goes.
     awareness: dict[Peer, dict[int, AwarenessEntry]] = field(default_factory=dict)
+    # Server writes and subscriptions in progress (#548): the room is freed only once it
+    # has neither those nor peers.
+    users: int = 0
 
 
 class SyncHub:
@@ -135,36 +144,66 @@ class SyncHub:
         self._item_map = item_map
         self._rooms: dict[str, Room] = {}
         self._loading: dict[str, asyncio.Task[Room]] = {}
+        # Callers waiting for a room being loaded, by document.
+        self._wanted: dict[str, int] = {}
         self._peers: set[Peer] = set()
-        # Pending subscriptions: connection -> document -> the client's state vector.
-        self._pending: dict[Peer, dict[str, bytes]] = {}
+        # Pending subscriptions: connection -> document -> (the client's state vector,
+        # deadline on the monotonic clock).
+        self._pending: dict[Peer, dict[str, tuple[bytes, float]]] = {}
         self._awareness: dict[Peer, TokenBucket] = {}
-        self.awareness_dropped = 0
         self._retrying = False
-        self._retry_again = False
+        # Accounts whose pending subscriptions the next pass decides again; None: all.
+        self._retry_accounts: set[UUID] | None = set()
 
-    @property
-    def open_rooms(self) -> int:
-        return len(self._rooms)
-
-    async def _room(self, doc_id: str) -> Room:
-        room = self._rooms.get(doc_id)
-        if room is not None:
-            return room
-        task = self._loading.get(doc_id)
-        if task is None:
-            task = asyncio.create_task(self._load(doc_id))
-            self._loading[doc_id] = task
+    async def _acquire(self, doc_id: str) -> Room:
+        """The room of a document, loaded if needed, held until `_release` (#548): one room
+        per document at a time, kept while anyone uses it."""
+        self._wanted[doc_id] = self._wanted.get(doc_id, 0) + 1
         try:
-            return await task
+            room = self._rooms.get(doc_id)
+            if room is None:
+                task = self._loading.get(doc_id)
+                if task is None:
+                    task = asyncio.create_task(self._load(doc_id))
+                    self._loading[doc_id] = task
+                # A caller that gives up does not cancel the load of the others.
+                room = await asyncio.shield(task)
+            room.users += 1
+            return room
         finally:
-            self._loading.pop(doc_id, None)
+            left = self._wanted[doc_id] - 1
+            if left:
+                self._wanted[doc_id] = left
+            else:
+                del self._wanted[doc_id]
+            # A caller cancelled, or a failed load: the room is freed if nobody uses it.
+            loaded = self._rooms.get(doc_id)
+            if loaded is not None:
+                self._free_if_unused(loaded)
+
+    def _release(self, room: Room) -> None:
+        room.users -= 1
+        self._free_if_unused(room)
+
+    def _free_if_unused(self, room: Room) -> None:
+        if (
+            not room.peers
+            and room.users == 0
+            and not self._wanted.get(room.doc_id)
+            and self._rooms.get(room.doc_id) is room
+        ):
+            del self._rooms[room.doc_id]
 
     async def _load(self, doc_id: str) -> Room:
-        loaded = await self._store.load(doc_id)
-        room = Room(doc_id, loaded.doc, loaded.last_update_id, loaded.updates_since_snapshot)
-        self._rooms[doc_id] = room
-        return room
+        try:
+            loaded = await self._store.load(doc_id)
+            room = Room(doc_id, loaded.doc, loaded.last_update_id, loaded.updates_since_snapshot)
+            # Kept only if someone still waits for it.
+            if self._wanted.get(doc_id):
+                self._rooms[doc_id] = room
+            return room
+        finally:
+            self._loading.pop(doc_id, None)
 
     def loaded_doc(self, doc_id: str) -> Doc[Any] | None:
         """The document if it is in memory (a client is subscribed to it), without loading it."""
@@ -177,6 +216,20 @@ class SyncHub:
     def connections(self, predicate: Callable[[object], bool]) -> int:
         """How many connections have a principal that matches."""
         return sum(1 for peer in self._peers if predicate(peer.principal))
+
+    def _expire(self) -> None:
+        """Refuses the pending subscriptions past their deadline."""
+        now = time.monotonic()
+        for peer, waiting in list(self._pending.items()):
+            for doc_id, (_, deadline) in list(waiting.items()):
+                if deadline <= now:
+                    del waiting[doc_id]
+                    peer.send(encode_denied(doc_id, "read"))
+            if not waiting:
+                del self._pending[peer]
+
+    def _pending_total(self) -> int:
+        return sum(len(waiting) for waiting in self._pending.values())
 
     def _pending_of_account(self, peer: Peer) -> int:
         account = self._author_of(peer.principal) if self._author_of is not None else None
@@ -217,23 +270,35 @@ class SyncHub:
             case "deny":
                 peer.send(encode_denied(frame.doc_id, "read"))
             case "pending":
-                waiting = self._pending.setdefault(peer, {})
+                if self._pending_total() >= MAX_PENDING_TOTAL:
+                    self._expire()
+                waiting = self._pending.get(peer, {})
                 if (
                     len(waiting) >= MAX_PENDING
                     or self._pending_of_account(peer) >= MAX_PENDING_PER_ACCOUNT
                 ):
                     raise ProtocolError("too many pending subscriptions")
-                waiting[frame.doc_id] = frame.payload
+                # Checked now, not when a later pass joins the room (#542).
+                _check_state_vector(frame.payload)
+                if self._pending_total() >= MAX_PENDING_TOTAL:
+                    # Other accounts' doing: refused, the connection is kept.
+                    peer.send(encode_denied(frame.doc_id, "read"))
+                    return
+                self._pending.setdefault(peer, {})[frame.doc_id] = (
+                    frame.payload,
+                    time.monotonic() + PENDING_TTL,
+                )
 
     async def _join(self, peer: Peer, doc_id: str, state_vector: bytes) -> None:
-        while True:
-            room = await self._room(doc_id)
+        room = await self._acquire(doc_id)
+        try:
             async with room.lock:
-                # The room may have been freed while waiting for the lock: start again.
-                if self._rooms.get(doc_id) is not room:
-                    continue
+                # Gone while the room was loading (a pending subscription retried, #548).
+                if peer not in self._peers:
+                    return
                 self._subscribe(peer, room, state_vector)
-                return
+        finally:
+            self._release(room)
 
     def _subscribe(self, peer: Peer, room: Room, state_vector: bytes) -> None:
         try:
@@ -278,12 +343,11 @@ class SyncHub:
         The document is loaded if it is not, then freed if nobody is subscribed to it.
         `principal` is the account the server writes for (an import), passed to `on_change`.
         """
-        room = await self._room(doc_id)
+        room = await self._acquire(doc_id)
         try:
             await self._apply(None, room, payload, principal)
         finally:
-            if not room.peers and self._rooms.get(doc_id) is room:
-                del self._rooms[doc_id]
+            self._release(room)
 
     async def _apply(
         self, peer: Peer | None, room: Room, payload: bytes, principal: object | None = None
@@ -332,38 +396,66 @@ class SyncHub:
                 room.updates_since_snapshot = 0
         return True
 
-    async def retry_pending(self) -> None:
+    async def retry_pending(self, accounts: Iterable[UUID] | None = None) -> None:
         """Evaluates the pending subscriptions again, once a tree was projected: only a tree
         change gives a page its workspace. Never after each update (#463): that cost every
-        writer the decisions of every pending subscription of every connection. Calls made
-        while it runs are folded into one more pass."""
+        writer the decisions of every pending subscription of every connection.
+
+        `accounts`: the members of the projected workspace, whose subscriptions alone it
+        may decide (#542); None: every account. Expired subscriptions are refused, whoever
+        they belong to. Calls made while it runs are folded into one more pass."""
+        if self._retry_accounts is not None:
+            if accounts is None:
+                self._retry_accounts = None
+            else:
+                self._retry_accounts.update(accounts)
         if self._retrying:
-            self._retry_again = True
             return
         self._retrying = True
         try:
-            self._retry_again = True
-            while self._retry_again:
-                self._retry_again = False
-                await self._retry_pending_once()
+            while self._retry_accounts is None or self._retry_accounts:
+                wanted, self._retry_accounts = self._retry_accounts, set()
+                await self._retry_pending_once(wanted)
         finally:
             self._retrying = False
 
-    async def _retry_pending_once(self) -> None:
+    async def _retry_pending_once(self, accounts: set[UUID] | None) -> None:
+        self._expire()
         for peer, waiting in list(self._pending.items()):
-            for doc_id, state_vector in list(waiting.items()):
-                if peer not in self._peers or waiting.get(doc_id) is not state_vector:
-                    continue
-                decision = await self._authorize(peer.principal, doc_id, "read")
-                if decision == "pending":
-                    continue
-                waiting.pop(doc_id, None)
-                if decision == "allow":
-                    await self._join(peer, doc_id, state_vector)
-                else:
-                    peer.send(encode_denied(doc_id, "read"))
-            if not waiting:
+            if not (
+                accounts is None
+                or self._author_of is None
+                or self._author_of(peer.principal) in accounts
+            ):
+                continue
+            for doc_id, entry in list(waiting.items()):
+                if peer in self._peers and waiting.get(doc_id) is entry:
+                    await self._retry_one(peer, waiting, doc_id, entry)
+            if not waiting and self._pending.get(peer) is waiting:
                 self._pending.pop(peer, None)
+
+    async def _retry_one(
+        self,
+        peer: Peer,
+        waiting: dict[str, tuple[bytes, float]],
+        doc_id: str,
+        entry: tuple[bytes, float],
+    ) -> None:
+        """One pending subscription: its failure is its own, not the pass's (#542)."""
+        try:
+            decision = await self._authorize(peer.principal, doc_id, "read")
+            if decision == "pending" or waiting.get(doc_id) is not entry:
+                return
+            waiting.pop(doc_id, None)
+            if decision == "allow":
+                await self._join(peer, doc_id, entry[0])
+            else:
+                peer.send(encode_denied(doc_id, "read"))
+        except Exception:
+            logger.exception("sync: pending subscription to %s failed", doc_id)
+            if waiting.get(doc_id) is entry:
+                waiting.pop(doc_id, None)
+            peer.send(encode_denied(doc_id, "read"))
 
     async def _on_awareness(self, peer: Peer, frame: AwarenessFrame) -> None:
         room = self._rooms.get(frame.doc_id)
@@ -373,7 +465,6 @@ class SyncHub:
         if bucket is None:
             bucket = self._awareness[peer] = TokenBucket(AWARENESS_BURST, AWARENESS_PER_SECOND)
         if not bucket.take():
-            self.awareness_dropped += 1
             return
         entries = decode_awareness(frame.payload)
         owned = room.awareness.setdefault(peer, {})
@@ -426,7 +517,7 @@ class SyncHub:
         self._peers.discard(peer)
         self._pending.pop(peer, None)
         self._awareness.pop(peer, None)
-        for doc_id, room in list(self._rooms.items()):
+        for room in list(self._rooms.values()):
             if peer not in room.peers:
                 continue
             async with room.lock:
@@ -439,5 +530,12 @@ class SyncHub:
                         peer,
                         [AwarenessEntry(e.client, e.clock + 1, "null") for e in gone.values()],
                     )
-                if not room.peers and self._rooms.get(doc_id) is room:
-                    del self._rooms[doc_id]
+                self._free_if_unused(room)
+
+
+def _check_state_vector(state_vector: bytes) -> None:
+    """A state vector the client can be answered from, read against an empty document."""
+    try:
+        Doc().get_update(state_vector)
+    except ValueError as exc:
+        raise ProtocolError("invalid state vector") from exc

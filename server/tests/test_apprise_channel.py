@@ -29,6 +29,7 @@ from trameo.notifications.service import Refused
 
 LOCAL = AddressPolicy.restricted(["127.0.0.0/8"])
 RECIPIENT = Recipient(UUID(int=1), "a@exemple.fr", "Ana", "en", "UTC")
+CHANNEL = UUID(int=42)
 
 
 class Receiver:
@@ -140,10 +141,12 @@ async def test_ntfy_and_gotify_through_the_guard(receiver: tuple[Receiver, int])
     assert kind.send is not None
     assert kind.describe is not None
 
-    ntfy = kind.configure({"url": f"ntfy://127.0.0.1:{port}/trameo", "title_only": True}, {})
+    ntfy = kind.configure(
+        {"url": f"ntfy://127.0.0.1:{port}/trameo", "title_only": True}, {}, CHANNEL
+    )
     assert f"{port}" not in json.dumps(ntfy)  # sealed
     assert kind.describe(ntfy) == {"summary": "ntfy://127.0.0.1", "title_only": True}
-    await kind.send(RECIPIENT, ntfy, [message], False)
+    await kind.send(RECIPIENT, ntfy, [message], False, CHANNEL)
     path, headers, body = seen.requests[-1]
     sent = json.loads(body) if body.startswith(b"{") else {"message": body.decode()}
     assert path.startswith("/trameo") or sent.get("topic") == "trameo"
@@ -152,8 +155,8 @@ async def test_ntfy_and_gotify_through_the_guard(receiver: tuple[Receiver, int])
     assert "The plan" not in text
     assert "max" in text or '"priority": 5' in text
 
-    gotify = kind.configure({"url": f"gotify://127.0.0.1:{port}/Atoken123"}, {})
-    await kind.send(RECIPIENT, gotify, [message], False)
+    gotify = kind.configure({"url": f"gotify://127.0.0.1:{port}/Atoken123"}, {}, CHANNEL)
+    await kind.send(RECIPIENT, gotify, [message], False, CHANNEL)
     path, _, body = seen.requests[-1]
     assert path.startswith("/message")
     sent = json.loads(body)
@@ -165,7 +168,7 @@ async def test_ntfy_and_gotify_through_the_guard(receiver: tuple[Receiver, int])
     assert blocked.send is not None
     count = len(seen.requests)
     with pytest.raises(Exception, match="address not allowed"):
-        await blocked.send(RECIPIENT, ntfy, [message], False)
+        await blocked.send(RECIPIENT, ntfy, [message], False, CHANNEL)
     assert len(seen.requests) == count
 
 
@@ -174,7 +177,7 @@ def test_without_master_key_the_kind_is_unavailable() -> None:
     assert kind.send is None
     assert kind.configure is not None
     with pytest.raises(ChannelSettingsError, match="no_master_key"):
-        kind.configure({"url": "ntfys://ntfy.sh/t"}, {})
+        kind.configure({"url": "ntfys://ntfy.sh/t"}, {}, CHANNEL)
 
 
 async def test_add_change_test_and_remove_a_channel(

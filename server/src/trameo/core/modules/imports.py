@@ -15,7 +15,9 @@ CLIENT_API = "@trameo/module-api"
 _JS_IMPORT = re.compile(
     r"""(?:\bimport\s*(?:[^'";]*?\bfrom\s*)?|\bexport\s+[^'";]*?\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*)['"]([^'"]+)['"]"""
 )
-_JS_SUFFIXES = (".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx")
+# Script files read for their imports; a module's client loads only `LOADED_JS` (#570).
+JS_SUFFIXES = (".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx")
+LOADED_JS = (".js", ".mjs")
 
 
 def _python_imports(path: Path) -> list[str]:
@@ -44,7 +46,7 @@ def core_imports(root: Path) -> list[str]:
             for name in _python_imports(path):
                 if name == "trameo" or name.startswith("trameo."):
                     found.append(f"{relative}: {name}")
-        elif path.suffix in _JS_SUFFIXES and not path.name.endswith(".d.ts"):
+        elif path.suffix in JS_SUFFIXES and not path.name.endswith(".d.ts"):
             # Type declarations never run: TypeScript writes the packages the API's types
             # come from in them.
             try:

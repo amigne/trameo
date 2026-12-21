@@ -6,29 +6,10 @@
  *   TRAMEO_URL=http://localhost:8080 TRAMEO_ADMIN_EMAIL=… TRAMEO_ADMIN_PASSWORD=… \
  *     node scripts/e2e/title-focus.mjs
  */
-import { chromium, request } from "playwright-core";
+import { chromium } from "playwright-core";
+import { BASE, check, log, ok, shareCookies, signIn } from "./harness.mjs";
 
-const BASE = process.env.TRAMEO_URL ?? "http://localhost:8080";
-const ADMIN = {
-  email: process.env.TRAMEO_ADMIN_EMAIL,
-  password: process.env.TRAMEO_ADMIN_PASSWORD,
-};
-if (!ADMIN.email || !ADMIN.password) throw new Error("TRAMEO_ADMIN_EMAIL/PASSWORD missing");
-
-const log = (...args) => console.log(new Date().toISOString().slice(11, 23), ...args);
-
-function check(condition, what) {
-  if (!condition) throw new Error(`failed: ${what}`);
-  log("ok:", what);
-}
-
-async function ok(response, what) {
-  if (!response.ok()) throw new Error(`${what}: ${response.status()} ${await response.text()}`);
-  return response.status() === 204 ? null : response.json();
-}
-
-const admin = await request.newContext({ baseURL: BASE });
-await ok(await admin.post("/api/v1/auth/login", { data: ADMIN }), "admin sign-in");
+const admin = await signIn();
 const [space] = await ok(await admin.get("/api/v1/workspaces"), "workspaces");
 const stamp = Date.now();
 const parentTitle = `Parent ${stamp}`;
@@ -46,35 +27,18 @@ const TITLE_FIELD = {
 const browser = await chromium.launch();
 try {
   const context = await browser.newContext({ baseURL: BASE });
-  const { cookies } = await admin.storageState();
-  await context.addCookies(cookies.map((cookie) => ({ ...cookie, secure: false })));
+  await shareCookies(admin, context);
   const tab = await context.newPage();
   await tab.goto(`/p/${parent.id}`);
   await tab.getByRole("treeitem", { name: parentTitle }).first().waitFor();
 
   /**
-   * Whether the element gets the focus within a few seconds: the focus moves once a
-   * dialog, menu or page finishes opening or closing, a frame or more after the action
-   * (#507). Read once, right after the action, it is sometimes not there yet.
+   * Whether the focus reaches an element of this label within a few seconds: the focus
+   * moves once a dialog, menu or page finishes opening or closing, a frame or more after
+   * the action (#507). Read from the document each time, never from an element found
+   * once: a row of the tree drawn again would leave that element behind (#563).
    */
-  async function focused(locator) {
-    const handle = await locator.elementHandle();
-    return tab
-      .waitForFunction((element) => element === document.activeElement, handle, {
-        timeout: 5000,
-      })
-      .then(
-        () => true,
-        () => false,
-      );
-  }
-
-  /**
-   * Whether the focus reaches a title field of this label within a few seconds. The page
-   * shown before the creation has a title field too, which leaves once the new item
-   * opens: a field found first may be that one (#507). What counts is where the focus is.
-   */
-  async function focusedTitle(label) {
+  async function focusedOn(label) {
     return tab
       .waitForFunction(
         (wanted) => document.activeElement?.getAttribute("aria-label") === wanted,
@@ -87,11 +51,23 @@ try {
       );
   }
 
-  /** Types a name right after the creation: it must land in the new item's title. */
+  /** The page shown before the action: the new item's must replace it. */
+  let shown = new URL(tab.url()).pathname;
+
+  /**
+   * Types a name right after the creation: it must land in the new item's title. The
+   * page shown before has a title field of the same label, so the new item's address is
+   * awaited first (#563).
+   */
   async function typedIntoTitle(kind, what) {
     const name = `${kind} ${what} ${stamp}`;
+    const before = shown;
+    await tab.waitForURL((url) => url.pathname.startsWith("/p/") && url.pathname !== before, {
+      timeout: 5000,
+    });
+    shown = new URL(tab.url()).pathname;
     check(
-      await focusedTitle(TITLE_FIELD[kind]),
+      await focusedOn(TITLE_FIELD[kind]),
       `${what}: the new ${kind} has the cursor in its title`,
     );
     await tab.keyboard.type(name);
@@ -136,12 +112,11 @@ try {
   // Keyboard use of the menu: closed without creating, the focus goes back to its trigger.
   const row = tab.getByRole("treeitem", { name: parentTitle }).first();
   await row.hover();
-  const trigger = tab.getByRole("button", { name: `Actions on ${parentTitle}` });
-  await trigger.click();
+  await tab.getByRole("button", { name: `Actions on ${parentTitle}` }).click();
   await tab.getByRole("menu").waitFor();
   await tab.keyboard.press("Escape");
   check(
-    await focused(trigger),
+    await focusedOn(`Actions on ${parentTitle}`),
     "a menu closed without creating gives the focus back to its trigger",
   );
 } finally {

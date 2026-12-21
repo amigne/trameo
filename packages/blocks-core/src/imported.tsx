@@ -4,9 +4,9 @@
  * interpreted.
  */
 import { mergeAttributes, Node } from "@tiptap/core";
-import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
+import { type NodeViewProps, NodeViewWrapper } from "@tiptap/react";
 import type { BlockDefinition } from "@trameo/editor";
-import { useEditable } from "@trameo/editor";
+import { nodeView, useEditable } from "@trameo/editor";
 import { Check, ChevronRight, Code2, Copy, FileInput } from "lucide-react";
 import { useEffect, useState } from "react";
 import { copyText } from "./clipboard.ts";
@@ -32,7 +32,9 @@ function optional(value: unknown): string | null {
 }
 
 export function formatLabel(format: string): string {
-  return FORMAT_LABELS[format] ?? (format ? format.toUpperCase() : t("Text"));
+  // The format comes from the document: only the table's own keys (#541).
+  if (Object.hasOwn(FORMAT_LABELS, format)) return FORMAT_LABELS[format] as string;
+  return format ? format.toUpperCase() : t("Text");
 }
 
 function ImportedView({ node, editor, getPos, deleteNode }: NodeViewProps) {
@@ -134,7 +136,7 @@ function ImportedView({ node, editor, getPos, deleteNode }: NodeViewProps) {
   );
 }
 
-export const ImportedBlock = Node.create({
+const ImportedBlock = Node.create({
   name: "importedBlock",
   group: "block",
   atom: true,
@@ -159,7 +161,7 @@ export const ImportedBlock = Node.create({
     "div",
     mergeAttributes({ "data-type": "imported-block" }, HTMLAttributes),
   ],
-  addNodeView: () => ReactNodeViewRenderer(ImportedView),
+  addNodeView: () => nodeView(ImportedView),
 });
 
 export const importedBlock: BlockDefinition = {

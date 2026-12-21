@@ -6,7 +6,7 @@ import { addMessages, translator } from "@trameo/i18n";
 import en from "../locales/en.json" with { type: "json" };
 import fr from "../locales/fr.json" with { type: "json" };
 
-export const NAMESPACE = "workspace";
+const NAMESPACE = "workspace";
 
 addMessages(NAMESPACE, { en, fr });
 

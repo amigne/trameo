@@ -1,6 +1,6 @@
 [project]
 name = "trameo"
-version = "0.3.1"
+version = "0.3.5"
 description = "Trameo server: API, Yjs sync and background jobs"
 readme = "README.md"
 license = "BSD-3-Clause"
@@ -113,7 +113,6 @@ forbidden_modules = [
     "trameo.links",
     "trameo.files",
     "trameo.transfer",
-    "trameo.mirror",
     "trameo.backup",
     "trameo.plugins",
     "trameo.jobs",
@@ -138,7 +137,6 @@ modules = [
     "trameo.links",
     "trameo.files",
     "trameo.transfer",
-    "trameo.mirror",
     "trameo.backup",
     "trameo.plugins",
     "trameo.comments",
@@ -162,7 +160,6 @@ source_modules = [
     "trameo.links",
     "trameo.files",
     "trameo.transfer",
-    "trameo.mirror",
     "trameo.backup",
     "trameo.plugins",
     "trameo.jobs",

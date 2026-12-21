@@ -10,6 +10,7 @@ import { cn, Popover, PopoverContent, PopoverTrigger } from "@trameo/ui";
 import { AlertTriangle, AtSign, Bell, MessageSquare, Sparkles, Workflow } from "lucide-react";
 import { useState } from "react";
 import { api } from "./api.ts";
+import { RowBoundary } from "./boundaries.tsx";
 import { t } from "./i18n.ts";
 import { navigateToPage } from "./navigation.ts";
 import { kindLabel } from "./notification-settings.tsx";
@@ -149,49 +150,53 @@ export function NotificationsButton({ className }: { className?: string }) {
                   })}
                 </p>
               ))}
-              {query.data.items.map((item) => {
-                const Icon = iconOf(item);
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => openItem(item)}
-                    className="flex w-full gap-2 rounded-md px-2 py-2 text-left hover:bg-bg-hover"
-                  >
-                    <Icon className="mt-0.5 size-4 shrink-0 text-fg-muted" aria-hidden />
-                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <span className={cn("text-[13px]", !item.read && "font-medium")}>
-                        {item.severity === "urgent" && (
-                          <span className="mr-1 rounded bg-danger/15 px-1 text-[11px] font-medium text-danger">
-                            {t("Urgent")}
-                          </span>
-                        )}
-                        {item.title}
-                      </span>
-                      {item.excerpt && (
-                        <span className="line-clamp-2 text-[12px] text-fg-muted">
-                          {item.excerpt}
-                        </span>
-                      )}
-                      <span className="text-[11px] text-fg-faint">
-                        {dateTimeFormat(currentFormats(), {
-                          dateStyle: "medium",
-                          timeStyle: "short",
-                        }).format(new Date(item.created_at))}
-                      </span>
-                    </span>
-                    {!item.read && (
-                      <span className="mt-1.5 size-2 shrink-0 rounded-full bg-accent">
-                        <span className="sr-only">{t("Unread")}</span>
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
+              {query.data.items.map((item) => (
+                <RowBoundary key={item.id} resetKey={item}>
+                  <NotificationItem item={item} onOpen={() => openItem(item)} />
+                </RowBoundary>
+              ))}
             </>
           )}
         </div>
       </PopoverContent>
     </Popover>
+  );
+}
+
+/** One notification of the list (#573: drawn inside its own error boundary). */
+function NotificationItem({ item, onOpen }: { item: Notification; onOpen: () => void }) {
+  const Icon = iconOf(item);
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="flex w-full gap-2 rounded-md px-2 py-2 text-left hover:bg-bg-hover"
+    >
+      <Icon className="mt-0.5 size-4 shrink-0 text-fg-muted" aria-hidden />
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className={cn("text-[13px]", !item.read && "font-medium")}>
+          {item.severity === "urgent" && (
+            <span className="mr-1 rounded bg-danger/15 px-1 text-[11px] font-medium text-danger">
+              {t("Urgent")}
+            </span>
+          )}
+          {item.title}
+        </span>
+        {item.excerpt && (
+          <span className="line-clamp-2 text-[12px] text-fg-muted">{item.excerpt}</span>
+        )}
+        <span className="text-[11px] text-fg-faint">
+          {dateTimeFormat(currentFormats(), {
+            dateStyle: "medium",
+            timeStyle: "short",
+          }).format(new Date(item.created_at))}
+        </span>
+      </span>
+      {!item.read && (
+        <span className="mt-1.5 size-2 shrink-0 rounded-full bg-accent">
+          <span className="sr-only">{t("Unread")}</span>
+        </span>
+      )}
+    </button>
   );
 }

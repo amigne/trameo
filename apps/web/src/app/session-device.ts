@@ -1,6 +1,6 @@
 /** A browser's user agent as a short description of the device (#148): browser and system. */
 
-export interface Device {
+interface Device {
   browser: string | null;
   system: string | null;
   mobile: boolean;

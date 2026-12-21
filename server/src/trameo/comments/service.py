@@ -2,7 +2,6 @@
 documents, and the notifications it gives (sent through the notifications module,
 ADR 0043)."""
 
-import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Collection
 from dataclasses import dataclass, field
@@ -10,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Final
 from uuid import UUID
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import bindparam, delete, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -23,6 +22,7 @@ from trameo.comments.document import (
     read_threads,
 )
 from trameo.comments.models import CommentIndex
+from trameo.core.debounce import Debouncer
 from trameo.core.notify import Event, Notifier
 
 logger = logging.getLogger(__name__)
@@ -80,6 +80,9 @@ class CommentService:
             )
             existing = {row.comment_id: row for row in rows}
             current: set[str] = set()
+            # Written at once after the loop, whatever the number of comments (#570).
+            added: list[dict[str, Any]] = []
+            changed: list[dict[str, Any]] = []
             for thread in threads:
                 for comment in thread.comments:
                     current.add(comment.id)
@@ -89,27 +92,21 @@ class CommentService:
                     fresh = now - _time(comment.created_at_ms) <= FRESH
                     named: set[str] = set(mentions)
                     if old is None:
-                        await conn.execute(
-                            insert(CommentIndex)
-                            .values(
-                                comment_id=comment.id,
-                                page_id=page_id,
-                                thread_id=thread.id,
-                                author_id=comment.author,
-                                mentions=mentions,
-                                text=text,
-                                created_at=_time(comment.created_at_ms),
-                            )
-                            .on_conflict_do_nothing()
+                        added.append(
+                            {
+                                "comment_id": comment.id,
+                                "page_id": page_id,
+                                "thread_id": thread.id,
+                                "author_id": comment.author,
+                                "mentions": mentions,
+                                "text": text,
+                                "created_at": _time(comment.created_at_ms),
+                            }
                         )
                         replied = _participants(thread, comment) - named
                     else:
                         if list(old.mentions) != mentions or old.text != text:
-                            await conn.execute(
-                                update(CommentIndex)
-                                .where(CommentIndex.comment_id == comment.id)
-                                .values(mentions=mentions, text=text)
-                            )
+                            changed.append({"id": comment.id, "m": mentions, "t": text})
                         named -= set(old.mentions)
                         replied = set()
                     if not fresh:
@@ -135,6 +132,15 @@ class CommentService:
                                     dedup_key=comment.id,
                                 )
                             )
+            if added:
+                await conn.execute(insert(CommentIndex).values(added).on_conflict_do_nothing())
+            if changed:
+                await conn.execute(
+                    update(CommentIndex)
+                    .where(CommentIndex.comment_id == bindparam("id"))
+                    .values(mentions=bindparam("m"), text=bindparam("t")),
+                    changed,
+                )
             gone = [cid for cid in existing if cid not in current]
             if gone:
                 await conn.execute(delete(CommentIndex).where(CommentIndex.comment_id.in_(gone)))
@@ -170,20 +176,16 @@ class CommentProjector:
     service: CommentService
     readers: Callable[[UUID], Awaitable[Collection[str] | None]]
     delay: float = 2.0
-    _pending: dict[UUID, Any] = field(default_factory=dict)
-    _tasks: dict[UUID, asyncio.Task[None]] = field(default_factory=dict)
+    _debouncer: Debouncer[UUID, Any] = field(init=False)
+
+    def __post_init__(self) -> None:
+        self._debouncer = Debouncer(self._project, lambda: self.delay)
 
     def notify(self, page_id: UUID, doc: Any) -> None:
-        self._pending[page_id] = doc
-        if page_id not in self._tasks:
-            self._tasks[page_id] = asyncio.create_task(self._run(page_id))
+        self._debouncer.put(page_id, doc)
 
-    async def _run(self, page_id: UUID) -> None:
+    async def _project(self, page_id: UUID, doc: Any) -> None:
         try:
-            await asyncio.sleep(self.delay)
-            doc = self._pending.pop(page_id, None)
-            if doc is None:
-                return
             threads = read_threads(doc)
             readers = await self.readers(page_id)
             if readers is None:
@@ -191,15 +193,7 @@ class CommentProjector:
             await self.service.project(page_id, threads, readers)
         except Exception:
             logger.exception("projecting the comments of page %s failed", page_id)
-        finally:
-            self._tasks.pop(page_id, None)
-            if page_id in self._pending:
-                self._tasks[page_id] = asyncio.create_task(self._run(page_id))
 
     async def flush(self) -> None:
         """Waits for the projections under way (tests, shutdown)."""
-        while self._tasks:
-            await asyncio.gather(*list(self._tasks.values()), return_exceptions=True)
-            # A turn for the loop: a done task leaves the set through a callback, and
-            # `gather` over done tasks does not yield (#486).
-            await asyncio.sleep(0)
+        await self._debouncer.flush()

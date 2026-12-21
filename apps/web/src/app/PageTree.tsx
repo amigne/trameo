@@ -54,6 +54,7 @@ import {
 } from "react";
 import type * as Y from "yjs";
 import { useAiMeta } from "./ai-settings.tsx";
+import { RowBoundary } from "./boundaries.tsx";
 import { copyPageLink } from "./copy-link.ts";
 import { deleteItems } from "./delete-items.ts";
 import { duplicateAndOpen } from "./duplicate.ts";
@@ -137,7 +138,7 @@ export function createAndOpen(doc: Y.Doc, parent: string | null): void {
 }
 
 /** A new subpage, opened with the prompt of the assistant (#78). */
-export function createAndWrite(doc: Y.Doc, parent: string): void {
+function createAndWrite(doc: Y.Doc, parent: string): void {
   const id = createPage(doc, { parent });
   setExpanded(parent, true);
   requestWriter(id);
@@ -356,75 +357,77 @@ export function PageTree({
           }}
           className="outline-none [&:focus-visible>div]:outline-2 [&:focus-visible>div]:outline-accent"
         >
-          <TreeRow
-            page={page}
-            depth={depth}
-            hasChildren={children.length > 0}
-            open={open}
-            active={page.id === currentPageId}
-            renaming={renamingId === page.id}
-            dragging={dragIds?.includes(page.id) ?? false}
-            selected={selected.has(page.id)}
-            drop={drop?.id === page.id ? drop.position : null}
-            readOnly={readOnly}
-            onToggle={() => setExpanded(page.id, !open)}
-            onClick={(event) => onRowClick(page, event)}
-            onAddChild={() => createAndOpen(doc, page.id)}
-            onAddWritten={
-              aiOn && page.kind !== "database" ? () => createAndWrite(doc, page.id) : null
-            }
-            onAddFolder={() => createFolderAndOpen(doc, page.id)}
-            onAddDatabase={() => createDatabaseAndOpen(doc, page.id)}
-            tagPicker={
-              page.kind === "page" ? (
-                <TagPicker doc={doc} pageId={page.id} pageTags={page.tags} tags={tags} />
-              ) : null
-            }
-            onIcon={(icon) => setIcon(doc, page.id, icon)}
-            onRename={() => setRenamingId(page.id)}
-            onRenamed={(title) => {
-              const text = titleText(doc, page.id);
-              if (text && title !== null) replaceText(text, title);
-              setRenamingId(null);
-              focusRow(page.id);
-            }}
-            onTrash={() => deleteItems(doc, [page.id])}
-            onDuplicate={
-              page.kind === "page" || page.kind === "database"
-                ? (withChildren) => void duplicateAndOpen(doc, page.id, withChildren)
-                : null
-            }
-            withChildrenLabel={
-              tree.children(page.id).length === 0
-                ? null
-                : page.kind === "database"
-                  ? t("Duplicate with rows")
-                  : t("Duplicate with subpages")
-            }
-            onDragStart={(event) => {
-              const ids =
-                selected.has(page.id) && selected.size > 1
-                  ? selectionRoots(tree, selected)
-                  : [page.id];
-              if (!selected.has(page.id)) clearSelection();
-              event.dataTransfer.setData(DRAG_TYPE, ids.join(","));
-              event.dataTransfer.setData(
-                "text/plain",
-                ids.length > 1
-                  ? t("{{count}} items", { count: ids.length })
-                  : pageLabel(page.title),
-              );
-              event.dataTransfer.effectAllowed = "move";
-              setDragIds(ids);
-            }}
-            onDragOver={(event) => onDragOver(event, page)}
-            onDrop={(event) => {
-              event.preventDefault();
-              if (drop) applyDrop(drop);
-              endDrag();
-            }}
-            onDragEnd={endDrag}
-          />
+          <RowBoundary resetKey={page}>
+            <TreeRow
+              page={page}
+              depth={depth}
+              hasChildren={children.length > 0}
+              open={open}
+              active={page.id === currentPageId}
+              renaming={renamingId === page.id}
+              dragging={dragIds?.includes(page.id) ?? false}
+              selected={selected.has(page.id)}
+              drop={drop?.id === page.id ? drop.position : null}
+              readOnly={readOnly}
+              onToggle={() => setExpanded(page.id, !open)}
+              onClick={(event) => onRowClick(page, event)}
+              onAddChild={() => createAndOpen(doc, page.id)}
+              onAddWritten={
+                aiOn && page.kind !== "database" ? () => createAndWrite(doc, page.id) : null
+              }
+              onAddFolder={() => createFolderAndOpen(doc, page.id)}
+              onAddDatabase={() => createDatabaseAndOpen(doc, page.id)}
+              tagPicker={
+                page.kind === "page" ? (
+                  <TagPicker doc={doc} pageId={page.id} pageTags={page.tags} tags={tags} />
+                ) : null
+              }
+              onIcon={(icon) => setIcon(doc, page.id, icon)}
+              onRename={() => setRenamingId(page.id)}
+              onRenamed={(title) => {
+                const text = titleText(doc, page.id);
+                if (text && title !== null) replaceText(text, title);
+                setRenamingId(null);
+                focusRow(page.id);
+              }}
+              onTrash={() => deleteItems(doc, [page.id])}
+              onDuplicate={
+                page.kind === "page" || page.kind === "database"
+                  ? (withChildren) => void duplicateAndOpen(doc, page.id, withChildren)
+                  : null
+              }
+              withChildrenLabel={
+                tree.children(page.id).length === 0
+                  ? null
+                  : page.kind === "database"
+                    ? t("Duplicate with rows")
+                    : t("Duplicate with subpages")
+              }
+              onDragStart={(event) => {
+                const ids =
+                  selected.has(page.id) && selected.size > 1
+                    ? selectionRoots(tree, selected)
+                    : [page.id];
+                if (!selected.has(page.id)) clearSelection();
+                event.dataTransfer.setData(DRAG_TYPE, ids.join(","));
+                event.dataTransfer.setData(
+                  "text/plain",
+                  ids.length > 1
+                    ? t("{{count}} items", { count: ids.length })
+                    : pageLabel(page.title),
+                );
+                event.dataTransfer.effectAllowed = "move";
+                setDragIds(ids);
+              }}
+              onDragOver={(event) => onDragOver(event, page)}
+              onDrop={(event) => {
+                event.preventDefault();
+                if (drop) applyDrop(drop);
+                endDrag();
+              }}
+              onDragEnd={endDrag}
+            />
+          </RowBoundary>
           {open && (
             // biome-ignore lint/a11y/useSemanticElements: group of an ARIA tree, not a set of fields
             <div role="group" className="flex flex-col gap-px">

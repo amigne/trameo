@@ -49,7 +49,7 @@ function relationsShown(): boolean {
 }
 
 /** The links of a page: from the server, else the last lists kept on the device. */
-export function usePageLinks(pageId: string) {
+function usePageLinks(pageId: string) {
   return useQuery({
     queryKey: ["page-links", pageId],
     staleTime: 0,

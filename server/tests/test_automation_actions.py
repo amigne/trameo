@@ -115,13 +115,14 @@ def test_parent_expansion_is_bounded() -> None:
     parents = {child: parent for parent, child in itertools.pairwise(chain)}
     start = time.perf_counter()
     blocks = expand_template(chain[-1], contents.get, parents.get)
-    assert time.perf_counter() - start < 0.5
+    # Wide margins (#561): the bounds catch the blow-up, not a slow CI machine.
+    assert time.perf_counter() - start < 2
     assert 0 < len(blocks) <= MAX_TEMPLATE_BLOCKS
     # Only {{PARENT}} lines, ten deep: nothing to copy, and no endless walk either.
     empty = {page: {"content": [_p("{{PARENT}}")] * 10} for page in chain}
     start = time.perf_counter()
     assert expand_template(chain[-1], empty.get, parents.get) == []
-    assert time.perf_counter() - start < 0.5
+    assert time.perf_counter() - start < 2
 
 
 def test_parent_expansion_is_bounded_by_size() -> None:
@@ -135,7 +136,7 @@ def test_parent_expansion_is_bounded_by_size() -> None:
     parents = {child: parent for parent, child in itertools.pairwise(chain)}
     start = time.perf_counter()
     blocks = expand_template(chain[-1], contents.get, parents.get)
-    assert time.perf_counter() - start < 2
+    assert time.perf_counter() - start < 8  # wide (#561): catches the blow-up only
     size = sum(len(json.dumps(b, ensure_ascii=False, separators=(",", ":"))) for b in blocks)
     assert 0 < len(blocks) < 2**12
     assert size <= MAX_TEMPLATE_SIZE

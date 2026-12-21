@@ -7,7 +7,7 @@ import { t } from "./i18n.ts";
 type Tone = "info" | "error";
 
 /** A button of a message (Undo, for example): it closes the message. */
-export interface ToastAction {
+interface ToastAction {
   label: string;
   run: () => void;
 }
@@ -28,7 +28,7 @@ function emit(next: readonly Toast[]): void {
   for (const listener of listeners) listener();
 }
 
-export function dismiss(id: number): void {
+function dismiss(id: number): void {
   emit(toasts.filter((t) => t.id !== id));
 }
 

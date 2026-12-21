@@ -1,11 +1,6 @@
 import { mergeAttributes, Node } from "@tiptap/core";
-import {
-  NodeViewContent,
-  type NodeViewProps,
-  NodeViewWrapper,
-  ReactNodeViewRenderer,
-} from "@tiptap/react";
-import { type BlockDefinition, IconGlyph, useEditable } from "@trameo/editor";
+import { NodeViewContent, type NodeViewProps, NodeViewWrapper } from "@tiptap/react";
+import { type BlockDefinition, IconGlyph, nodeView, useEditable } from "@trameo/editor";
 import {
   Bug,
   ChevronRight,
@@ -21,6 +16,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { textOf } from "./attrs.ts";
 import { msg, t } from "./i18n.ts";
 
 /**
@@ -107,15 +103,13 @@ const TONES = Object.keys(CALLOUT_TONES) as CalloutTone[];
 export type CalloutFold = "open" | "closed" | null;
 
 function toneOf(value: unknown): CalloutTone {
-  return typeof value === "string" && value in CALLOUT_TONES ? (value as CalloutTone) : "info";
+  return typeof value === "string" && Object.hasOwn(CALLOUT_TONES, value)
+    ? (value as CalloutTone)
+    : "info";
 }
 
 function foldOf(value: unknown): CalloutFold {
   return value === "open" || value === "closed" ? value : null;
-}
-
-function textOf(value: unknown): string | null {
-  return typeof value === "string" && value !== "" ? value : null;
 }
 
 /** First visible character (a composed emoji counts as one). */
@@ -310,7 +304,7 @@ function CalloutView({ node, updateAttributes, editor }: NodeViewProps) {
   );
 }
 
-export const Callout = Node.create({
+const Callout = Node.create({
   name: "callout",
   group: "block",
   content: "block+",
@@ -349,7 +343,7 @@ export const Callout = Node.create({
     return ["div", mergeAttributes({ "data-type": "callout" }, HTMLAttributes), 0];
   },
   addNodeView() {
-    return ReactNodeViewRenderer(CalloutView);
+    return nodeView(CalloutView);
   },
   addCommands() {
     return {

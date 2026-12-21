@@ -129,11 +129,6 @@ class PageActions:
             raise StepError("No page: choose one, or use a trigger about a page.")
         return _uuid(raw, "page")
 
-    async def _in_workspace(self, context: Context, page_id: UUID) -> None:
-        page = await self.services.documents.get_page(page_id)
-        if page is None or page.workspace_id != context.workspace_id:
-            raise StepError("The page is not in the workspace of the automation.")
-
     async def _variables(self, context: Context, title: str) -> dict[str, str]:
         zone = ZoneInfo(self.services.settings.time_zone)
         now = context.now.astimezone(zone)
@@ -170,12 +165,10 @@ class PageActions:
         folder = _uuid(config["folder"], "folder") if config.get("folder") else None
         template = _uuid(config["template"], "template") if config.get("template") else None
         if folder is not None:
-            await self._in_workspace(context, folder)
             await context.require_page(folder, "write")
         else:
             await context.require_workspace("write")
         if template is not None:
-            await self._in_workspace(context, template)
             await context.require_page(template, "read")
         root_id = root_doc_id(context.workspace_id)
         root = await self._copy(root_id)
@@ -205,7 +198,6 @@ class PageActions:
 
     async def insert(self, context: Context, config: dict[str, Any]) -> dict[str, Any]:
         page_id = self._page(context, config)
-        await self._in_workspace(context, page_id)
         await context.require_page(page_id, "write")
         position = str(config.get("position") or "end")
         heading = str(config.get("heading") or "")
@@ -213,7 +205,6 @@ class PageActions:
             raise StepError("Name the heading to insert under.")
         if config.get("template"):
             template = _uuid(config["template"], "template")
-            await self._in_workspace(context, template)
             await context.require_page(template, "read")
             page = await self.services.documents.get_page(page_id)
             blocks = await self._template_blocks(
@@ -236,7 +227,6 @@ class PageActions:
 
     async def set_properties(self, context: Context, config: dict[str, Any]) -> dict[str, Any]:
         page_id = self._page(context, config)
-        await self._in_workspace(context, page_id)
         await context.require_page(page_id, "write")
         values = config.get("values")
         if not isinstance(values, dict) or not values:
@@ -270,7 +260,6 @@ class PageActions:
 
     async def check(self, context: Context, config: dict[str, Any]) -> dict[str, Any]:
         page_id = self._page(context, config)
-        await self._in_workspace(context, page_id)
         await context.require_page(page_id, "write")
         checked = config.get("checked")
         doc = await self._copy(str(page_id))
@@ -286,7 +275,6 @@ class PageActions:
 
     async def tags(self, context: Context, config: dict[str, Any]) -> dict[str, Any]:
         page_id = self._page(context, config)
-        await self._in_workspace(context, page_id)
         await context.require_page(page_id, "write")
         add, remove = _names(config.get("add")), _names(config.get("remove"))
         if not add and not remove:
@@ -303,7 +291,6 @@ class PageActions:
 
     async def move(self, context: Context, config: dict[str, Any]) -> dict[str, Any]:
         page_id = self._page(context, config)
-        await self._in_workspace(context, page_id)
         await context.require_page(page_id, "write")
         root_id = root_doc_id(context.workspace_id)
         root = await self._copy(root_id)
@@ -313,7 +300,6 @@ class PageActions:
             else:
                 folder = _uuid(config["folder"], "folder") if config.get("folder") else None
                 if folder is not None:
-                    await self._in_workspace(context, folder)
                     await context.require_page(folder, "write")
                 update = move_page(root, page_id, folder)
         except OperationError as exc:

@@ -165,7 +165,7 @@ def file_item(raw: object) -> dict[str, str] | None:
     cleaned = name.strip()[:MAX_FILE_NAME] if isinstance(name, str) else ""
     file_id, url, kind = raw.get("fileId"), raw.get("url"), raw.get("type")
     if isinstance(file_id, str) and _valid_id(file_id):
-        item = {"fileId": file_id, "name": cleaned or "fichier"}
+        item = {"fileId": file_id, "name": cleaned or "file"}
         if isinstance(kind, str) and len(kind) <= 100 and _MEDIA_TYPE.fullmatch(kind):
             item["type"] = kind
         return item

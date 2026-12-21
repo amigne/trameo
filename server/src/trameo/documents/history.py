@@ -80,13 +80,6 @@ class ContentChanges:
         self.edited_count += len(diff.edited)
         self.removed_count += diff.removed
 
-    def merge(self, other: ContentChanges) -> None:
-        self.added |= other.added
-        self.edited |= other.edited
-        self.added_count += other.added_count
-        self.edited_count += other.edited_count
-        self.removed_count += other.removed_count
-
 
 def marks(blocks: Sequence[Node], changes: Iterable[ContentChanges]) -> list[tuple[int, Mark]]:
     """Blocks of a version left as some changes made them: (index, added or edited). A

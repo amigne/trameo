@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, HTTPException, Query, Request, status
+from fastapi import APIRouter, Query, Request, status
 from pydantic import BaseModel, Field, SecretStr
 
 from trameo.api.bootstrap import Services, create_workspace
@@ -113,7 +113,7 @@ async def start_import(
 UPLOAD_SIZE_HEADER = "x-trameo-upload-size"
 
 
-async def _receive(request: Request, services: ServicesDep, user_id: UUID) -> Path:
+async def _receive(request: Request, services: Services, user_id: UUID) -> Path:
     """Saves the uploaded archive (raw body) next to the other imports, within the limit,
     the disk space kept free and the account's quota (#290)."""
     limit = services.settings.max_import_bytes
@@ -258,13 +258,11 @@ async def _notion_import(
 )
 async def get_import(import_id: UUID, services: ServicesDep, user: CurrentUser) -> ImportOut:
     """Status of an import: progress, then report (pages, files, warnings)."""
+    missing = ApiError(status.HTTP_404_NOT_FOUND, "import_not_found", "Unknown import")
     job = await services.imports.get(import_id)
     if job is None:
-        raise ApiError(status.HTTP_404_NOT_FOUND, "import_not_found", "Unknown import")
-    try:
-        await require(services, user, job.workspace_id, "read")
-    except HTTPException as exc:
-        raise ApiError(status.HTTP_404_NOT_FOUND, "import_not_found", "Unknown import") from exc
+        raise missing
+    await require(services, user, job.workspace_id, "read", missing=missing)
     return ImportOut.of(job)
 
 

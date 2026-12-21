@@ -13,7 +13,8 @@ this module may not import (business modules are independent).
 import json
 import math
 import re
-from typing import Any, Literal, cast
+from collections.abc import Callable
+from typing import Any, Final, Literal, cast
 
 from pydantic import BaseModel, Field
 
@@ -239,34 +240,45 @@ def _date(raw: object) -> dict[str, str] | None:
 
 def _value(column: ColumnSpec, raw: object) -> Any:
     """The value of a cell, or None. Options are named; an unknown one is added."""
-    kind = column.type
-    if kind in NO_VALUES or raw is None:
+    if column.type in NO_VALUES or raw is None:
         return None
-    if kind == "text":
-        if isinstance(raw, bool) or not isinstance(raw, str | int | float):
+    return _VALUES.get(column.type, _picked_options)(column, raw)
+
+
+def _text_value(_column: ColumnSpec, raw: object) -> str | None:
+    if isinstance(raw, bool) or not isinstance(raw, str | int | float):
+        return None
+    return str(raw).strip()[:MAX_TEXT_VALUE] or None
+
+
+def _matching(pattern: re.Pattern[str]) -> Callable[[ColumnSpec, object], str | None]:
+    def read(_column: ColumnSpec, raw: object) -> str | None:
+        return raw.strip() if isinstance(raw, str) and pattern.fullmatch(raw.strip()) else None
+
+    return read
+
+
+def _number(_column: ColumnSpec, raw: object) -> int | float | None:
+    if isinstance(raw, str):
+        try:
+            raw = float(raw.replace(",", ".").replace(" ", "").rstrip("%"))
+        except ValueError:
             return None
-        return str(raw).strip()[:MAX_TEXT_VALUE] or None
-    if kind == "url":
-        return raw.strip() if isinstance(raw, str) and _URL.fullmatch(raw.strip()) else None
-    if kind == "email":
-        return raw.strip() if isinstance(raw, str) and _EMAIL.fullmatch(raw.strip()) else None
-    if kind == "number":
-        if isinstance(raw, str):
-            try:
-                raw = float(raw.replace(",", ".").replace(" ", "").rstrip("%"))
-            except ValueError:
-                return None
-        if isinstance(raw, bool) or not isinstance(raw, int | float) or not math.isfinite(raw):
-            return None
-        return int(raw) if isinstance(raw, float) and raw.is_integer() else raw
-    if kind == "checkbox":
-        if isinstance(raw, bool):
-            return raw
-        if isinstance(raw, str) and raw.strip().lower() in ("true", "yes", "oui", "vrai", "x"):
-            return True
-        return False if isinstance(raw, str) else None
-    if kind == "date":
-        return _date(raw)
+    if isinstance(raw, bool) or not isinstance(raw, int | float) or not math.isfinite(raw):
+        return None
+    return int(raw) if isinstance(raw, float) and raw.is_integer() else raw
+
+
+def _checkbox(_column: ColumnSpec, raw: object) -> bool | None:
+    if isinstance(raw, bool):
+        return raw
+    if isinstance(raw, str) and raw.strip().lower() in ("true", "yes", "oui", "vrai", "x"):
+        return True
+    return False if isinstance(raw, str) else None
+
+
+def _picked_options(column: ColumnSpec, raw: object) -> str | list[str] | None:
+    """Select and multi-select: the options named, added when unknown."""
     names = raw if isinstance(raw, list) else [raw]
     picked: list[str] = []
     for item in names:
@@ -284,7 +296,18 @@ def _value(column: ColumnSpec, raw: object) -> Any:
             picked.append(option.name)
     if not picked:
         return None
-    return picked[0] if kind == "select" else picked
+    return picked[0] if column.type == "select" else picked
+
+
+# How a cell of each column type is read (#571); the others hold options.
+_VALUES: Final[dict[str, Callable[[ColumnSpec, object], Any]]] = {
+    "text": _text_value,
+    "url": _matching(_URL),
+    "email": _matching(_EMAIL),
+    "number": _number,
+    "checkbox": _checkbox,
+    "date": lambda _column, raw: _date(raw),
+}
 
 
 def normalize(raw: object) -> DatabaseSpec:

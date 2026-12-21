@@ -31,7 +31,7 @@ function textOf(node: Y.XmlElement | Y.XmlText | Y.XmlHook): string {
 }
 
 /** Headings of a page, read directly from its Yjs fragment. */
-export function headingsOfFragment(fragment: Y.XmlFragment): PageHeading[] {
+function headingsOfFragment(fragment: Y.XmlFragment): PageHeading[] {
   const out: PageHeading[] = [];
   const walk = (nodes: readonly (Y.XmlElement | Y.XmlText | Y.XmlHook)[]) => {
     for (const node of nodes) {

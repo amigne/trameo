@@ -13,7 +13,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Query
-from pydantic import BaseModel
+from pydantic import AwareDatetime, BaseModel
 
 from trameo.api.bootstrap import Services
 from trameo.api.errors import ApiError
@@ -118,8 +118,9 @@ async def _entry_before_removal(
 async def my_activity(
     services: ServicesDep,
     user: CurrentUser,
-    start: Annotated[datetime, Query(description="Start of the period")],
-    end: Annotated[datetime, Query(description="End of the period, excluded")],
+    # With a time zone (#554): a naive date is refused (422), it cannot be compared.
+    start: Annotated[AwareDatetime, Query(description="Start of the period")],
+    end: Annotated[AwareDatetime, Query(description="End of the period, excluded")],
 ) -> ActivityOut:
     """The pages the current account created, edited or deleted during a period (a day of
     their journal), in all their workspaces, the most recent first."""

@@ -4,13 +4,9 @@ vi.mock("./native.ts", () => ({ native: { platform: "windows", version: "0.2.0" 
 vi.mock("./api.ts", () => ({ api: {} }));
 vi.mock("./i18n.ts", () => ({ useAppT: () => (text: string) => text }));
 
-const { appVersion, versionsDiffer } = await import("./version-warning.tsx");
+const { versionsDiffer } = await import("./version-warning.tsx");
 
 describe("versions of the application and its server (#353)", () => {
-  it("reads the version the application sets", () => {
-    expect(appVersion()).toBe("0.2.0");
-  });
-
   it("warns only when both are known and differ", () => {
     expect(versionsDiffer("0.2.0", "0.1.3")).toBe(true);
     expect(versionsDiffer("0.2.0", "0.2.0")).toBe(false);
@@ -19,5 +15,14 @@ describe("versions of the application and its server (#353)", () => {
     expect(versionsDiffer(null, "0.1.3")).toBe(false);
     expect(versionsDiffer("0.2.0", null)).toBe(false);
     expect(versionsDiffer("0.2.0", undefined)).toBe(false);
+  });
+
+  it("reads the npm and Python spellings of a pre-release as one (#557)", () => {
+    expect(versionsDiffer("0.3.5-rc.1", "0.3.5rc1")).toBe(false);
+    expect(versionsDiffer("0.3.5-beta.2", "0.3.5b2")).toBe(false);
+    expect(versionsDiffer("v0.3.5", "0.3.5")).toBe(false);
+    expect(versionsDiffer("0.3.5-rc.1", "0.3.5rc2")).toBe(true);
+    expect(versionsDiffer("0.3.5-rc.1", "0.3.5")).toBe(true);
+    expect(versionsDiffer("0.3.5", "0.3.6")).toBe(true);
   });
 });

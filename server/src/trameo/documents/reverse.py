@@ -8,8 +8,8 @@ out of the trash, whose `sourceProperty` is still a relation limited to B; an in
 column is shown nowhere.
 
 `reverse_columns` is pure: the caller loads the source documents (`reverse_sources` says
-which), or lets `load_reverse` do it with its own loader; `documents.linked.load_linked`
-gives them with the rollups (#417), which can read a reverse relation.
+which); `documents.linked.load_linked` loads them and gives the columns with the rollups
+(#417), which can read a reverse relation.
 """
 
 from collections.abc import Awaitable, Callable, Mapping
@@ -137,14 +137,3 @@ def reverse_columns(
                 if len(found) < MAX_MULTI and str(row.id) not in found:
                     found.append(str(row.id))
     return LinkedColumns(names, values)
-
-
-async def load_reverse(
-    root: Doc[Any], database_id: UUID, db: Doc[Any], load: LoadDoc
-) -> LinkedColumns:
-    """`reverse_columns`, the source documents read with `load` (document id → document).
-    A database showing one of its own relations reuses `db`."""
-    sources: dict[UUID, Doc[Any]] = {}
-    for source in reverse_sources(root, db):
-        sources[source] = db if source == database_id else await load(str(source))
-    return reverse_columns(root, database_id, db, sources)

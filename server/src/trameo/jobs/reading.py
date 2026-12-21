@@ -30,7 +30,7 @@ from trameo.documents.row_template import (
 from trameo.documents.search_text import page_content
 from trameo.documents.tree import read_synced, read_tree
 from trameo.files import AttachmentInfo, FileService
-from trameo.identity import IdentityService
+from trameo.identity import IdentityService, UserInfo
 from trameo.workspaces import root_doc_id
 
 LoadDoc = Callable[[str], Awaitable[Doc[Any]]]
@@ -109,13 +109,20 @@ def synced_loader(
     return load
 
 
+async def member_users(
+    access: AccessService, identity: IdentityService, workspace_id: UUID
+) -> dict[UUID, UserInfo]:
+    """The accounts of the members of a workspace, by id."""
+    members = await access.members(workspace_id)
+    return await identity.users_by_ids([m.user_id for m in members])
+
+
 async def member_names(
     access: AccessService, identity: IdentityService, workspace_id: UUID
 ) -> dict[str, str]:
     """Account id → name of the members of a workspace, for person values (never an
     e-mail)."""
-    members = await access.members(workspace_id)
-    users = await identity.users_by_ids([m.user_id for m in members])
+    users = await member_users(access, identity, workspace_id)
     return {str(uid): (user.name or "").strip() or "Membre" for uid, user in users.items()}
 
 

@@ -41,6 +41,8 @@ jobs:
           version="${tag#v}"
           project=$(sed -n 's/^version = "\(.*\)"$/\1/p' server/pyproject.toml | head -1)
           package=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' server/src/trameo/__init__.py)
+          # The Windows client and its crate carry the tag's own form (#572).
+          desktop=$(sed -n 's/^version = "\(.*\)"$/\1/p' apps/desktop/src-tauri/Cargo.toml | head -1)
           # A pre-release is written 1.0.0-rc.1 in the tag, 1.0.0rc1 in Python (PEP 440).
           norm() {
             local base="${1%%[!0-9.]*}"
@@ -50,6 +52,10 @@ jobs:
           if [ "$(norm "$project")" != "$(norm "$version")" ] \
             || [ "$(norm "$package")" != "$(norm "$version")" ]; then
             echo "::error::Tag $tag, but server/pyproject.toml says $project and trameo.__version__ says $package"
+            exit 1
+          fi
+          if [ "$desktop" != "$version" ]; then
+            echo "::error::Tag $tag, but apps/desktop/src-tauri/Cargo.toml says $desktop"
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -85,16 +91,14 @@ jobs:
       fail-fast: true
       matrix:
         include:
-          # API and worker. Block modules come from the extensions folder.
+          # API and worker.
           - image: trameo-server
             context: server
             file: server/Dockerfile
-            build-contexts: extensions=extensions
           # The application, served by Caddy, which also proxies to the API.
           - image: trameo-web
             context: .
             file: deploy/web.Dockerfile
-            build-contexts: ""
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -124,7 +128,6 @@ jobs:
         with:
           context: ${{ matrix.context }}
           file: ${{ matrix.file }}
-          build-contexts: ${{ matrix.build-contexts }}
           platforms: linux/amd64
           push: true
           tags: ${{ steps.meta.outputs.tags }}
@@ -190,7 +193,9 @@ jobs:
           # change what is built.
           package-manager-cache: false
       - run: pnpm install --frozen-lockfile
+      # In the crate, where rust-toolchain.toml chooses the Rust that builds it.
       - run: rustup target add aarch64-linux-android
+        working-directory: apps/desktop/src-tauri
       - run: pnpm --filter @trameo/web build
       - name: APK
         env:

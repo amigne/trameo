@@ -8,7 +8,7 @@ updates to apply through the sync hub, like the client would.
 
 import math
 import time
-from collections.abc import Collection, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID, uuid4
@@ -139,76 +139,120 @@ def _option(writer: PropertyWriter, column: PropertyDef, raw: object) -> str:
     return option_id
 
 
+# One reader per column type (#566): the API value, checked, as stored.
+@dataclass(frozen=True, slots=True)
+class _Input:
+    writer: PropertyWriter
+    column: PropertyDef
+    raw: Any
+    members: Collection[str]
+
+    def fail(self, expected: str) -> RowError:
+        return RowError(f"{self.column.name}: {expected}", column=self.column.name)
+
+
+def _text_value(value: _Input) -> Any:
+    if not isinstance(value.raw, str):
+        raise value.fail("a text is expected")
+    return value.raw[:MAX_TEXT_VALUE] if value.raw.strip() else None
+
+
+def _number_value(value: _Input) -> Any:
+    raw = value.raw
+    if isinstance(raw, bool) or not isinstance(raw, int | float) or not math.isfinite(raw):
+        raise value.fail("a number is expected")
+    return raw
+
+
+def _checkbox_value(value: _Input) -> Any:
+    if not isinstance(value.raw, bool):
+        raise value.fail("true or false is expected")
+    return value.raw
+
+
+def _date_value(value: _Input) -> Any:
+    raw = value.raw
+    normalized = normalize_value(value.column, {"start": raw} if isinstance(raw, str) else raw)
+    if normalized is None:
+        raise value.fail("a date YYYY-MM-DD, YYYY-MM-DDTHH:MMZ or {start, end} is expected")
+    return normalized
+
+
+def _select_value(value: _Input) -> Any:
+    return _option(value.writer, value.column, value.raw)
+
+
+def _multi_select_value(value: _Input) -> Any:
+    if not isinstance(value.raw, list):
+        raise value.fail("a list of options is expected")
+    ids = list(dict.fromkeys(_option(value.writer, value.column, v) for v in value.raw))
+    return ids[:MAX_MULTI] or None
+
+
+def _person_value(value: _Input) -> Any:
+    raw = value.raw
+    if not isinstance(raw, list) or not all(isinstance(v, str) for v in raw):
+        raise value.fail("a list of member ids is expected")
+    ids = list(dict.fromkeys(raw))
+    unknown = [v for v in ids if v not in value.members]
+    if unknown:
+        raise value.fail(f"not members of the workspace: {', '.join(unknown)}")
+    if value.column.single and len(ids) > 1:
+        raise value.fail("a single person")
+    return ids[:MAX_MULTI] or None
+
+
+def _relation_value(value: _Input) -> Any:
+    raw = value.raw
+    # Page ids of the workspace (#318): a page deleted since is not checked here.
+    if not isinstance(raw, list) or not all(isinstance(v, str) and _page_id(v) for v in raw):
+        raise value.fail("a list of page ids is expected")
+    ids = list(dict.fromkeys(raw))
+    if value.column.single and len(ids) > 1:
+        raise value.fail("a single page")
+    return ids[:MAX_MULTI] or None
+
+
+def _files_value(value: _Input) -> Any:
+    if not isinstance(value.raw, list):
+        raise value.fail("a list of links {url, name} is expected")
+    items = []
+    for raw in value.raw:
+        # Files of the workspace are sent by their device (ADR 0008): links only here.
+        item = file_item(raw) if isinstance(raw, dict) and "fileId" not in raw else None
+        if item is None:
+            raise value.fail("only links {url, name} can be written here")
+        items.append(item)
+    return items[:MAX_MULTI] or None
+
+
+_READERS: dict[str, Callable[[_Input], Any]] = {
+    "text": _text_value,
+    "url": _text_value,
+    "email": _text_value,
+    "number": _number_value,
+    "checkbox": _checkbox_value,
+    "date": _date_value,
+    "select": _select_value,
+    "multiSelect": _multi_select_value,
+    "person": _person_value,
+    "relation": _relation_value,
+    "files": _files_value,
+}
+
+
 def stored_value(
     writer: PropertyWriter, column: PropertyDef, raw: object, members: Collection[str]
 ) -> Any:
     """The value to store for an API value, or None to empty the cell. Raises `RowError`."""
     if raw is None:
         return None
-    kind = column.type
-    name = column.name
-    if kind in COMPUTED_TYPES:
-        raise RowError(f"{name} is computed: it cannot be written", column=name)
-    if kind in ("text", "url", "email"):
-        if not isinstance(raw, str):
-            raise RowError(f"{name}: a text is expected", column=name)
-        return raw[:MAX_TEXT_VALUE] if raw.strip() else None
-    if kind == "number":
-        if isinstance(raw, bool) or not isinstance(raw, int | float) or not math.isfinite(raw):
-            raise RowError(f"{name}: a number is expected", column=name)
-        return raw
-    if kind == "checkbox":
-        if not isinstance(raw, bool):
-            raise RowError(f"{name}: true or false is expected", column=name)
-        return raw
-    if kind == "date":
-        value = {"start": raw} if isinstance(raw, str) else raw
-        normalized = normalize_value(column, value)
-        if normalized is None:
-            raise RowError(
-                f"{name}: a date YYYY-MM-DD, YYYY-MM-DDTHH:MMZ or {{start, end}} is expected",
-                column=name,
-            )
-        return normalized
-    if kind == "select":
-        return _option(writer, column, raw)
-    if kind == "multiSelect":
-        if not isinstance(raw, list):
-            raise RowError(f"{name}: a list of options is expected", column=name)
-        ids = list(dict.fromkeys(_option(writer, column, v) for v in raw))
-        return ids[:MAX_MULTI] or None
-    if kind == "person":
-        if not isinstance(raw, list) or not all(isinstance(v, str) for v in raw):
-            raise RowError(f"{name}: a list of member ids is expected", column=name)
-        ids = list(dict.fromkeys(raw))
-        unknown = [v for v in ids if v not in members]
-        if unknown:
-            raise RowError(
-                f"{name}: not members of the workspace: {', '.join(unknown)}", column=name
-            )
-        if column.single and len(ids) > 1:
-            raise RowError(f"{name}: a single person", column=name)
-        return ids[:MAX_MULTI] or None
-    if kind == "relation":
-        # Page ids of the workspace (#318): a page deleted since is not checked here.
-        if not isinstance(raw, list) or not all(isinstance(v, str) and _page_id(v) for v in raw):
-            raise RowError(f"{name}: a list of page ids is expected", column=name)
-        ids = list(dict.fromkeys(raw))
-        if column.single and len(ids) > 1:
-            raise RowError(f"{name}: a single page", column=name)
-        return ids[:MAX_MULTI] or None
-    if kind == "files":
-        if not isinstance(raw, list):
-            raise RowError(f"{name}: a list of links {{url, name}} is expected", column=name)
-        items = []
-        for value in raw:
-            # Files of the workspace are sent by their device (ADR 0008): links only here.
-            item = file_item(value) if isinstance(value, dict) and "fileId" not in value else None
-            if item is None:
-                raise RowError(f"{name}: only links {{url, name}} can be written here", column=name)
-            items.append(item)
-        return items[:MAX_MULTI] or None
-    raise RowError(f"{name}: unsupported type ({kind})", column=name)
+    if column.type in COMPUTED_TYPES:
+        raise RowError(f"{column.name} is computed: it cannot be written", column=column.name)
+    reader = _READERS.get(column.type)
+    if reader is None:
+        raise RowError(f"{column.name}: unsupported type ({column.type})", column=column.name)
+    return reader(_Input(writer, column, raw, members))
 
 
 def _write_values(

@@ -53,9 +53,11 @@ Importez un `.zip` de fichiers `.md` venant de n'importe quel autre outil. Les d
 - La taille d'une archive est limitée par votre serveur ; la fenêtre indique la limite.
 - Vous pouvez lancer au plus deux imports à la fois.
 - Les fichiers d'un import comptent dans votre quota de stockage, quand votre serveur en fixe un. Une fois le quota atteint, les fichiers restants sont laissés de côté et le rapport d'import les liste.
-- Une note de plus de 20 Mo est ignorée, et signalée dans le rapport.
+- Une note de plus de 20 Mo est ignorée, et signalée dans le rapport. Une page de plus de 5 Mo de texte est gardée entière en Markdown, dans un bloc importé.
+- Une archive contient au plus 50 000 fichiers. Une fois décompressé, son contenu fait au plus 5 Go, et au plus dix fois la taille de l'archive.
+- Un en-tête YAML de plus de 64 Ko, ou qui utilise des ancres et des alias (`&nom`, `*nom`), n'est pas lu : il est gardé dans la page dans un bloc importé. Au plus 100 tags sont lus dans un en-tête.
 - Le contenu que Trameo ne sait pas encore afficher est gardé dans un bloc importé, qui peut être copié, transformé en bloc de code ou supprimé.
-- Les images hébergées ailleurs que dans l'export ne sont pas téléchargées.
+- Les images hébergées ailleurs que dans l'export ne sont pas téléchargées. Avec la connexion Notion, les icônes des pages le sont : une image externe utilisée comme icône devient une icône image.
 - Les commentaires, et les formules des bases Notion, ne sont pas importés (les formules gardent leur résultat).
 - Les mentions de personnes venant de Notion gardent leur nom mais ne sont reliées à aucun compte Trameo.
 - Une relation Notion vers une base qui n'est pas importée garde les titres de ses pages, en texte ; une agrégation Notion que Trameo ne sait pas calculer (une fonction non proposée, ou qui lit le titre, une formule ou une autre agrégation) garde son résultat. Avec une archive d'export, relations et agrégations gardent leur texte.

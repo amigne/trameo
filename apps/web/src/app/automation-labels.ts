@@ -81,12 +81,17 @@ const ENTRIES: Record<string, EntryText> = {
   },
 };
 
+/** A value of a label table, for a key of an automation (synced): own keys only (#541). */
+function own<T>(table: Record<string, T>, key: string): T | undefined {
+  return Object.hasOwn(table, key) ? table[key] : undefined;
+}
+
 export function entryLabel(id: string, fallback: string): string {
-  return ENTRIES[id]?.label() ?? fallback;
+  return own(ENTRIES, id)?.label() ?? fallback;
 }
 
 export function entryDescription(id: string, fallback: string): string {
-  return ENTRIES[id]?.description?.() ?? fallback;
+  return own(ENTRIES, id)?.description?.() ?? fallback;
 }
 
 const SETTINGS: Record<string, () => string> = {
@@ -179,7 +184,7 @@ export function settingLabel(entry: string, name: string, fallback: string): str
   if (entry === "core.ai_agent" && name === "folder") return t("Folder of the new page");
   if (entry === "core.ai_agent" && name === "template") return t("Template of the new page");
   if (entry === "core.ai_agent" && name === "title") return t("Title of the new page");
-  if (entry.startsWith("core.")) return SETTINGS[name]?.() ?? fallback;
+  if (entry.startsWith("core.")) return own(SETTINGS, name)?.() ?? fallback;
   return fallback || name;
 }
 
@@ -222,7 +227,7 @@ const CHOICES: Record<string, () => string> = {
 };
 
 export function choiceLabel(entry: string, value: string): string {
-  return entry.startsWith("core.") ? (CHOICES[value]?.() ?? value) : value;
+  return entry.startsWith("core.") ? (own(CHOICES, value)?.() ?? value) : value;
 }
 
 export function automationState(state: string): string {
@@ -252,7 +257,7 @@ export function reasonLabel(reason: string): string {
     case "rate":
       return t("it was started too often");
     case "module":
-      return t("a module it uses was removed or disabled");
+      return t("a module it uses was removed, disabled or limited to other workspaces");
     case "paused":
       return t("it is paused");
     case "suspended":

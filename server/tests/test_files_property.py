@@ -34,7 +34,7 @@ def test_items_are_files_or_links() -> None:
     ]
     assert file_items(raw) == [
         {"fileId": PHOTO, "name": "photo.png", "type": "image/png"},
-        {"fileId": NOTICE, "name": "fichier"},
+        {"fileId": NOTICE, "name": "file"},
         {"url": "https://example.org/a.pdf", "name": "A"},
     ]
 

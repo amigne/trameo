@@ -25,13 +25,14 @@ import {
 import { useInstance } from "./api.ts";
 import { useFileHost } from "./files.ts";
 import { t } from "./i18n.ts";
+import { shownMessage } from "./shown-error.ts";
 import { useWorkspace } from "./workspace.tsx";
 
 const noop = () => {};
 const remote = { state: "remote" } as const;
 
 /** File host of the current workspace; uploads only when `editable`. */
-export function useWorkspaceFiles(editable: boolean): FileHost | null {
+function useWorkspaceFiles(editable: boolean): FileHost | null {
   const workspace = useWorkspace();
   const instance = useInstance();
   return useFileHost(
@@ -47,7 +48,7 @@ export function WorkspaceIcons({ children }: { children: ReactNode }) {
 }
 
 /** Address of an item, following the upload of a new file. */
-export function useFileSrc(files: FileHost | null, item: FileValue | undefined): string | null {
+function useFileSrc(files: FileHost | null, item: FileValue | undefined): string | null {
   const fileId = item?.fileId ?? null;
   useSyncExternalStore(
     (listener) => (files && fileId ? files.subscribe(fileId, listener) : noop),
@@ -138,7 +139,7 @@ export function FilesValue({
       }
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("File refused."));
+      setError(shownMessage(e, t("File refused.")));
     }
     if (added.length) set([...items, ...added]);
   };
@@ -161,7 +162,10 @@ export function FilesValue({
       <PopoverTrigger asChild>
         <button
           type="button"
-          aria-label={`${property.name} : ${items.map((f) => f.name).join(", ") || t("empty")}`}
+          aria-label={t("{{name}}: {{value}}", {
+            name: property.name,
+            value: items.map((f) => f.name).join(", ") || t("empty"),
+          })}
           className="flex min-h-7 w-full flex-wrap items-center gap-1 rounded-md px-1.5 py-0.5 text-left hover:bg-bg-hover"
         >
           {items.length ? (

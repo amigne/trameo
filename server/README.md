@@ -1,16 +1,16 @@
-# Serveur Trameo
+# Trameo server
 
-Paquet Python `trameo` : API REST, synchro Yjs et tâches de fond. Voir [../docs/architecture.md](../docs/architecture.md).
+Python package `trameo`: REST API, Yjs sync and background jobs. See [../docs/architecture.md](../docs/architecture.md).
 
-Tout passe par [uv](https://docs.astral.sh/uv/) :
+Everything goes through [uv](https://docs.astral.sh/uv/):
 
 ```bash
-uv sync                      # installe Python 3.15 (.python-version) et crée .venv
-uv run trameo migrate        # migre la base (TRAMEO_DATABASE_URL)
-uv run trameo serve --reload # API sur http://localhost:8000
-uv run trameo worker         # tâches de fond
-uv run pytest                # tests (lance un PostgreSQL 19 dans Docker)
+uv sync                      # installs Python 3.15 (.python-version) and creates .venv
+uv run trameo migrate        # migrates the database (TRAMEO_DATABASE_URL)
+uv run trameo serve --reload # API on http://localhost:8000
+uv run trameo worker         # background jobs
+uv run pytest                # tests (starts a PostgreSQL 19 in Docker)
 uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run lint-imports
 ```
 
-Un test bloqué plus de 300 secondes arrête la suite et affiche les piles des threads et des tâches asyncio, ainsi que les sessions PostgreSQL en attente d'un verrou. `TRAMEO_TEST_TIMEOUT` change ce délai (en secondes, `0` pour le désactiver).
+A test stuck for more than 300 seconds stops the suite and prints the stacks of the threads and asyncio tasks, and the PostgreSQL sessions waiting for a lock. `TRAMEO_TEST_TIMEOUT` changes that delay (in seconds, `0` to turn it off).

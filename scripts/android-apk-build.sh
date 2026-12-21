@@ -23,7 +23,7 @@ if [ -n "${VERSION:-}" ]; then config=(--config "{\"version\":\"${VERSION%%-*}\"
 rm -rf src-tauri/gen/android
 pnpm tauri android init --ci "${config[@]}"
 pnpm tauri icon ../web/public/favicon.svg -o "$work/icons" > /dev/null
-cp -r "$work/icons/android/." src-tauri/gen/android/app/src/main/res/
+cp -R "$work/icons/android/." src-tauri/gen/android/app/src/main/res/
 # Trameo's activity, which keeps the page out of the system bars (#393), replaces the
 # generated one; it must still be in the package of the application.
 activity=$(find src-tauri/gen/android/app/src/main -name MainActivity.kt)
@@ -48,7 +48,7 @@ pnpm tauri android build --apk --target aarch64 --ci "${config[@]}"
 unsigned=$(find src-tauri/gen/android/app/build/outputs/apk -name '*-unsigned.apk' | head -1)
 test -n "$unsigned"
 
-tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+tools="$ANDROID_HOME/build-tools/$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort -V | tail -1)"
 mkdir -p "$(dirname "$out")"
 "$tools/zipalign" -p -f 4 "$unsigned" "$out"
 # The rules reached the built APK.

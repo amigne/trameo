@@ -1,6 +1,5 @@
 """Public service of the documents module: projection of the tree and the tags into tables."""
 
-import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -9,16 +8,18 @@ from typing import Any
 from uuid import UUID
 
 from pycrdt import Doc
-from sqlalchemy import delete, func, select, text
+from sqlalchemy import delete, func, literal, select, text, union_all
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
+from trameo.core.debounce import Debouncer
 from trameo.documents.models import Page, PageOwner, PageTag, Tag
 from trameo.documents.tree import (
     SYNCED_KIND,
     PageNode,
     TagIndex,
     effective_parents,
+    in_trash,
     projected_nodes,
     read_tags,
 )
@@ -110,6 +111,7 @@ class DocumentService:
         tags: TagIndex | None,
     ) -> None:
         parents = effective_parents(nodes)
+        trash = in_trash(nodes, parents)
         rows = [
             {
                 "id": node.id,
@@ -124,6 +126,7 @@ class DocumentService:
                     if node.trashed_at_ms is not None
                     else None
                 ),
+                "in_trash": node.id in trash,
                 "review_at": node.review_at,
                 "review_owner": node.review_owner,
                 # Only a note at the root (of a personal workspace) is a scratchpad note.
@@ -157,6 +160,7 @@ class DocumentService:
                             "title",
                             "icon",
                             "trashed_at",
+                            "in_trash",
                             "review_at",
                             "review_owner",
                             "scratchpad_at",
@@ -217,7 +221,7 @@ class DocumentService:
                 select(Page).where(
                     Page.review_at <= day,
                     Page.review_owner.is_not(None),
-                    Page.trashed_at.is_(None),
+                    ~Page.in_trash,
                 )
             )
             return [Page(**row._mapping) for row in rows]
@@ -225,9 +229,7 @@ class DocumentService:
     async def scratchpad_due(self, day: date) -> list[Page]:
         """Scratchpad notes out of the trash whose reminder day is `day` or before (#413)."""
         async with self._engine.connect() as conn:
-            rows = await conn.execute(
-                select(Page).where(Page.scratchpad_at <= day, Page.trashed_at.is_(None))
-            )
+            rows = await conn.execute(select(Page).where(Page.scratchpad_at <= day, ~Page.in_trash))
             return [Page(**row._mapping) for row in rows]
 
     async def get_pages(self, page_ids: list[UUID]) -> dict[UUID, Page]:
@@ -237,6 +239,20 @@ class DocumentService:
         async with self._engine.connect() as conn:
             rows = await conn.execute(select(Page).where(Page.id.in_(page_ids)))
             return {row.id: Page(**row._mapping) for row in rows}
+
+    async def page_workspace(self, page_id: UUID) -> PageClaim | None:
+        """The workspace of a page in a tree, else who owns its id (even after it left
+        the tree, `page_owner`); None if neither. One query (#570)."""
+        in_tree = select(Page.workspace_id, literal(0).label("rank")).where(Page.id == page_id)
+        claimed = select(PageOwner.workspace_id, literal(1).label("rank")).where(
+            PageOwner.page_id == page_id
+        )
+        both = union_all(in_tree, claimed).subquery()
+        async with self._engine.connect() as conn:
+            row = (
+                await conn.execute(select(both.c.workspace_id).order_by(both.c.rank).limit(1))
+            ).first()
+            return None if row is None else PageClaim(row.workspace_id)
 
     async def page_owner(self, page_id: UUID) -> PageClaim | None:
         """Who owns a page id, even after the page left the tree; None if nobody yet."""
@@ -309,7 +325,7 @@ class DocumentService:
             select(func.count())
             .select_from(PageTag)
             .join(Page, Page.id == PageTag.page_id)
-            .where(PageTag.tag_id == Tag.id, Page.trashed_at.is_(None))
+            .where(PageTag.tag_id == Tag.id, ~Page.in_trash)
             .scalar_subquery()
         )
         async with self._engine.connect() as conn:
@@ -375,38 +391,22 @@ class TreeProjector:
 
     def __init__(self, service: DocumentService, delay: float = 0.3) -> None:
         self._service = service
-        self._delay = delay
-        # Called after each projection written (to evaluate pending rights again, for example).
-        self.on_projected: Callable[[UUID], Awaitable[None]] | None = None
-        self._pending: dict[UUID, Doc[Any]] = {}
-        self._tasks: dict[UUID, asyncio.Task[None]] = {}
+        self._debouncer = Debouncer[UUID, Doc[Any]](self._project, delay)
+
+    @property
+    def on_projected(self) -> Callable[[UUID], Awaitable[None]] | None:
+        """Called after each projection written (to evaluate pending rights again, for
+        example), outside the pending work: it may call `flush`."""
+        return self._debouncer.then
+
+    @on_projected.setter
+    def on_projected(self, callback: Callable[[UUID], Awaitable[None]] | None) -> None:
+        self._debouncer.then = callback
 
     def notify(self, workspace_id: UUID, doc: Doc[Any]) -> None:
-        self._pending[workspace_id] = doc
-        if workspace_id not in self._tasks:
-            self._tasks[workspace_id] = asyncio.create_task(self._run(workspace_id))
+        self._debouncer.put(workspace_id, doc)
 
-    async def _run(self, workspace_id: UUID) -> None:
-        try:
-            await asyncio.sleep(self._delay)
-            projected = await self._project(workspace_id)
-        finally:
-            self._tasks.pop(workspace_id, None)
-            # Changed while the projection was written: project again, or the change would
-            # wait for the next one (#282).
-            if workspace_id in self._pending:
-                self._tasks[workspace_id] = asyncio.create_task(self._run(workspace_id))
-        # Outside the registered task: the callback may call `flush` without waiting for itself.
-        if projected and self.on_projected is not None:
-            try:
-                await self.on_projected(workspace_id)
-            except Exception:
-                logger.exception("callback after the projection of workspace %s", workspace_id)
-
-    async def _project(self, workspace_id: UUID) -> bool:
-        doc = self._pending.pop(workspace_id, None)
-        if doc is None:
-            return False
+    async def _project(self, workspace_id: UUID, doc: Doc[Any]) -> bool:
         # Synchronous read: no update can come in between.
         nodes = projected_nodes(doc)
         tags = read_tags(doc)
@@ -418,12 +418,8 @@ class TreeProjector:
         return True
 
     def pending(self, workspace_id: UUID) -> bool:
-        return workspace_id in self._tasks
+        return self._debouncer.scheduled(workspace_id)
 
     async def flush(self) -> None:
         """Waits for the pending projections (process shutdown, tests)."""
-        while self._tasks:
-            await asyncio.gather(*self._tasks.values(), return_exceptions=True)
-            # A turn for the loop: a done task leaves the set through a callback, and
-            # `gather` over done tasks does not yield (#486).
-            await asyncio.sleep(0)
+        await self._debouncer.flush()

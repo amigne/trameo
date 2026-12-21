@@ -16,6 +16,7 @@ from trameo.api.page_transfer import (
     check_destination,
     clear_source,
     copy_document,
+    keep_rows,
     select_items,
     write_entries,
 )
@@ -71,6 +72,21 @@ def test_rows_chosen_without_their_database() -> None:
     selection = select_items(read_tree(root), [UUID(row)])
     assert selection.rows_alone == {UUID(row): UUID(db)}
     assert select_items(read_tree(root), [UUID(db)]).rows_alone == {}
+
+
+def test_keep_rows_strips_the_rows_left_out() -> None:
+    """#562: a database copied with part of its rows keeps only their values."""
+    database: Doc[Any] = Doc()
+    kept, left = _id(), _id()
+    rows = database.get(PAGES, type=Map)
+    rows[kept] = Map({"status": "done"})
+    rows[left] = Map({"status": "secret"})
+    database.get(PROPERTIES, type=Map)["status"] = Map({"name": "Status", "type": "text"})
+    keep_rows(database, {kept})
+    assert set(database.get(PAGES, type=Map).keys()) == {kept}
+    assert "status" in database.get(PROPERTIES, type=Map)
+    keep_rows(database, set())
+    assert len(database.get(PAGES, type=Map)) == 0
 
 
 def test_destination_is_a_page_or_a_folder() -> None:
@@ -448,3 +464,43 @@ async def test_items_of_another_workspace_are_refused(
     assert len(team_root.get(SYNCED, type=Map)) == 0
     synced = (await services.load_doc(sync_id)).get("content", type=XmlFragment)
     assert str(synced.children[0].children[0]) == "Bob's synced secret"
+
+
+@pytest.mark.db
+async def test_copied_database_leaves_out_the_values_of_rows_in_the_trash(
+    client: httpx.AsyncClient, alice: Account
+) -> None:
+    """#562: a row in the trash is not carried, and neither are its values."""
+    services = client._transport.app.state.services  # type: ignore[attr-defined]
+    team = await _shared(client, alice)
+    home = alice.workspace_id
+    db, kept, trashed = _id(), _id(), _id()
+
+    def tree(doc: Doc[Any]) -> None:
+        _page(doc, db, None, "Tasks", kind="database")
+        _page(doc, kept, db, "Kept")
+        _page(doc, trashed, db, "Trashed", trashedAt=5.0)
+
+    def values(doc: Doc[Any]) -> None:
+        doc.get(PROPERTIES, type=Map)["note"] = Map({"name": "Note", "type": "text"})
+        rows = doc.get(PAGES, type=Map)
+        rows[kept] = Map({"note": "visible"})
+        rows[trashed] = Map({"note": "left behind"})
+
+    await _apply(services, root_doc_id(UUID(home)), tree)
+    await _apply(services, db, values)
+    await services.projector.flush()
+    copied = await client.post(
+        f"/api/v1/workspaces/{home}/transfers",
+        headers=alice.headers,
+        json={"page_ids": [db], "destination_workspace_id": team, "mode": "copy"},
+    )
+    assert copied.status_code == 200, copied.text
+    new_db = copied.json()["ids"][db]
+    team_tree = await _tree(services, team)
+    under = {n.title: k for k, n in team_tree.items() if str(n.parent_id) == new_db}
+    assert set(under) == {"Kept"}
+    rows = (await services.load_doc(new_db)).get(PAGES, type=Map)
+    assert set(rows.keys()) == {under["Kept"]}
+    assert rows[under["Kept"]]["note"] == "visible"
+    assert "left behind" not in str(rows.to_py())

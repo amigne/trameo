@@ -20,7 +20,7 @@ import { t } from "./i18n.ts";
 import { useDocument } from "./sync.ts";
 import { useProperties } from "./workspace.tsx";
 
-export const ROLLUP_FUNCTION_LABEL: Record<RollupFunction, string> = {
+const ROLLUP_FUNCTION_LABEL: Record<RollupFunction, string> = {
   get count() {
     return t("Count all");
   },

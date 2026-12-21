@@ -6,6 +6,7 @@ import hashlib
 from collections.abc import Mapping
 from typing import Any
 from urllib.parse import urlsplit
+from uuid import UUID
 
 import httpx
 
@@ -25,7 +26,6 @@ from trameo.notifications.sealed import seal, unseal
 
 URGENCY = {"low": "low", "normal": "normal", "high": "high", "urgent": "high"}
 ORDER = ("low", "normal", "high", "urgent")
-_CONTEXT = "notification-channel:webpush"
 
 
 def endpoint_hash(endpoint: str) -> str:
@@ -63,7 +63,9 @@ def webpush_kind(
 ) -> ChannelKind:
     """Unavailable without a master key (it gives the VAPID key and seals subscriptions)."""
 
-    def configure(incoming: Mapping[str, Any], previous: Mapping[str, Any]) -> dict[str, Any]:
+    def configure(
+        incoming: Mapping[str, Any], previous: Mapping[str, Any], channel_id: UUID
+    ) -> dict[str, Any]:
         if box is None or vapid is None:
             raise ValueError("no_master_key")
         out: dict[str, Any] = dict(previous)
@@ -73,7 +75,7 @@ def webpush_kind(
                 raise ValueError("invalid_subscription")
             sub = Subscription.parse(incoming["endpoint"], incoming["p256dh"], incoming["auth"])
             out["subscription"] = seal(
-                box, f"{sub.endpoint}\n{b64url(sub.p256dh)}\n{b64url(sub.auth)}", _CONTEXT
+                box, f"{sub.endpoint}\n{b64url(sub.p256dh)}\n{b64url(sub.auth)}", channel_id
             )
             out["service"] = urlsplit(sub.endpoint).hostname or ""
             out["endpoint_hash"] = endpoint_hash(sub.endpoint)
@@ -86,11 +88,16 @@ def webpush_kind(
         }
 
     async def deliver(
-        recipient: Recipient, config: Mapping[str, Any], messages: list[Message], digest: bool
+        recipient: Recipient,
+        config: Mapping[str, Any],
+        messages: list[Message],
+        digest: bool,
+        channel_id: UUID,
     ) -> None:
         if box is None or vapid is None:
             raise DeliveryError("no master key on this server")
-        endpoint, p256dh, auth = unseal(box, config.get("subscription"), _CONTEXT).split("\n")
+        opened = unseal(box, config.get("subscription"), channel_id, WEBPUSH)
+        endpoint, p256dh, auth = opened.split("\n")
         sub = Subscription.parse(endpoint, p256dh, auth)
         message = push_message(messages, recipient.language)
         try:

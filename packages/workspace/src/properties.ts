@@ -62,6 +62,7 @@ import { collator } from "@trameo/i18n";
 import { generateKeyBetween } from "fractional-indexing";
 import { uuidv4 } from "lib0/random";
 import * as Y from "yjs";
+import { localDay, utcMinute } from "./days.ts";
 import {
   type FormulaContext,
   FormulaError,
@@ -74,6 +75,7 @@ import {
   renameInFormula,
   runFormula,
 } from "./formula.ts";
+import { appendKey } from "./order.ts";
 import type { RollupType } from "./rollup.ts";
 import {
   META,
@@ -84,6 +86,7 @@ import {
   TAG_COLORS,
   type TagColor,
 } from "./schema.ts";
+import { timeOf } from "./time.ts";
 
 export const PROPERTIES = "properties";
 export const PROP_PREFIX = "prop:";
@@ -164,14 +167,9 @@ export interface PageStamps {
   readonly editedBy: string | null;
 }
 
-const pad2 = (n: number) => String(n).padStart(2, "0");
-
 /** A time as a date value with minutes, in UTC (`2026-12-04T15:30Z`). */
 export function timeValue(ms: number): DateRange {
-  const d = new Date(ms);
-  return {
-    start: `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}T${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}Z`,
-  };
+  return { start: utcMinute(new Date(ms)) };
 }
 
 /** Value of a computed property for a page; undefined for another type or when unknown. */
@@ -232,7 +230,7 @@ export type PropertyDisplay = (typeof PROPERTY_DISPLAYS)[number];
 
 export const MAX_PROPERTIES = 200;
 export const MAX_PROPERTY_NAME = 80;
-export const MAX_OPTIONS = 200;
+const MAX_OPTIONS = 200;
 export const MAX_TEXT_VALUE = 2000;
 export const MAX_MULTI = 50;
 
@@ -312,7 +310,7 @@ export function normalizeFileValue(raw: unknown): FileValue | null {
   const { fileId, url, name, type } = raw as Record<string, unknown>;
   const cleaned = typeof name === "string" ? name.trim().slice(0, MAX_FILE_NAME) : "";
   if (typeof fileId === "string" && PAGE_ID_PATTERN.test(fileId)) {
-    const item: FileValue = { fileId, name: cleaned || "fichier" };
+    const item: FileValue = { fileId, name: cleaned || "file" };
     return typeof type === "string" && MEDIA_TYPE.test(type) && type.length <= 100
       ? { ...item, type }
       : item;
@@ -503,13 +501,6 @@ export function formulaOutput(value: FormulaValue): PropertyValue | undefined {
   return value;
 }
 
-const pad2Local = (n: number) => String(n).padStart(2, "0");
-
-function todayLocal(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${pad2Local(d.getMonth() + 1)}-${pad2Local(d.getDate())}`;
-}
-
 const ERRORS = new WeakMap<ReadonlyMap<string, PropertyValue>, ReadonlyMap<string, FormulaError>>();
 
 /** The error of a formula in values given by `PropertySnapshot.values`, shown in its cell. */
@@ -533,6 +524,7 @@ export class PropertySnapshot {
   /** Workspace properties, in order. */
   readonly properties: readonly PropertyRecord[];
   readonly #byId: ReadonlyMap<string, PropertyRecord>;
+  readonly #byName = new Map<string, PropertyRecord>();
   readonly #trees = new Map<string, Node | FormulaError>();
 
   constructor(properties: PropertyRecord[]) {
@@ -600,6 +592,8 @@ export class PropertySnapshot {
       p.type === "formula" ? { ...p, formulaType: typeOf(p) } : p,
     );
     this.#byId = new Map(this.properties.map((p) => [p.id, p]));
+    // The first one wins, in vocabulary order, as a search of the list would.
+    for (const p of [...this.properties].reverse()) this.#byName.set(p.name.toLowerCase(), p);
   }
 
   get(id: string): PropertyRecord | undefined {
@@ -608,8 +602,7 @@ export class PropertySnapshot {
 
   /** Property with this name (case-insensitive), or undefined. */
   byName(name: string): PropertyRecord | undefined {
-    const key = cleanPropertyName(name).toLowerCase();
-    return this.properties.find((p) => p.name.toLowerCase() === key);
+    return this.#byName.get(cleanPropertyName(name).toLowerCase());
   }
 
   /**
@@ -684,7 +677,7 @@ export class PropertySnapshot {
     };
     const context: FormulaContext = {
       title: page?.title?.trim() ?? "",
-      today: options.today ?? todayLocal(),
+      today: options.today ?? localDay(),
       now: options.now ?? `${now.toISOString().slice(0, 16)}Z`,
       prop: (name) => {
         const target = this.byName(name);
@@ -742,7 +735,7 @@ export function readProperties(doc: Y.Doc): PropertySnapshot {
       type: type.slice(0, 32),
       display: display === "always" || display === "hidden" ? display : "filled",
       order: typeof order === "string" ? order : "",
-      createdAt: typeof createdAt === "number" ? createdAt : 0,
+      createdAt: timeOf(createdAt) ?? 0,
       options: readOptions(entry.get("options")),
       numberFormat: isNumberFormat(entry.get("numberFormat"))
         ? (entry.get("numberFormat") as NumberFormat)
@@ -784,17 +777,7 @@ function definition(doc: Y.Doc, id: string): Y.Map<unknown> {
   return entry;
 }
 
-function lastOrder(items: readonly { order: string }[]): string | null {
-  const keys = items.map((i) => i.order).filter((k) => k !== "");
-  if (keys.length === 0) return null;
-  const last = keys.sort().at(-1) ?? null;
-  try {
-    generateKeyBetween(last, null);
-    return last;
-  } catch {
-    return null;
-  }
-}
+const ordersOf = (items: readonly { order: string }[]) => items.map((i) => i.order);
 
 /**
  * Creates a workspace property, or returns the one that already has this name and type.
@@ -817,7 +800,7 @@ export function createProperty(doc: Y.Doc, name: string, type: KnownPropertyType
     const entry = new Y.Map<unknown>();
     entry.set("name", cleaned);
     entry.set("type", type);
-    entry.set("order", generateKeyBetween(lastOrder(snapshot.properties), null));
+    entry.set("order", appendKey(ordersOf(snapshot.properties)));
     entry.set("createdAt", Date.now());
     if (type === "select" || type === "multiSelect") entry.set("options", new Y.Map());
     propertiesOf(doc).set(id, entry);
@@ -869,7 +852,7 @@ export function moveProperty(doc: Y.Doc, id: string, index: number): void {
   try {
     key = generateKeyBetween(before || null, after || null);
   } catch {
-    key = generateKeyBetween(lastOrder(others), null);
+    key = appendKey(ordersOf(others));
   }
   doc.transact(() => definition(doc, id).set("order", key));
 }
@@ -906,7 +889,7 @@ export function addOption(doc: Y.Doc, propertyId: string, name: string, color?: 
     const option = new Y.Map<unknown>();
     option.set("name", cleaned);
     option.set("color", color ?? palette[property.options.length % palette.length] ?? "blue");
-    option.set("order", generateKeyBetween(lastOrder(property.options), null));
+    option.set("order", appendKey(ordersOf(property.options)));
     (options as Y.Map<unknown>).set(id, option);
   });
   return id;

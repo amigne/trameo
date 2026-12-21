@@ -13,10 +13,11 @@
  * or `createdAt` (a day). Pages = pages matching the rules ∪ manual list, minus trashed
  * pages and templates; folders and databases are not listed.
  */
-import { generateKeyBetween } from "fractional-indexing";
 import { uuidv4 } from "lib0/random";
 import * as Y from "yjs";
+import { localDay } from "./days.ts";
 import { t } from "./i18n.ts";
+import { appendKey } from "./order.ts";
 import type { PropertyRecord, PropertySnapshot, PropertyValue } from "./properties.ts";
 import { META, PAGE_ID_PATTERN, type PageRecord, SCHEMA_VERSION } from "./schema.ts";
 import type { TagSnapshot } from "./tags.ts";
@@ -35,9 +36,9 @@ export const TAGS_COLUMN = "tags";
 export const CREATED_COLUMN = "createdAt";
 /** Kind of an item (page, folder, database), a column of folder views (#4). */
 export const KIND_COLUMN = "kind";
-export const MAX_COLLECTIONS = 200;
+const MAX_COLLECTIONS = 200;
 export const MAX_COLLECTION_NAME = 80;
-export const MAX_RULES = 20;
+const MAX_RULES = 20;
 
 export type CollectionMatch = "all" | "any";
 
@@ -95,20 +96,6 @@ function entryOf(doc: Y.Doc, id: string): Y.Map<unknown> {
   return entry;
 }
 
-function lastOrder(doc: Y.Doc): string | null {
-  const keys = readCollections(doc)
-    .map((c) => c.order)
-    .filter(Boolean)
-    .sort();
-  const last = keys.at(-1) ?? null;
-  try {
-    generateKeyBetween(last, null);
-    return last;
-  } catch {
-    return null;
-  }
-}
-
 /** Creates a collection at the end of the list, empty. */
 export function createCollection(
   doc: Y.Doc,
@@ -129,7 +116,7 @@ export function createCollection(
     }
     const entry = new Y.Map<unknown>();
     entry.set("name", cleanName(name) || t("Unnamed"));
-    entry.set("order", generateKeyBetween(lastOrder(doc), null));
+    entry.set("order", appendKey(readCollections(doc).map((c) => c.order)));
     entry.set(
       "rules",
       (init.rules ?? []).slice(0, MAX_RULES).map((r) => ({ ...r })),
@@ -201,9 +188,7 @@ const DATE_PROPERTY = { type: "date", options: [] } as unknown as PropertyRecord
 const TAGS_PROPERTY = { type: "multiSelect", options: [] } as unknown as PropertyRecord;
 
 function day(ms: number): string {
-  const date = new Date(ms);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  return localDay(new Date(ms));
 }
 
 /** Whether a rule can be evaluated: its property and tag still exist. */

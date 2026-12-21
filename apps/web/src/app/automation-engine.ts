@@ -1,3 +1,4 @@
+import { localDay, localMinute } from "@trameo/workspace";
 /**
  * The part of an automation a device runs without a network (#246, ADR 0044): the same
  * walk as the server's engine (steps, branches, error handlers), the same cursor and
@@ -71,8 +72,6 @@ function asText(value: unknown): string {
   return String(value);
 }
 
-const pad = (n: number) => String(n).padStart(2, "0");
-
 /** The settings with their {{variables}} replaced, as the server's `resolve`. */
 export function resolve(value: unknown, variables: Record<string, unknown>, now: Date): unknown {
   if (Array.isArray(value)) return value.map((v) => resolve(v, variables, now));
@@ -83,8 +82,8 @@ export function resolve(value: unknown, variables: Record<string, unknown>, now:
   }
   if (typeof value !== "string" || !value.includes("{{")) return value;
   const scope = {
-    date: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`,
-    time: `${pad(now.getHours())}:${pad(now.getMinutes())}`,
+    date: localDay(now),
+    time: localMinute(now).slice(11),
     ...variables,
   };
   const whole = /^\{\{\s*([A-Za-z0-9_.-]+)\s*\}\}$/.exec(value.trim());

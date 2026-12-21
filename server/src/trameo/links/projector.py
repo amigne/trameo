@@ -19,6 +19,7 @@ from uuid import UUID
 
 from pycrdt import Doc
 
+from trameo.core.debounce import Debouncer
 from trameo.links.service import FoundLink, LinkService
 
 logger = logging.getLogger(__name__)
@@ -46,35 +47,24 @@ class LinkProjector:
     # A document as stored (or as held in memory by the sync hub).
     load: Callable[[str], Awaitable[Doc[Any]]]
     delay: float = 2.0
-    _docs: dict[tuple[str, UUID], Doc[Any]] = field(default_factory=dict)
-    _tasks: dict[tuple[str, UUID], asyncio.Task[None]] = field(default_factory=dict)
+    _debouncer: Debouncer[tuple[str, UUID], Doc[Any]] = field(init=False)
     _catching_up: set[UUID | None] = field(default_factory=set)
     _background: set[asyncio.Task[int]] = field(default_factory=set)
 
+    def __post_init__(self) -> None:
+        self._debouncer = Debouncer(self._read, lambda: self.delay)
+
     def notify_page(self, page_id: UUID, doc: Doc[Any]) -> None:
-        self._notify(("page", page_id), doc)
+        self._debouncer.put(("page", page_id), doc)
 
     def notify_root(self, workspace_id: UUID, doc: Doc[Any]) -> None:
-        self._notify(("root", workspace_id), doc)
+        self._debouncer.put(("root", workspace_id), doc)
 
-    def _notify(self, key: tuple[str, UUID], doc: Doc[Any]) -> None:
-        self._docs[key] = doc
-        if key not in self._tasks:
-            self._tasks[key] = asyncio.create_task(self._run(key))
-
-    async def _run(self, key: tuple[str, UUID]) -> None:
+    async def _read(self, key: tuple[str, UUID], doc: Doc[Any]) -> None:
         try:
-            await asyncio.sleep(self.delay)
-            doc = self._docs.pop(key, None)
-            if doc is not None:
-                await self._project(key, doc)
+            await self._project(key, doc)
         except Exception:
             logger.exception("links: reading %s %s failed", *key)
-        finally:
-            self._tasks.pop(key, None)
-            # Changed while it was read: read again.
-            if key in self._docs:
-                self._tasks[key] = asyncio.create_task(self._run(key))
 
     async def _project(self, key: tuple[str, UUID], doc: Doc[Any]) -> None:
         kind, origin = key
@@ -117,8 +107,4 @@ class LinkProjector:
 
     async def flush(self) -> None:
         """Waits for the pending reads (end of the process, tests)."""
-        while self._tasks or self._background:
-            await asyncio.gather(*self._tasks.values(), *self._background, return_exceptions=True)
-            # A turn for the loop: a done task leaves the set through a callback, and
-            # `gather` over done tasks does not yield (#486).
-            await asyncio.sleep(0)
+        await self._debouncer.flush(self._background)

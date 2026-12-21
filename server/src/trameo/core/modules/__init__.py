@@ -4,7 +4,13 @@ The public face for modules is `trameo_module_api`; this package holds what the 
 itself needs to check them, without depending on any business module.
 """
 
-from trameo.core.modules.imports import CLIENT_API, SERVER_API, core_imports
+from trameo.core.modules.imports import (
+    CLIENT_API,
+    JS_SUFFIXES,
+    LOADED_JS,
+    SERVER_API,
+    core_imports,
+)
 from trameo.core.modules.manifest import (
     MANIFEST_FILE,
     PERMISSIONS,
@@ -19,6 +25,8 @@ from trameo.core.modules.version import API_VERSION, RangeError, check_range, su
 __all__ = [
     "API_VERSION",
     "CLIENT_API",
+    "JS_SUFFIXES",
+    "LOADED_JS",
     "MANIFEST_FILE",
     "PERMISSIONS",
     "SERVER_API",

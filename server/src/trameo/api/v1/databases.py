@@ -6,15 +6,15 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Response, status
+from fastapi import APIRouter, Response, status
 from pycrdt import Doc
 from pydantic import BaseModel, Field
 
+from trameo.access import Action
 from trameo.api.bootstrap import Services
 from trameo.api.errors import ApiError
 from trameo.api.security import CurrentUser, ServicesDep
-from trameo.api.v1.pages import member_names, readable_page
-from trameo.api.v1.workspaces import require
+from trameo.api.v1.pages import page_access
 from trameo.documents.linked import load_linked
 from trameo.documents.models import Page
 from trameo.documents.properties import (
@@ -33,6 +33,7 @@ from trameo.documents.rows import (
     trash_row,
     update_row,
 )
+from trameo.identity import SessionUser
 from trameo.jobs.reading import workspace_loader
 from trameo.workspaces import root_doc_id
 
@@ -143,17 +144,13 @@ class RowPatch(BaseModel):
     values: dict[str, Any] | None = None
 
 
-async def _database(services: Services, user: CurrentUser, database_id: UUID, action: str) -> Page:
-    try:
-        page, _ = await readable_page(services, user, database_id)
-    except HTTPException as exc:
-        raise ApiError(
-            status.HTTP_404_NOT_FOUND, "database_not_found", "Database not found"
-        ) from exc
-    if page.kind != "database":
-        raise ApiError(status.HTTP_404_NOT_FOUND, "database_not_found", "Database not found")
-    if action == "write":
-        await require(services, user, page.workspace_id, "write")
+async def _database(
+    services: Services, user: SessionUser, database_id: UUID, action: Action
+) -> Page:
+    missing = ApiError(status.HTTP_404_NOT_FOUND, "database_not_found", "Database not found")
+    page, _ = await page_access(
+        services, user, database_id, action, kind="database", missing=missing
+    )
     return page
 
 
@@ -161,7 +158,7 @@ async def _members(services: Services, workspace_id: UUID) -> set[str]:
     return {str(m.user_id) for m in await services.access.members(workspace_id)}
 
 
-async def _apply(services: Services, page: Page, updates: RowUpdates, user: CurrentUser) -> None:
+async def _apply(services: Services, page: Page, updates: RowUpdates, user: SessionUser) -> None:
     # Values first: a client never sees a new row without its values.
     if updates.db is not None:
         await services.hub.apply_server_update(str(page.id), updates.db, user)
@@ -179,7 +176,7 @@ async def _linked(services: Services, page: Page, root: Doc[Any], db: Doc[Any]) 
     # The databases read are named by the root document: only the workspace's own (#480).
     load = workspace_loader(services.documents, load_any, page.workspace_id)
 
-    people = await member_names(services, page.workspace_id)
+    people = await services.people(page.workspace_id)
     return await load_linked(root, page.id, db, load, people)
 
 

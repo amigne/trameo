@@ -162,7 +162,7 @@ export function parseManifest(data: unknown): Manifest {
     throw new ManifestError("manifest", "a client or a server side is expected");
   }
   const permissions = names(data.permissions, "permissions", /^[a-z]+$/);
-  const unknown = permissions.filter((p) => !(p in PERMISSIONS));
+  const unknown = permissions.filter((p) => !Object.hasOwn(PERMISSIONS, p));
   if (unknown.length > 0) throw new ManifestError("permissions", `unknown: ${unknown.join(", ")}`);
   return {
     id,

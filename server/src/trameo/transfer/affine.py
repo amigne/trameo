@@ -17,6 +17,7 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from typing import Any
 from uuid import UUID
 
@@ -28,6 +29,7 @@ from trameo.core.planned import (
     PlannedValue,
     PlannedView,
 )
+from trameo.transfer.common import OnceWarnings, pretty_json, table_cell
 from trameo.transfer.markdown_in import (
     FileTarget,
     Node,
@@ -73,6 +75,21 @@ _CALLOUT_TONES = {
 # Shiki languages (AFFiNE) to Trameo's, when they differ.
 _LANGUAGES = {"shellscript": "bash", "shell": "bash", "plain text": None, "text": None}
 _EMBED_URL = re.compile(r"^affine:embed-([a-z-]+)$")
+
+
+def _dict(value: Any) -> dict[Any, Any]:
+    """A value of the export that should be an object; anything else reads as empty, so
+    that a damaged export gives an empty block, not a failed import (#568)."""
+    return value if isinstance(value, dict) else {}
+
+
+def _dict_values(value: Any) -> list[dict[str, Any]]:
+    """The objects among the values of an object of the export."""
+    return [v for v in _dict(value).values() if isinstance(v, dict)]
+
+
+def _props(block: dict[str, Any]) -> dict[str, Any]:
+    return _dict(block.get("props"))
 
 
 def _color(value: Any) -> str | None:
@@ -121,14 +138,13 @@ class Context:
     database: Callable[[Database], UUID] | None = None
     warnings: list[str] = field(default_factory=list)
     imported_blocks: int = 0
-    _warned: set[str] = field(default_factory=set)
+    _once: OnceWarnings = field(init=False)
+
+    def __post_init__(self) -> None:
+        self._once = OnceWarnings(self.warnings.append)
 
     def warn(self, message: str, *, once: str | None = None) -> None:
-        if once is not None:
-            if once in self._warned:
-                return
-            self._warned.add(once)
-        self.warnings.append(message)
+        self._once.warn(message, once=once)
 
     def imported(self, fmt: str, source: str, label: str) -> Node:
         self.imported_blocks += 1
@@ -149,7 +165,7 @@ class Snapshot:
             text = op.get("insert")
             if not isinstance(text, str):
                 continue
-            attrs = op.get("attributes") or {}
+            attrs = _dict(op.get("attributes"))
             if not isinstance(attrs, dict):
                 attrs = {}
             if isinstance(attrs.get("latex"), str):
@@ -206,6 +222,9 @@ class Snapshot:
         out: list[Node] = []
         boards: list[Node] = []
         for child in root.get("children") or []:
+            if not isinstance(child, dict):
+                self.c.warn(tr("An unreadable AFFiNE block was left out"), once="unreadable")
+                continue
             flavour = child.get("flavour")
             if flavour == "affine:surface":
                 # The whiteboard comes first in AFFiNE; here, after the page.
@@ -223,24 +242,48 @@ class Snapshot:
         i = 0
         while i < len(blocks):
             block = blocks[i]
+            if not isinstance(block, dict):
+                self.c.warn(tr("An unreadable AFFiNE block was left out"), once="unreadable")
+                i += 1
+                continue
             if block.get("flavour") == "affine:list":
-                kind = (block.get("props") or {}).get("type")
+                kind = _props(block).get("type")
                 run = [block]
                 while (
                     i + len(run) < len(blocks)
+                    and isinstance(blocks[i + len(run)], dict)
                     and blocks[i + len(run)].get("flavour") == "affine:list"
-                    and (blocks[i + len(run)].get("props") or {}).get("type") == kind
+                    and _props(blocks[i + len(run)]).get("type") == kind
                 ):
                     run.append(blocks[i + len(run)])
-                out.append(self.list_block(run))
+                out.extend(self._readable(run[0], partial(self._list, run)))
                 i += len(run)
                 continue
-            out.extend(self.block(block))
+            out.extend(self._readable(block, partial(self.block, block)))
             i += 1
         return out
 
+    def _list(self, run: list[dict[str, Any]]) -> list[Node]:
+        return [self.list_block(run)]
+
+    def _readable(self, block: dict[str, Any], convert: Callable[[], list[Node]]) -> list[Node]:
+        """The converted block; one of an unexpected shape is kept as JSON with a warning,
+        rather than failing the whole import (#556)."""
+        try:
+            return convert()
+        except AttributeError, KeyError, TypeError, ValueError:
+            flavour = str(block.get("flavour", ""))
+            self.c.warn(
+                tr("AFFiNE block {kind} could not be read: kept as JSON", kind=flavour),
+                once=f"unreadable:{flavour}",
+            )
+            return [
+                self.c.imported("json", pretty_json(block), tr("AFFiNE block {kind}", kind=flavour))
+            ]
+
     def block(self, block: dict[str, Any]) -> list[Node]:
         flavour = str(block.get("flavour", ""))
+        # Props that are not an object make the block unreadable: kept as JSON (#556).
         props = block.get("props") or {}
         children = block.get("children") or []
         if flavour == "affine:paragraph":
@@ -280,9 +323,13 @@ class Snapshot:
             return self.ai_chat(props)
         if flavour == "affine:surface-ref":
             ref = props.get("refFlavour") or tr("element")
-            return [self.c.imported("json", _json(props), tr("Whiteboard view ({ref})", ref=ref))]
+            return [
+                self.c.imported("json", pretty_json(props), tr("Whiteboard view ({ref})", ref=ref))
+            ]
         self.c.warn(tr("Unknown AFFiNE block ({kind}): kept as JSON", kind=flavour), once=flavour)
-        return [self.c.imported("json", _json(block), tr("AFFiNE block {kind}", kind=flavour))]
+        return [
+            self.c.imported("json", pretty_json(block), tr("AFFiNE block {kind}", kind=flavour))
+        ]
 
     def paragraph(self, props: dict[str, Any]) -> list[Node]:
         kind = props.get("type", "text")
@@ -302,11 +349,11 @@ class Snapshot:
         return [block]
 
     def list_block(self, items: list[dict[str, Any]]) -> Node:
-        props = items[0].get("props") or {}
+        props = _props(items[0])
         kind = props.get("type")
 
         def body(item: dict[str, Any]) -> list[Node]:
-            item_props = item.get("props") or {}
+            item_props = _props(item)
             return [
                 paragraph(self.inline(item_props.get("text"))),
                 *self.blocks(item.get("children") or []),
@@ -318,7 +365,7 @@ class Snapshot:
                 "content": [
                     {
                         "type": "taskItem",
-                        "attrs": {"checked": (i.get("props") or {}).get("checked") is True},
+                        "attrs": {"checked": _props(i).get("checked") is True},
                         "content": body(i),
                     }
                     for i in items
@@ -357,21 +404,19 @@ class Snapshot:
         return [media_block(file)]
 
     def table(self, props: dict[str, Any]) -> Node:
-        rows = sorted((props.get("rows") or {}).values(), key=lambda r: str(r.get("order", "")))
-        columns = sorted(
-            (props.get("columns") or {}).values(), key=lambda c: str(c.get("order", ""))
-        )
-        cells = props.get("cells") or {}
+        rows = sorted(_dict_values(props.get("rows")), key=lambda r: str(r.get("order", "")))
+        columns = sorted(_dict_values(props.get("columns")), key=lambda c: str(c.get("order", "")))
+        cells = _dict(props.get("cells"))
         table_rows = []
         for row in rows:
             row_cells = []
             for column in columns:
-                cell = cells.get(f"{row.get('rowId')}:{column.get('columnId')}") or {}
-                row_cells.append(_cell(self.inline(cell.get("text"))))
-            table_rows.append({"type": "tableRow", "content": row_cells or [_cell([])]})
+                cell = _dict(cells.get(f"{row.get('rowId')}:{column.get('columnId')}"))
+                row_cells.append(table_cell(self.inline(cell.get("text"))))
+            table_rows.append({"type": "tableRow", "content": row_cells or [table_cell([])]})
         return {
             "type": "table",
-            "content": table_rows or [{"type": "tableRow", "content": [_cell([])]}],
+            "content": table_rows or [{"type": "tableRow", "content": [table_cell([])]}],
         }
 
     def callout(self, props: dict[str, Any], children: list[dict[str, Any]]) -> Node:
@@ -393,22 +438,24 @@ class Snapshot:
         """An AFFiNE database: a Trameo database (ADR 0016) shown in the page when the
         planner can create one, else a table followed by its definition in JSON."""
         columns = [c for c in props.get("columns") or [] if isinstance(c, dict)]
-        cells = props.get("cells") or {}
+        cells = _dict(props.get("cells"))
         title = _plain(props.get("title")).strip()
         if self.c.database is not None:
             database = self._planned_database(title, columns, cells, props, rows)
             database_id = self.c.database(database)
             return [{"type": "databaseView", "attrs": {"databaseId": str(database_id)}}]
-        header = [_cell([text_node("Titre", [])], header=True)]
-        header += [_cell([text_node(str(c.get("name", "")), [])], header=True) for c in columns]
+        header = [table_cell([text_node(tr("Title"), [])], header=True)]
+        header += [
+            table_cell([text_node(str(c.get("name", "")), [])], header=True) for c in columns
+        ]
         table_rows = [{"type": "tableRow", "content": header}]
         for row in rows:
-            row_props = row.get("props") or {}
-            values = cells.get(row.get("id")) or {}
-            content = [_cell(self.inline(row_props.get("text")))]
+            row_props = _props(row)
+            values = _dict(cells.get(row.get("id")))
+            content = [table_cell(self.inline(row_props.get("text")))]
             for column in columns:
-                value = (values.get(column.get("id")) or {}).get("value")
-                content.append(_cell(self._database_value(column, value)))
+                value = _dict(values.get(column.get("id"))).get("value")
+                content.append(table_cell(self._database_value(column, value)))
             table_rows.append({"type": "tableRow", "content": content})
         title = title or tr("Database")
         self.c.warn(tr("AFFiNE database imported as a table (views not kept)"), once="database")
@@ -417,7 +464,9 @@ class Snapshot:
             {"type": "heading", "attrs": {"level": 3}, "content": [text_node(title, [])]},
             {"type": "table", "content": table_rows},
             self.c.imported(
-                "json", _json(definition), tr("Definition of the database “{title}”", title=title)
+                "json",
+                pretty_json(definition),
+                tr("Definition of the database “{title}”", title=title),
             ),
         ]
 
@@ -468,21 +517,21 @@ class Snapshot:
                 refs[str(column.get("id"))] = _Ref(PlannedColumn("title", "text"), column)
         out_rows = []
         for row in rows:
-            row_props = row.get("props") or {}
+            row_props = _props(row)
             values: list[PlannedValue] = []
-            row_cells = cells.get(str(row.get("id"))) or {}
+            row_cells = _dict(cells.get(str(row.get("id"))))
             for column in columns:
                 found = planned.get(str(column.get("id")))
                 if found is None:
                     continue
-                cell = row_cells.get(column.get("id")) or {}
+                cell = _dict(row_cells.get(column.get("id")))
                 value = self._column_value(column, found, cell.get("value"), row_props)
                 if value is not None:
                     values.append(value)
             text = row_props.get("text")
             content = self.blocks(row.get("children") or [])
             if any(
-                isinstance((op.get("attributes") or {}).get("reference"), dict)
+                isinstance(_dict(op.get("attributes")).get("reference"), dict)
                 for op in _delta(text)
             ):
                 # A row naming a document: its link opens the row page.
@@ -502,7 +551,7 @@ class Snapshot:
     def _row_title(self, text: Any) -> str:
         parts = []
         for op in _delta(text):
-            reference = (op.get("attributes") or {}).get("reference")
+            reference = _dict(op.get("attributes")).get("reference")
             if isinstance(reference, dict) and reference.get("pageId"):
                 target = self.c.page(str(reference["pageId"]))
                 parts.append(target.title if target is not None else "")
@@ -586,7 +635,7 @@ class Snapshot:
         if kind is None:
             self.c.warn(tr("AFFiNE view “{mode}” kept as a table", mode=mode), once=f"view:{mode}")
             kind = "table"
-        label = str(view.get("name") or "").strip() or "Vue"
+        label = str(view.get("name") or "").strip() or tr("View")
         filters = _Filters(
             refs,
             lambda message: self.c.warn(
@@ -598,7 +647,7 @@ class Snapshot:
         sort: dict[str, Any] = view["sort"] if isinstance(view.get("sort"), dict) else {}
         sorts: list[tuple[str, str]] = []
         for by in sort.get("sortBy") or []:
-            ref = (by.get("ref") or {}) if isinstance(by, dict) else {}
+            ref = _dict(by.get("ref")) if isinstance(by, dict) else {}
             found = refs.get(str(ref.get("name")))
             if found is not None:
                 sorts.append((found.column.name, "desc" if by.get("desc") is True else "asc"))
@@ -615,8 +664,8 @@ class Snapshot:
             width = column.get("width")
             if isinstance(width, int | float) and not isinstance(width, bool) and width > 0:
                 widths.append((name, int(width)))
-        group = (view.get("groupBy") or {}) if isinstance(view.get("groupBy"), dict) else {}
-        date = (view.get("date") or {}) if isinstance(view.get("date"), dict) else {}
+        group = _dict(view.get("groupBy"))
+        date = _dict(view.get("date"))
         return PlannedView(
             name=label,
             type=kind,
@@ -637,7 +686,7 @@ class Snapshot:
             return [text_node(day, [])] if day else []
         if kind in ("select", "multi-select"):
             options = {
-                o.get("id"): o.get("value") for o in (column.get("data") or {}).get("options", [])
+                o.get("id"): o.get("value") for o in _dict(column.get("data")).get("options", [])
             }
             chosen = value if isinstance(value, list) else [value]
             return [text_node(", ".join(str(options.get(v, v)) for v in chosen), [])]
@@ -654,13 +703,13 @@ class Snapshot:
         except TypeError, ValueError:
             messages = None
         if not isinstance(messages, list):
-            return [self.c.imported("json", _json(props), tr("AFFiNE AI chat"))]
+            return [self.c.imported("json", pretty_json(props), tr("AFFiNE AI chat"))]
         content: list[Node] = []
         for message in messages:
             if not isinstance(message, dict) or not isinstance(message.get("content"), str):
                 continue
             role = message.get("role")
-            who = "Assistant" if role == "assistant" else str(message.get("userName") or "Vous")
+            who = "Assistant" if role == "assistant" else str(message.get("userName") or tr("You"))
             when = message.get("createdAt")
             label = f"{who} — {when[:16].replace('T', ' ')}" if isinstance(when, str) else who
             content.append(paragraph([text_node(label, [{"type": "bold"}])]))
@@ -669,7 +718,7 @@ class Snapshot:
             self.c.imported_blocks += outcome.imported_blocks
         if not content:
             return []
-        title = paragraph([text_node("Discussion IA", [{"type": "bold"}])])
+        title = paragraph([text_node(tr("AI chat"), [{"type": "bold"}])])
         return [
             {
                 "type": "callout",
@@ -680,10 +729,10 @@ class Snapshot:
 
     def surface(self, block: dict[str, Any]) -> list[Node]:
         """Whiteboard (Edgeless mode): kept as JSON, followed by its texts."""
-        elements = (block.get("props") or {}).get("elements") or {}
+        elements = _dict(_props(block).get("elements"))
         # Backups keep BlockSuite's wrapper: {"type": "$blocksuite:internal:native$", "value"}.
         if isinstance(elements, dict) and elements.get("type") == "$blocksuite:internal:native$":
-            elements = elements.get("value") or {}
+            elements = _dict(elements.get("value"))
         if not isinstance(elements, dict):
             elements = {}
         # Blocks placed on the canvas: free text, frames, images, embeds.
@@ -692,7 +741,7 @@ class Snapshot:
         for child in block.get("children") or []:
             flavour = child.get("flavour")
             if flavour == "affine:frame":
-                title = _plain((child.get("props") or {}).get("title"))
+                title = _plain(_props(child).get("title"))
                 if title:
                     frames.append(title)
             elif flavour == "affine:edgeless-text":
@@ -709,7 +758,7 @@ class Snapshot:
         nodes = list(placed)
         if elements:
             label = tr("Whiteboard ({count} elements)", count=len(elements))
-            nodes.append(self.c.imported("json", _json(elements), label))
+            nodes.append(self.c.imported("json", pretty_json(elements), label))
             self.c.warn(tr("AFFiNE whiteboard kept as JSON, with its texts"), once="surface")
         if texts:
             nodes.append(
@@ -752,7 +801,7 @@ def _options(column: dict[str, Any]) -> dict[str, tuple[str, str | None]]:
     """Options of a select column: id → (name, Trameo color), in order."""
     out: dict[str, tuple[str, str | None]] = {}
     data = column.get("data") if isinstance(column.get("data"), dict) else {}
-    for option in (data or {}).get("options") or []:
+    for option in _dict(data).get("options") or []:
         if not isinstance(option, dict) or not isinstance(option.get("id"), str):
             continue
         name = str(option.get("value") or "").strip()
@@ -937,22 +986,10 @@ class _NoLinks:
         return None
 
 
-def _cell(content: list[Node], header: bool = False) -> Node:
-    return {
-        "type": "tableHeader" if header else "tableCell",
-        "attrs": {"colspan": 1, "rowspan": 1},
-        "content": [paragraph(content)],
-    }
-
-
 def _footnote(footnote: dict[str, Any]) -> str:
-    reference = footnote.get("reference") or {}
+    reference = _dict(footnote.get("reference"))
     parts = [str(reference.get(k)) for k in ("title", "url") if reference.get(k)]
     return " — ".join(parts) or str(footnote.get("label", ""))
-
-
-def _json(value: Any) -> str:
-    return json.dumps(value, ensure_ascii=False, indent=2)
 
 
 def is_snapshot(path: str) -> bool:

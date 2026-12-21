@@ -176,7 +176,7 @@ _INDEXABLE = (
     """
     + _PATH
     + """
-    WHERE p.trashed_at IS NULL
+    WHERE NOT p.in_trash
       AND p.kind <> 'synced'
       AND NOT s.template
       AND s.body_indexed_at IS NOT NULL
@@ -190,6 +190,7 @@ _PENDING = text(
     f"""
     SELECT p.id, p.title, a.path, s.props, s.row_props, s.body, {_HASH} AS source_hash
     {_INDEXABLE}
+      AND (CAST(:only AS uuid) IS NULL OR p.workspace_id = CAST(:only AS uuid))
       AND NOT EXISTS (
         SELECT 1 FROM page_embedding_sources e
         WHERE e.page_id = p.id AND e.model = :model AND e.source_hash = {_HASH}
@@ -215,7 +216,7 @@ _STALE = """
       SELECT p.id FROM pages p
       LEFT JOIN page_search s ON s.page_id = p.id
       JOIN workspaces w ON w.id = p.workspace_id
-      WHERE p.trashed_at IS NOT NULL
+      WHERE p.in_trash
          OR p.kind = 'synced'
          OR coalesce(s.template, false)
          OR w.deleted_at IS NOT NULL
@@ -233,7 +234,7 @@ _PASSAGES = text(
       FROM pages p
       LEFT JOIN page_search s ON s.page_id = p.id
       WHERE p.workspace_id IN :workspaces
-        AND p.trashed_at IS NULL
+        AND NOT p.in_trash
         AND p.kind <> 'synced'
         AND NOT coalesce(s.template, false)
         AND NOT (p.id = ANY(CAST(:exclude AS uuid[])))
@@ -285,12 +286,23 @@ class SemanticIndex:
         self._engine = engine
 
     async def pending(
-        self, model: str, excluded: Iterable[UUID] = (), limit: int = 16
+        self,
+        model: str,
+        excluded: Iterable[UUID] = (),
+        limit: int = 16,
+        only: UUID | None = None,
     ) -> list[PendingPage]:
-        """Pages whose text or model changed since they were embedded."""
+        """Pages whose text or model changed since they were embedded; of the workspace
+        `only` if given."""
         async with self._engine.connect() as conn:
             rows = await conn.execute(
-                _PENDING, {"model": model, "excluded": _ids(excluded), "limit": limit}
+                _PENDING,
+                {
+                    "model": model,
+                    "excluded": _ids(excluded),
+                    "limit": limit,
+                    "only": None if only is None else str(only),
+                },
             )
             return [
                 PendingPage(

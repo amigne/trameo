@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from datetime import timedelta
 from html import escape
 from typing import Any
+from uuid import UUID
 
 from trameo.core.crypto import KeyBox
 from trameo.core.i18n import speaking, tr
@@ -297,7 +298,11 @@ def email_kind(smtp: SmtpConfig | None) -> ChannelKind:
     """E-mail to the address of the account; unavailable without SMTP settings."""
 
     async def deliver(
-        recipient: Recipient, config: Mapping[str, Any], messages: list[Message], digest: bool
+        recipient: Recipient,
+        config: Mapping[str, Any],
+        messages: list[Message],
+        digest: bool,
+        channel_id: UUID,
     ) -> None:
         if smtp is None:
             raise DeliveryError("mail is not configured on this server")

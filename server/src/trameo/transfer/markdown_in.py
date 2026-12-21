@@ -72,7 +72,7 @@ class Outcome:
     imported_blocks: int = 0
 
 
-# --- Aides --------------------------------------------------------------------------------
+# --- Helpers ------------------------------------------------------------------------------
 
 
 def anchor_of(text: str) -> str:
@@ -83,6 +83,21 @@ def anchor_of(text: str) -> str:
         if c in " _-" or unicodedata.category(c)[0] in ("L", "N", "M")
     )
     return "".join(kept).replace(" ", "-")
+
+
+# Front matter read at most (#536): past it, it is kept as text, unread.
+MAX_FRONT_MATTER = 64 * 1024
+
+
+class _NoAliasLoader(yaml.SafeLoader):
+    """YAML without anchors and aliases (#536): an alias repeats a value without its size
+    showing in the source, and a few hundred bytes would expand to gigabytes."""
+
+    def compose_node(self, parent: Any, index: Any) -> Any:
+        if self.check_event(yaml.AliasEvent):
+            event = self.peek_event()  # type: ignore[no-untyped-call]
+            raise yaml.composer.ComposerError(None, None, "aliases are not read", event.start_mark)
+        return super().compose_node(parent, index)
 
 
 _FRONT = re.compile(r"\A---[ \t]*\r?\n(.*?)\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|\Z)", re.S)
@@ -96,8 +111,10 @@ def split_front_matter(text: str) -> tuple[dict[str, Any] | None, str | None, st
         return None, None, text
     raw = match.group(1)
     rest = text[match.end() :]
+    if len(raw) > MAX_FRONT_MATTER:
+        return None, raw, rest
     try:
-        data = yaml.safe_load(raw)
+        data = yaml.load(raw, Loader=_NoAliasLoader)  # noqa: S506 - a SafeLoader
     except yaml.YAMLError:
         return None, raw, rest
     return (data if isinstance(data, dict) else None), raw, rest
@@ -154,13 +171,18 @@ def imported(fmt: str, source: str, origin: str, label: str | None = None) -> No
 # --- Inline rules: [[links]], ![[embeds]], ==highlight== ---------------------------------
 
 
+# Longest `[[target|alias]]` looked for (#537): the closing `]]` is searched that far
+# only, so that many `[[` without their end do not read the rest of the note each time.
+MAX_WIKILINK = 1000
+
+
 def _wikilink(state: StateInline, silent: bool) -> bool:
     start = state.pos
     embed = state.src.startswith("![[", start)
     if not embed and not state.src.startswith("[[", start):
         return False
     open_len = 3 if embed else 2
-    end = state.src.find("]]", start + open_len)
+    end = state.src.find("]]", start + open_len, start + open_len + MAX_WIKILINK + 2)
     if end < 0:
         return False
     inner = state.src[start + open_len : end]
@@ -279,6 +301,7 @@ class _Converter:
         self.resolver = resolver
         self.options = options
         self.out = Outcome({"type": "doc", "content": []})
+        self._tags_seen: set[str] = set()
         self.footnotes: dict[int, str] = {}
         self.lines: list[str] = []
 
@@ -387,15 +410,12 @@ class _Converter:
         children = token.children or []
         if _only_html(children):
             return [self.imported("html", token.content)]
-        content, blocks = self._split_inline(children, split=True)
+        content, blocks = self._split_inline(children)
         return blocks if not content else [paragraph(content), *blocks]
 
-    def _split_inline(
-        self, children: list[Token], split: bool = False
-    ) -> tuple[list[Node], list[Node]]:
+    def _split_inline(self, children: list[Token]) -> tuple[list[Node], list[Node]]:
         """Inline content, and the blocks met (images, files). The text that follows a block
         becomes a paragraph placed after it, in `blocks`."""
-        del split
         segments = _Inline(self).convert(children)
         first: list[Node] = []
         blocks: list[Node] = []
@@ -692,7 +712,8 @@ class _Converter:
                 if child.type == "text":
                     for match in _TAG.finditer(child.content):
                         tag = match.group(1).rstrip("/")
-                        if tag and tag not in self.out.tags:
+                        if tag and tag not in self._tags_seen:
+                            self._tags_seen.add(tag)
                             self.out.tags.append(tag)
 
 
@@ -813,50 +834,46 @@ class _Inline:
             self.out.append(text_node(value, self.marks))
 
     def token(self, token: Token) -> None:
-        kind = token.type
-        if kind == "text":
+        handle = _INLINE_HANDLERS.get(token.type)
+        if handle is None:
             self.text(token.content)
-        elif kind == "softbreak":
-            if self.c.options.soft_break == "break":
-                self.out.append({"type": "hardBreak"})
-            else:
-                self.text(" ")
-        elif kind == "hardbreak":
-            self.out.append({"type": "hardBreak"})
-        elif kind == "code_inline":
-            self.out.append(text_node(token.content, [*self.marks, _mark("code")]))
-        elif kind in ("em_open", "strong_open", "s_open"):
-            self.marks.append(
-                _mark({"em_open": "italic", "strong_open": "bold", "s_open": "strike"}[kind])
-            )
-        elif kind in ("em_close", "strong_close", "s_close"):
-            self._pop({"em_close": "italic", "strong_close": "bold", "s_close": "strike"}[kind])
-        elif kind == "highlight":
-            self.marks.append(_mark("highlight", {"color": "yellow"}))
-            inner = _PARSER.parseInline(token.content, {})
-            for t in inner[0].children or [] if inner else []:
-                self.token(t)
-            self._pop("highlight")
-        elif kind in ("math_inline", "math_inline_double"):
-            self.out.append({"type": "mathInline", "attrs": {"latex": token.content.strip()}})
-        elif kind == "footnote_ref":
-            note = self.c.footnotes.get(int(token.meta.get("id", 0)), "")
-            self.out.append({"type": "footnote", "attrs": {"note": note}})
-        elif kind == "link_open":
-            self.links.append((str(token.attrs.get("href", "")), len(self.out), list(self.marks)))
-            href = str(token.attrs.get("href", ""))
-            if _SCHEME.match(href) or href.startswith("#"):
-                self.marks.append(_mark("link", {"href": href}))
-        elif kind == "link_close":
-            self._close_link()
-        elif kind == "image":
-            self._image(token)
-        elif kind == "wikilink":
-            self._wikilink(token)
-        elif kind == "html_inline":
-            self._html(token.content)
         else:
-            self.text(token.content)
+            handle(self, token)
+
+    def _softbreak(self, token: Token) -> None:
+        if self.c.options.soft_break == "break":
+            self.out.append({"type": "hardBreak"})
+        else:
+            self.text(" ")
+
+    def _code(self, token: Token) -> None:
+        self.out.append(text_node(token.content, [*self.marks, _mark("code")]))
+
+    def _open_mark(self, token: Token) -> None:
+        self.marks.append(_mark(_MARK_OF[token.type.removesuffix("_open")]))
+
+    def _close_mark(self, token: Token) -> None:
+        self._pop(_MARK_OF[token.type.removesuffix("_close")])
+
+    def _highlight(self, token: Token) -> None:
+        self.marks.append(_mark("highlight", {"color": "yellow"}))
+        inner = _PARSER.parseInline(token.content, {})
+        for t in inner[0].children or [] if inner else []:
+            self.token(t)
+        self._pop("highlight")
+
+    def _math(self, token: Token) -> None:
+        self.out.append({"type": "mathInline", "attrs": {"latex": token.content.strip()}})
+
+    def _footnote(self, token: Token) -> None:
+        note = self.c.footnotes.get(int(token.meta.get("id", 0)), "")
+        self.out.append({"type": "footnote", "attrs": {"note": note}})
+
+    def _open_link(self, token: Token) -> None:
+        href = str(token.attrs.get("href", ""))
+        self.links.append((href, len(self.out), list(self.marks)))
+        if _SCHEME.match(href) or href.startswith("#"):
+            self.marks.append(_mark("link", {"href": href}))
 
     def _pop(self, name: str) -> None:
         for i in range(len(self.marks) - 1, -1, -1):
@@ -897,7 +914,7 @@ class _Inline:
         file = self.c.resolver.file(src)
         if file is None:
             self.c.warn(tr("Image not found in the archive: {name}", name=src))
-            self.text(f"[image manquante : {alt or src}]")
+            self.text(tr("[missing image: {name}]", name=alt or src))
             return
         self.out.append(media_block(file, alt))
 
@@ -968,6 +985,32 @@ class _Inline:
 
 
 # Obsidian block id: `^id` at the end of a block, or alone on the line after it (#37).
+_MARK_OF = {"em": "italic", "strong": "bold", "s": "strike"}
+
+# What each inline token of markdown-it becomes (#568); any other keeps its text.
+_INLINE_HANDLERS: dict[str, Callable[[_Inline, Token], None]] = {
+    "text": lambda inline, token: inline.text(token.content),
+    "softbreak": _Inline._softbreak,
+    "hardbreak": lambda inline, token: inline.out.append({"type": "hardBreak"}),
+    "code_inline": _Inline._code,
+    "em_open": _Inline._open_mark,
+    "strong_open": _Inline._open_mark,
+    "s_open": _Inline._open_mark,
+    "em_close": _Inline._close_mark,
+    "strong_close": _Inline._close_mark,
+    "s_close": _Inline._close_mark,
+    "highlight": _Inline._highlight,
+    "math_inline": _Inline._math,
+    "math_inline_double": _Inline._math,
+    "footnote_ref": _Inline._footnote,
+    "link_open": _Inline._open_link,
+    "link_close": lambda inline, token: inline._close_link(),
+    "image": _Inline._image,
+    "wikilink": _Inline._wikilink,
+    "html_inline": lambda inline, token: inline._html(token.content),
+}
+
+
 _BLOCK_ID = re.compile(r"[A-Za-z0-9-]{1,64}")
 _TRAILING_ID = re.compile(r"(?:^|[ \t])\^([A-Za-z0-9-]{1,64})[ \t]*$")
 
@@ -1029,6 +1072,3 @@ def _page_link(target: PageTarget, anchor: str | None, label: str) -> Node:
 def convert(text: str, resolver: Resolver, options: Options) -> Outcome:
     """Converts the Markdown of a page (without its YAML front matter)."""
     return _Converter(resolver, options).document(text)
-
-
-ConvertFn = Callable[[str, Resolver, Options], Outcome]

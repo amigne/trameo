@@ -3,28 +3,12 @@
  * "Turn into synced block" (#34): which blocks the selection covers, and the replacement
  * of those blocks by one synced block, undone in one step.
  */
-import { Editor, type JSONContent } from "@tiptap/core";
+import type { Editor, JSONContent } from "@tiptap/core";
 import { NodeSelection, TextSelection } from "@tiptap/pm/state";
 import { undo, yUndoPluginKey } from "@tiptap/y-tiptap";
-import {
-  BlockRegistry,
-  canTurnIntoSynced,
-  EMPTY_UNKNOWN,
-  editorExtensions,
-  type SyncedHost,
-  syncedRange,
-  turnIntoSynced,
-} from "@trameo/editor";
-import { afterEach, describe, expect, it } from "vitest";
-import * as Y from "yjs";
-import { coreModule } from "./index.ts";
-
-const registry = new BlockRegistry([coreModule]);
-const editors: Editor[] = [];
-
-afterEach(() => {
-  for (const editor of editors.splice(0)) editor.destroy();
-});
+import { canTurnIntoSynced, type SyncedHost, syncedRange, turnIntoSynced } from "@trameo/editor";
+import { describe, expect, it } from "vitest";
+import { mountEditor } from "./test-editor.ts";
 
 /** Not drawn here: the tests do not render node views. */
 const NoEmbed = () => null;
@@ -47,13 +31,7 @@ function fakeHost(written: JSONContent[][]): SyncedHost {
 }
 
 function mount(html: string, synced: SyncedHost | null): Editor {
-  const editor = new Editor({
-    element: document.createElement("div"),
-    extensions: editorExtensions({ registry, doc: new Y.Doc(), unknown: EMPTY_UNKNOWN, synced }),
-  });
-  editors.push(editor);
-  editor.commands.setContent(html);
-  return editor;
+  return mountEditor({ html, setup: { synced } }).editor;
 }
 
 /** Position of the first occurrence of `text`, plus `offset`. */

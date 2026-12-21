@@ -10,7 +10,9 @@ use tauri::webview::NewWindowResponse;
 use tauri::{AppHandle, Manager, Runtime, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_opener::OpenerExt;
 
-use crate::relay::{IpcRequest, IpcResponse, Relay, Reply, device_name};
+#[cfg(target_os = "android")]
+use crate::relay::{IpcRequest, IpcResponse};
+use crate::relay::{Relay, Reply, device_name};
 
 /// The protocol the page is served from.
 const SCHEME: &str = "trameo";
@@ -25,8 +27,10 @@ fn app_url() -> url::Url {
     address.parse().expect("valid address")
 }
 
+/// The application's own pages: exactly its address, scheme, host and port included.
 fn is_app_url(url: &url::Url) -> bool {
-    url.scheme() == SCHEME || url.host_str() == Some("trameo.localhost")
+    let app = app_url();
+    url.scheme() == app.scheme() && url.host_str() == app.host_str() && url.port() == app.port()
 }
 
 /// Links to other sites open in the person's browser, not in the application.
@@ -97,11 +101,28 @@ document.addEventListener("click", (event) => {
 
 /// The Android WebView gives the application's protocol no request body (#92): requests of
 /// the page to `/api/…` and `/native/…` with a method that may carry one go through the IPC
-/// instead (`relay_request`), and come back as an ordinary response.
+/// instead (`relay_request`), and come back as an ordinary response. The IPC of Android
+/// carries JSON: bodies cross it as base64 text, not as arrays of numbers (#551), which
+/// took about 13 bytes of the page's memory per byte.
 const ANDROID_BODIES: &str = r#"
 (() => {
   const send = window.fetch.bind(window);
   const empty = [101, 204, 205, 304];
+  const toBase64 = (bytes) => {
+    if (bytes.toBase64) return bytes.toBase64();
+    let text = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      text += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    }
+    return btoa(text);
+  };
+  const fromBase64 = (text) => {
+    if (Uint8Array.fromBase64) return Uint8Array.fromBase64(text);
+    const raw = atob(text);
+    const bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+    return bytes;
+  };
   window.fetch = async (input, init) => {
     const request = new Request(input, init);
     const url = new URL(request.url);
@@ -115,10 +136,10 @@ const ANDROID_BODIES: &str = r#"
         method: request.method,
         path: url.pathname + url.search,
         headers: [...request.headers],
-        body: Array.from(body),
+        body: toBase64(body),
       },
     });
-    return new Response(empty.includes(answer.status) ? null : new Uint8Array(answer.body), {
+    return new Response(empty.includes(answer.status) ? null : fromBase64(answer.body), {
       status: answer.status,
       headers: answer.headers,
     });
@@ -127,6 +148,8 @@ const ANDROID_BODIES: &str = r#"
 
 /// A request of the page with a body (#92): the Android WebView gives none to the
 /// application's protocol, so the page sends those requests here (see `init_script`).
+/// Only Android has it: elsewhere the page has no use for it.
+#[cfg(target_os = "android")]
 #[tauri::command]
 async fn relay_request(
     relay: tauri::State<'_, Relay>,
@@ -137,9 +160,10 @@ async fn relay_request(
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![relay_request])
+    let builder = tauri::Builder::default().plugin(tauri_plugin_opener::init());
+    #[cfg(target_os = "android")]
+    let builder = builder.invoke_handler(tauri::generate_handler![relay_request]);
+    builder
         .register_asynchronous_uri_scheme_protocol(SCHEME, |ctx, request, responder| {
             let app = ctx.app_handle().clone();
             tauri::async_runtime::spawn(async move {
@@ -185,7 +209,26 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::CONTENT_POLICY;
+    use super::{CONTENT_POLICY, app_url, is_app_url};
+
+    #[test]
+    fn only_the_applications_own_address_is_the_application() {
+        assert!(is_app_url(&app_url()));
+        assert!(is_app_url(&app_url().join("page/abc?x=1").unwrap()));
+        let other_scheme = if app_url().scheme() == "http" {
+            "https://trameo.localhost/"
+        } else {
+            "trameo://elsewhere/"
+        };
+        for other in [
+            other_scheme,
+            "http://trameo.localhost:8080/",
+            "https://trameo.localhost.example.org/",
+            "https://example.org/",
+        ] {
+            assert!(!is_app_url(&other.parse().unwrap()), "{other}");
+        }
+    }
 
     #[test]
     fn the_page_runs_only_the_applications_scripts() {
@@ -196,5 +239,14 @@ mod tests {
         assert!(directives.contains(&"frame-ancestors 'none'"));
         assert!(!CONTENT_POLICY.contains("unsafe-eval"));
         assert!(!CONTENT_POLICY.contains("  "));
+    }
+
+    /// The window's policy in `tauri.conf.json` is the one the application serves (#572).
+    #[test]
+    fn the_configuration_has_the_same_policy() {
+        let text = include_str!("../tauri.conf.json");
+        let config: serde_json::Value = serde_json::from_str(text).unwrap();
+        let policy = config["app"]["security"]["csp"].as_str();
+        assert_eq!(policy, Some(CONTENT_POLICY));
     }
 }

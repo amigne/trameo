@@ -39,7 +39,7 @@ La fenêtre a deux parties : la barre latérale à gauche, et la page ouverte à
 De haut en bas :
 
 - Le nom de l'espace. Cliquez dessus pour passer à un autre espace, ouvrir ses réglages, importer ou exporter des notes, ou créer un espace partagé.
-- **Rechercher** (<kbd>Ctrl</kbd> + <kbd>K</kbd>) trouve les pages par leur titre, leur contenu, leurs propriétés et leurs tags.
+- **Rechercher** (<kbd>Ctrl</kbd> + <kbd>K</kbd>, <kbd>⌘</kbd> + <kbd>K</kbd> sur Mac) trouve les pages par leur titre, leur contenu, leurs propriétés et leurs tags.
 - **Accueil** ouvre la première page de l'espace, ou propose d'en créer une s'il n'y en a pas.
 - **Journal du jour** ouvre la page du jour dans votre espace personnel, et la crée si besoin.
 - **Pages** : l'arbre de vos pages, dossiers et bases de données, suivi de **Nouvelle page**, **Nouveau dossier** et **Nouvelle base de données**.
@@ -50,7 +50,7 @@ De haut en bas :
 - Le bouton du thème (**Thème : système**, **Thème : clair** ou **Thème : sombre**) : chaque clic passe au suivant. Le thème système suit le réglage de votre appareil.
 - Votre nom : votre compte, et **Se déconnecter**.
 
-Pour masquer la barre latérale, cliquez sur **Replier la barre latérale** en haut de celle-ci, ou appuyez sur <kbd>Ctrl</kbd> + <kbd>\\</kbd>. Faites-la revenir avec **Déplier la barre latérale** ou les mêmes touches.
+Pour masquer la barre latérale, cliquez sur **Replier la barre latérale** en haut de celle-ci, ou appuyez sur <kbd>Ctrl</kbd> + <kbd>\\</kbd> (<kbd>⌘</kbd> + <kbd>\\</kbd> sur Mac). Faites-la revenir avec **Déplier la barre latérale** ou les mêmes touches.
 
 Pour changer la largeur de la barre latérale, faites glisser son bord droit ; un double clic sur le bord revient à la largeur par défaut. Au clavier, placez le focus sur le bord (**Largeur de la barre latérale**) et appuyez sur <kbd>←</kbd> ou <kbd>→</kbd>. La largeur est conservée dans votre compte, sur tous vos appareils.
 
@@ -161,6 +161,12 @@ Votre compte ne peut pas être supprimé tant que :
 
 - vous êtes seul propriétaire d'un espace partagé : nommez d'abord un autre membre propriétaire (voir [Membres et rôles](workspaces-and-sharing.md#membres-et-rôles)) ou supprimez l'espace (voir [Supprimer un espace partagé](workspaces-and-sharing.md#supprimer-un-espace-partagé)) ;
 - vous êtes le seul administrateur du serveur : nommez d'abord un autre compte administrateur (voir [Comptes](administration.md#comptes)).
+
+## Quand quelque chose ne s'affiche pas
+
+Quand un bloc, une ligne de liste, une carte, un commentaire ou une notification ne peut pas s'afficher, un court message prend sa place, et le reste de la page et de la fenêtre continue de fonctionner. Pour un bloc, **Réessayer** l'affiche à nouveau ; toute modification du bloc aussi.
+
+Quand une page entière ou la barre latérale ne peut pas s'afficher, son message donne l'erreur et **Réessayer**. Ouvrir une autre page réessaie aussi. Quand la fenêtre entière ne peut pas s'afficher, **Recharger** la recharge. Si cela se reproduit, donnez l'erreur avec la version de Trameo (voir [À propos de Trameo](#à-propos-de-trameo)) en signalant le problème.
 
 ## À propos de Trameo
 

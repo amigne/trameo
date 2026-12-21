@@ -5,11 +5,12 @@
  * and pasting it elsewhere shows the same content there.
  */
 import { mergeAttributes, Node } from "@tiptap/core";
-import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
+import { type NodeViewProps, NodeViewWrapper } from "@tiptap/react";
 import {
   type BlockDefinition,
   canTurnIntoSynced,
   IconGlyph,
+  nodeView,
   SYNC_ATTR,
   SYNCED_BLOCK,
   type SyncedLocation,
@@ -20,12 +21,9 @@ import {
 } from "@trameo/editor";
 import { Copy, FileText, MapPin, RefreshCw, Unlink } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { textOf } from "./attrs.ts";
 import { copyHtml } from "./clipboard.ts";
 import { msg, t } from "./i18n.ts";
-
-function textOf(value: unknown): string | null {
-  return typeof value === "string" && value !== "" ? value : null;
-}
 
 type Locations =
   | { state: "loading" }
@@ -231,7 +229,7 @@ function SyncedBlockNode({ editor, node, getPos, selected }: NodeViewProps) {
   );
 }
 
-export const SyncedBlock = Node.create({
+const SyncedBlock = Node.create({
   name: SYNCED_BLOCK,
   group: "block",
   atom: true,
@@ -252,7 +250,7 @@ export const SyncedBlock = Node.create({
     mergeAttributes(HTMLAttributes, { "data-synced-block": "", class: "trameo-synced" }),
   ],
   // The editor inside handles its own events (typing, selection, menus).
-  addNodeView: () => ReactNodeViewRenderer(SyncedBlockNode, { stopEvent: () => true }),
+  addNodeView: () => nodeView(SyncedBlockNode, { stopEvent: () => true }),
 });
 
 export const syncedBlock: BlockDefinition = {

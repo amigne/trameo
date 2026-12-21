@@ -33,3 +33,15 @@ updates:
         patterns: ["*"]
     commit-message:
       prefix: build
+  # The crates of the desktop and Android client (#575); the Rust toolchain itself is
+  # pinned in rust-toolchain.toml and raised by hand.
+  - package-ecosystem: cargo
+    directory: /apps/desktop/src-tauri
+    target-branch: dev
+    schedule:
+      interval: weekly
+    groups:
+      crates:
+        patterns: ["*"]
+    commit-message:
+      prefix: build

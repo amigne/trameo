@@ -15,6 +15,7 @@ from uuid import UUID
 from fastapi import APIRouter, status
 from pydantic import BaseModel
 
+from trameo.api.bootstrap import Services
 from trameo.api.errors import ApiError
 from trameo.api.security import CurrentAdmin, ServicesDep
 from trameo.api.v1.auth import UserOut
@@ -42,7 +43,7 @@ class AccountOut(UserOut):
         )
 
 
-async def _accounts_out(services: ServicesDep, users: list[UserInfo]) -> list[AccountOut]:
+async def _accounts_out(services: Services, users: list[UserInfo]) -> list[AccountOut]:
     used = await services.files.used_by([user.id for user in users])
     quota = services.settings.storage_quota_bytes
     return [AccountOut.of_account(user, used[user.id], quota) for user in users]
@@ -89,17 +90,18 @@ def _not_self(admin: SessionUser, user_id: UUID) -> None:
         )
 
 
-async def _account(services: ServicesDep, user_id: UUID) -> UserInfo:
+async def _account(services: Services, user_id: UUID) -> UserInfo:
     user = await services.identity.get_user(user_id)
     if user is None:
         raise _not_found()
     return user
 
 
-async def deletion_preview(services: ServicesDep, user: UserInfo) -> DeletionPreview:
+async def deletion_preview(services: Services, user: UserInfo) -> DeletionPreview:
     """How the account's workspaces stand: also used when one deletes their own (#43)."""
     memberships = await services.access.memberships_of(user.id)
     found = await services.workspaces.get_many([m.workspace_id for m in memberships])
+    owners_of = await services.access.owners_of(list(found))
     personal: WorkspaceName | None = None
     handed_over: list[WorkspaceName] = []
     left: list[WorkspaceName] = []
@@ -111,9 +113,7 @@ async def deletion_preview(services: ServicesDep, user: UserInfo) -> DeletionPre
         if workspace.personal_owner_id == user.id:
             personal = item
             continue
-        owners = {
-            m.user_id for m in await services.access.members(workspace.id) if m.role == "owner"
-        }
+        owners = owners_of.get(workspace.id, set())
         (handed_over if owners == {user.id} else left).append(item)
     return DeletionPreview(personal_workspace=personal, handed_over=handed_over, left=left)
 

@@ -74,7 +74,7 @@ function apply(
  * through the names of `people`, the members of the workspace (#23), relation values
  * through the pages' `titles` (#318).
  */
-export function askRetype(
+function askRetype(
   doc: Y.Doc,
   property: PropertyRecord,
   to: KnownPropertyType,
@@ -87,7 +87,7 @@ export function askRetype(
   else setQuestion({ doc, property, to, plan, people, titles });
 }
 
-/** "Type : …" sub-menu, for the menus of a property or a column. */
+/** "Type: …" sub-menu, for the menus of a property or a column. */
 export function RetypeSub({ doc, property }: { doc: Y.Doc; property: PropertyRecord }) {
   const members = useMembers();
   const titles = usePageTitles();

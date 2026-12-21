@@ -2,7 +2,7 @@
 
 - **Status**: accepted
 - **Date**: 2026-12-04
-- For [amigne/trameo#13](https://github.com/amigne/trameo/issues/13), with [amigne/trameo#14](https://github.com/amigne/trameo/issues/14) (development language). Extends the display preferences of issue #6 and the module contract of [ADR 0005](0005-modules-de-blocs.md).
+- For [amigne/trameo#13](https://github.com/amigne/trameo/issues/13), with [amigne/trameo#14](https://github.com/amigne/trameo/issues/14) (development language). Extends the display preferences of issue #6 and the module contract of [ADR 0005](0005-block-modules.md).
 
 ## Context
 

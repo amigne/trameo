@@ -37,6 +37,7 @@ import {
 } from "lucide-react";
 import { type DragEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import type * as Y from "yjs";
+import { RowBoundary } from "./boundaries.tsx";
 import { dayKey, daysOf, moveToDay } from "./calendar.ts";
 import { t } from "./i18n.ts";
 import { navigateToPage } from "./navigation.ts";
@@ -367,10 +368,12 @@ export function BoardView(props: ViewProps) {
                 <span className="text-[12px] text-fg-faint">{cards.length}</span>
               </h3>
               {cards.map((row) => (
-                <Card key={row.id} row={row} draggable={editable}>
-                  <RowTitle row={row} />
-                  <CardValues row={row} visible={visible} values={values} skip={group.id} />
-                </Card>
+                <RowBoundary key={row.id} resetKey={row}>
+                  <Card row={row} draggable={editable}>
+                    <RowTitle row={row} />
+                    <CardValues row={row} visible={visible} values={values} skip={group.id} />
+                  </Card>
+                </RowBoundary>
               ))}
               {editable && (
                 <NewButton
@@ -437,27 +440,29 @@ export function GalleryView({
               ? files.url(image)
               : null;
           return (
-            <Card key={row.id} row={row} draggable={false} className="overflow-hidden p-0">
-              <div className="h-32 w-full bg-bg-subtle">
-                {src ? (
-                  <img
-                    src={src}
-                    alt=""
-                    referrerPolicy="no-referrer"
-                    className="size-full object-cover"
-                    style={{ objectPosition: `center ${row.cover?.position ?? 50}%` }}
-                  />
-                ) : row.icon ? (
-                  <div className="grid size-full place-items-center text-[40px]">
-                    <IconGlyph icon={row.icon} size={40} strokeWidth={1.5} />
-                  </div>
-                ) : null}
-              </div>
-              <div className="flex flex-col gap-1.5 p-2">
-                <RowTitle row={row} />
-                <CardValues row={row} visible={visible} values={values} />
-              </div>
-            </Card>
+            <RowBoundary key={row.id} resetKey={row}>
+              <Card row={row} draggable={false} className="overflow-hidden p-0">
+                <div className="h-32 w-full bg-bg-subtle">
+                  {src ? (
+                    <img
+                      src={src}
+                      alt=""
+                      referrerPolicy="no-referrer"
+                      className="size-full object-cover"
+                      style={{ objectPosition: `center ${row.cover?.position ?? 50}%` }}
+                    />
+                  ) : row.icon ? (
+                    <div className="grid size-full place-items-center text-[40px]">
+                      <IconGlyph icon={row.icon} size={40} strokeWidth={1.5} />
+                    </div>
+                  ) : null}
+                </div>
+                <div className="flex flex-col gap-1.5 p-2">
+                  <RowTitle row={row} />
+                  <CardValues row={row} visible={visible} values={values} />
+                </div>
+              </Card>
+            </RowBoundary>
           );
         })}
       </section>

@@ -850,7 +850,7 @@ async function journalScene(lang, t, data, out) {
 
     // The template: headings, and a list under the first one.
     const makeTemplate = async () => {
-      await page.goto(`${BASE}/modeles`);
+      await page.goto(`${BASE}/templates`);
       await page.getByRole("button", { name: t("New template") }).click();
       const title = page.getByLabel(t("Page title"));
       await title.waitFor();
@@ -1498,7 +1498,7 @@ async function mcpToolsScene(lang, t, data, out, page) {
   await admin
     .getByRole("button", { name: t("Tools of {{name}}", { name: added.server.name }) })
     .click();
-  await admin.getByText(t("Asks for confirmation")).waitFor();
+  await admin.getByText(t("Asks for confirmation")).first().waitFor();
   await admin.getByRole("button", { name: t("Add an MCP server") }).scrollIntoViewIfNeeded();
   await page.evaluate(() => document.activeElement?.blur());
   await page.mouse.move(VIEWPORT.width - 10, VIEWPORT.height - 10);
@@ -3253,7 +3253,7 @@ async function desktopBrowserOnlyScene(lang, t, data, out) {
 }
 
 // The application warns when its server runs another version (#353).
-async function versionWarningScene(lang, t, data, out) {
+async function versionWarningScene(lang, _t, data, out) {
   const context = await data.browser.newContext({
     baseURL: BASE,
     viewport: VIEWPORT,
@@ -3362,8 +3362,8 @@ async function selectOptionsScene(lang, t, data, out, page) {
 
 // The order in which pages show their properties (#395): one dragged by its handle. It is
 // put back where it was, so the next screenshots keep their order.
-async function propertyOrderScene(lang, t, data, out, page) {
-  await page.goto(`${BASE}/proprietes`);
+async function propertyOrderScene(lang, t, _data, out, page) {
+  await page.goto(`${BASE}/properties`);
   await page.getByRole("button", { name: t("page order") }).click();
   const rows = page.locator("[data-property-id]");
   await until("properties", async () => (await rows.count()) >= 3);
@@ -3546,7 +3546,7 @@ async function rowTemplateScene(lang, t, data, out, page) {
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
 
-  await page.goto(`${BASE}/modeles`);
+  await page.goto(`${BASE}/templates`);
   const section = page.getByRole("region", { name: t("Row templates") });
   await section.getByText(title, { exact: true }).waitFor();
   await section.scrollIntoViewIfNeeded();

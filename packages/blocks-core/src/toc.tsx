@@ -5,19 +5,20 @@
  */
 import { type Editor, mergeAttributes, Node } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
-import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
+import { type NodeViewProps, NodeViewWrapper } from "@tiptap/react";
 import {
   anchorOf,
   type BlockDefinition,
   type BlockNode,
   headingsOf,
   type MarkdownContext,
+  nodeView,
 } from "@trameo/editor";
 import { ListTree } from "lucide-react";
 import { useEffect, useState } from "react";
 import { msg, t } from "./i18n.ts";
 
-export interface TocEntry {
+interface TocEntry {
   readonly text: string;
   readonly level: number;
   readonly anchor: string;
@@ -96,7 +97,7 @@ function TocView({ editor, selected }: NodeViewProps) {
   );
 }
 
-export const TableOfContents = Node.create({
+const TableOfContents = Node.create({
   name: "tableOfContents",
   group: "block",
   atom: true,
@@ -107,14 +108,14 @@ export const TableOfContents = Node.create({
     "nav",
     mergeAttributes(HTMLAttributes, { "data-type": "table-of-contents", class: "trameo-toc" }),
   ],
-  addNodeView: () => ReactNodeViewRenderer(TocView),
+  addNodeView: () => nodeView(TocView),
 });
 
 /**
  * Table of contents in Markdown: a bulleted list of links to the anchors, indented by
  * level from the highest heading. A document without headings gives nothing.
  */
-export function tocMarkdown(doc: BlockNode, ctx: MarkdownContext): string {
+function tocMarkdown(doc: BlockNode, ctx: MarkdownContext): string {
   const entries = headingsOf(doc);
   if (entries.length === 0) return "";
   const top = Math.min(...entries.map((e) => e.level));

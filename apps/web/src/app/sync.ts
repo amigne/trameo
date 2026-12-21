@@ -180,7 +180,7 @@ export function useDocument(docId: string | null): DocumentState {
 }
 
 /** Loaded documents among those asked for, and a counter bumped on each of their changes. */
-export interface DocumentsState {
+interface DocumentsState {
   readonly docs: ReadonlyMap<string, OpenDocument["doc"]>;
   readonly version: number;
 }

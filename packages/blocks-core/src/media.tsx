@@ -7,12 +7,7 @@
  */
 import { type Editor, Extension, mergeAttributes, Node } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
-import {
-  NodeViewContent,
-  type NodeViewProps,
-  NodeViewWrapper,
-  ReactNodeViewRenderer,
-} from "@tiptap/react";
+import { NodeViewContent, type NodeViewProps, NodeViewWrapper } from "@tiptap/react";
 import {
   type BlockDefinition,
   type BlockNode,
@@ -24,6 +19,7 @@ import {
   formatSize,
   type IconComponent,
   type MarkdownContext,
+  nodeView,
   useEditable,
   useFile,
 } from "@trameo/editor";
@@ -55,6 +51,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { str } from "./attrs.ts";
 import { msg, t } from "./i18n.ts";
 
 const MEDIA = msg("Media");
@@ -84,10 +81,6 @@ export function mediaKindOf(mime: string): MediaKind {
 }
 
 // --- Attributs ------------------------------------------------------------------
-
-function str(value: unknown): string {
-  return typeof value === "string" ? value : "";
-}
 
 function num(value: unknown): number | null {
   const n = typeof value === "number" ? value : Number(value);
@@ -172,7 +165,7 @@ function useSource(editor: Editor, fileId: string | null) {
   }, [failed, attempt]);
   const remote = file.url !== null && !file.url.startsWith("blob:");
   const src =
-    file.url === null ? null : remote && attempt > 0 ? `${file.url}?essai=${attempt}` : file.url;
+    file.url === null ? null : remote && attempt > 0 ? `${file.url}?attempt=${attempt}` : file.url;
   const url = file.url;
   const onError = useCallback(() => setFailedFor(url), [url]);
   return {
@@ -742,7 +735,7 @@ function captionedNode(
       return ["figure", mergeAttributes({ "data-type": name }, HTMLAttributes), ["figcaption", 0]];
     },
     addNodeView() {
-      return ReactNodeViewRenderer(view);
+      return nodeView(view);
     },
     // Caption: Enter leaves it (instead of splitting the block in two); Backspace at the
     // start selects the block, which a second Backspace deletes.
@@ -773,24 +766,24 @@ function atomNode(
       return ["div", mergeAttributes({ "data-type": name }, HTMLAttributes)];
     },
     addNodeView() {
-      return ReactNodeViewRenderer(view);
+      return nodeView(view);
     },
   });
 }
 
-export const ImageNode = captionedNode("image", ImageView, {
+const ImageNode = captionedNode("image", ImageView, {
   alt: dataAttr("alt", "alt", parseText),
   width: dataAttr("width", "width", parseNumber),
   align: dataAttr("align", "align", (raw) => alignOf(raw)),
   naturalWidth: dataAttr("naturalWidth", "natural-width", parseNumber),
   naturalHeight: dataAttr("naturalHeight", "natural-height", parseNumber),
 });
-export const VideoNode = captionedNode("video", PlayerView);
-export const AudioNode = captionedNode("audio", PlayerView);
-export const PdfNode = atomNode("pdf", PdfView, {
+const VideoNode = captionedNode("video", PlayerView);
+const AudioNode = captionedNode("audio", PlayerView);
+const PdfNode = atomNode("pdf", PdfView, {
   height: dataAttr("height", "height", parseNumber),
 });
-export const FileNode = atomNode("file", FileCardView);
+const FileNode = atomNode("file", FileCardView);
 
 // --- Insertion ------------------------------------------------------------------
 
@@ -913,7 +906,7 @@ function slash(
   };
 }
 
-export const imageBlock: BlockDefinition = {
+const imageBlock: BlockDefinition = {
   type: "image",
   version: 1,
   extensions: [ImageNode],
@@ -931,7 +924,7 @@ export const imageBlock: BlockDefinition = {
   ],
 };
 
-export const videoBlock: BlockDefinition = {
+const videoBlock: BlockDefinition = {
   type: "video",
   version: 1,
   extensions: [VideoNode],
@@ -949,7 +942,7 @@ export const videoBlock: BlockDefinition = {
   ],
 };
 
-export const audioBlock: BlockDefinition = {
+const audioBlock: BlockDefinition = {
   type: "audio",
   version: 1,
   extensions: [AudioNode],
@@ -967,7 +960,7 @@ export const audioBlock: BlockDefinition = {
   ],
 };
 
-export const pdfBlock: BlockDefinition = {
+const pdfBlock: BlockDefinition = {
   type: "pdf",
   version: 1,
   extensions: [PdfNode],
@@ -985,7 +978,7 @@ export const pdfBlock: BlockDefinition = {
   ],
 };
 
-export const fileBlock: BlockDefinition = {
+const fileBlock: BlockDefinition = {
   type: "file",
   version: 1,
   extensions: [FileNode],

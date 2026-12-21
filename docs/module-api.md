@@ -1,6 +1,6 @@
 # The module API
 
-Extension modules add blocks, marks, and automation triggers, conditions and actions to Trameo. A module runs like a native module: in the browser and on the server. This guide describes the **versioned API** a module is written against (#226). [ADR 0048](adr/0048-module-api.md) explains the choices; [ADR 0005](adr/0005-modules-de-blocs.md) the blocks themselves; [`docs/modules.md`](modules.md) (French) walks through writing a block.
+Extension modules add blocks, marks, and automation triggers, conditions and actions to Trameo. A module runs like a native module: in the browser and on the server. This guide describes the **versioned API** a module is written against (#226). [ADR 0048](adr/0048-module-api.md) explains the choices; [ADR 0005](adr/0005-block-modules.md) the blocks themselves; [`docs/modules.md`](modules.md) walks through writing a block.
 
 The reference module is [`extensions/progress`](../extensions/progress): a progress bar block that only uses the API.
 
@@ -42,7 +42,7 @@ Outside its range, Trameo refuses the module with a message naming both versions
 - the contract: `defineModule`, `TrameoModule`, `BlockDefinition`, `MarkDefinition`, `SlashItem`, `ToolbarItem`, `MarkdownContext`, `BlockNode`, the automation types (`AutomationAction`, `AutomationLocalContext`…);
 - attached files (ADR 0008): `fileHostOf(editor)`, `useFile(editor, fileId)`, `exportPath(fileId, name)`;
 - translations: `msg` to mark English texts, `useT(moduleId)` in components; the module's catalogs go in `messages`;
-- **shared libraries**: the TipTap pieces a block needs (`Node`, `Mark`, `Extension`, `mergeAttributes`, input rules, `NodeViewWrapper`, `NodeViewContent`, `ReactNodeViewRenderer`, `NodeViewProps`). Trameo provides them, so a module uses the editor's own instances; React is provided too. A module never bundles TipTap, ProseMirror or React.
+- **shared libraries**: the TipTap pieces a block needs (`Node`, `Mark`, `Extension`, `mergeAttributes`, input rules, `NodeViewWrapper`, `NodeViewContent`, `ReactNodeViewRenderer`, `NodeViewProps`). Trameo provides them, so a module uses the editor's own instances; React is provided too. A module never bundles TipTap, ProseMirror or React. Its `ReactNodeViewRenderer` draws the view inside an error boundary: a view that throws shows a short notice with a way to retry, and the rest of the page stays usable.
 
 A block receives what it needs through its contexts: the editor in its node view and commands, `MarkdownContext` for conversions, `AutomationLocalContext` for an automation step run on the device.
 

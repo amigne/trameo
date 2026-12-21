@@ -33,7 +33,7 @@ type Channel = Schemas["NotificationChannelOut"];
 type Severity = Schemas["NotificationPreferenceOut"]["severities"][number];
 type EventType = Schemas["NotificationEventTypeOut"];
 
-export const SETTINGS_KEY = ["notifications", "settings"] as const;
+const SETTINGS_KEY = ["notifications", "settings"] as const;
 
 const SEVERITIES: Severity[] = ["low", "normal", "high", "urgent"];
 

@@ -4,28 +4,26 @@
  * another page of the workspace has as icon.
  */
 import { fileIcon, IconGlyph, parseIcon, useIconFiles } from "@trameo/editor";
-import { Button, cn } from "@trameo/ui";
-import { Upload } from "lucide-react";
-import { type ClipboardEvent, type DragEvent, useMemo, useRef, useState } from "react";
+import { cn } from "@trameo/ui";
+import { useMemo, useRef, useState } from "react";
 import { t } from "./i18n.ts";
+import { ImageDropPanel } from "./image-drop.tsx";
+import { ShownError, shownMessage } from "./shown-error.ts";
 import { useWorkspace } from "./workspace.tsx";
 
 /** Side of the stored square, in pixels: sharp at the 48-pixel header on dense screens. */
-export const ICON_IMAGE_SIZE = 256;
+const ICON_IMAGE_SIZE = 256;
 
 /**
  * An SVG drawn at a given size: `width`, `height` set on its root so that browsers can
  * draw it on a canvas (`createImageBitmap` cannot read SVG), its shorter side at `side`
  * pixels, the proportions taken from its `viewBox` (else its own size, else square).
  */
-export function sizedSvg(
-  text: string,
-  side: number,
-): { svg: string; width: number; height: number } {
+function sizedSvg(text: string, side: number): { svg: string; width: number; height: number } {
   const parsed = new DOMParser().parseFromString(text, "image/svg+xml");
   const root = parsed.documentElement;
   if (root.nodeName !== "svg" || parsed.getElementsByTagName("parsererror").length > 0) {
-    throw new Error(t("Image refused."));
+    throw new ShownError(t("Image refused."));
   }
   const [, , boxWidth = 0, boxHeight = 0] = (root.getAttribute("viewBox") ?? "")
     .trim()
@@ -75,7 +73,7 @@ async function decode(
 }
 
 /** The middle square of an image, as a PNG of `ICON_IMAGE_SIZE` pixels at most. */
-export async function squareIcon(file: Blob): Promise<File> {
+async function squareIcon(file: Blob): Promise<File> {
   const bitmap = await decode(file);
   try {
     const side = Math.min(bitmap.width, bitmap.height);
@@ -113,7 +111,7 @@ export function ImageIconPanel({
 }) {
   const files = useIconFiles();
   const { tree } = useWorkspace();
-  const input = useRef<HTMLInputElement>(null);
+  const _input = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const current = parseIcon(value);
@@ -143,51 +141,20 @@ export function ImageIconPanel({
       const record = files.add(await squareIcon(file));
       onPick(fileIcon(record.fileId));
     } catch (e) {
-      setError(e instanceof Error && e.message ? e.message : t("Image refused."));
+      setError(shownMessage(e, t("Image refused.")));
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: drop and paste of an image file
-    <div
+    <ImageDropPanel
       className="flex h-full flex-col gap-3 p-1"
-      onPaste={(event: ClipboardEvent) => {
-        const file = [...event.clipboardData.files].find((f) => f.type.startsWith("image/"));
-        if (file) {
-          event.preventDefault();
-          void upload(file);
-        }
-      }}
-      onDragOver={(event: DragEvent) => event.preventDefault()}
-      onDrop={(event: DragEvent) => {
-        event.preventDefault();
-        void upload(event.dataTransfer.files[0]);
-      }}
+      disabled={!files?.canUpload || busy}
+      hint={t("or paste it, or drop it here. It is cropped to a square.")}
+      inputLabel={t("Icon image")}
+      onFile={(file) => void upload(file)}
     >
-      <div className="flex flex-col gap-1.5">
-        <Button
-          size="sm"
-          disabled={!files?.canUpload || busy}
-          onClick={() => input.current?.click()}
-          className="justify-center"
-        >
-          <Upload className="size-3.5" />
-          {t("Upload an image")}
-        </Button>
-        <p className="text-center text-[12px] text-fg-faint">
-          {t("or paste it, or drop it here. It is cropped to a square.")}
-        </p>
-        <input
-          ref={input}
-          type="file"
-          accept="image/*"
-          hidden
-          aria-label={t("Icon image")}
-          onChange={(event) => void upload(event.target.files?.[0])}
-        />
-      </div>
       {error && (
         <p role="alert" className="text-[12px] text-danger">
           {error}
@@ -217,6 +184,6 @@ export function ImageIconPanel({
           </div>
         </section>
       )}
-    </div>
+    </ImageDropPanel>
   );
 }

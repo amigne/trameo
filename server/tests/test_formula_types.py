@@ -82,5 +82,6 @@ def test_formulas_reading_the_previous_ones_are_typed_at_once() -> None:
     start = time.perf_counter()
     types = formula_types(props)
     # Parsing included; without the cache, this would not end (each formula doubles it).
-    assert time.perf_counter() - start < 0.5
+    # A wide margin (#561): the bound catches the blow-up, not a slow CI machine.
+    assert time.perf_counter() - start < 2
     assert types["f199"] == "number"

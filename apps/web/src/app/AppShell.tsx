@@ -7,6 +7,7 @@ import {
   PasswordChangeScreen,
   SetupScreen,
 } from "./AuthScreens.tsx";
+import { PaneBoundary } from "./boundaries.tsx";
 import { CollectionView } from "./collections.tsx";
 import { CrashBoundary } from "./crash.tsx";
 import { WorkspaceIcons } from "./file-values.tsx";
@@ -158,7 +159,9 @@ function Layout() {
           collapsed ? "hidden" : narrow ? "fixed inset-0 z-40 flex print:hidden" : "contents"
         }
       >
-        {sidebar}
+        <PaneBoundary label="the sidebar" className="w-60 shrink-0 border-r border-border">
+          {sidebar}
+        </PaneBoundary>
         {narrow && (
           <button
             type="button"
@@ -172,19 +175,21 @@ function Layout() {
         <VersionWarning />
         <ModulesChanged />
         <TabBar />
-        {route.kind === "page" && <PageView key={route.id} pageId={route.id} onExpand={expand} />}
-        {route.kind === "trash" && <TrashView onExpand={expand} />}
-        {route.kind === "graph" && (
-          <GraphView key={route.centre ?? ""} centre={route.centre} onExpand={expand} />
-        )}
-        {route.kind === "scratchpad" && <ScratchpadView onExpand={expand} />}
-        {route.kind === "properties" && <PropertiesView onExpand={expand} />}
-        {route.kind === "templates" && <TemplatesView onExpand={expand} />}
-        {route.kind === "tag" && <TagView key={route.id} tagId={route.id} onExpand={expand} />}
-        {route.kind === "collection" && (
-          <CollectionView key={route.id} collectionId={route.id} onExpand={expand} />
-        )}
-        {route.kind === "home" && <HomeView onExpand={expand} />}
+        <PaneBoundary label="the page" resetKey={JSON.stringify(route)}>
+          {route.kind === "page" && <PageView key={route.id} pageId={route.id} onExpand={expand} />}
+          {route.kind === "trash" && <TrashView onExpand={expand} />}
+          {route.kind === "graph" && (
+            <GraphView key={route.centre ?? ""} centre={route.centre} onExpand={expand} />
+          )}
+          {route.kind === "scratchpad" && <ScratchpadView onExpand={expand} />}
+          {route.kind === "properties" && <PropertiesView onExpand={expand} />}
+          {route.kind === "templates" && <TemplatesView onExpand={expand} />}
+          {route.kind === "tag" && <TagView key={route.id} tagId={route.id} onExpand={expand} />}
+          {route.kind === "collection" && (
+            <CollectionView key={route.id} collectionId={route.id} onExpand={expand} />
+          )}
+          {route.kind === "home" && <HomeView onExpand={expand} />}
+        </PaneBoundary>
       </div>
       <SearchPalette open={searching} onOpenChange={setSearching} />
       <LoomListener />

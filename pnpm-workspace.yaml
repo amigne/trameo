@@ -2,8 +2,6 @@ packages:
   - apps/*
   - packages/*
   - extensions/*
-minimumReleaseAgeExclude:
-  - lucide-react@1.83.0
 allowBuilds:
   # Native binaries come as optional packages; its install script only checks them.
   "@swc/core": false

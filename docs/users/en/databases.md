@@ -261,6 +261,7 @@ A text that starts with `=`, `+`, `-` or `@` gets an apostrophe in front of it, 
 - The CSV export holds the values of the rows, not their content.
 - A formula reads the columns of its own database only. In exports, `today()` and `now()` are the day and time of the server, in UTC.
 - Formula results are not found by search.
+- A formula cannot build a text longer than 100,000 characters: the cell then shows an error.
 - A reverse relation column is read only, and is not shown until the database of its relation is available on the device.
 - A relation that links to any page has no reverse column.
 - A rollup cannot read another rollup, nor a formula that reads one. It is not shown until the linked database is available on the device.

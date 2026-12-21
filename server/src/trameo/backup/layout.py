@@ -96,7 +96,7 @@ class Layout:
     def blob(self, sha256: str, key_id: str | None = None) -> Path:
         """An attached file, clear or sealed with the key `key_id` (#295)."""
         if not _SHA256.match(sha256):
-            raise ValueError("empreinte invalide")
+            raise ValueError("invalid digest")
         if key_id is not None and not _KEY_ID.match(key_id):
             raise ValueError("invalid key id")
         return self.blobs / sha256[:2] / sha256[2:4] / blob_name(sha256, key_id)
@@ -124,7 +124,7 @@ class Layout:
         found = [p.name for p in self.root.iterdir() if p.is_dir() and valid_name(p.name)]
         return sorted(found, reverse=True)
 
-    # --- Verrou -------------------------------------------------------------------------
+    # --- Lock ---------------------------------------------------------------------------
 
     @property
     def _lock(self) -> Path:
@@ -161,7 +161,7 @@ class Layout:
         with contextlib.suppress(OSError):
             self._lock.unlink()
 
-    # --- Lecture ------------------------------------------------------------------------
+    # --- Reading ------------------------------------------------------------------------
 
     def info(self, name: str) -> BackupInfo:
         folder = self.dir(name)

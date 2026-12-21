@@ -22,7 +22,9 @@ import { collator } from "@trameo/i18n";
 import { generateKeyBetween } from "fractional-indexing";
 import { uuidv4 } from "lib0/random";
 import * as Y from "yjs";
+import { localDay } from "./days.ts";
 import { t } from "./i18n.ts";
+import { appendKey } from "./order.ts";
 import {
   columnValueType,
   computedValue,
@@ -38,7 +40,7 @@ export const DEFAULT_VIEW = "default";
 export const TITLE_COLUMN = "title";
 export const VIEW_TYPES = ["table", "list", "board", "gallery", "calendar", "record"] as const;
 export type ViewType = (typeof VIEW_TYPES)[number];
-export const MAX_VIEWS = 50;
+const MAX_VIEWS = 50;
 export const MIN_WIDTH = 80;
 export const MAX_WIDTH = 1200;
 
@@ -211,6 +213,9 @@ function viewEntry(db: Y.Doc, id: string): Y.Map<unknown> {
   return entry;
 }
 
+/** An order key after every view. */
+const orderAfter = (views: readonly { order: string }[]) => appendKey(views.map((v) => v.order));
+
 export function createView(db: Y.Doc, type: ViewType, name?: string): string {
   const existing = readViews(db);
   if (existing.length >= MAX_VIEWS) throw new Error("too many views");
@@ -220,11 +225,10 @@ export function createView(db: Y.Doc, type: ViewType, name?: string): string {
     if (!(viewsOf(db).get(DEFAULT_VIEW) instanceof Y.Map) && viewsOf(db).size === 0) {
       viewEntry(db, DEFAULT_VIEW);
     }
-    const last = readViews(db).at(-1)?.order || null;
     const entry = new Y.Map<unknown>();
     entry.set("type", type);
     entry.set("name", (name ?? DEFAULT_NAME[type]()).slice(0, 80));
-    entry.set("order", generateKeyBetween(last, null));
+    entry.set("order", orderAfter(readViews(db)));
     viewsOf(db).set(id, entry);
   });
   return id;
@@ -382,8 +386,6 @@ function cell(
   return values.get(property);
 }
 
-const pad = (n: number) => String(n).padStart(2, "0");
-
 function startOf(value: PropertyValue | undefined): string | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
   const start = (value as { start?: unknown }).start;
@@ -397,7 +399,7 @@ function dayOf(value: PropertyValue | undefined): string | null {
   if (!start.includes("T")) return start.slice(0, 10);
   const d = new Date(start.replace("Z", ":00Z"));
   if (Number.isNaN(d.getTime())) return start.slice(0, 10);
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return localDay(d);
 }
 
 function optionNames(property: PropertyRecord | undefined, value: PropertyValue | undefined) {
@@ -721,9 +723,8 @@ export function copyView(from: Y.Doc, id: string, to: Y.Doc): string | null {
   const copy = uuidv4();
   to.transact(() => {
     if (viewsOf(to).size === 0) viewEntry(to, DEFAULT_VIEW);
-    const last = readViews(to).at(-1)?.order || null;
     const entry = entryFrom(source);
-    entry.set("order", generateKeyBetween(last, null));
+    entry.set("order", orderAfter(readViews(to)));
     if (!entry.has("name")) entry.set("name", readViews(from).find((v) => v.id === id)?.name ?? "");
     viewsOf(to).set(copy, entry);
   });

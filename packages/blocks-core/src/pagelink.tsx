@@ -4,34 +4,26 @@
  */
 import { type Editor, mergeAttributes, Node, type Range } from "@tiptap/core";
 import { PluginKey } from "@tiptap/pm/state";
-import {
-  type NodeViewProps,
-  NodeViewWrapper,
-  ReactNodeViewRenderer,
-  ReactRenderer,
-} from "@tiptap/react";
-import Suggestion, {
-  exitSuggestion,
-  type SuggestionKeyDownProps,
-  type SuggestionProps,
-} from "@tiptap/suggestion";
+import { type NodeViewProps, NodeViewWrapper } from "@tiptap/react";
+import Suggestion, { type SuggestionProps } from "@tiptap/suggestion";
 import {
   type BlockDefinition,
   IconGlyph,
   linkText,
   type MarkdownContext,
+  type MenuHandle,
+  nodeView,
   type PageHeading,
   type PageRef,
   pageHostOf,
+  suggestionMenu,
   usePage,
+  useSuggestionMenu,
 } from "@trameo/editor";
 import { FileSymlink, FileText, Hash, Table2 } from "lucide-react";
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { forwardRef } from "react";
+import { textOf } from "./attrs.ts";
 import { msg, t } from "./i18n.ts";
-
-function textOf(value: unknown): string | null {
-  return typeof value === "string" && value !== "" ? value : null;
-}
 
 /** Characters that would cut a Markdown link, encoded as in an address. */
 function hrefPart(text: string): string {
@@ -134,10 +126,6 @@ type Item =
   | { kind: "heading"; page: PageRef; heading: PageHeading }
   | { kind: "empty"; message: string };
 
-interface MenuHandle {
-  onKeyDown(event: KeyboardEvent): boolean;
-}
-
 type MenuProps = SuggestionProps<Item, Item>;
 
 /**
@@ -170,35 +158,8 @@ const PageMenu = forwardRef<MenuHandle, MenuProps>(function PageMenu(
   { items, command, query },
   ref,
 ) {
-  const [active, setActive] = useState(0);
-  const list = useRef<HTMLDivElement>(null);
   const choices = items.filter((item) => item.kind !== "empty");
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: back to the top on every search.
-  useEffect(() => setActive(0), [query]);
-  useEffect(() => {
-    list.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: "nearest" });
-  }, [active]);
-
-  useImperativeHandle(ref, () => ({
-    onKeyDown(event) {
-      if (choices.length === 0) return false;
-      if (event.key === "ArrowDown") {
-        setActive((i) => (i + 1) % choices.length);
-        return true;
-      }
-      if (event.key === "ArrowUp") {
-        setActive((i) => (i - 1 + choices.length) % choices.length);
-        return true;
-      }
-      if (event.key === "Enter" || event.key === "Tab") {
-        const item = choices[active];
-        if (item) command(item);
-        return true;
-      }
-      return false;
-    },
-  }));
+  const { active, setActive, list } = useSuggestionMenu(choices, query, command, ref);
 
   const empty = items.find((item) => item.kind === "empty");
   if (choices.length === 0) {
@@ -281,7 +242,7 @@ const PageMenu = forwardRef<MenuHandle, MenuProps>(function PageMenu(
   );
 });
 
-export const pageLinkKey = new PluginKey("trameoPageLink");
+const pageLinkKey = new PluginKey("trameoPageLink");
 
 function fold(text: string): string {
   return text
@@ -323,7 +284,7 @@ async function suggestions(editor: Editor, query: string): Promise<Item[]> {
     : [{ kind: "empty", message: t("No heading matches in “{{title}}”", { title: page.title }) }];
 }
 
-export const PageLink = Node.create({
+const PageLink = Node.create({
   name: "pageLink",
   group: "inline",
   inline: true,
@@ -357,7 +318,7 @@ export const PageLink = Node.create({
     ),
     textOf(node.attrs.label) ?? textOf(node.attrs.alias) ?? textOf(node.attrs.title) ?? t("Page"),
   ],
-  addNodeView: () => ReactNodeViewRenderer(PageLinkView, { as: "span" }),
+  addNodeView: () => nodeView(PageLinkView, { as: "span" }),
   addCommands() {
     return {
       insertPageLink:
@@ -416,40 +377,13 @@ export const PageLink = Node.create({
             )
             .run();
         },
-        render: () => {
-          let renderer: ReactRenderer<MenuHandle, MenuProps> | null = null;
-          let unmount: (() => void) | null = null;
-          return {
-            onStart: (props) => {
-              renderer = new ReactRenderer(PageMenu, {
-                props,
-                editor: props.editor,
-                className: "trameo-suggestion",
-              });
-              unmount = props.mount(renderer.element as HTMLElement);
-            },
-            onUpdate: (props) => renderer?.updateProps(props),
-            onKeyDown: ({ event, view }: SuggestionKeyDownProps) => {
-              if (event.key === "Escape") {
-                exitSuggestion(view, pageLinkKey);
-                return true;
-              }
-              return renderer?.ref?.onKeyDown(event) ?? false;
-            },
-            onExit: () => {
-              unmount?.();
-              renderer?.destroy();
-              renderer = null;
-              unmount = null;
-            },
-          };
-        },
+        render: suggestionMenu(PageMenu, pageLinkKey, (props) => props),
       }),
     ];
   },
 });
 
-export function pageLinkMarkdown(
+function pageLinkMarkdown(
   attrs: Readonly<Record<string, unknown>> | undefined,
   ctx: MarkdownContext,
 ): string {

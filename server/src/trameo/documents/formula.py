@@ -18,6 +18,9 @@ from typing import Literal
 MAX_FORMULA = 2000
 MAX_DEPTH = 64
 MAX_TREE_DEPTH = 200
+# Longest text a formula may build, in characters (#535): each step is checked, so that a
+# short formula cannot double a text again and again.
+MAX_TEXT = 100_000
 
 ErrorCode = Literal[
     "syntax",
@@ -30,6 +33,7 @@ ErrorCode = Literal[
     "date",
     "unit",
     "cycle",
+    "length",
 ]
 
 
@@ -456,6 +460,12 @@ def _num(value: Value) -> float | None:
     return float(value)  # type: ignore[arg-type]
 
 
+def _bounded(text: str) -> str:
+    if len(text) > MAX_TEXT:
+        raise FormulaError("length")
+    return text
+
+
 def _text(value: Value) -> str:
     if value is None:
         return ""
@@ -604,7 +614,7 @@ def _arithmetic(op: str, a: Value, b: Value) -> Value:
     if op == "+" and (isinstance(a, str) or isinstance(b, str)):
         if isinstance(a, FormulaDate) or isinstance(b, FormulaDate):
             raise FormulaError("type", "date in +")
-        return formula_text(a) + formula_text(b)
+        return _bounded(formula_text(a) + formula_text(b))
     x, y = _num(a), _num(b)
     if x is None or y is None:
         return None
@@ -673,111 +683,157 @@ def _call(node: Call, ctx: Context) -> Value:
     if node.name == "if":
         condition, then, other = node.args
         return evaluate(then, ctx) if _bool(evaluate(condition, ctx)) else evaluate(other, ctx)
-    args = [evaluate(arg, ctx) for arg in node.args]
-    a, b, c = (*args, None, None, None)[:3]
-    name = node.name
-    if name == "empty":
-        return a is None or a == ""
-    if name in ("abs", "floor", "ceil", "sqrt"):
-        x = _num(a)
+    return _FUNCTIONS[node.name]([evaluate(arg, ctx) for arg in node.args], ctx)
+
+
+# Each function gets the evaluated arguments, as many as given, and the context (#566).
+type _Function = Callable[[list[Value], Context], Value]
+
+
+def _arg(args: list[Value], index: int) -> Value:
+    """An optional argument: None when absent."""
+    return args[index] if index < len(args) else None
+
+
+def _number_function(apply: Callable[[float], float], domain: bool = True) -> _Function:
+    def call(args: list[Value], ctx: Context) -> Value:
+        x = _num(args[0])
         if x is None:
             return None
-        if name == "sqrt" and x < 0:
+        if not domain and x < 0:
             raise FormulaError("number")
-        functions: dict[str, Callable[[float], float]] = {
-            "abs": abs,
-            "floor": math.floor,
-            "ceil": math.ceil,
-            "sqrt": math.sqrt,
-        }
-        return _finite(float(functions[name](x)))
-    if name == "round":
-        x = _num(a)
-        if x is None:
-            return None
-        digits = math.trunc(_num(b) or 0)
-        try:
-            scale = 10.0**digits
-            return _finite(math.floor(x * scale + 0.5) / scale)
-        except (OverflowError, ValueError, ZeroDivisionError) as exc:
-            raise FormulaError("number") from exc
-    if name in ("min", "max"):
-        numbers = [x for x in (_num(arg) for arg in args) if x is not None]
-        if not numbers:
-            return None
-        return min(numbers) if name == "min" else max(numbers)
-    if name == "toNumber":
-        if a is None or _is_number(a):
-            return a
-        if isinstance(a, bool):
-            return 1 if a else 0
-        raw = _text(a).strip().replace(",", ".", 1)
-        if not _TO_NUMBER.fullmatch(raw):
-            return None
-        number = float(raw)
-        return number if math.isfinite(number) else None
-    if name == "length":
-        return len(_text(a))
-    if name == "upper":
-        return _text(a).upper()
-    if name == "lower":
-        return _text(a).lower()
-    if name == "trim":
-        return _text(a).strip()
-    if name == "contains":
-        return _text(b) in _text(a)
-    if name == "replace":
-        search = _text(b)
-        return _text(a) if search == "" else _text(c).join(_text(a).split(search))
-    if name == "concat":
-        return "".join(formula_text(arg) for arg in args)
-    if name == "slice":
-        chars = _text(a)
-        start = _num(b)
-        end = float(len(chars)) if c is None else _num(c)
-        if start is None or end is None:
-            return None
-        return chars[math.trunc(start) : math.trunc(end)]
-    if name == "toText":
-        return formula_text(a)
-    if name == "title":
-        return ctx.title
-    if name == "trame":
-        return _THREAD
-    if name == "today":
-        return FormulaDate(ctx.today)
-    if name == "now":
-        return FormulaDate(ctx.now)
-    if name == "date":
-        if a is None or isinstance(a, FormulaDate):
-            return a
-        value = FormulaDate(_text(a).strip())
-        _moment(value)
-        return value
-    if name == "dateAdd":
-        d, n, unit = _date(a), _num(b), _unit(c)
-        if d is None or n is None:
-            return None
-        count = math.trunc(n)
-        if unit in ("months", "years"):
-            return _add_months(d, count * 12 if unit == "years" else count)
-        with_time = _has_time(d) or unit in ("minutes", "hours")
-        return _from_epoch(_finite(_epoch(d) + count * _UNIT_MS[unit]), with_time)
-    if name == "dateBetween":
-        x_date, y_date, unit = _date(a), _date(b), _unit(c)
-        if x_date is None or y_date is None:
-            return None
-        if unit == "months":
-            return _months_between(x_date, y_date)
-        if unit == "years":
-            return math.trunc(_months_between(x_date, y_date) / 12)
-        return math.trunc((_epoch(x_date) - _epoch(y_date)) / _UNIT_MS[unit])
-    # year, month, day
-    d = _date(a)
-    if d is None:
+        return _finite(float(apply(x)))
+
+    return call
+
+
+def _round(args: list[Value], ctx: Context) -> Value:
+    x = _num(args[0])
+    if x is None:
         return None
-    moment = _moment(d)
-    return moment.year if name == "year" else moment.month if name == "month" else moment.day
+    digits = math.trunc(_num(_arg(args, 1)) or 0)
+    try:
+        scale = 10.0**digits
+        return _finite(math.floor(x * scale + 0.5) / scale)
+    except (OverflowError, ValueError, ZeroDivisionError) as exc:
+        raise FormulaError("number") from exc
+
+
+def _extreme(pick: Callable[[list[float]], float]) -> _Function:
+    def call(args: list[Value], ctx: Context) -> Value:
+        numbers = [x for x in (_num(arg) for arg in args) if x is not None]
+        return pick(numbers) if numbers else None
+
+    return call
+
+
+def _to_number(args: list[Value], ctx: Context) -> Value:
+    a = args[0]
+    if a is None or _is_number(a):
+        return a
+    if isinstance(a, bool):
+        return 1 if a else 0
+    raw = _text(a).strip().replace(",", ".", 1)
+    if not _TO_NUMBER.fullmatch(raw):
+        return None
+    number = float(raw)
+    return number if math.isfinite(number) else None
+
+
+def _replace(args: list[Value], ctx: Context) -> Value:
+    search = _text(args[1])
+    if search == "":
+        return _text(args[0])
+    source, replacement = _text(args[0]), _text(args[2])
+    found = source.count(search)
+    if len(source) + found * (len(replacement) - len(search)) > MAX_TEXT:
+        raise FormulaError("length")
+    return replacement.join(source.split(search))
+
+
+def _slice(args: list[Value], ctx: Context) -> Value:
+    chars = _text(args[0])
+    start = _num(args[1])
+    end = float(len(chars)) if _arg(args, 2) is None else _num(args[2])
+    if start is None or end is None:
+        return None
+    return chars[math.trunc(start) : math.trunc(end)]
+
+
+def _to_date(args: list[Value], ctx: Context) -> Value:
+    a = args[0]
+    if a is None or isinstance(a, FormulaDate):
+        return a
+    value = FormulaDate(_text(a).strip())
+    _moment(value)
+    return value
+
+
+def _date_add(args: list[Value], ctx: Context) -> Value:
+    d, n, unit = _date(args[0]), _num(args[1]), _unit(args[2])
+    if d is None or n is None:
+        return None
+    count = math.trunc(n)
+    if unit in ("months", "years"):
+        return _add_months(d, count * 12 if unit == "years" else count)
+    with_time = _has_time(d) or unit in ("minutes", "hours")
+    return _from_epoch(_finite(_epoch(d) + count * _UNIT_MS[unit]), with_time)
+
+
+def _date_between(args: list[Value], ctx: Context) -> Value:
+    x_date, y_date, unit = _date(args[0]), _date(args[1]), _unit(args[2])
+    if x_date is None or y_date is None:
+        return None
+    if unit == "months":
+        return _months_between(x_date, y_date)
+    if unit == "years":
+        return math.trunc(_months_between(x_date, y_date) / 12)
+    return math.trunc((_epoch(x_date) - _epoch(y_date)) / _UNIT_MS[unit])
+
+
+def _date_part(part: Callable[[datetime], int]) -> _Function:
+    def call(args: list[Value], ctx: Context) -> Value:
+        d = _date(args[0])
+        return None if d is None else part(_moment(d))
+
+    return call
+
+
+_FUNCTIONS: dict[str, _Function] = {
+    # Values
+    "empty": lambda args, ctx: args[0] is None or args[0] == "",
+    "toNumber": _to_number,
+    "toText": lambda args, ctx: formula_text(args[0]),
+    # Numbers
+    "abs": _number_function(abs),
+    "floor": _number_function(math.floor),
+    "ceil": _number_function(math.ceil),
+    "sqrt": _number_function(math.sqrt, domain=False),
+    "round": _round,
+    "min": _extreme(min),
+    "max": _extreme(max),
+    # Texts
+    "length": lambda args, ctx: len(_text(args[0])),
+    "upper": lambda args, ctx: _text(args[0]).upper(),
+    "lower": lambda args, ctx: _text(args[0]).lower(),
+    "trim": lambda args, ctx: _text(args[0]).strip(),
+    "contains": lambda args, ctx: _text(args[1]) in _text(args[0]),
+    "replace": _replace,
+    "concat": lambda args, ctx: _bounded("".join(formula_text(a) for a in args)),
+    "slice": _slice,
+    # The page
+    "title": lambda args, ctx: ctx.title,
+    "trame": lambda args, ctx: _THREAD,
+    # Dates
+    "today": lambda args, ctx: FormulaDate(ctx.today),
+    "now": lambda args, ctx: FormulaDate(ctx.now),
+    "date": _to_date,
+    "dateAdd": _date_add,
+    "dateBetween": _date_between,
+    "year": _date_part(lambda moment: moment.year),
+    "month": _date_part(lambda moment: moment.month),
+    "day": _date_part(lambda moment: moment.day),
+}
 
 
 @dataclass(frozen=True, slots=True)

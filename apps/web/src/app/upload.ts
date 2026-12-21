@@ -37,7 +37,7 @@ export function uploadFile(
   return body.then((content) => send(method, url, contentType, content, file.size, onProgress));
 }
 
-export const SIZE_HEADER = "X-Trameo-Upload-Size";
+const SIZE_HEADER = "X-Trameo-Upload-Size";
 
 function send(
   method: "POST" | "PUT",

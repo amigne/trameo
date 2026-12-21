@@ -341,7 +341,11 @@ export function WorkspaceDialog({
           <p className="text-[12px] text-fg-faint">
             {t(
               "{{roles}}. To invite someone who has no account, ask the administrator for a link.",
-              { roles: OFFERED_ROLES.map((r) => `${roleLabel[r]} : ${roleHint[r]}`).join(" · ") },
+              {
+                roles: OFFERED_ROLES.map((r) =>
+                  t("{{name}}: {{value}}", { name: roleLabel[r], value: roleHint[r] }),
+                ).join(" · "),
+              },
             )}
           </p>
         </div>

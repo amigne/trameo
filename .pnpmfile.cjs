@@ -1,6 +1,6 @@
-// TypeScript 7 n'expose plus l'API JavaScript du compilateur (ts.factory…).
-// Les outils qui en dépendent reçoivent TypeScript 5 en dépendance directe ;
-// le projet lui-même est vérifié avec TypeScript 7.
+// TypeScript 7 no longer exposes the compiler's JavaScript API (ts.factory…).
+// The tools that depend on it get TypeScript 5 as a direct dependency;
+// the project itself is checked with TypeScript 7.
 const NEEDS_TS5 = new Set(["openapi-typescript"]);
 
 module.exports = {

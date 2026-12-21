@@ -20,7 +20,7 @@ import { holdDocument } from "./sync.ts";
 import { notify } from "./toasts.tsx";
 
 /** How long Undo is offered before an empty item is erased. */
-export const ERASE_AFTER = 15_000;
+const ERASE_AFTER = 15_000;
 
 let erasing: ReadonlySet<string> = new Set();
 const listeners = new Set<() => void>();

@@ -5,7 +5,7 @@
  * runs it through the `ButtonHost`.
  */
 import { mergeAttributes, Node } from "@tiptap/core";
-import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
+import { type NodeViewProps, NodeViewWrapper } from "@tiptap/react";
 import {
   BLOCK_ID_ATTR,
   type BlockDefinition,
@@ -13,6 +13,7 @@ import {
   type ButtonOutcome,
   buttonHostOf,
   newBlockId,
+  nodeView,
 } from "@trameo/editor";
 import { MousePointerClick, Settings2 } from "lucide-react";
 import { useEffect, useReducer, useState } from "react";
@@ -204,7 +205,7 @@ const textAttr = (name: string, fallback: string | null) => ({
     attributes[name] == null ? {} : { [`data-${name}`]: String(attributes[name]) },
 });
 
-export const AutomationButton = Node.create({
+const AutomationButton = Node.create({
   name: BUTTON_TYPE,
   group: "block",
   atom: true,
@@ -224,7 +225,7 @@ export const AutomationButton = Node.create({
     "div",
     mergeAttributes(HTMLAttributes, { "data-type": "automation-button" }),
   ],
-  addNodeView: () => ReactNodeViewRenderer(ButtonView),
+  addNodeView: () => nodeView(ButtonView),
 });
 
 export const automationButton: BlockDefinition = {

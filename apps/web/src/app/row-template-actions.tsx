@@ -34,7 +34,7 @@ export async function duplicateRowTemplate(root: Y.Doc, templateId: string): Pro
   }
 }
 
-export type RowTemplateDialog =
+type RowTemplateDialog =
   | { kind: "rename"; template: PageRecord }
   | { kind: "delete"; template: PageRecord }
   | null;
@@ -107,7 +107,6 @@ function RenameDialog({
           <span className="text-[12px] text-fg-muted">{t("Template title")}</span>
           <input
             id={id}
-            // biome-ignore lint/a11y/noAutofocus: the dialog opens to rename the template.
             autoFocus
             value={title}
             maxLength={500}

@@ -96,7 +96,6 @@ class AiAgent:
         if not raw:
             return fit_pages([], context_tokens)
         source_id = _uuid(raw, "page to read")
-        await self.pages._in_workspace(context, source_id)
         await context.require_page(source_id, "read")
         source = await self.services.documents.get_page(source_id)
         pages = await _context_pages(self.services, source)
@@ -187,7 +186,6 @@ class AiAgent:
         target: UUID | None = None
         if mode != "new_page":
             target = self.pages._page(context, config)
-            await self.pages._in_workspace(context, target)
             await context.require_page(target, "write")
             found = await self.services.documents.get_page(target)
             title = found.title if found is not None else ""

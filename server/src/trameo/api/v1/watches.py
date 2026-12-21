@@ -9,10 +9,12 @@ from uuid import UUID
 from fastapi import APIRouter, status
 from pydantic import BaseModel
 
+from trameo.api.bootstrap import Services
 from trameo.api.security import CurrentUser, ServicesDep
-from trameo.api.v1.pages import readable_page
+from trameo.api.v1.pages import page_access
 from trameo.api.v1.workspaces import require
 from trameo.documents.tree import read_tree
+from trameo.identity import SessionUser
 from trameo.workspaces.service import root_doc_id
 
 router = APIRouter(tags=["watches"])
@@ -47,8 +49,8 @@ class WatchOut(BaseModel):
     created_at: datetime
 
 
-async def _state(services: ServicesDep, user: CurrentUser, page_id: UUID) -> PageWatchOut:
-    page, _ = await readable_page(services, user, page_id)
+async def _state(services: Services, user: SessionUser, page_id: UUID) -> PageWatchOut:
+    page, _ = await page_access(services, user, page_id)
     watches = await services.notifications.watches(user.user.id, page.workspace_id)
     for watch in watches:
         if watch.page_id == page_id:
@@ -85,14 +87,14 @@ async def get_page_watch(page_id: UUID, services: ServicesDep, user: CurrentUser
 async def watch_page(
     page_id: UUID, body: WatchIn, services: ServicesDep, user: CurrentUser
 ) -> PageWatchOut:
-    page, _ = await readable_page(services, user, page_id)
+    page, _ = await page_access(services, user, page_id)
     await services.notifications.watch(user.user.id, page.workspace_id, page_id, body.subpages)
     return await _state(services, user, page_id)
 
 
 @router.delete("/pages/{page_id}/watch", operation_id="unwatchPage")
 async def unwatch_page(page_id: UUID, services: ServicesDep, user: CurrentUser) -> PageWatchOut:
-    page, _ = await readable_page(services, user, page_id)
+    page, _ = await page_access(services, user, page_id)
     await services.notifications.unwatch(user.user.id, page.workspace_id, page_id)
     return await _state(services, user, page_id)
 
@@ -135,17 +137,17 @@ async def list_watches(services: ServicesDep, user: CurrentUser) -> list[WatchOu
     out: list[WatchOut] = []
     watches = await services.notifications.watches(user.user.id)
     pages = await services.documents.get_pages([w.page_id for w in watches if w.page_id])
-    names: dict[UUID, str | None] = {}
+    member_of = {m.workspace_id for m in await services.access.memberships_of(user.user.id)}
+    workspaces = await services.workspaces.get_many(
+        list({w.workspace_id for w in watches} & member_of)
+    )
     for watch in watches:
-        if watch.workspace_id not in names:
-            role = await services.access.workspace_role(user.user.id, watch.workspace_id)
-            workspace = await services.workspaces.get(watch.workspace_id) if role else None
-            names[watch.workspace_id] = workspace.name if workspace else None
-        name = names[watch.workspace_id]
-        if name is None:
+        workspace = workspaces.get(watch.workspace_id)
+        if workspace is None:
             continue
+        name = workspace.name
         page = pages.get(watch.page_id) if watch.page_id is not None else None
-        if watch.page_id is not None and (page is None or page.trashed_at is not None):
+        if watch.page_id is not None and (page is None or page.in_trash):
             continue
         out.append(
             WatchOut(

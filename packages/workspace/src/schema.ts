@@ -1,22 +1,22 @@
 /**
- * Schéma du document Yjs racine d'un espace : l'arborescence et les tags.
+ * Schema of the root Yjs document of a workspace: the tree and the tags.
  *
- * Partagé avec `server/src/trameo/documents/tree.py`, qui le lit pour la projection et
- * crée l'état initial d'un espace. Les deux côtés doivent rester identiques.
+ * Shared with `server/src/trameo/documents/tree.py`, which reads it for the projection and
+ * creates the initial state of a workspace. Both sides must stay identical.
  *
- *   pages: Y.Map<itemId, Y.Map>     éléments de l'arbre (pages, dossiers…)
- *     kind       string          `page`, `folder`, ou un type ajouté plus tard ;
- *                                absent = `page` (schéma 1). Fixé à la création.
- *     parent     string | null   élément parent, null à la racine
- *     order      string          clé d'ordre fractionnaire parmi les sœurs
- *     title      Y.Text          titre (fusion caractère par caractère)
- *     icon       string | null   émoji, ou « icon:<nom>[:<couleur>] » (ADR 0011)
+ *   pages: Y.Map<itemId, Y.Map>     items of the tree (pages, folders…)
+ *     kind       string          `page`, `folder`, or a type added later;
+ *                                absent = `page` (schema 1). Set at creation.
+ *     parent     string | null   parent item, null at the root
+ *     order      string          fractional order key among the siblings
+ *     title      Y.Text          title (merged character by character)
+ *     icon       string | null   emoji, or "icon:<name>[:<color>]" (ADR 0011)
  *     cover      object          cover image (#15, `covers.ts`)
  *     description string         short text under the title (databases, #17)
- *     width      string          largeur d'affichage : `wide` ou `full` ;
- *                                absente (ou inconnue) = `narrow`, la largeur par défaut
- *     trashedAt  number | null   date de mise à la corbeille (ms)
- *     createdAt  number          date de création (ms)
+ *     width      string          display width: `wide` or `full`;
+ *                                absent (or unknown) = `narrow`, the default width
+ *     trashedAt  number | null   when it was moved to the trash (ms)
+ *     createdAt  number          creation date (ms)
  *     createdBy  string          account that created the item (absent: unknown)
  *     editedAt   number          last change of the item, its content or its row values (ms;
  *                                absent: never changed since its creation), `stamp.ts`
@@ -31,28 +31,27 @@
  *     journalHome true           the folder where new journal pages go
  *     templateParent string      a template's parent template (#32, `templates.ts`)
  *     contentTemplate string     database: template shown in its rows (#347, `row-template.ts`)
- *     tag:<id>   true            la page porte ce tag (une clé par tag)
+ *     tag:<id>   true            the page carries this tag (one key per tag)
  *     prop:<id>  any             property value (ADR 0014, `properties.ts`)
- *   tags: Y.Map<tagId, Y.Map>       tags de l'espace
- *     name       string          nom affiché
- *     color      string          nom de couleur (`TAG_COLORS`)
- *     createdAt  number          date de création (ms)
+ *   tags: Y.Map<tagId, Y.Map>       tags of the workspace
+ *     name       string          displayed name
+ *     color      string          color name (`TAG_COLORS`)
+ *     createdAt  number          creation date (ms)
  *   properties: Y.Map<propertyId, Y.Map>   workspace properties (ADR 0014)
  *   synced: Y.Map<syncId, Y.Map>   contents of synced blocks (ADR 0028, `synced.ts`)
  *   meta: Y.Map
- *     schema     number          version du schéma
+ *     schema     number          version of the schema
  *
- * Pourquoi une carte à plat avec un pointeur `parent`, et pas des tableaux imbriqués :
- * avec des tableaux, déplacer une page revient à la supprimer puis la réinsérer, et deux
- * déplacements simultanés la dupliquent. Ici, un déplacement modifie deux champs et le
- * dernier écrit l'emporte : la page reste unique.
+ * Why a flat map with a `parent` pointer, and not nested arrays: with arrays, moving a
+ * page means deleting and inserting it again, and two moves at the same time duplicate
+ * it. Here a move changes two fields and the last write wins: the page stays unique.
  *
- * Pourquoi une clé `tag:<id>` par tag, et pas une liste : deux appareils qui ajoutent
- * chacun un tag hors ligne écrivent deux clés différentes, et les deux ajouts survivent.
- * Une liste ou une sous-carte créée à la volée ferait perdre l'un des deux.
+ * Why one `tag:<id>` key per tag, and not a list: two devices that each add a tag offline
+ * write two different keys, and both additions survive. A list, or a sub-map created on
+ * the fly, would lose one of them.
  *
- * Un `kind` inconnu (écrit par une version plus récente) est conservé tel quel : l'élément
- * s'affiche comme non pris en charge, et seuls ses champs communs sont modifiés.
+ * An unknown `kind` (written by a newer version) is kept as it is: the item shows as not
+ * supported, and only its common fields are changed.
  */
 
 import type * as Y from "yjs";
@@ -72,13 +71,13 @@ export const DEFAULT_TEMPLATE = "defaultTemplate";
 /** The parent of a template (#32): inherited properties and `{{PARENT}}` content. */
 export const TEMPLATE_PARENT = "templateParent";
 
-/** Identifiants : UUID en minuscules (même règle que le serveur). */
+/** Ids: lowercase UUIDs (same rule as the server). */
 export const PAGE_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-/** Types d'éléments connus de cette version. */
+/** Kinds of items this version knows. */
 export const KNOWN_KINDS = ["page", "folder", "database"] as const;
 export type KnownKind = (typeof KNOWN_KINDS)[number];
-/** `page`, `folder`, ou un type inconnu de cette version. */
+/** `page`, `folder`, or a kind this version does not know. */
 export type ItemKind = KnownKind | (string & {});
 export const MAX_KIND = 32;
 
@@ -86,7 +85,7 @@ export function isKnownKind(kind: string): kind is KnownKind {
   return (KNOWN_KINDS as readonly string[]).includes(kind);
 }
 
-/** Couleurs de tags. Le document stocke le nom ; l'interface choisit la teinte. */
+/** Tag colors. The document stores the name; the interface picks the shade. */
 export const TAG_COLORS = [
   "gray",
   "red",
@@ -125,11 +124,11 @@ export function tagsOf(doc: Y.Doc): Y.Map<TagEntry> {
   return doc.getMap<TagEntry>(TAGS);
 }
 
-/** Un élément de l'arbre tel que lu dans le document, après validation. */
+/** An item of the tree as read from the document, once checked. */
 export interface PageRecord {
   readonly id: string;
   readonly kind: ItemKind;
-  /** Parent effectif : cycles cassés et parents absents ramenés à la racine. */
+  /** Actual parent: cycles broken and missing parents brought back to the root. */
   readonly parent: string | null;
   readonly order: string;
   readonly title: string;
@@ -153,7 +152,7 @@ export interface PageRecord {
   readonly review: Review | null;
   /** Other titles (#4), found by search and `[[`. */
   readonly aliases: readonly string[];
-  /** Tags tels qu'écrits (identifiants bruts, triés) ; voir `TagSnapshot.resolve`. */
+  /** Tags as written (raw ids, sorted); see `TagSnapshot.resolve`. */
   readonly tags: readonly string[];
   /** Raw property values by property id (`prop:` keys); see `PropertySnapshot.values`. */
   readonly props: Readonly<Record<string, unknown>>;

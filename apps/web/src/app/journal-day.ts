@@ -1,3 +1,4 @@
+import { pad2 } from "@trameo/workspace";
 /** Start and end (excluded) of a journal day (`2026-12-08`) on this device, as instants. */
 export function dayPeriod(day: string): { start: string; end: string } {
   const [year = 0, month = 1, date = 1] = day.split("-").map(Number);
@@ -22,11 +23,9 @@ export function weekStart(locale: string): number {
   }
 }
 
-const pad = (n: number) => String(n).padStart(2, "0");
-
 /** `2026-12-08` for a year, a month (0-11) and a day of the month. */
-export function dayOf(year: number, month: number, date: number): string {
-  return `${year}-${pad(month + 1)}-${pad(date)}`;
+function dayOf(year: number, month: number, date: number): string {
+  return `${year}-${pad2(month + 1)}-${pad2(date)}`;
 }
 
 /**

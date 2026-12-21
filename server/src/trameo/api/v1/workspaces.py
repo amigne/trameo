@@ -15,6 +15,7 @@ from trameo.access import Action, LastOwner, Role, allows
 from trameo.api.bootstrap import Services, create_workspace, delete_workspace
 from trameo.api.errors import ApiError
 from trameo.api.security import CurrentUser, RateLimiter, ServicesDep
+from trameo.identity import SessionUser
 from trameo.workspaces import InvalidWorkspaceName, WorkspaceInfo
 
 router = APIRouter(prefix="/workspaces", tags=["workspaces"])
@@ -109,16 +110,25 @@ class TagOut(BaseModel):
 
 
 async def require(
-    services: Services, user: CurrentUser, workspace_id: UUID, action: Action
+    services: Services,
+    user: SessionUser,
+    workspace_id: UUID,
+    action: Action,
+    *,
+    missing: ApiError | None = None,
+    denied: ApiError | None = None,
 ) -> tuple[WorkspaceInfo, Role]:
-    """The workspace and the user's role. 404 for a non-member: the existence of a
-    workspace one has no access to is not revealed."""
+    """The workspace and the user's role. A non-member gets `missing` (404 by default): the
+    existence of a workspace one has no access to is not revealed. A member whose role does
+    not allow the action gets `denied` (403 `role_forbidden` by default)."""
     role = await services.access.workspace_role(user.user.id, workspace_id)
     workspace = await services.workspaces.get(workspace_id) if role is not None else None
     if workspace is None or role is None:
-        raise ApiError(status.HTTP_404_NOT_FOUND, "workspace_not_found", "Workspace not found")
+        raise missing or ApiError(
+            status.HTTP_404_NOT_FOUND, "workspace_not_found", "Workspace not found"
+        )
     if not allows(role, action):
-        raise ApiError(
+        raise denied or ApiError(
             status.HTTP_403_FORBIDDEN, "role_forbidden", "Action reserved for another role"
         )
     return workspace, role

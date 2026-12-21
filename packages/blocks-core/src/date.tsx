@@ -8,7 +8,7 @@
  * date is written in the neutral format.
  */
 import { type Editor, mergeAttributes, Node } from "@tiptap/core";
-import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
+import { type NodeViewProps, NodeViewWrapper } from "@tiptap/react";
 import {
   type BlockDefinition,
   DateInput,
@@ -20,6 +20,7 @@ import {
   formatDateRange,
   formatDateValue,
   neutralRange,
+  nodeView,
   parseDateValue,
   parseTypedDate,
   todayValue,
@@ -28,11 +29,8 @@ import {
 } from "@trameo/editor";
 import { CalendarDays } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
+import { textOf } from "./attrs.ts";
 import { msg, t } from "./i18n.ts";
-
-function textOf(value: unknown): string | null {
-  return typeof value === "string" && value !== "" ? value : null;
-}
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -215,7 +213,7 @@ declare module "@tiptap/core" {
   }
 }
 
-export const DateNode = Node.create({
+const DateNode = Node.create({
   name: "date",
   group: "inline",
   inline: true,
@@ -237,7 +235,7 @@ export const DateNode = Node.create({
     neutralRange(node.attrs.start, node.attrs.end),
   ],
   renderText: ({ node }) => neutralRange(node.attrs.start, node.attrs.end),
-  addNodeView: () => ReactNodeViewRenderer(DateView, { as: "span" }),
+  addNodeView: () => nodeView(DateView, { as: "span" }),
   addCommands() {
     return {
       insertDate:

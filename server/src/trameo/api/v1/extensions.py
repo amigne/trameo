@@ -272,6 +272,9 @@ async def configure(
         raise _error(exc) from exc
     if body.enabled is False:
         await services.automations.suspend_for_module(module_id)
+    elif body.workspace_ids is not None:
+        # Those of the workspaces it may no longer be used in (#543).
+        await services.automations.suspend_for_module(module_id, kept=row.workspace_ids or [])
     return _module(row, services.extensions.status(row))
 
 

@@ -100,7 +100,7 @@ Each installed module shows its version, its signature and its status: **In serv
 - **Where it can be used**: **Every workspace**, or only the workspaces you tick. Elsewhere, its blocks stay visible but cannot be inserted.
 - **Remove** asks you to type the module's id. Its blocks stay in the pages, shown as unsupported, and the automations that use it are suspended.
 
-Turning a module off or removing it also suspends the automations that use it.
+Turning a module off or removing it also suspends the automations that use it. Limiting it to some workspaces suspends those of the other workspaces.
 
 The **Audit log** lists every installation, update, change and removal, with who made it, when, and the package's checksum.
 

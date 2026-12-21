@@ -5,16 +5,19 @@ import httpx
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
-from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from tests.conftest import Account
 
 pytestmark = pytest.mark.db
 
 # The last revision; the tests below rewind a database past what it adds.
-HEAD = "0008_scratchpad_and_links"
+HEAD = "0009_page_in_trash"
+# What 0009_page_in_trash adds, undone: as 0008_scratchpad_and_links left it.
+AFTER_0008 = ("ALTER TABLE pages DROP COLUMN in_trash",)
 # What 0008_scratchpad_and_links adds, undone: as 0007_notifications_automations left it.
 AFTER_0007 = (
+    *AFTER_0008,
     "DROP TABLE page_link_origins",
     "DROP TABLE page_links",
     "DROP INDEX ix_pages_scratchpad_at",
@@ -129,188 +132,66 @@ async def test_migrations_are_idempotent_with_extensions(migrated: str) -> None:
     assert server.startswith("19")
 
 
-@pytest.mark.parametrize("old", ["0008", "0001", "0002"])
-async def test_database_at_old_revisions_is_upgraded(migrated: str, old: str) -> None:
-    # A database (or a restored backup) at a head of the squashed revisions: before 0002
-    # it has no page ownership nor granted citations yet.
-    engine = create_async_engine(migrated)
+RELEASED = {
+    # Revision: what came after it, undone (the release that shipped it).
+    "0004_comments_and_ai": (*AFTER_0005, *AFTER_0004),  # 0.1.0
+    "0005_history_and_activity": AFTER_0005,  # 0.1.1
+    "0006_tokens_and_settings": AFTER_0006,  # 0.1.2, 0.1.3
+    "0007_notifications_automations": AFTER_0007,  # 0.2.0, 0.2.1
+    "0008_scratchpad_and_links": AFTER_0008,  # 0.3.0, 0.3.1
+}
 
-    async def rewind() -> object:
-        async with engine.begin() as conn:
-            await conn.execute(text("UPDATE alembic_version SET version_num = :old"), {"old": old})
-            # None of the squashed heads had the restore generation (revision 0002_generation).
-            generation = (await conn.execute(text("SELECT generation FROM instance"))).scalar_one()
-            await conn.execute(text("ALTER TABLE instance DROP COLUMN generation"))
-            # Nor what 0004_comments_and_ai adds (first: its embeddings depend on the
-            # search configuration),
-            for statement in (
-                # nor what came after it,
-                *AFTER_0005,
-                *AFTER_0004,
-                "DROP TABLE page_embeddings",
-                "DROP TABLE page_embedding_sources",
-                "DROP TABLE ai_usage",
-                "DROP TABLE ai_messages",
-                "DROP TABLE ai_conversations",
-                "DROP TABLE ai_keys",
-                "DROP TABLE ai_workspace_settings",
-                "DROP TABLE ai_settings",
-                "DROP TABLE notifications",
-                "DROP TABLE comment_index",
-                # nor what 0003_search_and_admin adds: the search index,
-                "DROP INDEX ix_pages_title_trgm",
-                "DROP TABLE page_search",
-                "DROP FUNCTION trameo_fold(text)",
-                "DROP TEXT SEARCH CONFIGURATION trameo_fr",
-                # the error codes of imports,
-                "ALTER TABLE import_jobs DROP COLUMN error_code",
-                "ALTER TABLE import_jobs DROP COLUMN error_params",
-                # the workspace exports,
-                "DROP TABLE export_jobs",
-                # the disabled accounts,
-                "ALTER TABLE users DROP COLUMN disabled_at",
-                # and the deleted workspaces.
-                "ALTER TABLE workspaces DROP COLUMN deleted_by",
-                "ALTER TABLE workspaces DROP COLUMN deleted_at",
-            ):
-                await conn.execute(text(statement))
-            if old != "0002":
-                await conn.execute(text("DROP TABLE page_owners"))
-                await conn.execute(text("ALTER TABLE attachment_refs DROP COLUMN granted"))
-        return generation
 
-    # The search indexer of an earlier test may still be writing (it locks `page_search`,
-    # then `pages`): PostgreSQL then aborts the rewind on a deadlock, which is tried again.
+async def _rewind(engine: AsyncEngine, revision: str, statements: tuple[str, ...]) -> None:
+    """The database as `revision` left it. The search indexer of an earlier test may still
+    be writing (it locks `page_search`, then `pages`): PostgreSQL then aborts the rewind on
+    a deadlock, which is tried again."""
     for attempt in range(3):
         try:
-            generation = await rewind()
-            break
+            async with engine.begin() as conn:
+                await conn.execute(
+                    text("UPDATE alembic_version SET version_num = :r"), {"r": revision}
+                )
+                for statement in statements:
+                    await conn.execute(text(statement))
+            return
         except DBAPIError as exc:
             if "deadlock" not in str(exc) or attempt == 2:
                 raise
-    await _upgrade(migrated)
-    async with engine.begin() as conn:
-        # The other tests (and the shared test server) keep the generation they know.
-        await conn.execute(text("UPDATE instance SET generation = :g"), {"g": generation})
+
+
+async def _revision(engine: AsyncEngine) -> str:
     async with engine.connect() as conn:
-        version = (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one()
-        owners = (
-            await conn.execute(text("SELECT to_regclass('page_owners') IS NOT NULL"))
-        ).scalar_one()
-        granted = (
-            await conn.execute(
-                text(
-                    "SELECT count(*) FROM information_schema.columns"
-                    " WHERE table_name = 'attachment_refs' AND column_name = 'granted'"
-                )
-            )
-        ).scalar_one()
-        search = (
-            await conn.execute(text("SELECT to_regclass('page_search') IS NOT NULL"))
-        ).scalar_one()
-    await engine.dispose()
-    assert (version, owners, granted, search) == (HEAD, True, 1, True)
-
-
-async def test_database_at_squashed_search_and_admin_head_is_taken_over(migrated: str) -> None:
-    # A database at 0008_deleted_workspaces, the last of the revisions squashed into
-    # 0003_search_and_admin, already has its whole schema: it only changes revision.
-    engine = create_async_engine(migrated)
-    async with engine.begin() as conn:
-        await conn.execute(
-            text("UPDATE alembic_version SET version_num = '0008_deleted_workspaces'")
+        return str(
+            (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one()
         )
-        for statement in AFTER_0005:
-            await conn.execute(text(statement))
-        # The squashed revisions did not have what 0004_comments_and_ai adds.
-        for table in (
-            "page_embeddings",
-            "page_embedding_sources",
-            "ai_usage",
-            "ai_messages",
-            "ai_conversations",
-            "ai_keys",
-            "ai_workspace_settings",
-            "ai_settings",
-            "notifications",
-            "comment_index",
-        ):
-            await conn.execute(text(f"DROP TABLE {table}"))
-        for statement in AFTER_0004:
-            await conn.execute(text(statement))
-    await _upgrade(migrated)
-    async with engine.connect() as conn:
-        version = (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one()
-    await engine.dispose()
-    assert version == HEAD
 
 
-async def test_database_at_squashed_comments_and_ai_head_is_taken_over(migrated: str) -> None:
-    # A database at 0007_semantic, the last of the revisions squashed into
-    # 0004_comments_and_ai, already has its whole schema: it only changes revision.
+@pytest.mark.parametrize("revision", list(RELEASED))
+async def test_database_at_a_released_revision_is_upgraded(migrated: str, revision: str) -> None:
     engine = create_async_engine(migrated)
-    async with engine.begin() as conn:
-        await conn.execute(text("UPDATE alembic_version SET version_num = '0007_semantic'"))
-        for statement in (*AFTER_0005, *AFTER_0004):
-            await conn.execute(text(statement))
+    await _rewind(engine, revision, RELEASED[revision])
     await _upgrade(migrated)
-    async with engine.connect() as conn:
-        version = (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one()
+    version = await _revision(engine)
     await engine.dispose()
     assert version == HEAD
 
 
-async def test_database_at_squashed_history_and_activity_head_is_taken_over(
-    migrated: str,
-) -> None:
-    # A database at 0008_activity, the last of the revisions squashed into
-    # 0005_history_and_activity, already has its whole schema: it only changes revision.
+@pytest.mark.parametrize("revision", ["0009_page_links", "0002", "0099_from_the_future"])
+async def test_an_unknown_revision_is_refused(migrated: str, revision: str) -> None:
+    """#560: a pre-release revision squashed since, or one of a newer version, is refused
+    before anything changes, with what to do."""
+    from trameo.db.migrate import UnknownRevision
+
     engine = create_async_engine(migrated)
-    async with engine.begin() as conn:
-        await conn.execute(text("UPDATE alembic_version SET version_num = '0008_activity'"))
-        for statement in AFTER_0005:
-            await conn.execute(text(statement))
-    await _upgrade(migrated)
-    async with engine.connect() as conn:
-        version = (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one()
-    await engine.dispose()
-    assert version == HEAD
-
-
-async def test_database_at_squashed_tokens_and_settings_head_is_taken_over(
-    migrated: str,
-) -> None:
-    # A database at 0009_synced_orphans, the last of the revisions squashed into
-    # 0006_tokens_and_settings, already has its whole schema: it only changes revision.
-    engine = create_async_engine(migrated)
-    async with engine.begin() as conn:
-        await conn.execute(text("UPDATE alembic_version SET version_num = '0009_synced_orphans'"))
-        for statement in AFTER_0006:
-            await conn.execute(text(statement))
-    await _upgrade(migrated)
-    async with engine.connect() as conn:
-        version = (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one()
-    await engine.dispose()
-    assert version == HEAD
-
-
-async def test_database_at_squashed_notifications_automations_head_is_taken_over(
-    migrated: str,
-) -> None:
-    # A database at 0014_extension_modules, the last of the revisions squashed into
-    # 0007_notifications_automations, already has its whole schema: it only changes revision.
-    engine = create_async_engine(migrated)
-    async with engine.begin() as conn:
-        await conn.execute(
-            text("UPDATE alembic_version SET version_num = '0014_extension_modules'")
-        )
-        for statement in AFTER_0007:
-            await conn.execute(text(statement))
-    await _upgrade(migrated)
-    async with engine.connect() as conn:
-        version = (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one()
-    await engine.dispose()
-    assert version == HEAD
+    await _rewind(engine, revision, ())
+    try:
+        with pytest.raises(UnknownRevision, match=r"upgraded with Trameo 0\.3\.0 first"):
+            await _upgrade(migrated)
+        assert await _revision(engine) == revision
+    finally:
+        await _rewind(engine, HEAD, ())
+        await engine.dispose()
 
 
 async def test_instance_version_only_for_signed_in_accounts(

@@ -45,6 +45,9 @@ import {
   isKnownPropertyType,
   isNumberFormat,
   type KnownPropertyType,
+  localDay,
+  localMinute,
+  MAX_PROPERTIES,
   MAX_PROPERTY_NAME,
   MAX_TEXT_VALUE,
   NUMBER_FORMATS,
@@ -72,6 +75,7 @@ import {
   setSingle,
   showReverse,
   type TreeSnapshot,
+  utcMinute,
 } from "@trameo/workspace";
 import {
   ArrowLeft,
@@ -892,7 +896,7 @@ function relationCandidates(tree: TreeSnapshot, property: PropertyRecord) {
 }
 
 /** A page linked by a relation: its title, opening the page (#318). */
-export function RelationChip({
+function RelationChip({
   id,
   title,
   onRemove,
@@ -1034,7 +1038,10 @@ function RelationValue({
         <button
           ref={field.triggerRef}
           type="button"
-          aria-label={`${property.name} : ${shown.map(titles).join(", ") || t("empty")}`}
+          aria-label={t("{{name}}: {{value}}", {
+            name: property.name,
+            value: shown.map(titles).join(", ") || t("empty"),
+          })}
           className="flex min-h-7 w-full flex-wrap items-center gap-1 rounded-md px-1.5 py-0.5 text-left hover:bg-bg-hover"
         >
           {shown.length ? chips(false) : <span className="text-fg-faint">{t("Empty")}</span>}
@@ -1274,7 +1281,10 @@ function PersonValue({
         <button
           ref={field.triggerRef}
           type="button"
-          aria-label={`${property.name} : ${selected.map((id) => members.name(id)).join(", ") || t("empty")}`}
+          aria-label={t("{{name}}: {{value}}", {
+            name: property.name,
+            value: selected.map((id) => members.name(id)).join(", ") || t("empty"),
+          })}
           className="flex min-h-7 w-full flex-wrap items-center gap-1 rounded-md px-1.5 py-0.5 text-left hover:bg-bg-hover"
         >
           {selected.length ? chips(false) : <span className="text-fg-faint">{t("Empty")}</span>}
@@ -1469,29 +1479,26 @@ function NumberValue({
   );
 }
 
-const pad = (n: number) => String(n).padStart(2, "0");
-
-function localDay(value: string): string {
+function dayOfValue(value: string): string {
   if (!value.includes("T")) return value;
-  const d = new Date(value.replace("Z", ":00Z"));
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return localDay(new Date(value.replace("Z", ":00Z")));
 }
 
 function localDateTime(value: string): string {
   const d = value.includes("T") ? new Date(value.replace("Z", ":00Z")) : new Date(`${value}T09:00`);
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return localMinute(d);
 }
 
 function fromInput(text: string, withTime: boolean): string | null {
   if (!withTime) return parseDateValue(text) ? text : null;
   const d = new Date(text);
   if (Number.isNaN(d.getTime())) return null;
-  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}T${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}Z`;
+  return utcMinute(d);
 }
 
 function convert(value: string | undefined, withTime: boolean): string | undefined {
   if (value === undefined) return undefined;
-  return (withTime ? fromInput(localDateTime(value), true) : localDay(value)) ?? undefined;
+  return (withTime ? fromInput(localDateTime(value), true) : dayOfValue(value)) ?? undefined;
 }
 
 function DateValue({
@@ -1511,17 +1518,14 @@ function DateValue({
   const text = value ? formatDateRange(value.start, value.end, settings) : null;
   if (!editable) return <span className="flex h-7 items-center px-1.5">{text}</span>;
   const withTime = value?.start.includes("T") ?? false;
-  const today = (() => {
-    const d = new Date();
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-  })();
+  const today = localDay();
   return (
     <Popover {...field.root}>
       <PopoverTrigger asChild>
         <button
           ref={field.triggerRef}
           type="button"
-          aria-label={`${name} : ${text ?? t("empty")}`}
+          aria-label={t("{{name}}: {{value}}", { name, value: text ?? t("empty") })}
           className={cn(fieldClass, "text-left", !text && "text-fg-faint")}
         >
           {text ?? t("Empty")}
@@ -1534,7 +1538,7 @@ function DateValue({
             id={`${id}-start`}
             withTime={withTime}
             className="h-7 flex-1 rounded-md border border-border bg-bg px-1.5"
-            value={value ? (withTime ? localDateTime(value.start) : localDay(value.start)) : ""}
+            value={value ? (withTime ? localDateTime(value.start) : dayOfValue(value.start)) : ""}
             onCommit={(typed) => {
               const start = fromInput(typed, withTime);
               if (start) onChange(value?.end ? { start, end: value.end } : { start });
@@ -1548,7 +1552,7 @@ function DateValue({
               id={`${id}-end`}
               withTime={withTime}
               className="h-7 flex-1 rounded-md border border-border bg-bg px-1.5"
-              value={withTime ? localDateTime(value.end) : localDay(value.end)}
+              value={withTime ? localDateTime(value.end) : dayOfValue(value.end)}
               onCommit={(typed) => {
                 const end = fromInput(typed, withTime);
                 if (end) onChange({ start: value.start, end });
@@ -1749,7 +1753,10 @@ function SelectValue({
         <button
           ref={field.triggerRef}
           type="button"
-          aria-label={`${property.name} : ${chosen.map((o) => o.name).join(", ") || t("empty")}`}
+          aria-label={t("{{name}}: {{value}}", {
+            name: property.name,
+            value: chosen.map((o) => o.name).join(", ") || t("empty"),
+          })}
           className="flex min-h-7 w-full flex-wrap items-center gap-1 rounded-md px-1.5 py-0.5 text-left hover:bg-bg-hover"
         >
           {chosen.length ? chips(false) : <span className="text-fg-faint">{t("Empty")}</span>}
@@ -1902,7 +1909,7 @@ function useOptionUsage(doc: Y.Doc, propertyId: string): ReadonlyMap<string, num
 }
 
 /** The name of a choice, renamed on Enter or when leaving the field; Escape cancels (#392). */
-function OptionNameField({
+export function OptionNameField({
   doc,
   propertyId,
   option,
@@ -1913,6 +1920,13 @@ function OptionNameField({
 }) {
   const [name, setName] = useState(option.name);
   const [error, setError] = useState<string | null>(null);
+  const [aside, setAside] = useState<string | null>(null);
+  const typed = useRef(false);
+  useEffect(() => {
+    if (aside === null) return;
+    const timer = setTimeout(() => setAside(null), 2500);
+    return () => clearTimeout(timer);
+  }, [aside]);
   const save = () => {
     const result = renameOption(doc, propertyId, option.id, name);
     if (result === "empty") {
@@ -1921,7 +1935,9 @@ function OptionNameField({
       setError(t("An option named “{{name}}” already exists", { name: name.trim() }));
     } else {
       setError(null);
+      if (result === "unchanged" && typed.current) setAside("Audacieux.");
     }
+    typed.current = false;
   };
   return (
     <div className="flex flex-col gap-1 px-1.5 pb-1">
@@ -1935,6 +1951,7 @@ function OptionNameField({
         onChange={(event) => {
           setName(event.target.value);
           setError(null);
+          typed.current = true;
         }}
         onBlur={save}
         onKeyDown={(event) => {
@@ -1945,6 +1962,7 @@ function OptionNameField({
             // Cancels the renaming only: the picker stays open (see useFieldPopover).
             setName(option.name);
             setError(null);
+            typed.current = false;
           }
         }}
       />
@@ -1953,6 +1971,7 @@ function OptionNameField({
           {error}
         </p>
       )}
+      {aside && <p className="text-[12px] text-fg-muted italic">{aside}</p>}
     </div>
   );
 }
@@ -2016,7 +2035,12 @@ export function AddProperty({
       setError(null);
       setOpen(false);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      // The workspace's limits, in the reader's language; anything else is not theirs to read.
+      setError(
+        e instanceof Error && e.message === "too many properties"
+          ? t("{{max}} properties at most.", { max: MAX_PROPERTIES })
+          : t("The property could not be created."),
+      );
     }
   };
   return (
