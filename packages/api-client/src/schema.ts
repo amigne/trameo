@@ -2236,7 +2236,8 @@ export interface paths {
         };
         /**
          * Edit Status
-         * @description Whether the person can have pages edited here, and with which keys.
+         * @description Whether the person can have pages edited here (in this page, if given), and with
+         *     which keys.
          */
         get: operations["aiEditStatus"];
         put?: never;
@@ -2261,8 +2262,8 @@ export interface paths {
         };
         /**
          * Image Status
-         * @description Whether the person can have images generated here, and with which keys: only models
-         *     that generate images are offered.
+         * @description Whether the person can have images generated here (in this page, if given), and with
+         *     which keys: only models that generate images are offered.
          */
         get: operations["aiImageStatus"];
         put?: never;
@@ -3330,7 +3331,7 @@ export interface components {
             /** Available */
             available: boolean;
             /** Reason */
-            reason?: ("no_master_key" | "instance_disabled" | "workspace_disabled" | "no_key") | null;
+            reason?: ("no_master_key" | "instance_disabled" | "workspace_disabled" | "page_disabled" | "no_key" | "no_local_key") | null;
             /** Keys */
             keys: components["schemas"]["ChatKeyOut"][];
             /**
@@ -6160,7 +6161,7 @@ export interface components {
             /** Available */
             available: boolean;
             /** Reason */
-            reason?: ("no_master_key" | "instance_disabled" | "workspace_disabled" | "no_key" | "read_only") | null;
+            reason?: ("no_master_key" | "instance_disabled" | "workspace_disabled" | "page_disabled" | "no_key" | "no_local_key" | "read_only") | null;
             /** Keys */
             keys: components["schemas"]["ChatKeyOut"][];
             /**
@@ -10788,6 +10789,7 @@ export interface operations {
         parameters: {
             query: {
                 workspace_id: string;
+                page_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -10853,6 +10855,7 @@ export interface operations {
         parameters: {
             query: {
                 workspace_id: string;
+                page_id?: string | null;
             };
             header?: never;
             path?: never;

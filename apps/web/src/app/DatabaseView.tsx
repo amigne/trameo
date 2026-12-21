@@ -52,6 +52,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import * as Y from "yjs";
+import { AiAccessChoice } from "./ai-access.tsx";
 import { useInstance } from "./api.ts";
 import { BlockViewsMenu, startingViews, useBlockViews } from "./block-views.tsx";
 import { copyPageLink } from "./copy-link.ts";
@@ -1044,6 +1045,7 @@ export function DatabaseView({
                   <MenuSeparator />
                   <PageWidthChoice doc={root} id={databaseId} width={record.width} />
                   <MenuSeparator />
+                  <AiAccessChoice doc={root} tree={tree} id={databaseId} />
                   <MenuItem icon={Copy} onSelect={() => void duplicateAndOpen(root, databaseId)}>
                     {rows.length > 0 ? t("Duplicate without rows") : t("Duplicate")}
                   </MenuItem>

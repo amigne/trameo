@@ -134,6 +134,7 @@ export {
   purgePage,
   replaceText,
   restorePage,
+  setAiAccess,
   setAliases,
   setDescription,
   setIcon,
@@ -265,6 +266,9 @@ export {
   type ValueNames,
 } from "./row-template.ts";
 export {
+  AI_ACCESS,
+  AI_ACCESS_LEVELS,
+  type AiAccess,
   DEFAULT_TEMPLATE,
   defaultWidth,
   type ItemKind,

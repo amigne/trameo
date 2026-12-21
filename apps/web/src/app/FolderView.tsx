@@ -36,6 +36,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useState } from "react";
+import { AiAccessChoice } from "./ai-access.tsx";
 import { copyPageLink } from "./copy-link.ts";
 import { deleteItems } from "./delete-items.ts";
 import { useDocumentTitle } from "./document-title.ts";
@@ -157,6 +158,7 @@ export function FolderView({
                       </MenuRadioGroup>
                     </MenuSubContent>
                   </MenuSub>
+                  {root && <AiAccessChoice doc={root} tree={tree} id={folderId} />}
                   <MenuSeparator />
                 </>
               )}

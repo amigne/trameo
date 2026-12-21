@@ -12,9 +12,10 @@ from tests.conftest import Account
 pytestmark = pytest.mark.db
 
 # The last revision; the tests below rewind a database past what it adds.
-HEAD = "0011_mcp_oauth"
-# What 0010_ai_guidelines and 0011_mcp_oauth add, undone: as 0009_page_in_trash left it.
+HEAD = "0012_ai_access"
+# What 0010_ai_guidelines to 0012_ai_access add, undone: as 0009_page_in_trash left it.
 AFTER_0009 = (
+    "ALTER TABLE pages DROP COLUMN ai_access",
     "ALTER TABLE api_tokens DROP COLUMN oauth_client_id",
     "ALTER TABLE api_tokens DROP COLUMN refresh_hash",
     "ALTER TABLE api_tokens DROP COLUMN previous_refresh_hash",

@@ -152,6 +152,8 @@ const MESSAGES: Record<string, (params: Params) => string> = {
   ai_no_master_key: () => t("AI is not set up on this server."),
   ai_instance_disabled: () => t("An administrator turned AI off."),
   ai_workspace_disabled: () => t("AI is turned off in this workspace."),
+  ai_page_disabled: () => t("AI is turned off for this page."),
+  ai_no_local_key: () => t("Only local models may read this page, and none can be used here."),
   ai_no_key: () => t("No AI key can be used here."),
   ai_key_not_found: () => t("AI key not found"),
   ai_provider_refused: (p) => reasonText(String(p.reason ?? "")),

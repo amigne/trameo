@@ -206,6 +206,10 @@ export function unavailableText(reason: ChatStatus["reason"] | "read_only"): str
       return t("An administrator turned AI off.");
     case "workspace_disabled":
       return t("AI is turned off in this workspace.");
+    case "page_disabled":
+      return t("AI is turned off for this page.");
+    case "no_local_key":
+      return t("Only local models may read this page, and none can be used here.");
     case "read_only":
       return t("Read only: your role in this workspace does not allow changing pages.");
     default:
