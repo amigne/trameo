@@ -21,6 +21,7 @@ import {
   type ViewSort,
 } from "@trameo/workspace";
 import { ArrowDown, ArrowUp, FileText, Folder, FolderOpen, Puzzle, Table2 } from "lucide-react";
+import { RowBoundary } from "./boundaries.tsx";
 import { t } from "./i18n.ts";
 import { listColumnName } from "./list-columns.ts";
 import { navigateToPage } from "./navigation.ts";
@@ -168,80 +169,107 @@ export function ItemList({
           </tr>
         </thead>
         <tbody>
-          {items.map((item) => {
-            const location = showLocation
-              ? tree
-                  .ancestors(item.id)
-                  .map((p) => pageLabel(p.title))
-                  .join(" › ")
-              : "";
-            const values = properties ? properties.values(item.props, item) : null;
-            return (
-              <tr
-                key={item.id}
-                className="cursor-pointer border-b border-border hover:bg-bg-hover"
-                onClick={() => navigateToPage(item.id)}
-              >
-                <td className="py-1.5 pr-3">
-                  <button
-                    type="button"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      navigateToPage(item.id);
-                    }}
-                    className="flex min-w-0 items-center gap-2 text-left outline-none focus-visible:underline"
-                  >
-                    <ItemIcon item={item} className="text-fg-muted" />
-                    <span className="min-w-0">
-                      <span className={cn("block truncate", !item.title.trim() && "text-fg-faint")}>
-                        {pageLabel(item.title)}
-                      </span>
-                      {location && (
-                        <span className="block truncate text-[12px] text-fg-faint">{location}</span>
-                      )}
-                    </span>
-                  </button>
-                </td>
-                {columns.map((id) => {
-                  if (id === KIND_COLUMN) {
-                    return (
-                      <td key={id} className="py-1.5 pr-3 text-fg-muted">
-                        {itemKindLabel(item.kind)}
-                      </td>
-                    );
-                  }
-                  if (id === TAGS_COLUMN) {
-                    return (
-                      <td key={id} className="py-1.5 pr-3">
-                        <span className="flex flex-wrap gap-1">
-                          {tags.resolve(item.tags).map((tag) => (
-                            <TagChip key={tag.id} tag={tag} />
-                          ))}
-                        </span>
-                      </td>
-                    );
-                  }
-                  if (id === CREATED_COLUMN) {
-                    return (
-                      <td key={id} className="py-1.5 pr-3 text-fg-muted tabular-nums">
-                        {item.createdAt ? dateFormat.format(new Date(item.createdAt)) : "—"}
-                      </td>
-                    );
-                  }
-                  const property = properties?.get(id);
-                  return (
-                    <td key={id} className="py-1.5 pr-3 text-fg-muted">
-                      {property && values ? (
-                        <ValueDisplay property={property} value={values.get(id)} />
-                      ) : null}
-                    </td>
-                  );
-                })}
-              </tr>
-            );
-          })}
+          {items.map((item) => (
+            <RowBoundary key={item.id} resetKey={item} columns={columns.length + 1}>
+              <ItemRow
+                item={item}
+                tree={tree}
+                tags={tags}
+                showLocation={showLocation}
+                columns={columns}
+                properties={properties}
+              />
+            </RowBoundary>
+          ))}
         </tbody>
       </table>
     </div>
+  );
+}
+
+/** One row of the list (#573: drawn inside its own error boundary). */
+function ItemRow({
+  item,
+  tree,
+  tags,
+  showLocation,
+  columns,
+  properties,
+}: {
+  item: PageRecord;
+  tree: TreeSnapshot;
+  tags: TagSnapshot;
+  showLocation: boolean;
+  columns: readonly string[];
+  properties: PropertySnapshot | null;
+}) {
+  const location = showLocation
+    ? tree
+        .ancestors(item.id)
+        .map((p) => pageLabel(p.title))
+        .join(" › ")
+    : "";
+  const values = properties ? properties.values(item.props, item) : null;
+  return (
+    <tr
+      className="cursor-pointer border-b border-border hover:bg-bg-hover"
+      onClick={() => navigateToPage(item.id)}
+    >
+      <td className="py-1.5 pr-3">
+        <button
+          type="button"
+          onClick={(event) => {
+            event.stopPropagation();
+            navigateToPage(item.id);
+          }}
+          className="flex min-w-0 items-center gap-2 text-left outline-none focus-visible:underline"
+        >
+          <ItemIcon item={item} className="text-fg-muted" />
+          <span className="min-w-0">
+            <span className={cn("block truncate", !item.title.trim() && "text-fg-faint")}>
+              {pageLabel(item.title)}
+            </span>
+            {location && (
+              <span className="block truncate text-[12px] text-fg-faint">{location}</span>
+            )}
+          </span>
+        </button>
+      </td>
+      {columns.map((id) => {
+        if (id === KIND_COLUMN) {
+          return (
+            <td key={id} className="py-1.5 pr-3 text-fg-muted">
+              {itemKindLabel(item.kind)}
+            </td>
+          );
+        }
+        if (id === TAGS_COLUMN) {
+          return (
+            <td key={id} className="py-1.5 pr-3">
+              <span className="flex flex-wrap gap-1">
+                {tags.resolve(item.tags).map((tag) => (
+                  <TagChip key={tag.id} tag={tag} />
+                ))}
+              </span>
+            </td>
+          );
+        }
+        if (id === CREATED_COLUMN) {
+          return (
+            <td key={id} className="py-1.5 pr-3 text-fg-muted tabular-nums">
+              {item.createdAt ? dateFormat.format(new Date(item.createdAt)) : "—"}
+            </td>
+          );
+        }
+        const property = properties?.get(id);
+        return (
+          <td key={id} className="py-1.5 pr-3 text-fg-muted">
+            {property && values ? (
+              <ValueDisplay property={property} value={values.get(id)} />
+            ) : null}
+          </td>
+        );
+      })}
+    </tr>
   );
 }

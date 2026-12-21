@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { AppShell } from "./app/AppShell.tsx";
+import { CrashBoundary } from "./app/crash.tsx";
 import { startDeviceRuns } from "./app/device-runs.ts";
 import { applyStoredFormats } from "./app/formats.ts";
 import { loadNative } from "./app/native.ts";
@@ -36,7 +37,13 @@ void loadNative()
     createRoot(root).render(
       <StrictMode>
         <QueryClientProvider client={queryClient}>
-          {printed ? <PrintShell pageId={printed} /> : <AppShell />}
+          {printed ? (
+            <CrashBoundary>
+              <PrintShell pageId={printed} />
+            </CrashBoundary>
+          ) : (
+            <AppShell />
+          )}
         </QueryClientProvider>
       </StrictMode>,
     ),

@@ -49,6 +49,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import type * as Y from "yjs";
+import { RowBoundary } from "./boundaries.tsx";
 import { t } from "./i18n.ts";
 import { type Members, useMembers } from "./people.ts";
 import { useUser } from "./session.tsx";
@@ -429,21 +430,22 @@ export function CommentsPanel({
           </p>
         ) : (
           shown.map(({ thread, orphaned }) => (
-            <ThreadCard
-              key={thread.id}
-              thread={thread}
-              orphaned={orphaned}
-              active={thread.id === ui.active}
-              doc={writable ? doc : null}
-              userId={user.id}
-              canManage={canManage}
-              members={members}
-              people={people}
-              onSelect={() => {
-                onActive(thread.id);
-                revealThread(editor, thread);
-              }}
-            />
+            <RowBoundary key={thread.id} resetKey={thread}>
+              <ThreadCard
+                thread={thread}
+                orphaned={orphaned}
+                active={thread.id === ui.active}
+                doc={writable ? doc : null}
+                userId={user.id}
+                canManage={canManage}
+                members={members}
+                people={people}
+                onSelect={() => {
+                  onActive(thread.id);
+                  revealThread(editor, thread);
+                }}
+              />
+            </RowBoundary>
           ))
         )}
       </div>
@@ -577,15 +579,16 @@ function ThreadCard({
             onCancel={() => setEditing(null)}
           />
         ) : (
-          <CommentItem
-            key={comment.id}
-            comment={comment}
-            members={members}
-            mayEdit={doc !== null && comment.author === userId}
-            mayDelete={doc !== null && (comment.author === userId || canManage)}
-            onEdit={() => setEditing(comment.id)}
-            onDelete={() => doc && deleteComment(doc, comment)}
-          />
+          <RowBoundary key={comment.id} resetKey={comment}>
+            <CommentItem
+              comment={comment}
+              members={members}
+              mayEdit={doc !== null && comment.author === userId}
+              mayDelete={doc !== null && (comment.author === userId || canManage)}
+              onEdit={() => setEditing(comment.id)}
+              onDelete={() => doc && deleteComment(doc, comment)}
+            />
+          </RowBoundary>
         ),
       )}
       {active && doc && !resolved && (

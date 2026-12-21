@@ -8,7 +8,7 @@
  * date is written in the neutral format.
  */
 import { type Editor, mergeAttributes, Node } from "@tiptap/core";
-import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
+import { type NodeViewProps, NodeViewWrapper } from "@tiptap/react";
 import {
   type BlockDefinition,
   DateInput,
@@ -20,6 +20,7 @@ import {
   formatDateRange,
   formatDateValue,
   neutralRange,
+  nodeView,
   parseDateValue,
   parseTypedDate,
   todayValue,
@@ -234,7 +235,7 @@ const DateNode = Node.create({
     neutralRange(node.attrs.start, node.attrs.end),
   ],
   renderText: ({ node }) => neutralRange(node.attrs.start, node.attrs.end),
-  addNodeView: () => ReactNodeViewRenderer(DateView, { as: "span" }),
+  addNodeView: () => nodeView(DateView, { as: "span" }),
   addCommands() {
     return {
       insertDate:

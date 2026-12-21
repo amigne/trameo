@@ -11,17 +11,13 @@ import { type Editor, mergeAttributes, Node } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { TextSelection } from "@tiptap/pm/state";
 import type { NodeView } from "@tiptap/pm/view";
-import {
-  NodeViewContent,
-  type NodeViewProps,
-  NodeViewWrapper,
-  ReactNodeViewRenderer,
-} from "@tiptap/react";
+import { NodeViewContent, type NodeViewProps, NodeViewWrapper } from "@tiptap/react";
 import {
   type BlockDefinition,
   type BlockNode,
   IconGlyph,
   type MarkdownContext,
+  nodeView,
   type ToolbarItem,
   useEditable,
 } from "@trameo/editor";
@@ -349,7 +345,7 @@ const Tabs = Node.create({
     mergeAttributes(HTMLAttributes, { "data-type": "tabs", class: "trameo-tabs" }),
     0,
   ],
-  addNodeView: () => ReactNodeViewRenderer(TabsView),
+  addNodeView: () => nodeView(TabsView),
   addCommands() {
     return {
       insertTabs:

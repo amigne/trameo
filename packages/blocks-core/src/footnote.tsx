@@ -6,9 +6,9 @@
 import { mergeAttributes, Node } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
-import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
+import { type NodeViewProps, NodeViewWrapper } from "@tiptap/react";
 import type { BlockDefinition } from "@trameo/editor";
-import { useEditable } from "@trameo/editor";
+import { nodeView, useEditable } from "@trameo/editor";
 import { Footprints } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { msg, t } from "./i18n.ts";
@@ -134,7 +134,7 @@ const Footnote = Node.create({
     "sup",
     mergeAttributes({ "data-type": "footnote" }, HTMLAttributes),
   ],
-  addNodeView: () => ReactNodeViewRenderer(FootnoteView, { as: "span" }),
+  addNodeView: () => nodeView(FootnoteView, { as: "span" }),
   addProseMirrorPlugins() {
     return [numbering(this.name)];
   },

@@ -8,7 +8,7 @@
  */
 import { type Editor, mergeAttributes, Node, type Range } from "@tiptap/core";
 import { PluginKey } from "@tiptap/pm/state";
-import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
+import { type NodeViewProps, NodeViewWrapper } from "@tiptap/react";
 import Suggestion, { type SuggestionProps } from "@tiptap/suggestion";
 import {
   type BlockDefinition,
@@ -16,6 +16,7 @@ import {
   dateHostOf,
   type MarkdownContext,
   type MenuHandle,
+  nodeView,
   type PersonRef,
   peopleHostOf,
   suggestionMenu,
@@ -208,7 +209,7 @@ const Mention = Node.create({
     `@${textOf(node.attrs.label) ?? t("Person")}`,
   ],
   renderText: ({ node }) => `@${textOf(node.attrs.label) ?? t("Person")}`,
-  addNodeView: () => ReactNodeViewRenderer(MentionView, { as: "span" }),
+  addNodeView: () => nodeView(MentionView, { as: "span" }),
   addCommands() {
     return {
       insertMention:

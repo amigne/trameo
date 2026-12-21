@@ -7,12 +7,7 @@
  */
 import { type Editor, Extension, mergeAttributes, Node } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
-import {
-  NodeViewContent,
-  type NodeViewProps,
-  NodeViewWrapper,
-  ReactNodeViewRenderer,
-} from "@tiptap/react";
+import { NodeViewContent, type NodeViewProps, NodeViewWrapper } from "@tiptap/react";
 import {
   type BlockDefinition,
   type BlockNode,
@@ -24,6 +19,7 @@ import {
   formatSize,
   type IconComponent,
   type MarkdownContext,
+  nodeView,
   useEditable,
   useFile,
 } from "@trameo/editor";
@@ -739,7 +735,7 @@ function captionedNode(
       return ["figure", mergeAttributes({ "data-type": name }, HTMLAttributes), ["figcaption", 0]];
     },
     addNodeView() {
-      return ReactNodeViewRenderer(view);
+      return nodeView(view);
     },
     // Caption: Enter leaves it (instead of splitting the block in two); Backspace at the
     // start selects the block, which a second Backspace deletes.
@@ -770,7 +766,7 @@ function atomNode(
       return ["div", mergeAttributes({ "data-type": name }, HTMLAttributes)];
     },
     addNodeView() {
-      return ReactNodeViewRenderer(view);
+      return nodeView(view);
     },
   });
 }

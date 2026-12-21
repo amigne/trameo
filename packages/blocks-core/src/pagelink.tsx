@@ -4,7 +4,7 @@
  */
 import { type Editor, mergeAttributes, Node, type Range } from "@tiptap/core";
 import { PluginKey } from "@tiptap/pm/state";
-import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
+import { type NodeViewProps, NodeViewWrapper } from "@tiptap/react";
 import Suggestion, { type SuggestionProps } from "@tiptap/suggestion";
 import {
   type BlockDefinition,
@@ -12,6 +12,7 @@ import {
   linkText,
   type MarkdownContext,
   type MenuHandle,
+  nodeView,
   type PageHeading,
   type PageRef,
   pageHostOf,
@@ -317,7 +318,7 @@ const PageLink = Node.create({
     ),
     textOf(node.attrs.label) ?? textOf(node.attrs.alias) ?? textOf(node.attrs.title) ?? t("Page"),
   ],
-  addNodeView: () => ReactNodeViewRenderer(PageLinkView, { as: "span" }),
+  addNodeView: () => nodeView(PageLinkView, { as: "span" }),
   addCommands() {
     return {
       insertPageLink:

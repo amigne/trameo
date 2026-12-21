@@ -10,14 +10,9 @@ import CodeBlock, { backtickInputRegex, tildeInputRegex } from "@tiptap/extensio
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
-import {
-  NodeViewContent,
-  type NodeViewProps,
-  NodeViewWrapper,
-  ReactNodeViewRenderer,
-} from "@tiptap/react";
+import { NodeViewContent, type NodeViewProps, NodeViewWrapper } from "@tiptap/react";
 import type { BlockDefinition } from "@trameo/editor";
-import { useEditable } from "@trameo/editor";
+import { nodeView, useEditable } from "@trameo/editor";
 import type { LanguageFn } from "highlight.js";
 import { createLowlight } from "lowlight";
 import { Check, ChevronDown, Code2, Copy, ListOrdered } from "lucide-react";
@@ -606,7 +601,7 @@ const TrameoCodeBlock = CodeBlock.extend({
     );
   },
   addNodeView() {
-    return ReactNodeViewRenderer(CodeBlockView);
+    return nodeView(CodeBlockView);
   },
   addProseMirrorPlugins() {
     return [...(this.parent?.() ?? []), highlightPlugin(this.name)];

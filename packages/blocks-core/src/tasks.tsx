@@ -4,18 +4,14 @@
  */
 
 import { TaskItem } from "@tiptap/extension-list";
-import {
-  NodeViewContent,
-  type NodeViewProps,
-  NodeViewWrapper,
-  ReactNodeViewRenderer,
-} from "@tiptap/react";
+import { NodeViewContent, type NodeViewProps, NodeViewWrapper } from "@tiptap/react";
 import {
   type BlockDefinition,
   type BlockNode,
   type DateSettings,
   formatDateValue,
   type MarkdownContext,
+  nodeView,
   parseDateValue,
   todayValue,
   useDateSettings,
@@ -276,7 +272,7 @@ const TrameoTaskItem = TaskItem.extend({
     };
   },
   addNodeView() {
-    return ReactNodeViewRenderer(TaskItemView, {
+    return nodeView(TaskItemView, {
       as: "li",
       // Same attributes as TipTap's original view, on the list item itself.
       attrs: ({ node }) => ({
