@@ -4314,7 +4314,7 @@ dependencies = [
 
 [[package]]
 name = "trameo-desktop"
-version = "0.3.1"
+version = "0.3.5"
 dependencies = [
  "base64 0.23.1",
  "http",
