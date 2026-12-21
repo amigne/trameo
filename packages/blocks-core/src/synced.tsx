@@ -20,12 +20,9 @@ import {
 } from "@trameo/editor";
 import { Copy, FileText, MapPin, RefreshCw, Unlink } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { textOf } from "./attrs.ts";
 import { copyHtml } from "./clipboard.ts";
 import { msg, t } from "./i18n.ts";
-
-function textOf(value: unknown): string | null {
-  return typeof value === "string" && value !== "" ? value : null;
-}
 
 type Locations =
   | { state: "loading" }

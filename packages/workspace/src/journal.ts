@@ -12,6 +12,7 @@
  */
 import * as Y from "yjs";
 import { isDay } from "./day.ts";
+import { localDay } from "./days.ts";
 import { t } from "./i18n.ts";
 import { createFolder, createPage } from "./ops.ts";
 import { type PageRecord, pagesOf } from "./schema.ts";
@@ -21,12 +22,7 @@ import { readTree, type TreeSnapshot } from "./tree.ts";
 export const JOURNAL = "journal";
 export const JOURNAL_HOME = "journalHome";
 
-export { isDay };
-/** The local day of a date, `YYYY-MM-DD`. */
-export function localDay(date = new Date()): string {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
+export { isDay, localDay };
 
 function oldest(a: PageRecord, b: PageRecord): number {
   return a.createdAt - b.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);

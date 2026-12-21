@@ -1,22 +1,23 @@
-/**
- * Import of a Trameo archive (#11, ADR 0034): a whole workspace exported from a Trameo
- * server becomes a new shared workspace here, owned by the person importing it.
- */
-import type { Schemas } from "@trameo/api-client";
 import { formatSize } from "@trameo/editor";
 import { Button, Dialog } from "@trameo/ui";
-import { ArrowRight, CheckCircle2, FileArchive, TriangleAlert, Upload } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { api, useInstance } from "./api.ts";
-import { serverMessage } from "./errors.ts";
-import { PHASES, Progress } from "./ImportDialog.tsx";
+import { ArrowRight, FileArchive, Upload } from "lucide-react";
+import { useRef, useState } from "react";
+import { useInstance } from "./api.ts";
 import { t } from "./i18n.ts";
+import {
+  type ImportJob,
+  JobDone,
+  JobFailed,
+  type JobReport,
+  PHASES,
+  Progress,
+  startedJob,
+  useJobProgress,
+} from "./import-job.tsx";
 import { navigate } from "./navigation.ts";
 import { errorMessage } from "./session.tsx";
 import { uploadFile } from "./upload.ts";
 import { useRefreshWorkspaces, useWorkspace } from "./workspace.tsx";
-
-type ImportJob = Schemas["ImportOut"];
 
 type Stage =
   | { kind: "choose" }
@@ -25,27 +26,14 @@ type Stage =
   | { kind: "error"; message: string };
 
 async function send(file: File, onProgress: (ratio: number) => void): Promise<ImportJob> {
-  const answer = await uploadFile(
+  const upload = uploadFile(
     "POST",
     `/api/v1/workspace-imports?name=${encodeURIComponent(file.name)}`,
     "application/zip",
     file,
     onProgress,
-  ).catch(() => {
-    throw new Error(t("Upload interrupted: check the connection to the server."));
-  });
-  if (answer.status === 202) return JSON.parse(answer.text) as ImportJob;
-  const fallback =
-    answer.status === 413
-      ? t("Archive too large for this server.")
-      : t("The server refused the archive ({{status}}).", { status: answer.status });
-  let body: unknown = null;
-  try {
-    body = JSON.parse(answer.text);
-  } catch {
-    // not JSON: the fallback says the status
-  }
-  throw new Error(errorMessage(body, fallback));
+  );
+  return startedJob(upload);
 }
 
 export function WorkspaceImportDialog({
@@ -66,23 +54,11 @@ export function WorkspaceImportDialog({
     stage.kind === "job" && (stage.job.status === "pending" || stage.job.status === "running");
   const limit = instance.data?.max_import_bytes;
 
-  useEffect(() => {
-    if (!jobId || !running) return;
-    let active = true;
-    const timer = window.setInterval(async () => {
-      const { data } = await api.GET("/api/v1/imports/{import_id}", {
-        params: { path: { import_id: jobId } },
-      });
-      if (!active || !data) return;
-      setStage({ kind: "job", job: data });
-      // The new workspace appears in the list as soon as it exists.
-      if (data.status === "done") void refresh();
-    }, 1000);
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-    };
-  }, [jobId, running, refresh]);
+  useJobProgress(jobId, running, (job) => {
+    setStage({ kind: "job", job });
+    // The new workspace appears in the list as soon as it exists.
+    if (job.status === "done") void refresh();
+  });
 
   function reset() {
     setFile(null);
@@ -197,70 +173,38 @@ function JobView({
   }
   if (job.status !== "done") {
     return (
-      <div className="flex flex-col gap-3 text-sm">
-        <p role="alert" className="flex items-start gap-2 text-danger">
-          <TriangleAlert className="mt-0.5 size-4 shrink-0" />
-          {serverMessage(job.error_code, job.error_params, job.error) ?? t("The import failed.")}
-        </p>
-        <div className="flex justify-end">
-          <Button onClick={onAgain}>{t("Start again")}</Button>
-        </div>
+      <div className="text-sm">
+        <JobFailed job={job} onAgain={onAgain} />
       </div>
     );
   }
-  const report = job.report as {
-    pages?: number;
-    databases?: number;
-    folders?: number;
-    files?: number;
-    people_missing?: string[];
-    warnings?: string[];
-  };
+  const report = job.report as JobReport & { people_missing?: string[] };
   const missing = report.people_missing ?? [];
-  const warnings = report.warnings ?? [];
   return (
-    <div className="flex flex-col gap-3 text-sm">
-      <p className="flex items-center gap-2 font-medium text-fg">
-        <CheckCircle2 className="size-4 text-success" />
-        {t("Import done")}
-      </p>
-      <ul className="list-disc pl-5 text-fg-muted">
-        <li>{t("{{count}} pages", { count: report.pages ?? 0 })}</li>
-        <li>{t("{{count}} folders", { count: report.folders ?? 0 })}</li>
-        {(report.databases ?? 0) > 0 && (
-          <li>{t("{{count}} databases", { count: report.databases ?? 0 })}</li>
-        )}
-        <li>{t("{{count}} attached files", { count: report.files ?? 0 })}</li>
-      </ul>
-      {missing.length > 0 && (
-        <p className="text-fg-muted">
-          {t("People without an account on this server, shown as former members: {{names}}", {
-            names: missing.join(", "),
-          })}
-        </p>
-      )}
-      {warnings.length > 0 && (
-        <details className="rounded-md border border-border bg-bg-subtle px-3 py-2">
-          <summary className="cursor-pointer font-medium text-fg">
-            {t("{{count}} warnings", { count: warnings.length })}
-          </summary>
-          <ul className="mt-2 max-h-48 list-disc overflow-y-auto pl-5 text-fg-muted">
-            {warnings.map((warning, index) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: fixed list, never reordered.
-              <li key={index}>{warning}</li>
-            ))}
-          </ul>
-        </details>
-      )}
-      <div className="flex justify-end gap-2">
-        <Button variant="ghost" onClick={onAgain}>
-          {t("Import another one")}
-        </Button>
-        <Button variant="primary" onClick={onOpen}>
-          <ArrowRight className="size-3.5" />
-          {t("Open the workspace")}
-        </Button>
-      </div>
+    <div className="text-sm">
+      <JobDone
+        report={report}
+        notes={
+          missing.length > 0 && (
+            <p className="text-fg-muted">
+              {t("People without an account on this server, shown as former members: {{names}}", {
+                names: missing.join(", "),
+              })}
+            </p>
+          )
+        }
+        actions={
+          <>
+            <Button variant="ghost" onClick={onAgain}>
+              {t("Import another one")}
+            </Button>
+            <Button variant="primary" onClick={onOpen}>
+              <ArrowRight className="size-3.5" />
+              {t("Open the workspace")}
+            </Button>
+          </>
+        }
+      />
     </div>
   );
 }

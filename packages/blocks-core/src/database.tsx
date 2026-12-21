@@ -16,12 +16,9 @@ import {
 } from "@trameo/editor";
 import { Table2 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { textOf } from "./attrs.ts";
 import { msg, t } from "./i18n.ts";
 import { pageHref } from "./pagelink.tsx";
-
-function textOf(value: unknown): string | null {
-  return typeof value === "string" && value !== "" ? value : null;
-}
 
 function viewsOf(value: unknown): Readonly<Record<string, unknown>> | null {
   return value !== null && typeof value === "object" && !Array.isArray(value)

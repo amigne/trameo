@@ -28,11 +28,8 @@ import {
 } from "@trameo/editor";
 import { CalendarDays } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
+import { textOf } from "./attrs.ts";
 import { msg, t } from "./i18n.ts";
-
-function textOf(value: unknown): string | null {
-  return typeof value === "string" && value !== "" ? value : null;
-}
 
 const pad = (n: number) => String(n).padStart(2, "0");
 

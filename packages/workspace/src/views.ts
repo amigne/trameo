@@ -22,7 +22,9 @@ import { collator } from "@trameo/i18n";
 import { generateKeyBetween } from "fractional-indexing";
 import { uuidv4 } from "lib0/random";
 import * as Y from "yjs";
+import { localDay } from "./days.ts";
 import { t } from "./i18n.ts";
+import { appendKey } from "./order.ts";
 import {
   columnValueType,
   computedValue,
@@ -211,22 +213,8 @@ function viewEntry(db: Y.Doc, id: string): Y.Map<unknown> {
   return entry;
 }
 
-/**
- * An order key after every view. A key another client wrote and `fractional-indexing`
- * cannot read is passed over (#557): the new view goes after the last readable one.
- */
-function orderAfter(views: readonly { order: string }[]): string {
-  for (let i = views.length - 1; i >= 0; i--) {
-    const key = views[i]?.order || null;
-    if (key === null) continue;
-    try {
-      return generateKeyBetween(key, null);
-    } catch {
-      // unreadable: try the one before
-    }
-  }
-  return generateKeyBetween(null, null);
-}
+/** An order key after every view. */
+const orderAfter = (views: readonly { order: string }[]) => appendKey(views.map((v) => v.order));
 
 export function createView(db: Y.Doc, type: ViewType, name?: string): string {
   const existing = readViews(db);
@@ -398,8 +386,6 @@ function cell(
   return values.get(property);
 }
 
-const pad = (n: number) => String(n).padStart(2, "0");
-
 function startOf(value: PropertyValue | undefined): string | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
   const start = (value as { start?: unknown }).start;
@@ -413,7 +399,7 @@ function dayOf(value: PropertyValue | undefined): string | null {
   if (!start.includes("T")) return start.slice(0, 10);
   const d = new Date(start.replace("Z", ":00Z"));
   if (Number.isNaN(d.getTime())) return start.slice(0, 10);
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return localDay(d);
 }
 
 function optionNames(property: PropertyRecord | undefined, value: PropertyValue | undefined) {

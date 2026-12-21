@@ -2,24 +2,11 @@
 /**
  * A device that lacks a module must never erase that module's blocks.
  */
-import { Editor } from "@tiptap/core";
-import {
-  BlockRegistry,
-  EMPTY_UNKNOWN,
-  editorExtensions,
-  scanUnknown,
-  watchUnknown,
-} from "@trameo/editor";
-import { afterEach, describe, expect, it } from "vitest";
+import type { Editor } from "@tiptap/core";
+import { EMPTY_UNKNOWN, scanUnknown, watchUnknown } from "@trameo/editor";
+import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
-import { coreModule } from "./index.ts";
-
-const registry = new BlockRegistry([coreModule]);
-const editors: Editor[] = [];
-
-afterEach(() => {
-  for (const editor of editors.splice(0)) editor.destroy();
-});
+import { mountEditor, registry } from "./test-editor.ts";
 
 function paragraph(...children: Array<Y.XmlText | Y.XmlElement>): Y.XmlElement {
   const p = new Y.XmlElement("paragraph");
@@ -59,18 +46,18 @@ const contentErrors: Editor[] = [];
 function mount(doc: Y.Doc, preserve = true): Editor {
   const fragment = doc.getXmlFragment("content");
   const unknown = preserve ? scanUnknown(fragment, registry.known) : EMPTY_UNKNOWN;
-  const editor = new Editor({
-    element: document.createElement("div"),
-    extensions: editorExtensions({ registry, doc, unknown }),
-    enableContentCheck: preserve,
-    // Like PageEditor: read-only until it is created again with the completed schema.
-    onContentError: ({ editor: e }) => {
-      e.setEditable(false, false);
-      contentErrors.push(e);
+  return mountEditor({
+    doc,
+    setup: { unknown },
+    options: {
+      enableContentCheck: preserve,
+      // Like PageEditor: read-only until it is created again with the completed schema.
+      onContentError: ({ editor: e }) => {
+        e.setEditable(false, false);
+        contentErrors.push(e);
+      },
     },
-  });
-  editors.push(editor);
-  return editor;
+  }).editor;
 }
 
 function snapshot(doc: Y.Doc): string {

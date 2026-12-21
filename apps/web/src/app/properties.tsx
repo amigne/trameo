@@ -45,6 +45,8 @@ import {
   isKnownPropertyType,
   isNumberFormat,
   type KnownPropertyType,
+  localDay,
+  localMinute,
   MAX_PROPERTIES,
   MAX_PROPERTY_NAME,
   MAX_TEXT_VALUE,
@@ -73,6 +75,7 @@ import {
   setSingle,
   showReverse,
   type TreeSnapshot,
+  utcMinute,
 } from "@trameo/workspace";
 import {
   ArrowLeft,
@@ -1470,29 +1473,26 @@ function NumberValue({
   );
 }
 
-const pad = (n: number) => String(n).padStart(2, "0");
-
-function localDay(value: string): string {
+function dayOfValue(value: string): string {
   if (!value.includes("T")) return value;
-  const d = new Date(value.replace("Z", ":00Z"));
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return localDay(new Date(value.replace("Z", ":00Z")));
 }
 
 function localDateTime(value: string): string {
   const d = value.includes("T") ? new Date(value.replace("Z", ":00Z")) : new Date(`${value}T09:00`);
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return localMinute(d);
 }
 
 function fromInput(text: string, withTime: boolean): string | null {
   if (!withTime) return parseDateValue(text) ? text : null;
   const d = new Date(text);
   if (Number.isNaN(d.getTime())) return null;
-  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}T${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}Z`;
+  return utcMinute(d);
 }
 
 function convert(value: string | undefined, withTime: boolean): string | undefined {
   if (value === undefined) return undefined;
-  return (withTime ? fromInput(localDateTime(value), true) : localDay(value)) ?? undefined;
+  return (withTime ? fromInput(localDateTime(value), true) : dayOfValue(value)) ?? undefined;
 }
 
 function DateValue({
@@ -1512,10 +1512,7 @@ function DateValue({
   const text = value ? formatDateRange(value.start, value.end, settings) : null;
   if (!editable) return <span className="flex h-7 items-center px-1.5">{text}</span>;
   const withTime = value?.start.includes("T") ?? false;
-  const today = (() => {
-    const d = new Date();
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-  })();
+  const today = localDay();
   return (
     <Popover {...field.root}>
       <PopoverTrigger asChild>
@@ -1535,7 +1532,7 @@ function DateValue({
             id={`${id}-start`}
             withTime={withTime}
             className="h-7 flex-1 rounded-md border border-border bg-bg px-1.5"
-            value={value ? (withTime ? localDateTime(value.start) : localDay(value.start)) : ""}
+            value={value ? (withTime ? localDateTime(value.start) : dayOfValue(value.start)) : ""}
             onCommit={(typed) => {
               const start = fromInput(typed, withTime);
               if (start) onChange(value?.end ? { start, end: value.end } : { start });
@@ -1549,7 +1546,7 @@ function DateValue({
               id={`${id}-end`}
               withTime={withTime}
               className="h-7 flex-1 rounded-md border border-border bg-bg px-1.5"
-              value={withTime ? localDateTime(value.end) : localDay(value.end)}
+              value={withTime ? localDateTime(value.end) : dayOfValue(value.end)}
               onCommit={(typed) => {
                 const end = fromInput(typed, withTime);
                 if (end) onChange({ start: value.start, end });

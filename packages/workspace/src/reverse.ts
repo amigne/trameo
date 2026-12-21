@@ -5,10 +5,10 @@
  * of B lists the rows of A whose relation links to it; it is computed from A's document,
  * which the caller opens, and given to `PropertySnapshot.values` as a raw value.
  */
-import { generateKeyBetween } from "fractional-indexing";
 import { uuidv4 } from "lib0/random";
 import * as Y from "yjs";
 import { DATABASE_KIND, databaseRows } from "./database.ts";
+import { appendKey } from "./order.ts";
 import {
   cleanPropertyName,
   normalizeValue,
@@ -173,16 +173,7 @@ export function showReverse(target: Y.Doc, source: string, property: string, nam
   const existing = reverseColumnOf(target, source, property);
   if (existing) return existing.id;
   const id = uuidv4();
-  const orders = readProperties(target)
-    .properties.map((p) => p.order)
-    .filter((o) => o !== "")
-    .sort();
-  let order: string;
-  try {
-    order = generateKeyBetween(orders.at(-1) ?? null, null);
-  } catch {
-    order = generateKeyBetween(null, null);
-  }
+  const order = appendKey(readProperties(target).properties.map((p) => p.order));
   target.transact(() => {
     const entry = new Y.Map<unknown>();
     entry.set("name", cleanPropertyName(name) || "Relation");

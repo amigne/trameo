@@ -23,11 +23,9 @@ import {
   ContextLine,
   KeyPicker,
   PageList,
-  pickKey,
-  readChoice,
-  saveChoice,
   streamAi,
   unavailableText,
+  useKeyChoice,
 } from "./ai.tsx";
 import { DatabasePreview } from "./ai-database.tsx";
 import { Markdown } from "./ai-markdown.tsx";
@@ -325,10 +323,9 @@ export function WriteDialog({
   const status = useWriteStatus(workspaceId, pageId, open && online);
   const [prompt, setPrompt] = useState("");
   const [context, setContext] = useState(true);
-  const [choice, setChoice] = useState(readChoice);
 
   const keys = status.data?.keys ?? [];
-  const { key, model } = pickKey(keys, choice);
+  const { key, model, choose } = useKeyChoice(keys);
   const pages = status.data?.pages ?? [];
   const template = status.data?.template ?? null;
   const sent = [...(context ? pages : []), ...(template ? [template] : [])];
@@ -416,15 +413,7 @@ export function WriteDialog({
             </div>
           )}
           <div className="flex items-center gap-2">
-            <KeyPicker
-              keys={keys}
-              keyId={key?.id ?? null}
-              model={model}
-              onChange={(next) => {
-                setChoice(next);
-                saveChoice(next);
-              }}
-            />
+            <KeyPicker keys={keys} keyId={key?.id ?? null} model={model} onChange={choose} />
             <Button
               type="button"
               variant="ghost"

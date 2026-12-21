@@ -37,7 +37,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { registry } from "../modules.ts";
-import { KeyPicker, pickKey, readChoice, saveChoice, unavailableText } from "./ai.tsx";
+import { KeyPicker, unavailableText, useKeyChoice } from "./ai.tsx";
 import { ProposalView, useWriter } from "./ai-write.tsx";
 import { api } from "./api.ts";
 import { t } from "./i18n.ts";
@@ -315,8 +315,7 @@ function ImageDialog({
   const user = useUser();
   const [prompt, setPrompt] = useState("");
   const [shape, setShape] = useState<Shape>("square");
-  const [choice, setChoice] = useState(() => readChoice("image"));
-  const { key, model } = pickKey(keys, choice);
+  const { key, model, choose } = useKeyChoice(keys, "image");
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -381,15 +380,7 @@ function ImageDialog({
           </p>
         )}
         <div className="flex items-center gap-2">
-          <KeyPicker
-            keys={keys}
-            keyId={key?.id ?? null}
-            model={model}
-            onChange={(next) => {
-              setChoice(next);
-              saveChoice(next, "image");
-            }}
-          />
+          <KeyPicker keys={keys} keyId={key?.id ?? null} model={model} onChange={choose} />
           <Button
             type="button"
             variant="ghost"
@@ -444,8 +435,7 @@ function EditDialog({
 }) {
   const user = useUser();
   const [instruction, setInstruction] = useState("");
-  const [choice, setChoice] = useState(readChoice);
-  const { key, model } = pickKey(keys, choice);
+  const { key, model, choose } = useKeyChoice(keys);
 
   const start = (action: Action | null, text: string | null) => {
     if (!key || !model) return;
@@ -514,15 +504,7 @@ function EditDialog({
           className="w-full resize-y rounded-md border border-border bg-bg px-2.5 py-2 text-[13px] outline-none focus:border-accent"
         />
         <div className="flex items-center gap-2">
-          <KeyPicker
-            keys={keys}
-            keyId={key?.id ?? null}
-            model={model}
-            onChange={(next) => {
-              setChoice(next);
-              saveChoice(next);
-            }}
-          />
+          <KeyPicker keys={keys} keyId={key?.id ?? null} model={model} onChange={choose} />
           <Button
             type="button"
             variant="ghost"

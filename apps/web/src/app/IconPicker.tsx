@@ -4,6 +4,7 @@
  * preference, recently used icons are remembered on this device.
  */
 import { useQueryClient } from "@tanstack/react-query";
+import { COLORS } from "@trameo/blocks-core";
 import {
   ICON_COLORS,
   type IconColor,
@@ -105,38 +106,8 @@ const skinLabel = (tone: number) =>
     t("Dark skin"),
   ][tone] ?? "";
 
-const COLOR_LABEL: Record<IconColor, string> = {
-  get gray() {
-    return t("Gray");
-  },
-  get lightgray() {
-    return t("Light gray");
-  },
-  get brown() {
-    return t("Brown");
-  },
-  get orange() {
-    return t("Orange");
-  },
-  get yellow() {
-    return t("Yellow");
-  },
-  get green() {
-    return t("Green");
-  },
-  get blue() {
-    return t("Blue");
-  },
-  get purple() {
-    return t("Purple");
-  },
-  get pink() {
-    return t("Pink");
-  },
-  get red() {
-    return t("Red");
-  },
-};
+/** The name of an icon color, as the editor's colors name it. */
+const colorLabel = (color: IconColor) => (color === "lightgray" ? t("Light gray") : COLORS[color]);
 
 /** Skin tone saved in the account (shown at once, confirmed by the server). */
 function useSkinTone(): [number, (tone: number) => void] {
@@ -388,8 +359,8 @@ export function IconPicker({
               type="button"
               role="radio"
               aria-checked={color === c}
-              aria-label={COLOR_LABEL[c]}
-              title={COLOR_LABEL[c]}
+              aria-label={colorLabel(c)}
+              title={colorLabel(c)}
               onClick={() => setColor(c)}
               className={cn(
                 "grid size-6 place-items-center rounded-full border",

@@ -162,6 +162,19 @@ export function pickKey(
   return { key, model };
 }
 
+/**
+ * The key and model of the requests of a window (`pickKey`), and `choose` to take others,
+ * remembered on this device (#569).
+ */
+export function useKeyChoice(keys: ChatKey[], feature: "text" | "image" = "text") {
+  const [choice, setChoice] = useState(() => readChoice(feature));
+  const choose = (next: { key: string; model: string }) => {
+    setChoice(next);
+    saveChoice(next, feature);
+  };
+  return { ...pickKey(keys, choice), choose };
+}
+
 function levelLabel(level: ChatKey["level"]): string {
   return level === "personal"
     ? t("Personal key")
@@ -228,7 +241,6 @@ export function AssistantPanel({
   const [draft, setDraft] = useState("");
   const [streaming, setStreaming] = useState<AbortController | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
-  const [choice, setChoice] = useState(readChoice);
   const end = useRef<HTMLDivElement | null>(null);
 
   const conversations = useQuery({
@@ -249,7 +261,7 @@ export function AssistantPanel({
   });
 
   const keys = status.data?.keys ?? [];
-  const { key, model } = pickKey(keys, choice);
+  const { key, model, choose } = useKeyChoice(keys);
   const pages = status.data?.pages ?? [];
   const semantic = status.data?.semantic === true;
   const template = status.data?.template ?? null;
@@ -483,15 +495,7 @@ export function AssistantPanel({
             className="w-full resize-none rounded-md border border-border bg-bg px-2.5 py-2 text-[13px] outline-none focus:border-accent"
           />
           <div className="flex items-center gap-2">
-            <KeyPicker
-              keys={keys}
-              keyId={key?.id ?? null}
-              model={model}
-              onChange={(next) => {
-                setChoice(next);
-                saveChoice(next);
-              }}
-            />
+            <KeyPicker keys={keys} keyId={key?.id ?? null} model={model} onChange={choose} />
             {streaming ? (
               <Button
                 type="button"

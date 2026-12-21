@@ -1,33 +1,18 @@
 // @vitest-environment happy-dom
 /** Default tab names follow the interface language (#510). */
 
-import { Editor } from "@tiptap/core";
-import { BlockRegistry, EMPTY_UNKNOWN, editorExtensions } from "@trameo/editor";
+import type { Editor } from "@tiptap/core";
 import { i18n } from "@trameo/i18n";
-import { afterAll, afterEach, describe, expect, it } from "vitest";
-import * as Y from "yjs";
-import { coreModule } from "./index.ts";
+import { afterAll, describe, expect, it } from "vitest";
 import { exportedTabTitle, tabTitle } from "./tabs.tsx";
-
-const registry = new BlockRegistry([coreModule]);
-const editors: Editor[] = [];
-
-afterEach(() => {
-  for (const editor of editors.splice(0)) editor.destroy();
-});
+import { mountEditor } from "./test-editor.ts";
 
 afterAll(async () => {
   await i18n.changeLanguage("en");
 });
 
 function mount(): Editor {
-  const editor = new Editor({
-    element: document.createElement("div"),
-    extensions: editorExtensions({ registry, doc: new Y.Doc(), unknown: EMPTY_UNKNOWN }),
-  });
-  editors.push(editor);
-  editor.commands.setContent("<p></p>");
-  return editor;
+  return mountEditor({ html: "<p></p>" }).editor;
 }
 
 function titles(editor: Editor): string[] {

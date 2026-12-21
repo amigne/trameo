@@ -18,6 +18,15 @@ const HOVER_DELAY = 1000;
 /** Plugin key of the link toolbox (`LinkBubble`). */
 export const LINK_BUBBLE = "trameoLinkBubble";
 
+/** The schemes a link may open: web, mail and phone (#569). */
+const LINK_SCHEMES: readonly string[] = ["http:", "https:", "mailto:", "tel:"];
+
+/** Whether `href` starts with a scheme a link may open (`javascript:`, `data:`… may not). */
+export function hasLinkScheme(href: string): boolean {
+  const scheme = /^[a-z][a-z0-9+.-]*:/i.exec(href.trim())?.[0];
+  return scheme !== undefined && LINK_SCHEMES.includes(scheme.toLowerCase());
+}
+
 /**
  * The address a link may open, resolved against `base`, or null when its scheme is not a
  * web, mail or phone one (`javascript:`, `data:`…) or it cannot be read.
@@ -29,7 +38,7 @@ export function safeLinkHref(href: string, base = window.location.href): string 
   } catch {
     return null;
   }
-  return ["http:", "https:", "mailto:", "tel:"].includes(url.protocol) ? url.href : null;
+  return LINK_SCHEMES.includes(url.protocol) ? url.href : null;
 }
 
 /** Opens a link in a new tab (only web, mail and phone addresses). */

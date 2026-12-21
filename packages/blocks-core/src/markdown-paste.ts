@@ -13,6 +13,7 @@ import { closeHistory } from "@tiptap/pm/history";
 import { Fragment, type Node as PMNode, type Schema, Slice } from "@tiptap/pm/model";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { yUndoPluginKey } from "@tiptap/y-tiptap";
+import { hasLinkScheme } from "@trameo/editor";
 import MarkdownIt, { type Token } from "markdown-it";
 
 type Json = {
@@ -62,7 +63,7 @@ const CALLOUT_TONES: Record<string, string> = {
   cite: "quote",
 };
 const TASK = /^\[([ xX])\][ \t]+/;
-const SAFE_HREF = /^(https?:|mailto:|tel:|#)/i;
+const safeHref = (href: string) => href.startsWith("#") || hasLinkScheme(href);
 
 // Every repeated part is bounded, so a long line that never matches costs a bounded
 // amount of work per character instead of a scan to the end of the line (#407).
@@ -135,7 +136,7 @@ function inline(children: readonly Token[]): Json[] {
       pop(NAMES[kind.slice(0, -6)] ?? "");
     } else if (kind === "link_open") {
       const href = String(token.attrGet("href") ?? "");
-      const safe = SAFE_HREF.test(href);
+      const safe = safeHref(href);
       links.push(safe);
       if (safe) marks = [...marks, { type: "link", attrs: { href } }];
     } else if (kind === "link_close") {
@@ -144,7 +145,7 @@ function inline(children: readonly Token[]): Json[] {
       // An online image is not fetched: its address stays, as a link.
       const src = String(token.attrGet("src") ?? "");
       const alt = token.children?.map((c: Token) => c.content).join("") || src;
-      text(alt, SAFE_HREF.test(src) ? [{ type: "link", attrs: { href: src } }] : []);
+      text(alt, safeHref(src) ? [{ type: "link", attrs: { href: src } }] : []);
     } else text(token.content);
   }
   return trim(out);

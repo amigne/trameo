@@ -21,6 +21,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { textOf } from "./attrs.ts";
 import { msg, t } from "./i18n.ts";
 
 /**
@@ -114,10 +115,6 @@ function toneOf(value: unknown): CalloutTone {
 
 function foldOf(value: unknown): CalloutFold {
   return value === "open" || value === "closed" ? value : null;
-}
-
-function textOf(value: unknown): string | null {
-  return typeof value === "string" && value !== "" ? value : null;
 }
 
 /** First visible character (a composed emoji counts as one). */

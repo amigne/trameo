@@ -1,9 +1,7 @@
 /** Days of date values, for the calendar view of databases (#17). */
-import type { DateRange, PropertyValue } from "@trameo/workspace";
+import { type DateRange, localDay, type PropertyValue } from "@trameo/workspace";
 
-const pad = (n: number) => String(n).padStart(2, "0");
-export const dayKey = (d: Date) =>
-  `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+export const dayKey = (d: Date) => localDay(d);
 const MAX_SPAN = 62;
 
 /** Days a date value covers (its start, through its end for a period). */

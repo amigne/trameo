@@ -5,40 +5,25 @@
  * and accepting it replaces the passage in one undoable step. An image (#80) takes the
  * place of an empty paragraph.
  */
-import { Editor } from "@tiptap/core";
+import type { Editor } from "@tiptap/core";
 import { TextSelection } from "@tiptap/pm/state";
 import { redo, undo, yUndoPluginKey } from "@tiptap/y-tiptap";
 import {
   acceptProposal,
-  BlockRegistry,
   clearProposal,
   type EditTarget,
-  EMPTY_UNKNOWN,
-  editorExtensions,
   editTarget,
   imageTarget,
   type ProposalStatus,
   proposalTarget,
   showProposal,
 } from "@trameo/editor";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
-import { coreModule } from "./index.ts";
-
-const registry = new BlockRegistry([coreModule]);
-const editors: Editor[] = [];
-
-afterEach(() => {
-  for (const editor of editors.splice(0)) editor.destroy();
-});
+import { mountEditor } from "./test-editor.ts";
 
 function mount(doc: Y.Doc): Editor {
-  const editor = new Editor({
-    element: document.createElement("div"),
-    extensions: editorExtensions({ registry, doc, unknown: EMPTY_UNKNOWN }),
-  });
-  editors.push(editor);
-  return editor;
+  return mountEditor({ doc }).editor;
 }
 
 function select(editor: Editor, text: string): void {
