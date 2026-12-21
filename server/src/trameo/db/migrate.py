@@ -63,7 +63,7 @@ def _check_known(conn: Connection, cfg: Config) -> None:
     # `0002_restore_generation`).
     try:
         found = ScriptDirectory.from_config(cfg).get_revision(current)
-    except (CommandError, ResolutionError):
+    except CommandError, ResolutionError:
         found = None
     known = found is not None and found.revision == current
     if not known:

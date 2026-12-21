@@ -88,6 +88,8 @@ function orders(doc: Y.Doc, parent: string | null): string[] {
     .map((page) => page.title);
 }
 
+// The bounds catch a quadratic walk (tens of seconds at 5,000 pages), with room for a
+// slow CI runner: 558 ms were seen there for what takes 150 ms locally.
 describe("large trees (#552)", () => {
   it("lists and empties a large trash quickly", () => {
     const { doc, branches } = large();
@@ -100,9 +102,9 @@ describe("large trees (#552)", () => {
       for (const page of tree.trash) counted += tree.subtree(page.id).length - 1;
     });
     expect(counted).toBe(4950);
-    expect(listing).toBeLessThan(100);
+    expect(listing).toBeLessThan(400);
     let removed: string[] = [];
-    expect(timed(() => (removed = emptyTrash(doc)))).toBeLessThan(500);
+    expect(timed(() => (removed = emptyTrash(doc)))).toBeLessThan(2000);
     expect(removed).toHaveLength(5000);
     expect(readTree(doc).pages.size).toBe(0);
   });
@@ -135,7 +137,7 @@ describe("large trees (#552)", () => {
         .slice(5, 405)
         .map((page) => page.id),
     ).toEqual(ids);
-    expect(took).toBeLessThan(1000);
+    expect(took).toBeLessThan(4000);
   });
 
   it("moves many pages as one by one", () => {
