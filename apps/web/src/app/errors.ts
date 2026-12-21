@@ -207,7 +207,8 @@ export function serverMessage(
   params: unknown,
   detail: string | null | undefined,
 ): string | null {
-  const message = typeof code === "string" ? MESSAGES[code] : undefined;
+  const message =
+    typeof code === "string" && Object.hasOwn(MESSAGES, code) ? MESSAGES[code] : undefined;
   if (message) {
     const values = typeof params === "object" && params !== null ? (params as Params) : {};
     return message(values);

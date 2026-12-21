@@ -84,6 +84,7 @@ import {
   TAG_COLORS,
   type TagColor,
 } from "./schema.ts";
+import { timeOf } from "./time.ts";
 
 export const PROPERTIES = "properties";
 export const PROP_PREFIX = "prop:";
@@ -742,7 +743,7 @@ export function readProperties(doc: Y.Doc): PropertySnapshot {
       type: type.slice(0, 32),
       display: display === "always" || display === "hidden" ? display : "filled",
       order: typeof order === "string" ? order : "",
-      createdAt: typeof createdAt === "number" ? createdAt : 0,
+      createdAt: timeOf(createdAt) ?? 0,
       options: readOptions(entry.get("options")),
       numberFormat: isNumberFormat(entry.get("numberFormat"))
         ? (entry.get("numberFormat") as NumberFormat)

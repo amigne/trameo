@@ -107,7 +107,9 @@ const TONES = Object.keys(CALLOUT_TONES) as CalloutTone[];
 export type CalloutFold = "open" | "closed" | null;
 
 function toneOf(value: unknown): CalloutTone {
-  return typeof value === "string" && value in CALLOUT_TONES ? (value as CalloutTone) : "info";
+  return typeof value === "string" && Object.hasOwn(CALLOUT_TONES, value)
+    ? (value as CalloutTone)
+    : "info";
 }
 
 function foldOf(value: unknown): CalloutFold {

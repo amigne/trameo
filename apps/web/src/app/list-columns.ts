@@ -24,5 +24,7 @@ const BUILT_IN_NAMES: Record<string, string> = {
 
 /** Name of a column of a list view: a built-in one or a workspace property. */
 export function listColumnName(id: string, properties: PropertySnapshot | null): string {
-  return BUILT_IN_NAMES[id] ?? properties?.get(id)?.name ?? id;
+  // The id comes from the synced view: only the table's own keys (#541).
+  const builtIn = Object.hasOwn(BUILT_IN_NAMES, id) ? BUILT_IN_NAMES[id] : undefined;
+  return builtIn ?? properties?.get(id)?.name ?? id;
 }

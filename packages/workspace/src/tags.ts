@@ -22,6 +22,7 @@ import {
   type TagRecord,
   tagsOf,
 } from "./schema.ts";
+import { timeOf } from "./time.ts";
 
 /** Name as stored: extra spaces removed, truncated. */
 export function cleanTagName(name: string): string {
@@ -111,7 +112,7 @@ export function readTags(doc: Y.Doc): TagSnapshot {
       id,
       name: cleaned,
       color: isColor(color) ? color : "gray",
-      createdAt: typeof createdAt === "number" ? createdAt : 0,
+      createdAt: timeOf(createdAt) ?? 0,
     });
   });
   return new TagSnapshot(raw);

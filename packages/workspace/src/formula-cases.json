@@ -544,6 +544,26 @@
     {
       "formula": "length(replace(\"ééé\", \"é\", \"🧵\"))",
       "value": 3
+    },
+    {
+      "formula": "constructor()",
+      "error": "function"
+    },
+    {
+      "formula": "toString(1)",
+      "error": "function"
+    },
+    {
+      "formula": "hasOwnProperty(\"a\")",
+      "error": "function"
+    },
+    {
+      "formula": "dateBetween(today(), today(), \"constructor\")",
+      "error": "unit"
+    },
+    {
+      "formula": "dateAdd(today(), 1, \"toString\")",
+      "error": "unit"
     }
   ]
 }
