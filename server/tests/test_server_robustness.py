@@ -110,3 +110,23 @@ def test_a_failing_module_converter_costs_only_its_block(
     assert markdown.startswith("Kept")
     assert '<!-- trameo:broken {"x":1} -->' in markdown
     assert "not converted" in caplog.text
+
+
+def test_damaged_shapes_of_an_affine_export_read_as_empty() -> None:
+    """#568: inside a readable block, a value that should be an object and is not reads
+    as empty, instead of making the whole table unreadable."""
+    context = Context(page=lambda _id: None, file=lambda _a, _b, _c: None)
+    blocks: list[Any] = [
+        {
+            "flavour": "affine:table",
+            "props": {
+                "rows": {"r": {"rowId": "r", "order": "a"}, "bad": "row"},
+                "columns": {"c": {"columnId": "c", "order": "a"}},
+                "cells": {"r:c": "not a cell"},
+            },
+        },
+    ]
+    out = Snapshot(context).blocks(blocks)
+    assert out[0]["type"] == "table"
+    assert len(out[0]["content"]) == 1  # the row that is an object
+    assert context.imported_blocks == 0

@@ -53,10 +53,11 @@ Import a `.zip` of `.md` files from any other tool. Folders become folders, link
 - The size of an archive is limited by your server; the window shows the limit.
 - You can run at most two imports at a time.
 - The files of an import count in your storage quota, when your server sets one. Once it is used up, the remaining files are left out, and the import report lists them.
-- A note larger than 20 MB is skipped, and listed in the report.
+- A note larger than 20 MB is skipped, and listed in the report. A page of more than 5 MB of text is kept whole as Markdown, in an imported block.
+- An archive holds at most 50,000 files. Once uncompressed, its content is at most 5 GB, and at most ten times the size of the archive.
 - A YAML header larger than 64 KB, or one that uses anchors and aliases (`&name`, `*name`), is not read: it is kept in the page as an imported block. At most 100 tags are read from a header.
 - Content Trameo cannot show yet is kept as an imported block, which can be copied, turned into a code block or deleted.
-- Images hosted elsewhere than in the export are not downloaded.
+- Images hosted elsewhere than in the export are not downloaded. With the Notion connection, page icons are: an external image used as an icon becomes an image icon.
 - Comments, and the formulas of Notion databases, are not imported (formulas keep their result).
 - Mentions of people from Notion keep their name but are linked to no Trameo account.
 - A Notion relation to a database that is not imported keeps the titles of its pages, as text; a Notion rollup that Trameo cannot compute (an unsupported function, or one that reads the title, a formula or another rollup) keeps its result. With an export archive, relations and rollups keep their text.

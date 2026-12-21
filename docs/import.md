@@ -14,7 +14,9 @@ Il y a trois façons de faire, de la plus simple à la plus automatisée :
 
 - **Rien n'est remplacé.** Chaque import crée un **nouveau dossier**, par exemple « Import Obsidian — Mon coffre — 30 nov. 2026 », à la racine de l'espace courant. Pour recommencer, supprimez ce dossier puis importez de nouveau.
 - **Il faut le droit de modifier l'espace** (propriétaire ou éditeur).
-- **Taille maximale d'une archive :** 500 Mo par défaut (`TRAMEO_MAX_IMPORT_MB`). Une pièce jointe plus grosse que la limite des fichiers joints (`TRAMEO_MAX_UPLOAD_MB`, 100 Mo par défaut) est ignorée, et signalée dans le rapport. Une note (Markdown, canevas, élément Joplin, instantané AFFiNE) de plus de 20 Mo l'est aussi.
+- **Taille maximale d'une archive :** 500 Mo par défaut (`TRAMEO_MAX_IMPORT_MB`). Une pièce jointe plus grosse que la limite des fichiers joints (`TRAMEO_MAX_UPLOAD_MB`, 100 Mo par défaut) est ignorée, et signalée dans le rapport. Une note (Markdown, canevas, élément Joplin, instantané AFFiNE) de plus de 20 Mo l'est aussi. Une page de plus de 5 Mo de texte est gardée entière en Markdown brut, dans un bloc importé.
+- **Contenu décompressé :** au plus 50 000 entrées, et au plus 5 Go en tout sans dépasser dix fois la taille de l'archive.
+- **Quota de stockage :** les fichiers joints d'un import comptent dans le quota de la personne qui importe (`TRAMEO_STORAGE_QUOTA_MB`). Une fois le quota atteint, les fichiers suivants sont ignorés et signalés dans le rapport ; les pages sont importées quand même.
 - **Rien n'est perdu.** Ce que Trameo ne sait pas encore afficher (HTML, valeurs d'en-tête imbriquées, canevas, syntaxe inconnue) devient un **bloc importé**, qui garde la source d'origine. On peut le copier, le transformer en bloc de code ou le supprimer.
 - **Le rapport** à la fin de l'import liste les pages, dossiers, fichiers et tags créés, ainsi que les avertissements (lien introuvable, fichier trop gros…).
 - L'import se fait sur le serveur. Vous pouvez fermer la fenêtre pendant qu'il tourne : il continue.
@@ -213,7 +215,7 @@ Le jeton est vérifié tout de suite ; l'import se poursuit ensuite sur le serve
 
 | Dans Notion                                                 | Dans Trameo                                                                                                                                                      |
 | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Pages, sous-pages, icônes, date de création                 | pages et sous-pages, à leur place dans le contenu ; émojis et icônes natives (couleur comprise)                                                                  |
+| Pages, sous-pages, icônes, date de création                 | pages et sous-pages, à leur place dans le contenu ; émojis et icônes natives (couleur comprise) ; icône image (téléversée, émoji personnalisé, image externe) téléchargée |
 | Couverture                                                  | couverture de la page : image hébergée par Notion ou de sa galerie téléchargée, autre image gardée par son adresse                                               |
 | Titres, listes, tâches, citations, séparateurs              | blocs équivalents                                                                                                                                                |
 | Gras, italique, souligné, barré, code, couleurs             | marques équivalentes, couleurs du texte et surlignage ; le code ne garde que sa marque                                                                           |
