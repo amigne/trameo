@@ -10,7 +10,7 @@
     "dev": "pnpm --filter @trameo/web dev",
     "build": "pnpm -r build",
     "typecheck": "tsc --build",
-    "lint": "biome check .",
+    "lint": "biome check --error-on-warnings .",
     "format": "biome check --write .",
     "test": "pnpm -r test",
     "api:generate": "pnpm --filter @trameo/api-client generate && cd server && uv run trameo openapi --public > ../docs/api/openapi.json",

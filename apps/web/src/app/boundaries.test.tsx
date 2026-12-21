@@ -45,13 +45,11 @@ describe("RowBoundary", () => {
   it("replaces the item that throws, and draws the others", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const element = mount(
-      <>
-        {["first", "broken", "last"].map((name) => (
-          <RowBoundary key={name} resetKey={name}>
-            <Item name={name} />
-          </RowBoundary>
-        ))}
-      </>,
+      ["first", "broken", "last"].map((name) => (
+        <RowBoundary key={name} resetKey={name}>
+          <Item name={name} />
+        </RowBoundary>
+      )),
     );
     expect(element.textContent).toBe("firstThis item could not be shown.last");
     expect(element.querySelectorAll('[role="alert"]')).toHaveLength(1);
