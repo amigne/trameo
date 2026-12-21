@@ -171,13 +171,18 @@ def imported(fmt: str, source: str, origin: str, label: str | None = None) -> No
 # --- Inline rules: [[links]], ![[embeds]], ==highlight== ---------------------------------
 
 
+# Longest `[[target|alias]]` looked for (#537): the closing `]]` is searched that far
+# only, so that many `[[` without their end do not read the rest of the note each time.
+MAX_WIKILINK = 1000
+
+
 def _wikilink(state: StateInline, silent: bool) -> bool:
     start = state.pos
     embed = state.src.startswith("![[", start)
     if not embed and not state.src.startswith("[[", start):
         return False
     open_len = 3 if embed else 2
-    end = state.src.find("]]", start + open_len)
+    end = state.src.find("]]", start + open_len, start + open_len + MAX_WIKILINK + 2)
     if end < 0:
         return False
     inner = state.src[start + open_len : end]
@@ -296,6 +301,7 @@ class _Converter:
         self.resolver = resolver
         self.options = options
         self.out = Outcome({"type": "doc", "content": []})
+        self._tags_seen: set[str] = set()
         self.footnotes: dict[int, str] = {}
         self.lines: list[str] = []
 
@@ -709,7 +715,8 @@ class _Converter:
                 if child.type == "text":
                     for match in _TAG.finditer(child.content):
                         tag = match.group(1).rstrip("/")
-                        if tag and tag not in self.out.tags:
+                        if tag and tag not in self._tags_seen:
+                            self._tags_seen.add(tag)
                             self.out.tags.append(tag)
 
 

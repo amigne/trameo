@@ -288,12 +288,8 @@ class _Resolver:
                 if note is not None:
                     return PageTarget(note.item.id, note.title)
         name = _fold(posixpath.basename(unquote(target)).removesuffix(".md"))
-        found = self.tree.by_name.get(name, [])
-        if not found:
-            return None
-        same_dir = [n for n in found if posixpath.dirname(n.path) == self.dir]
-        best = (same_dir or sorted(found, key=lambda n: (len(n.path), n.path)))[0]
-        return PageTarget(best.item.id, best.title)
+        best = self.tree.best_note(name, self.dir)
+        return PageTarget(best.item.id, best.title) if best is not None else None
 
     def file(self, target: str) -> FileTarget | None:
         for path in self._candidates(target):
@@ -301,10 +297,8 @@ class _Resolver:
             if entry is not None and entry.path not in self.tree.notes:
                 return self.tree.files.add(entry)
         name = _fold(posixpath.basename(unquote(target)))
-        found = self.tree.attachments.get(name, [])
-        if not found:
-            return None
-        return self.tree.files.add(sorted(found, key=lambda e: (len(e.path), e.path))[0])
+        best = self.tree.best_attachment(name)
+        return self.tree.files.add(best) if best is not None else None
 
 
 class _FileTree:
@@ -320,6 +314,9 @@ class _FileTree:
         self.attachments: dict[str, list[Entry]] = defaultdict(list)
         self.prefix = ""
         self.root_title: str | None = None
+        self._by_folder: dict[str, dict[str, _Note]] = {}
+        self._shortest: dict[str, _Note | None] = {}
+        self._best_attachments: dict[str, Entry | None] = {}
         notion = source == "notion"
         self.options = Options(
             origin=SOURCES[source].label,
@@ -329,6 +326,25 @@ class _FileTree:
         self.clean_name: Callable[[str], str] = (
             (lambda name: _NOTION_ID.sub("", name).strip()) if notion else (lambda name: name)
         )
+
+    def best_note(self, name: str, directory: str) -> _Note | None:
+        """The note a link by name leads to: the first of the folder of the link, else the
+        one with the shortest path. The notes of a name are indexed once (#537)."""
+        if name not in self._by_folder:
+            found = self.by_name.get(name, [])
+            by_folder: dict[str, _Note] = {}
+            for note in found:
+                by_folder.setdefault(posixpath.dirname(note.path), note)
+            self._by_folder[name] = by_folder
+            self._shortest[name] = min(found, key=lambda n: (len(n.path), n.path), default=None)
+        return self._by_folder[name].get(directory) or self._shortest[name]
+
+    def best_attachment(self, name: str) -> Entry | None:
+        if name not in self._best_attachments:
+            self._best_attachments[name] = min(
+                self.attachments.get(name, []), key=lambda e: (len(e.path), e.path), default=None
+            )
+        return self._best_attachments[name]
 
     def build(self) -> None:
         entries = [e for e in self.archive if not (set(e.path.split("/")[:-1]) & IGNORED_DIRS)]
