@@ -12,9 +12,10 @@ from tests.conftest import Account
 pytestmark = pytest.mark.db
 
 # The last revision; the tests below rewind a database past what it adds.
-HEAD = "0013_ai_cost"
-# What 0010_ai_guidelines to 0013_ai_cost add, undone: as 0009_page_in_trash left it.
+HEAD = "0014_workspace_home"
+# What 0010_ai_guidelines to 0014_workspace_home add, undone: as 0009_page_in_trash left it.
 AFTER_0009 = (
+    "ALTER TABLE workspaces DROP COLUMN home_page_id",
     "ALTER TABLE ai_usage DROP COLUMN cost",
     "ALTER TABLE ai_keys DROP COLUMN quota_amount",
     "ALTER TABLE pages DROP COLUMN ai_access",

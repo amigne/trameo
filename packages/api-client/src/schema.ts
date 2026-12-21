@@ -565,6 +565,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace_id}/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Home
+         * @description Chooses the page Home opens in a workspace (#99), or clears it (owners).
+         */
+        put: operations["setWorkspaceHome"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{workspace_id}/members/{user_id}": {
         parameters: {
             query?: never;
@@ -3967,6 +3987,14 @@ export interface components {
             /** Workspaces */
             workspaces: string[];
         };
+        /** HomeIn */
+        HomeIn: {
+            /**
+             * Page Id
+             * @description None: Home opens the first page again.
+             */
+            page_id: string | null;
+        };
         /** HookAccepted */
         HookAccepted: {
             /** Accepted */
@@ -6219,6 +6247,11 @@ export interface components {
              * @enum {string}
              */
             role: "owner" | "editor" | "commenter" | "viewer";
+            /**
+             * Home Page Id
+             * @description The page Home opens (#99); None: the first page.
+             */
+            home_page_id?: string | null;
         };
         /** WorkspaceRef */
         WorkspaceRef: {
@@ -7413,6 +7446,46 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    setWorkspaceHome: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HomeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceOut"];
+                };
+            };
+            /** @description only the workspace's owners choose it */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not a page, folder or database of the workspace */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -220,8 +220,10 @@ function Layout() {
 
 /** Home: opens the first page, or offers to create one. */
 function HomeView({ onExpand }: { onExpand?: (() => void) | undefined }) {
-  const { doc, tree, settled, loaded, failed, canWrite } = useWorkspace();
-  const first = tree.first();
+  const { doc, tree, settled, loaded, failed, canWrite, info } = useWorkspace();
+  // The home page an owner chose (#99), while it is in the tree; else the first page.
+  const chosen = info?.home_page_id ? tree.get(info.home_page_id) : undefined;
+  const first = chosen && !chosen.isTemplate && !tree.isInTrash(chosen.id) ? chosen : tree.first();
   // Today's journal is opening in the personal workspace: it goes there instead.
   const journalPending = useJournalPending() !== null;
 
