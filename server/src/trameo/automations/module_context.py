@@ -17,6 +17,7 @@ from uuid import UUID
 
 import httpx
 
+from trameo.automations.registry import StepError
 from trameo.core.config import get_settings
 from trameo.core.network import AddressPolicy, client_for
 from trameo.core.notify import Event
@@ -72,7 +73,15 @@ class StepContext:
         await self._context.require_workspace(action)
 
     async def write(self, doc_id: str, update: bytes) -> None:
-        """Applies a Yjs update to a document, as the acting account (history, rights)."""
+        """Changes a page of the automation's workspace that the acting account may write
+        (#543); any other document is a permanent failure."""
+        try:
+            page_id = UUID(doc_id)
+        except ValueError:
+            page_id = None
+        if page_id is None or str(page_id) != doc_id:
+            raise StepError("The automation may not change this page.")
+        await self._context.require_page(page_id, "write")
         await self._context.write(doc_id, update)
 
     async def notify(self, events: Sequence[Event]) -> int:

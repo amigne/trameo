@@ -257,7 +257,7 @@ export function reasonLabel(reason: string): string {
     case "rate":
       return t("it was started too often");
     case "module":
-      return t("a module it uses was removed or disabled");
+      return t("a module it uses was removed, disabled or limited to other workspaces");
     case "paused":
       return t("it is paused");
     case "suspended":

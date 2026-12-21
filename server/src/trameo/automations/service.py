@@ -80,8 +80,11 @@ class Rights(Protocol):
         """Whether the account may manage the workspace's automations (role `manage`)."""
         ...
 
-    async def can(self, user_id: UUID, page_id: UUID, action: str) -> bool:
-        """Whether the account may read or write the page (`action`: read, write)."""
+    async def can(
+        self, user_id: UUID, page_id: UUID, action: str, workspace_id: UUID | None = None
+    ) -> bool:
+        """Whether the account may read or write the page (`action`: read, write); with
+        `workspace_id`, only a page of that workspace."""
         ...
 
     async def allows(self, user_id: UUID, workspace_id: UUID, action: str) -> bool:
@@ -189,8 +192,11 @@ class Context:
         return Acting(self.acting_id, self.automation_id, self.run_id, self.depth)
 
     async def require_page(self, page_id: UUID, action: str = "write") -> None:
-        """A permanent failure when the acting account may not read or write the page."""
-        if not await self.service.rights.can(self.acting_id, page_id, action):
+        """A permanent failure when the acting account may not read or write the page, or
+        when the page is not in the automation's workspace (#543)."""
+        if not await self.service.rights.can(
+            self.acting_id, page_id, action, workspace_id=self.workspace_id
+        ):
             raise StepError("The automation may not change this page.")
 
     async def require_workspace(self, action: str = "write") -> None:
@@ -341,6 +347,9 @@ class AutomationService:
         pages: PageOrigins | None = None,
     ) -> None:
         self._engine = engine
+        # Whether a module may be used in a workspace (an administrator may limit it to
+        # some, #543); None: every module everywhere.
+        self.module_allowed: Callable[[str, UUID], Awaitable[bool]] | None = None
         self.pages = pages
         self.registry = registry
         self.rights = rights
@@ -464,7 +473,9 @@ class AutomationService:
             ).one()
         return _info(row)
 
-    async def update(self, automation_id: UUID, draft: Draft) -> AutomationInfo:
+    async def update(self, automation_id: UUID, draft: Draft, editor_id: UUID) -> AutomationInfo:
+        """The manager who edits it becomes its author (#543): runs without a person behind
+        them then act with the rights of who decided what they do, as after `reassign`."""
         self._check(draft)
         previous = await self.get(automation_id)
         trigger, steps = self._seal(automation_id, draft, previous)
@@ -479,6 +490,7 @@ class AutomationService:
                         trigger=trigger,
                         steps=steps,
                         offline_mode=draft.offline_mode,
+                        author_id=editor_id,
                         updated_at=self.now(),
                     )
                     .returning(*Automation.__table__.c)
@@ -609,6 +621,7 @@ class AutomationService:
         device: str | None = None,
         key: str | None = None,
         personal_only: bool = False,
+        in_person: bool = False,
     ) -> RunInfo | None:
         """Starts a run, or records why it cannot start (`refused`, `stopped`).
 
@@ -616,6 +629,8 @@ class AutomationService:
         what started it (a change); a key already used for this automation starts nothing
         and returns None. `personal_only`: refuses an automation that would act with its
         author's rights, checked on the automation the run starts from (#467, #525).
+        `in_person`: `triggered_by` is behind the run whatever its trigger ("Run now",
+        #543), and it acts with their rights.
         """
         automation = await self.get(automation_id)
         if personal_only and not self.personal(automation):
@@ -626,7 +641,7 @@ class AutomationService:
             raise Refused("automation_self", "An automation does not trigger itself.")
         acting = (
             triggered_by
-            if self.personal(automation) and triggered_by is not None
+            if (in_person or self.personal(automation)) and triggered_by is not None
             else automation.author_id
         )
         now = self.now()
@@ -636,6 +651,8 @@ class AutomationService:
             state, reason = "refused", automation.state
         elif not await self._author_manages(automation):
             state, reason = "refused", "author_left"
+        elif not await self._trigger_allowed(automation):
+            state, reason = "refused", "module"
         elif depth > self.limits.max_depth:
             state, reason = "stopped", "depth"
         async with self._engine.begin() as conn:
@@ -900,9 +917,10 @@ class AutomationService:
         if refused >= self.limits.refused_to_suspend:
             await self._suspend(automation, "rate")
 
-    async def suspend_for_module(self, module_id: str) -> int:
+    async def suspend_for_module(self, module_id: str, kept: Sequence[str] | None = None) -> int:
         """Suspends the active automations that use a trigger, condition or action of a
-        module being removed or disabled (#108); their managers are told. Returns how many."""
+        module being removed or disabled (#108), or limited to other workspaces than
+        `kept` (#543); their managers are told. Returns how many."""
         prefix = f"x.{module_id}."
         async with self._engine.connect() as conn:
             rows = (
@@ -910,6 +928,8 @@ class AutomationService:
             ).all()
         found = 0
         for row in rows:
+            if kept and str(row.workspace_id) in kept:
+                continue
             if uses_prefix(row.trigger, prefix) or uses_prefix(row.steps, prefix):
                 await self._suspend(_info(row), "module")
                 found += 1
@@ -1161,6 +1181,7 @@ class AutomationService:
             try:
                 if action is None or action.run is None:
                     raise StepError(f"The action “{step['action']}” is not available.")
+                await self._require_module(action.module, automation.workspace_id)
                 # Settings without {{variables}} (a JSON body, resolved by its action once
                 # parsed) are given as written.
                 verbatim = {x.name for x in action.settings if not x.variables}
@@ -1390,6 +1411,7 @@ class AutomationService:
         entry = self.registry.conditions.get(condition.get("type", ""))
         if entry is None or entry.check is None:
             raise StepError(f"The condition “{condition.get('type')}” is not available.")
+        await self._require_module(entry.module, context.workspace_id)
         config = {
             key: self.reveal(automation_id, value)
             for key, value in (condition.get("config") or {}).items()
@@ -1397,6 +1419,21 @@ class AutomationService:
         return await entry.check(
             _door(context, entry.module), resolve(config, context.variables, context.now)
         )
+
+    async def _trigger_allowed(self, automation: AutomationInfo) -> bool:
+        """Whether the module of its trigger may still be used in its workspace (#543)."""
+        trigger = self.registry.triggers.get(automation.trigger.get("type", ""))
+        if trigger is None or trigger.module == CORE or self.module_allowed is None:
+            return True
+        return await self.module_allowed(trigger.module, automation.workspace_id)
+
+    async def _require_module(self, module: str, workspace_id: UUID) -> None:
+        """A permanent failure when a module's entry runs in a workspace the module is no
+        longer available in (#543)."""
+        if module == CORE or self.module_allowed is None:
+            return
+        if not await self.module_allowed(module, workspace_id):
+            raise StepError(f"The module “{module}” is not available in this workspace.")
 
     async def _succeeded(self, automation: AutomationInfo) -> None:
         if automation.consecutive_failures:

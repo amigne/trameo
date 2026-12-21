@@ -483,6 +483,7 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
         print_tickets=PrintTickets(),
         sync_tickets=SyncTickets(),
     )
+    automations.module_allowed = services.extensions.allows
     # The core actions on pages need the services themselves (#249).
     from trameo.api.ai_agent import ai_agent_action
     from trameo.api.automation_actions import PageActions, page_actions
@@ -524,9 +525,13 @@ class AutomationRights:
     async def manages(self, user_id: UUID, workspace_id: UUID) -> bool:
         return allows(await self._access.workspace_role(user_id, workspace_id), "manage")
 
-    async def can(self, user_id: UUID, page_id: UUID, action: str) -> bool:
+    async def can(
+        self, user_id: UUID, page_id: UUID, action: str, workspace_id: UUID | None = None
+    ) -> bool:
         page = await self._documents.get_page(page_id)
         if page is None or action not in ("read", "write"):
+            return False
+        if workspace_id is not None and page.workspace_id != workspace_id:
             return False
         role = await self._access.workspace_role(user_id, page.workspace_id)
         return allows(role, "write" if action == "write" else "read")

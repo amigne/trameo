@@ -419,6 +419,15 @@ class ExtensionService:
             result = await conn.execute(select(ExtensionModule).order_by(ExtensionModule.name))
             return [ExtensionModule(**dict(r._mapping)) for r in result]
 
+    async def allows(self, module_id: str, workspace_id: UUID) -> bool:
+        """Whether a module may be used in a workspace: enabled, and not limited to other
+        workspaces. A module the server does not manage (installed with Trameo) may."""
+        found = await self.get(module_id)
+        if found is None:
+            return True
+        allowed = found.workspace_ids or []
+        return found.enabled and (not allowed or str(workspace_id) in allowed)
+
     async def get(self, module_id: str) -> ExtensionModule | None:
         async with self._engine.connect() as conn:
             row = (

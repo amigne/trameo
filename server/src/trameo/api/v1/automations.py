@@ -313,7 +313,10 @@ async def update_automation(
     current = await _managed(services, user, automation_id)
     await _check_modules(services, current.workspace_id, body)
     try:
-        return _out(services, await services.automations.update(automation_id, body.draft()))
+        return _out(
+            services,
+            await services.automations.update(automation_id, body.draft(), user.user.id),
+        )
     except DefinitionError as exc:
         raise _invalid(exc) from exc
     except Refused as exc:
@@ -375,7 +378,7 @@ async def run_automation(
     await _managed(services, user, automation_id)
     try:
         run = await services.automations.start(
-            automation_id, (body or RunIn()).data, triggered_by=user.user.id
+            automation_id, (body or RunIn()).data, triggered_by=user.user.id, in_person=True
         )
     except Refused as exc:
         raise _refused(exc) from exc
