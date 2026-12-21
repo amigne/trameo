@@ -76,6 +76,11 @@ AI tools that support the Model Context Protocol (desktop assistants, coding age
 
 The tool also reads the [AI guidelines](ai-assistant.md#ai-guidelines) of your workspaces, and the list of their templates, so that it files and formats pages as they expect.
 
+A tool can also offer your pages, databases and [AI guidelines](ai-assistant.md#ai-guidelines) as resources to attach to a conversation, and two ready-made prompts:
+
+- “Summarise what Trameo knows about…”: searches your workspaces for a subject and summarises what their pages say, without changing anything;
+- “Document this project in Trameo” (Read and write token): writes what is known about a project into Trameo, following the workspace's guidelines and templates.
+
 For example, with Claude Code:
 
 ```bash
