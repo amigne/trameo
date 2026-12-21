@@ -7,21 +7,8 @@
  *   TRAMEO_URL=http://localhost:8080 TRAMEO_ADMIN_EMAIL=… TRAMEO_ADMIN_PASSWORD=… \
  *     node scripts/e2e/scratchpad-due.mjs
  */
-import { chromium, request } from "playwright-core";
-
-const BASE = process.env.TRAMEO_URL ?? "http://localhost:8080";
-const ADMIN = {
-  email: process.env.TRAMEO_ADMIN_EMAIL,
-  password: process.env.TRAMEO_ADMIN_PASSWORD,
-};
-if (!ADMIN.email || !ADMIN.password) throw new Error("TRAMEO_ADMIN_EMAIL/PASSWORD missing");
-
-const log = (...args) => console.log(new Date().toISOString().slice(11, 23), ...args);
-
-function check(condition, what) {
-  if (!condition) throw new Error(`failed: ${what}`);
-  log("ok:", what);
-}
+import { chromium } from "playwright-core";
+import { BASE, check, log, shareCookies, signIn } from "./harness.mjs";
 
 /** `YYYY-MM-DD`, `days` after today, in the browser's time zone (UTC here). */
 function dayIn(days) {
@@ -30,9 +17,7 @@ function dayIn(days) {
   return date.toISOString().slice(0, 10);
 }
 
-const admin = await request.newContext({ baseURL: BASE });
-const signIn = await admin.post("/api/v1/auth/login", { data: ADMIN });
-if (!signIn.ok()) throw new Error(`admin sign-in: ${signIn.status()}`);
+const admin = await signIn();
 
 const browser = await chromium.launch();
 try {
@@ -41,8 +26,7 @@ try {
     viewport: { width: 1280, height: 900 },
     timezoneId: "UTC",
   });
-  const { cookies } = await admin.storageState();
-  await context.addCookies(cookies.map((cookie) => ({ ...cookie, secure: false })));
+  await shareCookies(admin, context);
   const tab = await context.newPage();
   await tab.goto("/");
 

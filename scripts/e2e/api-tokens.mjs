@@ -8,20 +8,7 @@
  *     node scripts/e2e/api-tokens.mjs
  */
 import { chromium, request } from "playwright-core";
-
-const BASE = process.env.TRAMEO_URL ?? "http://localhost:8080";
-const ADMIN = {
-  email: process.env.TRAMEO_ADMIN_EMAIL,
-  password: process.env.TRAMEO_ADMIN_PASSWORD,
-};
-if (!ADMIN.email || !ADMIN.password) throw new Error("TRAMEO_ADMIN_EMAIL/PASSWORD missing");
-
-const log = (...args) => console.log(new Date().toISOString().slice(11, 23), ...args);
-
-function check(condition, what) {
-  if (!condition) throw new Error(`failed: ${what}`);
-  log("ok:", what);
-}
+import { ADMIN, BASE, check, log } from "./harness.mjs";
 
 /** A client with only the token: no cookie, as a script would. */
 async function withToken(token, origin) {

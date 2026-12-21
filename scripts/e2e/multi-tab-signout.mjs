@@ -9,12 +9,8 @@
  */
 import { chromium, request } from "playwright-core";
 import { zip } from "../docs-screenshots/content.mjs";
+import { ADMIN, BASE, log, ok, signIn } from "./harness.mjs";
 
-const BASE = process.env.TRAMEO_URL ?? "http://localhost:8080";
-const ADMIN = {
-  email: process.env.TRAMEO_ADMIN_EMAIL,
-  password: process.env.TRAMEO_ADMIN_PASSWORD,
-};
 const TABS = 3;
 const GUEST = {
   email: `guest-${Date.now()}@example.com`,
@@ -22,15 +18,7 @@ const GUEST = {
   password: "multi-tab guest password",
 };
 
-if (!ADMIN.email || !ADMIN.password) throw new Error("TRAMEO_ADMIN_EMAIL/PASSWORD missing");
-
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const log = (...args) => console.log(new Date().toISOString().slice(11, 23), ...args);
-
-async function ok(response, what) {
-  if (!response.ok()) throw new Error(`${what}: ${response.status()} ${await response.text()}`);
-  return response.status() === 204 ? null : response.json();
-}
 
 async function importPages(api, workspaceId, folder, count) {
   const files = {};
@@ -73,7 +61,7 @@ async function expect(page, what, test, timeout) {
   throw new Error(`timeout (${timeout} ms): ${what.label}`);
 }
 
-async function signIn(page, who) {
+async function signInPage(page, who) {
   await page.getByLabel("Email address").fill(who.email);
   await page.getByLabel("Password", { exact: true }).fill(who.password);
   await page.getByRole("button", { name: "Sign in" }).click();
@@ -85,8 +73,7 @@ async function signOut(page, name) {
 }
 
 // --- Accounts and content -----------------------------------------------------------
-const admin = await request.newContext({ baseURL: BASE });
-await ok(await admin.post("/api/v1/auth/login", { data: ADMIN }), "admin sign-in");
+const admin = await signIn();
 const adminUser = (await ok(await admin.get("/api/v1/auth/session"), "session")).user;
 // The application opens on the first workspace: the administrator has only its own yet.
 const [adminSpace] = await ok(await admin.get("/api/v1/workspaces"), "workspaces");
@@ -131,7 +118,7 @@ try {
   await expect(tab, { label: "sign-in screen after the first sign-out" }, (s) => s.signIn, 15_000);
   log("first sign-out");
 
-  await signIn(tab, GUEST);
+  await signInPage(tab, GUEST);
   await expect(tab, { label: "second account" }, (s) => !s.signIn, 15_000);
   await importPages(guest, guestSpace.id, "MultiTabSecond", 20);
   await expect(
@@ -146,7 +133,7 @@ try {
   await expect(tab, { label: "sign-in screen after the second sign-out" }, (s) => s.signIn, 15_000);
   log("second sign-out");
 
-  await signIn(tab, ADMIN);
+  await signInPage(tab, ADMIN);
   await expect(
     tab,
     { label: "first account content again", folder: "MultiTabFirst" },

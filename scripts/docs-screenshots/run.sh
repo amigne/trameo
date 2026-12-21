@@ -7,7 +7,9 @@
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-PLAYWRIGHT_IMAGE=mcr.microsoft.com/playwright:v1.65.1-noble
+# The browsers of the image match the playwright-core of the repository.
+PLAYWRIGHT_VERSION=$(node -p "require('$ROOT/package.json').devDependencies['playwright-core']")
+PLAYWRIGHT_IMAGE=mcr.microsoft.com/playwright:v$PLAYWRIGHT_VERSION-noble
 # Another name and port let two checkouts take screenshots at the same time.
 PROJECT=${DOCS_SCREENSHOTS_PROJECT:-trameo-docs-screenshots}
 PORT=${DOCS_SCREENSHOTS_PORT:-18090}
@@ -34,6 +36,9 @@ cleanup() {
   fi
   docker rm -f "$PROJECT-llm" >/dev/null 2>&1 || true
   compose --profile pdf down -v --remove-orphans >/dev/null 2>&1 || true
+  # The images built for this run (TRAMEO_VERSION above).
+  docker image rm "${TRAMEO_IMAGES:-ghcr.io/amigne}/trameo-server:docs-screenshots" \
+    "${TRAMEO_IMAGES:-ghcr.io/amigne}/trameo-web:docs-screenshots" >/dev/null 2>&1 || true
   rm -rf "$ENV_DIR"
 }
 trap cleanup EXIT
@@ -45,8 +50,7 @@ pnpm --dir "$ROOT" --filter trameo-block-progress package >/dev/null
 
 echo "Starting a disposable Trameo on port $PORT…"
 compose --profile pdf up -d --build --wait
-code=$(compose logs api | grep -oE '[A-Z2-9]{4}(-[A-Z2-9]{4}){3}' | tail -1)
-test -n "$code" || { echo "no setup code in the log" >&2; exit 1; }
+code=$(compose logs api | "$ROOT/scripts/setup-code.sh")
 
 # A stand-in model for the assistant screenshots, on the network of the disposable Trameo.
 docker run -d --rm --name "$PROJECT-llm" --network "${PROJECT}_default" --network-alias fake-llm \

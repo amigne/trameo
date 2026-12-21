@@ -12,6 +12,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   checkIgnoreList,
   filterIgnored,
@@ -46,9 +47,8 @@ for (const name of readdirSync(dir).sort()) {
   );
 }
 
-const ignored = checkIgnoreList(
-  readJson(new URL("../../.github/security-audit-ignore.json", import.meta.url).pathname) ?? [],
-);
+const IGNORE_LIST = new URL("../../.github/security-audit-ignore.json", import.meta.url);
+const ignored = checkIgnoreList(readJson(fileURLToPath(IGNORE_LIST)) ?? []);
 const today = new Date().toISOString().slice(0, 10);
 const { reported, accepted } = filterIgnored(findings, ignored, today);
 console.log(

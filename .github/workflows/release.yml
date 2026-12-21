@@ -41,6 +41,8 @@ jobs:
           version="${tag#v}"
           project=$(sed -n 's/^version = "\(.*\)"$/\1/p' server/pyproject.toml | head -1)
           package=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' server/src/trameo/__init__.py)
+          # The Windows client and its crate carry the tag's own form (#572).
+          desktop=$(sed -n 's/^version = "\(.*\)"$/\1/p' apps/desktop/src-tauri/Cargo.toml | head -1)
           # A pre-release is written 1.0.0-rc.1 in the tag, 1.0.0rc1 in Python (PEP 440).
           norm() {
             local base="${1%%[!0-9.]*}"
@@ -50,6 +52,10 @@ jobs:
           if [ "$(norm "$project")" != "$(norm "$version")" ] \
             || [ "$(norm "$package")" != "$(norm "$version")" ]; then
             echo "::error::Tag $tag, but server/pyproject.toml says $project and trameo.__version__ says $package"
+            exit 1
+          fi
+          if [ "$desktop" != "$version" ]; then
+            echo "::error::Tag $tag, but apps/desktop/src-tauri/Cargo.toml says $desktop"
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
