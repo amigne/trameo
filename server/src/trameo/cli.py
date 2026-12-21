@@ -1,6 +1,5 @@
 """`trameo` entry point: `serve`, `worker`, `migrate`, `openapi`, `setup-code`,
-`reset-password`, `backup`, `generate-secrets-key`, `rotate-secrets-key` (formerly
-`generate-ai-key`, `rotate-ai-key`, still accepted)."""
+`reset-password`, `backup`, `generate-secrets-key`, `rotate-secrets-key`."""
 
 import argparse
 import asyncio
@@ -16,11 +15,15 @@ logger = logging.getLogger("trameo")
 
 
 def _migrate() -> None:
-    from trameo.db.migrate import upgrade_head
+    from trameo.db.migrate import UnknownRevision, upgrade_head
     from trameo.jobs.app import ensure_schema
 
     settings = get_settings()
-    upgrade_head(str(settings.database_url))
+    try:
+        upgrade_head(str(settings.database_url))
+    except UnknownRevision as exc:
+        logger.error("%s", exc)
+        raise SystemExit(1) from exc
     asyncio.run(ensure_schema())
     logger.info("database up to date")
 
@@ -191,7 +194,7 @@ def _backup(action: str, name: str | None, *, yes: bool) -> None:
                 try:
                     result = await service.restore(info.name)
                 except BackupError as exc:
-                    sys.exit(f"restauration impossible : {exc}")
+                    sys.exit(f"restore failed: {exc}")
                 print(
                     f"Database restored from {info.name}; {result['files_restored']} attached "
                     f"files copied back out of {result['files']}. Restart the API (it will "
@@ -210,8 +213,9 @@ def _generate_secrets_key() -> None:
 def _rotate_secrets_key() -> None:
     """Encrypts every stored secret again with `TRAMEO_SECRETS_KEY`; the old master key is
     read from `TRAMEO_SECRETS_KEY_PREVIOUS` (ADR 0032)."""
-    from trameo.ai import AiService, AiUnavailable, MasterKeyError
+    from trameo.ai import MasterKeyError
     from trameo.api.bootstrap import secrets_box
+    from trameo.api.secrets_rotation import rotate_secrets
     from trameo.db.engine import lifespan_engine
 
     settings = get_settings()
@@ -219,30 +223,28 @@ def _rotate_secrets_key() -> None:
         box = secrets_box(settings)
     except MasterKeyError as exc:
         sys.exit(str(exc))
+    if box is None:
+        sys.exit("TRAMEO_SECRETS_KEY is not set")
 
     async def run() -> None:
         async with lifespan_engine(str(settings.database_url)) as engine:
-            try:
-                done, failed = await AiService(engine, box).rotate()
-            except AiUnavailable:
-                sys.exit("TRAMEO_SECRETS_KEY is not set")
-        print(f"{done} stored secret(s) encrypted again with the current master key.")
-        if failed:
+            report = await rotate_secrets(engine, box)
+        for store, (done, failed) in report.items():
+            print(f"{store}: {done} encrypted again, {failed} unreadable.")
+        if any(failed for _, failed in report.values()):
             print(
-                f"{failed} secret(s) could not be read: set the master key that made them in "
+                "Some secrets could not be read: set the master key that made them in "
                 "TRAMEO_SECRETS_KEY_PREVIOUS and run again, or enter them again."
+            )
+        else:
+            print("Every stored secret now uses the current master key.")
+        if settings.master_key_previous:
+            print(
+                "Web Push notifications are signed with a key derived from the master key: "
+                "the browsers and phones subscribed must turn push notifications on again."
             )
 
     asyncio.run(run())
-
-
-def _former_command(command: str) -> None:
-    if command.endswith("-ai-key"):
-        print(
-            f"note: `{command}` is a former name of "
-            f"`{command.replace('-ai-key', '-secrets-key')}` (it will stop working in 0.3.0)",
-            file=sys.stderr,
-        )
 
 
 def _module(args: argparse.Namespace) -> None:
@@ -293,13 +295,14 @@ def main(argv: list[str] | None = None) -> None:
     )
     sub.add_parser(
         "generate-secrets-key",
-        aliases=["generate-ai-key"],
         help="print a new master key for TRAMEO_SECRETS_KEY",
     )
     sub.add_parser(
         "rotate-secrets-key",
-        aliases=["rotate-ai-key"],
-        help="encrypt the stored secrets again with the current TRAMEO_SECRETS_KEY",
+        help=(
+            "encrypt every stored secret again with the current TRAMEO_SECRETS_KEY (AI keys, "
+            "MCP servers, automations, notification channels); push subscriptions end"
+        ),
     )
     module = sub.add_parser("module", help="build and sign extension module packages")
     module_sub = module.add_subparsers(dest="action", required=True)
@@ -314,12 +317,6 @@ def main(argv: list[str] | None = None) -> None:
 
     settings = get_settings()
     configure_logging(settings.log_level)
-    for name in settings.legacy_names:
-        logger.warning(
-            "%s is a former name: rename it to %s (it will stop working in 0.3.0)",
-            name,
-            name.replace("TRAMEO_AI_KEY", "TRAMEO_SECRETS_KEY"),
-        )
     match args.command:
         case "serve":
             _serve(reload=args.reload, migrate=args.migrate)
@@ -337,9 +334,7 @@ def main(argv: list[str] | None = None) -> None:
             _backup(args.action, getattr(args, "name", None), yes=getattr(args, "yes", False))
         case "module":
             _module(args)
-        case "generate-secrets-key" | "generate-ai-key":
-            _former_command(args.command)
+        case "generate-secrets-key":
             _generate_secrets_key()
-        case "rotate-secrets-key" | "rotate-ai-key":
-            _former_command(args.command)
+        case "rotate-secrets-key":
             _rotate_secrets_key()

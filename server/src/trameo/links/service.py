@@ -120,17 +120,9 @@ _LINKED = """
         AND p.id <> :page_id
         AND p.workspace_id = :workspace_id
         AND self.workspace_id = :workspace_id
-        AND p.trashed_at IS NULL
+        -- Under a trashed page, a page is in the trash too (#458, #549).
+        AND NOT p.in_trash
         AND p.kind <> 'synced'
-        -- Under a trashed page, a page is in the trash too (#458).
-        AND NOT EXISTS (
-          WITH RECURSIVE up AS (
-            SELECT a.id, a.parent_id, a.trashed_at FROM pages a WHERE a.id = p.parent_id
-            UNION
-            SELECT a.id, a.parent_id, a.trashed_at FROM pages a JOIN up ON a.id = up.parent_id
-          )
-          SELECT 1 FROM up WHERE up.trashed_at IS NOT NULL
-        )
       ORDER BY p.id, l.kind, l.position
     ) linked
     ORDER BY lower(title), page_id, kind
@@ -139,16 +131,16 @@ _INCOMING = text(_LINKED.format(own="target_page_id", other="source_page_id"))
 _OUTGOING = text(_LINKED.format(own="source_page_id", other="target_page_id"))
 
 # The items of a workspace's tree for its graph (#105): pages and folders outside the trash
-# (a page under a trashed one is in the trash too), without the contents of synced blocks
-# nor templates (known from the search index: a template made in the last seconds may show
-# for a moment), with their tags.
+# (a page under a trashed one is in the trash too, #549), without the contents of synced
+# blocks nor templates and what they hold (known from the search index: a template made
+# in the last seconds may show for a moment), with their tags.
 _GRAPH_NODES = text(
     """
     WITH RECURSIVE hidden AS (
       SELECT p.id FROM pages p
       LEFT JOIN page_search s ON s.page_id = p.id
       WHERE p.workspace_id = :workspace_id
-        AND (p.trashed_at IS NOT NULL OR coalesce(s.template, false))
+        AND (p.in_trash OR coalesce(s.template, false))
       UNION
       SELECT c.id FROM pages c
       JOIN hidden h ON c.parent_id = h.id

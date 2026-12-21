@@ -16,8 +16,7 @@ from fastapi import APIRouter, Request, status
 from pydantic import BaseModel
 
 from trameo.api.errors import ApiError
-from trameo.api.security import RateLimiter, ServicesDep, client_ip
-from trameo.api.security import _known_ip as known_ip
+from trameo.api.security import RateLimiter, ServicesDep, bearer_token, client_ip, known_ip
 from trameo.automations import WEBHOOK_RECEIVED, Refused
 from trameo.core.webhooks import SIGNATURE_HEADER, verify
 
@@ -36,14 +35,6 @@ class HookAccepted(BaseModel):
 
 def _refused() -> ApiError:
     return ApiError(status.HTTP_403_FORBIDDEN, "hook_refused", "Refused")
-
-
-def _bearer(request: Request) -> str | None:
-    header = request.headers.get("authorization")
-    if header is None:
-        return None
-    scheme, _, value = header.strip().partition(" ")
-    return value.strip() if scheme.lower() == "bearer" else None
 
 
 async def _body(request: Request) -> bytes:
@@ -105,7 +96,7 @@ async def call_hook(secret: str, request: Request, services: ServicesDep) -> Hoo
         if not key or not header or not verify(str(key), raw, header, now=int(time.time())):
             raise _refused()
     elif check == "token":
-        token = _bearer(request)
+        token = bearer_token(request)
         user = await services.tokens.resolve(token, known_ip(request)) if token else None
         if user is None or (user.token is not None and user.token.read_only):
             raise _refused()

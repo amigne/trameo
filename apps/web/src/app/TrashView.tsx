@@ -2,7 +2,7 @@ import { currentFormats, dateTimeFormat } from "@trameo/i18n";
 import { Button } from "@trameo/ui";
 import { emptyTrash, type PageRecord, purgePage, restorePage } from "@trameo/workspace";
 import { RotateCcw, Trash2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useErasing } from "./delete-items.ts";
 import { useDocumentTitle } from "./document-title.ts";
 import { Header } from "./Header.tsx";

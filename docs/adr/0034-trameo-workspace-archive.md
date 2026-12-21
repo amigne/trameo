@@ -6,7 +6,7 @@
 
 ## Context
 
-A workspace can leave Trameo as Markdown files ([ADR 0029](0029-workspace-markdown-export.md)), readable everywhere but with losses: colors, columns, mentions, native icons, database views, collections, comments, synced blocks… The backup ([ADR 0012](0012-sauvegarde.md)) is lossless but takes the whole instance, accounts included, and goes back to the same instance. Nothing moves **one workspace, without loss, to another Trameo instance** (or copies it on the same one).
+A workspace can leave Trameo as Markdown files ([ADR 0029](0029-workspace-markdown-export.md)), readable everywhere but with losses: colors, columns, mentions, native icons, database views, collections, comments, synced blocks… The backup ([ADR 0012](0012-backups.md)) is lossless but takes the whole instance, accounts included, and goes back to the same instance. Nothing moves **one workspace, without loss, to another Trameo instance** (or copies it on the same one).
 
 ## Decision
 

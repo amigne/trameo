@@ -3,7 +3,7 @@
  * server, a topic and an optional access token.
  */
 
-export interface NtfyFields {
+interface NtfyFields {
   server: string;
   topic: string;
   token: string;

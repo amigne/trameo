@@ -168,7 +168,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Logout */
+        /**
+         * Logout
+         * @description Closes the browser session. Not available with an access token: a native client
+         *     signs out with `DELETE /auth/device`, a script revokes its token.
+         */
         post: operations["logout"];
         delete?: never;
         options?: never;

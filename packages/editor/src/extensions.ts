@@ -25,7 +25,7 @@ import { type SyncedHost, SyncedSupport } from "./synced.ts";
 /** Name of the Yjs fragment that holds the blocks of a page. */
 export const CONTENT_FIELD = "content";
 
-export interface EditorSetup {
+interface EditorSetup {
   registry: BlockRegistry;
   doc: Y.Doc;
   unknown: UnknownContent;

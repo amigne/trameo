@@ -80,7 +80,13 @@ from trameo.api.ai_tools import (
 )
 from trameo.api.bootstrap import Services
 from trameo.api.errors import ApiError
-from trameo.api.security import CurrentAdmin, CurrentUser, ServicesDep
+from trameo.api.security import (
+    CurrentAdmin,
+    CurrentUser,
+    ServicesDep,
+    require_admin,
+    require_session,
+)
 from trameo.api.v1.workspaces import require
 from trameo.blocks import Node, escape_markdown, fragment_to_json
 from trameo.core.attributes import clean_aliases
@@ -640,14 +646,8 @@ def _key_not_found() -> ApiError:
 def _require_admin_session(user: SessionUser) -> None:
     """The instance's global keys belong to its administration: an administrator in a
     browser session, never a personal access token (ADR 0037, #285)."""
-    if not user.user.is_admin:
-        raise ApiError(status.HTTP_403_FORBIDDEN, "admin_only", "Reserved for administrators")
-    if user.token is not None:
-        raise ApiError(
-            status.HTTP_403_FORBIDDEN,
-            "session_required",
-            "Not available with an access token: sign in instead",
-        )
+    require_admin(user)
+    require_session(user)
 
 
 async def _manageable(
@@ -1025,12 +1025,12 @@ async def my_usage(
 
 async def _context_pages(services: Services, page: Page | None) -> list[Page]:
     """The page and its child pages, in tree order, without the trashed ones."""
-    if page is None or page.trashed_at is not None:
+    if page is None or page.in_trash:
         return []
     pages = await services.documents.list_pages(page.workspace_id)
     children: dict[UUID | None, list[Page]] = {}
     for other in pages:
-        if other.trashed_at is None:
+        if not other.in_trash:
             children.setdefault(other.parent_id, []).append(other)
     for siblings in children.values():
         siblings.sort(key=lambda p: (p.position, str(p.id)))
@@ -1537,7 +1537,7 @@ class _TitleResolver:
     def __init__(self, pages: list[Page]) -> None:
         self._by_title: dict[str, Page] = {}
         for page in pages:
-            if page.trashed_at is None and page.title.strip():
+            if not page.in_trash and page.title.strip():
                 self._by_title.setdefault(page.title.strip().casefold(), page)
 
     def page(self, target: str) -> PageTarget | None:

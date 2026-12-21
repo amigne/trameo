@@ -19,7 +19,7 @@ from uuid import UUID
 from trameo import __version__
 from trameo.documents import read_tree
 from trameo.documents.tree import read_synced
-from trameo.jobs.reading import owned_ids, readable_file
+from trameo.jobs.reading import member_users, owned_ids, readable_file
 from trameo.transfer.workspace_archive import (
     MANIFEST,
     ROOT,
@@ -154,8 +154,7 @@ async def _files(
 
 async def _people(exporter: WorkspaceExporter, workspace_id: UUID) -> list[ArchivedPerson]:
     """The members, to find them again on import by their e-mail address."""
-    members = await exporter.access.members(workspace_id)
-    users = await exporter.identity.users_by_ids([m.user_id for m in members])
+    users = await member_users(exporter.access, exporter.identity, workspace_id)
     return [
         ArchivedPerson(str(uid), (u.name or "").strip(), u.email or "")
         for uid, u in sorted(users.items(), key=lambda pair: str(pair[0]))

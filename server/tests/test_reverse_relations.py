@@ -13,6 +13,7 @@ from pycrdt import Doc, Map
 from tests.conftest import Account
 from trameo.api.v1.pages import database_csv
 from trameo.core.planned import PlannedColumn, PlannedValue
+from trameo.documents.linked import load_linked
 from trameo.documents.markdown_export import database_table, front_matter
 from trameo.documents.properties import (
     PropertyDef,
@@ -24,7 +25,7 @@ from trameo.documents.properties import (
     type_label,
     write_database,
 )
-from trameo.documents.reverse import load_reverse, reverse_columns, reverse_sources
+from trameo.documents.reverse import reverse_columns, reverse_sources
 from trameo.documents.rows import RowError, read_row, stored_value, update_row
 from trameo.documents.tree import NewItem, add_items, read_tree
 
@@ -191,7 +192,7 @@ def test_names_follow_the_source() -> None:
     assert world.columns().names == {world.reverse: "Activités", other: "Activités"}
 
 
-async def test_load_reverse_reads_the_sources() -> None:
+async def test_load_linked_reads_the_sources() -> None:
     world = World()
     loaded: list[str] = []
 
@@ -199,7 +200,7 @@ async def test_load_reverse_reads_the_sources() -> None:
         loaded.append(doc_id)
         return world.a
 
-    found = await load_reverse(world.root, world.b_id, world.b, load)
+    found = await load_linked(world.root, world.b_id, world.b, load)
     assert loaded == [str(world.a_id)]
     assert found.names == {world.reverse: "Activités"}
 
@@ -216,7 +217,7 @@ async def test_load_reverse_reads_the_sources() -> None:
         }
     )
     loaded.clear()
-    found = await load_reverse(world.root, world.a_id, world.a, load)
+    found = await load_linked(world.root, world.a_id, world.a, load)
     assert loaded == []
     assert found.names == {column: "Activités"}
     assert found.values == {}

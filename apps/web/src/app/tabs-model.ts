@@ -12,7 +12,7 @@ const MAX_HISTORY = 50;
 
 export interface Tab {
   readonly id: string;
-  /** Address shown by the tab: "/p/<id>", "/corbeille", "/" for a new tab… */
+  /** Address shown by the tab: "/p/<id>", "/trash", "/" for a new tab… */
   readonly path: string;
   /** Workspace the address belongs to (null: not known yet). */
   readonly workspaceId: string | null;
@@ -30,7 +30,7 @@ export interface TabsState {
   readonly active: string;
 }
 
-export function newTab(id: string, path: string, workspaceId: string | null): Tab {
+function newTab(id: string, path: string, workspaceId: string | null): Tab {
   return { id, path, workspaceId, title: "", icon: null, back: [], forward: [], scroll: 0 };
 }
 

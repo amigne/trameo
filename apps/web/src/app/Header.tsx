@@ -15,7 +15,7 @@ export function CenteredMessage({ children }: { children: ReactNode }) {
   );
 }
 
-export interface Crumb {
+interface Crumb {
   id: string;
   label: string;
   /** Address of a crumb that is not a page ("Templates"). */

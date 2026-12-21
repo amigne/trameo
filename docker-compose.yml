@@ -31,9 +31,6 @@ x-server-env: &server-env
   # Master key of the stored secrets (ADR 0032): AI provider keys, notification channels…
   TRAMEO_SECRETS_KEY: ${TRAMEO_SECRETS_KEY:-}
   TRAMEO_SECRETS_KEY_PREVIOUS: ${TRAMEO_SECRETS_KEY_PREVIOUS:-}
-  # Former names, still read when the new ones are empty (until 0.3.0).
-  TRAMEO_AI_KEY: ${TRAMEO_AI_KEY:-}
-  TRAMEO_AI_KEY_PREVIOUS: ${TRAMEO_AI_KEY_PREVIOUS:-}
   # Backup (ADR 0012, docs/sauvegarde.md)
   TRAMEO_BACKUPS_DIR: /data/backups
   TRAMEO_BACKUP_CRON: ${TRAMEO_BACKUP_CRON:-30 3 * * *}
@@ -83,9 +80,6 @@ services:
     image: ${TRAMEO_IMAGES:-ghcr.io/amigne}/trameo-server:${TRAMEO_VERSION:-latest}
     build:
       context: ./server
-      # Block modules (Python packages of the extensions/*/python folders).
-      additional_contexts:
-        extensions: ./extensions
       # Shown in the About window (#151): a release shows its build date, another build
       # its commit. TRAMEO_BUILD_COMMIT=$(git rev-parse HEAD) docker compose up -d --build
       args:

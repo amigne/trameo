@@ -20,7 +20,7 @@ export function startFrame(docId: string, messageType: number): encoding.Encoder
   return encoder;
 }
 
-export interface IncomingFrame {
+interface IncomingFrame {
   docId: string;
   messageType: number;
   decoder: decoding.Decoder;

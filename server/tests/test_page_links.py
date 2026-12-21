@@ -159,12 +159,14 @@ async def _write(app: FastAPI, doc_id: str, doc: Doc[Any]) -> None:
     await app.state.services.hub.apply_server_update(doc_id, doc.get_update())
 
 
-async def _settle(app: FastAPI) -> None:
+async def _settle(app: FastAPI, *workspaces: str) -> None:
+    """Waits for the projections. Pages written before they reached the tree are read by
+    the catch-up, of the workspaces written only (#561: not every workspace of the suite)."""
     services = app.state.services
     await services.projector.flush()
     await services.link_projector.flush()
-    # Pages written before they reached the tree are read by the catch-up.
-    await services.link_projector.catch_up()
+    for workspace in workspaces:
+        await services.link_projector.catch_up(UUID(workspace))
     await services.link_projector.flush()
 
 
@@ -233,7 +235,7 @@ async def test_linked_pages_of_a_page(
         [(row, [PlannedValue("Projet", "relation", [str(hub)])])],
     )
     await _write(app, str(base), db)
-    await _settle(app)
+    await _settle(app, bob.workspace_id, carol.workspace_id)
 
     links = await _links(client, bob, hub)
     # By title, case ignored; the note twice (content and relation); the trash, the page
@@ -284,7 +286,7 @@ async def test_linked_pages_of_a_page(
             del fragment.children[0]
     write_fragment(fragment, _doc(_paragraph(_text("Plus de lien"))))
     await app.state.services.hub.apply_server_update(str(beta), beta_doc.get_update(before))
-    await _settle(app)
+    await _settle(app, bob.workspace_id, carol.workspace_id)
     links = await _links(client, bob, hub)
     assert ("Beta", "content") not in _ids(links["incoming"])
     assert _ids(links["outgoing"]) == [("alpha", "content"), ("Beta", "content")]
@@ -297,7 +299,7 @@ async def test_linked_pages_of_a_page(
         del restore.get("pages", type=Map)[str(trashed)]["trashedAt"]
         restore.get("pages", type=Map)[str(alpha)]["trashedAt"] = 2.0
     await app.state.services.hub.apply_server_update(bob.root_doc_id, restore.get_update(before))
-    await _settle(app)
+    await _settle(app, bob.workspace_id, carol.workspace_id)
     links = await _links(client, bob, hub)
     assert ("Corbeille", "content") in _ids(links["incoming"])
     assert _ids(links["outgoing"]) == [("Beta", "content"), ("Corbeille", "content")]
@@ -321,7 +323,7 @@ async def test_catch_up_reads_pages_never_read(
     add_items(root, [NewItem(source, "page", "Source"), NewItem(target, "page", "Cible")], None)
     await _write(app, alice.root_doc_id, root)
     await _write(app, str(source), _page_doc(_paragraph(_page_link(target, "Cible"))))
-    await _settle(app)
+    await _settle(app, alice.workspace_id)
     assert _ids((await _links(client, alice, target))["incoming"]) == [("Source", "content")]
 
     # As after the migration: nothing read yet. The catch-up (run at startup) fills it.
@@ -383,27 +385,6 @@ async def test_migration_down_and_up(app: FastAPI, migrated: str) -> None:
     assert tables == {"page_links", "page_link_origins"}
 
 
-async def test_database_at_squashed_page_links_head_is_taken_over(migrated: str) -> None:
-    # A database at 0009_page_links, the last of the revisions squashed into
-    # 0008_scratchpad_and_links, already has its whole schema: it only changes revision.
-    engine = create_async_engine(migrated)
-    async with engine.begin() as conn:
-        await conn.execute(text("UPDATE alembic_version SET version_num = '0009_page_links'"))
-    await _upgrade(migrated)
-    async with engine.connect() as conn:
-        version = (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one()
-        column = (
-            await conn.execute(
-                text(
-                    "SELECT count(*) FROM information_schema.columns "
-                    "WHERE table_name = 'pages' AND column_name = 'scratchpad_at'"
-                )
-            )
-        ).scalar_one()
-    await engine.dispose()
-    assert (version, column) == (HEAD, 1)
-
-
 async def test_relations_written_in_another_workspace_are_not_listed(
     app: FastAPI, client: httpx.AsyncClient, make_account: MakeAccount
 ) -> None:
@@ -425,7 +406,7 @@ async def test_relations_written_in_another_workspace_are_not_listed(
         [(beta, [PlannedValue("Projet", "relation", [str(hub)])])],
     )
     await _write(app, str(base), db)
-    await _settle(app)
+    await _settle(app, bob.workspace_id, carol.workspace_id)
 
     assert (await _links(client, bob, hub))["incoming"] == []
     assert (await _links(client, bob, beta))["outgoing"] == []
@@ -462,7 +443,7 @@ async def test_pages_under_a_trashed_parent_are_not_listed(
         str(hub),
         _page_doc(_paragraph(_page_link(inner, "Dedans"), _page_link(deeper, "Plus bas"))),
     )
-    await _settle(app)
+    await _settle(app, bob.workspace_id)
 
     links = await _links(client, bob, hub)
     assert _ids(links["incoming"]) == [("Gardée", "content")]
@@ -482,7 +463,7 @@ async def test_links_of_a_page_deleted_for_good_go_with_it(
     await _write(app, bob.root_doc_id, root)
     await _write(app, str(gone), _page_doc(_paragraph(_text("secret "), _page_link(hub, "x"))))
     await _write(app, str(hub), _page_doc(_paragraph(_page_link(gone, "Partie"))))
-    await _settle(app)
+    await _settle(app, bob.workspace_id)
 
     async def rows() -> tuple[int, int, int]:
         async with services.engine.connect() as conn:
@@ -507,6 +488,6 @@ async def test_links_of_a_page_deleted_for_good_go_with_it(
     before = root.get_state()
     del root.get("pages", type=Map)[str(gone)]
     await services.hub.apply_server_update(bob.root_doc_id, root.get_update(before))
-    await _settle(app)
+    await _settle(app, bob.workspace_id)
     # The link from the page that stays is kept (it shows nothing while the page is gone).
     assert await rows() == (0, 1, 0)

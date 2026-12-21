@@ -9,12 +9,12 @@
 import { coreModule } from "@trameo/blocks-core";
 import { BlockRegistry, type TrameoModule } from "@trameo/editor";
 
-export const builtIn: readonly TrameoModule[] = [coreModule];
+const builtIn: readonly TrameoModule[] = [coreModule];
 
 export let modules: readonly TrameoModule[] = builtIn;
 export let registry = new BlockRegistry(builtIn);
 /** Extension module id → the workspaces it is limited to (empty: all of them). */
-export let scopes: ReadonlyMap<string, readonly string[]> = new Map();
+let scopes: ReadonlyMap<string, readonly string[]> = new Map();
 
 /**
  * The registry with the extension modules that fit: a module that breaks it (a block

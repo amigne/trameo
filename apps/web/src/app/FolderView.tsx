@@ -35,7 +35,7 @@ import {
   Puzzle,
   Trash2,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { copyPageLink } from "./copy-link.ts";
 import { deleteItems } from "./delete-items.ts";
 import { useDocumentTitle } from "./document-title.ts";
@@ -44,13 +44,13 @@ import { Header } from "./Header.tsx";
 import { ItemList } from "./ItemList.tsx";
 import { t } from "./i18n.ts";
 import { JournalCalendar } from "./journal.tsx";
-import { navigate } from "./navigation.ts";
+import { navigate, TRASH_PATH } from "./navigation.ts";
 import { IconHeader } from "./PageIcon.tsx";
 import { createAndOpen, createFolderAndOpen } from "./PageTree.tsx";
 import { useMembers } from "./people.ts";
 import { TitleInput } from "./TitleInput.tsx";
 import { TrashBanner } from "./TrashBanner.tsx";
-import { consumeTitleFocus } from "./ui-state.ts";
+import { titleFocused, wantsTitleFocus } from "./ui-state.ts";
 import { PageWatchItems } from "./watches.tsx";
 import { pageLabel, useWorkspace } from "./workspace.tsx";
 
@@ -84,7 +84,7 @@ export function FolderView({
   const members = useMembers();
   const record = tree.get(folderId);
   const crumbs = useCrumbs(folderId);
-  const [focusTitle] = useState(() => consumeTitleFocus(folderId));
+  const [focusTitle] = useState(() => wantsTitleFocus(folderId));
   const label = record ? pageLabel(record.title) : "";
 
   useDocumentTitle(label);
@@ -184,7 +184,7 @@ export function FolderView({
           onRestore={() => restorePage(root, folderId)}
           onPurge={() => {
             purgePage(root, folderId);
-            navigate("/corbeille");
+            navigate(TRASH_PATH);
           }}
         />
       )}
@@ -201,6 +201,7 @@ export function FolderView({
             <TitleInput
               text={text}
               autoFocus={focusTitle && editable}
+              onFocused={() => titleFocused(folderId)}
               readOnly={!editable}
               placeholder={t("Untitled folder")}
               label={t("Folder title")}
@@ -298,7 +299,7 @@ export function UnsupportedView({
           onRestore={() => restorePage(root, itemId)}
           onPurge={() => {
             purgePage(root, itemId);
-            navigate("/corbeille");
+            navigate(TRASH_PATH);
           }}
         />
       )}

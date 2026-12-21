@@ -21,6 +21,7 @@ from uuid import UUID
 from pycrdt import Doc, Map, XmlFragment
 
 from trameo.blocks import Node, fragment_to_json
+from trameo.blocks.content import MAX_DEPTH
 from trameo.documents.properties import PROP_PREFIX, normalize_value, read_properties
 from trameo.documents.tree import CONTENT, PAGES
 
@@ -95,8 +96,11 @@ def excerpt_around(text: str, start: int, end: int, length: int = EXCERPT_LENGTH
     return " ".join(text.split())
 
 
-def _blocks_links(node: Node) -> Iterator[tuple[UUID, str]]:
-    """(target, excerpt) of each link of a content, in the order of the content."""
+def _blocks_links(node: Node, depth: int = 0) -> Iterator[tuple[UUID, str]]:
+    """(target, excerpt) of each link of a content, in the order of the content. Blocks
+    nested deeper than `MAX_DEPTH` are not read (#556)."""
+    if depth > MAX_DEPTH:
+        return
     children = node.get("content") or []
     found: list[tuple[UUID, int, int]] = []
     text = ""
@@ -110,7 +114,7 @@ def _blocks_links(node: Node) -> Iterator[tuple[UUID, str]]:
         yield target, excerpt_around(text, start, end)
     for child in children:
         if not _is_inline(child):
-            yield from _blocks_links(child)
+            yield from _blocks_links(child, depth + 1)
 
 
 _INLINE = frozenset({"text", "pageLink", "mention", "hardBreak", "date"})

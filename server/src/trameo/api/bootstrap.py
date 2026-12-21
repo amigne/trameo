@@ -8,6 +8,7 @@ invitation…) therefore live here too.
 import logging
 import time
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Any, Literal, cast
 from uuid import UUID
 
@@ -39,7 +40,6 @@ from trameo.comments import (
 from trameo.core.actor import Acting
 from trameo.core.config import Settings
 from trameo.core.i18n import tr
-from trameo.core.network import AddressPolicy
 from trameo.documents import (
     CONTENT,
     PAGES,
@@ -155,10 +155,7 @@ class DocumentAuthorizer:
         known = self._pages.get(page_id)
         if known is not None:
             return known
-        page = await self.documents.get_page(page_id)
-        if page is not None:
-            return self._remember(page_id, page.workspace_id)
-        claim = await self.documents.page_owner(page_id)
+        claim = await self.documents.page_workspace(page_id)
         if claim is not None:
             if claim.workspace_id is None:
                 return False
@@ -226,6 +223,12 @@ class DocumentAuthorizer:
         return reason is None
 
 
+async def load_held_doc(hub: SyncHub, store: DocStore, doc_id: str) -> Doc[Any]:
+    """A document as held in memory by the hub, else as stored."""
+    loaded = hub.loaded_doc(doc_id)
+    return loaded if loaded is not None else (await store.load(doc_id)).doc
+
+
 @dataclass(slots=True)
 class Services:
     engine: AsyncEngine
@@ -276,8 +279,7 @@ class Services:
 
     async def load_doc(self, doc_id: str) -> Doc[Any]:
         """A document as held in memory by the hub, else as stored."""
-        loaded = self.hub.loaded_doc(doc_id)
-        return loaded if loaded is not None else (await self.store.load(doc_id)).doc
+        return await load_held_doc(self.hub, self.store, doc_id)
 
     def synced_loader(self, workspace_id: UUID) -> LoadSynced:
         """Content of the synced blocks shown in a page of this workspace (ADR 0028)."""
@@ -339,13 +341,13 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
     identity = IdentityService(engine)
     search = SearchService(engine)
 
-    async def people(workspace_id: UUID) -> dict[str, str]:
-        return await member_names(access, identity, workspace_id)
+    # The same as `Services.people` and `Services.load_doc`, for what is built before them.
+    people = partial(member_names, access, identity)
 
     async def load_doc(doc_id: str) -> Doc[Any]:
-        loaded = hub.loaded_doc(doc_id)
-        return loaded if loaded is not None else (await store.load(doc_id)).doc
+        return await load_held_doc(hub, store, doc_id)  # the hub is made further down
 
+    # One registry for the indexing and the services (#558).
     registry = BlockRegistry(installed_modules())
 
     async def page_body(page_id: UUID, doc: Doc[Any]) -> IndexedBody:
@@ -419,11 +421,15 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
     authorizer.hub = hub
 
     async def on_projected(workspace_id: UUID) -> None:
-        await hub.retry_pending()
-        # New pages (created offline, imported, restored) get their content indexed.
-        indexer.start_catch_up(workspace_id)
-        # And their links read (#98).
-        link_projector.start_catch_up(workspace_id)
+        try:
+            # Only the members of this workspace may gain a page from its tree (#542).
+            members = await access.members(workspace_id)
+            await hub.retry_pending({member.user_id for member in members})
+        finally:
+            # New pages (created offline, imported, restored) get their content indexed.
+            indexer.start_catch_up(workspace_id)
+            # And their links read (#98).
+            link_projector.start_catch_up(workspace_id)
 
     projector.on_projected = on_projected
     automations = AutomationService(
@@ -451,7 +457,7 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
         projector=projector,
         hub=hub,
         authorizer=authorizer,
-        blocks=BlockRegistry(installed_modules()),
+        blocks=registry,
         extensions=ExtensionService(
             engine,
             settings.modules_dir,
@@ -479,6 +485,7 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
         print_tickets=PrintTickets(),
         sync_tickets=SyncTickets(),
     )
+    automations.module_allowed = services.extensions.allows
     # The core actions on pages need the services themselves (#249).
     from trameo.api.ai_agent import ai_agent_action
     from trameo.api.automation_actions import PageActions, page_actions
@@ -486,9 +493,7 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
     for action in page_actions(services):
         automations.registry.add_action(action)
     automations.registry.add_action(ai_agent_action(services, PageActions(services)))
-    automations.registry.add_action(
-        webhook_action(AddressPolicy.restricted(settings.automation_allowed_networks.split(",")))
-    )
+    automations.registry.add_action(webhook_action(settings.automation_policy))
     return services
 
 
@@ -520,12 +525,20 @@ class AutomationRights:
     async def manages(self, user_id: UUID, workspace_id: UUID) -> bool:
         return allows(await self._access.workspace_role(user_id, workspace_id), "manage")
 
-    async def can(self, user_id: UUID, page_id: UUID, action: str) -> bool:
+    async def can(
+        self, user_id: UUID, page_id: UUID, action: str, workspace_id: UUID | None = None
+    ) -> bool:
         page = await self._documents.get_page(page_id)
         if page is None or action not in ("read", "write"):
             return False
+        if workspace_id is not None and page.workspace_id != workspace_id:
+            return False
         role = await self._access.workspace_role(user_id, page.workspace_id)
         return allows(role, "write" if action == "write" else "read")
+
+    async def workspace_of(self, page_id: UUID) -> UUID | None:
+        page = await self._documents.get_page(page_id)
+        return page.workspace_id if page is not None else None
 
     async def allows(self, user_id: UUID, workspace_id: UUID, action: str) -> bool:
         role = await self._access.workspace_role(user_id, workspace_id)

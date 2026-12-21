@@ -6,13 +6,14 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, time, timedelta
 from typing import Any, Final, Protocol
-from uuid import UUID
+from uuid import UUID, uuid7
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import Row, delete, func, insert, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
+from trameo.core.crypto import KeyBox, Unreadable
 from trameo.core.i18n import speaking, tr
 from trameo.core.notify import SEVERITIES, Event, Severity
 from trameo.notifications.catalog import CHANNEL_FAILING, TEST
@@ -36,6 +37,7 @@ from trameo.notifications.registry import (
     Registry,
     severity_name,
 )
+from trameo.notifications.sealed import open_sealed, seal, sealed
 
 logger = logging.getLogger(__name__)
 
@@ -275,6 +277,10 @@ class NotificationService:
     async def _emit_one(
         self, conn: AsyncConnection, event_type: EventType, event: Event, now: datetime
     ) -> int:
+        if event_type.page_bound and event.page_id is None:
+            # Its readers could not be checked: nobody is told (#558).
+            logger.error("notification %s without a page: not sent", event_type.id)
+            return 0
         severity: Severity = event.severity or event_type.default_severity
         users = {u for u in event.user_ids if str(u) != event.actor_id}
         if users and event.page_id is not None:
@@ -496,13 +502,17 @@ class NotificationService:
         )
 
     def _configured(
-        self, kind_id: str, incoming: Mapping[str, Any], previous: Mapping[str, Any]
+        self,
+        kind_id: str,
+        incoming: Mapping[str, Any],
+        previous: Mapping[str, Any],
+        channel_id: UUID,
     ) -> dict[str, Any]:
         kind = self.registry.kinds.get(kind_id)
         if kind is None or kind.builtin or kind.configure is None:
             raise Refused(f"channels of kind {kind_id} cannot be added")
         try:
-            return kind.configure(incoming, previous)
+            return kind.configure(incoming, previous, channel_id)
         except ValueError as exc:
             raise Refused(str(exc)) from exc
 
@@ -516,7 +526,9 @@ class NotificationService:
         delivery_mode: str = "immediate",
     ) -> ChannelInfo:
         """A channel the member adds (ntfy…), with its settings checked and sealed."""
-        config = self._configured(kind, settings, {})
+        # Its id is chosen here: its secrets are sealed for it (#547).
+        channel_id = uuid7()
+        config = self._configured(kind, settings, {}, channel_id)
         if delivery_mode not in DELIVERY_MODES:
             raise Refused(f"unknown delivery mode {delivery_mode}")
         async with self._engine.begin() as conn:
@@ -531,6 +543,7 @@ class NotificationService:
                 await conn.execute(
                     insert(NotificationChannel)
                     .values(
+                        id=channel_id,
                         user_id=user_id,
                         kind=kind,
                         name=name.strip()[:200],
@@ -688,7 +701,7 @@ class NotificationService:
             if name is not None and not row.builtin:
                 values["name"] = name.strip()[:200]
             if settings is not None:
-                values["config"] = self._configured(row.kind, settings, row.config or {})
+                values["config"] = self._configured(row.kind, settings, row.config or {}, row.id)
             if values:
                 row = (
                     await conn.execute(
@@ -738,7 +751,7 @@ class NotificationService:
             rendered.title, rendered.body, severity, self._public_url, event_type=TEST
         )
         try:
-            await kind.send(recipient, dict(row.config or {}), [message], False)
+            await kind.send(recipient, dict(row.config or {}), [message], False, row.id)
         except ChannelGone:
             async with self._engine.begin() as conn:
                 await conn.execute(
@@ -848,7 +861,7 @@ class NotificationService:
         messages = [await self._message(row, recipient) for row in keep]
         ids = [row.delivery_id for row in keep]
         try:
-            await kind.send(recipient, dict(first.config or {}), messages, digest)
+            await kind.send(recipient, dict(first.config or {}), messages, digest, channel_id)
         except ChannelGone:
             # Its deliveries go with it.
             async with self._engine.begin() as conn:
@@ -1071,3 +1084,36 @@ __all__ = [
     "forget_pages",
     "next_digest",
 ]
+
+
+async def rotate_channel_secrets(engine: AsyncEngine, box: KeyBox) -> tuple[int, int]:
+    """Seals every secret of the channels' settings again, with the current master key and
+    the channel's own context (#547): (sealed again, unreadable)."""
+    done = failed = 0
+    async with engine.begin() as conn:
+        rows = (
+            await conn.execute(
+                select(NotificationChannel.id, NotificationChannel.kind, NotificationChannel.config)
+            )
+        ).all()
+        for row in rows:
+            config = dict(row.config or {})
+            changed = False
+            for name, value in config.items():
+                if not sealed(value):
+                    continue
+                try:
+                    secret = open_sealed(box, value, row.id, row.kind)
+                except Unreadable, ValueError:
+                    failed += 1
+                    continue
+                config[name] = seal(box, secret, row.id)
+                changed = True
+                done += 1
+            if changed:
+                await conn.execute(
+                    update(NotificationChannel)
+                    .where(NotificationChannel.id == row.id)
+                    .values(config=config)
+                )
+    return done, failed

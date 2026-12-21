@@ -38,6 +38,8 @@ export function formulaErrorMessage(error: FormulaError): string {
       return t("Unknown unit: {{unit}}. Use minutes, hours, days, weeks, months or years.", {
         unit: error.detail,
       });
+    case "length":
+      return t("The formula builds a text that is too long.");
     case "cycle":
       return t("The formula depends on itself, through “{{name}}”.", { name: error.detail });
     default:

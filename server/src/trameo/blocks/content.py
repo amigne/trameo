@@ -53,24 +53,31 @@ def _text_nodes(text: XmlText) -> list[dict[str, Any]]:
     return nodes
 
 
-def _element(element: XmlElement) -> dict[str, Any]:
+# Blocks nested deeper than this are left out of what is read (#556): the editor never
+# nests that deep, and every walker of the JSON (index, links, exports) recurses.
+MAX_DEPTH = 100
+
+
+def _element(element: XmlElement, depth: int) -> dict[str, Any]:
     node: dict[str, Any] = {"type": element.tag or ""}
     # pycrdt's `__iter__` is typed `Iterable` instead of `Iterator`: call it directly.
     pairs: Iterable[tuple[str, Any]] = element.attributes.__iter__()
     attrs = {str(k): normalize(v) for k, v in pairs}
     if attrs:
         node["attrs"] = attrs
-    content = _children(element.children)
+    content = _children(element.children, depth + 1)
     if content:
         node["content"] = content
     return node
 
 
-def _children(children: Any) -> list[dict[str, Any]]:
+def _children(children: Any, depth: int = 0) -> list[dict[str, Any]]:
     content: list[dict[str, Any]] = []
+    if depth >= MAX_DEPTH:
+        return content
     for child in children:
         if isinstance(child, XmlElement):
-            content.append(_element(child))
+            content.append(_element(child, depth))
         elif isinstance(child, XmlText):
             content.extend(_text_nodes(child))
     return content

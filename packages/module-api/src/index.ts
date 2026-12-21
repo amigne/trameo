@@ -26,11 +26,7 @@ export {
   wrappingInputRule,
 } from "@tiptap/core";
 export type { NodeViewProps } from "@tiptap/react";
-export {
-  NodeViewContent,
-  NodeViewWrapper,
-  ReactNodeViewRenderer,
-} from "@tiptap/react";
+export { NodeViewContent, NodeViewWrapper } from "@tiptap/react";
 export {
   type AutomationAction,
   type AutomationCondition,
@@ -53,6 +49,8 @@ export {
   type MarkNode,
   MODULE_API_VERSION,
   msg,
+  /** TipTap's, with the view inside an error boundary (#573). */
+  nodeView as ReactNodeViewRenderer,
   type SlashItem,
   storedVersion,
   supportsApi,

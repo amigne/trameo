@@ -44,7 +44,13 @@ from trameo.documents.properties import LinkedColumns, page_properties, root_ent
 from trameo.documents.search_text import page_content
 from trameo.files import FileService
 from trameo.identity import IdentityService
-from trameo.jobs.reading import owned_ids, owned_loader, page_expander, readable_file
+from trameo.jobs.reading import (
+    member_names,
+    owned_ids,
+    owned_loader,
+    page_expander,
+    readable_file,
+)
 from trameo.sync import DocStore
 from trameo.transfer.exports import STALLED, ExportJobs
 from trameo.workspaces import WorkspaceService, root_doc_id
@@ -89,9 +95,7 @@ class WorkspaceExporter:
     async def _people(self, workspace_id: UUID) -> dict[str, str]:
         """Account id → name of the members, for person values (exports never give an
         e-mail; same rule as the page export)."""
-        members = await self.access.members(workspace_id)
-        users = await self.identity.users_by_ids([m.user_id for m in members])
-        return {str(uid): (u.name or "").strip() or "Membre" for uid, u in users.items()}
+        return await member_names(self.access, self.identity, workspace_id)
 
     async def collect(
         self,

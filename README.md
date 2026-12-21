@@ -28,15 +28,15 @@ Pour construire les images depuis les sources (une branche, un commit qui n'est 
 
 ### Publier une version
 
-1. Mettre le numéro de version dans `server/pyproject.toml` et `server/src/trameo/__init__.py` (pour une préversion, `0.2.0rc1`, et l'étiquette `v0.2.0-rc.1`), et le fusionner dans `dev`.
-2. Une fois la CI de ce commit réussie, poser l'étiquette : `git tag v0.2.0 <commit> && git push origin v0.2.0`.
-3. Le workflow `release.yml` vérifie que l'étiquette correspond à la version du serveur, que le commit est sur `dev` et que sa CI a réussi. Il publie ensuite les images (`0.2.0`, `0.2` et `latest`) et crée la release GitHub. Ses notes sont celles de `docs/releases/v0.2.0.md`, à fusionner avant de poser l'étiquette ; sans ce fichier, elles sont tirées des pull requests fusionnées. Une préversion ne reçoit que sa propre étiquette d'image (`0.2.0-rc.1`) et est marquée comme telle sur GitHub.
+1. Écrire le numéro de version avec `node scripts/bump-version.mjs 0.2.0` (pour une préversion, `0.2.0-rc.1`, comme son étiquette `v0.2.0-rc.1`), et le fusionner dans `dev`, puis `dev` dans `master`. Le script le met dans tous les fichiers qui le portent (serveur, applications, client Windows, documents de l'API) et ajoute une version finale à la liste des versions du serveur, datée du jour ou de la date passée après le numéro, et à `.env.example`.
+2. Une fois la CI du commit de fusion de `master` réussie, poser l'étiquette sur ce commit : `git tag v0.2.0 <commit> && git push origin v0.2.0`.
+3. Le workflow `release.yml` vérifie que l'étiquette correspond à la version du serveur, que le commit est sur `master` et que sa CI a réussi. Il publie ensuite les images (`0.2.0`, `0.2` et `latest`) et crée la release GitHub. Ses notes sont celles de `docs/releases/v0.2.0.md`, à fusionner avant de poser l'étiquette ; sans ce fichier, elles sont tirées des pull requests fusionnées. Une préversion ne reçoit que sa propre étiquette d'image (`0.2.0-rc.1`) et est marquée comme telle sur GitHub.
 
 Après la toute première publication, rendre publics les deux paquets une fois pour toutes (GitHub, _Packages_, réglages de chaque paquet, _Change visibility_). Sinon, les serveurs doivent d'abord se connecter avec `docker login ghcr.io`.
 
 L'application répond sur `http://<hôte>/`. Pour activer le TLS automatique, il suffit de mettre un nom de domaine dans `TRAMEO_SITE_ADDRESS`.
 
-Derrière un autre reverse proxy (Traefik, nginx…) qui termine le TLS : laisser `TRAMEO_SITE_ADDRESS=:80`, faire pointer le proxy vers le service `caddy` (port 80), et donner l'adresse ou le réseau du proxy dans `TRAMEO_TRUSTED_PROXIES`. Pour vérifier : se connecter, contrôler que le cookie `trameo_session` porte `Secure` et que les journaux de `api` ne signalent pas de requête en HTTP simple (voir [architecture, section 7.1](docs/architecture.md#71-déploiement-en-conteneurs)).
+Derrière un autre reverse proxy (Traefik, nginx…) qui termine le TLS : laisser `TRAMEO_SITE_ADDRESS=:80`, faire pointer le proxy vers le service `caddy` (port 80), et donner l'adresse ou le réseau du proxy dans `TRAMEO_TRUSTED_PROXIES`. Pour vérifier : se connecter, contrôler que le cookie `trameo_session` porte `Secure` et que les journaux de `api` ne signalent pas de requête en HTTP simple (voir [architecture, section 7.1](docs/architecture.md#71-container-deployment)).
 
 Au premier démarrage, Trameo n'a aucun compte. Il écrit dans son journal un code de configuration ; l'écran d'accueil le demande pour créer le compte administrateur :
 

@@ -100,7 +100,7 @@ Chaque module installé affiche sa version, sa signature et son état : **En ser
 - **Où il peut être utilisé** : **Tous les espaces**, ou seulement les espaces que vous cochez. Ailleurs, ses blocs restent visibles mais ne peuvent pas être insérés.
 - **Supprimer** vous demande de taper l'identifiant du module. Ses blocs restent dans les pages, affichés comme non pris en charge, et les automatisations qui l'utilisent sont suspendues.
 
-Désactiver ou supprimer un module suspend aussi les automatisations qui l'utilisent.
+Désactiver ou supprimer un module suspend aussi les automatisations qui l'utilisent. Le limiter à certains espaces suspend celles des autres espaces.
 
 Le **Journal d'audit** liste chaque installation, mise à jour, modification et suppression, avec son auteur, sa date et la somme de contrôle du paquet.
 

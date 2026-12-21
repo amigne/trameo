@@ -56,7 +56,7 @@ class BackupService:
         self.layout = Layout(settings.backup.root)
         self.notifier = notifier or Notifier(settings.alerts)
 
-    # --- Lecture ------------------------------------------------------------------------
+    # --- Reading ------------------------------------------------------------------------
 
     def backups(self) -> list[BackupInfo]:
         return self.layout.all()
@@ -111,7 +111,7 @@ class BackupService:
                 self.layout.relabel(name)
                 await verify_backup(self.settings.backup, name)
             except Exception:
-                logger.exception("sauvegarde")
+                logger.exception("backup")
             self.prune()
         finally:
             self.layout.release()
@@ -209,7 +209,7 @@ def settings_from_env(*, keys: bool = True) -> BackupSettings:
             smtp_host=s.smtp_host,
             smtp_port=s.smtp_port,
             smtp_user=s.smtp_user,
-            smtp_password=s.smtp_password,
+            smtp_password=s.smtp_secret,
             smtp_from=s.smtp_from,
             smtp_security=s.smtp_security,
         ),

@@ -83,7 +83,7 @@ class Reader:
                 return value
             shift += 7
             if shift > 63:
-                raise ProtocolError("entier trop long")
+                raise ProtocolError("integer too long")
 
     def var_bytes(self) -> bytes:
         length = self.var_uint()
@@ -124,7 +124,7 @@ Frame = SyncFrame | AwarenessFrame
 
 def decode_frame(data: bytes) -> Frame:
     if len(data) > MAX_FRAME_BYTES:
-        raise ProtocolError("trame trop grande")
+        raise ProtocolError("frame too large")
     reader = Reader(data)
     doc_id = reader.var_string()
     if not DOC_ID_PATTERN.fullmatch(doc_id):

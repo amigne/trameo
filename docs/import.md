@@ -1,170 +1,172 @@
-# Importer des notes dans Trameo
+# Importing notes into Trameo
 
-Trameo importe les notes d'Obsidian, de Notion, de Joplin, d'AFFiNE, et de tout dossier de fichiers Markdown. Les choix techniques sont expliqués dans l'[ADR 0010](adr/0010-import.md).
+Trameo imports notes from Obsidian, Notion, Joplin, AFFiNE, and any folder of Markdown files. The technical choices are explained in [ADR 0010](adr/0010-import.md).
 
-Il y a trois façons de faire, de la plus simple à la plus automatisée :
+There are three ways to do it, from the simplest to the most automated:
 
-| Méthode                                                                                    | Pour qui                     | Disponible                 |
-| ------------------------------------------------------------------------------------------ | ---------------------------- | -------------------------- |
-| [Exporter, puis importer depuis l'interface](#1-exporter-puis-importer)                    | tout le monde                | oui                        |
-| [Envoyer l'archive par l'API de Trameo](#2-importer-par-script)                            | scripts, migrations répétées | oui                        |
-| [Lire directement l'API du système d'origine](#3-importer-depuis-lapi-du-système-dorigine) | Notion                       | oui (Confluence : à venir) |
+| Method                                                                         | For whom                  | Available                 |
+| ------------------------------------------------------------------------------ | ------------------------- | ------------------------- |
+| [Export, then import from the interface](#1-export-then-import)                | everyone                  | yes                       |
+| [Send the archive through the Trameo API](#2-import-by-script)                 | scripts, repeated imports | yes                       |
+| [Read the source system's API directly](#3-import-from-the-source-systems-api) | Notion                    | yes (Confluence: to come) |
 
-## Ce qu'il faut savoir avant de commencer
+## What to know before you start
 
-- **Rien n'est remplacé.** Chaque import crée un **nouveau dossier**, par exemple « Import Obsidian — Mon coffre — 30 nov. 2026 », à la racine de l'espace courant. Pour recommencer, supprimez ce dossier puis importez de nouveau.
-- **Il faut le droit de modifier l'espace** (propriétaire ou éditeur).
-- **Taille maximale d'une archive :** 500 Mo par défaut (`TRAMEO_MAX_IMPORT_MB`). Une pièce jointe plus grosse que la limite des fichiers joints (`TRAMEO_MAX_UPLOAD_MB`, 100 Mo par défaut) est ignorée, et signalée dans le rapport. Une note (Markdown, canevas, élément Joplin, instantané AFFiNE) de plus de 20 Mo l'est aussi.
-- **Rien n'est perdu.** Ce que Trameo ne sait pas encore afficher (HTML, valeurs d'en-tête imbriquées, canevas, syntaxe inconnue) devient un **bloc importé**, qui garde la source d'origine. On peut le copier, le transformer en bloc de code ou le supprimer.
-- **Le rapport** à la fin de l'import liste les pages, dossiers, fichiers et tags créés, ainsi que les avertissements (lien introuvable, fichier trop gros…).
-- L'import se fait sur le serveur. Vous pouvez fermer la fenêtre pendant qu'il tourne : il continue.
+- **Nothing is replaced.** Each import creates a **new folder**, for example "Obsidian import — Mon coffre — Nov 30, 2026", at the root of the current workspace. To start over, delete this folder, then import again.
+- **You need the right to edit the workspace** (owner or editor).
+- **Maximum size of an archive:** 500 MB by default (`TRAMEO_MAX_IMPORT_MB`). An attachment larger than the attached file limit (`TRAMEO_MAX_UPLOAD_MB`, 100 MB by default) is skipped, and reported in the report. So is a note (Markdown, canvas, Joplin item, AFFiNE snapshot) over 20 MB. A page with more than 5 MB of text is kept whole as raw Markdown, in an imported block.
+- **Unpacked content:** at most 50,000 entries, and at most 5 GB in all, without exceeding ten times the size of the archive.
+- **Storage quota:** the attached files of an import count towards the quota of the person who imports (`TRAMEO_STORAGE_QUOTA_MB`). Once the quota is reached, the following files are skipped and listed in the report; the pages are imported all the same.
+- **Nothing is lost.** What Trameo cannot display yet (HTML, nested header values, canvases, unknown syntax) becomes an **imported block**, which keeps the original source. You can copy it, turn it into a code block or delete it.
+- **The report** at the end of the import lists the pages, folders, files and tags created, as well as the warnings (link not found, file too large…).
+- The import runs on the server. You can close the window while it runs: it goes on.
 
-## 1. Exporter, puis importer
+## 1. Export, then import
 
-Dans Trameo : menu de l'espace (en haut de la barre latérale) › **Importer des notes…**, choisissez le système d'origine, puis l'archive.
+In Trameo: workspace menu (at the top of the sidebar) › **Import notes…**, choose the source system, then the archive.
 
 ### Obsidian
 
-1. Fermez Obsidian, ou attendez la fin de la synchronisation.
-2. Compressez **le dossier du coffre** en `.zip` :
-   - Windows : clic droit sur le dossier › _Envoyer vers_ › _Dossier compressé_ ;
-   - macOS : clic droit › _Compresser_ ;
-   - Linux : `zip -r coffre.zip "Mon coffre"`.
-3. Dans Trameo, choisissez **Obsidian**, puis l'archive.
+1. Close Obsidian, or wait for the sync to finish.
+2. Compress **the vault folder** into a `.zip`:
+   - Windows: right-click the folder › _Send to_ › _Compressed (zipped) folder_;
+   - macOS: right-click › _Compress_;
+   - Linux: `zip -r coffre.zip "Mon coffre"`.
+3. In Trameo, choose **Obsidian**, then the archive.
 
-Le dossier `.obsidian/` (réglages, modules) et la corbeille `.trash/` sont ignorés.
+The `.obsidian/` folder (settings, plugins) and the `.trash/` trash are ignored.
 
-| Dans Obsidian                                           | Dans Trameo                                                                                                                                                              |
-| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Dossiers                                                | dossiers                                                                                                                                                                 |
-| `[[Note]]`, `[[Note\|alias]]`, `[[dossier/Note]]`       | liens de page                                                                                                                                                            |
-| `[[Note#Titre]]`                                        | lien vers ce titre de la page                                                                                                                                            |
-| `[[Note#^bloc]]`                                        | lien vers ce bloc de la page (#37)                                                                                                                                       |
-| `texte ^bloc`, `^bloc` seul après un bloc               | identifiant du bloc (cible des liens `#^bloc`)                                                                                                                           |
-| `![[image.png]]`, `![[document.pdf]]`                   | image, PDF, vidéo, son ou fichier joint                                                                                                                                  |
-| `![[Autre note]]`, `![[Note#Titre]]`, `![[Note#^bloc]]` | lien vers la note, le titre ou le bloc ; le contenu n'est pas copié (#37)                                                                                                |
-| `> [!warning]- Titre`                                   | encadré (ton, titre, repliable)                                                                                                                                          |
-| `==surligné==`                                          | surlignage                                                                                                                                                               |
-| `#tag` dans le texte, `tags:` de l'en-tête              | tags de la page                                                                                                                                                          |
-| `- [/]`, `- [-]`, `- [>]`…                              | tâche en cours, annulée, ou statut conservé                                                                                                                              |
-| `📅 2026-12-01`                                         | échéance de la tâche                                                                                                                                                     |
-| `$x^2$`, `$$…$$`                                        | formules                                                                                                                                                                 |
-| `[^1]`                                                  | notes de bas de page                                                                                                                                                     |
-| En-tête YAML (`aliases`, `status`…)                     | propriétés de la page (nombre, date, case à cocher, lien, liste…) ; une valeur vide garde la propriété sur la page, vide (ADR 0017) ; valeurs imbriquées en bloc importé |
-| `banner` / `cover` (Banners, Pixel Banner)              | couverture de la page (image du coffre ou adresse `https`), avec sa position (`banner_y`, `banner-y`)                                                                    |
-| Fichiers `.canvas`                                      | page avec le canevas gardé en JSON                                                                                                                                       |
+| In Obsidian                                             | In Trameo                                                                                                                                                  |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Folders                                                 | folders                                                                                                                                                    |
+| `[[Note]]`, `[[Note\|alias]]`, `[[dossier/Note]]`       | page links                                                                                                                                                 |
+| `[[Note#Titre]]`                                        | link to this heading of the page                                                                                                                           |
+| `[[Note#^bloc]]`                                        | link to this block of the page (#37)                                                                                                                       |
+| `texte ^bloc`, `^bloc` alone after a block              | block identifier (target of `#^bloc` links)                                                                                                                |
+| `![[image.png]]`, `![[document.pdf]]`                   | image, PDF, video, audio or attached file                                                                                                                  |
+| `![[Autre note]]`, `![[Note#Titre]]`, `![[Note#^bloc]]` | link to the note, the heading or the block; the content is not copied (#37)                                                                                |
+| `> [!warning]- Titre`                                   | callout (tone, title, collapsible)                                                                                                                         |
+| `==surligné==`                                          | highlight                                                                                                                                                  |
+| `#tag` in the text, `tags:` in the header               | tags of the page                                                                                                                                           |
+| `- [/]`, `- [-]`, `- [>]`…                              | task in progress, cancelled, or status kept                                                                                                                |
+| `📅 2026-12-01`                                         | due date of the task                                                                                                                                       |
+| `$x^2$`, `$$…$$`                                        | formulas                                                                                                                                                   |
+| `[^1]`                                                  | footnotes                                                                                                                                                  |
+| YAML header (`aliases`, `status`…)                      | page properties (number, date, checkbox, link, list…); an empty value keeps the property on the page, empty (ADR 0017); nested values in an imported block |
+| `banner` / `cover` (Banners, Pixel Banner)              | page cover (image from the vault or `https` address), with its position (`banner_y`, `banner-y`)                                                           |
+| `.canvas` files                                         | page with the canvas kept as JSON                                                                                                                          |
 
-Un retour à la ligne simple reste un retour à la ligne, comme dans Obsidian.
+A single line break stays a line break, as in Obsidian.
 
 ### Notion
 
-Pour Notion, préférez la **connexion à Notion** ([section 3](#3-importer-depuis-lapi-du-système-dorigine)) : elle reprend les couleurs, les colonnes, les propriétés des bases et les fichiers, sans export à télécharger. L'archive reste possible :
+For Notion, prefer the **Notion connection** ([section 3](#3-import-from-the-source-systems-api)): it brings over the colors, the columns, the database properties and the files, with no export to download. The archive is still possible:
 
-1. **Paramètres** › **Espace de travail** › **Général** › **Exporter tout le contenu** (ou, pour une seule page : menu `•••` de la page › **Exporter**).
-2. Format : **Markdown & CSV**. Cochez **Inclure les sous-pages** et **Créer des dossiers pour les sous-pages**.
-3. Notion envoie un lien de téléchargement par courriel. Importez le `.zip` tel quel, sans le décompresser, même s'il contient plusieurs parties (`Part-1.zip`…).
+1. **Settings** › **Workspace** › **General** › **Export all workspace content** (or, for a single page: the page's `•••` menu › **Export**).
+2. Format: **Markdown & CSV**. Check **Include subpages** and **Create folders for subpages**.
+3. Notion sends a download link by email. Import the `.zip` as it is, without unpacking it, even if it holds several parts (`Part-1.zip`…).
 
-| Dans Notion                    | Dans Trameo                                                    |
-| ------------------------------ | -------------------------------------------------------------- |
-| Pages et sous-pages            | pages et sous-pages (les identifiants sont retirés des titres) |
-| Liens entre pages              | liens de page                                                  |
-| Encadrés (`<aside>`)           | encadrés, avec leur émoji                                      |
-| Bases de données               | page avec un tableau ; les lignes en sont les sous-pages       |
-| Images et fichiers de l'export | fichiers joints                                                |
-| Images hébergées ailleurs      | bloc importé (Trameo ne télécharge pas d'image externe)        |
+| In Notion                      | In Trameo                                                    |
+| ------------------------------ | ------------------------------------------------------------ |
+| Pages and subpages             | pages and subpages (the identifiers are removed from titles) |
+| Links between pages            | page links                                                   |
+| Callouts (`<aside>`)           | callouts, with their emoji                                   |
+| Databases                      | page with a table; its rows are the subpages                 |
+| Images and files of the export | attached files                                               |
+| Images hosted elsewhere        | imported block (Trameo does not download external images)    |
 
-Les vues et les formules des bases ne sont pas reprises : les bases de données arriveront en phase 2.
+The views and formulas of the databases are not brought over: databases will come in phase 2.
 
 ### Joplin
 
-1. **Fichier** › **Exporter tout** › **JEX - Joplin Export File**.
-2. Dans Trameo, choisissez **Joplin**, puis le fichier `.jex`.
+1. **File** › **Export all** › **JEX - Joplin Export File**.
+2. In Trameo, choose **Joplin**, then the `.jex` file.
 
-| Dans Joplin                  | Dans Trameo                       |
-| ---------------------------- | --------------------------------- |
-| Carnets et sous-carnets      | dossiers                          |
-| Notes                        | pages, avec leur date de création |
-| Tags                         | tags                              |
-| Ressources (`:/identifiant`) | fichiers joints                   |
-| Liens vers d'autres notes    | liens de page                     |
+| In Joplin                   | In Trameo                       |
+| --------------------------- | ------------------------------- |
+| Notebooks and sub-notebooks | folders                         |
+| Notes                       | pages, with their creation date |
+| Tags                        | tags                            |
+| Resources (`:/identifiant`) | attached files                  |
+| Links to other notes        | page links                      |
 
-L'export **MD - Markdown + Front Matter** (un dossier) fonctionne aussi : compressez-le en `.zip` et choisissez **Joplin**. Le JEX reste préférable, car il garde les tags et les liens entre notes de façon sûre.
+The **MD - Markdown + Front Matter** export (a folder) works too: compress it into a `.zip` and choose **Joplin**. JEX is still better, as it keeps the tags and the links between notes reliably.
 
 ### AFFiNE
 
-Deux possibilités : la **sauvegarde complète** d'un espace (recommandée), ou l'export document par document.
+Two options: the **full backup** of a workspace (recommended), or the export document by document.
 
-**Sauvegarde complète d'un espace (recommandée)**
+**Full backup of a workspace (recommended)**
 
-1. Dans l'**application de bureau** d'AFFiNE, ouvrez l'espace (local, ou synchronisé avec un serveur AFFiNE). Réglages de l'espace › **Stockage et exportation** › **Sauvegarde complète** (« Full Backup »). Pour un espace synchronisé, AFFiNE propose d'abord de tout télécharger : acceptez, puis lancez la sauvegarde. Vous obtenez un fichier `<nom de l'espace>_<identifiant>.affine`.
-2. Dans Trameo, choisissez **AFFiNE**, puis ce fichier `.affine`.
+1. In the AFFiNE **desktop app**, open the workspace (local, or synced with an AFFiNE server). Workspace settings › **Storage and export** › **Full Backup**. For a synced workspace, AFFiNE first offers to download everything: accept, then start the backup. You get a `<workspace name>_<identifier>.affine` file.
+2. In Trameo, choose **AFFiNE**, then this `.affine` file.
 
-Tout l'espace arrive dans le dossier d'import, nommé d'après l'espace (« Import AFFiNE — IT — 2 déc. 2026 ») :
+The whole workspace lands in the import folder, named after the workspace ("AFFiNE import — IT — Dec 2, 2026"):
 
-- les **dossiers** de la barre latérale d'AFFiNE deviennent des dossiers, dans le même ordre, avec leurs documents ;
-- un document rangé dans aucun dossier, mais cité par un document rangé (lien ou document intégré), devient sa **sous-page**, comme AFFiNE l'affiche sous ce document dans la barre latérale. S'il est cité par plusieurs documents, il va sous le premier, dans l'ordre de la barre latérale, et les autres citations restent des liens ;
-- les autres documents arrivent à la racine du dossier d'import ;
-- les **tags** gardent leur nom et leur couleur (un tag qui existe déjà dans l'espace garde la sienne) ; la **date de création** est conservée ;
-- tous les **fichiers joints** (images, PDF…) sont repris ;
-- les **propriétés personnalisées** des documents (texte, nombre, case à cocher, date) deviennent des propriétés de page ; la date d'une page de **journal** devient la propriété « Journal » ;
-- la **pleine largeur** est gardée, et les **modèles** d'AFFiNE deviennent des modèles de page ;
-- les documents de la **corbeille** d'AFFiNE ne sont pas importés (le rapport les compte) ;
-- les **collections** deviennent des collections de Trameo, avec leur liste de pages ajoutées à la main. Leurs règles sur les tags, la date de création, le titre et les propriétés personnalisées (texte, nombre, case à cocher, date) sont reprises ; les autres (favoris, journal, date de modification, « 7 derniers jours »…) sont signalées dans le rapport, et la collection montre alors plus de pages, jamais moins ;
-- les raccourcis vers des collections ou des tags rangés dans les dossiers de la barre latérale ne sont pas repris.
+- the **folders** of the AFFiNE sidebar become folders, in the same order, with their documents;
+- a document filed in no folder, but cited by a filed document (link or embedded document), becomes its **subpage**, as AFFiNE shows it under that document in the sidebar. If several documents cite it, it goes under the first one, in sidebar order, and the other citations stay links;
+- the other documents land at the root of the import folder;
+- **tags** keep their name and color (a tag that already exists in the workspace keeps its own); the **creation date** is kept;
+- all **attached files** (images, PDFs…) are brought over;
+- the **custom properties** of documents (text, number, checkbox, date) become page properties; the date of a **journal** page becomes the "Journal" property;
+- **full width** is kept, and AFFiNE **templates** become page templates;
+- documents in the AFFiNE **trash** are not imported (the report counts them);
+- **collections** become Trameo collections, with their list of pages added by hand. Their rules on tags, creation date, title and custom properties (text, number, checkbox, date) are brought over; the others (favorites, journal, modification date, "Last 7 days"…) are listed in the report, and the collection then shows more pages, never fewer;
+- shortcuts to collections or tags filed in the sidebar folders are not brought over.
 
-Le contenu des documents est converti comme pour l'instantané (tableau ci-dessous). Sur un tableau blanc, les textes libres, les images et les blocs posés sur le canevas suivent aussi, avant le bloc importé qui garde le dessin.
+The content of the documents is converted as for the snapshot (table below). On a whiteboard, the free texts, images and blocks placed on the canvas follow too, before the imported block that keeps the drawing.
 
-**Instantané d'un document**
+**Snapshot of a document**
 
-1. Ouvrez le document, menu `⋯` en haut à droite › **Exporter** › **Instantané** (« Snapshot »). AFFiNE télécharge un `.zip`.
-2. Importez ce `.zip` tel quel, en choisissant **AFFiNE**. Pour plusieurs documents, réunissez leurs `.snapshot.json` et le contenu de leurs dossiers `assets/` dans un même `.zip` : les liens entre ces documents deviennent alors des liens de page.
+1. Open the document, `⋯` menu at the top right › **Export** › **Snapshot**. AFFiNE downloads a `.zip`.
+2. Import this `.zip` as it is, choosing **AFFiNE**. For several documents, gather their `.snapshot.json` files and the content of their `assets/` folders in a single `.zip`: the links between these documents then become page links.
 
-| Dans AFFiNE                                          | Dans Trameo                                                             |
-| ---------------------------------------------------- | ----------------------------------------------------------------------- |
-| Titres, texte, gras, italique, souligné, barré, code | identiques                                                              |
-| Couleur du texte, surlignage                         | couleur du texte, surlignage                                            |
-| Listes à puces, numérotées, imbriquées, tâches       | identiques                                                              |
-| Code (langage), citation, séparateur, formules       | identiques                                                              |
-| Encadré (émoji, couleur)                             | encadré avec son émoji, ton selon la couleur                            |
-| Images (dimensions, légende), pièces jointes (PDF…)  | fichiers joints                                                         |
-| Tableau                                              | tableau                                                                 |
-| Lien vers un document, document intégré              | lien de page s'il fait partie de l'import, sinon texte et avertissement |
-| Base de données                                      | base de données (voir ci-dessous), affichée dans la page                |
-| Tableau blanc (mode Edgeless), carte mentale         | bloc importé (JSON) en fin de page, suivi de la liste de ses textes     |
-| Alignement (centré, à droite, justifié)              | identique                                                               |
-| Discussion avec l'IA d'AFFiNE                        | encadré « Discussion IA », chaque message sous son auteur               |
+| In AFFiNE                                                    | In Trameo                                                                       |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| Headings, text, bold, italic, underline, strikethrough, code | the same                                                                        |
+| Text color, highlight                                        | text color, highlight                                                           |
+| Bulleted, numbered, nested lists, tasks                      | the same                                                                        |
+| Code (language), quote, divider, formulas                    | the same                                                                        |
+| Callout (emoji, color)                                       | callout with its emoji, tone based on the color                                 |
+| Images (size, caption), attachments (PDF…)                   | attached files                                                                  |
+| Table                                                        | table                                                                           |
+| Link to a document, embedded document                        | page link if it is part of the import, otherwise text and a warning             |
+| Database                                                     | database (see below), shown in the page                                         |
+| Whiteboard (Edgeless mode), mind map                         | imported block (JSON) at the end of the page, followed by the list of its texts |
+| Alignment (centered, right, justified)                       | the same                                                                        |
+| AFFiNE AI chat                                               | "AI chat" callout, each message under its author                                |
 
-Une **base de données** d'AFFiNE devient une base de Trameo, sous la page qui l'affiche, et la page la montre au même endroit. Chaque ligne devient une page de la base, avec son contenu ; une ligne qui nomme un document commence par le lien vers ce document. Colonnes : texte, nombre, case à cocher, date, lien (URL), sélection et sélection multiple (avec leurs couleurs), progression (nombre en pourcentage), date de création. Une colonne « membre » devient une colonne « Personne ». AFFiNE n'y garde que ses propres identifiants de comptes, sans nom ni courriel : si la sauvegarde n'en contient qu'un (espace personnel), il est attribué au compte qui importe, et le rapport le dit ; s'il y en a plusieurs, la colonne reste vide et le rapport les liste ([amigne/trameo#26](https://github.com/amigne/trameo/issues/26) permettra de les associer à des membres). Les colonnes « image » et « pièce jointe » deviennent des colonnes « Fichiers », avec leurs fichiers. Les vues tableau, kanban (groupé par la même colonne) et calendrier sont reprises, avec les colonnes masquées, leur largeur, les tris et les filtres. Dans Trameo, tous les filtres d'une vue doivent être vrais : un filtre « ou » de plusieurs conditions, « commence par », « finit par » ou « est l'une des valeurs » avec plusieurs valeurs ne sont pas repris, et le rapport le dit ; la vue montre alors plus de lignes que dans AFFiNE, jamais moins.
+An AFFiNE **database** becomes a Trameo database, under the page that shows it, and the page shows it in the same place. Each row becomes a page of the database, with its content; a row that names a document starts with the link to that document. Columns: text, number, checkbox, date, link (URL), select and multi-select (with their colors), progress (number as a percentage), creation date. A "Member" column becomes a "Person" column. AFFiNE keeps only its own account identifiers there, with no name or email: if the backup holds only one (personal workspace), it is assigned to the account that imports, and the report says so; if there are several, the column stays empty and the report lists them ([amigne/trameo#26](https://github.com/amigne/trameo/issues/26) will allow matching them to members). The "Image" and "Attachment" columns become "Files" columns, with their files. Table, kanban (grouped by the same column) and calendar views are brought over, with the hidden columns, their width, the sorts and the filters. In Trameo, all the filters of a view must be true: an "or" filter of several conditions, "starts with", "ends with" or "is one of" with several values are not brought over, and the report says so; the view then shows more rows than in AFFiNE, never fewer.
 
-L'instantané ne donne pas le nom des tags, ni le rangement des documents dans les dossiers de la barre latérale : préférez la sauvegarde complète pour un espace entier.
+The snapshot gives neither the names of the tags nor how the documents are filed in the sidebar folders: prefer the full backup for a whole workspace.
 
 **Markdown**
 
-Menu `⋯` › **Exporter** › **Markdown** : un `.zip` avec `index.md` et les images. Il s'importe aussi avec **AFFiNE** (le titre vient du premier titre de la page), mais AFFiNE y **laisse tomber les pièces jointes** (PDF…), les couleurs, les encadrés et les bases de données.
+`⋯` menu › **Export** › **Markdown**: a `.zip` with `index.md` and the images. It can also be imported with **AFFiNE** (the title comes from the first heading of the page), but AFFiNE **drops the attachments** (PDFs…), the colors, the callouts and the databases from it.
 
-### Autre outil : un dossier de fichiers Markdown
+### Another tool: a folder of Markdown files
 
-Choisissez **Markdown** et envoyez un `.zip` de fichiers `.md` :
+Choose **Markdown** and send a `.zip` of `.md` files:
 
-- les dossiers deviennent des dossiers ; un fichier `Page.md` à côté d'un dossier `Page/` devient une page dont les notes du dossier sont les sous-pages ;
-- les images et pièces jointes citées par des liens relatifs (`![](images/a.png)`) deviennent des fichiers joints ;
-- un en-tête YAML donne le titre (`title:`), les tags (`tags:`), l'icône (`icon:`), la date de création (`created:`) et celle de modification (`updated:`).
+- folders become folders; a `Page.md` file next to a `Page/` folder becomes a page whose subpages are the notes of the folder;
+- images and attachments cited by relative links (`![](images/a.png)`) become attached files;
+- a YAML header gives the title (`title:`), the tags (`tags:`), the icon (`icon:`), the creation date (`created:`) and the modification date (`updated:`).
 
-Cela convient à la plupart des outils qui exportent en Markdown (Bear, Logseq, Typora, iA Writer, Standard Notes, ou un dépôt Git de documentation).
+This suits most tools that export to Markdown (Bear, Logseq, Typora, iA Writer, Standard Notes, or a Git repository of documentation).
 
 ### Trameo
 
-L'export d'un espace par un de ses propriétaires (menu de l'espace › **Exporter en Markdown…**, [ADR 0029](adr/0029-workspace-markdown-export.md)) se réimporte avec **Markdown** ou **Obsidian** : arborescence, sous-pages, liens entre pages, fichiers joints, tags, icônes, dates et propriétés reviennent. Les bases de données reviennent comme des pages avec un tableau, leurs lignes en sous-pages.
+The export of a workspace by one of its owners (workspace menu › **Export as Markdown…**, [ADR 0029](adr/0029-workspace-markdown-export.md)) can be imported again with **Markdown** or **Obsidian**: tree, subpages, links between pages, attached files, tags, icons, dates and properties come back. Databases come back as pages with a table, their rows as subpages.
 
 ### Confluence
 
-L'import de l'export HTML d'un espace Confluence et l'import par l'API de Confluence sont prévus ([amigne/trameo#5](https://github.com/amigne/trameo/issues/5)). Un espace converti en Markdown par un autre outil s'importe déjà comme **Markdown**.
+Importing the HTML export of a Confluence space and importing through the Confluence API are planned ([amigne/trameo#5](https://github.com/amigne/trameo/issues/5)). A space converted to Markdown by another tool can already be imported as **Markdown**.
 
-## 2. Importer par script
+## 2. Import by script
 
-L'interface utilise une API publique. Un script peut donc lancer le même import, par exemple pour une migration répétée ou pour importer plusieurs coffres.
+The interface uses a public API. So a script can start the same import, for example for a repeated migration or to import several vaults.
 
-**Se connecter** (une session dure 30 jours) :
+**Sign in** (a session lasts 30 days):
 
 ```bash
 curl -c trameo.cookies -H "Content-Type: application/json" \
@@ -172,13 +174,13 @@ curl -c trameo.cookies -H "Content-Type: application/json" \
   https://notes.example.org/api/v1/auth/login
 ```
 
-**Trouver l'identifiant de l'espace** :
+**Find the workspace identifier**:
 
 ```bash
 curl -b trameo.cookies https://notes.example.org/api/v1/workspaces
 ```
 
-**Envoyer l'archive** (corps brut). `source` vaut `obsidian`, `notion`, `joplin`, `affine` ou `markdown` (avec `affine`, le corps peut aussi être une sauvegarde `.affine`) ; `parent_id`, facultatif, place le dossier d'import sous un élément existant :
+**Send the archive** (raw body). `source` is `obsidian`, `notion`, `joplin`, `affine` or `markdown` (with `affine`, the body can also be an `.affine` backup); `parent_id`, optional, places the import folder under an existing item:
 
 ```bash
 curl -b trameo.cookies -X POST \
@@ -186,66 +188,66 @@ curl -b trameo.cookies -X POST \
   "https://notes.example.org/api/v1/workspaces/<espace>/imports?source=obsidian&name=coffre.zip"
 ```
 
-La réponse (`202`) donne l'identifiant de l'import.
+The response (`202`) gives the identifier of the import.
 
-**Suivre l'import** jusqu'à `"status": "done"` (ou `failed`) :
+**Follow the import** until `"status": "done"` (or `failed`):
 
 ```bash
 curl -b trameo.cookies https://notes.example.org/api/v1/imports/<import>
 ```
 
-Le champ `report` contient le nombre de pages, de dossiers et de fichiers créés, et la liste des avertissements. Le champ `folder_id` donne le dossier créé, à ouvrir sur `https://notes.example.org/p/<folder_id>`.
+The `report` field holds the number of pages, folders and files created, and the list of warnings. The `folder_id` field gives the folder created, to open at `https://notes.example.org/p/<folder_id>`.
 
-Les derniers imports d'un espace se listent avec `GET /api/v1/workspaces/<espace>/imports`. La description complète de l'API est servie sur `/api/v1/openapi.json`.
+The latest imports of a workspace are listed with `GET /api/v1/workspaces/<espace>/imports`. The full description of the API is served at `/api/v1/openapi.json`.
 
-## 3. Importer depuis l'API du système d'origine
+## 3. Import from the source system's API
 
 ### Notion
 
-Trameo lit les pages directement dans Notion, à partir du jeton d'une **connexion interne** que vous créez. Le jeton ne sert qu'à l'import en cours : il n'est enregistré nulle part (ni en base, ni dans le journal), et vous pouvez supprimer la connexion dans Notion une fois l'import terminé.
+Trameo reads the pages directly in Notion, with the token of an **internal connection** that you create. The token serves only the current import: it is stored nowhere (neither in the database nor in the log), and you can delete the connection in Notion once the import is done.
 
-1. Ouvrez le [portail développeur de Notion](https://app.notion.com/developers/connections) (il faut être propriétaire de l'espace Notion ; changez d'espace dans la barre latérale si besoin). Onglet **Developer connections** › **New connection** : donnez un nom, choisissez la méthode **API token**, puis **Create connection**.
-2. Onglet **Configuration** : copiez l'**API token** (« ntn_… »). Les capacités par défaut suffisent ; **Read content** est indispensable (**Read user information** garde le nom des personnes mentionnées).
-3. **Donnez accès aux pages** : onglet **Content access** › **Edit access**, cochez les pages de premier niveau à importer. Leurs sous-pages et leurs bases suivent. On peut aussi le faire depuis une page : `•••` › **Connections** › **+ Add connection**.
-4. Dans Trameo : menu de l'espace › **Importer des notes…** › **Notion** › **Connexion à Notion**, collez le jeton, puis **Importer**.
+1. Open the [Notion developer portal](https://app.notion.com/developers/connections) (you must be an owner of the Notion workspace; switch workspaces in the sidebar if needed). **Developer connections** tab › **New connection**: give a name, choose the **API token** method, then **Create connection**.
+2. **Configuration** tab: copy the **API token** ("ntn_…"). The default capabilities are enough; **Read content** is required (**Read user information** keeps the names of the people mentioned).
+3. **Give access to the pages**: **Content access** tab › **Edit access**, check the top-level pages to import. Their subpages and their databases follow. You can also do it from a page: `•••` › **Connections** › **+ Add connection**.
+4. In Trameo: workspace menu › **Import notes…** › **Notion** › **Notion connection**, paste the token, then **Import**.
 
-Le jeton est vérifié tout de suite ; l'import se poursuit ensuite sur le serveur. Il respecte les limites de débit de Notion (3 requêtes par seconde en moyenne pour la plupart des offres) : comptez quelques minutes pour quelques centaines de pages.
+The token is checked at once; the import then goes on on the server. It respects Notion's rate limits (3 requests per second on average for most plans): allow a few minutes for a few hundred pages.
 
-| Dans Notion                                                 | Dans Trameo                                                                                                                                                      |
-| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Pages, sous-pages, icônes, date de création                 | pages et sous-pages, à leur place dans le contenu ; émojis et icônes natives (couleur comprise)                                                                  |
-| Couverture                                                  | couverture de la page : image hébergée par Notion ou de sa galerie téléchargée, autre image gardée par son adresse                                               |
-| Titres, listes, tâches, citations, séparateurs              | blocs équivalents                                                                                                                                                |
-| Gras, italique, souligné, barré, code, couleurs             | marques équivalentes, couleurs du texte et surlignage ; le code ne garde que sa marque                                                                           |
-| Liens et mentions de pages                                  | liens de page                                                                                                                                                    |
-| Mentions de personnes                                       | mentions « @Nom » mises en évidence, non reliées à un compte (voir ci-dessous)                                                                                   |
-| Mentions de dates (rappels compris)                         | dates, affichées au format de chaque lecteur ; heure convertie en UTC                                                                                            |
-| Blocs et titres repliables                                  | blocs repliables                                                                                                                                                 |
-| Onglets                                                     | onglets, avec leur titre et leur icône                                                                                                                           |
-| Encadrés                                                    | encadrés, avec leur émoji ou leur icône ; le ton suit la couleur                                                                                                 |
-| Code, formules (bloc et en ligne), tableaux                 | blocs équivalents                                                                                                                                                |
-| Colonnes (2 à 10)                                           | colonnes, avec leur largeur                                                                                                                                      |
-| Blocs synchronisés                                          | blocs synchronisés : l'original et ses copies partagent un même contenu ([ADR 0028](adr/0028-synced-blocks.md))                                                  |
-| Images, fichiers, PDF, vidéos, sons hébergés par Notion     | fichiers joints                                                                                                                                                  |
-| Fichiers hébergés ailleurs, signets, intégrations           | liens (Trameo ne télécharge pas d'adresse externe)                                                                                                               |
-| Bases de données                                            | bases de données Trameo : colonnes typées (options et couleurs comprises), lignes en pages, valeurs dans la base ; une base intégrée à une page y reste affichée |
-| Propriétés d'une ligne                                      | propriétés de la page, du type correspondant (options et couleurs reprises) ; une propriété « Tags » devient des tags                                            |
-| Fichiers et médias (propriété « Fichiers »)                 | propriété « Fichiers » : fichiers hébergés par Notion téléchargés, fichiers externes gardés en liens                                                             |
-| Personnes (propriété « Personne », « Modifié par »)         | propriété « Personne » : chaque personne est reliée au membre de l'espace qui a le même courriel, sinon le même nom ; les autres sont listées dans le rapport    |
-| Notes de réunion IA (notes seules)                          | encadré « Notes de réunion » qui contient les notes                                                                                                              |
-| Notes de réunion IA avec résumé, transcription ou événement | bloc importé, signalé ([amigne/trameo#10](https://github.com/amigne/trameo/issues/10))                                                                           |
-| Sommaire                                                    | sommaire                                                                                                                                                         |
-| Fil d'Ariane                                                | non repris : Trameo affiche déjà le chemin (signalé)                                                                                                             |
-| Boutons                                                     | non repris : l'API ne donne pas leurs actions (signalé, [amigne/trameo#9](https://github.com/amigne/trameo/issues/9))                                            |
-| Blocs que l'API ne lit pas (formulaires…)                   | bloc importé, signalé dans le rapport                                                                                                                            |
+| In Notion                                            | In Trameo                                                                                                                                                   |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pages, subpages, icons, creation date                | pages and subpages, in their place in the content; emojis and native icons (color included); image icon (uploaded, custom emoji, external image) downloaded |
+| Cover                                                | page cover: image hosted by Notion or from its gallery downloaded, other image kept by its address                                                          |
+| Headings, lists, tasks, quotes, dividers             | equivalent blocks                                                                                                                                           |
+| Bold, italic, underline, strikethrough, code, colors | equivalent marks, text colors and highlight; code keeps only its mark                                                                                       |
+| Links and mentions of pages                          | page links                                                                                                                                                  |
+| Mentions of people                                   | highlighted "@Name" mentions, not linked to an account (see below)                                                                                          |
+| Mentions of dates (reminders included)               | dates, shown in each reader's format; time converted to UTC                                                                                                 |
+| Toggle blocks and toggle headings                    | collapsible blocks                                                                                                                                          |
+| Tabs                                                 | tabs, with their title and icon                                                                                                                             |
+| Callouts                                             | callouts, with their emoji or icon; the tone follows the color                                                                                              |
+| Code, formulas (block and inline), tables            | equivalent blocks                                                                                                                                           |
+| Columns (2 to 10)                                    | columns, with their width                                                                                                                                   |
+| Synced blocks                                        | synced blocks: the original and its copies share the same content ([ADR 0028](adr/0028-synced-blocks.md))                                                   |
+| Images, files, PDFs, videos, audio hosted by Notion  | attached files                                                                                                                                              |
+| Files hosted elsewhere, bookmarks, embeds            | links (Trameo does not download external addresses)                                                                                                         |
+| Databases                                            | Trameo databases: typed columns (options and colors included), rows as pages, values in the database; a database embedded in a page stays shown there       |
+| Properties of a row                                  | page properties, of the matching type (options and colors brought over); a "Tags" property becomes tags                                                     |
+| Files and media ("Files & media" property)           | "Files" property: files hosted by Notion downloaded, external files kept as links                                                                           |
+| People ("Person", "Last edited by" property)         | "Person" property: each person is linked to the workspace member with the same email, otherwise the same name; the others are listed in the report          |
+| AI meeting notes (notes only)                        | "Meeting notes" callout that holds the notes                                                                                                                |
+| AI meeting notes with a summary, transcript or event | imported block, reported ([amigne/trameo#10](https://github.com/amigne/trameo/issues/10))                                                                   |
+| Table of contents                                    | table of contents                                                                                                                                           |
+| Breadcrumb                                           | not brought over: Trameo already shows the path (reported)                                                                                                  |
+| Buttons                                              | not brought over: the API does not give their actions (reported, [amigne/trameo#9](https://github.com/amigne/trameo/issues/9))                              |
+| Blocks the API does not read (forms…)                | imported block, reported in the report                                                                                                                      |
 
-**Mentions de personnes.** Une personne de Notion n'a pas de compte Trameo connu : sa mention garde son nom, mais n'est reliée à personne. Elle s'affiche avec une bordure pointillée et l'étiquette « Notion », et son infobulle l'explique. Les mentions tapées dans Trameo (`@`) désignent, elles, un membre de l'espace.
+**Mentions of people.** A Notion person has no known Trameo account: their mention keeps their name, but is linked to no one. It shows with a dotted border and the "Notion" label, and its tooltip explains why. Mentions typed in Trameo (`@`), on the other hand, point to a member of the workspace.
 
-**Icônes natives.** Les icônes du sélecteur de Notion (« Icônes ») sont rapprochées d'une icône de Trameo de même sens, avec leur couleur. Une icône sans équivalent devient un cercle de la même couleur, et son nom figure dans le rapport.
+**Native icons.** The icons of the Notion picker ("Icons") are matched to a Trameo icon with the same meaning, with their color. An icon with no equivalent becomes a circle of the same color, and its name appears in the report.
 
-Ne sont pas repris : les vues, filtres et descriptions des bases (les vues arrivent avec [amigne/trameo#17](https://github.com/amigne/trameo/issues/17)), les formules et agrégations (gardées par leur résultat), les commentaires, les pages dans la corbeille de Notion, et les **vues liées** d'une base (seule la base d'origine est lue).
+Not brought over: the views, filters and descriptions of databases (views come with [amigne/trameo#17](https://github.com/amigne/trameo/issues/17)), formulas and rollups (kept as their result), comments, pages in the Notion trash, and the **linked views** of a database (only the original database is read).
 
-Par script, le même import se lance avec le jeton :
+By script, the same import starts with the token:
 
 ```bash
 curl -b trameo.cookies -X POST -H "Content-Type: application/json" \
@@ -253,19 +255,19 @@ curl -b trameo.cookies -X POST -H "Content-Type: application/json" \
   https://notes.example.org/api/v1/workspaces/<espace>/imports/notion
 ```
 
-### Autres systèmes
+### Other systems
 
-Un script peut récupérer l'export du système d'origine, puis l'envoyer à Trameo comme ci-dessus :
+A script can fetch the export of the source system, then send it to Trameo as above:
 
-- **Joplin** : `joplin export --format jex export.jex` (application en ligne de commande), puis envoyez `export.jex` avec `source=joplin`.
-- **Obsidian** : compressez le coffre (`zip -r coffre.zip "Mon coffre"`), puis envoyez-le avec `source=obsidian`.
+- **Joplin**: `joplin export --format jex export.jex` (command-line app), then send `export.jex` with `source=joplin`.
+- **Obsidian**: compress the vault (`zip -r coffre.zip "Mon coffre"`), then send it with `source=obsidian`.
 
-## En cas de problème
+## Troubleshooting
 
-- **« archive illisible »** : le fichier n'est ni un zip ni un tar. Une archive `.rar` ou `.7z` doit être recompressée en `.zip`.
-- **« Archive trop volumineuse »** : augmentez `TRAMEO_MAX_IMPORT_MB` (et le délai du proxy si besoin), ou découpez l'export en plusieurs archives (un dossier du coffre à la fois).
-- **« interrompu »** : le serveur a redémarré pendant l'import. Supprimez le dossier incomplet s'il existe, puis renvoyez l'archive (ou relancez la connexion à Notion).
-- **« Notion a refusé le jeton »** : le jeton est mal copié, ou la connexion a été supprimée. Copiez-le de nouveau depuis la page de la connexion.
-- **« La connexion Notion n'a accès à aucune page »** : partagez les pages avec la connexion (`•••` › **Connexions**), puis relancez.
-- **Une page manque** : elle n'est pas partagée avec la connexion. Partager une page de premier niveau suffit pour ses sous-pages.
-- **Liens introuvables** dans le rapport : la page visée n'était pas dans l'archive (export partiel), ou son nom a changé. Le texte du lien est gardé.
+- **"Unreadable archive"**: the file is neither a zip nor a tar. A `.rar` or `.7z` archive must be compressed again as a `.zip`.
+- **"Archive too large"**: raise `TRAMEO_MAX_IMPORT_MB` (and the proxy timeout if needed), or split the export into several archives (one vault folder at a time).
+- **"interrupted"**: the server restarted during the import. Delete the incomplete folder if there is one, then send the archive again (or start the Notion connection again).
+- **"Notion refused the token"**: the token was copied wrong, or the connection was deleted. Copy it again from the connection's page.
+- **"The Notion connection can access no page"**: share the pages with the connection (`•••` › **Connections**), then start again.
+- **A page is missing**: it is not shared with the connection. Sharing a top-level page is enough for its subpages.
+- **Links not found** in the report: the target page was not in the archive (partial export), or its name changed. The text of the link is kept.

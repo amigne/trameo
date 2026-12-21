@@ -38,19 +38,6 @@ async def count_rows(database_url: str, table: str, doc_id: str) -> int:
     return value
 
 
-async def test_two_clients_converge(server_url: str, migrated: str, alice: Account) -> None:
-    doc_id = await attach_page(migrated, alice.workspace_id)
-    h = alice.headers
-    async with (
-        YClient(server_url, doc_id, headers=h) as alice_dev,
-        YClient(server_url, doc_id, headers=h) as bob,
-    ):
-        alice_dev.text.insert(0, "Bonjour")
-        await eventually(lambda: str(bob.text) == "Bonjour")
-        bob.text.insert(len(bob.text), " à tous")
-        await eventually(lambda: str(alice_dev.text) == "Bonjour à tous")
-
-
 async def test_content_persists_after_disconnection(
     server_url: str, migrated: str, alice: Account
 ) -> None:
@@ -92,6 +79,10 @@ async def test_offline_changes_merged(server_url: str, migrated: str, alice: Acc
     ):
         expected = "Courses. Liste : pommes"
         await eventually(lambda: str(a.text) == expected and str(b.text) == expected)
+        # Then, both online, each change reaches the other at once (#561: was
+        # test_two_clients_converge).
+        b.text.insert(len(b.text), " et poires")
+        await eventually(lambda: str(a.text) == expected + " et poires")
 
 
 async def test_snapshot_then_reload(server_url: str, migrated: str, alice: Account) -> None:

@@ -17,8 +17,9 @@ from uuid import UUID
 
 import httpx
 
+from trameo.automations.registry import StepError
 from trameo.core.config import get_settings
-from trameo.core.network import AddressPolicy, client_for
+from trameo.core.network import client_for
 from trameo.core.notify import Event
 
 if TYPE_CHECKING:
@@ -66,13 +67,21 @@ class StepContext:
 
     async def require_page(self, page_id: UUID, action: str = "write") -> None:
         """A permanent failure when the acting account may not read or write the page."""
-        await self._context.require_page(page_id, action)
+        await self._context.require_page(page_id, action, hidden=True)
 
     async def require_workspace(self, action: str = "write") -> None:
         await self._context.require_workspace(action)
 
     async def write(self, doc_id: str, update: bytes) -> None:
-        """Applies a Yjs update to a document, as the acting account (history, rights)."""
+        """Changes a page of the automation's workspace that the acting account may write
+        (#543); any other document is a permanent failure."""
+        try:
+            page_id = UUID(doc_id)
+        except ValueError:
+            page_id = None
+        if page_id is None or str(page_id) != doc_id:
+            raise StepError("The automation may not change this page.")
+        await self._context.require_page(page_id, "write", hidden=True)
         await self._context.write(doc_id, update)
 
     async def notify(self, events: Sequence[Event]) -> int:
@@ -81,5 +90,4 @@ class StepContext:
     def http(self) -> httpx.AsyncClient:
         """An HTTP client limited to the addresses automations may reach
         (`TRAMEO_AUTOMATION_ALLOWED_NETWORKS`): never the server's own network."""
-        allowed = get_settings().automation_allowed_networks.split(",")
-        return client_for(AddressPolicy.restricted(a for a in allowed if a.strip()))
+        return client_for(get_settings().automation_policy)

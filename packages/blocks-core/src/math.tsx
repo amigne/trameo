@@ -3,9 +3,9 @@
  * and its fonts) is only downloaded with the first formula shown.
  */
 import { InputRule, mergeAttributes, Node, nodeInputRule } from "@tiptap/core";
-import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
+import { type NodeViewProps, NodeViewWrapper } from "@tiptap/react";
 import type { BlockDefinition } from "@trameo/editor";
-import { useEditable } from "@trameo/editor";
+import { nodeView, useEditable } from "@trameo/editor";
 import { Radical, Sigma } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { msg, t } from "./i18n.ts";
@@ -48,7 +48,7 @@ function latexOf(value: unknown): string {
 function Rendered({ latex, display }: { latex: string; display: boolean }) {
   const katex = useKatex();
   if (latex.trim() === "") {
-    return <span className="trameo-math-empty">{display ? t("Empty formula") : "formule"}</span>;
+    return <span className="trameo-math-empty">{display ? t("Empty formula") : t("formula")}</span>;
   }
   if (!katex) return <code className="trameo-math-source">{latex}</code>;
   const html = katex.renderToString(latex, {
@@ -171,7 +171,7 @@ const latexAttribute = {
   },
 };
 
-export const MathInline = Node.create({
+const MathInline = Node.create({
   name: "mathInline",
   group: "inline",
   inline: true,
@@ -183,7 +183,7 @@ export const MathInline = Node.create({
     "span",
     mergeAttributes({ "data-type": "math-inline" }, HTMLAttributes),
   ],
-  addNodeView: () => ReactNodeViewRenderer(MathView, { as: "span" }),
+  addNodeView: () => nodeView(MathView, { as: "span" }),
   addInputRules() {
     // `$x^2$` typed in the text; "5 $ and 6 $" is not taken for a formula.
     return [
@@ -199,7 +199,7 @@ export const MathInline = Node.create({
   },
 });
 
-export const MathBlock = Node.create({
+const MathBlock = Node.create({
   name: "mathBlock",
   group: "block",
   atom: true,
@@ -211,14 +211,14 @@ export const MathBlock = Node.create({
     "div",
     mergeAttributes({ "data-type": "math-block" }, HTMLAttributes),
   ],
-  addNodeView: () => ReactNodeViewRenderer(MathView),
+  addNodeView: () => nodeView(MathView),
   addInputRules() {
     // `$$` then a space at the start of a paragraph.
     return [nodeInputRule({ find: /^\$\$\s$/, type: this.type })];
   },
 });
 
-export const mathBlock: BlockDefinition = {
+const mathBlock: BlockDefinition = {
   type: "mathBlock",
   version: 1,
   extensions: [MathBlock],
@@ -244,7 +244,7 @@ export const mathBlock: BlockDefinition = {
   ],
 };
 
-export const mathInline: BlockDefinition = {
+const mathInline: BlockDefinition = {
   type: "mathInline",
   version: 1,
   extensions: [MathInline],

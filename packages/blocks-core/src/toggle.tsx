@@ -18,7 +18,7 @@ function summaryMarkdown(node: BlockNode, ctx: MarkdownContext): string {
   return summary ? summaryHtml(ctx.inline(summary)) : "";
 }
 
-export const details: BlockDefinition = {
+const details: BlockDefinition = {
   type: "details",
   version: 1,
   extensions: [
@@ -55,14 +55,14 @@ export const details: BlockDefinition = {
   ],
 };
 
-export const detailsSummary: BlockDefinition = {
+const detailsSummary: BlockDefinition = {
   type: "detailsSummary",
   version: 1,
   extensions: [DetailsSummary],
   toMarkdown: (node, ctx) => ctx.inline(node),
 };
 
-export const detailsContent: BlockDefinition = {
+const detailsContent: BlockDefinition = {
   type: "detailsContent",
   version: 1,
   extensions: [DetailsContent],

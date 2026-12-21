@@ -10,7 +10,7 @@ import { useAppT } from "./i18n.ts";
 import { nativeServer } from "./native.ts";
 
 /** A window of settings that a link can open: `?settings=admin` or `?settings=account&tab=…`. */
-export type SettingsLink = { dialog: "account" | "admin"; tab?: string | undefined };
+type SettingsLink = { dialog: "account" | "admin"; tab?: string | undefined };
 
 /** The page of the server that opens these settings, or null outside the application. */
 export function settingsUrl(link: SettingsLink): string | null {
@@ -40,7 +40,7 @@ export function takeSettingsLink(): SettingsLink | null {
 }
 
 /** The explanation and the link to the browser. */
-export function BrowserOnly({ link, text }: { link: SettingsLink; text: string }) {
+function BrowserOnly({ link, text }: { link: SettingsLink; text: string }) {
   const t = useAppT();
   const url = settingsUrl(link);
   return (

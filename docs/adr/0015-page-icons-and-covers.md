@@ -2,7 +2,7 @@
 
 - **Status**: accepted
 - **Date**: 2026-12-01
-- Completes [ADR 0011](0011-colonnes-sommaire-mentions-icones.md) (icon values) and [ADR 0008](0008-fichiers-joints.md) (files); decisions recorded in [amigne/trameo#16](https://github.com/amigne/trameo/issues/16) and [amigne/trameo#15](https://github.com/amigne/trameo/issues/15).
+- Completes [ADR 0011](0011-columns-toc-mentions-icons.md) (icon values) and [ADR 0008](0008-attached-files.md) (files); decisions recorded in [amigne/trameo#16](https://github.com/amigne/trameo/issues/16) and [amigne/trameo#15](https://github.com/amigne/trameo/issues/15).
 
 ## Context
 

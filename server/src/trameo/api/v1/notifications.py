@@ -8,13 +8,13 @@ from datetime import datetime, time
 from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter
+from fastapi import APIRouter, status
 from pydantic import BaseModel, Field
 
 from trameo.access import allows
 from trameo.api.bootstrap import Services
 from trameo.api.errors import ApiError
-from trameo.api.security import CurrentUser, ServicesDep
+from trameo.api.security import CurrentUser, RateLimiter, ServicesDep
 from trameo.core.i18n import current_language, tr
 from trameo.core.notify import Severity
 from trameo.core.webpush import b64url, vapid_of
@@ -221,11 +221,13 @@ async def list_notifications(services: ServicesDep, user: CurrentUser) -> Notifi
     and the channels that keep failing."""
     notifications = services.notifications
     found = await notifications.bell(user.user.id)
-    pages = {}
-    for page_id in {n.page_id for n in found if n.page_id is not None}:
-        page = await services.documents.get_page(page_id)
-        if page is not None and page.trashed_at is None:
-            pages[page_id] = page
+    pages = {
+        page_id: page
+        for page_id, page in (
+            await services.documents.get_pages([n.page_id for n in found if n.page_id])
+        ).items()
+        if not page.in_trash
+    }
     roles = {m.workspace_id: m.role for m in await services.access.memberships_of(user.user.id)}
     ids = []
     for n in found:
@@ -431,11 +433,23 @@ async def delete_channel(channel_id: UUID, services: ServicesDep, user: CurrentU
         raise _refused(exc) from exc
 
 
+# Tests sent per account (#578): each one reaches an outside service (webhook, ntfy, mail).
+test_limiter = RateLimiter(limit=10, window=60)
+
+
 @router.post("/channels/{channel_id}/test", operation_id="testNotificationChannel")
 async def test_channel(
     channel_id: UUID, body: ChannelTestIn, services: ServicesDep, user: CurrentUser
 ) -> ChannelTestOut:
     """Sends a test to one channel, whatever the preferences and the quiet hours."""
+    key = f"user:{user.user.id}"
+    if test_limiter.attempt(key) is None:
+        raise ApiError(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            "too_many_attempts_wait",
+            "Too many attempts, try again in a few minutes",
+            headers={"Retry-After": str(test_limiter.retry_after(key))},
+        )
     try:
         error = await services.notifications.test(user.user.id, channel_id, body.severity)
     except NotFound as exc:

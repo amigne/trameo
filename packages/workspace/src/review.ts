@@ -8,9 +8,10 @@
  */
 import * as Y from "yjs";
 import { isDay } from "./day.ts";
+import { localDay } from "./days.ts";
 import { PAGE_ID_PATTERN, pagesOf } from "./schema.ts";
 
-export const REVIEW_KEYS = ["reviewAt", "reviewEvery", "reviewOwner"] as const;
+const REVIEW_KEYS = ["reviewAt", "reviewEvery", "reviewOwner"] as const;
 export const MAX_REVIEW_EVERY = 3660;
 
 export interface Review {
@@ -43,8 +44,7 @@ export function addDays(day: string, days: number): string {
 
 /** Today in the device's time zone, `YYYY-MM-DD`. */
 export function today(now: Date = new Date()): string {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  return localDay(now);
 }
 
 export function isReviewDue(review: Review | null, day: string): boolean {

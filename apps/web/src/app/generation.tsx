@@ -102,7 +102,7 @@ export async function startWithGeneration(account: string): Promise<void> {
 }
 
 /** Local copies of another generation: offer what the server lacks, then start over. */
-export async function startOver(account: string, generation: string): Promise<void> {
+async function startOver(account: string, generation: string): Promise<void> {
   stopSync();
   stopFiles();
   let docs: LocalDocument[] = [];
@@ -157,7 +157,7 @@ function describe(doc: LocalDocument, all: readonly TreeSnapshot[]) {
 }
 
 /** One Markdown file with the local version of every page the server lacks. */
-export function lostChangesMarkdown(
+function lostChangesMarkdown(
   lost: readonly LocalDocument[],
   files: readonly string[],
   all: readonly TreeSnapshot[],

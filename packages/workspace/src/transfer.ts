@@ -14,8 +14,8 @@
  * part of them still reads one source (the effective parent decides), at worst missing a
  * value for a moment; what stays at the old source is ignored.
  */
-import { generateKeyBetween } from "fractional-indexing";
 import * as Y from "yjs";
+import { appendKey } from "./order.ts";
 import {
   normalizeValue,
   PROP_PREFIX,
@@ -126,11 +126,6 @@ export function isSilent(plan: MovePlan): boolean {
   return plan.matches.length === 0 && plan.losses.length === 0 && plan.missing.length === 0;
 }
 
-function lastOrder(snapshot: PropertySnapshot): string | null {
-  const keys = snapshot.properties.map((p) => p.order).filter((k) => k !== "");
-  return keys.length > 0 ? (keys.sort().at(-1) ?? null) : null;
-}
-
 /**
  * Copies a property definition into another document with the same id (a workspace
  * property taken as a column, or a column kept as a workspace property). A name already
@@ -148,12 +143,7 @@ export function copyDefinition(
   if (propertiesOf(to).has(id)) return false;
   let name = property.name;
   for (let n = 2; target.byName(name); n++) name = `${property.name} (${n})`;
-  let order: string;
-  try {
-    order = generateKeyBetween(lastOrder(target), null);
-  } catch {
-    order = generateKeyBetween(null, null);
-  }
+  const order = appendKey(target.properties.map((p) => p.order));
   to.transact(() => {
     const entry = new Y.Map<unknown>();
     entry.set("name", name);

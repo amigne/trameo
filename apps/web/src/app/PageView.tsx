@@ -81,7 +81,7 @@ import { JournalActivity, JournalBar } from "./journal.tsx";
 import { LinksPanel } from "./links-panel.tsx";
 import { MoveToDialog } from "./moves.tsx";
 import { native, saveFrom } from "./native.ts";
-import { graphPath, navigate, navigateToPage } from "./navigation.ts";
+import { graphPath, navigate, navigateToPage, TEMPLATES_PATH, TRASH_PATH } from "./navigation.ts";
 import { AddCoverButton, CoverBanner } from "./PageCover.tsx";
 import { IconHeader } from "./PageIcon.tsx";
 import { createAndOpen, createFolderAndOpen } from "./PageTree.tsx";
@@ -114,9 +114,10 @@ import {
 } from "./templates.tsx";
 import {
   consumeThreadRequest,
-  consumeTitleFocus,
   consumeWriter,
   onThreadRequest,
+  titleFocused,
+  wantsTitleFocus,
 } from "./ui-state.ts";
 import { PageWatchItems } from "./watches.tsx";
 import { pageLabel, useProperties, useWorkspace } from "./workspace.tsx";
@@ -193,7 +194,7 @@ function PageContent({
     useProperties(row.document?.doc ?? null),
     useRowValues(row.document?.doc ?? null),
   );
-  const [focusTitle] = useState(() => consumeTitleFocus(pageId));
+  const [focusTitle] = useState(() => wantsTitleFocus(pageId));
   const instance = useInstance();
   const files = useFileHost(
     workspace.info?.id ?? null,
@@ -458,7 +459,7 @@ function PageContent({
   };
   const lockLabel = record.locked ? t("Page locked — unlock it") : t("Page unlocked — lock it");
   const crumbs = [
-    ...(isTemplate ? [{ id: "templates", label: t("Templates"), href: "/modeles" }] : []),
+    ...(isTemplate ? [{ id: "templates", label: t("Templates"), href: TEMPLATES_PATH }] : []),
     ...(isNote ? [{ id: "scratchpad", label: t("Scratchpad"), href: SCRATCHPAD_PATH }] : []),
     ...[...tree.ancestors(pageId), record].map((p) => ({ id: p.id, label: pageLabel(p.title) })),
   ];
@@ -758,7 +759,7 @@ function PageContent({
           onRestore={() => restorePage(root, pageId)}
           onPurge={() => {
             purgePage(root, pageId);
-            navigate("/corbeille");
+            navigate(TRASH_PATH);
           }}
         />
       )}
@@ -811,6 +812,7 @@ function PageContent({
                   <TitleInput
                     text={text}
                     autoFocus={focusTitle && editable}
+                    onFocused={() => titleFocused(pageId)}
                     readOnly={!editable}
                     onSubmit={enterContent}
                   />

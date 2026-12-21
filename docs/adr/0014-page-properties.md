@@ -1,9 +1,9 @@
 # ADR 0014 — Page properties
 
-- **Status**: accepted (workspace properties, panel, imports and export: done; database moves: done in ADR 0016; built-in properties and folder view columns: later)
+- **Status**: accepted (workspace properties, panel, imports and export: done; database moves: done in ADR 0016; built-in properties and folder view columns: done with #4)
 - Display rules amended by [ADR 0017](0017-properties-per-page.md): each page carries its properties.
 - **Date**: 2026-12-01
-- Completes [ADR 0007](0007-dossiers-tags-et-bases.md); decision recorded in [amigne/trameo#4](https://github.com/amigne/trameo/issues/4).
+- Completes [ADR 0007](0007-folders-tags-and-databases.md); decision recorded in [amigne/trameo#4](https://github.com/amigne/trameo/issues/4).
 
 ## Context
 
@@ -80,7 +80,7 @@ Markdown export starts with a YAML front matter: `tags`, then each filled proper
 
 - A device on an older version ignores `properties` and `prop:` keys; they survive its edits (Yjs keeps unknown keys).
 - Root document schema stays at version 2: the new keys are additive.
-- Search and filters on properties come with the search projection; the folder view columns and built-in properties (aliases, description, lock, modified by…) are follow-ups of #4.
+- Search and filters on properties come with the search projection; the folder view columns and built-in properties (aliases, description, lock, modified by…) came with #4.
 
 ## Rejected options
 

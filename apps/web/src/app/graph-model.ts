@@ -23,7 +23,7 @@ export function graphPages(tree: TreeSnapshot): PageRecord[] {
 }
 
 /** Pages drawn at most (#459), the most linked; same bound on the server. */
-export const MAX_GRAPH_NODES = 2000;
+const MAX_GRAPH_NODES = 2000;
 
 export interface GraphFilter {
   relations: boolean;

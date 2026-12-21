@@ -70,28 +70,45 @@ def parse_networks(entries: Iterable[str]) -> tuple[list[Network], list[str]]:
     return networks, hosts
 
 
-# IPv6 ranges carrying an IPv4 address in their last 32 bits (#471): NAT64 (RFC 6052,
-# RFC 8215) and IPv4-compatible addresses. The embedded address is the one checked.
+# IPv6 ranges carrying an IPv4 address in their last 32 bits (#471, #546): NAT64 with
+# the well-known prefix (RFC 6052), IPv4-translated addresses (SIIT, RFC 2765) and
+# IPv4-compatible addresses. The embedded address is the one checked.
 _EMBEDDING_IPV4 = (
     ipaddress.IPv6Network("64:ff9b::/96"),
-    ipaddress.IPv6Network("64:ff9b:1::/48"),
+    ipaddress.IPv6Network("::ffff:0:0:0/96"),
     ipaddress.IPv6Network("::/96"),
 )
-# Deprecated site-local addresses, still routed on some networks.
-_SITE_LOCAL = ipaddress.IPv6Network("fec0::/10")
+# Never public (#546): deprecated site-local addresses, still routed on some networks,
+# and NAT64 prefixes for local use (RFC 8215), whose IPv4 address sits where the
+# operator's prefix length puts it.
+_NOT_PUBLIC = (
+    ipaddress.IPv6Network("fec0::/10"),
+    ipaddress.IPv6Network("64:ff9b:1::/48"),
+)
+
+
+def unwrap(address: Address) -> Address:
+    """The IPv4 address an IPv6 address carries (IPv4-mapped, 6to4, NAT64, SIIT,
+    IPv4-compatible), or the address itself."""
+    if isinstance(address, ipaddress.IPv6Address):
+        if address.ipv4_mapped is not None:
+            return address.ipv4_mapped
+        if address.sixtofour is not None:
+            return address.sixtofour
+        if any(address in network for network in _EMBEDDING_IPV4):
+            return ipaddress.IPv4Address(int(address) & 0xFFFFFFFF)
+    return address
 
 
 def public(address: Address) -> bool:
     """Loopback, private, link-local (cloud metadata), unique-local, site-local, shared,
     reserved and multicast addresses are not public; nor an IPv6 address carrying one of
-    them (IPv4-mapped, NAT64, IPv4-compatible)."""
-    if isinstance(address, ipaddress.IPv6Address):
-        if address.ipv4_mapped is not None:
-            address = address.ipv4_mapped
-        elif address in _SITE_LOCAL:
-            return False
-        elif any(address in network for network in _EMBEDDING_IPV4):
-            address = ipaddress.IPv4Address(int(address) & 0xFFFFFFFF)
+    them (see `unwrap`), nor a Teredo address, whose client address is hidden."""
+    if isinstance(address, ipaddress.IPv6Address) and (
+        address.teredo is not None or any(address in network for network in _NOT_PUBLIC)
+    ):
+        return False
+    address = unwrap(address)
     return address.is_global and not address.is_multicast
 
 
@@ -115,9 +132,10 @@ class AddressPolicy:
     def allows(self, address: Address) -> bool:
         if self.open or public(address):
             return True
-        if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
-            address = address.ipv4_mapped
-        return any(address in network for network in self.networks)
+        # Unwrapped as `public` does (#546): a network allowed in IPv4 is allowed through
+        # any IPv6 form of it.
+        inner = unwrap(address)
+        return any(address in network or inner in network for network in self.networks)
 
 
 class GuardedBackend(httpcore.AsyncNetworkBackend):

@@ -108,6 +108,10 @@ FR: dict[str, str] = {
     "Trameo saves your notes on this device and syncs them with the server. You can write offline: everything merges when the network is back.": "Trameo enregistre vos notes sur cet appareil et les synchronise avec le serveur. Vous pouvez écrire hors ligne : tout se fusionne au retour du réseau.",
     "Type ": "Tapez ",
     "Unknown AFFiNE block ({kind}): kept as JSON": "Bloc AFFiNE non reconnu ({kind}) : gardé en JSON",
+    "AFFiNE block {kind} could not be read: kept as JSON": (
+        "Bloc AFFiNE {kind} illisible : gardé en JSON"
+    ),
+    "An unreadable AFFiNE block was left out": "Un bloc AFFiNE illisible a été laissé de côté",
     "Unknown Notion block ({kind}): kept as JSON": "Bloc Notion non reconnu ({kind}) : gardé en JSON",
     "Unnamed": "Sans nom",
     "Unreadable front matter": "En-tête illisible",
@@ -172,6 +176,14 @@ FR: dict[str, str] = {
     "It was triggered too often.": "Elle a été déclenchée trop souvent.",
     "It failed several times in a row.": "Elle a échoué plusieurs fois de suite.",
     "The automation “{name}” was suspended": "L'automatisation « {name} » a été suspendue",
+    "[missing image: {name}]": "[image manquante : {name}]",
+    "Title": "Titre",
+    "View": "Vue",
+    "You": "Vous",
+    "AI chat": "Discussion IA",
+    "Folder": "Dossier",
+    "Notebook": "Carnet",
+    "unknown": "inconnu",
 }
 
 CATALOGS: dict[str, dict[str, str]] = {"fr": FR}

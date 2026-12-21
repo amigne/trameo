@@ -7,14 +7,13 @@ due date."""
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
 import logging
 from collections.abc import Callable
 from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING
 
 from trameo.core.notify import Event
+from trameo.core.periodic import PeriodicTask
 from trameo.notifications import REVIEW_DUE, SCRATCHPAD_OVERDUE
 
 if TYPE_CHECKING:
@@ -34,32 +33,27 @@ class ReviewReminders:
         self, services: Services, poll: float = POLL, today: Callable[[], date] = _utc_today
     ) -> None:
         self.services = services
-        self._poll = poll
         self._today = today
-        self._task: asyncio.Task[None] | None = None
+        self._periodic = PeriodicTask(
+            self._tick, poll, logger=logger, failure="reviews: the reminders failed"
+        )
 
     def start(self) -> None:
-        if self._task is None:
-            self._task = asyncio.create_task(self._loop())
+        self._periodic.start()
 
     async def stop(self) -> None:
-        if self._task is not None:
-            self._task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._task
-            self._task = None
+        await self._periodic.stop()
 
-    async def _loop(self) -> None:
-        while True:
-            try:
-                await self.remind()
-            except Exception:
-                logger.exception("reviews: the reminders failed")
-            try:
-                await self.remind_scratchpad()
-            except Exception:
-                logger.exception("scratchpad: the reminders failed")
-            await asyncio.sleep(self._poll)
+    async def _tick(self) -> None:
+        try:
+            await self.remind()
+        except Exception:
+            logger.exception("reviews: the reminders failed")
+        # The scratchpad's reminders even when those of the reviews failed.
+        try:
+            await self.remind_scratchpad()
+        except Exception:
+            logger.exception("scratchpad: the reminders failed")
 
     async def remind(self) -> int:
         """Tells the reviewers of the pages due; returns how many were told this time."""

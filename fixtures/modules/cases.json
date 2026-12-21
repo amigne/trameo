@@ -467,6 +467,60 @@
         "translations": ["french"]
       },
       "error": "translations"
+    },
+    {
+      "name": "prototype permission constructor (#541)",
+      "manifest": {
+        "id": "weather",
+        "name": "Weather",
+        "version": "1.2.0",
+        "author": "Ana",
+        "source": "https://example.org/weather",
+        "license": "MIT",
+        "api": "^1.0",
+        "client": "dist/index.js",
+        "server": {
+          "wheels": ["python/weather-1.2.0-py3-none-any.whl"],
+          "blocks": "weather:module",
+          "automations": "weather.auto:automations"
+        },
+        "contributes": {
+          "blocks": ["weatherCard"],
+          "automations": {
+            "actions": ["x.weather.fetch"]
+          }
+        },
+        "permissions": ["constructor"],
+        "translations": ["en", "fr"]
+      },
+      "error": "permissions"
+    },
+    {
+      "name": "prototype permission toString (#541)",
+      "manifest": {
+        "id": "weather",
+        "name": "Weather",
+        "version": "1.2.0",
+        "author": "Ana",
+        "source": "https://example.org/weather",
+        "license": "MIT",
+        "api": "^1.0",
+        "client": "dist/index.js",
+        "server": {
+          "wheels": ["python/weather-1.2.0-py3-none-any.whl"],
+          "blocks": "weather:module",
+          "automations": "weather.auto:automations"
+        },
+        "contributes": {
+          "blocks": ["weatherCard"],
+          "automations": {
+            "actions": ["x.weather.fetch"]
+          }
+        },
+        "permissions": ["toString"],
+        "translations": ["en", "fr"]
+      },
+      "error": "permissions"
     }
   ],
   "ranges": [

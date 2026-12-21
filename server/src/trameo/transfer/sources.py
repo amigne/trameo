@@ -20,7 +20,7 @@ import unicodedata
 import uuid
 from collections import defaultdict
 from collections.abc import Callable
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from typing import Any
 from urllib.parse import unquote
@@ -40,6 +40,7 @@ from trameo.core.planned import (
 )
 from trameo.transfer import affine
 from trameo.transfer.archive import MAX_NOTE, Archive, Entry
+from trameo.transfer.common import FileRegistry, folders_then_pages, natural_key, table_cell
 from trameo.transfer.markdown_in import (
     FileTarget,
     Node,
@@ -49,7 +50,7 @@ from trameo.transfer.markdown_in import (
     imported,
     split_front_matter,
 )
-from trameo.transfer.model import Plan, PlannedFile, PlannedItem, Source
+from trameo.transfer.model import Plan, PlannedItem, Source
 
 SOURCES: dict[str, Source] = {
     "markdown": Source("markdown", "Markdown", (".zip",)),
@@ -105,10 +106,6 @@ def _note_text(entry: Entry, plan: Plan) -> str | None:
         )
         return None
     return _decode(entry.read())
-
-
-def _natural(text: str) -> list[Any]:
-    return [int(p) if p.isdigit() else p.casefold() for p in re.split(r"(\d+)", text)]
 
 
 def _fold(text: str) -> str:
@@ -172,16 +169,28 @@ def _front_icon(value: Any) -> str | None:
     return text
 
 
+# Tags read from the front matter of a note, at most (#536).
+MAX_NOTE_TAGS = 100
+
+
 def _tags(value: Any) -> list[str]:
+    """The tags of a front matter: a text or a list of texts and numbers; anything else
+    (a mapping, a nested list) is not a tag."""
     if isinstance(value, str):
         value = re.split(r"[,\s]+", value)
     if not isinstance(value, list):
         return []
     out: list[str] = []
+    seen: set[str] = set()
     for tag in value:
+        if isinstance(tag, bool) or not isinstance(tag, str | int | float):
+            continue
         name = str(tag).strip().lstrip("#").strip()
-        if name and name not in out:
+        if name and name not in seen:
+            seen.add(name)
             out.append(name)
+            if len(out) >= MAX_NOTE_TAGS:
+                break
     return out
 
 
@@ -211,38 +220,41 @@ class _Note:
     path: str
     title: str
     item: PlannedItem
-    entry: Entry | None = None
+    entry: Entry
     kind: str = "md"
 
 
-@dataclass(slots=True)
-class _Files:
-    """Cited attachments, uploaded once even if several pages cite them."""
+def _front_fields(front: dict[Any, Any], item: PlannedItem) -> None:
+    """Tags, aliases, description, journal day and dates of a front matter."""
+    item.tags.extend(t for t in _tags(front.get("tags", front.get("tag"))) if t not in item.tags)
+    item.aliases = clean_aliases(front.get("aliases", front.get("alias")))
+    description = front.get("description")
+    if isinstance(description, str) and description.strip():
+        item.description = description.strip()
+    # YAML reads an unquoted day as a date.
+    journal = front.get("journal")
+    journal = journal.isoformat() if isinstance(journal, date) else journal
+    if is_day(journal):
+        item.journal = journal
+    for key in ("created", "date", "created_at", "creation date"):
+        created = _timestamp(front.get(key))
+        if created is not None:
+            item.created_ms = created
+            break
+    for key in ("updated", "modified"):
+        edited = _timestamp(front.get(key))
+        if edited is not None:
+            item.edited_ms = edited
+            break
 
-    archive: Archive
-    plan: Plan
-    max_size: int | None
-    by_path: dict[str, FileTarget] = field(default_factory=dict)
-    refused: set[str] = field(default_factory=set)
 
-    def add(
-        self, entry: Entry, name: str | None = None, media_type: str | None = None
-    ) -> FileTarget | None:
-        found = self.by_path.get(entry.path)
-        if found is not None:
-            return found
-        if entry.path in self.refused:
-            return None
-        if self.max_size is not None and entry.size > self.max_size:
-            self.refused.add(entry.path)
-            self.plan.warn(tr("File too large, ignored: {name}", name=entry.path))
-            return None
-        name = name or entry.name
-        guessed = media_type or mimetypes.guess_type(name)[0] or "application/octet-stream"
-        target = FileTarget(uuid.uuid4(), name, guessed, entry.size)
-        self.by_path[entry.path] = target
-        self.plan.files.append(PlannedFile(target.id, name, guessed, entry.size, entry.read))
-        return target
+def _add_entry(
+    files: FileRegistry, entry: Entry, name: str | None = None, media_type: str | None = None
+) -> FileTarget | None:
+    """A cited attachment of the archive, uploaded once even if several pages cite it."""
+    name = name or entry.name
+    guessed = media_type or mimetypes.guess_type(name)[0] or "application/octet-stream"
+    return files.add(entry.path, name, guessed, entry.size, entry.read, label=entry.path)
 
 
 class _Resolver:
@@ -276,23 +288,17 @@ class _Resolver:
                 if note is not None:
                     return PageTarget(note.item.id, note.title)
         name = _fold(posixpath.basename(unquote(target)).removesuffix(".md"))
-        found = self.tree.by_name.get(name, [])
-        if not found:
-            return None
-        same_dir = [n for n in found if posixpath.dirname(n.path) == self.dir]
-        best = (same_dir or sorted(found, key=lambda n: (len(n.path), n.path)))[0]
-        return PageTarget(best.item.id, best.title)
+        best = self.tree.best_note(name, self.dir)
+        return PageTarget(best.item.id, best.title) if best is not None else None
 
     def file(self, target: str) -> FileTarget | None:
         for path in self._candidates(target):
             entry = self.tree.archive.get(path)
             if entry is not None and entry.path not in self.tree.notes:
-                return self.tree.files.add(entry)
+                return _add_entry(self.tree.files, entry)
         name = _fold(posixpath.basename(unquote(target)))
-        found = self.tree.attachments.get(name, [])
-        if not found:
-            return None
-        return self.tree.files.add(sorted(found, key=lambda e: (len(e.path), e.path))[0])
+        best = self.tree.best_attachment(name)
+        return _add_entry(self.tree.files, best) if best is not None else None
 
 
 class _FileTree:
@@ -302,12 +308,15 @@ class _FileTree:
         self.archive = archive
         self.source = source
         self.plan = plan
-        self.files = _Files(archive, plan, max_file)
+        self.files = FileRegistry(plan, max_file)
         self.notes: dict[str, _Note] = {}
         self.by_name: dict[str, list[_Note]] = defaultdict(list)
         self.attachments: dict[str, list[Entry]] = defaultdict(list)
         self.prefix = ""
         self.root_title: str | None = None
+        self._by_folder: dict[str, dict[str, _Note]] = {}
+        self._shortest: dict[str, _Note | None] = {}
+        self._best_attachments: dict[str, Entry | None] = {}
         notion = source == "notion"
         self.options = Options(
             origin=SOURCES[source].label,
@@ -318,35 +327,58 @@ class _FileTree:
             (lambda name: _NOTION_ID.sub("", name).strip()) if notion else (lambda name: name)
         )
 
+    def best_note(self, name: str, directory: str) -> _Note | None:
+        """The note a link by name leads to: the first of the folder of the link, else the
+        one with the shortest path. The notes of a name are indexed once (#537)."""
+        if name not in self._by_folder:
+            found = self.by_name.get(name, [])
+            by_folder: dict[str, _Note] = {}
+            for note in found:
+                by_folder.setdefault(posixpath.dirname(note.path), note)
+            self._by_folder[name] = by_folder
+            self._shortest[name] = min(found, key=lambda n: (len(n.path), n.path), default=None)
+        return self._by_folder[name].get(directory) or self._shortest[name]
+
+    def best_attachment(self, name: str) -> Entry | None:
+        if name not in self._best_attachments:
+            self._best_attachments[name] = min(
+                self.attachments.get(name, []), key=lambda e: (len(e.path), e.path), default=None
+            )
+        return self._best_attachments[name]
+
     def build(self) -> None:
         entries = [e for e in self.archive if not (set(e.path.split("/")[:-1]) & IGNORED_DIRS)]
+        self._find_root(entries)
+        csv_paths = {e.path for e in entries if e.suffix == ".csv"}
+        for entry in entries:
+            self._sort_entry(entry, csv_paths)
+        self._structure()
+        for note in self.notes.values():
+            self._content(note)
+
+    def _find_root(self, entries: list[Entry]) -> None:
+        """An archive whose entries are all in one folder: that folder is its root."""
         tops = {e.path.split("/", 1)[0] for e in entries}
         if len(tops) == 1 and all("/" in e.path for e in entries):
             self.prefix = next(iter(tops))
             self.root_title = self.clean_name(self.prefix)
-        csv_paths = {e.path for e in entries if e.suffix == ".csv"}
-        for entry in entries:
-            is_note = entry.suffix in NOTE_SUFFIXES or entry.suffix == ".canvas"
-            if (is_note or (entry.suffix == ".csv" and self.source == "notion")) and (
-                entry.too_large_for_a_note
-            ):
-                _note_text(entry, self.plan)
-                continue
-            if is_note:
-                self._note(entry, "canvas" if entry.suffix == ".canvas" else "md")
-            elif entry.suffix == ".csv" and self.source == "notion":
-                # "Base_all.csv" holds all the rows: it is preferred to "Base.csv".
-                if (
-                    not entry.path.endswith("_all.csv")
-                    and entry.path[:-4] + "_all.csv" in csv_paths
-                ):
-                    continue
-                self._note(entry, "csv")
-            else:
-                self.attachments[_fold(entry.name)].append(entry)
-        self._structure()
-        for note in self.notes.values():
-            self._content(note)
+
+    def _sort_entry(self, entry: Entry, csv_paths: set[str]) -> None:
+        """A page (a note, a canvas, a Notion table) or an attachment."""
+        is_note = entry.suffix in NOTE_SUFFIXES or entry.suffix == ".canvas"
+        notion_table = entry.suffix == ".csv" and self.source == "notion"
+        if (is_note or notion_table) and entry.too_large_for_a_note:
+            _note_text(entry, self.plan)  # warns
+            return
+        if is_note:
+            self._note(entry, "canvas" if entry.suffix == ".canvas" else "md")
+        elif notion_table:
+            # "Base_all.csv" holds all the rows: it is preferred to "Base.csv".
+            if not entry.path.endswith("_all.csv") and entry.path[:-4] + "_all.csv" in csv_paths:
+                return
+            self._note(entry, "csv")
+        else:
+            self.attachments[_fold(entry.name)].append(entry)
 
     def _note(self, entry: Entry, kind: str) -> None:
         stem = posixpath.splitext(entry.name)[0].removesuffix("_all")
@@ -379,7 +411,7 @@ class _FileTree:
                 return owner.item.id
             folder = folders.get(directory)
             if folder is None:
-                name = self.clean_name(posixpath.basename(directory)) or "Dossier"
+                name = self.clean_name(posixpath.basename(directory)) or tr("Folder")
                 folder = PlannedItem(uuid.uuid4(), "folder", name)
                 folders[directory] = folder
                 folder.parent_id = parent_for(posixpath.dirname(directory))
@@ -389,12 +421,10 @@ class _FileTree:
             note.item.parent_id = parent_for(posixpath.dirname(note.path))
         # Order: folders then pages, by name, at each level.
         items = [*folders.values(), *(n.item for n in self.notes.values())]
-        items.sort(key=lambda i: (i.kind != "folder", _natural(i.title)))
+        items.sort(key=folders_then_pages)
         self.plan.items.extend(items)
 
     def _content(self, note: _Note) -> None:
-        if note.entry is None:
-            return
         text = _note_text(note.entry, self.plan)
         if text is None:
             return
@@ -412,51 +442,7 @@ class _FileTree:
         front, raw_front, body = split_front_matter(text)
         prelude: list[Node] = []
         if front is not None:
-            title = front.get("title")
-            if isinstance(title, str) and title.strip():
-                note.item.title = note.title = title.strip()
-            note.item.tags.extend(
-                t for t in _tags(front.get("tags", front.get("tag"))) if t not in note.item.tags
-            )
-            note.item.aliases = clean_aliases(front.get("aliases", front.get("alias")))
-            description = front.get("description")
-            if isinstance(description, str) and description.strip():
-                note.item.description = description.strip()
-            # YAML reads an unquoted day as a date.
-            journal = front.get("journal")
-            journal = journal.isoformat() if isinstance(journal, date) else journal
-            if is_day(journal):
-                note.item.journal = journal
-            for key in ("created", "date", "created_at", "creation date"):
-                created = _timestamp(front.get(key))
-                if created is not None:
-                    note.item.created_ms = created
-                    break
-            for key in ("updated", "modified"):
-                edited = _timestamp(front.get(key))
-                if edited is not None:
-                    note.item.edited_ms = edited
-                    break
-            note.item.icon = (
-                _front_icon(front.get("icon"))
-                or self._front_icon_file(front.get("icon"), note)
-                or note.item.icon
-            )
-            used = self._front_cover(front, note)
-            rest = {
-                k: v
-                for k, v in front.items()
-                if str(k).lower() not in FRONT_USED | FRONT_NOISE | used and v != {}
-            }
-            for key in list(rest):
-                planned = front_matter_property(str(key), rest[key])
-                if planned is not None:
-                    note.item.properties.append(planned)
-                    del rest[key]
-            if rest:
-                source = yaml.safe_dump(rest, allow_unicode=True, sort_keys=False).rstrip()
-                prelude.append(imported("yaml", source, self.options.origin, tr("Properties")))
-                self.plan.imported_blocks += 1
+            prelude = self._front_matter(front, note)
         elif raw_front is not None:
             prelude.append(
                 imported("yaml", raw_front, self.options.origin, tr("Unreadable front matter"))
@@ -475,6 +461,35 @@ class _FileTree:
         if prelude:
             outcome.doc["content"] = [*prelude, *outcome.doc["content"]]
         note.item.content = outcome.doc
+
+    def _front_matter(self, front: dict[Any, Any], note: _Note) -> list[Node]:
+        """Reads the front matter into the page; the blocks it adds before the content (the
+        properties Trameo has no place for, kept as YAML)."""
+        title = front.get("title")
+        if isinstance(title, str) and title.strip():
+            note.item.title = note.title = title.strip()
+        _front_fields(front, note.item)
+        note.item.icon = (
+            _front_icon(front.get("icon"))
+            or self._front_icon_file(front.get("icon"), note)
+            or note.item.icon
+        )
+        used = self._front_cover(front, note)
+        rest = {
+            k: v
+            for k, v in front.items()
+            if str(k).lower() not in FRONT_USED | FRONT_NOISE | used and v != {}
+        }
+        for key in list(rest):
+            planned = front_matter_property(str(key), rest[key])
+            if planned is not None:
+                note.item.properties.append(planned)
+                del rest[key]
+        if not rest:
+            return []
+        source = yaml.safe_dump(rest, allow_unicode=True, sort_keys=False).rstrip()
+        self.plan.imported_blocks += 1
+        return [imported("yaml", source, self.options.origin, tr("Properties"))]
 
     def _front_icon_file(self, value: Any, note: _Note) -> str | None:
         """Image icon of a Trameo export (#22): an image of the archive, as `file:<uuid>`."""
@@ -548,14 +563,7 @@ class _FileTree:
         width = max(len(r) for r in rows)
 
         def cell(value: str, header: bool) -> Node:
-            paragraph: Node = {"type": "paragraph"}
-            if value:
-                paragraph["content"] = [{"type": "text", "text": value}]
-            return {
-                "type": "tableHeader" if header else "tableCell",
-                "attrs": {"colspan": 1, "rowspan": 1},
-                "content": [paragraph],
-            }
+            return table_cell([{"type": "text", "text": value}] if value else [], header)
 
         table_rows = [
             {
@@ -608,7 +616,7 @@ class _JoplinResolver:
         self,
         notes: dict[str, PlannedItem],
         resources: dict[str, tuple[Entry, dict[str, str]]],
-        files: _Files,
+        files: FileRegistry,
     ) -> None:
         self.notes = notes
         self.resources = resources
@@ -626,7 +634,7 @@ class _JoplinResolver:
             return None
         entry, meta = found
         name = meta.get("title") or meta.get("filename") or entry.name
-        return self.files.add(entry, name=name, media_type=meta.get("mime") or None)
+        return _add_entry(self.files, entry, name=name, media_type=meta.get("mime") or None)
 
 
 def _joplin_jex(archive: Archive, plan: Plan, max_file: int | None) -> None:
@@ -656,7 +664,7 @@ def _joplin_jex(archive: Archive, plan: Plan, max_file: int | None) -> None:
             bodies[item_id] = rest.lstrip("\n")
             parents[item_id] = meta.get("parent_id", "")
         elif kind == "2":
-            folders[item_id] = PlannedItem(uuid.uuid4(), "folder", title.strip() or "Carnet")
+            folders[item_id] = PlannedItem(uuid.uuid4(), "folder", title.strip() or tr("Notebook"))
             parents[item_id] = meta.get("parent_id", "")
         elif kind == "4":
             resource = files_by_id.get(item_id)
@@ -674,7 +682,7 @@ def _joplin_jex(archive: Archive, plan: Plan, max_file: int | None) -> None:
         note, tag = notes.get(note_id), tags.get(tag_id)
         if note is not None and tag and tag not in note.tags:
             note.tags.append(tag)
-    files = _Files(archive, plan, max_file)
+    files = FileRegistry(plan, max_file)
     resolver = _JoplinResolver(notes, resources, files)
     options = Options(origin="Joplin", soft_break="break")
     for item_id, item in notes.items():
@@ -684,7 +692,7 @@ def _joplin_jex(archive: Archive, plan: Plan, max_file: int | None) -> None:
         plan.imported_blocks += outcome.imported_blocks
         item.content = outcome.doc
     items = [*folders.values(), *notes.values()]
-    items.sort(key=lambda i: (i.kind != "folder", _natural(i.title)))
+    items.sort(key=folders_then_pages)
     plan.items.extend(items)
 
 
@@ -695,7 +703,7 @@ def _is_jex(archive: Archive) -> bool:
 
 def _affine_snapshots(archive: Archive, plan: Plan, max_file: int | None) -> None:
     """AFFiNE snapshots: one document per `.snapshot.json`, files in `assets/`."""
-    files = _Files(archive, plan, max_file)
+    files = FileRegistry(plan, max_file)
     assets = {
         affine.asset_stem(e.path): e
         for e in archive
@@ -741,7 +749,7 @@ def _affine_snapshots(archive: Archive, plan: Plan, max_file: int | None) -> Non
 
     def file(source_id: str, name: str | None, mime: str | None) -> FileTarget | None:
         entry = assets.get(source_id)
-        return files.add(entry, name=name, media_type=mime) if entry is not None else None
+        return _add_entry(files, entry, name=name, media_type=mime) if entry is not None else None
 
     databases: list[PlannedItem] = []
     for _, item, data in docs:
@@ -757,7 +765,7 @@ def _affine_snapshots(archive: Archive, plan: Plan, max_file: int | None) -> Non
             plan.warn(tr("{path}: {warning}", path=item.title, warning=warning))
         plan.imported_blocks += context.imported_blocks
     items = [item for _, item, _ in docs]
-    items.sort(key=lambda i: _natural(i.title))
+    items.sort(key=lambda i: natural_key(i.title))
     plan.items.extend([*items, *databases])
 
 
@@ -765,7 +773,7 @@ def build_plan(source: str, archive: Archive, max_file: int | None) -> tuple[Pla
     """Import plan of an archive. Also returns the name of the archive to reuse in the
     title of the import folder (the single root folder of a vault, for example)."""
     if source not in SOURCES:
-        raise ValueError(f"source inconnue : {source}")
+        raise ValueError(f"unknown source: {source}")
     plan = Plan(source)
     if source == "joplin" and _is_jex(archive):
         _joplin_jex(archive, plan, max_file)

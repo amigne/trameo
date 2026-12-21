@@ -9,7 +9,7 @@ from typing import Annotated
 from fastapi import APIRouter, Body, Request, Response, status
 from pydantic import BaseModel, Field, field_validator
 
-from trameo.api.bootstrap import adopt_or_create_personal
+from trameo.api.bootstrap import Services, adopt_or_create_personal
 from trameo.api.errors import ApiError
 from trameo.api.print_tickets import is_print_ticket
 from trameo.api.security import (
@@ -23,6 +23,7 @@ from trameo.api.security import (
     clear_session_cookie,
     client_ip,
     client_network,
+    counted_attempt,
     set_session_cookie,
 )
 from trameo.identity import (
@@ -223,21 +224,13 @@ async def get_session(services: ServicesDep, user: OptionalUser) -> SessionOut:
 async def setup(
     body: SetupIn, request: Request, response: Response, services: ServicesDep
 ) -> UserOut:
-    tried = login_limiter.attempt(f"ip:{client_ip(request)}")
-    if tried is None:
-        raise ApiError(status.HTTP_429_TOO_MANY_REQUESTS, "too_many_attempts", "Too many attempts")
     try:
-        user = await services.identity.create_first_admin(
-            body.setup_code, body.email, body.name, body.password
-        )
+        with counted_attempt(login_limiter, f"ip:{client_ip(request)}", counts=(BadSetupCode,)):
+            user = await services.identity.create_first_admin(
+                body.setup_code, body.email, body.name, body.password
+            )
     except (IdentityError, WeakPassword) as exc:
-        if not isinstance(exc, BadSetupCode):
-            tried.cancel()
         raise bad_request(exc) from exc
-    except BaseException:
-        tried.cancel()
-        raise
-    tried.cancel()
     await adopt_or_create_personal(services, user)
     token = await services.identity.open_session(user.id, request.headers.get("user-agent"))
     set_session_cookie(request, response, token)
@@ -252,7 +245,7 @@ def _too_many() -> ApiError:
     )
 
 
-async def checked_account(body: LoginIn, request: Request, services: ServicesDep) -> UserInfo:
+async def checked_account(body: LoginIn, request: Request, services: Services) -> UserInfo:
     """The account behind an address and a password, within the sign-in limits."""
     ip = f"ip:{client_ip(request)}"
     account = f"email:{body.email.strip().lower()}"
@@ -380,6 +373,14 @@ async def create_sync_ticket(
 async def logout(
     request: Request, response: Response, services: ServicesDep, user: OptionalUser
 ) -> None:
+    """Closes the browser session. Not available with an access token: a native client
+    signs out with `DELETE /auth/device`, a script revokes its token."""
+    if user is not None and user.token is not None:
+        raise ApiError(
+            status.HTTP_403_FORBIDDEN,
+            "session_required",
+            "Not available with an access token: sign in instead",
+        )
     if user is not None:
         await services.identity.close_session(user.session)
         services.revoke_session(user.session)
@@ -409,21 +410,13 @@ async def change_password(
     services: ServicesDep,
     user: SessionOnlyUser,
 ) -> None:
-    tried = login_limiter.attempt(f"password:{user.user.id}")
-    if tried is None:
-        raise ApiError(status.HTTP_429_TOO_MANY_REQUESTS, "too_many_attempts", "Too many attempts")
     try:
-        await services.identity.change_password(
-            user.user.id, body.current_password, body.new_password, keep_session=user.session
-        )
+        with counted_attempt(login_limiter, f"password:{user.user.id}", counts=(WrongPassword,)):
+            await services.identity.change_password(
+                user.user.id, body.current_password, body.new_password, keep_session=user.session
+            )
     except (IdentityError, WeakPassword) as exc:
-        if not isinstance(exc, WrongPassword):
-            tried.cancel()
         raise bad_request(exc) from exc
-    except BaseException:
-        tried.cancel()
-        raise
-    tried.cancel()
     # The other devices are signed out and the tokens revoked: their sync connections too.
     services.hub.revoke(
         lambda p: (

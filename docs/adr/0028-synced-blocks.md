@@ -1,6 +1,6 @@
 # ADR 0028 — Synced blocks
 
-- **Status**: accepted (first version: creation, copies, editing in place, other places, detaching, search, Markdown export, Notion import; turning blocks into a synced block, #34)
+- **Status**: accepted (creation, copies, editing in place, other places, detaching, search, Markdown export, Notion import, and turning blocks into a synced block, #34)
 - **Date**: 2026-12-05
 - Implements [amigne/trameo#8](https://github.com/amigne/trameo/issues/8).
 

@@ -12,17 +12,18 @@ from fastapi import APIRouter, Body, Request, Response, status
 from pydantic import BaseModel, Field
 
 from trameo.access import LastOwner
-from trameo.api.bootstrap import delete_workspace
+from trameo.api.bootstrap import Services, delete_workspace
 from trameo.api.errors import ApiError
 from trameo.api.security import (
     CurrentUser,
     ServicesDep,
     SessionOnlyUser,
     clear_session_cookie,
+    counted_attempt,
 )
 from trameo.api.v1.auth import login_limiter
 from trameo.api.v1.users import WorkspaceName, deletion_preview
-from trameo.identity import IdentityError
+from trameo.identity import IdentityError, SessionUser
 
 router = APIRouter(prefix="/me", tags=["auth"])
 
@@ -44,7 +45,7 @@ class OwnDeletionIn(BaseModel):
     password: str = Field(max_length=1024)
 
 
-async def _own_preview(services: ServicesDep, user: CurrentUser) -> OwnDeletionPreview:
+async def _own_preview(services: Services, user: SessionUser) -> OwnDeletionPreview:
     preview = await deletion_preview(services, user.user)
     return OwnDeletionPreview(
         personal_workspace=preview.personal_workspace,
@@ -68,19 +69,11 @@ async def delete_own_account(
     user: SessionOnlyUser,
 ) -> None:
     account = user.user
-    tried = login_limiter.attempt(f"password:{account.id}")
-    if tried is None:
-        raise ApiError(status.HTTP_429_TOO_MANY_REQUESTS, "too_many_attempts", "Too many attempts")
-    try:
-        right = await services.identity.check_password(account.id, body.password)
-    except BaseException:
-        tried.cancel()
-        raise
-    if not right:
-        raise ApiError(
-            status.HTTP_400_BAD_REQUEST, "wrong_password", "Current password is incorrect"
-        )
-    tried.cancel()
+    with counted_attempt(login_limiter, f"password:{account.id}", counts=(ApiError,)):
+        if not await services.identity.check_password(account.id, body.password):
+            raise ApiError(
+                status.HTTP_400_BAD_REQUEST, "wrong_password", "Current password is incorrect"
+            )
     preview = await _own_preview(services, user)
     if preview.last_admin:
         raise ApiError(

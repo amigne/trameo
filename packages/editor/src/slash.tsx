@@ -3,20 +3,17 @@
  */
 import { type Editor, Extension } from "@tiptap/core";
 import { PluginKey } from "@tiptap/pm/state";
-import { ReactRenderer } from "@tiptap/react";
-import Suggestion, {
-  exitSuggestion,
-  type SuggestionKeyDownProps,
-  type SuggestionProps,
-} from "@tiptap/suggestion";
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
+import Suggestion, { type SuggestionProps } from "@tiptap/suggestion";
+import { forwardRef } from "react";
 import type { SlashItem } from "./contract.ts";
 import { shown } from "./entries.ts";
 import { isCaption } from "./extensions.ts";
 import { t } from "./i18n.ts";
+import type { MenuHandle } from "./suggestion-menu.tsx";
+import { suggestionMenu, useSuggestionMenu } from "./suggestion-menu.tsx";
 import { type TemplateHost, templateSlashItems } from "./templates.ts";
 
-export const slashPluginKey = new PluginKey("trameoSlash");
+const slashPluginKey = new PluginKey("trameoSlash");
 
 function fold(text: string): string {
   return text
@@ -51,44 +48,13 @@ export function filterSlashItems(items: readonly SlashItem[], query: string): Sl
   return scored.sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(([, , item]) => item);
 }
 
-interface MenuHandle {
-  onKeyDown(event: KeyboardEvent): boolean;
-}
-
 type MenuProps = SuggestionProps<SlashItem, SlashItem>;
 
 const SlashMenu = forwardRef<MenuHandle, MenuProps>(function SlashMenu(
   { items, command, query },
   ref,
 ) {
-  const [active, setActive] = useState(0);
-  const list = useRef<HTMLDivElement>(null);
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: back to the top on every search.
-  useEffect(() => setActive(0), [query]);
-  useEffect(() => {
-    list.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: "nearest" });
-  }, [active]);
-
-  useImperativeHandle(ref, () => ({
-    onKeyDown(event) {
-      if (items.length === 0) return false;
-      if (event.key === "ArrowDown") {
-        setActive((i) => (i + 1) % items.length);
-        return true;
-      }
-      if (event.key === "ArrowUp") {
-        setActive((i) => (i - 1 + items.length) % items.length);
-        return true;
-      }
-      if (event.key === "Enter" || event.key === "Tab") {
-        const item = items[active];
-        if (item) command(item);
-        return true;
-      }
-      return false;
-    },
-  }));
+  const { active, setActive, list } = useSuggestionMenu(items, query, command, ref);
 
   if (items.length === 0) {
     return (
@@ -139,7 +105,7 @@ const SlashMenu = forwardRef<MenuHandle, MenuProps>(function SlashMenu(
   );
 });
 
-export interface SlashOptions {
+interface SlashOptions {
   items: readonly SlashItem[];
   /** Templates of the workspace, inserted from the menu (#19). */
   templates: TemplateHost | null;
@@ -180,34 +146,7 @@ export const SlashCommand = Extension.create<SlashOptions>({
             query,
           ).slice(0, 30),
         command: ({ editor, range, props }) => props.run(editor, range),
-        render: () => {
-          let renderer: ReactRenderer<MenuHandle, MenuProps> | null = null;
-          let unmount: (() => void) | null = null;
-          return {
-            onStart: (props) => {
-              renderer = new ReactRenderer(SlashMenu, {
-                props,
-                editor: props.editor,
-                className: "trameo-suggestion",
-              });
-              unmount = props.mount(renderer.element as HTMLElement);
-            },
-            onUpdate: (props) => renderer?.updateProps(props),
-            onKeyDown: ({ event, view }: SuggestionKeyDownProps) => {
-              if (event.key === "Escape") {
-                exitSuggestion(view, slashPluginKey);
-                return true;
-              }
-              return renderer?.ref?.onKeyDown(event) ?? false;
-            },
-            onExit: () => {
-              unmount?.();
-              renderer?.destroy();
-              renderer = null;
-              unmount = null;
-            },
-          };
-        },
+        render: suggestionMenu(SlashMenu, slashPluginKey, (props) => props),
       }),
     ];
   },

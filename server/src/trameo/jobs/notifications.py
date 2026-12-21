@@ -16,7 +16,6 @@ from trameo.core.config import Settings
 from trameo.core.crypto import KeyBox
 from trameo.core.i18n import SOURCE_LANGUAGE, language_of
 from trameo.core.mail import smtp_config
-from trameo.core.network import AddressPolicy
 from trameo.core.webpush import vapid_of
 from trameo.documents import DocumentService
 from trameo.identity import IdentityService
@@ -51,7 +50,7 @@ class NotificationDirectory:
 
     async def readers(self, page_id: UUID, user_ids: Collection[UUID]) -> set[UUID]:
         page = await self.documents.get_page(page_id)
-        if page is None or page.trashed_at is not None:
+        if page is None or page.in_trash:
             return set()
         wanted = set(user_ids)
         return {
@@ -116,7 +115,7 @@ def build_notifications(
         settings.smtp_host,
         settings.smtp_port,
         settings.smtp_user,
-        settings.smtp_password,
+        settings.smtp_secret,
         settings.smtp_from,
         settings.smtp_security,
     )
@@ -131,7 +130,7 @@ def build_notifications(
         core_registry(
             smtp,
             KeyBox.from_settings(settings.master_key, settings.master_key_previous),
-            AddressPolicy.restricted(settings.notify_allowed_networks.split(",")),
+            settings.notify_policy,
             vapid_of(settings),
         ),
         directory,

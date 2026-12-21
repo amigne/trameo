@@ -1,25 +1,25 @@
-# Écrire un module de blocs
+# Writing a block module
 
-Un module ajoute des blocs à l'éditeur de Trameo. Les blocs de base (`packages/blocks-core`) sont eux-mêmes un module : tout ce qu'ils font, un module tiers peut le faire. L'exemple complet se trouve dans [`extensions/progress`](../extensions/progress), un bloc « barre de progression ». Les choix de conception sont expliqués dans l'[ADR 0005](adr/0005-modules-de-blocs.md).
+A module adds blocks to the Trameo editor. The core blocks (`packages/blocks-core`) are a module themselves: anything they do, a third-party module can do. The full example is in [`extensions/progress`](../extensions/progress), a "progress bar" block. [ADR 0005](adr/0005-block-modules.md) explains the design choices.
 
-Un module comporte deux parties :
+A module has two parts:
 
-| Partie  | Paquet                                 | Rôle                                                                  |
-| ------- | -------------------------------------- | --------------------------------------------------------------------- |
-| Web     | npm, exporte un `TrameoModule`         | Le bloc dans l'éditeur : nœud TipTap, vue React, menu « / », Markdown |
-| Serveur | Python, point d'entrée `trameo.blocks` | Export Markdown et texte pour la recherche, sans navigateur           |
+| Part   | Package                             | Role                                                                 |
+| ------ | ----------------------------------- | -------------------------------------------------------------------- |
+| Web    | npm, exports a `TrameoModule`       | The block in the editor: TipTap node, React view, "/" menu, Markdown |
+| Server | Python, `trameo.blocks` entry point | Markdown export and text for search, without a browser               |
 
-La partie serveur est facultative. Sans elle, l'export d'une page reprend le texte du bloc, ou ses attributs dans un commentaire HTML.
+The server part is optional. Without it, the export of a page takes the text of the block, or its attributes in an HTML comment.
 
-Un module importe uniquement l'API des modules, `@trameo/module-api` côté web et `trameo_module_api` côté serveur, et déclare la plage de versions qu'il prend en charge (`api: "^1.0"`) ainsi qu'un manifeste `trameo-module.json`. Voir [l'API des modules](module-api.md) (en anglais) et l'[ADR 0048](adr/0048-module-api.md).
+A module imports only the module API, `@trameo/module-api` on the web side and `trameo_module_api` on the server side. It declares the range of versions it supports (`api: "^1.0"`) and a `trameo-module.json` manifest. See [the module API](module-api.md) and [ADR 0048](adr/0048-module-api.md).
 
-## 1. Le bloc dans l'éditeur
+## 1. The block in the editor
 
 ```tsx
 import { defineModule, Node } from "@trameo/module-api";
 
 const Sensor = Node.create({
-  name: "haSensor", // préfixé par le nom du module, et stocké dans les documents
+  name: "haSensor", // prefixed with the module name, and stored in documents
   group: "block",
   atom: true,
   addAttributes: () => ({ entity: { default: "" } }),
@@ -41,42 +41,42 @@ export default defineModule({
         {
           id: "ha-sensor",
           command: "ha-sensor",
-          title: "Capteur",
-          keywords: ["domotique", "sensor"],
+          title: "Sensor",
+          keywords: ["home automation", "sensor"],
           group: "Modules",
           run: (editor, range) =>
             editor.chain().focus().deleteRange(range).insertContent({ type: "haSensor" }).run(),
         },
       ],
-      toMarkdown: (node, ctx) => `Capteur ${ctx.escape(String(node.attrs?.entity ?? ""))}`,
+      toMarkdown: (node, ctx) => `Sensor ${ctx.escape(String(node.attrs?.entity ?? ""))}`,
       plainText: (node) => String(node.attrs?.entity ?? ""),
     },
   ],
 });
 ```
 
-Points à respecter :
+Rules to follow:
 
-- **Le type est définitif.** Il est enregistré dans chaque page qui contient le bloc. Préfixez-le par l'identifiant du module, en camelCase, sans tiret.
-- **Les attributs aussi.** Pour faire évoluer un bloc, ajoutez des attributs avec une valeur par défaut, et incrémentez `version`. Pour renommer ou transformer un attribut, déclarez une migration (`migrations`, des deux côtés) : voir [Block migrations](module-api.md#block-migrations) et l'[ADR 0049](adr/0049-block-migrations.md).
-- **La conversion travaille sur le JSON ProseMirror** (`BlockNode`), pas sur l'éditeur : elle doit rester pure. `ctx` fournit `blocks`, `inline`, `text`, `indent` et `escape`, avec les mêmes règles que le serveur.
-- Deux modules ne peuvent pas déclarer le même type : le registre refuse de démarrer et nomme les deux modules.
-- **Chaque entrée du menu « / » a une commande en anglais** (`command`), la même quelle que soit la langue de l'interface : minuscules, chiffres et tirets, unique parmi tous les modules (le registre refuse sinon). Elle passe avant le titre dans la recherche et s'affiche à droite de l'entrée. Préfixez-la par l'identifiant du module.
-- **Interface d'un bloc.** Outre le menu « / », un bloc peut déclarer une barre d'outils affichée tant que le curseur est dedans (`contextToolbar`, comme celle du tableau), et un bouton de la barre de mise en forme peut ouvrir un panneau (`panel`, comme le choix des couleurs). Un module peut aussi ajouter des boutons à cette barre sans marque (`toolbar`, comme l'alignement).
-- **Ce qui ne se partage pas ne s'écrit pas.** Un état d'affichage (bloc replié, onglet choisi) reste dans la vue : l'écrire dans la page le changerait pour tout le monde, et un lecteur ne le pourrait pas.
-- **Couleurs par nom** (`red`, `blue`…, voir `COLORS` dans `@trameo/blocks-core`), pas par valeur : le thème choisit la teinte.
-- **Notes et liens dans l'export.** `ctx.footnote(texte)` renvoie l'appel de note (`[^1]`) et ajoute sa définition en fin de page ; `ctx.pageTitle(id)` donne le titre actuel d'une page de l'espace, ou null. Côté serveur : `ctx.footnote` et `ctx.page_title`. `ctx.root` donne le document entier en cours de conversion, comme le fait le sommaire (même nom des deux côtés).
-- **Un lien vers une page** passe par `pageHostOf(editor)` (recherche, ouverture) et `usePage(editor, id)` (titre actuel), sans connaître l'arbre ni le routage.
-- **Un bloc qui joint un fichier** l'enregistre dans un attribut nommé `fileId` ([ADR 0008](adr/0008-fichiers-joints.md)). Le serveur relève cet attribut pour les droits de lecture, le ménage et l'export zip, sans rien savoir du bloc. Dans la vue, `fileHostOf(editor)` donne l'hôte des fichiers (`add` pour envoyer un `File`, `canUpload`), et `useFile(editor, fileId)` l'adresse à afficher et l'état d'envoi. Dans l'export, `exportPath(fileId, nom)` donne le chemin du fichier dans le zip ; `export_path` de `trameo_module_api` fait de même côté serveur.
+- **The type is final.** It is stored in every page that contains the block. Prefix it with the module id, in camelCase, without a hyphen.
+- **So are the attributes.** To evolve a block, add attributes with a default value, and increase `version`. To rename or transform an attribute, declare a migration (`migrations`, on both sides): see [Block migrations](module-api.md#block-migrations) and [ADR 0049](adr/0049-block-migrations.md).
+- **The conversion works on the ProseMirror JSON** (`BlockNode`), not on the editor: it must stay pure. `ctx` provides `blocks`, `inline`, `text`, `indent` and `escape`, with the same rules as the server.
+- Two modules cannot declare the same type: the registry refuses to start and names both modules.
+- **Each "/" menu entry has an English command** (`command`), the same whatever the interface language: lowercase letters, digits and hyphens, unique across all modules (otherwise the registry refuses it). It ranks before the title in the search and is shown on the right of the entry. Prefix it with the module id.
+- **A block's interface.** Besides the "/" menu, a block can declare a toolbar shown while the cursor is inside it (`contextToolbar`, like the table's), and a button of the formatting toolbar can open a panel (`panel`, like the color picker). A module can also add buttons to this toolbar without a mark (`toolbar`, like alignment).
+- **What is not shared is not written.** A display state (block collapsed, tab selected) stays in the view: writing it into the page would change it for everyone, and a reader could not.
+- **Colors by name** (`red`, `blue`…, see `COLORS` in `@trameo/blocks-core`), not by value: the theme chooses the shade.
+- **Notes and links in the export.** `ctx.footnote(text)` returns the note reference (`[^1]`) and adds its definition at the end of the page; `ctx.pageTitle(id)` gives the current title of a page of the workspace, or null. On the server side: `ctx.footnote` and `ctx.page_title`. `ctx.root` gives the whole document being converted, as the table of contents does (same name on both sides).
+- **A link to a page** goes through `pageHostOf(editor)` (search, opening) and `usePage(editor, id)` (current title), without knowing the tree or the routing.
+- **A block that attaches a file** stores it in an attribute named `fileId` ([ADR 0008](adr/0008-attached-files.md)). The server reads this attribute for read permissions, cleanup and the zip export, without knowing anything about the block. In the view, `fileHostOf(editor)` gives the file host (`add` to upload a `File`, `canUpload`), and `useFile(editor, fileId)` gives the address to display and the upload state. In the export, `exportPath(fileId, name)` gives the path of the file in the zip; `export_path` from `trameo_module_api` does the same on the server side.
 
-## 2. La conversion côté serveur
+## 2. The server-side conversion
 
 ```python
 from trameo_module_api import BlockConverter, BlockModule, MarkdownContext, Node
 
 
 def to_markdown(node: Node, ctx: MarkdownContext) -> str:
-    return f"Capteur {ctx.escape(str((node.get('attrs') or {}).get('entity', '')))}"
+    return f"Sensor {ctx.escape(str((node.get('attrs') or {}).get('entity', '')))}"
 
 
 module = BlockModule(
@@ -87,32 +87,32 @@ module = BlockModule(
 ```
 
 ```toml
-# pyproject.toml du paquet
+# pyproject.toml of the package
 [project.entry-points."trameo.blocks"]
 ha = "trameo_block_ha:module"
 ```
 
-Les nombres lus dans Yjs sont normalisés comme en JavaScript (`1.0` devient `1`), de sorte que les deux conversions donnent le même texte.
+Numbers read from Yjs are normalized as in JavaScript (`1.0` becomes `1`), so that both conversions give the same text.
 
-## 3. Des cas partagés
+## 3. Shared cases
 
-Ajoutez un fichier dans `fixtures/blocks/` avec `"modules": ["ha"]`, un document, le Markdown et le texte attendus. Les tests du client (`apps/web/src/modules.test.ts`) et du serveur (`server/tests/test_blocks.py`) le vérifient tous les deux, une fois le module installé.
+Add a file in `fixtures/blocks/` with `"modules": ["ha"]`, a document, and the expected Markdown and text. The client tests (`apps/web/src/modules.test.ts`) and the server tests (`server/tests/test_blocks.py`) both check it, once the module is installed.
 
-## 4. Installer le module
+## 4. Installing the module
 
-Un module s'installe depuis l'interface, sans reconstruire les images ([ADR 0050](adr/0050-module-installer.md)) :
+A module is installed from the interface, without rebuilding the images ([ADR 0050](adr/0050-module-installer.md)):
 
-1. construisez le client et la roue (`pnpm --filter trameo-block-progress package` pour le module d'exemple) ;
-2. faites-en un paquet : `cd server && uv run trameo module pack ../extensions/progress` ;
-3. signez-le si vous le distribuez : `uv run trameo module sign <paquet> --key <clé>` ;
-4. un administrateur de l'instance l'installe dans **Administration › Modules**.
+1. build the client and the wheel (`pnpm --filter trameo-block-progress package` for the example module);
+2. make a package of them: `cd server && uv run trameo module pack ../extensions/progress`;
+3. sign it if you distribute it: `uv run trameo module sign <package> --key <key>`;
+4. an instance administrator installs it in **Administration › Modules**.
 
-Voir [Packaging and installing](module-api.md#packaging-and-installing) (en anglais) pour les vérifications faites à l'installation et au démarrage.
+See [Packaging and installing](module-api.md#packaging-and-installing) for the checks made at install and at startup.
 
-Un module peut encore être intégré à l'image : ajoutez-le aux dépendances et à la liste `builtIn` de `apps/web/src/modules.ts`, et au groupe `modules` de `server/pyproject.toml`, puis reconstruisez les images.
+A module can still be built into the image: add it to the dependencies and to the `builtIn` list of `apps/web/src/modules.ts`, and to the `modules` group of `server/pyproject.toml`, then rebuild the images.
 
-## Ce qui se passe sans le module
+## What happens without the module
 
-Un appareil qui n'a pas le module affiche le bloc comme « non pris en charge ici » et le conserve intact : il n'est ni modifié ni effacé, même si l'on édite le reste de la page (voir `packages/editor/src/preserve.ts`). On peut le déplacer ou le supprimer comme un bloc entier.
+A device that does not have the module shows the block as "not supported here" and keeps it intact: it is neither changed nor erased, even when the rest of the page is edited (see `packages/editor/src/preserve.ts`). It can be moved or deleted as a whole block.
 
-Un module s'exécute avec les mêmes droits que Trameo : n'installez que des modules dont vous lisez ou approuvez le code.
+A module runs with the same rights as Trameo: install only modules whose code you read or trust.

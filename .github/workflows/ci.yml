@@ -10,14 +10,35 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Only pull requests (#575): a branch keeps the run of each commit, since a release tag
+  # needs a successful run on its commit.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
+  checks:
+    name: Workflows and shell scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Pinned images (#575): a new release of a linter does not fail a run on its own.
+      - name: actionlint (and shellcheck in the run steps)
+        run: >-
+          docker run --rm -v "$PWD:/repo:ro" -w /repo
+          rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+          -oneline
+      - name: shellcheck
+        run: >-
+          docker run --rm -v "$PWD:/repo:ro" -w /repo
+          koalaman/shellcheck-alpine:v0.12.0@sha256:6c27438a73fe4eefccc8ec6043f212f3fa13c29d7588abc24338ecd11c4245dd
+          sh -c 'shellcheck scripts/*.sh scripts/*/*.sh'
+
   server:
-    name: Serveur (Python 3.15, uv)
+    name: Server (Python 3.15, uv)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -37,7 +58,9 @@ jobs:
           uv run ruff check . ../extensions
           uv run ruff format --check . ../extensions
       - name: mypy
-        run: uv run mypy
+        run: |
+          uv run mypy
+          uv run mypy ../extensions/progress/python/src
       - name: Boundaries between modules
         run: uv run lint-imports
       - name: Tests (PostgreSQL 19 via testcontainers)
@@ -79,6 +102,8 @@ jobs:
         run: pnpm test
       - name: Reports of the nightly dependency audit (#512)
         run: node --test scripts/security-audit/findings.test.mjs
+      - name: Version bump script (#572)
+        run: node --test scripts/bump-version.test.mjs
       - name: Build
         run: pnpm build
 
@@ -132,7 +157,9 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # In the crate, where rust-toolchain.toml chooses the Rust that builds it.
       - run: rustup target add aarch64-linux-android
+        working-directory: apps/desktop/src-tauri
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: apps/desktop/src-tauri
@@ -150,9 +177,14 @@ jobs:
           retention-days: 14
 
   images:
-    name: Images Docker
+    name: Docker images
     runs-on: ubuntu-latest
     needs: [server, web]
+    env:
+      POSTGRES_PASSWORD: ci
+      TRAMEO_URL: http://localhost:8080
+      TRAMEO_ADMIN_EMAIL: ci@exemple.fr
+      TRAMEO_ADMIN_PASSWORD: mot de passe ci
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -160,7 +192,6 @@ jobs:
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Start the full stack
         env:
-          POSTGRES_PASSWORD: ci
           TRAMEO_HTTP_PORT: "8080"
           TRAMEO_HTTPS_PORT: "8443"
           TRAMEO_BUILD_COMMIT: ${{ github.sha }}
@@ -175,65 +206,41 @@ jobs:
           node-version: 22
           cache: pnpm
       - name: Create the administrator account with the code from the log
-        env:
-          POSTGRES_PASSWORD: ci
         run: |
-          code=$(docker compose logs api | grep -oE '[A-Z2-9]{4}(-[A-Z2-9]{4}){3}' | tail -1)
-          test -n "$code"
+          code=$(docker compose logs api | scripts/setup-code.sh)
           curl -fsS -c cookies.txt -H 'Content-Type: application/json' \
-            -d "{\"setup_code\":\"$code\",\"email\":\"ci@exemple.fr\",\"name\":\"CI\",\"password\":\"mot de passe ci\"}" \
-            http://localhost:8080/api/v1/auth/setup
+            -d "{\"setup_code\":\"$code\",\"email\":\"$TRAMEO_ADMIN_EMAIL\",\"name\":\"CI\",\"password\":\"$TRAMEO_ADMIN_PASSWORD\"}" \
+            "$TRAMEO_URL/api/v1/auth/setup"
           echo "TRAMEO_SESSION=$(awk '$6 == "trameo_session" { print $7 }' cookies.txt)" >> "$GITHUB_ENV"
       - name: Several tabs of one browser, sign-out and another account (#171)
         run: |
           pnpm install --frozen-lockfile
           # The runner images ship Chrome's libraries; --with-deps fails on Ubuntu 26.04 (fonts).
           pnpm exec playwright-core install chromium
-          TRAMEO_URL=http://localhost:8080 TRAMEO_ADMIN_EMAIL=ci@exemple.fr \
-            TRAMEO_ADMIN_PASSWORD="mot de passe ci" node scripts/e2e/multi-tab-signout.mjs
+          node scripts/e2e/multi-tab-signout.mjs
       - name: Personal access tokens, created in the interface and used through Caddy (#212)
-        run: |
-          TRAMEO_URL=http://localhost:8080 TRAMEO_ADMIN_EMAIL=ci@exemple.fr \
-            TRAMEO_ADMIN_PASSWORD="mot de passe ci" node scripts/e2e/api-tokens.mjs
+        run: node scripts/e2e/api-tokens.mjs
       - name: Image icons in Chromium, Firefox and WebKit (#22)
         run: |
           pnpm exec playwright-core install --with-deps firefox webkit
-          TRAMEO_URL=http://localhost:8080 TRAMEO_ADMIN_EMAIL=ci@exemple.fr \
-            TRAMEO_ADMIN_PASSWORD="mot de passe ci" node scripts/e2e/image-icons.mjs
+          node scripts/e2e/image-icons.mjs
       - name: Narrow table columns keep their labels inside (#436)
-        run: |
-          TRAMEO_URL=http://localhost:8080 TRAMEO_ADMIN_EMAIL=ci@exemple.fr \
-            TRAMEO_ADMIN_PASSWORD="mot de passe ci" node scripts/e2e/narrow-columns.mjs
+        run: node scripts/e2e/narrow-columns.mjs
       - name: Title focus after a creation from the sidebar (#434)
-        run: |
-          TRAMEO_URL=http://localhost:8080 TRAMEO_ADMIN_EMAIL=ci@exemple.fr \
-            TRAMEO_ADMIN_PASSWORD="mot de passe ci" node scripts/e2e/title-focus.mjs
+        run: node scripts/e2e/title-focus.mjs
       - name: Empty items deleted for good, with Undo (#435)
-        run: |
-          TRAMEO_URL=http://localhost:8080 TRAMEO_ADMIN_EMAIL=ci@exemple.fr \
-            TRAMEO_ADMIN_PASSWORD="mot de passe ci" node scripts/e2e/delete-empty.mjs
+        run: node scripts/e2e/delete-empty.mjs
       - name: Views of a database block, apart from the database's (#439)
-        run: |
-          TRAMEO_URL=http://localhost:8080 TRAMEO_ADMIN_EMAIL=ci@exemple.fr \
-            TRAMEO_ADMIN_PASSWORD="mot de passe ci" node scripts/e2e/block-views.mjs
+        run: node scripts/e2e/block-views.mjs
       - name: Due date of a scratchpad note, chosen in the note (#474)
-        run: |
-          TRAMEO_URL=http://localhost:8080 TRAMEO_ADMIN_EMAIL=ci@exemple.fr \
-            TRAMEO_ADMIN_PASSWORD="mot de passe ci" node scripts/e2e/scratchpad-due.mjs
+        run: node scripts/e2e/scratchpad-due.mjs
       - name: PDF made by the server, through the rendering service (#2)
-        run: |
-          TRAMEO_URL=http://localhost:8080 TRAMEO_ADMIN_EMAIL=ci@exemple.fr \
-            TRAMEO_ADMIN_PASSWORD="mot de passe ci" node scripts/e2e/server-pdf.mjs
+        run: node scripts/e2e/server-pdf.mjs
       - name: Presence and cursors of two members on a page (#88)
-        run: |
-          TRAMEO_URL=http://localhost:8080 TRAMEO_ADMIN_EMAIL=ci@exemple.fr \
-            TRAMEO_ADMIN_PASSWORD="mot de passe ci" node scripts/e2e/presence.mjs
+        run: node scripts/e2e/presence.mjs
       - name: Yjs ↔ server compatibility and tree, through Caddy
         run: |
-          pnpm install --frozen-lockfile
           TRAMEO_SYNC_URL=ws://localhost:8080/sync pnpm --filter @trameo/sync --filter @trameo/workspace --filter @trameo/web test
       - name: Logs on failure
         if: failure()
-        env:
-          POSTGRES_PASSWORD: ci
         run: docker compose logs

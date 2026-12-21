@@ -52,7 +52,7 @@ Some actions stay with a browser session, whatever the token's access (403 `sess
 - managing tokens (a token cannot create or list tokens);
 - the password, the sessions (devices), deleting the account.
 
-The sync WebSocket does not accept tokens yet: a browser cannot put an `Authorization` header on a WebSocket. The native clients (#91) will exchange their token for a short-lived, single-use ticket (`POST /api/v1/sync/ticket`) that `/sync` accepts.
+The sync WebSocket does not accept tokens: a browser cannot put an `Authorization` header on a WebSocket. A native client exchanges its token for a short-lived, single-use ticket (`POST /api/v1/sync/ticket`) that `/sync` accepts ([ADR 0041](0041-native-clients.md)).
 
 ### Origin and CSRF
 

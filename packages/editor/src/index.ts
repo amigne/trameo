@@ -17,6 +17,7 @@ export {
   findBlock,
   newBlockId,
 } from "./block-ids.ts";
+export { ErrorBoundary, guardedNodeView, nodeView } from "./boundary.tsx";
 export {
   type ButtonAutomation,
   type ButtonHost,
@@ -122,7 +123,14 @@ export {
   parseIcon,
   useIconFiles,
 } from "./icons.tsx";
-export { closeLinkMenu, LinkClick, linkMenuOpen, openHref, safeLinkHref } from "./links.ts";
+export {
+  closeLinkMenu,
+  hasLinkScheme,
+  LinkClick,
+  linkMenuOpen,
+  openHref,
+  safeLinkHref,
+} from "./links.ts";
 export {
   type ListLine,
   type ListPlace,
@@ -197,6 +205,7 @@ export {
   TEMPLATE_CONTENT,
 } from "./row-template.ts";
 export { templateHostOf } from "./slash.tsx";
+export { type MenuHandle, suggestionMenu, useSuggestionMenu } from "./suggestion-menu.tsx";
 export {
   canTurnIntoSynced,
   collectSyncedIds,

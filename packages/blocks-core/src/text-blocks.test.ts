@@ -3,30 +3,14 @@
  * Text blocks of step 8b (ADR 0009): editor commands, writing into Yjs and Markdown
  * export of the resulting document.
  */
-import { Editor } from "@tiptap/core";
-import { type BlockNode, BlockRegistry, EMPTY_UNKNOWN, editorExtensions } from "@trameo/editor";
-import { afterEach, describe, expect, it } from "vitest";
-import * as Y from "yjs";
+import type { Editor } from "@tiptap/core";
+import type { BlockNode } from "@trameo/editor";
+import { describe, expect, it } from "vitest";
 import { languageOf } from "./code.tsx";
-import { coreModule } from "./index.ts";
 import { taskMarker, taskSuffix } from "./tasks.tsx";
+import { mountEditor, registry } from "./test-editor.ts";
 
-const registry = new BlockRegistry([coreModule]);
-const editors: Editor[] = [];
-
-afterEach(() => {
-  for (const editor of editors.splice(0)) editor.destroy();
-});
-
-function mount(): { editor: Editor; doc: Y.Doc } {
-  const doc = new Y.Doc();
-  const editor = new Editor({
-    element: document.createElement("div"),
-    extensions: editorExtensions({ registry, doc, unknown: EMPTY_UNKNOWN }),
-  });
-  editors.push(editor);
-  return { editor, doc };
-}
+const mount = () => mountEditor();
 
 function markdown(editor: Editor): string {
   return registry.toMarkdown(editor.getJSON() as BlockNode);

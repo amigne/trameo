@@ -4,7 +4,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { t } from "./i18n.ts";
 import { confirmationMismatch, showConfirmationMismatch } from "./password-confirm.ts";
 
-export const MIN_PASSWORD = 8;
+const MIN_PASSWORD = 8;
 
 export function NewPasswordFields({
   password,

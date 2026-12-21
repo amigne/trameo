@@ -6,6 +6,7 @@
   "{{label}} (click to change)": "{{label}} (click to change)",
   "{{label}}: callout settings": "{{label}}: callout settings",
   "{{n}} columns": "{{n}} columns",
+  "{{name}}: {{value}}": "{{name}}: {{value}}",
   "A date, shown in each reader's format": "A date, shown in each reader's format",
   "A heading, and content that folds": "A heading, and content that folds",
   "A new database in this page": "A new database in this page",

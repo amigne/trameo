@@ -11,12 +11,12 @@ import { t } from "./i18n.ts";
 import { useMembers } from "./people.ts";
 import { useUser } from "./session.tsx";
 
-export interface Present {
+interface Present {
   readonly id: string;
   readonly name: string;
 }
 
-export interface Presence {
+interface Presence {
   /** The others on the page, once each (an account may have several tabs open). */
   readonly present: readonly Present[];
   /** For the editor's cursors; null without a document. */

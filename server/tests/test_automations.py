@@ -4,7 +4,7 @@ attribution, secrets, and the API."""
 
 import asyncio
 import os
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -462,14 +462,16 @@ async def test_secrets(engine_of: Any, make_account: MakeAccount, migrated: str)
     assert "s3cr3t" not in str(automation.steps)
     # Saved again with {"secret": true}: the stored secret stays.
     kept = {**step, "config": {"token": {"secret": True}}}
-    updated = await service.update(automation.id, _manual([kept]))
+    updated = await service.update(automation.id, _manual([kept]), automation.author_id)
     assert updated.steps[0]["config"]["token"] == stored
     run = await service.start(automation.id, triggered_by=UUID(owner.user_id))
     await service.run_due()
     assert PROBE.secret == "s3cr3t"  # noqa: S105 - test value
     assert (await service.get_run(run.id)).state == "succeeded"
     with pytest.raises(DefinitionError):
-        await service.update(automation.id, _manual([{**kept, "id": "other"}]))
+        await service.update(
+            automation.id, _manual([{**kept, "id": "other"}]), automation.author_id
+        )
 
 
 async def test_attribution_and_rights(
@@ -553,6 +555,133 @@ async def test_author_left(
     assert reassigned.status_code == 200, reassigned.text
     assert reassigned.json()["author_id"] == admin.user_id
     assert reassigned.json()["state"] == "active"
+
+
+async def _write_doc(context: Any, config: dict[str, Any]) -> dict[str, Any]:
+    """A module's action that writes the document it is given (#543)."""
+    doc: Doc[Any] = Doc()
+    doc["note"] = note = Text()
+    note += "written by a module"
+    await context.write(str(config["doc"]), doc.get_update())
+    return {}
+
+
+def _module_actions(registry: Any) -> None:
+    if "x.scoped.write" not in registry.actions:
+        registry.add_action(
+            replace(
+                Action(
+                    "x.scoped.write",
+                    "Write",
+                    settings=(Setting("doc", required=True),),
+                    run=_write_doc,
+                ),
+                module="scoped",
+            )
+        )
+
+
+def _writing(doc: str) -> Draft:
+    return _manual(
+        [{"id": "w", "type": "action", "action": "x.scoped.write", "config": {"doc": doc}}]
+    )
+
+
+async def test_editor_becomes_author_and_run_now_acts_as_runner(
+    engine_of: Any,
+    client: httpx.AsyncClient,
+    admin: Account,
+    make_account: MakeAccount,
+    migrated: str,
+) -> None:
+    """#543: who decided what an automation does is who it acts as."""
+    shared = await client.post("/api/v1/workspaces", headers=admin.headers, json={"name": "Two"})
+    workspace_id = shared.json()["id"]
+    bob = await make_account(workspace_id, "owner")
+    viewer = await make_account(workspace_id, "viewer")
+    page = await attach_page(migrated, workspace_id)
+    service: AutomationService = engine_of()
+    step = {"id": "w", "type": "action", "action": "test.write", "config": {"page": page}}
+    scheduled = Draft(
+        name="Nightly",
+        trigger={"type": "core.schedule", "config": {"every": "day", "time": "03:00"}},
+        steps=[step],
+    )
+    automation = await service.create(UUID(workspace_id), UUID(admin.user_id), scheduled)
+    edited = await service.update(automation.id, scheduled, UUID(bob.user_id))
+    assert edited.author_id == UUID(bob.user_id)
+
+    # "Run now" acts as the person who clicks, whatever the trigger.
+    by_hand = await service.start(automation.id, triggered_by=UUID(viewer.user_id), in_person=True)
+    # Otherwise the run of a schedule acts as the author.
+    by_trigger = await service.start(automation.id, triggered_by=UUID(viewer.user_id))
+    await service.run_due()
+    assert (await service.get_run(by_hand.id)).error == "The automation may not change this page."
+    assert (await service.get_run(by_trigger.id)).state == "succeeded"
+
+
+async def test_module_scope_applies_to_existing_automations(
+    engine_of: Any, client: httpx.AsyncClient, admin: Account, migrated: str
+) -> None:
+    """#543: a module limited to other workspaces no longer runs, and is suspended."""
+    service: AutomationService = engine_of()
+    _module_actions(service.registry)
+    workspaces = []
+    for name in ("Kept", "Excluded"):
+        made = await client.post("/api/v1/workspaces", headers=admin.headers, json={"name": name})
+        workspaces.append(made.json()["id"])
+    kept = workspaces[0]
+    automations = [
+        await service.create(UUID(w), UUID(admin.user_id), _writing(await attach_page(migrated, w)))
+        for w in workspaces
+    ]
+
+    async def allowed(module: str, workspace_id: UUID) -> bool:
+        return module != "scoped" or str(workspace_id) == kept
+
+    service.module_allowed = allowed
+    run = await service.start(automations[1].id, triggered_by=UUID(admin.user_id))
+    await service.run_due()
+    done = await service.get_run(run.id)
+    assert (done.state, done.error) == (
+        "failed",
+        "The module “scoped” is not available in this workspace.",
+    )
+
+    assert await service.suspend_for_module("scoped", kept=[kept]) == 1
+    states = [(await service.get(a.id)).state for a in automations]
+    assert states == ["active", "suspended"]
+    assert (await service.get(automations[1].id)).suspended_reason == "module"
+
+
+async def test_module_writes_only_pages_of_its_workspace(
+    engine_of: Any, client: httpx.AsyncClient, admin: Account, migrated: str
+) -> None:
+    """#543: a module's action writes only pages of the automation's workspace."""
+    service: AutomationService = engine_of()
+    _module_actions(service.registry)
+    here = await client.post("/api/v1/workspaces", headers=admin.headers, json={"name": "A"})
+    there = await client.post("/api/v1/workspaces", headers=admin.headers, json={"name": "B"})
+    workspace_id, other_id = here.json()["id"], there.json()["id"]
+    targets = {
+        "own page": await attach_page(migrated, workspace_id),
+        "page of another workspace": await attach_page(migrated, other_id),
+        "workspace tree": f"space-{workspace_id}",
+        "not a page": "anything",
+    }
+    errors = {}
+    for name, doc in targets.items():
+        automation = await service.create(UUID(workspace_id), UUID(admin.user_id), _writing(doc))
+        run = await service.start(automation.id, triggered_by=UUID(admin.user_id))
+        await service.run_due()
+        errors[name] = (await service.get_run(run.id)).error
+    refused = "The automation may not change this page."
+    assert errors == {
+        "own page": None,
+        "page of another workspace": refused,
+        "workspace tree": refused,
+        "not a page": refused,
+    }
 
 
 # --- API -------------------------------------------------------------------------------

@@ -9,28 +9,11 @@
  *     node scripts/e2e/server-pdf.mjs
  */
 import { inflateSync } from "node:zlib";
-import { chromium, request } from "playwright-core";
+import { chromium } from "playwright-core";
 import { zip } from "../docs-screenshots/content.mjs";
-
-const BASE = process.env.TRAMEO_URL ?? "http://localhost:8080";
-const ADMIN = {
-  email: process.env.TRAMEO_ADMIN_EMAIL,
-  password: process.env.TRAMEO_ADMIN_PASSWORD,
-};
-if (!ADMIN.email || !ADMIN.password) throw new Error("TRAMEO_ADMIN_EMAIL/PASSWORD missing");
+import { ADMIN, BASE, check, log, ok, signIn } from "./harness.mjs";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const log = (...args) => console.log(new Date().toISOString().slice(11, 23), ...args);
-
-function check(condition, what) {
-  if (!condition) throw new Error(`failed: ${what}`);
-  log("ok:", what);
-}
-
-async function ok(response, what) {
-  if (!response.ok()) throw new Error(`${what}: ${response.status()} ${await response.text()}`);
-  return response.status() === 204 ? null : response.json();
-}
 
 // A 1×1 red PNG.
 const PNG = Buffer.from(
@@ -52,8 +35,7 @@ function pdfText(pdf) {
   return text.join("\n");
 }
 
-const admin = await request.newContext({ baseURL: BASE });
-await ok(await admin.post("/api/v1/auth/login", { data: ADMIN }), "admin sign-in");
+const admin = await signIn();
 const [space] = await ok(await admin.get("/api/v1/workspaces"), "workspaces");
 
 const marker = `PdfMarker${Date.now()}`;

@@ -12,6 +12,7 @@ from uuid import UUID
 from trameo.blocks.content import Node
 
 FILE_ATTR: Final = "fileId"
+# The folder and default file names of exports stay French: existing archives use them (ADR 0027).
 EXPORT_DIR: Final = "fichiers"
 # Characters replaced with "-" in the name of an exported file: control characters,
 # spaces, and whatever would get in the way of a path or a Markdown link.

@@ -20,7 +20,6 @@ broken one only costs a warning.
 
 import math
 import mimetypes
-import re
 import sqlite3
 import threading
 import uuid
@@ -37,8 +36,9 @@ from trameo.core.i18n import tr
 from trameo.core.planned import PlannedCollection, PlannedRule, PlannedValue, date_value
 from trameo.transfer import affine
 from trameo.transfer.archive import ArchiveError
+from trameo.transfer.common import FileRegistry, natural_key
 from trameo.transfer.markdown_in import FileTarget, PageTarget, paragraph
-from trameo.transfer.model import Plan, PlannedFile, PlannedItem
+from trameo.transfer.model import Plan, PlannedItem
 
 SQLITE_MAGIC = b"SQLite format 3\x00"
 REQUIRED_TABLES = {"meta", "snapshots", "blobs"}
@@ -51,10 +51,6 @@ def is_backup(path: Path) -> bool:
     """True when the uploaded file is a SQLite database (an `.affine` backup)."""
     with path.open("rb") as file:
         return file.read(len(SQLITE_MAGIC)) == SQLITE_MAGIC
-
-
-def _natural(text: str) -> list[Any]:
-    return [int(p) if p.isdigit() else p.casefold() for p in re.split(r"(\d+)", text)]
 
 
 # Yjs to plain JSON ------------------------------------------------------------------------
@@ -389,7 +385,7 @@ class _Planner:
         self.backup = backup
         self.max_file = max_file
         self.plan = Plan("affine")
-        self.files: dict[str, FileTarget | None] = {}
+        self.files = FileRegistry(self.plan, max_file)
         self.pages: dict[str, PlannedItem] = {}
         # Documents each page links to or embeds, in reading order.
         self.links: dict[str, list[str]] = {}
@@ -555,27 +551,21 @@ class _Planner:
         return PageTarget(item.id, item.title or tr("Untitled")) if item is not None else None
 
     def _file(self, key: str, name: str | None, mime: str | None) -> FileTarget | None:
-        if key in self.files:
-            return self.files[key]
+        if self.files.known(key):
+            return self.files.get(key)
         blob = self.backup.blob(key) if key else None
-        target: FileTarget | None = None
         if blob is None:
-            self.files[key] = None
+            self.files.refuse(key)
             return None
-        if self.max_file is not None and blob.size > self.max_file:
-            self.plan.warn(tr("File too large, ignored: {name}", name=name or key))
-        else:
-            media_type = mime or blob.mime or "application/octet-stream"
-            if not name:
-                extension = mimetypes.guess_extension(media_type) or ""
-                name = f"{key.rstrip('=')[:24] or 'fichier'}{extension}"
-            target = FileTarget(uuid.uuid4(), name, media_type, blob.size)
-            backup = self.backup
-            self.plan.files.append(
-                PlannedFile(target.id, name, media_type, blob.size, lambda: backup.read_blob(key))
-            )
-        self.files[key] = target
-        return target
+        media_type = mime or blob.mime or "application/octet-stream"
+        label = name or key
+        if not name:
+            extension = mimetypes.guess_extension(media_type) or ""
+            name = f"{key.rstrip('=')[:24] or 'file'}{extension}"
+        backup = self.backup
+        return self.files.add(
+            key, name, media_type, blob.size, lambda: backup.read_blob(key), label=label
+        )
 
     def _content(self, doc_id: str, item: PlannedItem) -> None:
         label = item.title or tr("Untitled")
@@ -696,5 +686,5 @@ class _Planner:
         in_folders = {n.data for n in nodes if n.kind == "doc"}
         walk(None, None, 0)
         loose = [i for d, i in self.pages.items() if d not in placed]
-        loose.sort(key=lambda i: _natural(i.title))
+        loose.sort(key=lambda i: natural_key(i.title))
         self.plan.items.extend([*ordered, *loose])

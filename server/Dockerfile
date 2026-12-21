@@ -18,9 +18,7 @@ COPY .python-version ./
 RUN uv python install
 
 # 2. Dependencies alone, to use the cache as long as uv.lock does not change.
-#    The block modules shipped in extensions/ come from the "extensions" context
-#    (docker-compose.yml); uv finds them in ../extensions, as in the repository.
-COPY --from=extensions . /extensions
+#    Block modules built into the image are dependencies of the "modules" group.
 COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-default-groups --group modules --no-install-project --no-editable

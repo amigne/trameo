@@ -13,6 +13,7 @@ import { closeHistory } from "@tiptap/pm/history";
 import { Fragment, type Node as PMNode, type Schema, Slice } from "@tiptap/pm/model";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { yUndoPluginKey } from "@tiptap/y-tiptap";
+import { hasLinkScheme } from "@trameo/editor";
 import MarkdownIt, { type Token } from "markdown-it";
 
 type Json = {
@@ -62,7 +63,7 @@ const CALLOUT_TONES: Record<string, string> = {
   cite: "quote",
 };
 const TASK = /^\[([ xX])\][ \t]+/;
-const SAFE_HREF = /^(https?:|mailto:|tel:|#)/i;
+const safeHref = (href: string) => href.startsWith("#") || hasLinkScheme(href);
 
 // Every repeated part is bounded, so a long line that never matches costs a bounded
 // amount of work per character instead of a scan to the end of the line (#407).
@@ -135,7 +136,7 @@ function inline(children: readonly Token[]): Json[] {
       pop(NAMES[kind.slice(0, -6)] ?? "");
     } else if (kind === "link_open") {
       const href = String(token.attrGet("href") ?? "");
-      const safe = SAFE_HREF.test(href);
+      const safe = safeHref(href);
       links.push(safe);
       if (safe) marks = [...marks, { type: "link", attrs: { href } }];
     } else if (kind === "link_close") {
@@ -144,7 +145,7 @@ function inline(children: readonly Token[]): Json[] {
       // An online image is not fetched: its address stays, as a link.
       const src = String(token.attrGet("src") ?? "");
       const alt = token.children?.map((c: Token) => c.content).join("") || src;
-      text(alt, SAFE_HREF.test(src) ? [{ type: "link", attrs: { href: src } }] : []);
+      text(alt, safeHref(src) ? [{ type: "link", attrs: { href: src } }] : []);
     } else text(token.content);
   }
   return trim(out);
@@ -231,8 +232,10 @@ function quote(tokens: Token[], start: number, end: number): Json {
   }
   first.children = rest.slice(1);
   let title = (heading + extra).trim();
-  if (!(kind in CALLOUT_TONES) && !title) title = kind.charAt(0).toUpperCase() + kind.slice(1);
-  const attrs: Record<string, unknown> = { tone: CALLOUT_TONES[kind] ?? "info" };
+  // The kind is pasted text: only the table's own keys (#541).
+  const known = Object.hasOwn(CALLOUT_TONES, kind);
+  if (!known && !title) title = kind.charAt(0).toUpperCase() + kind.slice(1);
+  const attrs: Record<string, unknown> = { tone: known ? CALLOUT_TONES[kind] : "info" };
   if (title) attrs.title = title;
   const fold = foldMark === "-" ? "closed" : foldMark === "+" ? "open" : null;
   if (fold) attrs.fold = fold;
@@ -332,7 +335,7 @@ function joined(nodes: readonly PMNode[]): Slice {
 }
 
 /** The slice to paste, or null when the schema cannot hold the converted blocks. */
-export function markdownSlice(schema: Schema, text: string): Slice | null {
+function markdownSlice(schema: Schema, text: string): Slice | null {
   const content = markdownToBlocks(text);
   if (content.length === 0) return null;
   try {
@@ -345,7 +348,7 @@ export function markdownSlice(schema: Schema, text: string): Slice | null {
 }
 
 /** The text as is, a paragraph per line, as the usual paste of plain text gives it. */
-export function plainSlice(schema: Schema, text: string): Slice {
+function plainSlice(schema: Schema, text: string): Slice {
   const lines = text.split("\n");
   return joined(
     lines.map((line) => schema.node("paragraph", null, line ? schema.text(line) : undefined)),

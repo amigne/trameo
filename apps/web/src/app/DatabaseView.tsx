@@ -84,7 +84,7 @@ import { useDocument } from "./sync.ts";
 import { TitleInput } from "./TitleInput.tsx";
 import { TrashBanner } from "./TrashBanner.tsx";
 import { newRow, RowTemplatesMenu } from "./templates.tsx";
-import { consumeTitleFocus } from "./ui-state.ts";
+import { titleFocused, wantsTitleFocus } from "./ui-state.ts";
 import { pageLabel, useProperties, useWorkspace } from "./workspace.tsx";
 
 /** View types this version shows. */
@@ -846,7 +846,7 @@ function DatabaseBody({
 }
 
 /** A database shown inside a page (block "databaseView"): its title, then its views. */
-export function DatabaseEmbed({
+function DatabaseEmbed({
   databaseId,
   viewId,
   editable,
@@ -987,7 +987,7 @@ export function DatabaseView({
     setViewId(id);
     rememberView(databaseId, id);
   };
-  const [focusTitle] = useState(() => consumeTitleFocus(databaseId));
+  const [focusTitle] = useState(() => wantsTitleFocus(databaseId));
   const instance = useInstance();
   const inTrash = tree.isInTrash(databaseId);
   const editable = canWrite && !inTrash;
@@ -1114,6 +1114,7 @@ export function DatabaseView({
             <TitleInput
               text={text}
               autoFocus={focusTitle && editable}
+              onFocused={() => titleFocused(databaseId)}
               readOnly={!editable}
               placeholder={t("Untitled database")}
               label={t("Database title")}
