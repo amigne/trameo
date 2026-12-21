@@ -2,7 +2,7 @@
 
 Trameo sauvegarde chaque nuit toute l'instance : comptes, espaces, pages, droits et fichiers joints. Chaque sauvegarde est aussitôt **restaurée dans une base jetable et contrôlée**. Une sauvegarde n'est marquée « prouvée » que si cette restauration a réussi. Si une sauvegarde échoue, ou si aucune sauvegarde prouvée n'a moins de 36 heures, une alerte part.
 
-Ce guide s'adresse à la personne qui administre l'instance. Les choix sont expliqués dans l'[ADR 0012](adr/0012-sauvegarde.md) et, pour le chiffrement, l'[ADR 0047](adr/0047-backup-encryption.md). [English version](backup.md).
+Ce guide s'adresse à la personne qui administre l'instance. Les choix sont expliqués dans l'[ADR 0012](adr/0012-backups.md) et, pour le chiffrement, l'[ADR 0047](adr/0047-backup-encryption.md). [English version](backup.md).
 
 > Pour déplacer un seul espace vers une autre instance, ce n'est pas la sauvegarde qu'il faut : voir [amigne/trameo#11](https://github.com/amigne/trameo/issues/11).
 

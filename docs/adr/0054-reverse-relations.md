@@ -2,7 +2,7 @@
 
 - **Status**: accepted
 - **Date**: 2026-12-17
-- Implements [amigne/trameo#416](https://github.com/amigne/trameo/issues/416), part of [#95](https://github.com/amigne/trameo/issues/95). Builds on [ADR 0007](0007-dossiers-tags-et-bases.md) (one document per database), [ADR 0014](0014-page-properties.md) (property definitions), [ADR 0022](0022-created-and-edited-columns.md) (computed columns).
+- Implements [amigne/trameo#416](https://github.com/amigne/trameo/issues/416), part of [#95](https://github.com/amigne/trameo/issues/95). Builds on [ADR 0007](0007-folders-tags-and-databases.md) (one document per database), [ADR 0014](0014-page-properties.md) (property definitions), [ADR 0022](0022-created-and-edited-columns.md) (computed columns).
 
 ## Context
 

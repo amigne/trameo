@@ -78,7 +78,7 @@ def clean_name(name: str) -> str:
     """Shown name: without control characters or path, 255 characters at most."""
     name = unicodedata.normalize("NFC", _CONTROL.sub("", name)).strip()
     name = name.replace("/", "-").replace("\\", "-")
-    return name[:MAX_NAME] or "fichier"
+    return name[:MAX_NAME] or "file"
 
 
 def clean_media_type(value: str | None) -> str:

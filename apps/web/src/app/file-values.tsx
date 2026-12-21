@@ -162,7 +162,10 @@ export function FilesValue({
       <PopoverTrigger asChild>
         <button
           type="button"
-          aria-label={`${property.name} : ${items.map((f) => f.name).join(", ") || t("empty")}`}
+          aria-label={t("{{name}}: {{value}}", {
+            name: property.name,
+            value: items.map((f) => f.name).join(", ") || t("empty"),
+          })}
           className="flex min-h-7 w-full flex-wrap items-center gap-1 rounded-md px-1.5 py-0.5 text-left hover:bg-bg-hover"
         >
           {items.length ? (

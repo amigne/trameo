@@ -1038,7 +1038,10 @@ function RelationValue({
         <button
           ref={field.triggerRef}
           type="button"
-          aria-label={`${property.name} : ${shown.map(titles).join(", ") || t("empty")}`}
+          aria-label={t("{{name}}: {{value}}", {
+            name: property.name,
+            value: shown.map(titles).join(", ") || t("empty"),
+          })}
           className="flex min-h-7 w-full flex-wrap items-center gap-1 rounded-md px-1.5 py-0.5 text-left hover:bg-bg-hover"
         >
           {shown.length ? chips(false) : <span className="text-fg-faint">{t("Empty")}</span>}
@@ -1278,7 +1281,10 @@ function PersonValue({
         <button
           ref={field.triggerRef}
           type="button"
-          aria-label={`${property.name} : ${selected.map((id) => members.name(id)).join(", ") || t("empty")}`}
+          aria-label={t("{{name}}: {{value}}", {
+            name: property.name,
+            value: selected.map((id) => members.name(id)).join(", ") || t("empty"),
+          })}
           className="flex min-h-7 w-full flex-wrap items-center gap-1 rounded-md px-1.5 py-0.5 text-left hover:bg-bg-hover"
         >
           {selected.length ? chips(false) : <span className="text-fg-faint">{t("Empty")}</span>}
@@ -1519,7 +1525,7 @@ function DateValue({
         <button
           ref={field.triggerRef}
           type="button"
-          aria-label={`${name} : ${text ?? t("empty")}`}
+          aria-label={t("{{name}}: {{value}}", { name, value: text ?? t("empty") })}
           className={cn(fieldClass, "text-left", !text && "text-fg-faint")}
         >
           {text ?? t("Empty")}
@@ -1747,7 +1753,10 @@ function SelectValue({
         <button
           ref={field.triggerRef}
           type="button"
-          aria-label={`${property.name} : ${chosen.map((o) => o.name).join(", ") || t("empty")}`}
+          aria-label={t("{{name}}: {{value}}", {
+            name: property.name,
+            value: chosen.map((o) => o.name).join(", ") || t("empty"),
+          })}
           className="flex min-h-7 w-full flex-wrap items-center gap-1 rounded-md px-1.5 py-0.5 text-left hover:bg-bg-hover"
         >
           {chosen.length ? chips(false) : <span className="text-fg-faint">{t("Empty")}</span>}

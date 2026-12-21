@@ -72,7 +72,7 @@ class Outcome:
     imported_blocks: int = 0
 
 
-# --- Aides --------------------------------------------------------------------------------
+# --- Helpers ------------------------------------------------------------------------------
 
 
 def anchor_of(text: str) -> str:
@@ -914,7 +914,7 @@ class _Inline:
         file = self.c.resolver.file(src)
         if file is None:
             self.c.warn(tr("Image not found in the archive: {name}", name=src))
-            self.text(f"[image manquante : {alt or src}]")
+            self.text(tr("[missing image: {name}]", name=alt or src))
             return
         self.out.append(media_block(file, alt))
 

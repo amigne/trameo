@@ -310,7 +310,7 @@ export function normalizeFileValue(raw: unknown): FileValue | null {
   const { fileId, url, name, type } = raw as Record<string, unknown>;
   const cleaned = typeof name === "string" ? name.trim().slice(0, MAX_FILE_NAME) : "";
   if (typeof fileId === "string" && PAGE_ID_PATTERN.test(fileId)) {
-    const item: FileValue = { fileId, name: cleaned || "fichier" };
+    const item: FileValue = { fileId, name: cleaned || "file" };
     return typeof type === "string" && MEDIA_TYPE.test(type) && type.length <= 100
       ? { ...item, type }
       : item;

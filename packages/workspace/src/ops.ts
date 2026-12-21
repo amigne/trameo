@@ -56,7 +56,7 @@ function lastValidKey(siblings: readonly PageRecord[]): string | null {
 
 function entry(doc: Y.Doc, id: string): PageEntry {
   const page = pagesOf(doc).get(id);
-  if (!(page instanceof Y.Map)) throw new Error(`page inconnue : ${id}`);
+  if (!(page instanceof Y.Map)) throw new Error(`unknown page: ${id}`);
   return page;
 }
 
@@ -77,7 +77,7 @@ export function createPage(
   tree: TreeSnapshot = readTree(doc),
 ): string {
   const parent = options.parent ?? null;
-  if (parent !== null && !tree.get(parent)) throw new Error(`parent inconnu : ${parent}`);
+  if (parent !== null && !tree.get(parent)) throw new Error(`unknown parent: ${parent}`);
   const siblings = tree.children(parent);
   const id = uuidv4();
   doc.transact(() => {

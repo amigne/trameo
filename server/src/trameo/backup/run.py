@@ -80,7 +80,7 @@ class BackupConfig:
     """Encryption at rest (#295); None: clear backups."""
 
 
-# --- Outils ---------------------------------------------------------------------------------
+# --- Tools ----------------------------------------------------------------------------------
 
 
 def _pg_env(dsn: str) -> tuple[dict[str, str], str]:
@@ -155,7 +155,7 @@ async def _counts(conn: AsyncConnection[Any]) -> dict[str, int]:
     return counts
 
 
-# --- Sauvegarde -----------------------------------------------------------------------------
+# --- Backup ---------------------------------------------------------------------------------
 
 
 async def create_backup(config: BackupConfig, kind: str, now: datetime | None = None) -> str:
@@ -272,7 +272,7 @@ def _copy_blobs(
     return copied, size
 
 
-# --- Preuve ---------------------------------------------------------------------------------
+# --- Proof ----------------------------------------------------------------------------------
 
 
 @dataclass(slots=True)

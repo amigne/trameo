@@ -165,7 +165,7 @@ function useSource(editor: Editor, fileId: string | null) {
   }, [failed, attempt]);
   const remote = file.url !== null && !file.url.startsWith("blob:");
   const src =
-    file.url === null ? null : remote && attempt > 0 ? `${file.url}?essai=${attempt}` : file.url;
+    file.url === null ? null : remote && attempt > 0 ? `${file.url}?attempt=${attempt}` : file.url;
   const url = file.url;
   const onError = useCallback(() => setFailedFor(url), [url]);
   return {

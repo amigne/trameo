@@ -27,7 +27,7 @@ import { ItemIcon } from "./ItemList.tsx";
 import { t } from "./i18n.ts";
 import { dayPeriod, monthWeeks, weekStart } from "./journal-day.ts";
 import { pageLabel } from "./labels.ts";
-import { navigate, navigateToPage } from "./navigation.ts";
+import { navigate, navigateToPage, TRASH_PATH } from "./navigation.ts";
 import { errorMessage, useUser } from "./session.tsx";
 import { fillFromTemplate } from "./templates.tsx";
 import { useWorkspace, type WorkspaceInfo } from "./workspace.tsx";
@@ -256,7 +256,7 @@ export function JournalActivity({ pageId, day }: { pageId: string; day: string }
   const open = (item: ActivityItem) => {
     if (item.workspace_id !== info?.id) select(item.workspace_id);
     if (item.trashed) {
-      navigate("/corbeille");
+      navigate(TRASH_PATH);
       return;
     }
     requestChanges(item.page_id, {

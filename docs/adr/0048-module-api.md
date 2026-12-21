@@ -2,7 +2,7 @@
 
 - **Status**: accepted
 - **Date**: 2026-12-13
-- Implements [amigne/trameo#226](https://github.com/amigne/trameo/issues/226). Builds on [ADR 0005](0005-modules-de-blocs.md) (block modules) and [ADR 0044](0044-automations.md) (automation modules); prepares the installer of [amigne/trameo#108](https://github.com/amigne/trameo/issues/108).
+- Implements [amigne/trameo#226](https://github.com/amigne/trameo/issues/226). Builds on [ADR 0005](0005-block-modules.md) (block modules) and [ADR 0044](0044-automations.md) (automation modules); prepares the installer of [amigne/trameo#108](https://github.com/amigne/trameo/issues/108).
 
 ## Context
 

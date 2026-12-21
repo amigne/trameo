@@ -242,7 +242,7 @@ export class SyncClient {
 
   open(docId: string): OpenDocument {
     if (this.#destroyed) throw new Error("sync client destroyed");
-    if (!DOC_ID_PATTERN.test(docId)) throw new Error(`identifiant de document invalide : ${docId}`);
+    if (!DOC_ID_PATTERN.test(docId)) throw new Error(`invalid document id: ${docId}`);
     let entry = this.#entries.get(docId);
     if (!entry) {
       entry = this.#createEntry(docId);

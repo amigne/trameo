@@ -16,10 +16,31 @@ type Route =
 const PAGE_PATH = /^\/p\/([0-9a-f-]{36})\/?$/;
 const TAG_PATH = /^\/tag\/([0-9a-f-]{36})\/?$/;
 const COLLECTION_PATH = /^\/collections\/([0-9a-f-]{36})\/?$/;
-const GRAPH_PATH = /^\/graphe(?:\/([0-9a-f-]{36}))?\/?$/;
+const GRAPH_PATH = /^\/graph(?:\/([0-9a-f-]{36}))?\/?$/;
+
+export const TRASH_PATH = "/trash";
+export const PROPERTIES_PATH = "/properties";
+export const TEMPLATES_PATH = "/templates";
+
+/** The French addresses of Trameo before 0.3.5 (#574), still opened: links and tabs kept them. */
+const FORMER_PATHS: readonly [RegExp, string][] = [
+  [/^\/corbeille(?=\/?$)/, TRASH_PATH],
+  [/^\/proprietes(?=\/?$)/, PROPERTIES_PATH],
+  [/^\/modeles(?=\/?$)/, TEMPLATES_PATH],
+  [/^\/graphe(?=\/|$)/, "/graph"],
+];
+
+/** The address of today for a former one; other addresses unchanged. */
+export function currentPath(pathname: string): string {
+  for (const [former, path] of FORMER_PATHS) {
+    if (former.test(pathname)) return pathname.replace(former, path);
+  }
+  return pathname;
+}
 const INVITATION_PATH = /^\/invitation\/([A-Za-z0-9_-]{20,128})\/?$/;
 
-function parse(pathname: string): Route {
+export function parse(path: string): Route {
+  const pathname = currentPath(path);
   const page = PAGE_PATH.exec(pathname);
   if (page?.[1]) return { kind: "page", id: page[1] };
   const tag = TAG_PATH.exec(pathname);
@@ -30,10 +51,10 @@ function parse(pathname: string): Route {
   if (invitation?.[1]) return { kind: "invitation", token: invitation[1] };
   const graph = GRAPH_PATH.exec(pathname);
   if (graph) return { kind: "graph", centre: graph[1] ?? null };
-  if (pathname === "/corbeille") return { kind: "trash" };
+  if (pathname === TRASH_PATH) return { kind: "trash" };
   if (pathname === "/scratchpad") return { kind: "scratchpad" };
-  if (pathname === "/proprietes") return { kind: "properties" };
-  if (pathname === "/modeles") return { kind: "templates" };
+  if (pathname === PROPERTIES_PATH) return { kind: "properties" };
+  if (pathname === TEMPLATES_PATH) return { kind: "templates" };
   return { kind: "home" };
 }
 
@@ -49,6 +70,10 @@ window.addEventListener("popstate", () => {
 let cached: { path: string; route: Route } | null = null;
 function currentRoute(): Route {
   if (cached?.path !== location.pathname) {
+    const path = currentPath(location.pathname);
+    if (path !== location.pathname) {
+      history.replaceState(history.state, "", path + location.search + location.hash);
+    }
     cached = { path: location.pathname, route: parse(location.pathname) };
   }
   return cached.route;
@@ -72,7 +97,7 @@ export function navigate(path: string, { replace = false } = {}): void {
 
 /** The knowledge graph (#105): the whole workspace, or centred on a page. */
 export function graphPath(centre: string | null): string {
-  return centre ? `/graphe/${centre}` : "/graphe";
+  return centre ? `/graph/${centre}` : "/graph";
 }
 
 export function tagPath(id: string): string {

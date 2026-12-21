@@ -2,7 +2,7 @@
 
 - **Status**: accepted
 - **Date**: 2026-12-17
-- Implements [amigne/trameo#98](https://github.com/amigne/trameo/issues/98). Builds on [ADR 0009](0009-blocs-de-texte.md) (links to a page), [ADR 0021](0021-search.md) (projection read from the documents), [ADR 0030](0030-block-links.md) (links to a block).
+- Implements [amigne/trameo#98](https://github.com/amigne/trameo/issues/98). Builds on [ADR 0009](0009-rich-text-blocks.md) (links to a page), [ADR 0021](0021-search.md) (projection read from the documents), [ADR 0030](0030-block-links.md) (links to a block).
 
 ## Context
 

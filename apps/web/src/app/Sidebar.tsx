@@ -53,7 +53,14 @@ import { ImportDialog } from "./ImportDialog.tsx";
 import { t } from "./i18n.ts";
 import { useOpenJournal } from "./journal.tsx";
 import { native } from "./native.ts";
-import { graphPath, navigate, tagPath } from "./navigation.ts";
+import {
+  graphPath,
+  navigate,
+  PROPERTIES_PATH,
+  TEMPLATES_PATH,
+  TRASH_PATH,
+  tagPath,
+} from "./navigation.ts";
 import { NotificationsButton } from "./notifications.tsx";
 import {
   createAndOpen,
@@ -266,13 +273,13 @@ export function Sidebar({
       </section>
 
       <div className="flex flex-col gap-px border-t border-border p-2">
-        <NavItem icon={ListTree} active={propertiesOpen} onClick={() => navigate("/proprietes")}>
+        <NavItem icon={ListTree} active={propertiesOpen} onClick={() => navigate(PROPERTIES_PATH)}>
           {t("Properties")}
         </NavItem>
         <NavItem
           icon={LayoutTemplate}
           active={templatesOpen}
-          onClick={() => navigate("/modeles")}
+          onClick={() => navigate(TEMPLATES_PATH)}
           trailing={
             tree.templates.length > 0 ? (
               <span className="text-[11px] text-fg-faint tabular-nums">
@@ -286,7 +293,7 @@ export function Sidebar({
         <NavItem
           icon={Trash2}
           active={trashOpen}
-          onClick={() => navigate("/corbeille")}
+          onClick={() => navigate(TRASH_PATH)}
           trailing={
             trashCount > 0 ? (
               <span className="text-[11px] text-fg-faint tabular-nums">{trashCount}</span>

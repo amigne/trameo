@@ -112,6 +112,7 @@
   "{{ms}} ms": "{{ms}} ms",
   "{{name}} will be signed out everywhere and will no longer be able to sign in until the account is re-enabled. Their content stays in place.": "{{name}} will be signed out everywhere and will no longer be able to sign in until the account is re-enabled. Their content stays in place.",
   "{{name}} will be signed out everywhere and will sign in with a new temporary password, shown here once.": "{{name}} will be signed out everywhere and will sign in with a new temporary password, shown here once.",
+  "{{name}}: {{value}}": "{{name}}: {{value}}",
   "{{pages}}: only part of the value is kept.": "{{pages}}: only part of the value is kept.",
   "{{pages}}: value converted.": "{{pages}}: value converted.",
   "{{pages}}: value impossible to convert, the property will stay empty.": "{{pages}}: value impossible to convert, the property will stay empty.",

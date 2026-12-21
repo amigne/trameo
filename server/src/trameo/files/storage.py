@@ -57,7 +57,7 @@ class LocalStorage:
 
     def path(self, sha256: str) -> Path:
         if not _SHA256.match(sha256):
-            raise ValueError("empreinte invalide")
+            raise ValueError("invalid digest")
         return self._blobs / sha256[:2] / sha256[2:4] / sha256
 
     async def stage(self, chunks: AsyncIterable[bytes], max_size: int) -> Staged:

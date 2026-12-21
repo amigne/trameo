@@ -2,7 +2,7 @@
 
 - **Status**: accepted
 - **Date**: 2026-12-03
-- Completes [ADR 0012](0012-sauvegarde.md) (backups); fixes [amigne/trameo#20](https://github.com/amigne/trameo/issues/20).
+- Completes [ADR 0012](0012-backups.md) (backups); fixes [amigne/trameo#20](https://github.com/amigne/trameo/issues/20).
 
 ## Context
 

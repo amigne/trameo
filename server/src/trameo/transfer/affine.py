@@ -444,7 +444,7 @@ class Snapshot:
             database = self._planned_database(title, columns, cells, props, rows)
             database_id = self.c.database(database)
             return [{"type": "databaseView", "attrs": {"databaseId": str(database_id)}}]
-        header = [table_cell([text_node("Titre", [])], header=True)]
+        header = [table_cell([text_node(tr("Title"), [])], header=True)]
         header += [
             table_cell([text_node(str(c.get("name", "")), [])], header=True) for c in columns
         ]
@@ -635,7 +635,7 @@ class Snapshot:
         if kind is None:
             self.c.warn(tr("AFFiNE view “{mode}” kept as a table", mode=mode), once=f"view:{mode}")
             kind = "table"
-        label = str(view.get("name") or "").strip() or "Vue"
+        label = str(view.get("name") or "").strip() or tr("View")
         filters = _Filters(
             refs,
             lambda message: self.c.warn(
@@ -709,7 +709,7 @@ class Snapshot:
             if not isinstance(message, dict) or not isinstance(message.get("content"), str):
                 continue
             role = message.get("role")
-            who = "Assistant" if role == "assistant" else str(message.get("userName") or "Vous")
+            who = "Assistant" if role == "assistant" else str(message.get("userName") or tr("You"))
             when = message.get("createdAt")
             label = f"{who} — {when[:16].replace('T', ' ')}" if isinstance(when, str) else who
             content.append(paragraph([text_node(label, [{"type": "bold"}])]))
@@ -718,7 +718,7 @@ class Snapshot:
             self.c.imported_blocks += outcome.imported_blocks
         if not content:
             return []
-        title = paragraph([text_node("Discussion IA", [{"type": "bold"}])])
+        title = paragraph([text_node(tr("AI chat"), [{"type": "bold"}])])
         return [
             {
                 "type": "callout",

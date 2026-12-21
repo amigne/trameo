@@ -6,11 +6,11 @@
 
 ## Context
 
-The Yjs updates of every document are stored append-only from the start ([ADR 0001](0001-yjs-format-de-reference.md)), with a snapshot every 200 updates to load documents quickly. Nothing in the app showed how a page looked earlier, who changed it, nor gave an earlier version back. Three things were missing to build that:
+The Yjs updates of every document are stored append-only from the start ([ADR 0001](0001-yjs-reference-format.md)), with a snapshot every 200 updates to load documents quickly. Nothing in the app showed how a page looked earlier, who changed it, nor gave an earlier version back. Three things were missing to build that:
 
 - **who** sent an update: `doc_updates` had only the document, the data and the date;
 - **what** an update of a document shared by many pages changed: the title, icon, properties and tags of a page live in the root document of its workspace, and the values of a database row in the database's document ([ADR 0017](0017-properties-per-page.md));
-- the **files** of past versions: cleanup ([ADR 0008](0008-fichiers-joints.md)) deletes a file once no page cites it any more.
+- the **files** of past versions: cleanup ([ADR 0008](0008-attached-files.md)) deletes a file once no page cites it any more.
 
 The journal (#174) also needs "the changes one person made to a page on a given day".
 

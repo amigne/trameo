@@ -120,7 +120,7 @@ export function readTags(doc: Y.Doc): TagSnapshot {
 
 function pageEntry(doc: Y.Doc, pageId: string): PageEntry {
   const page = pagesOf(doc).get(pageId);
-  if (!(page instanceof Y.Map)) throw new Error(`page inconnue : ${pageId}`);
+  if (!(page instanceof Y.Map)) throw new Error(`unknown page: ${pageId}`);
   return page;
 }
 

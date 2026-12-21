@@ -463,7 +463,7 @@ def notion_icon(icon: Any, unknown: Callable[[str], None] | None = None) -> str 
     return _native(mapped, color)
 
 
-# --- Client HTTP ---------------------------------------------------------------------------
+# --- HTTP client ---------------------------------------------------------------------------
 
 
 class NotionClient:
@@ -647,7 +647,7 @@ def _message(response: httpx.Response) -> str:
     return response.reason_phrase
 
 
-# --- Lecture -------------------------------------------------------------------------------
+# --- Reading -------------------------------------------------------------------------------
 
 
 @dataclass(slots=True)
@@ -1115,7 +1115,7 @@ class NotionReader:
         self, url: str, name: str | None, *, missing_ok: bool = False
     ) -> FileTarget | None:
         """Downloads a file into the plan, or None (warning given) when it cannot be."""
-        name = name or unquote(posixpath.basename(urlsplit(url).path)) or "fichier"
+        name = name or unquote(posixpath.basename(urlsplit(url).path)) or "file"
         if self.downloaded >= MAX_TOTAL:
             self.warn(tr("Notion files beyond the allowed total size: ignored"), once="total")
             return None
@@ -1404,7 +1404,7 @@ class _Converter:
         if kind == "user":
             user = mention.get("user") or {}
             name = user.get("name") if isinstance(user.get("name"), str) else None
-            label = name or text.lstrip("@").strip() or "Personne"
+            label = name or text.lstrip("@").strip() or tr("Person")
             # No known Trameo account for this person: a "flat" mention, reported.
             return {"type": "mention", "attrs": {"label": label, "origin": "Notion"}}
         if kind == "date":
@@ -1555,7 +1555,7 @@ class _Converter:
             )
             return []
         if kind == "unsupported":
-            what = body.get("block_type") or "inconnu"
+            what = body.get("block_type") or tr("unknown")
             self.r.warn(
                 tr("Notion block the API cannot read ({kind}): flagged", kind=what),
                 once=f"u:{what}",

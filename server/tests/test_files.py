@@ -69,7 +69,7 @@ def test_recording_of_cited_files() -> None:
 
 def test_names_and_types_cleaned() -> None:
     assert clean_name("  ../secret\x00.txt ") == "..-secret.txt"
-    assert clean_name("") == "fichier"
+    assert clean_name("") == "file"
     assert clean_name("é" * 300) == "é" * 255
     assert clean_media_type("Image/PNG; charset=x") == "image/png"
     assert clean_media_type("text/html<script>") == "application/octet-stream"

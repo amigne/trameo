@@ -2,7 +2,7 @@
 
 - **Status**: accepted (slices 1 to 6: table, Notion import, number formats and descriptions, view settings, other views, database block, moves in and out: done; CSV export done; the other slices of [amigne/trameo#17](https://github.com/amigne/trameo/issues/17): to come)
 - **Date**: 2026-12-01
-- Implements the model of [ADR 0007](0007-dossiers-tags-et-bases.md) with the single-source rule of [#4](https://github.com/amigne/trameo/issues/4) and the property format of [ADR 0014](0014-page-properties.md).
+- Implements the model of [ADR 0007](0007-folders-tags-and-databases.md) with the single-source rule of [#4](https://github.com/amigne/trameo/issues/4) and the property format of [ADR 0014](0014-page-properties.md).
 
 ## Context
 

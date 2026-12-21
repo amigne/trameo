@@ -16,6 +16,7 @@ import type { BlockNode } from "./contract.ts";
 import { t } from "./i18n.ts";
 
 export const FILE_ATTR = "fileId";
+// The folder and default file names of exports stay French: existing archives use them (ADR 0027).
 export const EXPORT_DIR = "fichiers";
 // Characters replaced with "-" in the name of an exported file (same rule on the server).
 // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters targeted on purpose

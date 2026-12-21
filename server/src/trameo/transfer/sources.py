@@ -411,7 +411,7 @@ class _FileTree:
                 return owner.item.id
             folder = folders.get(directory)
             if folder is None:
-                name = self.clean_name(posixpath.basename(directory)) or "Dossier"
+                name = self.clean_name(posixpath.basename(directory)) or tr("Folder")
                 folder = PlannedItem(uuid.uuid4(), "folder", name)
                 folders[directory] = folder
                 folder.parent_id = parent_for(posixpath.dirname(directory))
@@ -664,7 +664,7 @@ def _joplin_jex(archive: Archive, plan: Plan, max_file: int | None) -> None:
             bodies[item_id] = rest.lstrip("\n")
             parents[item_id] = meta.get("parent_id", "")
         elif kind == "2":
-            folders[item_id] = PlannedItem(uuid.uuid4(), "folder", title.strip() or "Carnet")
+            folders[item_id] = PlannedItem(uuid.uuid4(), "folder", title.strip() or tr("Notebook"))
             parents[item_id] = meta.get("parent_id", "")
         elif kind == "4":
             resource = files_by_id.get(item_id)
@@ -773,7 +773,7 @@ def build_plan(source: str, archive: Archive, max_file: int | None) -> tuple[Pla
     """Import plan of an archive. Also returns the name of the archive to reuse in the
     title of the import folder (the single root folder of a vault, for example)."""
     if source not in SOURCES:
-        raise ValueError(f"source inconnue : {source}")
+        raise ValueError(f"unknown source: {source}")
     plan = Plan(source)
     if source == "joplin" and _is_jex(archive):
         _joplin_jex(archive, plan, max_file)

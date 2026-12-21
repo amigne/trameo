@@ -527,7 +527,7 @@ def test_databases_properties_and_chats(tmp_path: Path) -> None:
     assert items["Modèle"].template is True
 
     rendered = registry.to_markdown(content)
-    assert "> **Discussion IA**" in rendered
+    assert "> **AI chat**" in rendered
     assert "> **yann — 2026-11-29 12:52**\n>\n> Résume" in rendered
     assert "> **Fait** :\n>\n> - un" in rendered
 
