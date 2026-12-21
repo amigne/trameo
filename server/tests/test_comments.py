@@ -9,7 +9,7 @@ from uuid import uuid4
 import httpx
 import pytest
 from fastapi import FastAPI
-from pycrdt import Doc, Map
+from pycrdt import Array, Doc, Map
 
 from tests.conftest import Account, MakeAccount, attach_page
 from tests.yclient import YClient, eventually
@@ -22,7 +22,16 @@ from trameo.comments import (
     read_threads,
     refusal,
 )
-from trameo.comments.document import add_comment
+from trameo.comments.document import (
+    MAX_ID_CHARS,
+    _comment_refusal,
+    _roots,
+    _thread_refusal,
+    _valid_anchor,
+    _valid_comment,
+    _valid_thread,
+    add_comment,
+)
 
 ME, OTHER = str(uuid4()), str(uuid4())
 
@@ -145,6 +154,83 @@ def test_other_accounts_comments_are_protected() -> None:
 
     # Anyone who may comment resolves a thread.
     assert refusal(doc, _change(doc, resolve), ME, may_manage=False) is None
+
+
+# --- One validator per entry type (#545) --------------------------------------
+
+
+def test_valid_comment_allows_its_own_keys_only() -> None:
+    good = _comment("t", ME)
+    assert _valid_comment(good)
+    assert _valid_comment(good | {"editedAt": 2.0})
+    for bad in (
+        good | {"extra": "x" * 1000},
+        good | {"thread": "t" * (MAX_ID_CHARS + 1)},
+        good | {"createdAt": 1e300},
+        good | {"createdAt": True},
+        good | {"editedAt": "yesterday"},
+        good | {"body": {"type": "doc", "content": [{"type": "image", "attrs": {}}]}},
+        good | {"body": {"type": "doc", "content": [{"type": "paragraph", "content": "x"}]}},
+        good | {"body": _body("x" * 30_000)},
+        "not a comment",
+    ):
+        assert not _valid_comment(bad), bad
+
+
+def test_valid_thread_and_anchor() -> None:
+    good = {"createdAt": 1.0, "createdBy": ME}
+    assert _valid_thread(good)
+    assert _valid_thread(good | {"anchor": {"start": {"a": 1}, "end": None, "quote": "q"}})
+    assert _valid_thread(good | {"resolvedAt": 2.0, "resolvedBy": ME})
+    for bad in (
+        good | {"color": "red"},
+        good | {"createdBy": 7},
+        good | {"resolvedAt": float("inf")},
+        good | {"resolvedBy": ["x"]},
+        good | {"anchor": "here"},
+    ):
+        assert not _valid_thread(bad), bad
+    assert not _valid_anchor({"quote": "q", "note": "x"})
+    assert not _valid_anchor({"quote": "q" * 501})
+    assert not _valid_anchor({"start": "x" * 5_000, "quote": ""})
+
+
+def test_comment_and_thread_refusals() -> None:
+    threads = {"t": {"createdAt": 1.0, "createdBy": OTHER}}
+    mine = _comment("t", ME)
+    assert _comment_refusal(None, mine, ME, threads) is None
+    assert _comment_refusal(None, _comment("t", OTHER), ME, threads)
+    assert _comment_refusal(None, _comment("u", ME), ME, threads)
+    assert _comment_refusal(mine, mine | {"createdAt": 9.0}, ME, threads)
+    assert _comment_refusal(mine, mine | {"body": _body("edited")}, ME, threads) is None
+    thread = {"createdAt": 1.0, "createdBy": ME}
+    assert _thread_refusal(None, thread, ME) is None
+    assert _thread_refusal(None, thread, OTHER)
+    assert _thread_refusal(thread, thread | {"createdAt": 2.0}, ME)
+    assert _thread_refusal(thread, thread | {"resolvedAt": 2.0, "resolvedBy": OTHER}, ME)
+
+
+def test_roots_must_be_maps() -> None:
+    doc: Doc[Any] = Doc()
+    doc["threads"] = Array([{"createdAt": 1.0, "createdBy": OTHER}])
+    assert _roots(doc) is None
+    other: Doc[Any] = Doc()
+    other["comments"] = Map({"c": _comment("t", ME)})
+    assert _roots(other) == ({}, {"c": _comment("t", ME)})
+
+
+def test_refusal_bounds_the_document(monkeypatch: pytest.MonkeyPatch) -> None:
+    doc, thread_id, _ = _with_thread(author=ME)
+
+    def reply(d: Doc[Any]) -> None:
+        d.get("comments", type=Map)[str(uuid4())] = _comment(thread_id, ME)
+
+    plain: Doc[Any] = Doc()
+    plain["threads"] = Array([1])
+    assert refusal(Doc(), plain.get_update(), ME, may_manage=True) == "unknown top-level type"
+    assert refusal(doc, _change(doc, reply), ME, may_manage=False) is None
+    monkeypatch.setattr("trameo.comments.document.MAX_COMMENTS", 1)
+    assert refusal(doc, _change(doc, reply), ME, may_manage=False) == "too many comments"
 
 
 # --- Sync ---------------------------------------------------------------------

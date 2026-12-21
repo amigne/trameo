@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from typing import Any, Final
 from uuid import UUID, uuid4
 
-from pycrdt import Doc, Map
+from pycrdt import Array, Doc, Map
 
 from trameo.core.errors import UserError
 
@@ -28,6 +28,17 @@ ROOTS: Final = frozenset({THREADS, COMMENTS})
 MAX_BODY_CHARS: Final = 20_000
 MAX_QUOTE_CHARS: Final = 500
 MAX_TEXT_CHARS: Final = 10_000
+# What a device may write (#545): ids, the position of an anchor, entries of a document.
+MAX_ID_CHARS: Final = 64
+MAX_ANCHOR_CHARS: Final = 4_000
+MAX_COMMENTS: Final = 10_000
+MAX_THREADS: Final = 10_000
+# Instants, in milliseconds: those a date can hold.
+MAX_TIME_MS: Final = 8.64e15
+
+COMMENT_KEYS: Final = frozenset({"thread", "author", "createdAt", "editedAt", "body"})
+THREAD_KEYS: Final = frozenset({"createdAt", "createdBy", "anchor", "resolvedAt", "resolvedBy"})
+ANCHOR_KEYS: Final = frozenset({"start", "end", "quote"})
 
 BLOCK_NODES: Final = frozenset({"paragraph"})
 INLINE_NODES: Final = frozenset({"text", "hardBreak", "mention"})
@@ -224,8 +235,8 @@ def _check_inline(node: object) -> None:
             raise CommentError("A mention must name an account")
 
 
-def check_body(body: object) -> dict[str, Any]:
-    """A body written through the API: a document of paragraphs, not empty, not too long."""
+def _check_nodes(body: object) -> dict[str, Any]:
+    """A document of paragraphs of text and mentions, not too long."""
     if not isinstance(body, dict) or body.get("type") != "doc":
         raise CommentError("A comment must be a document")
     blocks = body.get("content")
@@ -234,13 +245,22 @@ def check_body(body: object) -> dict[str, Any]:
     for block in blocks:
         if not isinstance(block, dict) or block.get("type") not in BLOCK_NODES:
             raise CommentError("Unsupported content in a comment")
-        for node in block.get("content") or []:
+        content = block.get("content") or []
+        if not isinstance(content, list):
+            raise CommentError("Unsupported content in a comment")
+        for node in content:
             _check_inline(node)
-    if not plain_text(body) and not mentioned(body):
-        raise CommentError("A comment cannot be empty")
     if len(json.dumps(body)) > MAX_BODY_CHARS:
         raise CommentError("This comment is too long", max=MAX_BODY_CHARS)
     return body
+
+
+def check_body(body: object) -> dict[str, Any]:
+    """A body written through the API: a document of paragraphs, not empty, not too long."""
+    checked = _check_nodes(body)
+    if not plain_text(checked) and not mentioned(checked):
+        raise CommentError("A comment cannot be empty")
+    return checked
 
 
 # --- Checking a device's update -----------------------------------------------
@@ -250,28 +270,121 @@ def _same(before: Mapping[str, Any], after: Mapping[str, Any], *keys: str) -> bo
     return all(before.get(key) == after.get(key) for key in keys)
 
 
+def _id(value: object) -> bool:
+    return isinstance(value, str) and 0 < len(value) <= MAX_ID_CHARS
+
+
+def _instant(value: object, *, optional: bool = False) -> bool:
+    if value is None:
+        return optional
+    number = _number(value)
+    return number is not None and abs(number) <= MAX_TIME_MS
+
+
 def _valid_comment(value: object) -> bool:
-    if not isinstance(value, dict):
+    """A comment as a device may write it: only its own keys, each of its kind (#545)."""
+    if not isinstance(value, dict) or not COMMENT_KEYS.issuperset(value):
         return False
-    body = value.get("body")
+    try:
+        _check_nodes(value.get("body"))
+    except CommentError:
+        return False
     return (
-        _text(value.get("thread")) is not None
-        and _text(value.get("author")) is not None
-        and _number(value.get("createdAt")) is not None
-        and isinstance(body, dict)
-        and len(json.dumps(body)) <= MAX_BODY_CHARS
+        _id(value.get("thread"))
+        and _id(value.get("author"))
+        and _instant(value.get("createdAt"))
+        and _instant(value.get("editedAt"), optional=True)
+    )
+
+
+def _valid_anchor(value: object) -> bool:
+    if value is None:
+        return True
+    if not isinstance(value, dict) or not ANCHOR_KEYS.issuperset(value):
+        return False
+    quote = value.get("quote", "")
+    return (
+        isinstance(quote, str)
+        and len(quote) <= MAX_QUOTE_CHARS
+        and len(json.dumps([value.get("start"), value.get("end")])) <= MAX_ANCHOR_CHARS
     )
 
 
 def _valid_thread(value: object) -> bool:
-    if not isinstance(value, dict):
+    """A thread as a device may write it: only its own keys, each of its kind (#545)."""
+    if not isinstance(value, dict) or not THREAD_KEYS.issuperset(value):
         return False
-    anchor = value.get("anchor")
-    if anchor is not None and not (
-        isinstance(anchor, dict) and len(str(anchor.get("quote", ""))) <= MAX_QUOTE_CHARS * 2
-    ):
-        return False
-    return _text(value.get("createdBy")) is not None and _number(value.get("createdAt")) is not None
+    resolved_by = value.get("resolvedBy")
+    return (
+        _id(value.get("createdBy"))
+        and _instant(value.get("createdAt"))
+        and _valid_anchor(value.get("anchor"))
+        and _instant(value.get("resolvedAt"), optional=True)
+        and (resolved_by is None or _id(resolved_by))
+    )
+
+
+def _roots(doc: Doc[Any]) -> tuple[dict[str, Any], dict[str, Any]] | None:
+    """The threads and comments of a document; None if it holds another top-level type,
+    or one of them as something else than a map (its content would go unchecked)."""
+    names = set(doc.keys())
+    if names - ROOTS:
+        return None
+    for name in names:
+        if len(doc.get(name, type=Array)) > 0:
+            return None
+    return _entries(doc, THREADS), _entries(doc, COMMENTS)
+
+
+def _comment_refusal(
+    old: object, value: object, actor: str, threads: Mapping[str, Any]
+) -> str | None:
+    """Why a device may not write this comment (new or changed), None if it may."""
+    if not isinstance(value, dict) or not _valid_comment(value):
+        return "malformed comment"
+    if old is None:
+        if value["author"] != actor:
+            return "comment written for another account"
+        if value["thread"] not in threads:
+            return "comment of an unknown thread"
+        return None
+    if not isinstance(old, dict) or old.get("author") != actor:
+        return "comment of another account changed"
+    if not _same(old, value, "author", "thread", "createdAt"):
+        return "comment moved or re-dated"
+    return None
+
+
+def _thread_refusal(old: object, value: object, actor: str) -> str | None:
+    """Why a device may not write this thread (new or changed), None if it may."""
+    if not isinstance(value, dict) or not _valid_thread(value):
+        return "malformed thread"
+    if old is None:
+        return None if value["createdBy"] == actor else "thread opened for another account"
+    if not isinstance(old, dict) or not _same(old, value, "createdBy", "createdAt", "anchor"):
+        return "thread changed"
+    if value.get("resolvedAt") is not None and value.get("resolvedBy") != actor:
+        return "thread resolved for another account"
+    return None
+
+
+def _removal_refusal(
+    before: Mapping[str, Any], after: Mapping[str, Any], actor: str, may_manage: bool
+) -> str | None:
+    """Why a device may not remove these comments, None if it may."""
+    if may_manage:
+        return None
+    for comment_id, old in before.items():
+        if comment_id not in after and not (isinstance(old, dict) and old.get("author") == actor):
+            return "comment of another account removed"
+    return None
+
+
+def _changes(before: Mapping[str, Any], after: Mapping[str, Any]) -> Iterator[tuple[Any, Any]]:
+    for key, value in after.items():
+        old = before.get(key)
+        if old != value:
+            yield old, value
 
 
 def refusal(doc: Doc[Any], update: bytes, actor: str, may_manage: bool) -> str | None:
@@ -284,49 +397,23 @@ def refusal(doc: Doc[Any], update: bytes, actor: str, may_manage: bool) -> str |
         copy.apply_update(update)
     except ValueError:
         return "invalid update"
-    if set(copy.keys()) - ROOTS:
+    roots = _roots(copy)
+    if roots is None:
         return "unknown top-level type"
-    threads_after, comments_after = _entries(copy, THREADS), _entries(copy, COMMENTS)
-
-    for comment_id, value in comments_after.items():
-        old = comments_before.get(comment_id)
-        if old == value:
-            continue
-        if not _valid_comment(value):
-            return "malformed comment"
-        if old is None:
-            if value["author"] != actor:
-                return "comment written for another account"
-            if value["thread"] not in threads_after:
-                return "comment of an unknown thread"
-        elif not isinstance(old, dict) or old.get("author") != actor:
-            return "comment of another account changed"
-        elif not _same(old, value, "author", "thread", "createdAt"):
-            return "comment moved or re-dated"
-    for comment_id, old in comments_before.items():
-        if comment_id in comments_after:
-            continue
-        author = old.get("author") if isinstance(old, dict) else None
-        if author != actor and not may_manage:
-            return "comment of another account removed"
-
-    for thread_id, value in threads_after.items():
-        old = threads_before.get(thread_id)
-        if old == value:
-            continue
-        if not _valid_thread(value):
-            return "malformed thread"
-        if old is None:
-            if value["createdBy"] != actor:
-                return "thread opened for another account"
-            continue
-        if not isinstance(old, dict) or not _same(old, value, "createdBy", "createdAt", "anchor"):
-            return "thread changed"
-        if value.get("resolvedAt") is not None and value.get("resolvedBy") != actor:
-            return "thread resolved for another account"
-    left = {v.get("thread") for v in comments_after.values() if isinstance(v, dict)}
-    for thread_id in threads_before:
-        if thread_id not in threads_after and thread_id in left and not may_manage:
+    threads_after, comments_after = roots
+    if len(comments_after) > MAX_COMMENTS or len(threads_after) > MAX_THREADS:
+        return "too many comments"
+    for old, value in _changes(comments_before, comments_after):
+        if reason := _comment_refusal(old, value, actor, threads_after):
+            return reason
+    if reason := _removal_refusal(comments_before, comments_after, actor, may_manage):
+        return reason
+    for old, value in _changes(threads_before, threads_after):
+        if reason := _thread_refusal(old, value, actor):
+            return reason
+    if not may_manage:
+        left = {v.get("thread") for v in comments_after.values() if isinstance(v, dict)}
+        if any(t not in threads_after and t in left for t in threads_before):
             return "thread removed with its comments"
     return None
 
