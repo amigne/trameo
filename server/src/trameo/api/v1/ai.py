@@ -22,6 +22,7 @@ import time
 import uuid
 from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime
+from decimal import Decimal
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
@@ -29,7 +30,7 @@ import anyio
 from fastapi import APIRouter, Query, status
 from fastapi.responses import StreamingResponse
 from pycrdt import XmlFragment
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from trameo.access import ROLES, Role, allows
 from trameo.ai import (
@@ -67,6 +68,7 @@ from trameo.ai import (
     write_prompt,
 )
 from trameo.ai.database import BadDatabase, DatabaseSpec, database_of
+from trameo.ai.prices import SHIPPED, SHIPPED_CURRENCY, SHIPPED_DATE
 from trameo.ai.prompts import PAGES_SHARE, PASSAGES_SHARE
 from trameo.ai.providers import ToolCall, Usage, estimate_tokens
 from trameo.api import ai_context
@@ -132,6 +134,7 @@ class MetaOut(BaseModel):
     providers: list[ProviderOut]
     owners_custom_urls: bool
     people_custom_urls: bool
+    currency: str = Field(default="USD", description="Of costs and money quotas (#76).")
 
 
 class ModelOut(BaseModel):
@@ -144,21 +147,56 @@ class ModelOut(BaseModel):
 
 
 class QuotaIn(BaseModel):
-    tokens: int = Field(ge=1, le=1_000_000_000_000, description="Tokens per person.")
+    tokens: int | None = Field(
+        default=None, ge=1, le=1_000_000_000_000, description="Tokens per person."
+    )
+    amount: float | None = Field(
+        default=None,
+        gt=0,
+        le=1_000_000_000,
+        description="Money per person, in the instance's currency (#76).",
+    )
     period: Period
+
+    @model_validator(mode="after")
+    def _something(self) -> QuotaIn:
+        if self.tokens is None and self.amount is None:
+            raise ValueError("Give tokens, an amount, or both")
+        return self
 
 
 class QuotaOut(BaseModel):
-    tokens: int
+    tokens: int | None
+    amount: float | None = None
     period: Period
 
 
 class QuotaStateOut(BaseModel):
-    tokens: int
+    tokens: int | None
     period: Period
     used: int = Field(description="Tokens this person used in the current period.")
-    left: int
+    left: int | None = Field(description="Tokens left; None without a quota in tokens.")
     resets_at: datetime = Field(description="Start of the next period (UTC).")
+    amount: float | None = Field(default=None, description="The quota in money (#76).")
+    spent: float = Field(default=0, description="Money this person spent in the period.")
+    amount_left: float | None = None
+    currency: str = "USD"
+
+
+class PriceIn(BaseModel):
+    provider: Provider
+    model: str = Field(min_length=1, max_length=200)
+    input: float | None = Field(default=None, ge=0, le=1_000_000, description="Per million.")
+    output: float | None = Field(default=None, ge=0, le=1_000_000, description="Per million.")
+    image: float | None = Field(default=None, ge=0, le=1_000_000, description="Per image.")
+
+
+class PriceOut(BaseModel):
+    provider: Provider
+    model: str
+    input: float | None
+    output: float | None
+    image: float | None
 
 
 class KeyOut(BaseModel):
@@ -227,6 +265,9 @@ class UsageOut(BaseModel):
     indexing: bool = Field(
         default=False, description="Indexing for semantic search: requests of no person."
     )
+    cost: float = Field(default=0, description="What the priced requests cost (#76).")
+    unpriced: int = Field(default=0, description="Requests whose cost is unknown.")
+    currency: str = "USD"
 
 
 class IndexStatusOut(BaseModel):
@@ -251,6 +292,13 @@ class SettingsOut(BaseModel):
     index: IndexStatusOut | None = Field(
         default=None, description="Where the index stands, when semantic search is on."
     )
+    currency: str = Field(description="Of prices, costs and money quotas (#76).")
+    prices: list[PriceOut] | None = Field(
+        description="The administrator's prices; None: the list shipped with Trameo."
+    )
+    shipped_prices: list[PriceOut]
+    shipped_currency: str
+    shipped_date: str = Field(description="When the shipped prices were checked.")
 
 
 class SettingsIn(BaseModel):
@@ -265,6 +313,8 @@ class SettingsIn(BaseModel):
     embedding_key: UUID | None = None
     embedding_model: str | None = Field(default=None, max_length=200)
     semantic_enabled: bool = True
+    currency: str = Field(default="USD", pattern="^[A-Za-z]{3}$")
+    prices: list[PriceIn] | None = Field(default=None, max_length=500)
 
 
 class WorkspaceSettingsOut(BaseModel):
@@ -473,15 +523,20 @@ def _model_out(model: ModelInfo) -> ModelOut:
     )
 
 
-def _quota_out(state: QuotaState | None) -> QuotaStateOut | None:
+def _quota_out(state: QuotaState | None, currency: str) -> QuotaStateOut | None:
     if state is None:
         return None
+    left = state.amount_left
     return QuotaStateOut(
         tokens=state.tokens,
         period=state.period,
         used=state.used,
         left=state.left,
         resets_at=state.resets_at,
+        amount=float(state.amount) if state.amount is not None else None,
+        spent=float(state.spent),
+        amount_left=float(left) if left is not None else None,
+        currency=currency,
     )
 
 
@@ -503,7 +558,7 @@ async def _keys_out(
             level=k.level,
             models=[_model_out(m) for m in k.models_for(settings, feature)],
             model=(chosen.id if (chosen := k.pick_model(settings, None, feature)) else None),
-            quota=_quota_out(states.get(k.id)),
+            quota=_quota_out(states.get(k.id), settings.currency),
             exhausted=(state := states.get(k.id)) is not None and state.exhausted,
         )
         for k in keys
@@ -515,6 +570,8 @@ async def _keys_out(
 # left. A request is accepted while it is the person's only one on the key, or while the
 # tokens left cover this much for each request already in flight.
 RESERVED_TOKENS = 8_000
+# The same for a quota in money: this share of the quota per request in flight.
+RESERVED_SHARE = Decimal("0.05")
 # A request in flight is forgotten after this long, should its end never be seen.
 IN_FLIGHT_TTL = 30 * 60.0
 
@@ -603,7 +660,16 @@ async def _choose_key(
 def _exhausted(state: QuotaState | None, busy: int | None = 0) -> bool:
     if state is None:
         return False
-    return state.exhausted or (bool(busy) and state.left <= (busy or 0) * RESERVED_TOKENS)
+    if state.exhausted:
+        return True
+    if not busy:
+        return False
+    left, amount_left = state.left, state.amount_left
+    return (left is not None and left <= busy * RESERVED_TOKENS) or (
+        state.amount is not None
+        and amount_left is not None
+        and amount_left <= busy * state.amount * RESERVED_SHARE
+    )
 
 
 def _quota_exceeded(state: QuotaState) -> ApiError:
@@ -638,7 +704,15 @@ def _key_out(
         roles=[r for r in key.roles if r in ROLES],
         models=[_model_out(m) for m in key.models],
         default_model=key.default_model,
-        quota=QuotaOut(tokens=key.quota.tokens, period=key.quota.period) if key.quota else None,
+        quota=(
+            QuotaOut(
+                tokens=key.quota.tokens,
+                amount=float(key.quota.amount) if key.quota.amount is not None else None,
+                period=key.quota.period,
+            )
+            if key.quota
+            else None
+        ),
         created_at=key.created_at,
         added_by=key.owner_id,
         added_by_name=added_by_name,
@@ -737,6 +811,7 @@ async def _names(services: Services, ids: list[UUID | None]) -> dict[UUID, str]:
 
 async def _usage_out(services: Services, lines: list[Any]) -> list[UsageOut]:
     names = await _names(services, [line.user_id for line in lines])
+    currency = (await services.ai.settings()).currency
     return [
         UsageOut(
             user_id=line.user_id,
@@ -746,6 +821,9 @@ async def _usage_out(services: Services, lines: list[Any]) -> list[UsageOut]:
             output_tokens=line.output_tokens,
             images=line.images,
             indexing=line.indexing,
+            cost=float(line.cost),
+            unpriced=line.unpriced,
+            currency=currency,
         )
         for line in sorted(lines, key=lambda line: -(line.input_tokens + line.output_tokens))
     ]
@@ -775,6 +853,7 @@ async def ai_meta(services: ServicesDep, user: CurrentUser) -> MetaOut:
         ],
         owners_custom_urls=settings.owners_custom_urls,
         people_custom_urls=settings.people_custom_urls,
+        currency=settings.currency,
     )
 
 
@@ -789,7 +868,14 @@ async def _settings_out(services: Services, settings: AiSettings) -> SettingsOut
             await ai_context.key_is_local(key),
         )
         index = IndexStatusOut(indexed=status.indexed, pending=status.pending, chunks=status.chunks)
-    return SettingsOut(available=services.ai.available, index=index, **settings.as_json())
+    return SettingsOut(
+        available=services.ai.available,
+        index=index,
+        shipped_prices=[PriceOut(**p.as_json()) for p in SHIPPED],
+        shipped_currency=SHIPPED_CURRENCY,
+        shipped_date=SHIPPED_DATE,
+        **settings.as_json(),
+    )
 
 
 @router.get("/admin/ai/settings", operation_id="getAiSettings")
@@ -981,7 +1067,15 @@ async def update_key(
             clear_default="default_model" in changes and default_model is None,
             secret=secret,
             models=models,
-            quota=Quota(body.quota.tokens, body.quota.period) if body.quota else None,
+            quota=(
+                Quota(
+                    body.quota.tokens,
+                    body.quota.period,
+                    Decimal(str(body.quota.amount)) if body.quota.amount is not None else None,
+                )
+                if body.quota
+                else None
+            ),
             clear_quota="quota" in changes and body.quota is None,
         )
     except AiUnavailable as exc:

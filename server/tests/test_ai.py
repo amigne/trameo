@@ -1697,7 +1697,7 @@ async def test_quota_per_person_and_period(
     path = f"/api/v1/ai/keys/{team['id']}"
     quota = {"quota": {"tokens": 50, "period": "day"}}
     patched = await client.patch(path, headers=alice.headers, json=quota)
-    assert patched.json()["quota"] == {"tokens": 50, "period": "day"}
+    assert patched.json()["quota"] == {"tokens": 50, "amount": None, "period": "day"}
     assert (await client.patch(path, headers=editor.headers, json=quota)).json()[
         "code"
     ] == "ai_key_not_found"

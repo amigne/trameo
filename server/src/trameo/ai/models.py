@@ -4,12 +4,14 @@
   migration.
 - `ai_workspace_settings`: AI turned off in a workspace by its owner.
 - `ai_keys`: API keys at three levels (global, workspace, personal), encrypted, with an
-  optional token quota per person and period (#81).
+  optional quota per person and period (#81), in tokens and/or money (#76).
 - `ai_conversations`, `ai_messages`: chat history, readable by its author only.
-- `ai_usage`: one row per request, in tokens.
+- `ai_usage`: one row per request, in tokens, and its cost when the model has a price
+  (#76).
 """
 
 from datetime import datetime
+from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy import (
@@ -20,6 +22,7 @@ from sqlalchemy import (
     Index,
     Integer,
     LargeBinary,
+    Numeric,
     SmallInteger,
     String,
     Text,
@@ -106,6 +109,8 @@ class AiKey(Base):
     # Tokens each person may use with it per period (`day`, `week`, `month`); None: no
     # limit. Global and workspace keys only.
     quota_tokens: Mapped[int | None] = mapped_column(BigInteger)
+    # The same in money, in the instance's currency (#76): the first quota reached blocks.
+    quota_amount: Mapped[Decimal | None] = mapped_column(Numeric(18, 6))
     quota_period: Mapped[str | None] = mapped_column(String(8))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
@@ -173,6 +178,8 @@ class AiUsage(Base):
     output_tokens: Mapped[int] = mapped_column(Integer, server_default="0")
     images: Mapped[int] = mapped_column(Integer, server_default="0")
     estimated: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    # What it cost, in the instance's currency when it was made (#76); None: unknown.
+    cost: Mapped[Decimal | None] = mapped_column(Numeric(18, 6))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     __table_args__ = (
