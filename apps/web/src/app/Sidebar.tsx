@@ -47,7 +47,6 @@ import { AccountDialog, AdminDialog } from "./AccountDialogs.tsx";
 import { BackupWarning } from "./Backups.tsx";
 import { AdminInBrowserDialog, takeSettingsLink } from "./browser-only.tsx";
 import { collectionPath, createCollectionAndOpen, useCollections } from "./collections.tsx";
-import { useErasing } from "./delete-items.ts";
 import { ExportDialog } from "./ExportDialog.tsx";
 import { ImportDialog } from "./ImportDialog.tsx";
 import { t } from "./i18n.ts";
@@ -139,8 +138,7 @@ export function Sidebar({
   const openJournal = useOpenJournal();
   const openScratchpad = useOpenScratchpad();
   const ThemeIcon = themeIcon[theme];
-  const erasing = useErasing();
-  const trashCount = tree.trash.filter((page) => !erasing.has(page.id)).length;
+  const trashCount = tree.trash.filter((page) => !page.erasing).length;
   const [width, resize, commitWidth, stepWidth] = useSidebarWidth();
   return (
     <nav

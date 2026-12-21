@@ -16,6 +16,8 @@
  *     width      string          display width: `wide` or `full`;
  *                                absent (or unknown) = `narrow`, the default width
  *     trashedAt  number | null   when it was moved to the trash (ms)
+ *     eraseAt    number          empty item in the trash, erased for good from then (ms;
+ *                                absent: kept), unless restored (#460, `empty-items.ts`)
  *     createdAt  number          creation date (ms)
  *     createdBy  string          account that created the item (absent: unknown)
  *     editedAt   number          last change of the item, its content or its row values (ms;
@@ -139,6 +141,8 @@ export interface PageRecord {
   readonly description: string;
   readonly width: PageWidth;
   readonly trashedAt: number | null;
+  /** An empty item about to be erased for good (#460): the trash does not show it. */
+  readonly erasing: boolean;
   readonly createdAt: number;
   /** Account that created the item, or null (unknown: older items, imports without one). */
   readonly createdBy: string | null;

@@ -207,7 +207,12 @@ export function movePages(
 }
 
 export function trashPage(doc: Y.Doc, id: string, now = Date.now()): void {
-  doc.transact(() => entry(doc, id).set("trashedAt", now));
+  doc.transact(() => {
+    const page = entry(doc, id);
+    page.set("trashedAt", now);
+    // A mark of an earlier deletion (#460) does not apply to this one.
+    if (page.has("eraseAt")) page.delete("eraseAt");
+  });
 }
 
 /**
@@ -224,6 +229,7 @@ export function restorePage(doc: Y.Doc, id: string): void {
   doc.transact(() => {
     const page = entry(doc, id);
     page.set("trashedAt", null);
+    if (page.has("eraseAt")) page.delete("eraseAt");
     if (parentGone || orphan) {
       page.set("parent", null);
       page.set("order", orderAt(tree.children(null), Number.POSITIVE_INFINITY));

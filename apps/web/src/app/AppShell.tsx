@@ -10,6 +10,7 @@ import {
 import { PaneBoundary } from "./boundaries.tsx";
 import { CollectionView } from "./collections.tsx";
 import { CrashBoundary } from "./crash.tsx";
+import { useErasures } from "./delete-items.ts";
 import { WorkspaceIcons } from "./file-values.tsx";
 import { LoomListener } from "./flourish.tsx";
 import { GenerationDialog } from "./generation.tsx";
@@ -74,6 +75,7 @@ function Gate() {
         <WorkspaceProvider key={state.user.id}>
           <WorkspaceIcons>
             <SessionWatcher />
+            <Erasures />
             <TabsKeeper />
             <JournalOpener />
             <Layout />
@@ -84,6 +86,13 @@ function Gate() {
         </WorkspaceProvider>
       );
   }
+}
+
+/** Completes the erases of empty items of the open workspace (#460). */
+function Erasures() {
+  const { doc, canWrite, settled } = useWorkspace();
+  useErasures(doc, canWrite, settled);
+  return null;
 }
 
 /** Sync was refused for lack of a session (expired, closed elsewhere): read the session again. */

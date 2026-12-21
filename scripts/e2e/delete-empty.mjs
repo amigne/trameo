@@ -1,7 +1,8 @@
 /**
  * Deleting empty items for good (#435): an untitled page with nothing in it is erased
  * once the Undo time of its message is over, Undo brings it back, and a page with content
- * goes to the trash as before.
+ * goes to the trash as before. A reload during the Undo time does not keep the empty page:
+ * it is erased once the time is over (#460).
  *
  * Runs against a disposable Trameo whose administrator account exists:
  *   TRAMEO_URL=http://localhost:8080 TRAMEO_ADMIN_EMAIL=… TRAMEO_ADMIN_PASSWORD=… \
@@ -39,6 +40,7 @@ async function becomes(id, wanted, timeout = 10_000) {
 
 const empty = await create({ title: "" }, "empty page");
 const undone = await create({ title: "" }, "empty page to bring back");
+const reloaded = await create({ title: "" }, "empty page deleted before a reload");
 const written = await create(
   { title: "", markdown: "Something worth keeping" },
   "page with content",
@@ -67,7 +69,6 @@ try {
     await tab.getByRole("alert").filter({ hasText: "This page is deleted for good." }).isVisible(),
     "the open page says it is deleted for good",
   );
-  // In the application (a reload would drop the erase in progress: the page stays in the trash).
   await tab.getByRole("button", { name: /^Trash/ }).click();
   const main = tab.getByRole("main");
   await main.getByText(/trash/i).first().waitFor();
@@ -76,6 +77,21 @@ try {
     "the empty page is not shown in the trash",
   );
   check(await becomes(empty.id, "gone", ERASE_AFTER + 10_000), "the empty page is erased");
+
+  // Reloaded during the Undo time: hidden from the trash, then erased all the same.
+  await deleteFromPage(reloaded.id);
+  await message.waitFor();
+  await tab.reload();
+  await tab.getByRole("button", { name: /^Trash/ }).click();
+  await main.getByText(/trash/i).first().waitFor();
+  check(
+    (await main.getByText("Untitled", { exact: true }).count()) === 0,
+    "after a reload, the empty page is still not shown in the trash",
+  );
+  check(
+    await becomes(reloaded.id, "gone", ERASE_AFTER + 10_000),
+    "after a reload, the empty page is erased",
+  );
 
   await deleteFromPage(undone.id);
   await message.waitFor();

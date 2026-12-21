@@ -74,11 +74,16 @@ export {
   duplicateItem,
 } from "./duplicate.ts";
 export {
+  clearErasure,
   type EmptyCheck,
   type EmptyDocument,
+  ERASE_AFTER,
   emptyCandidate,
   emptyContent,
   emptyDocument,
+  erasureOf,
+  markErasure,
+  pendingErasures,
 } from "./empty-items.ts";
 export {
   FORMULA_FUNCTIONS,
