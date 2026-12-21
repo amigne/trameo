@@ -9,13 +9,8 @@
  */
 import { chromium, request } from "playwright-core";
 import { zip } from "../docs-screenshots/content.mjs";
+import { ADMIN, BASE, check, log, ok, shareCookies, signIn } from "./harness.mjs";
 
-const BASE = process.env.TRAMEO_URL ?? "http://localhost:8080";
-const ADMIN = {
-  email: process.env.TRAMEO_ADMIN_EMAIL,
-  password: process.env.TRAMEO_ADMIN_PASSWORD,
-};
-if (!ADMIN.email || !ADMIN.password) throw new Error("TRAMEO_ADMIN_EMAIL/PASSWORD missing");
 const GUEST = {
   email: `presence-${Date.now()}@example.com`,
   name: "Camille Presence",
@@ -23,20 +18,8 @@ const GUEST = {
 };
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const log = (...args) => console.log(new Date().toISOString().slice(11, 23), ...args);
 
-function check(condition, what) {
-  if (!condition) throw new Error(`failed: ${what}`);
-  log("ok:", what);
-}
-
-async function ok(response, what) {
-  if (!response.ok()) throw new Error(`${what}: ${response.status()} ${await response.text()}`);
-  return response.status() === 204 ? null : response.json();
-}
-
-const admin = await request.newContext({ baseURL: BASE });
-await ok(await admin.post("/api/v1/auth/login", { data: ADMIN }), "admin sign-in");
+const admin = await signIn();
 const me = (await ok(await admin.get("/api/v1/auth/session"), "session")).user;
 // A personal workspace is not shared: one of its own.
 const space = await ok(
@@ -87,8 +70,7 @@ async function signedIn(browser, account, user) {
   const api = await request.newContext({ baseURL: BASE });
   await ok(await api.post("/api/v1/auth/login", { data: account }), "sign-in");
   const context = await browser.newContext({ baseURL: BASE });
-  const { cookies } = await api.storageState();
-  await context.addCookies(cookies.map((cookie) => ({ ...cookie, secure: false })));
+  await shareCookies(api, context);
   // The application opens on the last workspace used: the guest has its own too.
   await context.addInitScript(
     ([key, id]) => {

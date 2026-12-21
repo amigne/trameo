@@ -240,4 +240,13 @@ mod tests {
         assert!(!CONTENT_POLICY.contains("unsafe-eval"));
         assert!(!CONTENT_POLICY.contains("  "));
     }
+
+    /// The window's policy in `tauri.conf.json` is the one the application serves (#572).
+    #[test]
+    fn the_configuration_has_the_same_policy() {
+        let text = include_str!("../tauri.conf.json");
+        let config: serde_json::Value = serde_json::from_str(text).unwrap();
+        let policy = config["app"]["security"]["csp"].as_str();
+        assert_eq!(policy, Some(CONTENT_POLICY));
+    }
 }

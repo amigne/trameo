@@ -6,25 +6,10 @@
  *   TRAMEO_URL=http://localhost:8080 TRAMEO_ADMIN_EMAIL=… TRAMEO_ADMIN_PASSWORD=… \
  *     node scripts/e2e/narrow-columns.mjs
  */
-import { chromium, request } from "playwright-core";
+import { chromium } from "playwright-core";
+import { BASE, check, log, shareCookies, signIn } from "./harness.mjs";
 
-const BASE = process.env.TRAMEO_URL ?? "http://localhost:8080";
-const ADMIN = {
-  email: process.env.TRAMEO_ADMIN_EMAIL,
-  password: process.env.TRAMEO_ADMIN_PASSWORD,
-};
-if (!ADMIN.email || !ADMIN.password) throw new Error("TRAMEO_ADMIN_EMAIL/PASSWORD missing");
-
-const log = (...args) => console.log(new Date().toISOString().slice(11, 23), ...args);
-
-function check(condition, what) {
-  if (!condition) throw new Error(`failed: ${what}`);
-  log("ok:", what);
-}
-
-const admin = await request.newContext({ baseURL: BASE });
-const login = await admin.post("/api/v1/auth/login", { data: ADMIN });
-if (!login.ok()) throw new Error(`admin sign-in: ${login.status()}`);
+const admin = await signIn();
 
 const NAME = "A very long equipment type name";
 const NEXT = "Criticality";
@@ -34,8 +19,7 @@ try {
     baseURL: BASE,
     viewport: { width: 1280, height: 800 },
   });
-  const { cookies } = await admin.storageState();
-  await context.addCookies(cookies.map((cookie) => ({ ...cookie, secure: false })));
+  await shareCookies(admin, context);
   const tab = await context.newPage();
   await tab.goto("/");
   await tab.getByRole("button", { name: "New database", exact: true }).click();
