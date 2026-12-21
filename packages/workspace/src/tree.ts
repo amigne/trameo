@@ -205,6 +205,8 @@ const byName = () => collator({ sensitivity: "base", numeric: true });
 export class TreeSnapshot {
   readonly pages: ReadonlyMap<string, PageRecord>;
   readonly #children = new Map<string | null, PageRecord[]>();
+  /** Every item under each page, trash and templates included (#552). */
+  readonly #below = new Map<string, string[]>();
   readonly #inTrash = new Set<string>();
   readonly trash: readonly PageRecord[];
   /** Templates outside the trash, by title: never in the tree itself. Row templates of a
@@ -217,7 +219,17 @@ export class TreeSnapshot {
   constructor(records: PageRecord[]) {
     this.pages = new Map(records.map((r) => [r.id, r]));
     for (const record of records) {
-      if (this.#trashedOrUnderTrash(record)) this.#inTrash.add(record.id);
+      if (record.parent === null) continue;
+      const below = this.#below.get(record.parent);
+      if (below) below.push(record.id);
+      else this.#below.set(record.parent, [record.id]);
+    }
+    // From the trashed items down: each item is reached once (the parents have no cycles).
+    const pending = records.filter((r) => r.trashedAt !== null).map((r) => r.id);
+    for (let id = pending.pop(); id !== undefined; id = pending.pop()) {
+      if (this.#inTrash.has(id)) continue;
+      this.#inTrash.add(id);
+      for (const child of this.#below.get(id) ?? []) pending.push(child);
     }
     const trash: PageRecord[] = [];
     const templates: PageRecord[] = [];
@@ -251,14 +263,6 @@ export class TreeSnapshot {
     this.templates = templates.sort(
       (a, b) => byName().compare(a.title, b.title) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
     );
-  }
-
-  #trashedOrUnderTrash(record: PageRecord): boolean {
-    for (let cur: PageRecord | undefined = record; cur; ) {
-      if (cur.trashedAt !== null) return true;
-      cur = cur.parent === null ? undefined : this.pages.get(cur.parent);
-    }
-    return false;
   }
 
   #parentInTrash(record: PageRecord): boolean {
@@ -309,9 +313,13 @@ export class TreeSnapshot {
 
   /** The page and all its descendants, trash included. */
   subtree(id: string): string[] {
+    if (!this.pages.has(id)) return [];
     const ids = new Set<string>();
-    for (const page of this.pages.values()) {
-      if (this.isWithin(page.id, id)) ids.add(page.id);
+    const pending = [id];
+    for (let cur = pending.pop(); cur !== undefined; cur = pending.pop()) {
+      if (ids.has(cur)) continue;
+      ids.add(cur);
+      for (const child of this.#below.get(cur) ?? []) pending.push(child);
     }
     return [...ids];
   }

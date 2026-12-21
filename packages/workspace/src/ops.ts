@@ -16,7 +16,7 @@ import {
   pagesOf,
   SCHEMA_VERSION,
 } from "./schema.ts";
-import { cleanAliases, readTree, type TreeSnapshot } from "./tree.ts";
+import { cleanAliases, compareSiblings, readTree, type TreeSnapshot } from "./tree.ts";
 
 /** Order key for an insertion at position `index` among `siblings` (already sorted). */
 export function orderAt(siblings: readonly PageRecord[], index: number): string {
@@ -70,8 +70,12 @@ export interface CreatePageOptions {
   icon?: string | null;
 }
 
-export function createPage(doc: Y.Doc, options: CreatePageOptions = {}): string {
-  const tree = readTree(doc);
+/** `tree`: a snapshot of `doc` read just before, to spare reading it again (#552). */
+export function createPage(
+  doc: Y.Doc,
+  options: CreatePageOptions = {},
+  tree: TreeSnapshot = readTree(doc),
+): string {
   const parent = options.parent ?? null;
   if (parent !== null && !tree.get(parent)) throw new Error(`parent inconnu : ${parent}`);
   const siblings = tree.children(parent);
@@ -104,14 +108,32 @@ export interface MoveTarget {
   index: number;
 }
 
-/** Moves a page. Refuses (returns false) to put it under itself. */
-export function movePage(doc: Y.Doc, id: string, target: MoveTarget): boolean {
-  const tree = readTree(doc);
+/**
+ * Moves a page. Refuses (returns false) to put it under itself. `tree`: a snapshot of `doc`
+ * read just before, to spare reading it again (#552).
+ */
+export function movePage(
+  doc: Y.Doc,
+  id: string,
+  target: MoveTarget,
+  tree: TreeSnapshot = readTree(doc),
+): boolean {
+  return placePage(doc, tree, id, target, tree.children(target.parent));
+}
+
+/** `movePage` with the visible siblings at the destination given (`id` among them or not). */
+function placePage(
+  doc: Y.Doc,
+  tree: TreeSnapshot,
+  id: string,
+  target: MoveTarget,
+  current: readonly PageRecord[],
+): boolean {
   if (!tree.get(id)) return false;
   if (target.parent !== null && (!tree.get(target.parent) || tree.isWithin(target.parent, id))) {
     return false;
   }
-  const siblings = tree.children(target.parent).filter((page) => page.id !== id);
+  const siblings = current.filter((page) => page.id !== id);
   const order = orderAt(siblings, target.index);
   doc.transact(() => {
     const page = entry(doc, id);
@@ -149,24 +171,37 @@ export function movePages(
   doc: Y.Doc,
   ids: readonly string[],
   target: MoveTarget,
-  move: (id: string, to: MoveTarget) => boolean = (id, to) => movePage(doc, id, to),
+  move?: (id: string, to: MoveTarget) => boolean,
 ): string[] {
+  // The tree is read once (#552): the siblings at the destination are kept up to date as
+  // the pages arrive. Moves change no other parent, so the snapshot answers the rest.
+  const tree = readTree(doc);
   const moving = new Set(ids);
-  const others = readTree(doc)
-    .children(target.parent)
-    .filter((page) => !moving.has(page.id));
+  const visible = (id: string) =>
+    (target.parent === null || !tree.isInTrash(target.parent)) &&
+    !tree.isInTrash(id) &&
+    !tree.get(id)?.isTemplate &&
+    !(target.parent === null && (tree.get(id)?.scratchpad ?? null) !== null);
+  let siblings: PageRecord[] = [...tree.children(target.parent)];
+  const others = siblings.filter((page) => !moving.has(page.id));
   // The page the batch follows (null: first among the siblings).
   let previous: string | null =
     target.index > 0 ? (others[target.index - 1]?.id ?? others.at(-1)?.id ?? null) : null;
   const moved: string[] = [];
   for (const id of ids) {
-    const siblings = readTree(doc)
-      .children(target.parent)
-      .filter((page) => page.id !== id);
-    const at = previous === null ? 0 : siblings.findIndex((page) => page.id === previous) + 1;
-    if (!move(id, { parent: target.parent, index: at })) continue;
+    const without = siblings.filter((page) => page.id !== id);
+    const at = previous === null ? 0 : without.findIndex((page) => page.id === previous) + 1;
+    const to = { parent: target.parent, index: at };
+    if (!(move ? move(id, to) : placePage(doc, tree, id, to, without))) continue;
     moved.push(id);
     previous = id;
+    const record = tree.get(id);
+    const order = pagesOf(doc).get(id)?.get("order");
+    if (record && typeof order === "string" && visible(id)) {
+      siblings = [...without, { ...record, parent: target.parent, order }].sort(compareSiblings);
+    } else {
+      siblings = without;
+    }
   }
   return moved;
 }
@@ -208,7 +243,7 @@ export function purgePage(doc: Y.Doc, id: string): string[] {
 
 export function emptyTrash(doc: Y.Doc): string[] {
   const tree = readTree(doc);
-  const removed = tree.trash.flatMap((page) => tree.subtree(page.id));
+  const removed = [...new Set(tree.trash.flatMap((page) => tree.subtree(page.id)))];
   doc.transact(() => {
     const pages = pagesOf(doc);
     for (const pageId of removed) pages.delete(pageId);
