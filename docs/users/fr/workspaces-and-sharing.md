@@ -16,7 +16,7 @@ Dans le même menu, choisissez **Nouvel espace partagé**, saisissez le **Nom de
 
 ## Membres et rôles
 
-Dans le menu de l'espace, choisissez **Membres et réglages** (**À propos de cet espace** pour votre espace personnel). Ses onglets sont **Général** (nom de l'espace, suppression) et **Assistant IA** pour les propriétaires, et **Membres** pour tous dans un espace partagé.
+Dans le menu de l'espace, choisissez **Membres et réglages** (**À propos de cet espace** pour votre espace personnel). Ses onglets sont **Général** (nom de l'espace, page d'accueil, suppression) et **Assistant IA** pour les propriétaires, **Automatisations** pour les propriétaires et les éditeurs autorisés à les gérer, et **Membres** pour tous dans un espace partagé.
 
 | Rôle             | Ce que le membre peut faire      |
 | ---------------- | -------------------------------- |
@@ -33,6 +33,7 @@ Un propriétaire peut :
 - choisir la **Page d'accueil** de l'espace (onglet **Général**) : la page, le dossier ou la base que **Accueil** ouvre pour chaque membre. Avec **Aucune : la première page**, **Accueil** ouvre la première page de l'arborescence ;
 - ajouter un membre qui a déjà un compte (onglet **Membres**) : saisissez son adresse dans **Ajouter un compte existant**, choisissez son rôle, puis cliquez sur **Ajouter** ;
 - changer le rôle d'un membre ;
+- permettre à un éditeur de **Gérer les automatisations** : il crée et gère ses propres automatisations de l'espace ([Automatisations](automations.md)). Sans cette permission, ou avec un autre rôle, ses automatisations sont suspendues ;
 - retirer un membre (**Retirer de l'espace**).
 
 Tout membre peut **Quitter l'espace**.

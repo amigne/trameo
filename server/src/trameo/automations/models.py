@@ -108,6 +108,19 @@ class AutomationRun(Base):
     )
 
 
+class AutomationManager(Base):
+    """A member an owner allowed to manage their own automations of a workspace (#211)."""
+
+    __tablename__ = "automation_managers"
+
+    workspace_id: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    granted_by: Mapped[UUID | None] = mapped_column(Uuid)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class AutomationHold(Base):
     """An instance administrator's switch: every automation of a workspace, or of the
     instance (`scope` = 'instance'), is held."""

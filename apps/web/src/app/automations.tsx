@@ -264,17 +264,23 @@ function AutomationList({
         {(list.data ?? []).map((automation) => {
           const trigger = triggers.get(String(automation.trigger.type ?? ""));
           const last = automation.last_run;
+          // Another member's automation, for someone who manages only their own (#211).
+          const mine = automation.can_manage !== false;
           return (
             <li key={automation.id} className="flex items-start gap-3 px-3 py-2.5">
               <Workflow className="mt-0.5 size-4 shrink-0 text-fg-faint" />
               <div className="min-w-0 flex-1">
-                <button
-                  type="button"
-                  className="truncate text-left text-[13px] font-medium hover:underline"
-                  onClick={() => onEdit(automation)}
-                >
-                  {automation.name}
-                </button>
+                {mine ? (
+                  <button
+                    type="button"
+                    className="truncate text-left text-[13px] font-medium hover:underline"
+                    onClick={() => onEdit(automation)}
+                  >
+                    {automation.name}
+                  </button>
+                ) : (
+                  <p className="truncate text-[13px] font-medium">{automation.name}</p>
+                )}
                 <p className="text-[12px] text-fg-muted">
                   {trigger
                     ? entryLabel(trigger.id, trigger.label)
@@ -308,29 +314,33 @@ function AutomationList({
                   </Button>
                 </MenuTrigger>
                 <MenuContent align="end">
-                  <MenuItem
-                    icon={Play}
-                    disabled={automation.state !== "active"}
-                    onSelect={() =>
-                      act(
-                        () =>
-                          api.POST("/api/v1/automations/{automation_id}/run", {
-                            ...path(automation),
-                            body: { data: {} },
-                          }),
-                        t("“{{name}}” started.", { name: automation.name }),
-                      )
-                    }
-                  >
-                    {t("Run now")}
-                  </MenuItem>
-                  <MenuItem icon={Pencil} onSelect={() => onEdit(automation)}>
-                    {t("Edit")}
-                  </MenuItem>
+                  {mine && (
+                    <MenuItem
+                      icon={Play}
+                      disabled={automation.state !== "active"}
+                      onSelect={() =>
+                        act(
+                          () =>
+                            api.POST("/api/v1/automations/{automation_id}/run", {
+                              ...path(automation),
+                              body: { data: {} },
+                            }),
+                          t("“{{name}}” started.", { name: automation.name }),
+                        )
+                      }
+                    >
+                      {t("Run now")}
+                    </MenuItem>
+                  )}
+                  {mine && (
+                    <MenuItem icon={Pencil} onSelect={() => onEdit(automation)}>
+                      {t("Edit")}
+                    </MenuItem>
+                  )}
                   <MenuItem icon={History} onSelect={() => onRuns(automation)}>
                     {t("Run log")}
                   </MenuItem>
-                  {automation.state === "active" ? (
+                  {!mine ? null : automation.state === "active" ? (
                     <MenuItem
                       icon={Pause}
                       onSelect={() =>
@@ -353,7 +363,7 @@ function AutomationList({
                       {t("Resume")}
                     </MenuItem>
                   )}
-                  {automation.author_id !== user.id && (
+                  {mine && automation.author_id !== user.id && (
                     <MenuItem
                       icon={UserCheck}
                       onSelect={() =>
@@ -387,25 +397,27 @@ function AutomationList({
                   >
                     {t("Duplicate")}
                   </MenuItem>
-                  <MenuSeparator />
-                  <MenuItem
-                    icon={Trash2}
-                    danger
-                    onSelect={() => {
-                      if (
-                        window.confirm(
-                          t("Delete the automation “{{name}}” and its run log?", {
-                            name: automation.name,
-                          }),
+                  {mine && <MenuSeparator />}
+                  {mine && (
+                    <MenuItem
+                      icon={Trash2}
+                      danger
+                      onSelect={() => {
+                        if (
+                          window.confirm(
+                            t("Delete the automation “{{name}}” and its run log?", {
+                              name: automation.name,
+                            }),
+                          )
                         )
-                      )
-                        void act(() =>
-                          api.DELETE("/api/v1/automations/{automation_id}", path(automation)),
-                        );
-                    }}
-                  >
-                    {t("Delete")}
-                  </MenuItem>
+                          void act(() =>
+                            api.DELETE("/api/v1/automations/{automation_id}", path(automation)),
+                          );
+                      }}
+                    >
+                      {t("Delete")}
+                    </MenuItem>
+                  )}
                 </MenuContent>
               </Menu>
             </li>

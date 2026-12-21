@@ -606,6 +606,28 @@ export interface paths {
         patch: operations["changeMemberRole"];
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace_id}/members/{user_id}/automations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Member Automations
+         * @description Grants or revokes "Manage automations" (#211, owners): an editor holding it creates
+         *     and manages their own automations of the workspace. Revoked, their automations are
+         *     suspended until someone who manages them becomes their author.
+         */
+        put: operations["setMemberAutomations"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{workspace_id}/pages": {
         parameters: {
             query?: never;
@@ -3100,6 +3122,12 @@ export interface components {
              * @default false
              */
             button: boolean;
+            /**
+             * Can Manage
+             * @description Whether the viewer may change, run, pause or delete it: false for an automation of another member when the viewer manages only their own (#211).
+             * @default true
+             */
+            can_manage: boolean;
         };
         /** AutomationRefOut */
         AutomationRefOut: {
@@ -3110,6 +3138,11 @@ export interface components {
             id: string;
             /** Name */
             name: string | null;
+        };
+        /** AutomationsGrantIn */
+        AutomationsGrantIn: {
+            /** Granted */
+            granted: boolean;
         };
         /** BackupCheckOut */
         BackupCheckOut: {
@@ -4519,6 +4552,12 @@ export interface components {
              * @enum {string}
              */
             role: "owner" | "editor" | "commenter" | "viewer";
+            /**
+             * Manages Automations
+             * @description Granted "Manage automations" (#211): an editor who manages their own automations of the workspace. Owners manage them all without it.
+             * @default false
+             */
+            manages_automations: boolean;
         };
         /** MessageOut */
         MessageOut: {
@@ -7552,6 +7591,54 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    setMemberAutomations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AutomationsGrantIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberOut"];
+                };
+            };
+            /** @description only the workspace's owners grant it */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not a member */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description the member is not an editor */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

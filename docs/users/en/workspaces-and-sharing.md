@@ -16,7 +16,7 @@ In the same menu, choose **New shared workspace**, type the **Workspace name**, 
 
 ## Members and roles
 
-In the menu of the workspace, choose **Members and settings** (**About this workspace** for your personal workspace). Its tabs are **General** (name of the workspace, deletion) and **AI assistant** for owners, and **Members** for everyone in a shared workspace.
+In the menu of the workspace, choose **Members and settings** (**About this workspace** for your personal workspace). Its tabs are **General** (name of the workspace, home page, deletion) and **AI assistant** for owners, **Automations** for owners and editors allowed to manage them, and **Members** for everyone in a shared workspace.
 
 | Role          | What the member can do                 |
 | ------------- | -------------------------------------- |
@@ -33,6 +33,7 @@ An owner can:
 - choose the **Home page** of the workspace (**General** tab): the page, folder or database that **Home** opens for every member. With **None: the first page**, **Home** opens the first page of the tree;
 - add a member who already has an account (**Members** tab): type their address in **Add an existing account**, choose their role, then click **Add**;
 - change the role of a member;
+- allow an editor to **Manage automations**: they create and manage their own automations of the workspace ([Automations](automations.md)). Without it, or with another role, their automations are suspended;
 - remove a member (**Remove from the workspace**).
 
 Any member can **Leave the workspace**.
