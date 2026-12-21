@@ -1518,7 +1518,7 @@ body.trameo-resizing {
   color: var(--tr-text-muted);
 }
 
-.trameo-date-field input {
+.trameo-date-field .trameo-date-input {
   flex: 1;
   min-width: 0;
   padding: 3px 6px;
@@ -1529,7 +1529,7 @@ body.trameo-resizing {
   color: inherit;
 }
 
-.trameo-date-field input:focus {
+.trameo-date-field .trameo-date-input:focus-within {
   border-color: var(--tr-accent);
   outline: none;
 }

@@ -59,7 +59,7 @@ export {
   type ToolbarPanelProps,
   type TrameoModule,
 } from "./contract.ts";
-export { DateInput, plausibleDateInput } from "./DateInput.tsx";
+export { DateFieldFormat, DateInput, plausibleDateInput } from "./DateInput.tsx";
 export {
   type BlockViewsChange,
   type DatabaseEmbedProps,

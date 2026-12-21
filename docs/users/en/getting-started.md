@@ -144,6 +144,12 @@ In the **Display** tab:
 
 Changes apply at once, to open pages too.
 
+Date fields (date properties, due dates, review dates…) follow these settings too. They show the date in your **Date format**; a long date is shown in the medium format. They read a date typed in the order of your region (`26/12/2026` or `12/26/2026`), with the name of the month (`26 Dec 2026`), or as `2026-12-26`; without a year, the next such day is taken. A typed date is kept when you press <kbd>Enter</kbd> or leave the field.
+
+The calendar button next to a field opens a calendar in your language, with weeks starting on the first day of your region. The arrow keys move from day to day, <kbd>Page Up</kbd> and <kbd>Page Down</kbd> from month to month (with <kbd>Shift</kbd>, from year to year), <kbd>Enter</kbd> picks the day and <kbd>Escape</kbd> closes the calendar. Days that cannot be chosen are greyed out.
+
+![A date field with its calendar](images/date-calendar.png)
+
 ### Deleting your account
 
 In the **Delete my account** tab, click **Delete my account…**. Trameo first shows what will happen:
