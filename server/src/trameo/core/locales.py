@@ -61,7 +61,6 @@ FR: dict[str, str] = {
     "Link not found: {target}": "Lien introuvable : {target}",
     "Link to an AFFiNE document not imported ({id}): text kept": "Lien vers un document AFFiNE non importé ({id}) : texte conservé",
     "Meeting notes": "Notes de réunion",
-    "Mermaid diagrams imported as code (block to come)": "Diagrammes Mermaid importés en code (bloc à venir)",
     "Missing file, ignored: {name}": "Fichier manquant, ignoré : {name}",
     "Missing page, left empty: {id}": "Page manquante, laissée vide : {id}",
     "More than {max} columns: content put one after the other": "Plus de {max} colonnes : contenu mis l'un après l'autre",

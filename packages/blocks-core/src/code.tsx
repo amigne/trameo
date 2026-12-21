@@ -4,6 +4,9 @@
  *
  * Highlighting goes through lowlight (highlight.js). Each grammar is downloaded the first
  * time a block uses it, then the blocks are highlighted again.
+ *
+ * A block in the `mermaid` language also shows its diagram (#502, `mermaid.tsx`): the
+ * `view` attribute chooses the code, the diagram, or both.
  */
 import { textblockTypeInputRule } from "@tiptap/core";
 import CodeBlock, { backtickInputRegex, tildeInputRegex } from "@tiptap/extension-code-block";
@@ -15,10 +18,18 @@ import type { BlockDefinition } from "@trameo/editor";
 import { nodeView, useEditable } from "@trameo/editor";
 import type { LanguageFn } from "highlight.js";
 import { createLowlight } from "lowlight";
-import { Check, ChevronDown, Code2, Copy, ListOrdered } from "lucide-react";
+import { Check, ChevronDown, Code2, Copy, ListOrdered, Workflow } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { copyText } from "./clipboard.ts";
 import { msg, t } from "./i18n.ts";
+import {
+  DIAGRAM_VIEWS,
+  type DiagramView,
+  MERMAID,
+  MermaidPreview,
+  SAMPLE_DIAGRAM,
+  viewOf,
+} from "./mermaid.tsx";
 
 type Loader = () => Promise<{ default: LanguageFn }>;
 
@@ -182,6 +193,8 @@ export const LANGUAGES: readonly Language[] = [
     aliases: ["py", "gyp"],
     load: () => import("highlight.js/lib/languages/python"),
   },
+  // Drawn as a diagram (#502), not highlighted.
+  { id: MERMAID, label: "Mermaid", aliases: ["mmd"] },
   { id: "r", label: "R", load: () => import("highlight.js/lib/languages/r") },
   {
     id: "ruby",
@@ -467,6 +480,7 @@ function CodeBlockView({ node, updateAttributes, editor }: NodeViewProps) {
     typeof node.attrs.title === "string" && node.attrs.title !== "" ? node.attrs.title : null;
   const lines = node.textContent.split("\n").length;
   const language = languageOf(node.attrs.language);
+  const view = viewOf(language?.id, node.attrs.view);
 
   useEffect(() => {
     if (!copied) return;
@@ -480,6 +494,7 @@ function CodeBlockView({ node, updateAttributes, editor }: NodeViewProps) {
       data-line-numbers={lineNumbers || undefined}
       data-has-title={title !== null || undefined}
       data-menu-open={menuOpen || undefined}
+      data-view={view ?? undefined}
     >
       {/* Tabs above the block (#21): the title on the left, always shown once set; the
           settings on the right, shown while the pointer is on the block or a tab. */}
@@ -513,7 +528,23 @@ function CodeBlockView({ node, updateAttributes, editor }: NodeViewProps) {
           onOpenChange={setMenuOpen}
           onChange={(id) => updateAttributes({ language: id === "plaintext" ? null : id })}
         />
-        {editable && (
+        {view !== null && (
+          <fieldset className="trameo-code-views" aria-label={t("Show")}>
+            {DIAGRAM_VIEWS.map((choice) => (
+              <button
+                key={choice}
+                type="button"
+                className="trameo-code-tool"
+                aria-pressed={view === choice}
+                onClick={() => updateAttributes({ view: choice })}
+                disabled={!editable}
+              >
+                {VIEW_LABELS[choice]()}
+              </button>
+            ))}
+          </fieldset>
+        )}
+        {editable && view !== "diagram" && (
           <button
             type="button"
             className="trameo-code-tool"
@@ -536,7 +567,8 @@ function CodeBlockView({ node, updateAttributes, editor }: NodeViewProps) {
           <span aria-live="polite">{copied ? t("Copied") : ""}</span>
         </button>
       </div>
-      <div className="trameo-code-body">
+      {(view === "diagram" || view === "both") && <MermaidPreview source={node.textContent} />}
+      <div className="trameo-code-body" hidden={view === "diagram"}>
         {lineNumbers && (
           <div className="trameo-code-gutter" aria-hidden contentEditable={false}>
             {Array.from({ length: lines }, (_, i) => (
@@ -556,6 +588,12 @@ function CodeBlockView({ node, updateAttributes, editor }: NodeViewProps) {
   );
 }
 
+const VIEW_LABELS: Record<DiagramView, () => string> = {
+  code: () => t("Code"),
+  diagram: () => t("Diagram"),
+  both: () => t("Both"),
+};
+
 /** Attributes of a code block created in the editor. */
 const NEW_BLOCK = { lineNumbers: true } as const;
 
@@ -574,6 +612,13 @@ const TrameoCodeBlock = CodeBlock.extend({
         parseHTML: (element) => element.getAttribute("data-title"),
         renderHTML: (attributes) =>
           typeof attributes.title === "string" ? { "data-title": attributes.title } : {},
+      },
+      // Mermaid blocks (#502): `code`, `diagram` or `both`; null shows both.
+      view: {
+        default: null,
+        parseHTML: (element) => element.getAttribute("data-view"),
+        renderHTML: (attributes) =>
+          typeof attributes.view === "string" ? { "data-view": attributes.view } : {},
       },
     };
   },
@@ -643,6 +688,26 @@ export const codeBlock: BlockDefinition = {
       icon: Code2,
       group: msg("Other blocks"),
       run: (editor, range) => editor.chain().focus().deleteRange(range).setCodeBlock().run(),
+    },
+    {
+      id: "mermaid",
+      command: "mermaid",
+      title: msg("Mermaid diagram"),
+      description: msg("Diagram drawn from its Mermaid source"),
+      keywords: ["mermaid", msg("diagram"), msg("flowchart"), msg("chart"), "gantt", "uml"],
+      icon: Workflow,
+      group: msg("Other blocks"),
+      run: (editor, range) =>
+        editor
+          .chain()
+          .focus()
+          .deleteRange(range)
+          .insertContent({
+            type: "codeBlock",
+            attrs: { ...NEW_BLOCK, language: MERMAID, view: "both" },
+            content: [{ type: "text", text: SAMPLE_DIAGRAM }],
+          })
+          .run(),
     },
   ],
 };

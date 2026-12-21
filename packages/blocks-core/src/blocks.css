@@ -662,6 +662,54 @@ body.trameo-resizing {
   overflow-x: auto;
 }
 
+.trameo-code-body[hidden] {
+  display: none;
+}
+
+/* Mermaid diagrams (#502): the view switch, the drawing and its errors. */
+.trameo-code-views {
+  display: inline-flex;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.trameo-mermaid {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 12px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--tr-border);
+}
+
+.trameo-code[data-view="diagram"] .trameo-mermaid {
+  border-bottom: 0;
+}
+
+.trameo-mermaid-image {
+  max-width: 100%;
+  height: auto;
+}
+
+.trameo-mermaid-wait {
+  color: var(--tr-text-muted);
+  font-size: 13px;
+}
+
+.trameo-mermaid-error {
+  align-self: stretch;
+  margin: 0;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--tr-danger) 8%, transparent);
+  color: var(--tr-danger);
+  font-size: 13px;
+  white-space: pre-wrap;
+}
+
 /* Line numbers on a darker column, kept in view when the code scrolls sideways. */
 .trameo-code-gutter {
   position: sticky;
