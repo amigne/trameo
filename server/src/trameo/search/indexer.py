@@ -23,9 +23,15 @@ from uuid import UUID
 from pycrdt import Doc
 
 from trameo.core.debounce import Debouncer
+from trameo.core.lru import Lru
 from trameo.search.service import IndexedProps, SearchService
 
 logger = logging.getLogger(__name__)
+
+# What the indexer remembers between two readings (#577): the template rows of this many
+# workspaces, the values of this many database rows.
+SHOWN_WORKSPACES = 256
+KEPT_ROWS = 200_000
 
 People = Callable[[UUID], Awaitable[Mapping[str, str]]]
 LoadDoc = Callable[[str], Awaitable[Doc[Any]]]
@@ -73,10 +79,14 @@ class SearchIndexer:
     _catching_up: set[UUID | None] = field(default_factory=set)
     _background: set[asyncio.Task[int]] = field(default_factory=set)
     # Rows showing a template, by workspace, as last read from its root document (#347).
-    _shown: dict[UUID, Mapping[UUID, Any]] = field(default_factory=dict)
+    # Bounded (#577): a workspace forgotten is read again from its root document.
+    _shown: Lru[UUID, Mapping[UUID, Any]] = field(default_factory=lambda: Lru(SHOWN_WORKSPACES))
     # Values of the rows of each database, as last read: only rows whose values changed
-    # are read again.
-    _row_values: dict[UUID, Mapping[UUID, str]] = field(default_factory=dict)
+    # are read again. Bounded by rows (#577): a database forgotten has all its rows read
+    # again once.
+    _row_values: Lru[UUID, Mapping[UUID, str]] = field(
+        default_factory=lambda: Lru(KEPT_ROWS, weight=len)
+    )
 
     def __post_init__(self) -> None:
         self._debouncer = Debouncer(self._index, lambda: self.delay)
@@ -118,7 +128,7 @@ class SearchIndexer:
         # changed (#347).
         before = self._row_values.get(page_id)
         if rows_raw:
-            self._row_values[page_id] = values
+            self._row_values.put(page_id, values)
         for row_id in await self._showing_template(workspace_id, page_id, written.text):
             if row_id in values and before is not None and before.get(row_id) == values[row_id]:
                 continue
@@ -137,7 +147,7 @@ class SearchIndexer:
         shown = self._shown.get(workspace_id)
         if shown is None:
             root = await self.load(self.texts.root_doc_id(workspace_id))
-            shown = self._shown[workspace_id] = self.texts.template_rows(root)
+            shown = self._shown.put(workspace_id, self.texts.template_rows(root))
         return [
             row_id
             for row_id, item in shown.items()
@@ -150,7 +160,7 @@ class SearchIndexer:
         await self.service.write_props(workspace_id, self.texts.root_props(doc, people))
         # Rows whose name or template changed (#347).
         before = self._shown.get(workspace_id)
-        shown = self._shown[workspace_id] = self.texts.template_rows(doc)
+        shown = self._shown.put(workspace_id, self.texts.template_rows(doc))
         if before is not None:
             for row_id, item in shown.items():
                 if before.get(row_id) != item:

@@ -31,7 +31,7 @@ The same protocol relays every `/api/…` request to the server the person chose
 - Since the page never calls the server across origins, no CORS is needed.
 - Responses are relayed in one piece: the answers of the assistant appear at once instead of word by word.
 - **Android**: its WebView gives the application's protocol no request body. A script set before the page sends the `/api/…` and `/native/…` requests that may carry one through the application's IPC instead (the `relay_request` command), which relays them the same way and answers with an ordinary response. Bodies cross the IPC as base64 text (#551).
-- **Module files** (`/api/v1/modules/files/…`, #108): their address carries the package's checksum, so the relay keeps a copy of each one on the device and serves it from there. Modules then load without network, and a copy never goes stale.
+- **Module files** (`/api/v1/modules/files/…`, #108): their address carries the package's checksum, so the relay keeps a copy of each one on the device and serves it from there. Modules then load without network, and a copy never goes stale. Only one version of each module is kept, and none once the device signs out or connects to another server (#577).
 
 ### Where the device keeps its data
 

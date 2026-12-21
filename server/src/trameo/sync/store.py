@@ -32,6 +32,10 @@ _ID_SHAPED = re.compile(
 )
 
 
+# Snapshots of a document always kept, the latest ones (#577); older ones: one per day.
+KEPT_SNAPSHOTS = 3
+
+
 @dataclass(frozen=True, slots=True)
 class AuthoredChange:
     """An update sent by one account (#174): its document, when, and the entries it
@@ -340,10 +344,33 @@ class DocStore:
         return doc
 
     async def snapshot(self, doc_id: str, upto_update_id: int, state: bytes) -> None:
+        """Stores a full state, then drops the snapshots no longer needed (#577): the last
+        `KEPT_SNAPSHOTS`, and the last of each day (UTC), stay. A snapshot only shortens the
+        rebuilding of a document: the updates are all kept, so `load` and `state_at` give
+        the same documents with fewer of them."""
         async with self._engine.begin() as conn:
             await conn.execute(
                 insert(DocSnapshot).values(
                     doc_id=doc_id, upto_update_id=upto_update_id, state=state
+                )
+            )
+            of_doc = DocSnapshot.doc_id == doc_id
+            latest = (
+                select(DocSnapshot.id)
+                .where(of_doc)
+                .order_by(DocSnapshot.upto_update_id.desc())
+                .limit(KEPT_SNAPSHOTS)
+            )
+            daily = (
+                select(func.max(DocSnapshot.upto_update_id))
+                .where(of_doc)
+                .group_by(func.date_trunc("day", func.timezone("UTC", DocSnapshot.created_at)))
+            )
+            await conn.execute(
+                delete(DocSnapshot).where(
+                    of_doc,
+                    DocSnapshot.id.not_in(latest.scalar_subquery()),
+                    DocSnapshot.upto_update_id.not_in(daily.scalar_subquery()),
                 )
             )
 

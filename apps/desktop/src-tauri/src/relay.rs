@@ -179,7 +179,33 @@ const MODULE_FILES: &str = "/api/v1/modules/files/";
 
 /// Keeps a module file on the device; a copy that cannot be written is fetched again later.
 fn keep(path: &Path, body: &[u8]) {
-    let _ = write_whole(path, body);
+    if write_whole(path, body).is_ok() {
+        drop_other_versions(path);
+    }
+}
+
+/// Bounds the copies of module files (#577): once a file of a module is kept under a new
+/// checksum, the files kept under its other checksums go (`<id>~<checksum>~<path>`).
+fn drop_other_versions(path: &Path) {
+    let (Some(dir), Some(name)) = (path.parent(), path.file_name().and_then(|n| n.to_str())) else {
+        return;
+    };
+    let mut parts = name.splitn(3, '~');
+    let (Some(id), Some(tag)) = (parts.next(), parts.next()) else {
+        return;
+    };
+    let module = format!("{id}~");
+    let version = format!("{id}~{tag}~");
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let other = entry.file_name();
+        let other = other.to_string_lossy();
+        if other.starts_with(&module) && !other.starts_with(&version) {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
 }
 
 /// Writes a file whole or not at all (#551): into a file of its own next to it, then
@@ -300,6 +326,14 @@ impl Relay {
     }
 
     fn set_connection(&self, connection: Option<Connection>) -> std::io::Result<()> {
+        // The copies of module files belong to one server (#577): signed out, or connected
+        // to another server, the device keeps none of them.
+        let server = |c: &Option<Connection>| c.as_ref().map(|c| c.server.clone());
+        if (connection.is_none() || server(&connection) != server(&self.connection()))
+            && let Some(dir) = self.file.parent()
+        {
+            let _ = std::fs::remove_dir_all(dir.join("modules"));
+        }
         match &connection {
             Some(value) => write_whole(&self.file, &serde_json::to_vec(value)?)?,
             None => match std::fs::remove_file(&self.file) {
@@ -639,6 +673,33 @@ mod tests {
         }
         assert!(relay.module_cache(&request("POST", path, "")).is_none());
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn module_files_of_one_version_and_one_server_are_kept() {
+        let file = temp_file("module-versions");
+        let relay = Relay::new(file.clone(), "Test".into());
+        let dir = file.parent().unwrap().join("modules");
+        let old = dir.join("demo~0000000000000000~dist~index.js");
+        let other = dir.join("other~0000000000000000~dist~index.js");
+        let new = dir.join("demo~1111111111111111~dist~index.js");
+        keep(&old, b"1");
+        keep(&other, b"1");
+        keep(&new, b"2");
+        assert!(!old.exists(), "the former version goes");
+        assert!(other.exists() && new.exists());
+        let connection = Connection {
+            server: "https://one.example".into(),
+            token: "trm_x".into(),
+        };
+        relay.set_connection(Some(connection.clone())).unwrap();
+        assert!(!dir.exists(), "another server: no copy kept");
+        keep(&new, b"2");
+        relay.set_connection(Some(connection)).unwrap();
+        assert!(new.exists(), "the same server keeps them");
+        relay.set_connection(None).unwrap();
+        assert!(!dir.exists(), "signed out: no copy kept");
+        let _ = std::fs::remove_dir_all(file.parent().unwrap());
     }
 
     #[tokio::test]
