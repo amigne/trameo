@@ -159,3 +159,28 @@ async def test_watch_needs_access(
     assert refused.status_code == 404
     refused = await client.put(f"/api/v1/pages/{uuid4()}/watch", headers=stranger.headers, json={})
     assert refused.status_code == 404
+
+
+async def test_workspace_watch_read_and_unwatched(
+    client: httpx.AsyncClient, admin: Account, make_account: MakeAccount
+) -> None:
+    """#562: the state of a workspace watch, and its end, for members only."""
+    made = await client.post("/api/v1/workspaces", headers=admin.headers, json={"name": "W"})
+    workspace_id = made.json()["id"]
+    viewer = await make_account(workspace_id, "viewer")
+    url = f"/api/v1/workspaces/{workspace_id}/watch"
+    assert (await client.get(url, headers=viewer.headers)).json() == {"watching": False}
+    assert (await client.put(url, headers=viewer.headers)).json() == {"watching": True}
+    assert (await client.get(url, headers=viewer.headers)).json() == {"watching": True}
+    # The admin's own state is apart.
+    assert (await client.get(url, headers=admin.headers)).json() == {"watching": False}
+    ended = await client.delete(url, headers=viewer.headers)
+    assert (ended.status_code, ended.json()) == (200, {"watching": False})
+    assert (await client.get(url, headers=viewer.headers)).json() == {"watching": False}
+    assert (await client.get("/api/v1/watches", headers=viewer.headers)).json() == []
+
+    other = await client.post("/api/v1/workspaces", headers=admin.headers, json={"name": "V"})
+    stranger = await make_account(other.json()["id"], "editor")
+    for method in ("GET", "DELETE"):
+        refused = await client.request(method, url, headers=stranger.headers)
+        assert refused.status_code == 404, method

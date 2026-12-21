@@ -541,3 +541,64 @@ async def test_a_module_cannot_take_a_built_in_block(
     core = build(tmp_path, data=manifest(id="core"), name="core.zip")
     assert (await inspect(client, admin, core)).status_code in (400, 409)
     del modules_dir
+
+
+async def test_inspect_a_package_by_its_address(
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    admin: Account,
+    make_account: MakeAccount,
+    modules_dir: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """#562: HTTPS only, the size limit, and answers other than 200."""
+    package = build(tmp_path).read_bytes()
+    asked: list[str] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        asked.append(str(request.url))
+        match request.url.path:
+            case "/demo.zip":
+                return httpx.Response(200, content=package)
+            case "/big.zip":
+                return httpx.Response(200, content=b"x" * (2 * 1024 * 1024))
+            case "/down.zip":
+                raise httpx.ConnectError("unreachable", request=request)
+            case _:
+                return httpx.Response(404)
+
+    extensions = app.state.services.extensions
+    monkeypatch.setattr(extensions, "_transport", httpx.MockTransport(answer))
+    monkeypatch.setattr(extensions, "max_mb", 1)
+
+    async def inspect_url(url: str, account: Account = admin) -> httpx.Response:
+        return await client.post(
+            "/api/v1/admin/modules/inspect-url", json={"url": url}, headers=account.headers
+        )
+
+    owner = await make_account()
+    assert (await inspect_url("https://modules.example/demo.zip", owner)).status_code == 403
+    for refused in (
+        "http://modules.example/demo.zip",
+        "https://user:secret@modules.example/demo.zip",
+        "ftp://modules.example/demo.zip",
+        "not an address",
+    ):
+        response = await inspect_url(refused)
+        assert (response.status_code, response.json()["code"]) == (400, "bad_url"), refused
+    assert asked == []
+
+    missing = await inspect_url("https://modules.example/missing.zip")
+    assert (missing.status_code, missing.json()["code"]) == (400, "download_failed")
+    down = await inspect_url("https://modules.example/down.zip")
+    assert (down.status_code, down.json()["code"]) == (400, "download_failed")
+    big = await inspect_url("https://modules.example/big.zip")
+    assert (big.status_code, big.json()["code"]) == (413, "too_large")
+
+    checked = await inspect_url("https://modules.example/demo.zip")
+    assert checked.status_code == 200, checked.text
+    assert checked.json()["manifest"]["id"] == "demo"
+    # Nothing left behind but the package kept for its installation.
+    pending = list((modules_dir / "pending").glob(".upload-*"))
+    assert pending == []

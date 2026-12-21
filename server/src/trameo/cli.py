@@ -194,7 +194,7 @@ def _backup(action: str, name: str | None, *, yes: bool) -> None:
                 try:
                     result = await service.restore(info.name)
                 except BackupError as exc:
-                    sys.exit(f"restauration impossible : {exc}")
+                    sys.exit(f"restore failed: {exc}")
                 print(
                     f"Database restored from {info.name}; {result['files_restored']} attached "
                     f"files copied back out of {result['files']}. Restart the API (it will "
