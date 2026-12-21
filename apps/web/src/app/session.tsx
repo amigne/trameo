@@ -101,7 +101,7 @@ export async function forgetDevice(): Promise<void> {
   await clearLocalDocuments();
 }
 
-export type SessionState =
+type SessionState =
   | { kind: "loading" }
   | { kind: "setup" }
   | { kind: "anonymous" }

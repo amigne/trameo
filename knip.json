@@ -1,0 +1,30 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "ignoreBinaries": ["uv", "scripts/docs-screenshots/run.sh"],
+  "workspaces": {
+    ".": {
+      "entry": ["i18next.base.ts", "scripts/**/*.mjs", "scripts/docs-screenshots/**/*.mjs"]
+    },
+    "apps/web": {
+      "entry": ["i18next.config.ts", "public/sw.js", "scripts/*.mjs"],
+      "ignoreDependencies": ["emojibase-data", "tailwindcss"]
+    },
+    "packages/*": {
+      "entry": ["i18next.config.ts"]
+    },
+    "packages/editor": {
+      "entry": ["i18next.config.ts"],
+      "ignoreDependencies": ["@tiptap/extension-bubble-menu"]
+    },
+    "packages/ui": {
+      "entry": ["i18next.config.ts"],
+      "ignoreDependencies": ["tailwindcss"]
+    },
+    "extensions/*": {
+      "entry": ["i18next.config.ts"]
+    },
+    "packages/api-client": {
+      "ignore": ["src/schema.ts"]
+    }
+  }
+}

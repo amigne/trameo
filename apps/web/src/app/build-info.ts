@@ -5,7 +5,7 @@
 
 import { currentFormats, dateTimeFormat } from "@trameo/i18n";
 
-export interface BuildInfo {
+interface BuildInfo {
   /** Commit the server was built from (12 characters), empty when unknown. */
   commit: string;
   /** Built from a release tag. */

@@ -57,7 +57,7 @@ declare module "@tiptap/core" {
   }
 }
 
-export const TextColor = Mark.create({
+const TextColor = Mark.create({
   name: "textColor",
   addAttributes() {
     return {
@@ -92,7 +92,7 @@ export const TextColor = Mark.create({
 const HIGHLIGHT_INPUT = /(?:^|\s)(==(?!\s+==)((?:[^=]+))==(?!\s+==))$/;
 const HIGHLIGHT_PASTE = /(?:^|\s)(==(?!\s+==)((?:[^=]+))==(?!\s+==))/g;
 
-export const Highlight = Mark.create({
+const Highlight = Mark.create({
   name: "highlight",
   addAttributes() {
     return {
@@ -181,7 +181,7 @@ function Swatches({
 }
 
 /** Panel of the formatting bar: text color and highlight. */
-export function ColorPanel({ editor, close }: ToolbarPanelProps) {
+function ColorPanel({ editor, close }: ToolbarPanelProps) {
   return (
     <div
       className="trameo-colors"

@@ -18,14 +18,14 @@ import { CellSelection, moveTableColumn, moveTableRow, TableMap } from "@tiptap/
 import type { EditorView } from "@tiptap/pm/view";
 import { t } from "./i18n.ts";
 
-export type Axis = "row" | "column";
+type Axis = "row" | "column";
 
 const GRIP_LONG = 20;
 const GRIP_SHORT = 10;
 const LINE = 2;
 
 /** True when every cell of the first row is a header cell. */
-export function hasHeaderRow(table: PMNode): boolean {
+function hasHeaderRow(table: PMNode): boolean {
   const first = table.firstChild;
   if (!first || first.childCount === 0) return false;
   let all = true;
@@ -36,7 +36,7 @@ export function hasHeaderRow(table: PMNode): boolean {
 }
 
 /** True when the first cell of every row is a header cell (and not just the header row). */
-export function hasHeaderColumn(table: PMNode): boolean {
+function hasHeaderColumn(table: PMNode): boolean {
   if (table.childCount < 2) return false;
   let all = true;
   table.forEach((row) => {

@@ -6,7 +6,7 @@
 import type { ReactNode } from "react";
 import { DATABASE_FENCE, DatabaseSummary } from "./ai-database-summary.tsx";
 
-export type MdBlock =
+type MdBlock =
   | { kind: "heading"; level: number; text: string }
   | { kind: "paragraph"; text: string }
   | { kind: "list"; ordered: boolean; items: string[] }
@@ -125,7 +125,7 @@ export function pageLinkTarget(href: string): string | null {
 }
 
 /** Only web and mail links are followed, and the assistant's links to pages. */
-export function safeHref(href: string): string | null {
+function safeHref(href: string): string | null {
   try {
     const url = new URL(href, window.location.origin);
     return ["http:", "https:", "mailto:"].includes(url.protocol) ? url.href : null;
@@ -134,7 +134,7 @@ export function safeHref(href: string): string | null {
   }
 }
 
-export function renderInline(text: string, key = "i"): ReactNode[] {
+function renderInline(text: string, key = "i"): ReactNode[] {
   const out: ReactNode[] = [];
   let rest = text;
   let n = 0;

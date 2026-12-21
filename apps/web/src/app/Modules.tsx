@@ -21,7 +21,7 @@ type Module = Schemas["ModuleOut"];
 type Inspection = Schemas["InspectionOut"];
 type ModuleEvent = Schemas["EventOut"];
 
-export const modulesKey = ["admin", "modules"] as const;
+const modulesKey = ["admin", "modules"] as const;
 const eventsKey = ["admin", "modules", "events"] as const;
 const workspacesKey = ["admin", "modules", "workspaces"] as const;
 

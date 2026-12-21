@@ -12,8 +12,8 @@ import type * as Y from "yjs";
 import { PAGE_ID_PATTERN, pagesOf } from "./schema.ts";
 
 export const COVER = "cover";
-export const MAX_COVER_URL = 2000;
-export const MAX_COVER_NAME = 255;
+const MAX_COVER_URL = 2000;
+const MAX_COVER_NAME = 255;
 /** Default visible part: the middle of the image. */
 export const DEFAULT_COVER_POSITION = 50;
 

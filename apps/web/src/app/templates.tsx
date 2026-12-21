@@ -55,7 +55,7 @@ import {
   Plus,
   Trash2,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type * as Y from "yjs";
 import { useDocumentTitle } from "./document-title.ts";
 import { Header } from "./Header.tsx";
@@ -81,7 +81,7 @@ const CONTENT = "content";
  * Copies the content of a page into another one when that one is still empty. Resolves to
  * false when the target already had content (it is never overwritten).
  */
-export async function copyContent(fromId: string, toId: string): Promise<boolean> {
+async function copyContent(fromId: string, toId: string): Promise<boolean> {
   const [from, to] = await Promise.all([holdDocument(fromId), holdDocument(toId)]);
   try {
     if (isContentEmpty(from.doc, CONTENT)) return true;
@@ -115,7 +115,7 @@ const timeFormat = {
 };
 
 /** Values of the template variables now, for a page of that title. */
-export function templateVariables(title: string, now = new Date()): TemplateVariables {
+function templateVariables(title: string, now = new Date()): TemplateVariables {
   return {
     date: dayFormat.format(now),
     time: timeFormat.format(now),
@@ -147,7 +147,7 @@ async function renderedTemplate(root: Y.Doc, templateId: string, title: string):
 }
 
 /** The content of a template as ProseMirror JSON, to insert it in a page (slash menu). */
-export async function templateContentJSON(
+async function templateContentJSON(
   root: Y.Doc,
   templateId: string,
   title: string,
@@ -176,7 +176,7 @@ export function useTemplateHost(pageId: string): TemplateHost | null {
 }
 
 /** What applying a template does with a page that already has content. */
-export type ApplyMode = "replace" | "append" | "keep";
+type ApplyMode = "replace" | "append" | "keep";
 
 /** Writes the rendered content of a template in a page. False: kept as it was. */
 async function writeTemplate(
@@ -445,7 +445,7 @@ export async function saveAsTemplate(root: Y.Doc, pageId: string): Promise<void>
  * Applies a template to a page: missing properties added (the template's and its
  * parents'), content written as `mode` says when the page already has some.
  */
-export async function applyTemplate(
+async function applyTemplate(
   root: Y.Doc,
   templateId: string,
   pageId: string,
@@ -493,7 +493,7 @@ function TemplateItem({ template, onUse }: { template: PageRecord; onUse: () => 
 }
 
 /** Templates under their parent template (#32), each level sorted by title. */
-export function templateRows(tree: TreeSnapshot): Array<{ template: PageRecord; depth: number }> {
+function templateRows(tree: TreeSnapshot): Array<{ template: PageRecord; depth: number }> {
   const known = new Set(tree.templates.map((t) => t.id));
   const children = new Map<string | null, PageRecord[]>();
   for (const template of tree.templates) {

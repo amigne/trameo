@@ -32,7 +32,7 @@ const noop = () => {};
 const remote = { state: "remote" } as const;
 
 /** File host of the current workspace; uploads only when `editable`. */
-export function useWorkspaceFiles(editable: boolean): FileHost | null {
+function useWorkspaceFiles(editable: boolean): FileHost | null {
   const workspace = useWorkspace();
   const instance = useInstance();
   return useFileHost(
@@ -48,7 +48,7 @@ export function WorkspaceIcons({ children }: { children: ReactNode }) {
 }
 
 /** Address of an item, following the upload of a new file. */
-export function useFileSrc(files: FileHost | null, item: FileValue | undefined): string | null {
+function useFileSrc(files: FileHost | null, item: FileValue | undefined): string | null {
   const fileId = item?.fileId ?? null;
   useSyncExternalStore(
     (listener) => (files && fileId ? files.subscribe(fileId, listener) : noop),

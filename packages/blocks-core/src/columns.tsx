@@ -22,13 +22,13 @@ import {
 } from "lucide-react";
 import { msg, t } from "./i18n.ts";
 
-export const MIN_COLUMNS = 2;
-export const MAX_COLUMNS = 10;
+const MIN_COLUMNS = 2;
+const MAX_COLUMNS = 10;
 /** Minimum share of a column, relative to the average width. */
 const MIN_WIDTH = 0.2;
 
 /** Valid relative share (finite and positive number), or 1. */
-export function widthOf(value: unknown): number {
+function widthOf(value: unknown): number {
   const n = typeof value === "number" ? value : typeof value === "string" ? Number(value) : NaN;
   return Number.isFinite(n) && n > 0 ? Math.min(Math.max(n, MIN_WIDTH), 50) : 1;
 }
@@ -179,7 +179,7 @@ class ColumnView implements NodeView {
   }
 }
 
-export const Column = Node.create({
+const Column = Node.create({
   name: "column",
   content: "block+",
   isolating: true,
@@ -218,7 +218,7 @@ function emptyColumn(editor: Editor, width: number | null = null): PMNode {
   return column.create({ width }, paragraph.create());
 }
 
-export const Columns = Node.create({
+const Columns = Node.create({
   name: "columns",
   group: "block",
   content: `column{${MIN_COLUMNS},${MAX_COLUMNS}}`,
@@ -353,7 +353,7 @@ function canInsert(editor: Editor): boolean {
 
 const icons = { 2: Columns2, 3: Columns3, 4: Columns4 } as const;
 
-export const columns: BlockDefinition = {
+const columns: BlockDefinition = {
   type: "columns",
   version: 1,
   extensions: [Columns],
@@ -374,7 +374,7 @@ export const columns: BlockDefinition = {
   })),
 };
 
-export const column: BlockDefinition = {
+const column: BlockDefinition = {
   type: "column",
   version: 1,
   extensions: [Column],

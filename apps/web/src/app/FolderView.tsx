@@ -35,7 +35,7 @@ import {
   Puzzle,
   Trash2,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { copyPageLink } from "./copy-link.ts";
 import { deleteItems } from "./delete-items.ts";
 import { useDocumentTitle } from "./document-title.ts";

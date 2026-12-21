@@ -137,7 +137,7 @@ export function createAndOpen(doc: Y.Doc, parent: string | null): void {
 }
 
 /** A new subpage, opened with the prompt of the assistant (#78). */
-export function createAndWrite(doc: Y.Doc, parent: string): void {
+function createAndWrite(doc: Y.Doc, parent: string): void {
   const id = createPage(doc, { parent });
   setExpanded(parent, true);
   requestWriter(id);

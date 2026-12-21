@@ -17,7 +17,7 @@ import { ListTree } from "lucide-react";
 import { useEffect, useState } from "react";
 import { msg, t } from "./i18n.ts";
 
-export interface TocEntry {
+interface TocEntry {
   readonly text: string;
   readonly level: number;
   readonly anchor: string;
@@ -96,7 +96,7 @@ function TocView({ editor, selected }: NodeViewProps) {
   );
 }
 
-export const TableOfContents = Node.create({
+const TableOfContents = Node.create({
   name: "tableOfContents",
   group: "block",
   atom: true,
@@ -114,7 +114,7 @@ export const TableOfContents = Node.create({
  * Table of contents in Markdown: a bulleted list of links to the anchors, indented by
  * level from the highest heading. A document without headings gives nothing.
  */
-export function tocMarkdown(doc: BlockNode, ctx: MarkdownContext): string {
+function tocMarkdown(doc: BlockNode, ctx: MarkdownContext): string {
   const entries = headingsOf(doc);
   if (entries.length === 0) return "";
   const top = Math.min(...entries.map((e) => e.level));

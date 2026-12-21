@@ -215,7 +215,7 @@ declare module "@tiptap/core" {
   }
 }
 
-export const DateNode = Node.create({
+const DateNode = Node.create({
   name: "date",
   group: "inline",
   inline: true,

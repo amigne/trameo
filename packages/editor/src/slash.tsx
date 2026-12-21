@@ -16,7 +16,7 @@ import { isCaption } from "./extensions.ts";
 import { t } from "./i18n.ts";
 import { type TemplateHost, templateSlashItems } from "./templates.ts";
 
-export const slashPluginKey = new PluginKey("trameoSlash");
+const slashPluginKey = new PluginKey("trameoSlash");
 
 function fold(text: string): string {
   return text
@@ -139,7 +139,7 @@ const SlashMenu = forwardRef<MenuHandle, MenuProps>(function SlashMenu(
   );
 });
 
-export interface SlashOptions {
+interface SlashOptions {
   items: readonly SlashItem[];
   /** Templates of the workspace, inserted from the menu (#19). */
   templates: TemplateHost | null;

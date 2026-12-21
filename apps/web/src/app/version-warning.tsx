@@ -31,7 +31,7 @@ const STAGES: Record<string, string> = {
 };
 
 /** One spelling for both ecosystems (#557): `0.3.5-rc.1` (app) and `0.3.5rc1` (server). */
-export function normalVersion(version: string): string {
+function normalVersion(version: string): string {
   const text = version.trim().toLowerCase();
   const match = VERSION.exec(text);
   if (!match) return text;

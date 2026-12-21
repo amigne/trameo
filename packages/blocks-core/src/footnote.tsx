@@ -114,7 +114,7 @@ function FootnoteView({ node, updateAttributes, editor, decorations }: NodeViewP
   );
 }
 
-export const Footnote = Node.create({
+const Footnote = Node.create({
   name: "footnote",
   group: "inline",
   inline: true,

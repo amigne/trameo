@@ -846,7 +846,7 @@ function DatabaseBody({
 }
 
 /** A database shown inside a page (block "databaseView"): its title, then its views. */
-export function DatabaseEmbed({
+function DatabaseEmbed({
   databaseId,
   viewId,
   editable,

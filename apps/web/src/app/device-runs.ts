@@ -8,7 +8,7 @@ import { api } from "./api.ts";
 
 const KEY = "trameo.deviceRuns";
 
-export type DeviceRun = Schemas["DeviceRunIn"];
+type DeviceRun = Schemas["DeviceRunIn"];
 interface Pending {
   pageId: string;
   blockId: string;

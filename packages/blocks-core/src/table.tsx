@@ -86,7 +86,7 @@ function line(cells: readonly string[]): string {
 }
 
 /** Table in GitHub's format; without a header row, an empty row takes its place. */
-export function tableMarkdown(node: BlockNode, ctx: MarkdownContext): string {
+function tableMarkdown(node: BlockNode, ctx: MarkdownContext): string {
   const rows = (node.content ?? []).filter((row) => row.type === "tableRow");
   if (rows.length === 0) return "";
   const width = Math.max(
@@ -201,7 +201,7 @@ const tableTools: readonly ToolbarItem[] = [
   ),
 ];
 
-export const table: BlockDefinition = {
+const table: BlockDefinition = {
   type: "table",
   version: 1,
   extensions: [

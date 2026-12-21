@@ -4,7 +4,7 @@ export function pageLabel(title: string): string {
   return title.trim() || t("Untitled");
 }
 
-export const kindLabel: Record<string, string> = {
+const kindLabel: Record<string, string> = {
   get page() {
     return t("Page");
   },

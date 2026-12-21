@@ -39,7 +39,7 @@ function remembered(pageId: string, blockId: string): Known | null {
   }
 }
 
-export function createButtonHost(
+function createButtonHost(
   pageId: string,
   workspaceId: string,
   manages: boolean,

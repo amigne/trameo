@@ -26,7 +26,7 @@ import {
 } from "lucide-react";
 import { TextAlignment } from "./align.tsx";
 import { automationButton } from "./button.tsx";
-import { Callout, calloutBlock } from "./callout.tsx";
+import { calloutBlock } from "./callout.tsx";
 import { codeBlock } from "./code.tsx";
 import { columnBlocks } from "./columns.tsx";
 import { databaseView } from "./database.tsx";
@@ -65,7 +65,7 @@ function intAttr(node: BlockNode, name: string, fallback: number): number {
   return Number.isFinite(n) ? Math.trunc(n) : fallback;
 }
 
-export const paragraph: BlockDefinition = {
+const paragraph: BlockDefinition = {
   type: "paragraph",
   // 2: `textAlign` attribute (alignment), missing by default.
   version: 2,
@@ -102,7 +102,7 @@ const headingHints = [
   msg("Level 6 heading"),
 ];
 
-export const heading: BlockDefinition = {
+const heading: BlockDefinition = {
   type: "heading",
   // 2: levels 4 to 6, `textAlign` attribute.
   version: 2,
@@ -125,7 +125,7 @@ export const heading: BlockDefinition = {
   })),
 };
 
-export const bulletList: BlockDefinition = {
+const bulletList: BlockDefinition = {
   type: "bulletList",
   version: 1,
   extensions: [BulletList],
@@ -144,7 +144,7 @@ export const bulletList: BlockDefinition = {
   ],
 };
 
-export const orderedList: BlockDefinition = {
+const orderedList: BlockDefinition = {
   type: "orderedList",
   version: 1,
   extensions: [OrderedList],
@@ -170,14 +170,14 @@ export const orderedList: BlockDefinition = {
   ],
 };
 
-export const listItem: BlockDefinition = {
+const listItem: BlockDefinition = {
   type: "listItem",
   version: 1,
   extensions: [ListItem],
   toMarkdown: (node, ctx) => itemBody(node, ctx),
 };
 
-export const taskList: BlockDefinition = {
+const taskList: BlockDefinition = {
   type: "taskList",
   version: 1,
   extensions: [TaskList],
@@ -197,7 +197,7 @@ export const taskList: BlockDefinition = {
   ],
 };
 
-export const blockquote: BlockDefinition = {
+const blockquote: BlockDefinition = {
   type: "blockquote",
   version: 1,
   extensions: [Blockquote],
@@ -215,7 +215,7 @@ export const blockquote: BlockDefinition = {
   ],
 };
 
-export const horizontalRule: BlockDefinition = {
+const horizontalRule: BlockDefinition = {
   type: "horizontalRule",
   version: 1,
   extensions: [HorizontalRule],
@@ -234,7 +234,7 @@ export const horizontalRule: BlockDefinition = {
   ],
 };
 
-export const hardBreak: BlockDefinition = {
+const hardBreak: BlockDefinition = {
   type: "hardBreak",
   version: 1,
   extensions: [HardBreak],
@@ -242,7 +242,7 @@ export const hardBreak: BlockDefinition = {
   plainText: () => "\n",
 };
 
-export const callout: BlockDefinition = calloutBlock;
+const callout: BlockDefinition = calloutBlock;
 
 export const coreBlocks: readonly BlockDefinition[] = [
   paragraph,
@@ -284,5 +284,3 @@ export const coreExtensions = [
   MarkdownPaste,
   TextAlignment,
 ];
-
-export { Callout };

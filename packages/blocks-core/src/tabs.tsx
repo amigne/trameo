@@ -30,14 +30,14 @@ import { type KeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState
 import { msg, t } from "./i18n.ts";
 import { summaryHtml } from "./summary.ts";
 
-export const MAX_TABS = 20;
+const MAX_TABS = 20;
 
 function textOf(value: unknown): string | null {
   return typeof value === "string" && value.trim() !== "" ? value : null;
 }
 
 /** Default name of the panel at `index`, in the interface language (#510). */
-export function defaultTabName(index: number): string {
+function defaultTabName(index: number): string {
   return t("Tab {{number}}", { number: index + 1 });
 }
 
@@ -309,7 +309,7 @@ function TabsView({ node, editor, getPos }: NodeViewProps) {
   );
 }
 
-export const Tab = Node.create({
+const Tab = Node.create({
   name: "tab",
   content: "block+",
   isolating: true,
@@ -334,7 +334,7 @@ export const Tab = Node.create({
   },
 });
 
-export const Tabs = Node.create({
+const Tabs = Node.create({
   name: "tabs",
   group: "block",
   content: "tab+",
@@ -485,7 +485,7 @@ function tabMarkdown(tab: BlockNode, index: number, ctx: MarkdownContext): strin
   return body === "" ? `${head}\n\n</details>` : `${head}\n\n${body}\n\n</details>`;
 }
 
-export const tabs: BlockDefinition = {
+const tabs: BlockDefinition = {
   type: "tabs",
   version: 1,
   extensions: [Tabs],
@@ -514,7 +514,7 @@ export const tabs: BlockDefinition = {
   ],
 };
 
-export const tab: BlockDefinition = {
+const tab: BlockDefinition = {
   type: "tab",
   version: 1,
   extensions: [Tab],

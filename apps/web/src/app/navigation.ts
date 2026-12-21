@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { publicOrigin } from "./native.ts";
 
-export type Route =
+type Route =
   | { kind: "home" }
   | { kind: "page"; id: string }
   | { kind: "trash" }

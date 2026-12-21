@@ -38,7 +38,7 @@ function textOf(value: unknown): string | null {
 }
 
 /** Tooltip of a mention, depending on whether it is linked to a member or not. */
-export function mentionTitle(
+function mentionTitle(
   label: string,
   origin: string | null,
   status: "member" | "absent" | "unknown" | "unlinked",
@@ -201,7 +201,7 @@ const PeopleMenu = forwardRef<MenuHandle, MenuProps>(function PeopleMenu(
   );
 });
 
-export const mentionKey = new PluginKey("trameoMention");
+const mentionKey = new PluginKey("trameoMention");
 
 function suggestions(editor: Editor, query: string): Item[] {
   const settings = dateHostOf(editor)?.settings() ?? DEFAULT_DATE_SETTINGS;
@@ -222,7 +222,7 @@ function suggestions(editor: Editor, query: string): Item[] {
   return [{ kind: "empty", message }];
 }
 
-export const Mention = Node.create({
+const Mention = Node.create({
   name: "mention",
   group: "inline",
   inline: true,

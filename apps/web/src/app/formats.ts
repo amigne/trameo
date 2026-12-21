@@ -23,7 +23,7 @@ import { useInstance } from "./api.ts";
 /** Where 0.3.0 kept the formats, out of reach of the cleanups (#557). */
 const LEGACY_KEY = "trameo:formats";
 
-export interface FormatPreferences {
+interface FormatPreferences {
   readonly locale?: string | null;
   readonly time_zone?: string | null;
   readonly hour_cycle?: string | null;
@@ -40,7 +40,7 @@ function browserLanguages(): readonly string[] {
 }
 
 /** What the preferences give, a missing choice taking the browser's or instance's. */
-export function formatsOf(
+function formatsOf(
   prefs: FormatPreferences | null | undefined,
   defaults: InstanceDefaults,
   languages: readonly string[] = browserLanguages(),

@@ -119,7 +119,7 @@ export function serverUrl(fileId: string, download = false): string {
   return `/api/v1/files/${fileId}${download ? "?download=true" : ""}`;
 }
 
-export class FileQueue {
+class FileQueue {
   readonly #dbName: string;
   #db: Promise<IDBDatabase> | null = null;
   readonly #pending = new Map<string, Pending>();

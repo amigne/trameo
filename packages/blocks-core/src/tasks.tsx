@@ -252,7 +252,7 @@ function TaskItemView({ node, updateAttributes, editor }: NodeViewProps) {
   );
 }
 
-export const TrameoTaskItem = TaskItem.extend({
+const TrameoTaskItem = TaskItem.extend({
   addAttributes() {
     return {
       ...this.parent?.(),

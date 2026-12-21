@@ -35,7 +35,7 @@ function TemplateContentNode({ editor, selected }: NodeViewProps) {
   );
 }
 
-export const TemplateContent = Node.create({
+const TemplateContent = Node.create({
   name: TEMPLATE_CONTENT,
   group: "block",
   atom: true,

@@ -147,7 +147,7 @@ function DatabaseViewNode({ editor, node, getPos, updateAttributes, selected }: 
   );
 }
 
-export const DatabaseView = Node.create({
+const DatabaseView = Node.create({
   name: "databaseView",
   group: "block",
   atom: true,

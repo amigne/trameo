@@ -122,14 +122,14 @@ export function saveChoice(
 }
 
 /** When a used-up quota of a key starts again, in the reader's zone. */
-export function resetText(resetsAt: string): string {
+function resetText(resetsAt: string): string {
   return dateTimeFormat(currentFormats(), { dateStyle: "medium", timeStyle: "short" }).format(
     new Date(resetsAt),
   );
 }
 
 /** What is left of the quota of a key: "1,200 tokens left today", or when it starts again. */
-export function quotaText(key: ChatKey): string | null {
+function quotaText(key: ChatKey): string | null {
   const quota = key.quota;
   if (!quota) return null;
   if (key.exhausted) return t("quota used up until {{date}}", { date: resetText(quota.resets_at) });
@@ -162,7 +162,7 @@ export function pickKey(
   return { key, model };
 }
 
-export function levelLabel(level: ChatKey["level"]): string {
+function levelLabel(level: ChatKey["level"]): string {
   return level === "personal"
     ? t("Personal key")
     : level === "workspace"
@@ -170,7 +170,7 @@ export function levelLabel(level: ChatKey["level"]): string {
       : t("Instance key");
 }
 
-export function useChatStatus(workspaceId: string | null, pageId: string | null, enabled = true) {
+function useChatStatus(workspaceId: string | null, pageId: string | null, enabled = true) {
   return useQuery({
     queryKey: ["ai", "chat", workspaceId, pageId],
     enabled: enabled && workspaceId !== null,

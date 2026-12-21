@@ -31,8 +31,8 @@ import { t } from "./i18n.ts";
 import { pageLabel } from "./labels.ts";
 import { errorMessage } from "./session.tsx";
 
-export type Version = components["schemas"]["VersionOut"];
-export type VersionState = components["schemas"]["VersionStateOut"];
+type Version = components["schemas"]["VersionOut"];
+type VersionState = components["schemas"]["VersionStateOut"];
 export type VersionEntry = components["schemas"]["EntryOut"];
 
 /** What the preview shows: one version, or one person's changes during a day. */
@@ -85,7 +85,7 @@ function authorName(version: Version): string {
 }
 
 /** Short description of what a version changed, in the reader's words. */
-export function summary(version: Version, properties: PropertySnapshot): string {
+function summary(version: Version, properties: PropertySnapshot): string {
   const parts: string[] = [];
   const fields = new Set(version.fields);
   if (fields.has("*")) parts.push(t("Page created"));
@@ -111,7 +111,7 @@ export function summary(version: Version, properties: PropertySnapshot): string 
 
 // --- Panel ----------------------------------------------------------------------------
 
-export function useHistory(pageId: string, enabled: boolean) {
+function useHistory(pageId: string, enabled: boolean) {
   return useQuery({
     queryKey: ["history", pageId],
     enabled,
@@ -269,7 +269,7 @@ function base64Bytes(text: string): Uint8Array {
   return bytes;
 }
 
-export interface PreviewHosts {
+interface PreviewHosts {
   files: FileHost | null;
   pages: PageHost | null;
   people: PeopleHost | null;

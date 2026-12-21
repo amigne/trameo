@@ -39,7 +39,7 @@ function useMemberQuery(workspaceId: string | null) {
 }
 
 /** Name shown for an account that is no longer a member (#23). */
-export function formerMember(): string {
+function formerMember(): string {
   return t("Former member");
 }
 

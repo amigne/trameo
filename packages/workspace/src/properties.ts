@@ -233,7 +233,7 @@ export type PropertyDisplay = (typeof PROPERTY_DISPLAYS)[number];
 
 export const MAX_PROPERTIES = 200;
 export const MAX_PROPERTY_NAME = 80;
-export const MAX_OPTIONS = 200;
+const MAX_OPTIONS = 200;
 export const MAX_TEXT_VALUE = 2000;
 export const MAX_MULTI = 50;
 

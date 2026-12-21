@@ -3253,7 +3253,7 @@ async function desktopBrowserOnlyScene(lang, t, data, out) {
 }
 
 // The application warns when its server runs another version (#353).
-async function versionWarningScene(lang, t, data, out) {
+async function versionWarningScene(lang, _t, data, out) {
   const context = await data.browser.newContext({
     baseURL: BASE,
     viewport: VIEWPORT,
@@ -3362,7 +3362,7 @@ async function selectOptionsScene(lang, t, data, out, page) {
 
 // The order in which pages show their properties (#395): one dragged by its handle. It is
 // put back where it was, so the next screenshots keep their order.
-async function propertyOrderScene(lang, t, data, out, page) {
+async function propertyOrderScene(lang, t, _data, out, page) {
   await page.goto(`${BASE}/proprietes`);
   await page.getByRole("button", { name: t("page order") }).click();
   const rows = page.locator("[data-property-id]");

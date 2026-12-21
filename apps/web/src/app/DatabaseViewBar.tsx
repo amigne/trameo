@@ -61,7 +61,7 @@ import { pageLabel } from "./labels.ts";
 import { useMembers } from "./people.ts";
 import { useWorkspace } from "./workspace.tsx";
 
-export const VIEW_ICON: Record<ViewType, ComponentType<{ className?: string }>> = {
+const VIEW_ICON: Record<ViewType, ComponentType<{ className?: string }>> = {
   table: Table2,
   list: List,
   board: KanbanSquare,
