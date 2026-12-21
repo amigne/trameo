@@ -142,7 +142,7 @@ Cliquez sur une date pour la changer, ajouter une **Heure**, ou une **Date de fi
 
 ## Liens vers des pages
 
-**Lien vers une page** (`/page-link`), ou tapez `[[` dans le texte, puis cherchez la page ou la base de données par son titre ou l'un de ses alias. Tapez `#` après le nom d'une page pour viser l'un de ses titres.
+**Lien vers une page** (`/page-link`), ou tapez `[[` n'importe où dans le texte, même collé à un mot ou à une parenthèse, puis cherchez la page ou la base de données par son titre ou l'un de ses alias. Tapez `#` après le nom d'une page pour viser l'un de ses titres.
 
 Sous chaque suggestion, le menu indique où se trouve la page : ses dossiers et pages parents, ou « Racine de l'espace ». Un chemin trop long est raccourci par le début ; survolez-le pour le lire en entier. Vous distinguez ainsi des pages qui portent le même titre. À correspondance égale, les pages les plus proches de celle que vous modifiez viennent en premier : ses sous-pages, sa page parente et ses voisines, puis les pages plus éloignées dans l'arbre. Les titres proposés après `#` indiquent de la même façon la page et son emplacement.
 
