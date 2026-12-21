@@ -1,6 +1,7 @@
 """Page cover (#15), mirror of `packages/workspace/src/covers.ts`.
 
     pages[id]["cover"] = {"fileId", "name", "position"} | {"url", "position"}
+                       | {"gallery", "position"}   (a cover shipped with Trameo, #29)
 
 The file of a cover is a reference like a file in a page (ADR 0008): the root document
 of a workspace is read for them, under a key of its own (`cover_ref_key`).
@@ -23,6 +24,8 @@ ICON_FILE = "file:"
 ICON_EXPORT_NAME = "icon.png"
 MAX_COVER_NAME = 255
 _UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+# Name of a gallery cover (#29); one this version does not ship is kept, and not shown.
+GALLERY_NAME = re.compile(r"^[a-z0-9-]{1,64}$")
 # Namespace of the reference keys of covers (one per workspace).
 _COVER_REFS = UUID("6d1f5a3c-2b7e-4e0a-9c4d-8f3b2a1e0c5d")
 
@@ -47,6 +50,9 @@ def read_cover(raw: object) -> Cover | None:
     url = raw.get("url")
     if is_cover_url(url):
         return Cover(None, None, str(url), position)
+    gallery = raw.get("gallery")
+    if isinstance(gallery, str) and GALLERY_NAME.match(gallery):
+        return Cover(None, None, None, position, gallery)
     return None
 
 

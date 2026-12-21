@@ -39,6 +39,7 @@ from trameo.blocks import (
 from trameo.core.attributes import clean_aliases
 from trameo.core.i18n import tr
 from trameo.documents import CONTENT, SYNCED_KIND
+from trameo.documents.cover_gallery import gallery_export_path, gallery_path
 from trameo.documents.covers import page_cover
 from trameo.documents.linked import load_linked
 from trameo.documents.markdown_export import file_name, front_matter
@@ -360,6 +361,9 @@ async def export_archive(page_id: UUID, services: ServicesDep, user: CurrentUser
         source = services.files.storage.path(info.sha256)
         for alias in aliases:
             entries[export_path(file_id, alias)] = source
+    gallery = gallery_path(cover.gallery) if cover is not None and cover.gallery else None
+    if cover is not None and cover.gallery is not None and gallery is not None:
+        entries[gallery_export_path(cover.gallery)] = gallery
     # A name valid everywhere: no separator, `..` or control character can take the entry
     # out of the archive's root (#208).
     path = await asyncio.to_thread(_write_zip, f"{file_name(_title(page))}.md", markdown, entries)

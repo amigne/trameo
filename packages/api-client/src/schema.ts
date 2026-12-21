@@ -1536,6 +1536,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace_id}/images": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Images
+         * @description The images the pages of a workspace use (#29), most recent first, their name
+         *     containing `q`: to reuse one as a cover without uploading it again.
+         */
+        get: operations["listWorkspaceImages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/covers/external": {
         parameters: {
             query?: never;
@@ -1548,6 +1569,47 @@ export interface paths {
          * @description The image of a cover given by address, fetched by the server for the reader.
          */
         get: operations["externalCover"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/covers/gallery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Gallery
+         * @description The covers shipped with Trameo (#29): a page takes one as `{"gallery": name}`.
+         */
+        get: operations["listGalleryCovers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/covers/gallery/{name}.jpg": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Gallery Cover
+         * @description The image of a cover shipped with Trameo; the same for everyone, so public and kept
+         *     by the browser.
+         */
+        get: operations["getGalleryCover"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3890,6 +3952,20 @@ export interface components {
             /** Last Error */
             last_error: string | null;
         };
+        /** GalleryCoverOut */
+        GalleryCoverOut: {
+            /** Name */
+            name: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "color" | "gradient" | "photo";
+            /** Credit */
+            credit: string | null;
+            /** Source */
+            source: string | null;
+        };
         /**
          * GraphEdgeOut
          * @description A link from `source` to `target`: by its content, or by a relation property.
@@ -6196,6 +6272,23 @@ export interface components {
              * @default false
              */
             truncated: boolean;
+        };
+        /** WorkspaceImageOut */
+        WorkspaceImageOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Media Type */
+            media_type: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
         };
         /** WorkspaceIn */
         WorkspaceIn: {
@@ -9559,6 +9652,41 @@ export interface operations {
             };
         };
     };
+    listWorkspaceImages: {
+        parameters: {
+            query?: {
+                q?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceImageOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     externalCover: {
         parameters: {
             query: {
@@ -9601,6 +9729,64 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    listGalleryCovers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GalleryCoverOut"][];
+                };
+            };
+        };
+    };
+    getGalleryCover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
+                };
+            };
+            /** @description unknown cover */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

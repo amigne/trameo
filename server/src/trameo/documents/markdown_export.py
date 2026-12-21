@@ -23,6 +23,7 @@ from trameo.blocks import EXPORT_DIR, Node, export_path
 from trameo.core.attributes import clean_aliases, is_day
 from trameo.core.i18n import tr
 from trameo.core.planned import DEFAULT_COVER_POSITION
+from trameo.documents.cover_gallery import gallery_export_path
 from trameo.documents.covers import ICON_EXPORT_NAME, icon_file_id, page_cover
 from trameo.documents.properties import (
     LinkedColumns,
@@ -246,10 +247,13 @@ def front_matter(
             data["journal"] = journal
     cover = page_cover(doc, page_id)
     if cover is not None:
-        # The file path of the archive, or the external address.
+        # The file path of the archive (gallery covers go in too, #29), or the external
+        # address.
         data["cover"] = (
             export_path(cover.file_id, cover.name or "couverture")
             if cover.file_id is not None
+            else gallery_export_path(cover.gallery)
+            if cover.gallery is not None
             else cover.url
         )
         if cover.position != DEFAULT_COVER_POSITION:

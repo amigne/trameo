@@ -26,7 +26,14 @@ Survolez le titre et cliquez sur **Ajouter une icône**, ou cliquez sur l'icône
 
 ### Couverture
 
-Survolez le titre et cliquez sur **Ajouter une couverture**. Ensuite :
+Survolez le titre et cliquez sur **Ajouter une couverture**. Dans l'onglet **Galerie**, cliquez sur :
+
+- une couleur ou un dégradé, ou l'une des **Photos** fournies avec Trameo (survolez une photo pour voir son auteur) ;
+- ou l'une des **Images de cet espace** : les images que ses pages affichent déjà, les plus récentes d'abord. **Rechercher dans les images** en trouve une par son nom. L'image est reprise telle quelle, sans être envoyée à nouveau.
+
+![La galerie de couvertures](images/cover-gallery.png)
+
+Dans l'onglet **Envoyer** :
 
 - **Envoyer une image** depuis votre appareil, ou collez ou déposez une image dans la fenêtre (largeur conseillée : au moins 1500 pixels) ;
 - ou saisissez l'adresse d'une image sur le web (elle doit commencer par `https://`) et cliquez sur **Valider**.
