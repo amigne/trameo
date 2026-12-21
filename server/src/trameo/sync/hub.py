@@ -6,14 +6,16 @@ and an authorization function.
 A refusal does not close the connection, which carries other documents: the client gets
 an `AUTH` message for this document. A "pending" authorization (a page created offline,
 that the workspace's tree does not hold yet on the server) is evaluated again after each
-update received, until it becomes a grant or a refusal.
+projection of a tree its account can read, until it becomes a grant or a refusal, or
+until `PENDING_TTL` has passed: it is then refused, and the client asks again when it
+reconnects.
 """
 
 import asyncio
 import json
 import logging
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
 from uuid import UUID
@@ -46,6 +48,10 @@ MAX_PENDING = 256
 # Pending subscriptions of one account, all its connections together (#463): each one is
 # decided again whenever a tree is projected.
 MAX_PENDING_PER_ACCOUNT = 256
+# All pending subscriptions of the instance (#542): beyond, a new one is refused.
+MAX_PENDING_TOTAL = 4096
+# Seconds a subscription may stay pending (#542): its tree is projected within seconds.
+PENDING_TTL = 600.0
 
 # Awareness frames a connection may send, all documents together (#206): a burst, then a
 # steady rate per second. Beyond it, frames are dropped instead of relayed; a client's own
@@ -141,12 +147,14 @@ class SyncHub:
         # Callers waiting for a room being loaded, by document.
         self._wanted: dict[str, int] = {}
         self._peers: set[Peer] = set()
-        # Pending subscriptions: connection -> document -> the client's state vector.
-        self._pending: dict[Peer, dict[str, bytes]] = {}
+        # Pending subscriptions: connection -> document -> (the client's state vector,
+        # deadline on the monotonic clock).
+        self._pending: dict[Peer, dict[str, tuple[bytes, float]]] = {}
         self._awareness: dict[Peer, TokenBucket] = {}
         self.awareness_dropped = 0
         self._retrying = False
-        self._retry_again = False
+        # Accounts whose pending subscriptions the next pass decides again; None: all.
+        self._retry_accounts: set[UUID] | None = set()
 
     @property
     def open_rooms(self) -> int:
@@ -214,6 +222,20 @@ class SyncHub:
         """How many connections have a principal that matches."""
         return sum(1 for peer in self._peers if predicate(peer.principal))
 
+    def _expire(self) -> None:
+        """Refuses the pending subscriptions past their deadline."""
+        now = time.monotonic()
+        for peer, waiting in list(self._pending.items()):
+            for doc_id, (_, deadline) in list(waiting.items()):
+                if deadline <= now:
+                    del waiting[doc_id]
+                    peer.send(encode_denied(doc_id, "read"))
+            if not waiting:
+                del self._pending[peer]
+
+    def _pending_total(self) -> int:
+        return sum(len(waiting) for waiting in self._pending.values())
+
     def _pending_of_account(self, peer: Peer) -> int:
         account = self._author_of(peer.principal) if self._author_of is not None else None
         if account is None or self._author_of is None:
@@ -253,13 +275,24 @@ class SyncHub:
             case "deny":
                 peer.send(encode_denied(frame.doc_id, "read"))
             case "pending":
-                waiting = self._pending.setdefault(peer, {})
+                if self._pending_total() >= MAX_PENDING_TOTAL:
+                    self._expire()
+                waiting = self._pending.get(peer, {})
                 if (
                     len(waiting) >= MAX_PENDING
                     or self._pending_of_account(peer) >= MAX_PENDING_PER_ACCOUNT
                 ):
                     raise ProtocolError("too many pending subscriptions")
-                waiting[frame.doc_id] = frame.payload
+                # Checked now, not when a later pass joins the room (#542).
+                _check_state_vector(frame.payload)
+                if self._pending_total() >= MAX_PENDING_TOTAL:
+                    # Other accounts' doing: refused, the connection is kept.
+                    peer.send(encode_denied(frame.doc_id, "read"))
+                    return
+                self._pending.setdefault(peer, {})[frame.doc_id] = (
+                    frame.payload,
+                    time.monotonic() + PENDING_TTL,
+                )
 
     async def _join(self, peer: Peer, doc_id: str, state_vector: bytes) -> None:
         room = await self._acquire(doc_id)
@@ -368,38 +401,66 @@ class SyncHub:
                 room.updates_since_snapshot = 0
         return True
 
-    async def retry_pending(self) -> None:
+    async def retry_pending(self, accounts: Iterable[UUID] | None = None) -> None:
         """Evaluates the pending subscriptions again, once a tree was projected: only a tree
         change gives a page its workspace. Never after each update (#463): that cost every
-        writer the decisions of every pending subscription of every connection. Calls made
-        while it runs are folded into one more pass."""
+        writer the decisions of every pending subscription of every connection.
+
+        `accounts`: the members of the projected workspace, whose subscriptions alone it
+        may decide (#542); None: every account. Expired subscriptions are refused, whoever
+        they belong to. Calls made while it runs are folded into one more pass."""
+        if self._retry_accounts is not None:
+            if accounts is None:
+                self._retry_accounts = None
+            else:
+                self._retry_accounts.update(accounts)
         if self._retrying:
-            self._retry_again = True
             return
         self._retrying = True
         try:
-            self._retry_again = True
-            while self._retry_again:
-                self._retry_again = False
-                await self._retry_pending_once()
+            while self._retry_accounts is None or self._retry_accounts:
+                wanted, self._retry_accounts = self._retry_accounts, set()
+                await self._retry_pending_once(wanted)
         finally:
             self._retrying = False
 
-    async def _retry_pending_once(self) -> None:
+    async def _retry_pending_once(self, accounts: set[UUID] | None) -> None:
+        self._expire()
         for peer, waiting in list(self._pending.items()):
-            for doc_id, state_vector in list(waiting.items()):
-                if peer not in self._peers or waiting.get(doc_id) is not state_vector:
-                    continue
-                decision = await self._authorize(peer.principal, doc_id, "read")
-                if decision == "pending":
-                    continue
-                waiting.pop(doc_id, None)
-                if decision == "allow":
-                    await self._join(peer, doc_id, state_vector)
-                else:
-                    peer.send(encode_denied(doc_id, "read"))
-            if not waiting:
+            if not (
+                accounts is None
+                or self._author_of is None
+                or self._author_of(peer.principal) in accounts
+            ):
+                continue
+            for doc_id, entry in list(waiting.items()):
+                if peer in self._peers and waiting.get(doc_id) is entry:
+                    await self._retry_one(peer, waiting, doc_id, entry)
+            if not waiting and self._pending.get(peer) is waiting:
                 self._pending.pop(peer, None)
+
+    async def _retry_one(
+        self,
+        peer: Peer,
+        waiting: dict[str, tuple[bytes, float]],
+        doc_id: str,
+        entry: tuple[bytes, float],
+    ) -> None:
+        """One pending subscription: its failure is its own, not the pass's (#542)."""
+        try:
+            decision = await self._authorize(peer.principal, doc_id, "read")
+            if decision == "pending" or waiting.get(doc_id) is not entry:
+                return
+            waiting.pop(doc_id, None)
+            if decision == "allow":
+                await self._join(peer, doc_id, entry[0])
+            else:
+                peer.send(encode_denied(doc_id, "read"))
+        except Exception:
+            logger.exception("sync: pending subscription to %s failed", doc_id)
+            if waiting.get(doc_id) is entry:
+                waiting.pop(doc_id, None)
+            peer.send(encode_denied(doc_id, "read"))
 
     async def _on_awareness(self, peer: Peer, frame: AwarenessFrame) -> None:
         room = self._rooms.get(frame.doc_id)
@@ -476,3 +537,11 @@ class SyncHub:
                         [AwarenessEntry(e.client, e.clock + 1, "null") for e in gone.values()],
                     )
                 self._free_if_unused(room)
+
+
+def _check_state_vector(state_vector: bytes) -> None:
+    """A state vector the client can be answered from, read against an empty document."""
+    try:
+        Doc().get_update(state_vector)
+    except ValueError as exc:
+        raise ProtocolError("invalid state vector") from exc

@@ -8,8 +8,9 @@ import pytest
 from pycrdt import Doc, Text
 
 from trameo.sync import ProtocolError
+from trameo.sync import hub as hub_module
 from trameo.sync.hub import MAX_PENDING_PER_ACCOUNT, Room, SyncHub
-from trameo.sync.protocol import SyncFrame, SyncStep
+from trameo.sync.protocol import SyncFrame, SyncStep, encode_denied
 
 ALICE, MALLORY = UUID(int=1), UUID(int=2)
 
@@ -41,15 +42,20 @@ class Store:
 
 
 class Authorizer:
-    """Allows the page "page"; any other document is pending. Counts the decisions."""
+    """Allows the page "page" and the documents of `allowed`; fails on those of `failing`;
+    any other document is pending. Counts the decisions."""
 
     def __init__(self) -> None:
         self.calls = 0
+        self.allowed: set[str] = set()
+        self.failing: set[str] = set()
 
     async def __call__(self, principal: object, doc_id: str, action: str) -> str:
         self.calls += 1
         await asyncio.sleep(0)
-        return "allow" if doc_id == "page" else "pending"
+        if doc_id in self.failing:
+            raise RuntimeError("database gone")
+        return "allow" if doc_id == "page" or doc_id in self.allowed else "pending"
 
 
 def _hub() -> tuple[SyncHub, Authorizer, Store]:
@@ -114,3 +120,77 @@ async def test_retries_asked_while_one_runs_make_one_more_pass() -> None:
     await asyncio.gather(*(hub.retry_pending() for _ in range(10)))
     # Ten asked at once: the running pass and one more, three decisions each.
     assert authorize.calls - before == 6
+
+
+def _denied(peer: Peer, doc_id: str) -> bool:
+    return encode_denied(doc_id, "read") in peer.received
+
+
+async def test_pending_subscriptions_expire(monkeypatch: pytest.MonkeyPatch) -> None:
+    hub, _, _ = _hub()
+    peer = Peer("alice")
+    hub.connect(peer)
+    clock = [1000.0]
+    monkeypatch.setattr(hub_module.time, "monotonic", lambda: clock[0])
+    await hub.handle(peer, SyncFrame("old", SyncStep.STEP1, b"\x00"))
+    clock[0] += hub_module.PENDING_TTL / 2
+    await hub.handle(peer, SyncFrame("new", SyncStep.STEP1, b"\x00"))
+    clock[0] += hub_module.PENDING_TTL / 2
+    await hub.retry_pending({MALLORY})
+    # Refused once past its deadline, whoever the pass was for; the other one waits on.
+    assert _denied(peer, "old")
+    assert not _denied(peer, "new")
+    assert list(hub._pending[peer]) == ["new"]
+
+
+async def test_pending_subscriptions_are_capped_on_the_instance(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(hub_module, "MAX_PENDING_TOTAL", 3)
+    hub, _, _ = _hub()
+    first, second = Peer("alice"), Peer("mallory")
+    for peer in (first, second):
+        hub.connect(peer)
+    await _subscribe_pending(hub, first, 2)
+    await _subscribe_pending(hub, second, 1)
+    # Refused, without closing the connection, which carries other documents.
+    await hub.handle(second, SyncFrame("one-more", SyncStep.STEP1, b"\x00"))
+    assert _denied(second, "one-more")
+    assert sum(len(waiting) for waiting in hub._pending.values()) == 3
+
+
+async def test_invalid_state_vector_is_refused_when_stored() -> None:
+    hub, _, _ = _hub()
+    peer = Peer("alice")
+    hub.connect(peer)
+    with pytest.raises(ProtocolError):
+        await hub.handle(peer, SyncFrame("later", SyncStep.STEP1, b"\xff\xff\xff"))
+    assert peer not in hub._pending
+
+
+async def test_one_failing_retry_does_not_stop_the_others() -> None:
+    hub, authorize, _ = _hub()
+    peer = Peer("alice")
+    hub.connect(peer)
+    for doc_id in ("broken", "fine"):
+        await hub.handle(peer, SyncFrame(doc_id, SyncStep.STEP1, b"\x00"))
+    authorize.failing.add("broken")
+    authorize.allowed.add("fine")
+    hub._rooms["fine"] = Room("fine", Doc(), 0, 0)
+    await hub.retry_pending()
+    assert _denied(peer, "broken")
+    assert peer in hub._rooms["fine"].peers
+    assert peer not in hub._pending
+
+
+async def test_retry_decides_only_the_members_of_the_projected_workspace() -> None:
+    hub, authorize, _ = _hub()
+    alice, mallory = Peer("alice"), Peer("mallory")
+    for peer in (alice, mallory):
+        hub.connect(peer)
+    await _subscribe_pending(hub, alice, 2)
+    await _subscribe_pending(hub, mallory, 50)
+    before = authorize.calls
+    await hub.retry_pending({ALICE})
+    # Mallory's subscriptions are not decided again for a tree Alice belongs to.
+    assert authorize.calls - before == 2

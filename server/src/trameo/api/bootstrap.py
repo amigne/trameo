@@ -419,11 +419,15 @@ def build_services(engine: AsyncEngine, settings: Settings) -> Services:
     authorizer.hub = hub
 
     async def on_projected(workspace_id: UUID) -> None:
-        await hub.retry_pending()
-        # New pages (created offline, imported, restored) get their content indexed.
-        indexer.start_catch_up(workspace_id)
-        # And their links read (#98).
-        link_projector.start_catch_up(workspace_id)
+        try:
+            # Only the members of this workspace may gain a page from its tree (#542).
+            members = await access.members(workspace_id)
+            await hub.retry_pending({member.user_id for member in members})
+        finally:
+            # New pages (created offline, imported, restored) get their content indexed.
+            indexer.start_catch_up(workspace_id)
+            # And their links read (#98).
+            link_projector.start_catch_up(workspace_id)
 
     projector.on_projected = on_projected
     automations = AutomationService(
