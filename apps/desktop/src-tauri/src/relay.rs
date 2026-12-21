@@ -5,8 +5,10 @@
 //! configuration folder. The relay drops cookies both ways, so the server only ever sees
 //! the token.
 
-use std::path::PathBuf;
+use std::io::Write;
+use std::path::{Path, PathBuf};
 use std::sync::RwLock;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use http::header::{CONTENT_TYPE, HeaderName};
@@ -36,23 +38,44 @@ pub struct Relay {
 
 /// A request of the page carried by the application's IPC instead of its protocol (#92).
 /// The Android WebView gives the protocol no request body, so the page sends the requests
-/// that have one this way; `path` keeps the query.
+/// that have one this way; `path` keeps the query. The body crosses as base64 text (#551).
 #[derive(Debug, Deserialize)]
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
 pub struct IpcRequest {
     pub method: String,
     pub path: String,
     #[serde(default)]
     pub headers: Vec<(String, String)>,
-    #[serde(default)]
+    #[serde(default, with = "base64_body")]
     pub body: Vec<u8>,
 }
 
 /// The answer to an [`IpcRequest`], rebuilt as a response by the page.
 #[derive(Debug, Serialize)]
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
 pub struct IpcResponse {
     pub status: u16,
     pub headers: Vec<(String, String)>,
+    #[serde(with = "base64_body")]
     pub body: Vec<u8>,
+}
+
+/// Bodies over the IPC as base64 text: the IPC of Android carries JSON, where bytes would
+/// be an array of numbers, about 13 bytes of the page's memory each (#551).
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+mod base64_body {
+    use base64::Engine;
+    use base64::engine::general_purpose::STANDARD;
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(bytes: &[u8], serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&STANDARD.encode(bytes))
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<u8>, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        STANDARD.decode(text).map_err(serde::de::Error::custom)
+    }
 }
 
 impl From<Response<Vec<u8>>> for IpcResponse {
@@ -155,15 +178,45 @@ pub fn device_name() -> String {
 const MODULE_FILES: &str = "/api/v1/modules/files/";
 
 /// Keeps a module file on the device; a copy that cannot be written is fetched again later.
-fn keep(path: &std::path::Path, body: &[u8]) {
-    if let Some(dir) = path.parent()
-        && std::fs::create_dir_all(dir).is_ok()
-    {
-        let _ = std::fs::write(path, body);
-    }
+fn keep(path: &Path, body: &[u8]) {
+    let _ = write_whole(path, body);
 }
 
-fn module_type(path: &std::path::Path) -> &'static str {
+/// Writes a file whole or not at all (#551): into a file of its own next to it, then
+/// renamed over it, so a crash leaves the previous file or none, never half of one. Only
+/// the account may read it (on Unix: Android, Linux): it is created so.
+fn write_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else {
+        return Err(std::io::Error::other("not a file path"));
+    };
+    std::fs::create_dir_all(dir)?;
+    let partial = dir.join(format!(
+        ".{}.{}-{}.partial",
+        name.to_string_lossy(),
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let written = options.open(&partial).and_then(|mut file| {
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        drop(file);
+        std::fs::rename(&partial, path)
+    });
+    if written.is_err() {
+        let _ = std::fs::remove_file(&partial);
+    }
+    written
+}
+
+fn module_type(path: &Path) -> &'static str {
     match path.extension().and_then(|e| e.to_str()) {
         Some("js" | "mjs") => "text/javascript",
         Some("css") => "text/css",
@@ -224,6 +277,9 @@ impl Relay {
             .and_then(|bytes| serde_json::from_slice::<Connection>(&bytes).ok());
         let client = trusted_roots(reqwest::Client::builder())
             .connect_timeout(Duration::from_secs(10))
+            // A server that stops answering mid-way: the request fails rather than hang
+            // (#551). Long enough for a large import to be read.
+            .read_timeout(Duration::from_secs(300))
             .user_agent(format!(
                 "Trameo/{} ({})",
                 env!("CARGO_PKG_VERSION"),
@@ -245,13 +301,7 @@ impl Relay {
 
     fn set_connection(&self, connection: Option<Connection>) -> std::io::Result<()> {
         match &connection {
-            Some(value) => {
-                if let Some(dir) = self.file.parent() {
-                    std::fs::create_dir_all(dir)?;
-                }
-                std::fs::write(&self.file, serde_json::to_vec(value)?)?;
-                restrict(&self.file)?;
-            }
+            Some(value) => write_whole(&self.file, &serde_json::to_vec(value)?)?,
             None => match std::fs::remove_file(&self.file) {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
                 _ => {}
@@ -274,6 +324,7 @@ impl Relay {
 
     /// A request that came over the IPC: only `/api/…` and `/native/…`, answered as the
     /// protocol would answer it.
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     pub async fn handle_ipc(&self, input: IpcRequest) -> IpcResponse {
         if !(input.path.starts_with("/api/") || input.path.starts_with("/native/")) {
             return error(StatusCode::NOT_FOUND, "not_found", "Not found").into();
@@ -489,19 +540,6 @@ impl Relay {
     }
 }
 
-/// Only its owner may read the file of the connection.
-#[cfg(unix)]
-fn restrict(file: &std::path::Path) -> std::io::Result<()> {
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o600))
-}
-
-/// On Windows, the configuration folder of the application is the account's own.
-#[cfg(not(unix))]
-fn restrict(_file: &std::path::Path) -> std::io::Result<()> {
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -661,6 +699,50 @@ mod tests {
         );
         relay.set_connection(None).unwrap();
         assert_eq!(Relay::new(file.clone(), "Test".into()).connection(), None);
+    }
+
+    #[test]
+    fn files_are_written_whole() {
+        let file = temp_file("whole");
+        write_whole(&file, b"first").unwrap();
+        write_whole(&file, b"second").unwrap();
+        assert_eq!(std::fs::read(&file).unwrap(), b"second");
+        let dir = file.parent().unwrap();
+        let names: Vec<_> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        assert_eq!(names, vec![std::ffi::OsString::from("connection.json")]);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&file).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn bodies_cross_the_ipc_as_base64() {
+        let request: IpcRequest = serde_json::from_value(json!({
+            "method": "POST",
+            "path": "/api/v1/files",
+            "body": "AAH/",
+        }))
+        .unwrap();
+        assert_eq!(request.body, vec![0, 1, 255]);
+        let answer = IpcResponse {
+            status: 200,
+            headers: vec![],
+            body: vec![0, 1, 255],
+        };
+        assert_eq!(serde_json::to_value(answer).unwrap()["body"], "AAH/");
+        let invalid = serde_json::from_value::<IpcRequest>(json!({
+            "method": "POST",
+            "path": "/api/v1/files",
+            "body": [1, 2],
+        }));
+        assert!(invalid.is_err());
     }
 
     /// Against a real server: `TRAMEO_TEST_SERVER`, `TRAMEO_TEST_EMAIL`, `TRAMEO_TEST_PASSWORD`.
