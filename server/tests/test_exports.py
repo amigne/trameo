@@ -253,3 +253,41 @@ async def test_export_then_import_again(
     stranger = await make_account()
     refused = await client.post(f"/api/v1/workspaces/{workspace}/exports", headers=stranger.headers)
     assert refused.status_code == 404
+
+
+async def test_old_and_stalled_exports_expire(client: httpx.AsyncClient, alice: Account) -> None:
+    """#562: a downloadable archive expires after a day, an export stalled for six hours
+    fails, and a row is forgotten after a month; only the others keep their archive."""
+    services = client._transport.app.state.services  # type: ignore[attr-defined]
+    jobs = ExportJobs(services.engine)
+    workspace, user = UUID(alice.workspace_id), UUID(alice.user_id)
+    fresh, old, stalled, waiting, ancient = [
+        (await jobs.create(workspace, user)).id for _ in range(5)
+    ]
+    await jobs.update(fresh, status="done")
+    await jobs.update(old, status="done")
+    await jobs.update(ancient, status="done")
+    async with services.engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE export_jobs SET finished_at = now() - interval '25 hours' WHERE id = :i"),
+            {"i": old},
+        )
+        await conn.execute(
+            text("UPDATE export_jobs SET created_at = now() - interval '7 hours' WHERE id = :i"),
+            {"i": stalled},
+        )
+        await conn.execute(
+            text("UPDATE export_jobs SET created_at = now() - interval '31 days' WHERE id = :i"),
+            {"i": ancient},
+        )
+    gone = set(await jobs.expire())
+    assert {old, stalled} <= gone
+    assert not {fresh, waiting} & gone
+    assert (await jobs.get(old)).status == "expired"  # type: ignore[union-attr]
+    failed = await jobs.get(stalled)
+    assert failed is not None
+    assert (failed.status, failed.error_code) == ("failed", "export_interrupted")
+    assert await jobs.get(ancient) is None
+    live = await jobs.live_ids()
+    assert {fresh, waiting} <= live
+    assert not {old, stalled, ancient} & live
