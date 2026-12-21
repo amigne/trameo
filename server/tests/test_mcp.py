@@ -289,3 +289,104 @@ async def test_guidelines_are_for_owners(
     assert (await client.get(url, headers=editor.headers)).status_code == 200
     refused = await client.put(url, headers=editor.headers, json={"page_id": None})
     assert refused.status_code == 403
+
+
+async def test_resources(client: httpx.AsyncClient, alice: Account) -> None:
+    """#500: pages, databases and guidelines are resources, within the token's rights."""
+    import trameo.api.mcp as mcp_module
+
+    space = alice.workspace_id
+    created = await client.post(
+        f"/api/v1/workspaces/{space}/pages",
+        headers=alice.headers,
+        json={"title": "Budget", "markdown": "The budget is **42** francs."},
+    )
+    page = created.json()["id"]
+    await client.put(
+        f"/api/v1/workspaces/{space}/ai-guidelines",
+        headers=alice.headers,
+        json={"page_id": page},
+    )
+    mcp = Mcp(client, await _token(client, alice, "read"))
+    init = await mcp.send(
+        "initialize",
+        {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t"}},
+    )
+    assert {"tools", "resources", "prompts"} <= set(init["result"]["capabilities"])
+
+    listed = (await mcp.send("resources/list"))["result"]
+    uris = [r["uri"] for r in listed["resources"]]
+    assert f"trameo://page/{page}" in uris
+    assert f"trameo://workspace/{space}/guidelines" in uris
+    assert "nextCursor" not in listed
+
+    read = (await mcp.send("resources/read", {"uri": f"trameo://page/{page}"}))["result"]
+    [content] = read["contents"]
+    assert content["mimeType"] == "text/markdown"
+    assert "The budget is **42** francs." in content["text"]
+    guidelines = await mcp.send("resources/read", {"uri": f"trameo://workspace/{space}/guidelines"})
+    assert "42" in guidelines["result"]["contents"][0]["text"]
+
+    templates = (await mcp.send("resources/templates/list"))["result"]["resourceTemplates"]
+    assert {t["uriTemplate"] for t in templates} == {
+        "trameo://page/{page_id}",
+        "trameo://database/{database_id}",
+        "trameo://workspace/{workspace_id}/guidelines",
+    }
+
+    for uri in (
+        "trameo://page/00000000-0000-0000-0000-000000000000",
+        "trameo://page/../workspaces",
+        "https://example.org/",
+    ):
+        missing = await mcp.send("resources/read", {"uri": uri})
+        assert missing["error"]["code"] == -32002, uri
+    bad = await mcp.send("resources/list", {"cursor": "nope"})
+    assert bad["error"]["code"] == -32602
+
+    # Paginated: a cursor gives the rest.
+    mcp_module.RESOURCES_PAGE, kept = 1, mcp_module.RESOURCES_PAGE
+    try:
+        first = (await mcp.send("resources/list"))["result"]
+        assert len(first["resources"]) == 1
+        rest = await mcp.send("resources/list", {"cursor": first["nextCursor"]})
+        assert rest["result"]["resources"][0]["uri"] != first["resources"][0]["uri"]
+    finally:
+        mcp_module.RESOURCES_PAGE = kept
+
+
+async def test_prompts(client: httpx.AsyncClient, alice: Account) -> None:
+    """#500: prompts start tasks with the existing tools; writing ones need a write token."""
+    reader = Mcp(client, await _token(client, alice, "read"))
+    names = [p["name"] for p in (await reader.send("prompts/list"))["result"]["prompts"]]
+    assert names == ["summarise"]
+    writer = Mcp(client, await _token(client, alice, "write"))
+    prompts = {p["name"]: p for p in (await writer.send("prompts/list"))["result"]["prompts"]}
+    assert set(prompts) == {"document_project", "summarise"}
+    assert prompts["document_project"]["arguments"][0] == {
+        "name": "project",
+        "description": "The project, and what to say about it.",
+        "required": True,
+    }
+    got = await writer.send(
+        "prompts/get",
+        {
+            "name": "document_project",
+            "arguments": {"project": "Tram line 3", "workspace_id": alice.workspace_id},
+        },
+    )
+    [message] = got["result"]["messages"]
+    text = message["content"]["text"]
+    assert "Tram line 3" in text
+    assert alice.workspace_id in text
+    assert "get_guidelines" in text
+    missing = await writer.send("prompts/get", {"name": "summarise", "arguments": {}})
+    assert missing["error"]["code"] == -32602
+    wrong = await writer.send(
+        "prompts/get", {"name": "summarise", "arguments": {"topic": "x", "workspace_id": "../"}}
+    )
+    assert wrong["error"]["code"] == -32602
+    refused = await reader.send(
+        "prompts/get", {"name": "document_project", "arguments": {"project": "x"}}
+    )
+    assert refused["error"]["code"] == -32602

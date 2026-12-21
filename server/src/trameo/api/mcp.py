@@ -8,11 +8,19 @@ history. A read-only token is offered the reading tools only, and the API refuse
 writes anyway.
 
 A workspace's AI guidelines (#499) are given in `initialize`'s instructions and by
-`get_guidelines`; the writing tools ask the model to follow them."""
+`get_guidelines`; the writing tools ask the model to follow them.
+
+Pages, databases and guidelines are also resources a client may attach to a conversation
+(`trameo://page/<id>`, `trameo://database/<id>`, `trameo://workspace/<id>/guidelines`),
+and two prompts start common tasks with the tools (#500). Being stateless, the server
+offers no subscription to changes."""
 
 from __future__ import annotations
 
+import base64
+import binascii
 import json
+import re
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -42,6 +50,8 @@ GENERAL = (
 FOLLOW = " Follow the workspace's guidelines first (get_guidelines)."
 
 Api = Callable[..., Awaitable[httpx.Response]]
+# The resources listed by `resources/list` at once (#500).
+RESOURCES_PAGE = 100
 
 
 @dataclass(frozen=True, slots=True)
@@ -450,6 +460,239 @@ def checked_arguments(tool: Tool, arguments: dict[str, Any]) -> dict[str, Any]:
     return {name: _value(name, tool.properties[name], value) for name, value in arguments.items()}
 
 
+# Resources (#500): pages, databases and the guidelines of each workspace.
+
+_UUID = r"[0-9a-fA-F-]{36}"
+_PAGE_URI = re.compile(rf"trameo://page/({_UUID})")
+_DATABASE_URI = re.compile(rf"trameo://database/({_UUID})")
+_GUIDELINES_URI = re.compile(rf"trameo://workspace/({_UUID})/guidelines")
+
+RESOURCE_TEMPLATES = (
+    {
+        "uriTemplate": "trameo://page/{page_id}",
+        "name": "page",
+        "title": "Page",
+        "description": "A page of Trameo, in Markdown.",
+        "mimeType": "text/markdown",
+    },
+    {
+        "uriTemplate": "trameo://database/{database_id}",
+        "name": "database",
+        "title": "Database",
+        "description": "A database of Trameo, its rows in CSV.",
+        "mimeType": "text/csv",
+    },
+    {
+        "uriTemplate": "trameo://workspace/{workspace_id}/guidelines",
+        "name": "guidelines",
+        "title": "AI guidelines",
+        "description": "How a workspace is organised, written by its owners for AI.",
+        "mimeType": "text/markdown",
+    },
+)
+
+
+class ResourceMissing(Exception):
+    """An unknown resource, or one the token cannot read."""
+
+
+def _cursor(position: tuple[int, int]) -> str:
+    return base64.urlsafe_b64encode(json.dumps(list(position)).encode()).decode()
+
+
+def _position(cursor: Any) -> tuple[int, int]:
+    if cursor is None:
+        return 0, 0
+    try:
+        space, offset = json.loads(base64.urlsafe_b64decode(str(cursor).encode()))
+    except ValueError, TypeError, binascii.Error:
+        raise BadArguments("Invalid cursor") from None
+    if not (isinstance(space, int) and isinstance(offset, int) and space >= 0 and offset >= 0):
+        raise BadArguments("Invalid cursor")
+    return space, offset
+
+
+async def _workspace_resources(api: Api, space: dict[str, Any]) -> list[dict[str, Any]]:
+    """The resources of a workspace: its guidelines, then its pages and databases in the
+    order of its tree, trash excluded."""
+    workspace = str(space["id"])
+    name = str(space.get("name") or "")
+    out: list[dict[str, Any]] = []
+    found = await _json(await api("GET", f"/api/v1/workspaces/{workspace}/ai-guidelines", None))
+    if found.get("page_id"):
+        out.append(
+            {
+                "uri": f"trameo://workspace/{workspace}/guidelines",
+                "name": f"guidelines-{workspace}",
+                "title": f"AI guidelines of {name}",
+                "mimeType": "text/markdown",
+            }
+        )
+    pages = await _json(await api("GET", f"/api/v1/workspaces/{workspace}/pages", None))
+    for page in pages:
+        if page.get("trashed_at") is not None or page["kind"] not in ("page", "database"):
+            continue
+        database = page["kind"] == "database"
+        out.append(
+            {
+                "uri": f"trameo://{'database' if database else 'page'}/{page['id']}",
+                "name": str(page["id"]),
+                "title": page["title"] or "Untitled",
+                "description": f"{'Database' if database else 'Page'} of {name}",
+                "mimeType": "text/csv" if database else "text/markdown",
+            }
+        )
+    return out
+
+
+async def list_resources(api: Api, cursor: Any) -> dict[str, Any]:
+    """A page of resources: the cursor names a workspace and a position in it, so that a
+    page is one workspace's tree at most."""
+    space_index, offset = _position(cursor)
+    spaces = await _json(await api("GET", "/api/v1/workspaces", None))
+    spaces = sorted(spaces, key=lambda s: str(s["id"]))
+    out: list[dict[str, Any]] = []
+    while space_index < len(spaces) and len(out) < RESOURCES_PAGE:
+        items = await _workspace_resources(api, spaces[space_index])
+        taken = items[offset : offset + RESOURCES_PAGE - len(out)]
+        out.extend(taken)
+        offset += len(taken)
+        if offset >= len(items):
+            space_index, offset = space_index + 1, 0
+    result: dict[str, Any] = {"resources": out}
+    if space_index < len(spaces):
+        result["nextCursor"] = _cursor((space_index, offset))
+    return result
+
+
+async def read_resource(api: Api, uri: Any) -> dict[str, Any]:
+    if not isinstance(uri, str):
+        raise BadArguments("uri: a string")
+    try:
+        if found := _PAGE_URI.fullmatch(uri):
+            page = str(uuid.UUID(found[1]))
+            text = await _read_page(api, {"page_id": page})
+            mime = "text/markdown"
+        elif found := _DATABASE_URI.fullmatch(uri):
+            database = str(uuid.UUID(found[1]))
+            text = await _read_database(api, {"database_id": database})
+            mime = "text/csv"
+        elif found := _GUIDELINES_URI.fullmatch(uri):
+            guidelines = await _guidelines_text(api, str(uuid.UUID(found[1])))
+            if guidelines is None:
+                raise ResourceMissing(uri)
+            text, mime = guidelines, "text/markdown"
+        else:
+            raise ResourceMissing(uri)
+    except ValueError:
+        raise ResourceMissing(uri) from None
+    except ToolFailed as exc:
+        if str(exc).startswith(("404", "403", "422")):
+            raise ResourceMissing(uri) from None
+        raise
+    return {"contents": [{"uri": uri, "mimeType": mime, "text": text}]}
+
+
+# Prompts (#500): ready-made tasks, carried out with the tools.
+
+
+@dataclass(frozen=True, slots=True)
+class Prompt:
+    name: str
+    title: str
+    description: str
+    arguments: tuple[tuple[str, str, bool], ...]  # name, description, required
+    writes: bool
+    text: Callable[[dict[str, str]], str]
+
+    def describe(self) -> dict[str, Any]:
+        return {
+            "name": self.name,
+            "title": self.title,
+            "description": self.description,
+            "arguments": [
+                {"name": n, "description": d, "required": r} for n, d, r in self.arguments
+            ],
+        }
+
+
+def _where(args: dict[str, str]) -> str:
+    workspace = args.get("workspace_id")
+    return f"the workspace {workspace}" if workspace else "the right workspace (list_workspaces)"
+
+
+def _document_text(args: dict[str, str]) -> str:
+    return (
+        f"Document this project in Trameo: {args['project']}\n\n"
+        f"Work in {_where(args)}. First read its AI guidelines (get_guidelines) and its "
+        "templates (list_templates), and follow them: where pages go, their titles, format, "
+        "tags and properties. Look for pages that already cover the project (search, "
+        "list_pages, read_page) and complete them rather than repeating them; create the "
+        "missing pages from the right template (create_page), file them (move_page), tag "
+        "them (set_tags) and fill their properties (set_properties). Add rows to the "
+        "databases the guidelines name (add_row). Write in sections (edit_page with "
+        "`heading`) rather than replacing whole pages. When done, list the pages you created "
+        "or changed, with what you put in each."
+    )
+
+
+def _summary_text(args: dict[str, str]) -> str:
+    return (
+        f"Summarise what Trameo knows about: {args['topic']}\n\n"
+        f"Search {_where(args)} by words and by meaning (search, with by_meaning), read the "
+        "pages and databases that match (read_page, read_database), and follow their links "
+        "when they matter. Then write a summary: what is known, what was decided, what is "
+        "still open, with the title of the page each point comes from. Say what you did not "
+        "find. Change nothing in Trameo."
+    )
+
+
+_WORKSPACE_ARGUMENT = ("workspace_id", "The workspace (an id); all of them if omitted.", False)
+
+PROMPTS = (
+    Prompt(
+        "document_project",
+        "Document this project in Trameo",
+        "Writes what is known about a project into Trameo, as the workspace's guidelines "
+        "say: pages from its templates, filed, tagged, with their properties.",
+        (("project", "The project, and what to say about it.", True), _WORKSPACE_ARGUMENT),
+        True,
+        _document_text,
+    ),
+    Prompt(
+        "summarise",
+        "Summarise what Trameo knows about…",
+        "Searches the workspaces for a subject and summarises what their pages say about it.",
+        (("topic", "The subject.", True), _WORKSPACE_ARGUMENT),
+        False,
+        _summary_text,
+    ),
+)
+
+
+def prompt_messages(prompt: Prompt, arguments: Any) -> dict[str, Any]:
+    if not isinstance(arguments, dict):
+        raise BadArguments("Arguments must be an object")
+    names = {n for n, _, _ in prompt.arguments}
+    unknown = sorted(n for n in arguments if n not in names)
+    if unknown:
+        raise BadArguments(f"Unknown arguments: {', '.join(unknown)}")
+    args: dict[str, str] = {}
+    for name, _, required in prompt.arguments:
+        value = arguments.get(name)
+        if value is None or (isinstance(value, str) and not value.strip()):
+            if required:
+                raise BadArguments(f"Missing arguments: {name}")
+            continue
+        args[name] = _value(
+            name, _id(name) if name == "workspace_id" else {"type": "string"}, value
+        )
+    return {
+        "description": prompt.title,
+        "messages": [{"role": "user", "content": {"type": "text", "text": prompt.text(args)}}],
+    }
+
+
 def _result(message_id: Any, result: Any) -> dict[str, Any]:
     return {"jsonrpc": "2.0", "id": message_id, "result": result}
 
@@ -467,7 +710,10 @@ def _unauthorized(detail: str) -> JSONResponse:
 
 
 async def _handle(
-    message: dict[str, Any], tools: tuple[Tool, ...], api: Api
+    message: dict[str, Any],
+    tools: tuple[Tool, ...],
+    api: Api,
+    prompts: tuple[Prompt, ...] = PROMPTS,
 ) -> dict[str, Any] | None:
     """One JSON-RPC message: its answer, or None for a notification."""
     method = message.get("method")
@@ -484,7 +730,11 @@ async def _handle(
                 message_id,
                 {
                     "protocolVersion": asked if asked in VERSIONS else VERSIONS[-1],
-                    "capabilities": {"tools": {"listChanged": False}},
+                    "capabilities": {
+                        "tools": {"listChanged": False},
+                        "resources": {"subscribe": False, "listChanged": False},
+                        "prompts": {"listChanged": False},
+                    },
                     "serverInfo": {"name": "trameo", "title": "Trameo", "version": __version__},
                     "instructions": await instructions(api),
                 },
@@ -511,6 +761,34 @@ async def _handle(
                     message_id, {"content": [{"type": "text", "text": str(exc)}], "isError": True}
                 )
             return _result(message_id, {"content": [{"type": "text", "text": text}]})
+        case "resources/list":
+            try:
+                return _result(message_id, await list_resources(api, params.get("cursor")))
+            except BadArguments as exc:
+                return _error(message_id, -32602, str(exc))
+            except ToolFailed as exc:
+                return _error(message_id, -32603, str(exc))
+        case "resources/templates/list":
+            return _result(message_id, {"resourceTemplates": list(RESOURCE_TEMPLATES)})
+        case "resources/read":
+            try:
+                return _result(message_id, await read_resource(api, params.get("uri")))
+            except BadArguments as exc:
+                return _error(message_id, -32602, str(exc))
+            except ResourceMissing as exc:
+                return _error(message_id, -32002, f"Resource not found: {exc}")
+            except ToolFailed as exc:
+                return _error(message_id, -32603, str(exc))
+        case "prompts/list":
+            return _result(message_id, {"prompts": [p.describe() for p in prompts]})
+        case "prompts/get":
+            prompt = next((p for p in prompts if p.name == params.get("name")), None)
+            if prompt is None:
+                return _error(message_id, -32602, f"Unknown prompt: {params.get('name')}")
+            try:
+                return _result(message_id, prompt_messages(prompt, params.get("arguments") or {}))
+            except BadArguments as exc:
+                return _error(message_id, -32602, str(exc))
         case _:
             return _error(message_id, -32601, f"Unknown method: {method}")
 
@@ -532,6 +810,7 @@ async def mcp(request: Request) -> Response:
     if user is None or user.token is None:
         return _unauthorized("Invalid, expired or revoked token")
     tools = tuple(t for t in TOOLS if not (t.writes and user.token.read_only))
+    prompts = tuple(p for p in PROMPTS if not (p.writes and user.token.read_only))
 
     raw = await request.body()
     if len(raw) > MAX_BODY:
@@ -552,7 +831,7 @@ async def mcp(request: Request) -> Response:
         ) -> httpx.Response:
             return await client.request(method, path, headers=headers, json=body, params=params)
 
-        answer = await _handle(message, tools, api)
+        answer = await _handle(message, tools, api, prompts)
     if answer is None:
         return Response(status_code=status.HTTP_202_ACCEPTED)
     return JSONResponse(answer)

@@ -76,6 +76,11 @@ Les outils d'IA compatibles avec le Model Context Protocol (assistants de bureau
 
 L'outil lit aussi les [consignes pour l'IA](ai-assistant.md#consignes-pour-lia) de vos espaces, et la liste de leurs modèles, pour ranger et mettre en forme les pages comme ils l'attendent.
 
+Un outil peut aussi proposer vos pages, vos bases de données et vos [consignes pour l'IA](ai-assistant.md#consignes-pour-lia) comme ressources à joindre à une conversation, ainsi que deux prompts prêts à l'emploi :
+
+- « Summarise what Trameo knows about… » (résumer ce que Trameo sait d'un sujet) : cherche un sujet dans vos espaces et résume ce qu'en disent leurs pages, sans rien modifier ;
+- « Document this project in Trameo » (documenter un projet dans Trameo, jeton Lecture et écriture) : écrit ce que l'on sait d'un projet dans Trameo, en suivant les consignes et les modèles de l'espace.
+
 Par exemple, avec Claude Code :
 
 ```bash
