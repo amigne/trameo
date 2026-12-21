@@ -50,7 +50,7 @@ import { createAndOpen, createFolderAndOpen } from "./PageTree.tsx";
 import { useMembers } from "./people.ts";
 import { TitleInput } from "./TitleInput.tsx";
 import { TrashBanner } from "./TrashBanner.tsx";
-import { consumeTitleFocus } from "./ui-state.ts";
+import { titleFocused, wantsTitleFocus } from "./ui-state.ts";
 import { PageWatchItems } from "./watches.tsx";
 import { pageLabel, useWorkspace } from "./workspace.tsx";
 
@@ -84,7 +84,7 @@ export function FolderView({
   const members = useMembers();
   const record = tree.get(folderId);
   const crumbs = useCrumbs(folderId);
-  const [focusTitle] = useState(() => consumeTitleFocus(folderId));
+  const [focusTitle] = useState(() => wantsTitleFocus(folderId));
   const label = record ? pageLabel(record.title) : "";
 
   useDocumentTitle(label);
@@ -201,6 +201,7 @@ export function FolderView({
             <TitleInput
               text={text}
               autoFocus={focusTitle && editable}
+              onFocused={() => titleFocused(folderId)}
               readOnly={!editable}
               placeholder={t("Untitled folder")}
               label={t("Folder title")}

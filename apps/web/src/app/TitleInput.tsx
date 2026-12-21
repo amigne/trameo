@@ -10,6 +10,7 @@ import { t } from "./i18n.ts";
 export function TitleInput({
   text,
   autoFocus,
+  onFocused,
   readOnly = false,
   placeholder = t("Untitled"),
   label = t("Page title"),
@@ -17,6 +18,8 @@ export function TitleInput({
 }: {
   text: Y.Text;
   autoFocus: boolean;
+  /** Called once `autoFocus` has put the focus in the title. */
+  onFocused?: () => void;
   readOnly?: boolean;
   placeholder?: string;
   label?: string;
@@ -66,8 +69,12 @@ export function TitleInput({
     }
   });
 
+  const focused = useRef(onFocused);
+  focused.current = onFocused;
   useEffect(() => {
-    if (autoFocus) ref.current?.focus();
+    if (!autoFocus || !ref.current) return;
+    ref.current.focus();
+    if (document.activeElement === ref.current) focused.current?.();
   }, [autoFocus]);
 
   return (
