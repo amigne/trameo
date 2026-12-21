@@ -1462,7 +1462,7 @@ async function assistantScene(lang, t, data, out, page) {
   const [qwen] = await ok(await data.api.get("/api/v1/ai/keys?level=global"), "AI keys");
   await ok(
     await data.api.patch(`/api/v1/ai/keys/${qwen.id}`, {
-      data: { quota: { tokens: 200000, period: "month" } },
+      data: { quota: { tokens: 200000, amount: 5, period: "month" } },
     }),
     "AI quota",
   );
@@ -1479,6 +1479,16 @@ async function assistantScene(lang, t, data, out, page) {
   await settle(page);
   await row.screenshot({ path: join(out, "ai-quota.png") });
   console.log(`  ${lang}/images/ai-quota.png`);
+
+  // The prices of the models (#76): the list shipped with Trameo.
+  const prices = admin.locator("section", {
+    has: page.getByRole("button", { name: t("Add a price") }),
+  });
+  await prices.evaluate((item) => item.scrollIntoView({ block: "start" }));
+  await page.mouse.move(VIEWPORT.width - 10, VIEWPORT.height - 10);
+  await settle(page);
+  await prices.screenshot({ path: join(out, "ai-prices.png") });
+  console.log(`  ${lang}/images/ai-prices.png`);
 
   // PDF made by the server (#2): the rendering service runs in the screenshots' stack.
   await admin.getByRole("tab", { name: t("PDF export") }).click();

@@ -92,7 +92,7 @@ class AiAgent:
         states = await ai.quota_states(context.acting_id, keys)
         for key in keys:
             state = states.get(key.id)
-            if state is None or state.used < state.tokens:
+            if state is None or not state.exhausted:
                 model = key.pick_model(settings, None, "write")
                 if model is not None:
                     return settings, key, model

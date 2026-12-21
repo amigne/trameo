@@ -8,6 +8,7 @@ import uuid
 from collections.abc import AsyncIterator, Collection, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from typing import Any, Final, Literal, get_args
 from uuid import UUID
 
@@ -25,6 +26,7 @@ from trameo.ai.models import (
     AiUsage,
     AiWorkspaceSettings,
 )
+from trameo.ai.prices import cost_of, find_price
 from trameo.ai.providers import (
     PRESETS,
     Embedded,
@@ -56,10 +58,12 @@ TITLE_LENGTH = 80
 
 @dataclass(frozen=True, slots=True)
 class Quota:
-    """Tokens each person may use with a key per period."""
+    """What each person may use with a key per period: tokens, money (#76), or both; the
+    first one reached blocks."""
 
-    tokens: int
+    tokens: int | None
     period: Period
+    amount: Decimal | None = None
 
 
 def period_bounds(period: Period, now: datetime) -> tuple[datetime, datetime]:
@@ -81,20 +85,29 @@ def period_bounds(period: Period, now: datetime) -> tuple[datetime, datetime]:
 
 @dataclass(frozen=True, slots=True)
 class QuotaState:
-    """Where a person stands with the quota of a key."""
+    """Where a person stands with the quota of a key: tokens used, money spent (requests
+    of unknown cost count in tokens only)."""
 
-    tokens: int
+    tokens: int | None
     period: Period
     used: int
     resets_at: datetime
+    amount: Decimal | None = None
+    spent: Decimal = Decimal(0)
 
     @property
-    def left(self) -> int:
-        return max(0, self.tokens - self.used)
+    def left(self) -> int | None:
+        return None if self.tokens is None else max(0, self.tokens - self.used)
+
+    @property
+    def amount_left(self) -> Decimal | None:
+        return None if self.amount is None else max(Decimal(0), self.amount - self.spent)
 
     @property
     def exhausted(self) -> bool:
-        return self.used >= self.tokens
+        return (self.tokens is not None and self.used >= self.tokens) or (
+            self.amount is not None and self.spent >= self.amount
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -193,6 +206,9 @@ class UsageLine:
     images: int = 0
     # Indexing for semantic search (ADR 0033): requests of no person.
     indexing: bool = False
+    # What the priced requests cost (#76), and how many had no price.
+    cost: Decimal = Decimal(0)
+    unpriced: int = 0
 
 
 class AiUnavailable(Exception):
@@ -430,8 +446,9 @@ class AiService:
             default_model=row.default_model,
             created_at=row.created_at,
             quota=(
-                Quota(row.quota_tokens, row.quota_period)
-                if row.quota_tokens and row.quota_period in PERIODS
+                Quota(row.quota_tokens or None, row.quota_period, row.quota_amount)
+                if (row.quota_tokens or row.quota_amount is not None)
+                and row.quota_period in PERIODS
                 else None
             ),
         )
@@ -566,6 +583,7 @@ class AiService:
                 row.models = [m.as_json() for m in models]
             if quota is not None or clear_quota:
                 row.quota_tokens = quota.tokens if quota else None
+                row.quota_amount = quota.amount if quota else None
                 row.quota_period = quota.period if quota else None
             if secret:
                 if self._box is None:
@@ -682,16 +700,28 @@ class AiService:
         async with self._engine.connect() as conn:
             for key, quota in limited:
                 start, end = period_bounds(quota.period, now)
-                used = await conn.scalar(
-                    select(
-                        func.coalesce(func.sum(AiUsage.input_tokens + AiUsage.output_tokens), 0)
-                    ).where(
-                        AiUsage.user_id == user_id,
-                        AiUsage.key_id == key.id,
-                        AiUsage.created_at >= start,
+                row = (
+                    await conn.execute(
+                        select(
+                            func.coalesce(
+                                func.sum(AiUsage.input_tokens + AiUsage.output_tokens), 0
+                            ),
+                            func.coalesce(func.sum(AiUsage.cost), 0),
+                        ).where(
+                            AiUsage.user_id == user_id,
+                            AiUsage.key_id == key.id,
+                            AiUsage.created_at >= start,
+                        )
                     )
+                ).one()
+                found[key.id] = QuotaState(
+                    quota.tokens,
+                    quota.period,
+                    int(row[0] or 0),
+                    end,
+                    quota.amount,
+                    Decimal(row[1] or 0),
                 )
-                found[key.id] = QuotaState(quota.tokens, quota.period, int(used or 0), end)
         return found
 
     # --- Chat -----------------------------------------------------------------------------
@@ -873,6 +903,14 @@ class AiService:
         estimated: bool,
         images: int = 0,
     ) -> None:
+        """Records a request, with its cost at today's prices (#76)."""
+        settings = await self.settings()
+        cost = cost_of(
+            find_price(settings.price_list, key.provider, model),
+            input_tokens,
+            output_tokens,
+            images,
+        )
         async with self._engine.begin() as conn:
             await conn.execute(
                 insert(AiUsage).values(
@@ -887,6 +925,7 @@ class AiService:
                     output_tokens=output_tokens,
                     images=images,
                     estimated=estimated,
+                    cost=cost,
                 )
             )
 
@@ -904,6 +943,8 @@ class AiService:
                 func.coalesce(func.sum(AiUsage.output_tokens), 0),
                 func.coalesce(func.sum(AiUsage.images), 0),
                 indexing,
+                func.sum(AiUsage.cost),
+                func.count().filter(AiUsage.cost.is_(None)),
             )
             .where(AiUsage.created_at >= since)
             .group_by(AiUsage.user_id, indexing)
@@ -917,7 +958,16 @@ class AiService:
         async with self._engine.connect() as conn:
             rows = await conn.execute(query)
             return [
-                UsageLine(r[0], int(r[1]), int(r[2]), int(r[3]), int(r[4]), bool(r[5]))
+                UsageLine(
+                    r[0],
+                    int(r[1]),
+                    int(r[2]),
+                    int(r[3]),
+                    int(r[4]),
+                    bool(r[5]),
+                    Decimal(r[6]) if r[6] is not None else Decimal(0),
+                    int(r[7]),
+                )
                 for r in rows
             ]
 

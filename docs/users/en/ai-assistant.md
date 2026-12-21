@@ -186,19 +186,19 @@ A key is never shown again once added: only its last four characters are. Each k
 
 - **Default model**: the model used when you leave the choice on **Automatic**.
 - **Who may use it** (workspace and instance keys): the roles allowed to use it.
-- **Quota per person** (workspace and instance keys): the tokens each person may use with it, in **tokens per day**, **tokens per week** or **tokens per month**. Empty: no limit.
+- **Quota per person** (workspace and instance keys): what each person may use with it **per day**, **per week** or **per month**, in tokens, in money, or both; the first one reached blocks. Both empty: no limit. Requests to a model without a price count in tokens only.
 - **List the models again**, when the provider offers new models.
 - **Replace the key**, for example when the provider gave you a new one.
-- **Usage**: the requests, tokens and images of the last 30 days, per person for a workspace or instance key. For the key of semantic search, **Indexing (semantic search)** counts the pages sent to be indexed.
+- **Usage**: the requests, tokens, images and their cost over the last 30 days, per person for a workspace or instance key. Requests to a model without a price have an unknown cost. For the key of semantic search, **Indexing (semantic search)** counts the pages sent to be indexed.
 - **Delete the key**.
 
 The usage of all the keys you used, whoever added them, is shown in **My account** › **AI assistant**.
 
 ### Quotas
 
-When a key has a quota, what is left for you appears next to it in the menu of keys and models, for example "12,000 tokens left today". The counter starts again at the beginning of each day, week (from Monday) or month.
+When a key has a quota, what is left for you appears next to it in the menu of keys and models, for example "12,000 tokens left today" or "CHF 1.20 left this month". The counter starts again at the beginning of each day, week (from Monday) or month.
 
-![The quota of a key, in tokens per person and per month](images/ai-quota.png)
+![The quota of a key, in tokens and in money per person and per month](images/ai-quota.png)
 
 - When your quota on a key is used up, the assistant uses the next key you may use.
 - If you chose that key yourself, the request is refused until the quota starts again; the menu says when.
@@ -258,11 +258,14 @@ The settings of the instance are in **Administration** › **AI assistant**:
 - **Preferred model for images**: the model used for images when a key has it; empty, the first image model of the key.
 - The allowed models of each provider, separated by commas: leave empty to allow all of them.
 - **Semantic search**: choose an **Embedding model** among those of the instance keys to find pages by meaning in search and let the assistant answer from the whole workspace. The text of every page of the workspaces where AI is on is then sent to the provider of that key to be indexed, and kept up to date; the line below says how many pages are indexed and how many are waiting. Changing the model indexes every page again; **None: no semantic search** removes the index. **Semantic search is on** pauses it without removing the index. For a key added before, use **List the models again** for its embedding models to appear.
+- **Prices**: the **Currency** of costs and of quotas in money, and the price of each model, per million tokens of **Input** and **Output**, or per **Image**. Trameo comes with a list of the providers' public prices, in US dollars, dated: check it, change it with **Save the prices**, complete it with **Add a price**. A price applies to the versions of its model too (`gpt-x` covers `gpt-x-2026-01-01`). With another currency, only the prices you enter apply. **Restore the prices shipped with Trameo** goes back to the list. The cost of each request is counted when it is made: a later change of price does not change it.
 - **Keep the assistant conversations (months)**: 0 keeps them forever.
 - **Instance keys**: the keys you offer to the whole instance.
 - **MCP servers**: click **Add an MCP server**, give a **Name**, the **Address** of its MCP endpoint and, if it asks for one, a **Header** and its **Value** (for example `Authorization` and `Bearer` followed by a token). Trameo connects to it and lists its tools, each marked **Reads only** or **Asks for confirmation**. The value of the header is never shown again.
 
 ![The MCP servers of the instance](images/ai-mcp-servers.png)
+
+![The prices of the models](images/ai-prices.png)
 
 ## Limitations
 

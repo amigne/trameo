@@ -4528,6 +4528,12 @@ export interface components {
             owners_custom_urls: boolean;
             /** People Custom Urls */
             people_custom_urls: boolean;
+            /**
+             * Currency
+             * @description Of costs and money quotas (#76).
+             * @default USD
+             */
+            currency: string;
         };
         /** ModelOut */
         ModelOut: {
@@ -5227,6 +5233,47 @@ export interface components {
              */
             scratchpad_days: number;
         };
+        /** PriceIn */
+        PriceIn: {
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "anthropic" | "openai" | "gemini" | "mistral" | "deepseek" | "voyage" | "custom";
+            /** Model */
+            model: string;
+            /**
+             * Input
+             * @description Per million.
+             */
+            input?: number | null;
+            /**
+             * Output
+             * @description Per million.
+             */
+            output?: number | null;
+            /**
+             * Image
+             * @description Per image.
+             */
+            image?: number | null;
+        };
+        /** PriceOut */
+        PriceOut: {
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "anthropic" | "openai" | "gemini" | "mistral" | "deepseek" | "voyage" | "custom";
+            /** Model */
+            model: string;
+            /** Input */
+            input: number | null;
+            /** Output */
+            output: number | null;
+            /** Image */
+            image: number | null;
+        };
         /** PrintContentOut */
         PrintContentOut: {
             /** Title */
@@ -5313,7 +5360,12 @@ export interface components {
              * Tokens
              * @description Tokens per person.
              */
-            tokens: number;
+            tokens?: number | null;
+            /**
+             * Amount
+             * @description Money per person, in the instance's currency (#76).
+             */
+            amount?: number | null;
             /**
              * Period
              * @enum {string}
@@ -5323,7 +5375,9 @@ export interface components {
         /** QuotaOut */
         QuotaOut: {
             /** Tokens */
-            tokens: number;
+            tokens: number | null;
+            /** Amount */
+            amount?: number | null;
             /**
              * Period
              * @enum {string}
@@ -5333,7 +5387,7 @@ export interface components {
         /** QuotaStateOut */
         QuotaStateOut: {
             /** Tokens */
-            tokens: number;
+            tokens: number | null;
             /**
              * Period
              * @enum {string}
@@ -5344,14 +5398,35 @@ export interface components {
              * @description Tokens this person used in the current period.
              */
             used: number;
-            /** Left */
-            left: number;
+            /**
+             * Left
+             * @description Tokens left; None without a quota in tokens.
+             */
+            left: number | null;
             /**
              * Resets At
              * Format: date-time
              * @description Start of the next period (UTC).
              */
             resets_at: string;
+            /**
+             * Amount
+             * @description The quota in money (#76).
+             */
+            amount?: number | null;
+            /**
+             * Spent
+             * @description Money this person spent in the period.
+             * @default 0
+             */
+            spent: number;
+            /** Amount Left */
+            amount_left?: number | null;
+            /**
+             * Currency
+             * @default USD
+             */
+            currency: string;
         };
         /** ReadIn */
         ReadIn: {
@@ -5624,6 +5699,13 @@ export interface components {
              * @default true
              */
             semantic_enabled: boolean;
+            /**
+             * Currency
+             * @default USD
+             */
+            currency: string;
+            /** Prices */
+            prices?: components["schemas"]["PriceIn"][] | null;
         };
         /** SettingsOut */
         SettingsOut: {
@@ -5660,6 +5742,25 @@ export interface components {
             semantic_enabled: boolean;
             /** @description Where the index stands, when semantic search is on. */
             index?: components["schemas"]["IndexStatusOut"] | null;
+            /**
+             * Currency
+             * @description Of prices, costs and money quotas (#76).
+             */
+            currency: string;
+            /**
+             * Prices
+             * @description The administrator's prices; None: the list shipped with Trameo.
+             */
+            prices: components["schemas"]["PriceOut"][] | null;
+            /** Shipped Prices */
+            shipped_prices: components["schemas"]["PriceOut"][];
+            /** Shipped Currency */
+            shipped_currency: string;
+            /**
+             * Shipped Date
+             * @description When the shipped prices were checked.
+             */
+            shipped_date: string;
         };
         /** SetupIn */
         SetupIn: {
@@ -5915,6 +6016,23 @@ export interface components {
              * @default false
              */
             indexing: boolean;
+            /**
+             * Cost
+             * @description What the priced requests cost (#76).
+             * @default 0
+             */
+            cost: number;
+            /**
+             * Unpriced
+             * @description Requests whose cost is unknown.
+             * @default 0
+             */
+            unpriced: number;
+            /**
+             * Currency
+             * @default USD
+             */
+            currency: string;
         };
         /** UserOut */
         UserOut: {

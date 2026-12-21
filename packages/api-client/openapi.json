@@ -12366,6 +12366,12 @@
           "people_custom_urls": {
             "type": "boolean",
             "title": "People Custom Urls"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency",
+            "description": "Of costs and money quotas (#76).",
+            "default": "USD"
           }
         },
         "type": "object",
@@ -14239,6 +14245,140 @@
         "title": "PreferencesOut",
         "description": "Display preferences: they only change the rendering for this account."
       },
+      "PriceIn": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "anthropic",
+              "openai",
+              "gemini",
+              "mistral",
+              "deepseek",
+              "voyage",
+              "custom"
+            ],
+            "title": "Provider"
+          },
+          "model": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Model"
+          },
+          "input": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input",
+            "description": "Per million."
+          },
+          "output": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output",
+            "description": "Per million."
+          },
+          "image": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image",
+            "description": "Per image."
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "model"
+        ],
+        "title": "PriceIn"
+      },
+      "PriceOut": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "anthropic",
+              "openai",
+              "gemini",
+              "mistral",
+              "deepseek",
+              "voyage",
+              "custom"
+            ],
+            "title": "Provider"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "input": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input"
+          },
+          "output": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output"
+          },
+          "image": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "model",
+          "input",
+          "output",
+          "image"
+        ],
+        "title": "PriceOut"
+      },
       "PrintContentOut": {
         "properties": {
           "title": {
@@ -14437,11 +14577,32 @@
       "QuotaIn": {
         "properties": {
           "tokens": {
-            "type": "integer",
-            "maximum": 1000000000000.0,
-            "minimum": 1.0,
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Tokens",
             "description": "Tokens per person."
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1000000000.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount",
+            "description": "Money per person, in the instance's currency (#76)."
           },
           "period": {
             "type": "string",
@@ -14455,7 +14616,6 @@
         },
         "type": "object",
         "required": [
-          "tokens",
           "period"
         ],
         "title": "QuotaIn"
@@ -14463,8 +14623,26 @@
       "QuotaOut": {
         "properties": {
           "tokens": {
-            "type": "integer",
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Tokens"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
           },
           "period": {
             "type": "string",
@@ -14486,7 +14664,14 @@
       "QuotaStateOut": {
         "properties": {
           "tokens": {
-            "type": "integer",
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Tokens"
           },
           "period": {
@@ -14504,14 +14689,56 @@
             "description": "Tokens this person used in the current period."
           },
           "left": {
-            "type": "integer",
-            "title": "Left"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Left",
+            "description": "Tokens left; None without a quota in tokens."
           },
           "resets_at": {
             "type": "string",
             "format": "date-time",
             "title": "Resets At",
             "description": "Start of the next period (UTC)."
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount",
+            "description": "The quota in money (#76)."
+          },
+          "spent": {
+            "type": "number",
+            "title": "Spent",
+            "description": "Money this person spent in the period.",
+            "default": 0
+          },
+          "amount_left": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount Left"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency",
+            "default": "USD"
           }
         },
         "type": "object",
@@ -15245,6 +15472,27 @@
             "type": "boolean",
             "title": "Semantic Enabled",
             "default": true
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Za-z]{3}$",
+            "title": "Currency",
+            "default": "USD"
+          },
+          "prices": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PriceIn"
+                },
+                "type": "array",
+                "maxItems": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prices"
           }
         },
         "type": "object",
@@ -15353,6 +15601,42 @@
               }
             ],
             "description": "Where the index stands, when semantic search is on."
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency",
+            "description": "Of prices, costs and money quotas (#76)."
+          },
+          "prices": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PriceOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prices",
+            "description": "The administrator's prices; None: the list shipped with Trameo."
+          },
+          "shipped_prices": {
+            "items": {
+              "$ref": "#/components/schemas/PriceOut"
+            },
+            "type": "array",
+            "title": "Shipped Prices"
+          },
+          "shipped_currency": {
+            "type": "string",
+            "title": "Shipped Currency"
+          },
+          "shipped_date": {
+            "type": "string",
+            "title": "Shipped Date",
+            "description": "When the shipped prices were checked."
           }
         },
         "type": "object",
@@ -15368,7 +15652,12 @@
           "retention_months",
           "embedding_key",
           "embedding_model",
-          "semantic_enabled"
+          "semantic_enabled",
+          "currency",
+          "prices",
+          "shipped_prices",
+          "shipped_currency",
+          "shipped_date"
         ],
         "title": "SettingsOut"
       },
@@ -15991,6 +16280,23 @@
             "title": "Indexing",
             "description": "Indexing for semantic search: requests of no person.",
             "default": false
+          },
+          "cost": {
+            "type": "number",
+            "title": "Cost",
+            "description": "What the priced requests cost (#76).",
+            "default": 0
+          },
+          "unpriced": {
+            "type": "integer",
+            "title": "Unpriced",
+            "description": "Requests whose cost is unknown.",
+            "default": 0
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency",
+            "default": "USD"
           }
         },
         "type": "object",

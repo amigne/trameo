@@ -10,6 +10,7 @@ import { currentFormats, formatNumber, parseNumber, useFormats } from "@trameo/i
 import { Button, Field, FormError, Input, Select } from "@trameo/ui";
 import { ArrowDown, ArrowUp, BarChart3, RefreshCw, Trash2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
+import { formatMoney } from "./ai.tsx";
 import { api } from "./api.ts";
 import { t, useAppT } from "./i18n.ts";
 import { McpAdminSection, McpWorkspaceSection } from "./mcp-settings.tsx";
@@ -67,6 +68,16 @@ function tokens(value: number): string {
   return formatNumber(value, currentFormats());
 }
 
+/** " · CHF 1.20", with the requests of unknown cost (#76). */
+function costText(line: { cost?: number; unpriced?: number; requests: number; currency?: string }) {
+  const priced = line.requests - (line.unpriced ?? 0);
+  if (priced <= 0) return t(" · cost unknown");
+  const cost = formatMoney(line.cost ?? 0, line.currency ?? "USD");
+  return line.unpriced
+    ? t(" · {{cost}} (+ {{count}} requests of unknown cost)", { cost, count: line.unpriced })
+    : ` · ${cost}`;
+}
+
 function UsageList({ keyId }: { keyId: string }) {
   const usage = useQuery({
     queryKey: ["ai", "usage", keyId],
@@ -91,6 +102,7 @@ function UsageList({ keyId }: { keyId: string }) {
               output: tokens(line.output_tokens),
             })}
             {line.images ? t(" · {{count}} images", { count: line.images }) : null}
+            {costText(line)}
           </span>
         </li>
       ))}
@@ -128,7 +140,8 @@ function RoleChecks({
 
 type Period = Schemas["QuotaIn"]["period"];
 
-/** Tokens each person may use with a key per day, week or month; empty: no limit. */
+/** What each person may use with a key per day, week or month, in tokens and/or money
+ * (#76): the first reached blocks; both empty: no limit. */
 function QuotaField({
   item,
   onChange,
@@ -136,14 +149,27 @@ function QuotaField({
   item: Key;
   onChange: (quota: Schemas["QuotaIn"] | null) => void;
 }) {
-  const [draft, setDraft] = useState<string | null>(null);
+  const currency = useAiMeta().data?.currency ?? "USD";
+  const [tokenDraft, setTokenDraft] = useState<string | null>(null);
+  const [amountDraft, setAmountDraft] = useState<string | null>(null);
   const period: Period = item.quota?.period ?? "month";
-  const save = (text: string, next: Period) => {
-    const value = parseNumber(text, currentFormats());
-    if (!text.trim()) onChange(null);
-    else if (value !== null && value >= 1) onChange({ tokens: Math.round(value), period: next });
+  const tokenText = tokenDraft ?? (item.quota?.tokens ? tokens(item.quota.tokens) : "");
+  const amountText =
+    amountDraft ??
+    (item.quota?.amount != null ? formatNumber(item.quota.amount, currentFormats()) : "");
+  const save = (tokenValue: string, amountValue: string, next: Period) => {
+    const count = tokenValue.trim() ? parseNumber(tokenValue, currentFormats()) : null;
+    const amount = amountValue.trim() ? parseNumber(amountValue, currentFormats()) : null;
+    if ((tokenValue.trim() && (count === null || count < 1)) || (amount !== null && amount <= 0))
+      return;
+    if (count === null && amount === null) onChange(null);
+    else
+      onChange({
+        tokens: count === null ? null : Math.round(count),
+        amount,
+        period: next,
+      });
   };
-  const shown = draft ?? (item.quota ? tokens(item.quota.tokens) : "");
   return (
     <div className="flex flex-col gap-1 text-[12px]">
       <div className="flex flex-wrap items-center gap-2">
@@ -152,34 +178,50 @@ function QuotaField({
           <Input
             inputMode="numeric"
             aria-label={t("Tokens per person")}
-            placeholder={t("No limit")}
+            placeholder={t("Tokens")}
             className="h-7 text-[12px]"
-            value={shown}
-            onChange={(event) => setDraft(event.target.value)}
+            value={tokenText}
+            onChange={(event) => setTokenDraft(event.target.value)}
             onBlur={() => {
-              if (draft === null) return;
-              save(draft, period);
-              setDraft(null);
+              if (tokenDraft === null) return;
+              save(tokenDraft, amountText, period);
+              setTokenDraft(null);
             }}
           />
         </div>
-        <div className="w-44">
+        <div className="w-32">
+          <Input
+            inputMode="decimal"
+            aria-label={t("Amount per person ({{currency}})", { currency })}
+            placeholder={currency}
+            className="h-7 text-[12px]"
+            value={amountText}
+            onChange={(event) => setAmountDraft(event.target.value)}
+            onBlur={() => {
+              if (amountDraft === null) return;
+              save(tokenText, amountDraft, period);
+              setAmountDraft(null);
+            }}
+          />
+        </div>
+        <div className="w-36">
           <Select
             aria-label={t("Period of the quota")}
             className="h-7 text-[12px]"
             value={period}
-            disabled={!item.quota && !draft?.trim()}
-            onChange={(event) => save(shown, event.target.value as Period)}
+            disabled={!item.quota && !tokenDraft?.trim() && !amountDraft?.trim()}
+            onChange={(event) => save(tokenText, amountText, event.target.value as Period)}
           >
-            <option value="day">{t("tokens per day")}</option>
-            <option value="week">{t("tokens per week")}</option>
-            <option value="month">{t("tokens per month")}</option>
+            <option value="day">{t("per day")}</option>
+            <option value="week">{t("per week")}</option>
+            <option value="month">{t("per month")}</option>
           </Select>
         </div>
       </div>
       <span className="text-fg-faint">
         {t(
-          "Empty: no limit. Counted per person, from the start of each day, week (Monday) or month, in UTC.",
+          "In tokens, in {{currency}}, or both: the first one reached blocks. Both empty: no limit. Counted per person, from the start of each day, week (Monday) or month, in UTC. Requests to a model without a price count in tokens only.",
+          { currency },
         )}
       </span>
     </div>
@@ -586,8 +628,11 @@ export function AiAccountSection() {
       requests: sum.requests + line.requests,
       tokens: sum.tokens + line.input_tokens + line.output_tokens,
       images: sum.images + (line.images ?? 0),
+      cost: sum.cost + (line.cost ?? 0),
+      unpriced: sum.unpriced + (line.unpriced ?? 0),
+      currency: line.currency ?? sum.currency,
     }),
-    { requests: 0, tokens: 0, images: 0 },
+    { requests: 0, tokens: 0, images: 0, cost: 0, unpriced: 0, currency: "USD" },
   );
   return (
     <div className="flex flex-col gap-3">
@@ -610,6 +655,9 @@ export function AiAccountSection() {
           tokens: tokens(total.tokens),
         })}
         {total.images ? ` ${t("{{count}} images generated.", { count: total.images })}` : null}
+        {total.requests > total.unpriced
+          ? ` ${t("Cost: {{cost}}.", { cost: formatMoney(total.cost, total.currency) })}`
+          : null}
       </p>
       <h4 className="text-[13px] font-medium">{levelName("personal")}</h4>
       <p className="text-[12px] text-fg-faint">
@@ -758,7 +806,14 @@ export function AiAdminSection({ open }: { open: boolean }) {
 
   const save = async (change: Partial<Settings>) => {
     const next = { ...data, ...change };
-    const { available: _, index: __, ...body } = next;
+    const {
+      available: _,
+      index: __,
+      shipped_prices: ___,
+      shipped_currency: ____,
+      shipped_date: _____,
+      ...body
+    } = next;
     const { data: saved, error } = await api.PUT("/api/v1/admin/ai/settings", { body });
     setError(error ? errorMessage(error) : null);
     if (saved) queryClient.setQueryData(["admin", "ai"], saved);
@@ -946,6 +1001,8 @@ export function AiAdminSection({ open }: { open: boolean }) {
 
       <SemanticSettings data={data} save={save} />
 
+      <PriceSettings data={data} save={save} />
+
       <Field label={t("Keep the assistant conversations (months)")} hint={t("0: forever.")}>
         {(props) => (
           <Input
@@ -975,6 +1032,204 @@ export function AiAdminSection({ open }: { open: boolean }) {
       </div>
       <McpAdminSection open={open} />
     </div>
+  );
+}
+
+type PriceRow = Schemas["PriceOut"];
+
+/** A price as typed: empty is no price; null when unreadable. */
+function priceValue(text: string): number | null | undefined {
+  if (!text.trim()) return null;
+  const value = parseNumber(text, currentFormats());
+  return value === null || value < 0 ? undefined : value;
+}
+
+function priceText(value: number | null | undefined): string {
+  return value === null || value === undefined
+    ? ""
+    : formatNumber(value, currentFormats(), { maximumFractionDigits: 6 });
+}
+
+/** The prices of the models and the currency (#76): the list shipped with Trameo until the
+ * administrator changes it. */
+function PriceSettings({
+  data,
+  save,
+}: {
+  data: Settings;
+  save: (change: Partial<Settings>) => Promise<void>;
+}) {
+  const shippedApplies = data.currency === data.shipped_currency;
+  const inForce: PriceRow[] = data.prices ?? (shippedApplies ? data.shipped_prices : []);
+  const [rows, setRows] = useState<Record<string, string>[] | null>(null);
+  const [invalid, setInvalid] = useState(false);
+  const shown =
+    rows ??
+    inForce.map((p) => ({
+      provider: p.provider,
+      model: p.model,
+      input: priceText(p.input),
+      output: priceText(p.output),
+      image: priceText(p.image),
+    }));
+  const change = (index: number, field: string, value: string) =>
+    setRows(shown.map((row, i) => (i === index ? { ...row, [field]: value } : row)));
+  const submit = async () => {
+    const prices: PriceRow[] = [];
+    for (const row of shown) {
+      const values = [
+        priceValue(row.input ?? ""),
+        priceValue(row.output ?? ""),
+        priceValue(row.image ?? ""),
+      ];
+      if (!row.model?.trim() || values.some((v) => v === undefined)) {
+        setInvalid(true);
+        return;
+      }
+      const [input = null, output = null, image = null] = values as (number | null)[];
+      prices.push({
+        provider: row.provider as Provider,
+        model: row.model.trim(),
+        input,
+        output,
+        image,
+      });
+    }
+    setInvalid(false);
+    await save({ prices });
+    setRows(null);
+  };
+  return (
+    <section className="flex flex-col gap-2" aria-labelledby="ai-prices-title">
+      <span id="ai-prices-title" className="text-[13px] font-medium">
+        {t("Prices")}
+      </span>
+      <p className="text-[12px] text-fg-faint">
+        {t(
+          "Used to count what AI costs and for quotas in money. A model without a price is counted in tokens only. Prices are per million tokens, or per image.",
+        )}
+      </p>
+      <Field label={t("Currency")} hint={t("A code such as USD, EUR or CHF.")}>
+        {(props) => (
+          <Input
+            {...props}
+            className="w-24 uppercase"
+            maxLength={3}
+            defaultValue={data.currency}
+            key={data.currency}
+            onBlur={(event) => {
+              const code = event.target.value.trim().toUpperCase();
+              if (/^[A-Z]{3}$/.test(code) && code !== data.currency) void save({ currency: code });
+            }}
+          />
+        )}
+      </Field>
+      <p className="text-[12px] text-fg-muted">
+        {data.prices
+          ? t("Your prices, in {{currency}}.", { currency: data.currency })
+          : shippedApplies
+            ? t("The prices shipped with Trameo, in {{currency}}, as of {{date}}: check them.", {
+                currency: data.shipped_currency,
+                date: data.shipped_date,
+              })
+            : t("The prices shipped with Trameo are in {{currency}}: add yours.", {
+                currency: data.shipped_currency,
+              })}
+      </p>
+      <div className="max-h-80 overflow-auto rounded-md border border-border">
+        <table className="w-full text-[12px]">
+          <thead className="sticky top-0 bg-bg text-left text-fg-muted">
+            <tr>
+              <th className="px-2 py-1 font-normal">{t("Provider")}</th>
+              <th className="px-2 py-1 font-normal">{t("Model")}</th>
+              <th className="px-2 py-1 font-normal">{t("Input")}</th>
+              <th className="px-2 py-1 font-normal">{t("Output")}</th>
+              <th className="px-2 py-1 font-normal">{t("Image")}</th>
+              <th className="w-8" />
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map((row, index) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: rows have no id while edited
+              <tr key={index} className="border-t border-border">
+                <td className="px-1 py-0.5">
+                  <Select
+                    aria-label={t("Provider")}
+                    className="h-7 min-w-44 text-[12px]"
+                    value={row.provider}
+                    onChange={(event) => change(index, "provider", event.target.value)}
+                  >
+                    {PROVIDERS.map((provider) => (
+                      <option key={provider} value={provider}>
+                        {providerLabel(provider)}
+                      </option>
+                    ))}
+                  </Select>
+                </td>
+                {(["model", "input", "output", "image"] as const).map((field) => (
+                  <td key={field} className="px-1 py-0.5">
+                    <Input
+                      aria-label={
+                        field === "model"
+                          ? t("Model")
+                          : field === "input"
+                            ? t("Input, per million tokens")
+                            : field === "output"
+                              ? t("Output, per million tokens")
+                              : t("Per image")
+                      }
+                      inputMode={field === "model" ? undefined : "decimal"}
+                      className={
+                        field === "model" ? "h-7 min-w-40 text-[12px]" : "h-7 w-20 text-[12px]"
+                      }
+                      value={row[field] ?? ""}
+                      onChange={(event) => change(index, field, event.target.value)}
+                    />
+                  </td>
+                ))}
+                <td className="px-1">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={t("Remove the price of {{model}}", { model: row.model })}
+                    onClick={() => setRows(shown.filter((_, i) => i !== index))}
+                  >
+                    <Trash2 className="size-3.5" />
+                  </Button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {invalid && (
+        <FormError>{t("Each price needs a model, and amounts of zero or more.")}</FormError>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <Button
+          variant="secondary"
+          onClick={() =>
+            setRows([...shown, { provider: "openai", model: "", input: "", output: "", image: "" }])
+          }
+        >
+          {t("Add a price")}
+        </Button>
+        <Button disabled={rows === null} onClick={() => void submit()}>
+          {t("Save the prices")}
+        </Button>
+        {(data.prices !== null || rows !== null) && (
+          <Button
+            variant="ghost"
+            onClick={async () => {
+              await save({ prices: null });
+              setRows(null);
+            }}
+          >
+            {t("Restore the prices shipped with Trameo")}
+          </Button>
+        )}
+      </div>
+    </section>
   );
 }
 

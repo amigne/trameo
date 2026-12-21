@@ -186,19 +186,19 @@ Une clé n'est plus jamais affichée une fois ajoutée : seuls ses quatre dernie
 
 - **Modèle par défaut** : le modèle utilisé quand vous laissez le choix sur **Automatique**.
 - **Qui peut l'utiliser** (clés de l'espace et de l'instance) : les rôles autorisés à l'utiliser.
-- **Quota par personne** (clés de l'espace et de l'instance) : les jetons que chaque personne peut utiliser avec elle, en **jetons par jour**, **jetons par semaine** ou **jetons par mois**. Vide : pas de limite.
+- **Quota par personne** (clés de l'espace et de l'instance) : ce que chaque personne peut utiliser avec elle **par jour**, **par semaine** ou **par mois**, en jetons, en argent, ou les deux ; le premier atteint bloque. Les deux vides : pas de limite. Les requêtes à un modèle sans prix ne comptent qu'en jetons.
 - **Lister à nouveau les modèles**, quand le fournisseur propose de nouveaux modèles.
 - **Remplacer la clé**, par exemple quand le fournisseur vous en a donné une nouvelle.
-- **Consommation** : les requêtes, les jetons et les images des 30 derniers jours, par personne pour une clé de l'espace ou de l'instance. Pour la clé de la recherche sémantique, **Indexation (recherche sémantique)** compte les pages envoyées pour être indexées.
+- **Consommation** : les requêtes, les jetons, les images et leur coût sur les 30 derniers jours, par personne pour une clé de l'espace ou de l'instance. Les requêtes à un modèle sans prix ont un coût inconnu. Pour la clé de la recherche sémantique, **Indexation (recherche sémantique)** compte les pages envoyées pour être indexées.
 - **Supprimer la clé**.
 
 La consommation de toutes les clés que vous avez utilisées, quel que soit celui qui les a ajoutées, figure dans **Mon compte** › **Assistant IA**.
 
 ### Quotas
 
-Quand une clé a un quota, ce qu'il vous reste s'affiche à côté d'elle dans le menu des clés et des modèles, par exemple « 12 000 jetons restants aujourd'hui ». Le compteur repart au début de chaque jour, semaine (à partir du lundi) ou mois.
+Quand une clé a un quota, ce qu'il vous reste s'affiche à côté d'elle dans le menu des clés et des modèles, par exemple « 12 000 jetons restants aujourd'hui » ou « 1,20 CHF restants ce mois-ci ». Le compteur repart au début de chaque jour, semaine (à partir du lundi) ou mois.
 
-![Le quota d'une clé, en jetons par personne et par mois](images/ai-quota.png)
+![Le quota d'une clé, en jetons et en argent par personne et par mois](images/ai-quota.png)
 
 - Quand votre quota sur une clé est épuisé, l'assistant utilise la clé suivante que vous pouvez utiliser.
 - Si vous avez choisi cette clé vous-même, la requête est refusée jusqu'à ce que le quota reparte ; le menu indique quand.
@@ -258,11 +258,14 @@ Les réglages de l'instance sont dans **Administration** › **Assistant IA** :
 - **Modèle préféré pour les images** : le modèle utilisé pour les images quand une clé y donne accès ; vide, le premier modèle d'images de la clé.
 - Les modèles autorisés de chaque fournisseur, séparés par des virgules : laissez vide pour les autoriser tous.
 - **Recherche sémantique** : choisissez un **Modèle d'embedding** parmi ceux des clés de l'instance pour trouver les pages par le sens dans la recherche et permettre à l'assistant de répondre à partir de tout l'espace. Le texte de chaque page des espaces où l'IA est active est alors envoyé au fournisseur de cette clé pour être indexé, puis tenu à jour ; la ligne en dessous indique combien de pages sont indexées et combien attendent. Changer de modèle réindexe toutes les pages ; **Aucun : pas de recherche sémantique** supprime l'index. **La recherche sémantique est active** la met en pause sans supprimer l'index. Pour une clé ajoutée avant, utilisez **Lister à nouveau les modèles** pour que ses modèles d'embedding apparaissent.
+- **Prix** : la **Devise** des coûts et des quotas en argent, et le prix de chaque modèle, par million de jetons en **Entrée** et en **Sortie**, ou **Par image**. Trameo est livré avec une liste datée des prix publics des fournisseurs, en dollars américains : vérifiez-la, modifiez-la avec **Enregistrer les prix**, complétez-la avec **Ajouter un prix**. Un prix vaut aussi pour les versions de son modèle (`gpt-x` couvre `gpt-x-2026-01-01`). Avec une autre devise, seuls les prix que vous saisissez s'appliquent. **Rétablir les prix fournis avec Trameo** revient à la liste. Le coût de chaque requête est compté au moment où elle est faite : un changement de prix ultérieur ne le modifie pas.
 - **Conserver les conversations de l'assistant (mois)** : 0 les garde pour toujours.
 - **Clés de l'instance** : les clés que vous offrez à toute l'instance.
 - **Serveurs MCP** : cliquez sur **Ajouter un serveur MCP**, donnez un **Nom**, l'**Adresse** de son point d'accès MCP et, s'il en demande un, un **En-tête** et sa **Valeur** (par exemple `Authorization` et `Bearer` suivi d'un jeton). Trameo s'y connecte et liste ses outils, chacun marqué **Lecture seule** ou **Demande confirmation**. La valeur de l'en-tête n'est plus jamais affichée.
 
 ![Les serveurs MCP de l'instance](images/ai-mcp-servers.png)
+
+![Les prix des modèles](images/ai-prices.png)
 
 ## Limitations
 
