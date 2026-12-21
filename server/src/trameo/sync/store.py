@@ -12,6 +12,7 @@ from pycrdt import Doc
 from sqlalchemy import cast, delete, func, insert, or_, select, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.sql.elements import ColumnElement
 
 from trameo.sync.models import DocSnapshot, DocUpdate
 from trameo.sync.touched import Touched
@@ -20,6 +21,11 @@ from trameo.sync.touched import Touched
 _BATCH = 5000
 # Updates read at a time by `mentioning`.
 _SCAN_ROWS = 500
+# An id missing below committed ones for this long (seconds) was rolled back (#550): an
+# update is inserted alone in its transaction, which never lasts that long.
+SETTLE_SECONDS = 60.0
+# Ids looked at, at most, by `settled_upto`.
+_SETTLE_SCAN = 2000
 # An id as text, found where it overlaps another one too (lookahead).
 _ID_SHAPED = re.compile(
     rb"(?=([0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}))"
@@ -210,9 +216,35 @@ class DocStore:
             )
             return {row[0] for row in rows}
 
-    async def changes_since(self, after: int, limit: int = 200) -> list[ChangedUpdate]:
-        """Updates after an id that changed properties or created entries, in order (the
-        page triggers of automations, #247)."""
+    async def settled_upto(self, after: int, grace: float = SETTLE_SECONDS) -> int:
+        """The last id after `after` up to which every update is known (#550).
+
+        Ids are taken at insert, not at commit: an update may show before an earlier one
+        whose transaction is still running. A reader going past a missing id would never
+        see it, so this stops before the first one, unless the update after it is older
+        than `grace` seconds (the missing one was then rolled back, or erased)."""
+        async with self._engine.connect() as conn:
+            rows = await conn.execute(
+                select(
+                    DocUpdate.id,
+                    DocUpdate.created_at < func.now() - func.make_interval(0, 0, 0, 0, 0, 0, grace),
+                )
+                .where(DocUpdate.id > after)
+                .order_by(DocUpdate.id)
+                .limit(_SETTLE_SCAN)
+            )
+            upto = after
+            for update_id, old in rows:
+                if update_id != upto + 1 and not old:
+                    break
+                upto = update_id
+            return upto
+
+    async def changes_since(
+        self, after: int, limit: int = 200, upto: int | None = None
+    ) -> list[ChangedUpdate]:
+        """Updates after an id (and up to `upto`, if given) that changed properties or
+        created entries, in order (the page triggers of automations, #247)."""
         async with self._engine.connect() as conn:
             rows = await conn.execute(
                 select(
@@ -223,7 +255,7 @@ class DocStore:
                     DocUpdate.automation_run_id,
                     DocUpdate.changes,
                 )
-                .where(DocUpdate.id > after, DocUpdate.changes.is_not(None))
+                .where(*_after(after, upto), DocUpdate.changes.is_not(None))
                 .order_by(DocUpdate.id)
                 .limit(limit)
             )
@@ -239,14 +271,17 @@ class DocStore:
                 for row in rows
             ]
 
-    async def edits_since(self, after: int, limit: int = 500) -> list[EditedUpdate]:
-        """Updates after an id that changed their document, with their author, in order
-        (watched pages, #89): those that changed nothing (`touched == {}`) are left out."""
+    async def edits_since(
+        self, after: int, limit: int = 500, upto: int | None = None
+    ) -> list[EditedUpdate]:
+        """Updates after an id (and up to `upto`, if given) that changed their document,
+        with their author, in order (watched pages, #89): those that changed nothing
+        (`touched == {}`) are left out."""
         async with self._engine.connect() as conn:
             rows = await conn.execute(
                 select(DocUpdate.id, DocUpdate.doc_id, DocUpdate.author_id, DocUpdate.touched)
                 .where(
-                    DocUpdate.id > after,
+                    *_after(after, upto),
                     DocUpdate.author_id.is_not(None),
                     or_(DocUpdate.touched.is_(None), DocUpdate.touched != text("'{}'::jsonb")),
                 )
@@ -354,6 +389,13 @@ class DocStore:
                 select(func.count()).select_from(DocUpdate).where(DocUpdate.doc_id == doc_id)
             )
             return int(result.scalar_one())
+
+
+def _after(after: int, upto: int | None) -> list[ColumnElement[bool]]:
+    """Ids after `after`, up to `upto` if given."""
+    if upto is None:
+        return [DocUpdate.id > after]
+    return [DocUpdate.id > after, DocUpdate.id <= upto]
 
 
 def _mentions(rows: Sequence[Any], wanted: set[bytes], known: frozenset[str]) -> set[str]:

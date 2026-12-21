@@ -76,17 +76,25 @@ class PageTriggers:
             await asyncio.sleep(self._poll)
 
     async def dispatch_due(self, limit: int = 200) -> int:
-        """Dispatches the stored changes after the cursor; returns how many it read."""
+        """Dispatches the stored changes after the cursor; returns how many updates the cursor
+        went past (0: nothing more to read for now)."""
         automations = self.services.automations
-        position = await automations.cursor(CURSOR, self.services.store.last_id)
-        updates = await self.services.store.changes_since(position, limit)
+        store = self.services.store
+        position = await automations.cursor(CURSOR, store.last_id)
+        # Not past an update still being written (#550).
+        upto = await store.settled_upto(position)
+        updates = await store.changes_since(position, limit, upto)
         for update in updates:
             try:
                 await self._dispatch(update)
             except Exception:
                 logger.exception("automations: change %s not dispatched", update.id)
             await automations.set_cursor(CURSOR, update.id)
-        return len(updates)
+        # Every update up to `upto` is read when fewer than `limit` came back.
+        done = upto if len(updates) < limit else updates[-1].id
+        if done > position:
+            await automations.set_cursor(CURSOR, done)
+        return done - position
 
     async def _workspace(self, doc_id: str) -> UUID | None:
         if doc_id.startswith(ROOT_PREFIX):

@@ -89,18 +89,24 @@ class PageWatchers:
         return out
 
     async def dispatch_due(self, limit: int = 500) -> int:
-        """Notifies the changes after the cursor; returns how many updates it read."""
+        """Notifies the changes after the cursor; returns how many updates the cursor went
+        past (0: nothing more to read for now)."""
         automations = self.services.automations
-        position = await automations.cursor(CURSOR, self.services.store.last_id)
-        updates = await self.services.store.edits_since(position, limit)
-        if not updates:
-            return 0
-        try:
-            await self._dispatch(await self._changed(updates))
-        except Exception:
-            logger.exception("watched pages: changes up to %s not notified", updates[-1].id)
-        await automations.set_cursor(CURSOR, updates[-1].id)
-        return len(updates)
+        store = self.services.store
+        position = await automations.cursor(CURSOR, store.last_id)
+        # Not past an update still being written (#550).
+        upto = await store.settled_upto(position)
+        updates = await store.edits_since(position, limit, upto)
+        if updates:
+            try:
+                await self._dispatch(await self._changed(updates))
+            except Exception:
+                logger.exception("watched pages: changes up to %s not notified", updates[-1].id)
+        # Every update up to `upto` is read when fewer than `limit` came back.
+        done = upto if len(updates) < limit else updates[-1].id
+        if done > position:
+            await automations.set_cursor(CURSOR, done)
+        return done - position
 
     async def _dispatch(self, changed: set[tuple[UUID, UUID, UUID]]) -> None:
         notifications = self.services.notifications
